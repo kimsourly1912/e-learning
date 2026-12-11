@@ -111,11 +111,25 @@ export function defineProgressTests(getDb: () => Db) {
     await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.videoId, now: T0 });
     // First beat: nothing to measure from, so only the 5 s margin, even when the player claims 280 s.
     expect(await beat({ db, actor: learner, lessonId: course.videoId, at: T0, position: 280 })).toMatchObject({ positionSeconds: 5, completed: false });
-    // 20 s later the player claims 290 s: credited 5 + 2 x 20 + 5 = 50.
-    expect(await beat({ db, actor: learner, lessonId: course.videoId, at: T0 + 20 * SECOND, position: 290 })).toMatchObject({ positionSeconds: 50 });
+    // 20 s later the player claims 290 s: credited 2 x 20 + 5 = 45 (the margin counts once per lesson, not per beat).
+    expect(await beat({ db, actor: learner, lessonId: course.videoId, at: T0 + 20 * SECOND, position: 290 })).toMatchObject({ positionSeconds: 45 });
     // Seeking back never lowers the credited position.
-    expect(await beat({ db, actor: learner, lessonId: course.videoId, at: T0 + 21 * SECOND, position: 10 })).toMatchObject({ positionSeconds: 50 });
-    expect(await lessonRow(db, userId, course.videoId)).toMatchObject({ videoPositionSeconds: 50, lastBeatAt: T0 + 21 * SECOND, completedAt: null });
+    expect(await beat({ db, actor: learner, lessonId: course.videoId, at: T0 + 21 * SECOND, position: 10 })).toMatchObject({ positionSeconds: 45 });
+    expect(await lessonRow(db, userId, course.videoId)).toMatchObject({ videoPositionSeconds: 45, lastBeatAt: T0 + 21 * SECOND, completedAt: null });
+    expect(await ledgerOf(db, userId)).toEqual([]);
+  });
+
+  it("beats sent every 200 ms credit no more than 2x the real time since the first beat", async () => {
+    const { db, course, learner, userId } = await setup();
+    await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.videoId, now: T0 });
+    // 21 s of beats 200 ms apart, each claiming the end. Without the per-lesson cap each beat would add the 5 s
+    // margin and the 300 s video would be done (270 s) after about 11 s.
+    let result = await beat({ db, actor: learner, lessonId: course.videoId, at: T0, position: 300 });
+    for (let ms = 200; ms <= 21_000; ms += 200) {
+      result = await beat({ db, actor: learner, lessonId: course.videoId, at: T0 + ms, position: 300 });
+    }
+    expect(result).toMatchObject({ positionSeconds: 2 * 21 + 5, completed: false });
+    expect((await lessonRow(db, userId, course.videoId))?.completedAt).toBeNull();
     expect(await ledgerOf(db, userId)).toEqual([]);
   });
 

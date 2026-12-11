@@ -12,11 +12,13 @@ import {
 const T = 1_000_000;
 
 describe("creditBeat", () => {
-  const base = { storedPositionSeconds: 100, durationSeconds: 300, now: T + 20_000 };
+  // The lesson's first beat was 10 minutes ago, so the per-lesson cap doesn't bind unless a test moves it.
+  const base = { storedPositionSeconds: 100, durationSeconds: 300, now: T + 20_000, firstBeatAt: T - 600_000 };
 
   it("credits the first beat only the margin", () => {
-    expect(creditBeat({ ...base, storedPositionSeconds: 0, lastBeatAt: null, reportedPositionSeconds: 250 })).toBe(BEAT_MARGIN_SECONDS);
-    expect(creditBeat({ ...base, storedPositionSeconds: 0, lastBeatAt: null, reportedPositionSeconds: 3 })).toBe(3);
+    const first = { ...base, storedPositionSeconds: 0, lastBeatAt: null, firstBeatAt: null };
+    expect(creditBeat({ ...first, reportedPositionSeconds: 250 })).toBe(BEAT_MARGIN_SECONDS);
+    expect(creditBeat({ ...first, reportedPositionSeconds: 3 })).toBe(3);
   });
 
   it("credits at most 2x the real time since the last beat plus the margin", () => {
@@ -24,6 +26,22 @@ describe("creditBeat", () => {
     expect(creditBeat({ ...base, lastBeatAt: T, reportedPositionSeconds: 290 })).toBe(145);
     // Normal playback is credited as reported.
     expect(creditBeat({ ...base, lastBeatAt: T, reportedPositionSeconds: 120 })).toBe(120);
+  });
+
+  it("adds the margin once per lesson: beats a fraction of a second apart can't add it up", () => {
+    // The last beat was 0.2 s ago and the first 20 s ago: at most 2 x 20 + 5 = 45 in total, so nothing new here.
+    expect(creditBeat({ ...base, firstBeatAt: T, lastBeatAt: T + 19_800, reportedPositionSeconds: 300 })).toBe(100);
+    expect(creditBeat({ ...base, storedPositionSeconds: 42, firstBeatAt: T, lastBeatAt: T + 19_800, reportedPositionSeconds: 300 })).toBe(45);
+
+    // A script beating every 200 ms for a minute gets no more than 2x that minute plus one margin.
+    let stored = 0;
+    let lastBeatAt: number | null = null;
+    for (let at = T; at <= T + 60_000; at += 200) {
+      const firstBeatAt = lastBeatAt === null ? null : T;
+      stored = creditBeat({ storedPositionSeconds: stored, lastBeatAt, firstBeatAt, reportedPositionSeconds: 3_600, durationSeconds: 3_600, now: at });
+      lastBeatAt = at;
+    }
+    expect(stored).toBe(60 * 2 + BEAT_MARGIN_SECONDS);
   });
 
   it("never goes back, never past the video's length, and ignores a clock that ran backwards", () => {

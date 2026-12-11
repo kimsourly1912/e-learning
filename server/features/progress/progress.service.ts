@@ -136,6 +136,9 @@ export async function recordHeartbeat(options: RecordHeartbeatOptions) {
   const positionSeconds = creditBeat({
     storedPositionSeconds: row?.videoPositionSeconds ?? 0,
     lastBeatAt: row?.lastBeatAt ?? null,
+    // A video lesson's row is made by its first beat (or by a carryover, already done), so its creation time is
+    // when this learner started watching it.
+    firstBeatAt: row?.createdAt ?? null,
     reportedPositionSeconds: reported,
     durationSeconds: lesson.durationSeconds,
     now,

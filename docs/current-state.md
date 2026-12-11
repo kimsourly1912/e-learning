@@ -87,7 +87,7 @@ Rewritten at the end of each milestone. Last update: M8 (2026-12-11).
   `server/features/courses/player.*`. Procedures: `learn.openLesson` (`anyone`), `learn.myLearning`,
   `progress.heartbeat`, `progress.completeDocument`, `progress.carryover`, `document.download` (all `signedIn`).
   Opening any visible lesson while signed in starts the course and records the last lesson. A heartbeat credits at
-  most 2x real time plus 5 s, keeps the highest position, and at 90% completes the lesson and pays
+  most 2x real time plus 5 s (the 5 s once per lesson, so frequent beats don't add up), keeps the highest position, and at 90% completes the lesson and pays
   `lesson_done` in the same batch; it is a compare-and-set on `last_beat_at`, so two tabs can't add up (409
   `PROGRESS_CHANGED`; [decision 0025](decisions/0025-heartbeat-credit-compare-and-set.md)). Documents get "Mark as
   complete". Ticks, percent done and "continue" are worked out on read from visible lessons only, so a removed

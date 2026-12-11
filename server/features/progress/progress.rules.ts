@@ -21,22 +21,33 @@ export interface CreditBeatOptions {
   storedPositionSeconds: number;
   /** Time of the last accepted beat, null before the first. */
   lastBeatAt: number | null;
+  /** Time of the lesson's first accepted beat (when its progress row was made), null before the first. */
+  firstBeatAt: number | null;
   /** The position the browser says the player is at. Never trusted beyond the allowance. */
   reportedPositionSeconds: number;
   durationSeconds: number;
   now: number;
 }
 
+/** Seconds of video that `elapsedMs` of real time may credit: MAX_PLAYBACK_RATE times it, plus the margin. */
+function allowanceSeconds(elapsedMs: number) {
+  return Math.floor((Math.max(0, elapsedMs) / 1000) * MAX_PLAYBACK_RATE) + BEAT_MARGIN_SECONDS;
+}
+
 /**
  * The position a heartbeat may save: the reported one, but at most the stored position plus the real time since the
  * last beat (times MAX_PLAYBACK_RATE) plus a margin, and never past the video's length. It only moves forward, so
  * seeking back or a second tab never lowers it, and two tabs share one clock (last_beat_at), so they never add up.
+ *
+ * The margin is added once per lesson, not once per beat: the position is also capped at MAX_PLAYBACK_RATE times the
+ * real time since the lesson's first beat plus one margin. Without that cap, beats sent every fraction of a second
+ * would each add the margin and complete a 10-minute video in about 20 seconds (M8 review).
  */
 export function creditBeat(options: CreditBeatOptions) {
-  const { storedPositionSeconds, lastBeatAt, reportedPositionSeconds, durationSeconds, now } = options;
-  const elapsedSeconds = lastBeatAt === null ? 0 : Math.max(0, now - lastBeatAt) / 1000;
-  const allowance = Math.floor(elapsedSeconds * MAX_PLAYBACK_RATE) + BEAT_MARGIN_SECONDS;
-  const credited = Math.min(reportedPositionSeconds, durationSeconds, storedPositionSeconds + allowance);
+  const { storedPositionSeconds, lastBeatAt, firstBeatAt, reportedPositionSeconds, durationSeconds, now } = options;
+  const sinceLastBeat = storedPositionSeconds + allowanceSeconds(lastBeatAt === null ? 0 : now - lastBeatAt);
+  const sinceFirstBeat = allowanceSeconds(firstBeatAt === null ? 0 : now - firstBeatAt);
+  const credited = Math.min(reportedPositionSeconds, durationSeconds, sinceLastBeat, sinceFirstBeat);
   return Math.max(storedPositionSeconds, Math.floor(credited));
 }
 
