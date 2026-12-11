@@ -105,6 +105,14 @@ async function signIn(page: Page, email: string, password: string) {
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
 }
 
+/**
+ * Waits until the page itself is at `path`. A glob like `**\/learn/...` would also match the sign-in or sign-up page,
+ * whose `returnTo` the router shows with plain slashes.
+ */
+function waitForPath(page: Page, path: string, options: { timeout?: number } = {}) {
+  return page.waitForURL((url) => url.pathname === path, options);
+}
+
 function outlineLesson(page: Page, lessonId: string) {
   return page.getByTestId(`outline-lesson-${lessonId}`);
 }
@@ -134,7 +142,7 @@ test("a signed-in learner's video completes at 90% from real-time heartbeats, an
   const lessonPath = `/learn/${course.slug}/${course.videoId}`;
   await learner.goto(`${HOST}/sign-in?returnTo=${encodeURIComponent(lessonPath)}`);
   await signIn(learner, email, password);
-  await learner.waitForURL(`**${lessonPath}`);
+  await waitForPath(learner, lessonPath);
   await expect(learner.getByTestId("course-percent")).toContainText("0 of 2 done");
 
   await learner.getByTestId("stand-in-play").click();
@@ -171,7 +179,7 @@ test("a visitor watches a video, gets the prompts, signs in and lands back on th
   // From the public course page, "Start learning free" opens the first lesson as a full page.
   await visitor.goto(`${HOST}/courses/${course.slug}`);
   await visitor.getByTestId("start-learning").click();
-  await visitor.waitForURL(`**${lessonPath}`);
+  await waitForPath(visitor, lessonPath);
   await expect(visitor.getByTestId("course-percent")).toHaveCount(0);
 
   await visitor.getByTestId("stand-in-play").click();
@@ -197,7 +205,7 @@ test("a visitor watches a video, gets the prompts, signs in and lands back on th
   // Prompt 7: sign in from the document and come back to it, the reading now open and the video carried over.
   await visitor.getByRole("link", { name: "I have an account" }).click();
   await signIn(visitor, email, password);
-  await visitor.waitForURL(`**/learn/${course.slug}/${course.documentId}`);
+  await waitForPath(visitor, `/learn/${course.slug}/${course.documentId}`);
   await expect(visitor.getByText("The reading text.")).toBeVisible();
   await expect(outlineLesson(visitor, course.videoId)).toHaveAttribute("data-completed", "true");
   await expect(visitor.getByTestId("course-percent")).toContainText("1 of 2 done");
@@ -223,14 +231,14 @@ test.describe("with internet", () => {
     const prompt = visitor.getByTestId("sign-up-prompt");
     await expect(prompt).toContainText("Sign up free to save your progress", { timeout: 30_000 });
     await prompt.getByTestId("prompt-sign-up").click();
-    await visitor.waitForURL("**/sign-up?**");
+    await waitForPath(visitor, "/sign-up");
 
     await visitor.getByLabel("Email").fill(`signup-${suffix}@example.com`);
     await visitor.getByLabel("Password").fill("sign up password long enough");
     // Cloudflare's test widget passes on its own after a moment; until then the form asks to complete the check.
     await expect(async () => {
-      await visitor.getByRole("button", { name: "Sign up", exact: true }).click();
-      await visitor.waitForURL(`**${lessonPath}`, { timeout: 3_000 });
+      if (new URL(visitor.url()).pathname === "/sign-up") await visitor.getByRole("button", { name: "Sign up", exact: true }).click({ timeout: 2_000 });
+      await waitForPath(visitor, lessonPath, { timeout: 3_000 });
     }).toPass({ timeout: 30_000 });
 
     await expect(outlineLesson(visitor, course.videoId)).toHaveAttribute("data-completed", "true");
@@ -258,7 +266,7 @@ test.describe("a real unlisted YouTube video", () => {
 
     await learner.goto(`${HOST}/sign-in?returnTo=${encodeURIComponent(lessonPath)}`);
     await signIn(learner, email, password);
-    await learner.waitForURL(`**${lessonPath}`);
+    await waitForPath(learner, lessonPath);
     await learner.frameLocator("iframe[src*='youtube-nocookie.com']").locator(".ytp-large-play-button").click();
     await expect(outlineLesson(learner, course.videoId)).toHaveAttribute("data-completed", "true", { timeout: videoSeconds * 1_000 + 60_000 });
     expect(problems.filter((problem) => problem.includes("Content Security Policy"))).toEqual([]);
