@@ -1,0 +1,14 @@
+packages:
+  - spikes/*
+
+# Packages allowed to run install scripts (native binaries).
+allowBuilds:
+  esbuild: true
+  workerd: true
+  vue-demi: true
+
+# tar < 8 has high-severity advisories. It is a build-time-only dependency
+# (nitropack > @vercel/nft > @mapbox/node-pre-gyp > tar) and never ships in the Worker.
+# Remove this once @mapbox/node-pre-gyp depends on tar 8 itself.
+overrides:
+  tar: 8.1.6

@@ -1,0 +1,110 @@
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import GithubSlugger from "github-slugger";
+import { describe, expect, it } from "vitest";
+
+const ROOT = resolve(import.meta.dirname, "../..");
+const SKIP_DIRS = new Set(["node_modules", ".git", ".nuxt", ".output", ".data", ".wrangler", "dist", "coverage"]);
+
+function listMarkdownFiles(dir: string): string[] {
+  const files: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      if (!SKIP_DIRS.has(entry.name)) files.push(...listMarkdownFiles(join(dir, entry.name)));
+    } else if (entry.name.endsWith(".md")) {
+      files.push(join(dir, entry.name));
+    }
+  }
+  return files;
+}
+
+/** Removes fenced code blocks and inline code, so example links inside code are not checked. */
+function stripCode(markdown: string) {
+  return markdown.replace(/^(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1\s*$/gm, "").replace(/`[^`\n]*`/g, "");
+}
+
+function headingAnchors(markdown: string) {
+  const slugger = new GithubSlugger();
+  const anchors = new Set<string>();
+  for (const line of stripCode(markdown).split("\n")) {
+    const match = /^#{1,6}\s+(.+?)\s*#*\s*$/.exec(line);
+    if (match?.[1]) anchors.add(slugger.slug(match[1]));
+  }
+  return anchors;
+}
+
+interface MarkdownLink {
+  file: string;
+  target: string;
+}
+
+function relativeLinks(file: string): MarkdownLink[] {
+  const text = stripCode(readFileSync(file, "utf8"));
+  const links: MarkdownLink[] = [];
+  // Inline links [text](target) and images ![alt](target). Reference-style links are not used in this repo.
+  for (const match of text.matchAll(/!?\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) {
+    const target = match[1];
+    if (!target || /^[a-z][a-z0-9+.-]*:/i.test(target)) continue; // http:, https:, mailto:
+    links.push({ file, target });
+  }
+  return links;
+}
+
+const markdownFiles = listMarkdownFiles(ROOT);
+const allLinks = markdownFiles.flatMap(relativeLinks);
+
+describe("docs links", () => {
+  it("finds the docs", () => {
+    expect(markdownFiles.length).toBeGreaterThan(10);
+  });
+
+  it.each(allLinks.map((link) => [`${relative(ROOT, link.file)} -> ${link.target}`, link] as const))(
+    "%s resolves",
+    (_name, link) => {
+      const [pathPart = "", anchor] = link.target.split("#");
+      const targetPath = pathPart === "" ? link.file : resolve(dirname(link.file), decodeURI(pathPart));
+
+      expect(existsSync(targetPath), `missing file: ${relative(ROOT, targetPath)}`).toBe(true);
+
+      if (anchor && targetPath.endsWith(".md") && statSync(targetPath).isFile()) {
+        const anchors = headingAnchors(readFileSync(targetPath, "utf8"));
+        expect(anchors.has(anchor), `missing heading #${anchor} in ${relative(ROOT, targetPath)}`).toBe(true);
+      }
+    },
+  );
+});
+
+describe("decision files", () => {
+  const decisionsDir = join(ROOT, "docs/decisions");
+  const files = readdirSync(decisionsDir).filter((name) => name !== "README.md");
+  const index = readFileSync(join(decisionsDir, "README.md"), "utf8");
+
+  it.each(files)("%s is named NNNN-kebab-title.md", (name) => {
+    expect(name).toMatch(/^\d{4}-[a-z0-9]+(?:-[a-z0-9]+)*\.md$/);
+  });
+
+  it.each(files)("%s is listed in docs/decisions/README.md", (name) => {
+    expect(index).toContain(`(${name})`);
+  });
+
+  it("has no duplicate numbers", () => {
+    const numbers = files.map((name) => name.slice(0, 4));
+    expect(new Set(numbers).size).toBe(numbers.length);
+  });
+});
+
+describe("agent docs size", () => {
+  const limits: Array<[string, number]> = [
+    ["AGENTS.md", 6 * 1024],
+    ["app/AGENTS.md", 3 * 1024],
+    ["server/AGENTS.md", 4 * 1024],
+  ];
+
+  it.each(limits)("%s is under its size target", (path, limit) => {
+    expect(statSync(join(ROOT, path)).size).toBeLessThan(limit);
+  });
+
+  it("CLAUDE.md only loads AGENTS.md", () => {
+    expect(readFileSync(join(ROOT, "CLAUDE.md"), "utf8").trim()).toBe("@AGENTS.md");
+  });
+});

@@ -1,0 +1,20 @@
+# Docs index
+
+Read only what the task needs. [AGENTS.md](../AGENTS.md) has the routing table.
+
+| Doc | Read it when |
+| --- | --- |
+| [current-state.md](current-state.md) | Starting any task: what is built, what is next, known gaps |
+| [plan.md](plan.md) | Building a milestone: scope, tests and done checks per milestone |
+| [spec.md](spec.md) | You need a product rule (what v1 does) |
+| [data-model.md](data-model.md) | Adding or changing a table, constraint or delete rule |
+| [tech-stack.md](tech-stack.md) | You need the reasoning behind the stack (the agreed source doc) |
+| [architecture.md](architecture.md) | Adding server or app code: layers, who owns what, rendering |
+| [security.md](security.md) | Auth, roles, policies, CSP, rate limits, data deletion |
+| [feature-standard.md](feature-standard.md) | Planning and building a new feature |
+| [verification.md](verification.md) | Running or writing tests; proving a guard works |
+| [decisions/](decisions/README.md) | You want to know why something was chosen |
+| [open-questions.md](open-questions.md) | Questions waiting on the owner; add yours here, never guess |
+
+spec.md, data-model.md, tech-stack.md and plan.md were copied from the owner's Claude Docs on Dec 11, 2026.
+The repo copies are now the ones agents read; a rule changes there.

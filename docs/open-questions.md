@@ -1,0 +1,16 @@
+# Open questions
+
+Questions the spec and docs don't answer. Agents add them here and ask; they never guess a product rule.
+When the owner answers, move the answer into the right doc (spec, data model or a decision) and delete the question.
+
+## Waiting on the owner
+
+### Certificate names outside the Latin alphabet (needed by M10)
+
+The certificate PDF font (Lora) covers Latin letters only. A learner could type their full name in Khmer script.
+Options: (a) the certificate name allows Latin letters, spaces, hyphens and apostrophes only, with a clear message;
+(b) bundle a Khmer font too (a larger Worker bundle). The spec says v1 is English-only but doesn't say what a
+certificate name may contain. Recommendation: (a) for v1.
+
+Whatever is decided must be enforced when the certificate name is saved (M3/M10), not when the PDF is built:
+with a custom font, pdf-lib draws blank boxes for missing glyphs instead of throwing (PR #2 review).
