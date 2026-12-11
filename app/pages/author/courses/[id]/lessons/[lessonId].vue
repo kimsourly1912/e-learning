@@ -5,8 +5,9 @@ import type { DocumentJson } from "#shared/courses";
 import { DocumentEditor, FilePickButton, useAuthorErrors } from "~/features/authoring";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
-// One lesson in the author area. The form remembers the lesson version it was filled from; a save from an older
-// tab gets 409 and the page reloads the latest version.
+// One lesson in the author area. The form remembers the lesson version it was filled from. A save from an older
+// tab gets 409: the page keeps the author's title, length, video and document text as typed, and replaces them with
+// the latest version only when the author chooses to, so a long document is never thrown away.
 
 useSeoMeta({ title: "Edit lesson · E-learning", robots: "noindex" });
 
@@ -23,6 +24,8 @@ const uploading = ref(false);
 const form = reactive({ title: "", minutes: 0, seconds: 0, videoLink: "" });
 const documentBody = ref<DocumentJson | null>(null);
 const formVersion = ref(0);
+/** True after a 409 while the form still holds edits made on an older version. */
+const conflict = ref(false);
 
 const video = computed(() => (lesson.value?.type === "video" ? parseVideoLink(form.videoLink) : null));
 const VIDEO_LINKS = { youtube: "https://www.youtube.com/watch?v=", vimeo: "https://vimeo.com/", stream: "" } as const;
@@ -48,6 +51,22 @@ async function load() {
   }
 }
 
+/** After a 409: refresh the lesson (PDF, version) but keep what the author typed in the form and editor. */
+async function showLatestAfterConflict() {
+  try {
+    lesson.value = await useRpc().lesson.get({ id: lessonId });
+    conflict.value = true;
+  } catch (error) {
+    await report(error);
+  }
+}
+
+/** The author chose to drop their edits and continue from the latest version. */
+function loadLatest() {
+  if (lesson.value) fill(lesson.value);
+  conflict.value = false;
+}
+
 async function save() {
   if (!lesson.value) return;
   if (lesson.value.type === "video" && !video.value) return;
@@ -62,10 +81,11 @@ async function save() {
       ...(lesson.value.type === "document" ? { documentBody: documentBody.value } : {}),
     });
     fill(view);
+    conflict.value = false;
     toast.add({ title: "Lesson saved" });
   } catch (error) {
     const code = await report(error);
-    if (code === "VERSION_CONFLICT") await load();
+    if (code === "VERSION_CONFLICT") await showLatestAfterConflict();
   } finally {
     saving.value = false;
   }
@@ -85,7 +105,7 @@ async function uploadPdf(file: File) {
     applyPdfChange(await useRpc().lesson.uploadPdf({ id: lessonId, expectedVersion: lesson.value.version, file }));
   } catch (error) {
     const code = await report(error);
-    if (code === "VERSION_CONFLICT") await load();
+    if (code === "VERSION_CONFLICT") await showLatestAfterConflict();
   } finally {
     uploading.value = false;
   }
@@ -98,7 +118,7 @@ async function removePdf() {
     applyPdfChange(await useRpc().lesson.removePdf({ id: lessonId, expectedVersion: lesson.value.version }));
   } catch (error) {
     const code = await report(error);
-    if (code === "VERSION_CONFLICT") await load();
+    if (code === "VERSION_CONFLICT") await showLatestAfterConflict();
   } finally {
     uploading.value = false;
   }
@@ -135,6 +155,26 @@ onMounted(load);
       class="mt-4 space-y-6"
       @submit.prevent="save"
     >
+      <div
+        v-if="conflict"
+        class="space-y-2"
+        data-testid="version-conflict"
+      >
+        <UAlert
+          color="warning"
+          variant="subtle"
+          title="This lesson changed in another tab or window"
+          description="Your unsaved changes are still below, but they can't be saved over the newer version. Copy anything you want to keep, then load the latest version."
+        />
+        <UButton
+          type="button"
+          color="warning"
+          variant="outline"
+          label="Load the latest version"
+          @click="loadLatest"
+        />
+      </div>
+
       <div class="flex items-center gap-3">
         <h1 class="text-2xl font-semibold">
           Edit lesson

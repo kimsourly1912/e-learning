@@ -60,7 +60,7 @@ export const courses = sqliteTable(
     updatedAt: integer("updated_at").notNull(),
   },
   (table) => [
-    check("courses_title_length", sql`length(${table.title}) between 1 and 120`),
+    check("courses_title_length", sql`length(trim(${table.title})) between 1 and 120`),
     check("courses_slug_format", slugCheck(table.slug)),
     check("courses_access_type", sql`${table.accessType} in ('free', 'paid')`),
     check("courses_status", sql`${table.status} in ('draft', 'published', 'unpublished')`),

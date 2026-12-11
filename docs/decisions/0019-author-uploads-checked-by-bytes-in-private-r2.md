@@ -35,5 +35,8 @@ courses become public in M6.
 ## Consequences
 
 - The Worker reads each upload into memory (at most 10 MB, well inside the 128 MB limit).
-- A non-author's oversized request body is read before the policy refuses it; the RPC rate limit bounds that.
+- oRPC reads and parses the whole body before the policy runs, so the RPC route (`server/routes/rpc/[...].ts`,
+  `server/utils/request-body.ts`) checks first: a multipart upload from anyone but an author is refused with 401 or
+  403 before its body is read, and every body is capped (JSON 2 MiB, uploads 10 MiB plus 512 KiB) by its declared
+  length and again while it is read, with 413 `PAYLOAD_TOO_LARGE`.
 - File names change with every upload, so served files may be cached privately for an hour.

@@ -29,7 +29,7 @@ CREATE TABLE `courses` (
 	`created_at` integer NOT NULL,
 	`updated_at` integer NOT NULL,
 	FOREIGN KEY (`category_id`) REFERENCES `categories`(`id`) ON UPDATE no action ON DELETE restrict,
-	CONSTRAINT "courses_title_length" CHECK(length("courses"."title") between 1 and 120),
+	CONSTRAINT "courses_title_length" CHECK(length(trim("courses"."title")) between 1 and 120),
 	CONSTRAINT "courses_slug_format" CHECK(length("courses"."slug") between 1 and 80 and "courses"."slug" not glob '*[^a-z0-9-]*' and "courses"."slug" not like '-%' and "courses"."slug" not like '%-' and "courses"."slug" not like '%--%'),
 	CONSTRAINT "courses_access_type" CHECK("courses"."access_type" in ('free', 'paid')),
 	CONSTRAINT "courses_status" CHECK("courses"."status" in ('draft', 'published', 'unpublished')),

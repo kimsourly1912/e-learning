@@ -56,6 +56,11 @@ describe("lessons", () => {
 });
 
 describe("courses and categories", () => {
+  it("a course title of only spaces is refused, like section and lesson titles", async () => {
+    await expect(run(`update courses set title = '   ' where id = 'c1'`)).rejects.toThrow(/courses_title_length/);
+    await expect(run(`update courses set title = ' Fine ' where id = 'c1'`)).resolves.toBeDefined();
+  });
+
   it("a published course must have a category", async () => {
     await expect(run(`update courses set status = 'published', published_at = ${NOW} where id = 'c1'`)).rejects.toThrow(/courses_published_has_category/);
     await run(`insert into categories (id, name, slug, created_at, updated_at) values ('k1', 'Data', 'data', ${NOW}, ${NOW})`);

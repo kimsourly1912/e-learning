@@ -8,7 +8,8 @@ Rewritten at the end of each milestone. Last update: M4 (2026-12-11).
   Nuxt UI 4, strict TypeScript, ESLint, Vitest 5, pnpm 12.
 - **oRPC API (M2):** contract in `shared/contracts/` (schemas plus one policy name per procedure), router in
   `server/orpc/router.ts`, mounted at `/rpc` (`server/routes/rpc/[...].ts`). The policy runs before input
-  validation; no policy = 403, unknown policy = 500. Procedures: `health.check`, `profile.*`, and the author-only
+  validation; no policy = 403, unknown policy = 500. The route caps bodies and refuses non-author uploads before
+  oRPC reads them (`server/utils/request-body.ts`). Procedures: `health.check`, `profile.*`, and the author-only
   `category.*`, `course.*`, `section.*`, `lesson.*` (M4). File uploads go as multipart through oRPC.
 - **Auth (M3):** Better Auth 1.7 used directly at `/api/auth/*` (`server/auth/auth.ts`, `server/auth/instance.ts`;
   [decision 0013](decisions/0013-better-auth-direct-with-absolute-session-limit.md)). Google and email/password,
@@ -41,10 +42,11 @@ Rewritten at the end of each milestone. Last update: M4 (2026-12-11).
   `/files/<folder>/<ownerId>/<file>`, author-only for now, only while a row points at the key.
 - **Author pages (M4):** `/author` (courses and categories), `/author/courses/<id>` (details, cover, outline with
   sections and lessons, reorder, delete draft), `/author/courses/<id>/lessons/<lessonId>` (lesson editor). SPA
-  (`ssr: false`). A 409 shows "changed in another tab" with a reload button. Code in `app/features/authoring/`.
+  (`ssr: false`). A 409 keeps the author's unsaved edits in the form and shows "changed in another tab or window"
+  with a "Load the latest version" button. Code in `app/features/authoring/`.
 - **Stale chunks after a deploy:** `app/plugins/chunk-error-reload.client.ts` reloads the page once when a chunk
   fails to load outside a navigation (Nuxt itself handles failed navigations); a second failure on the same path
-  within 10 s shows the error instead of looping ([decision 0018](decisions/0018-reload-once-on-stale-chunks.md)).
+  within 60 s shows the error instead of looping ([decision 0018](decisions/0018-reload-once-on-stale-chunks.md)).
 - **Policies (M2):** `server/auth/policies.ts`: `anyone`, `signedIn`, `verifiedLearner`, `author`.
 - **Errors:** shared codes (`server/utils/errors.ts`), one mapping (`server/orpc/errors.ts`). Every API error,
   middleware ones too, is `{ code, status, message, data: { requestId } }`
@@ -111,11 +113,13 @@ Still open: certificate names outside the Latin alphabet ([open-questions.md](op
 - If a route ever turns on Nuxt's HTML streaming, the CSP hashes no longer cover it (decision 0011).
 - `pnpm-workspace.yaml` overrides `tar` to 8.1.6 (build-time only). Remove once upstream moves to tar 8.
 - pnpm 12 refuses packages released less than a day ago; don't add `minimumReleaseAgeExclude` entries.
-- Lesson images uploaded to the editor and then deleted from the text stay in R2 (they stop being served once
-  the saved document no longer points at them, and go when the lesson or course is deleted). M13's cleanup job
-  should delete unreferenced ones.
-- An upload's body is read before the policy check (oRPC parses multipart first). The RPC body limit and the
-  rate limit cap it; only authors get past the policy.
+- A document image removed from the text is queued for R2 deletion when the lesson is saved. An image that was
+  uploaded but never saved into the text (the author deleted it before saving, or left the page) stays in R2 and
+  is still served to authors, because `/files` serves any image under that lesson's folder. M13's cleanup job
+  should delete images no saved document points at.
+- oRPC reads the whole request body before the policy runs, so the RPC route checks first: uploads from
+  non-authors are refused before their body is read, and every body is capped (JSON 2 MiB, uploads 10.5 MiB;
+  413 `PAYLOAD_TOO_LARGE`). See `server/utils/request-body.ts`.
 - The `/files` route is author-only, so the learner side (M6 covers, M8 lesson files) must widen it.
 - Slugs can still change after publish (open question above).
 - The author pages have no component tests. `test/e2e/author.spec.ts` runs M4's "done when" on the built Worker

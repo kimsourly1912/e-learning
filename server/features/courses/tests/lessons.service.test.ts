@@ -206,4 +206,25 @@ describe("lesson files", () => {
     expect(saved.documentBody).toEqual({ type: "doc", content: [{ type: "image", attrs: { src, alt: "Diagram", title: null } }] });
     expect(await errorOf(uploadLessonImage({ ...context, files: store, input: { id: videoId, file: fileOf(PNG_BYTES, "a.png", "image/png") } }))).toMatchObject({ code: "LESSON_FIELDS_DONT_FIT" });
   });
+
+  it("queues an image for deletion once a saved document no longer shows it, and keeps the ones still shown", async () => {
+    const context = authorContext(db);
+    const { documentId } = await buildCourse(db);
+    const { store } = createMemoryFileStore();
+    const first = await uploadLessonImage({ ...context, files: store, input: { id: documentId, file: fileOf(PNG_BYTES, "a.png", "image/png") } });
+    const second = await uploadLessonImage({ ...context, files: store, input: { id: documentId, file: fileOf(PNG_BYTES, "b.png", "image/png") } });
+    const image = (src: string) => ({ type: "image", attrs: { src } });
+    const save = (expectedVersion: number, content: unknown[]) =>
+      updateLesson({ ...context, input: { id: documentId, expectedVersion, title: "Reading", durationSeconds: 600, documentBody: { type: "doc", content } } });
+
+    await save(1, [image(first.src), image(second.src)]);
+    expect(await db.select().from(outboxMessages).all()).toHaveLength(0);
+
+    await save(2, [image(second.src)]);
+    const queued = await db.select().from(outboxMessages).all();
+    expect(queued.map((row) => JSON.parse(row.payloadJson))).toEqual([{ key: first.src.replace(/^\/files\//, "") }]);
+
+    await updateLesson({ ...context, input: { id: documentId, expectedVersion: 3, title: "Renamed", durationSeconds: 600 } });
+    expect(await db.select().from(outboxMessages).all()).toHaveLength(1);
+  });
 });

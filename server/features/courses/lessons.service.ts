@@ -150,11 +150,12 @@ export interface UpdateLessonOptions extends AuthorContext {
 /**
  * Saves a lesson's title, length and its type's own content: a video's host and id, or a document's body
  * (sanitized here before it is saved, decision 0017). Fields of another type are refused. Progress points at the
- * lesson id, so fixing text or swapping a video keeps every learner's progress (spec).
+ * lesson id, so fixing text or swapping a video keeps every learner's progress (spec). Images that the old body
+ * showed and the new one doesn't are queued for deletion from R2 in the same batch, so they stop being served.
  */
 export async function updateLesson(options: UpdateLessonOptions) {
   const { input, ...context } = options;
-  const { db } = context;
+  const { db, now, afterCommit } = context;
   const lesson = await requireLiveLesson(db, input.id);
   if (lesson.version !== input.expectedVersion) throw versionConflictError(lesson.version);
   if (input.video !== undefined && lesson.type !== "video") throw lessonFieldsDontFitError();
@@ -165,11 +166,23 @@ export async function updateLesson(options: UpdateLessonOptions) {
     changes.videoSource = input.video.source;
     changes.videoRef = input.video.ref;
   }
+  let removedImages: string[] = [];
   if (input.documentBody !== undefined) {
     changes.documentBody = JSON.stringify(sanitizeDocument({ input: input.documentBody, lessonId: lesson.id }));
+    const kept = new Set(storedDocumentImageKeys(changes.documentBody));
+    removedImages = storedDocumentImageKeys(lesson.documentBody).filter((key) => !kept.has(key));
   }
 
-  await saveLessonChanges({ ...context, lesson, expectedVersion: input.expectedVersion, changes, action: "lesson.update" });
+  const r2 = r2DeleteSteps({ db, keys: removedImages, now });
+  await saveLessonChanges({
+    ...context,
+    lesson,
+    expectedVersion: input.expectedVersion,
+    changes,
+    action: "lesson.update",
+    extraSteps: r2.steps,
+  });
+  afterCommit(r2.ids);
   return getLesson({ db, id: lesson.id });
 }
 

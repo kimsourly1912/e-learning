@@ -450,7 +450,7 @@
       "checkConstraints": {
         "courses_title_length": {
           "name": "courses_title_length",
-          "value": "length(\"courses\".\"title\") between 1 and 120"
+          "value": "length(trim(\"courses\".\"title\")) between 1 and 120"
         },
         "courses_slug_format": {
           "name": "courses_slug_format",

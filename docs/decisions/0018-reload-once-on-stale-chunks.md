@@ -14,8 +14,10 @@ error page.
 
 A client plugin (`app/plugins/chunk-error-reload.client.ts`) listens to Nuxt's `app:chunkError` hook (Vite's
 `vite:preloadError`, fired for every failed dynamic import) and calls `reloadNuxtApp` at the page being opened, or
-the current page, with `persistState`. `reloadNuxtApp` skips a second reload of the same path within 10 seconds, so
-a chunk that is really broken shows the error page once instead of reloading forever. Nuxt's default stays on, so
+the current page, with `persistState` and `ttl: 60_000`. `reloadNuxtApp` skips a second reload of the same path
+within that time, so a chunk that is really broken shows the error page once instead of reloading forever. Nuxt's
+default is 10 seconds, which a slow phone can exceed while loading the page, and then it would reload again and
+again. Nuxt's default stays on, so
 after its hourly new-build check, the next route change is a full page load.
 
 ## Alternatives

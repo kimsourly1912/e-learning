@@ -42,8 +42,11 @@ test("a chunk error outside a navigation (a lazy component) also reloads the pag
 
   await reloaded;
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
-  const marker = await page.evaluate(() => sessionStorage.getItem("nuxt:reload"));
-  expect(JSON.parse(marker ?? "{}")).toMatchObject({ path: "/sign-in" });
+  const marker = await page.evaluate(() => ({ stored: sessionStorage.getItem("nuxt:reload"), now: Date.now() }));
+  const parsed = JSON.parse(marker.stored ?? "{}") as { path?: string; expires?: number };
+  expect(parsed).toMatchObject({ path: "/sign-in" });
+  // The guard against a reload loop lasts 60 seconds, not Nuxt's 10, so a slow phone can't loop.
+  expect((parsed.expires ?? 0) - marker.now).toBeGreaterThan(30_000);
 });
 
 test("a chunk that stays broken shows the error once instead of reloading forever", async ({ page, goto }) => {

@@ -3,7 +3,7 @@ import { hashPassword } from "better-auth/crypto";
 import { expect, test } from "@nuxt/test-utils/playwright";
 
 // M4's "done when" on the built Worker: build a draft course with two sections, a video lesson and a document
-// lesson with a PDF, reorder, then save from an older tab and get a clear conflict message.
+// lesson with a PDF, reorder, then save from an older tab and get a clear conflict message that keeps what was typed.
 // `is_author` can't be set through the API (on purpose), so the author is written straight into the Worker's
 // local D1 (the same files `pnpm e2e:serve` uses). Signing in with a password needs no Turnstile or network.
 
@@ -88,4 +88,10 @@ test("an author builds a draft course and a stale tab gets a clear conflict", as
   await older.getByRole("button", { name: "Save details" }).click();
   await expect(older.getByRole("region", { name: /Notifications/ }).getByText("This changed in another tab or window.")).toBeVisible();
   await expect(older.getByRole("heading", { level: 1 })).toHaveText(`Course ${suffix} renamed`);
+  // What was typed in the older tab is kept until the author chooses to load the latest version.
+  await expect(older.getByLabel("Summary")).toHaveValue("Written in the older tab");
+  await older.getByTestId("version-conflict").getByRole("button", { name: "Load the latest version" }).click();
+  await expect(older.getByLabel("Summary")).toHaveValue("");
+  await expect(older.getByLabel("Title")).toHaveValue(`Course ${suffix} renamed`);
+  await expect(older.getByTestId("version-conflict")).toHaveCount(0);
 });

@@ -71,6 +71,25 @@ test("health.check answers through the API", async ({ request, baseURL }) => {
   expect(response.headers()["content-security-policy"]).toContain("default-src 'none'");
 });
 
+test("an API body over the size limit is refused before it is read", async ({ request, baseURL }) => {
+  // oRPC reads the whole body before the policy check, so the route caps it first (server/utils/request-body.ts).
+  const response = await request.post("/rpc/health/check", {
+    headers: { origin: new URL(baseURL!).origin, "content-type": "application/json" },
+    data: JSON.stringify({ json: "x".repeat(3 * 1024 * 1024) }),
+  });
+  expect(response.status()).toBe(413);
+  expect(await response.json()).toMatchObject({ json: { code: "PAYLOAD_TOO_LARGE", data: { requestId: expect.any(String) } } });
+});
+
+test("an upload from a visitor is refused before its body is read", async ({ request, baseURL }) => {
+  const response = await request.post("/rpc/lesson/uploadImage", {
+    headers: { origin: new URL(baseURL!).origin },
+    multipart: { data: JSON.stringify({ json: { id: crypto.randomUUID(), file: {} } }), "0": { name: "a.png", mimeType: "image/png", buffer: Buffer.alloc(16) } },
+  });
+  expect(response.status()).toBe(401);
+  expect(await response.json()).toMatchObject({ json: { code: "UNAUTHENTICATED" } });
+});
+
 test("a write from another site is refused in the API error format", async ({ request }) => {
   const response = await request.post("/rpc/health/check", {
     headers: { origin: "https://evil.example", "content-type": "application/json" },

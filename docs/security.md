@@ -86,7 +86,8 @@ Worker middleware runs in file order (`server/middleware/`):
 
 - Shared codes in `server/utils/errors.ts` (`VALIDATION_FAILED`, `UNAUTHENTICATED`, `FORBIDDEN`,
   `EMAIL_NOT_VERIFIED`, `NOT_FOUND`, `VERSION_CONFLICT`, `INVALID_STATE`, `RATE_LIMITED`, `INTERNAL`,
-  `UNAVAILABLE`), made with factory functions. Services throw them; `server/orpc/errors.ts` is the only place
+  `UNAVAILABLE`), made with factory functions. The RPC route also sends `PAYLOAD_TOO_LARGE` (413) for an
+  oversized body. Services throw them; `server/orpc/errors.ts` is the only place
   they become HTTP.
 - One format for every API error: `{ code, status, message, data: { requestId } }`, also for the origin check,
   rate limits and unknown RPC paths (`sendApiError`; [decision 0015](decisions/0015-one-api-error-format.md)).
@@ -113,7 +114,12 @@ The CSP is off under `nuxt dev`. The Playwright smoke test runs the built Worker
   after a session check, never by a public R2 link. In M4 that route is author-only; M6 opens covers to everyone
   and M8 opens lesson PDFs and images to signed-in learners of published courses.
 - A file key is `<folder>/<ownerId>/<uuid>.<ext>` and is served only while a row still points at it, so a
-  replaced or removed file stops being served at once even before the outbox deletes it.
+  replaced or removed file stops being served at once even before the outbox deletes it. A document image is
+  queued for deletion when a save drops it from the lesson's text.
+- Request bodies on `/rpc/*` are capped before oRPC reads them: JSON at 2 MiB, multipart uploads at 10 MiB plus
+  512 KiB, checked against `Content-Length` and again while streaming; over the cap is 413 `PAYLOAD_TOO_LARGE`.
+  A multipart upload from anyone but an author is refused (401 or 403) before its body is read
+  (`server/utils/request-body.ts`).
 - Uploads are checked by their bytes (PNG, JPEG, WebP, PDF magic numbers), not the browser's type or name, and
   by size (cover and lesson image 2 MB, PDF 10 MB) ([decision 0019](decisions/0019-author-uploads-checked-by-bytes-in-private-r2.md)).
 - Document lessons store editor JSON cleaned by an allowlist on the server: unknown nodes and marks are dropped,

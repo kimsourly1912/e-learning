@@ -6,8 +6,9 @@ import { CourseOutline, FilePickButton, useAuthorErrors } from "~/features/autho
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
 // One course in the author area: details, cover and outline.
-// The details form remembers the course version it was filled from and sends it as expectedVersion; a save from an
-// older tab gets 409 and the page reloads the latest version.
+// The details form remembers the course version it was filled from and sends it as expectedVersion. A save from an
+// older tab gets 409: the page shows the latest course but keeps the author's unsaved edits in the form until they
+// choose to load the latest version, so nothing typed is thrown away.
 
 useSeoMeta({ title: "Edit course · E-learning", robots: "noindex" });
 
@@ -25,6 +26,8 @@ const form = reactive({ title: "", slug: "", summary: "", description: "", categ
 /** The course version the details form was filled from. */
 const formVersion = ref(0);
 const formSnapshot = ref("");
+/** True after a 409 while the form still holds edits made on an older version. */
+const conflict = ref(false);
 
 const NO_CATEGORY = "none";
 const categoryItems = computed(() => [
@@ -57,6 +60,22 @@ function applyCourse(next: CourseView, ownVersionBump: boolean) {
   course.value = next;
 }
 
+/** After a 409: show the latest course, and keep unsaved edits in the form (they are only dropped on request). */
+async function showLatestAfterConflict() {
+  try {
+    applyCourse(await useRpc().course.get({ id: courseId }), false);
+    conflict.value = dirty.value;
+  } catch (error) {
+    await report(error);
+  }
+}
+
+/** The author chose to drop their edits and continue from the latest version. */
+function loadLatest() {
+  if (course.value) fillForm(course.value);
+  conflict.value = false;
+}
+
 async function load() {
   try {
     const [view, list] = await Promise.all([useRpc().course.get({ id: courseId }), useRpc().category.list()]);
@@ -84,10 +103,11 @@ async function saveDetails() {
     });
     course.value = view;
     fillForm(view);
+    conflict.value = false;
     toast.add({ title: "Course saved" });
   } catch (error) {
     const code = await report(error);
-    if (code === "VERSION_CONFLICT") await load();
+    if (code === "VERSION_CONFLICT") await showLatestAfterConflict();
   } finally {
     saving.value = false;
   }
@@ -100,7 +120,7 @@ async function uploadCover(file: File) {
     applyCourse(await useRpc().course.uploadCover({ id: courseId, expectedVersion: course.value.version, file }), true);
   } catch (error) {
     const code = await report(error);
-    if (code === "VERSION_CONFLICT") await load();
+    if (code === "VERSION_CONFLICT") await showLatestAfterConflict();
   } finally {
     uploading.value = false;
   }
@@ -113,7 +133,7 @@ async function removeCover() {
     applyCourse(await useRpc().course.removeCover({ id: courseId, expectedVersion: course.value.version }), true);
   } catch (error) {
     const code = await report(error);
-    if (code === "VERSION_CONFLICT") await load();
+    if (code === "VERSION_CONFLICT") await showLatestAfterConflict();
   } finally {
     uploading.value = false;
   }
@@ -126,7 +146,7 @@ async function deleteCourse() {
     await navigateTo("/author");
   } catch (error) {
     const code = await report(error);
-    if (code === "VERSION_CONFLICT") await load();
+    if (code === "VERSION_CONFLICT") await showLatestAfterConflict();
   }
 }
 
@@ -157,6 +177,25 @@ onMounted(load);
     </p>
 
     <template v-else>
+      <div
+        v-if="conflict"
+        class="mt-6 space-y-2"
+        data-testid="version-conflict"
+      >
+        <UAlert
+          color="warning"
+          variant="subtle"
+          title="This course changed in another tab or window"
+          description="Your unsaved changes are still in the form below, but they can't be saved over the newer version. Copy anything you want to keep, then load the latest version."
+        />
+        <UButton
+          color="warning"
+          variant="outline"
+          label="Load the latest version"
+          @click="loadLatest"
+        />
+      </div>
+
       <div class="mt-4 flex flex-wrap items-center gap-3">
         <h1 class="text-2xl font-semibold">
           {{ course.title }}

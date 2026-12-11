@@ -27,7 +27,9 @@ import {
 import { createSection, removeSection, reorderSections, updateSection } from "./sections.service";
 
 // Course authoring. Every procedure's policy is the author-only one of the same name (shared/contracts and
-// server/auth/policies.ts); the handler applies it before input is read. The actor id comes from the session.
+// server/auth/policies.ts); the handler applies it before input is validated. oRPC has already read the body by
+// then, so the RPC route caps body size and refuses uploads from anyone but the author first
+// (server/utils/request-body.ts). The actor id comes from the session.
 
 function authorContext(context: RpcContext): AuthorContext {
   return {
