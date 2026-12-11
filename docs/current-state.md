@@ -113,7 +113,7 @@ For M5 (steps are in the pull request description):
 1. Confirm or reverse the slug lock ([decision 0020](decisions/0020-course-slug-locked-at-first-publish.md)).
 2. Review the defaults: questions per try 10 to 100; prompt 1,000, explanation 2,000, choice 300, pair and item
    200 characters; 2 to 8 choices; 1 to 10 accepted blank answers.
-3. Answer "Quiz lessons without questions after publish" in [open-questions.md](open-questions.md) before M8.
+3. Answered Dec 11: a quiz lesson with no questions is hidden from learners and left out of completion (plan M8).
 
 Still open: certificate names outside the Latin alphabet ([open-questions.md](open-questions.md)), needed by M10.
 `profile.update` doesn't set the certificate name yet; M10 adds it with that rule.
@@ -147,8 +147,8 @@ Still open: certificate names outside the Latin alphabet ([open-questions.md](op
   non-authors are refused before their body is read, and every body is capped (JSON 2 MiB, uploads 10.5 MiB;
   413 `PAYLOAD_TOO_LARGE`). See `server/utils/request-body.ts`.
 - The `/files` route is author-only, so the learner side (M6 covers, M8 lesson files) must widen it.
-- A published course can still get an empty quiz lesson or lose a quiz's last question. Recommended fix (M8, waiting
-  for the owner): hide such a quiz from learners and leave it out of the finish rule (open questions, plan M8).
+- A published course can still get an empty quiz lesson or lose a quiz's last question. Decided (Dec 11): M8 hides
+  such a quiz from learners and leaves it out of completion (plan M8).
 - Editing a question regenerates its choice and item ids (decision 0021). Quiz and exam attempts (M9, M10) must
   copy what they show.
 - The exam pool page and quiz editor have component tests for the form only; the flow is covered by
