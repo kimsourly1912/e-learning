@@ -1,0 +1,622 @@
+# E-learning web app: data model
+
+Copied from the Claude Doc on Dec 11, 2026. This file is now the copy agents read.
+
+The v1 database has 20 app tables on top of Better Auth's 4, all in one D1 database. Course content is owned by the author and is never hard-deleted once learners have used it. Everything a learner owns hangs off their user row and is deleted with it.
+
+## At a glance
+
+Every learner table points at `user`, so one delete removes a learner's data. Content tables form one tree, `courses` to `sections` to `lessons` to `questions`. Lines show foreign keys; `||--o{` means one to many.
+
+```mermaid
+erDiagram
+  user ||--o{ session : "Better Auth"
+  user ||--o{ account : "Better Auth"
+  user ||--|| profiles : has
+  user ||--o| learner_stats : has
+
+  categories ||--o{ courses : groups
+  courses ||--o{ sections : has
+  sections ||--o{ lessons : has
+  lessons ||--o{ questions : "lesson quiz"
+  sections ||--o{ questions : "exam pool"
+
+  user ||--o{ course_progress : starts
+  courses ||--o{ course_progress : "started by"
+  course_progress ||--o{ lesson_progress : contains
+  lessons ||--o{ lesson_progress : tracks
+  user ||--o{ quiz_attempts : takes
+  lessons ||--o{ quiz_attempts : "quiz of"
+
+  user ||--o{ exam_tries : takes
+  courses ||--o{ exam_tries : "exam of"
+  exam_tries ||--|{ exam_try_questions : "20 fixed questions"
+  questions ||--o{ exam_try_questions : "copied into"
+
+  user ||--o{ certificates : earns
+  courses ||--o{ certificates : "for"
+  exam_tries ||--o| certificates : "passed try"
+
+  user ||--o{ point_events : "ledger"
+  user ||--o{ weekly_points : "weekly total"
+  user ||--o{ user_badges : earns
+  user ||--o{ nickname_reports : "reported"
+  user |o--o{ nickname_reports : "reporter"
+
+  user {
+    text id PK
+    int is_author "added field"
+  }
+  profiles {
+    text user_id PK,FK
+    text nickname UK
+  }
+  courses {
+    text id PK
+    text category_id FK
+    text status
+  }
+  sections {
+    text id PK
+    text course_id FK
+  }
+  lessons {
+    text id PK
+    text course_id FK
+    text section_id FK
+    text type
+  }
+  questions {
+    text id PK
+    text course_id FK
+    text pool
+  }
+  course_progress {
+    text user_id PK,FK
+    text course_id PK,FK
+  }
+  lesson_progress {
+    text user_id PK,FK
+    text lesson_id PK,FK
+  }
+  exam_tries {
+    text id PK
+    text user_id FK
+    text course_id FK
+    text status
+  }
+  exam_try_questions {
+    text try_id PK,FK
+    int position PK
+    text question_id FK
+  }
+  certificates {
+    text id PK "random, public"
+    text user_id FK
+    text course_id FK
+  }
+  point_events {
+    text id PK
+    text user_id FK
+    text item_key "no FK on purpose"
+  }
+  weekly_points {
+    text user_id PK,FK
+    text week_start PK
+  }
+```
+
+Platform tables (`outbox_messages`, `job_runs`, `audit_events`) have no foreign keys and are left out of the diagram.
+
+## Conventions
+
+These rules hold for every table below, so the tables don't repeat them. They follow nuk-cafe-admin's schema files unless a line says otherwise.
+
+| Topic | Rule | Why |
+| --- | --- | --- |
+| Ids | `TEXT` UUID v7 from `newId()`. Better Auth keeps its own ids. | Time-ordered ids keep indexes compact. Same as nuk-cafe-admin. |
+| Certificate id | `TEXT`, 128 random bits (base62, about 22 characters), never v7 | It is a public URL. A v7 id shows its creation time and is partly guessable. |
+| Instants | `INTEGER` milliseconds since 1970 UTC, columns named `*_at` | One clock for all comparisons, like exam deadlines. |
+| Cambodia dates | `TEXT` `YYYY-MM-DD`, worked out in code as UTC+7 (no daylight saving) | Streak days and leaderboard weeks follow Cambodia time. |
+| Week key | `week_start` = the Monday of that Cambodia week, as `YYYY-MM-DD` | A new week starts empty by itself, with no reset job. |
+| Fixed lists | `TEXT` with a `CHECK (x in (...))` | The database refuses an unknown status or type. |
+| Yes or no | `INTEGER` with `CHECK (x in (0, 1))` | SQLite has no boolean type. |
+| JSON | `TEXT` with `CHECK (json_valid(x))` | Bad JSON can't be saved. Valibot checks the shape in the service. |
+| Edits | `version INTEGER NOT NULL DEFAULT 1` on every row a person edits. The client sends `expectedVersion`; the update runs `where id = ? and version = ?` and sets `version = version + 1`. Zero rows changed = 409 `VERSION_CONFLICT`. | Your expectedRevision rule. The column is named `version` to match nuk-cafe-admin and the stack doc. |
+| Counters | Points totals and streaks change with one atomic SQL statement, never read-then-write. They have no `version`. | A learner never edits them. The ledger's unique key stops double pay, so a 409 would only confuse. |
+| Scoping | Every learner table has `user_id`. Repositories take it from the session, never from the client. | Your userId scoping rule. |
+| Foreign keys | Always written out with `on delete` chosen on purpose. D1 enforces foreign keys by default ([D1 docs](https://developers.cloudflare.com/d1/sql-api/foreign-keys/), checked Dec 11, 2026). | The database is the last guard. |
+| Two-column keys | Child rows that copy `course_id` use a foreign key on `(course_id, x_id)` to a unique `(course_id, id)` on the parent. | The database refuses a lesson whose section is in another course. Same trick as nuk-cafe-admin's tenant keys. |
+
+### How deletes work
+
+- **Author content** (sections, lessons, questions) gets `removed_at` once learners may have used it. Hard delete is allowed only while nothing refers to it, and `restrict` keys enforce that. This keeps progress, tries and stats explainable, and an accidental delete can be undone by hand.
+- **Learner data** is hard-deleted with the user row through `cascade`. This is the agreed account deletion rule: profile, progress, points, leaderboard rows and certificates all go.
+- **Points ledger** rows name their lesson or course in plain text, with no foreign key, so earned points survive a removed lesson (agreed rule).
+
+## Accounts and profiles
+
+Better Auth owns `user`, `session`, `account` and `verification`; the app adds one field to `user` and keeps everything else in `profiles`. Only the profiles feature writes `profiles`.
+
+### Better Auth tables (not redesigned)
+
+| Table | What the app uses |
+| --- | --- |
+| `user` | `id`, `email`, `emailVerified` (gate for points, leaderboard and certificates), `name` (from Google, never shown publicly). One added field: `is_author INTEGER NOT NULL DEFAULT 0 CHECK (is_author in (0,1))`, declared with `input: false` so sign-up and profile updates can't set it. You set it by hand in the database. |
+| `session` | Database sessions in HttpOnly cookies (agreed). Its `user_id` key cascades, so deleting a user ends every session at once. |
+| `account` | Google and email/password logins. Cascades with the user. |
+| `verification` | Email verification and password reset tokens. Cleaned up by the daily job. |
+
+### `profiles`
+
+One row per user, made right after sign-up (Better Auth's user-created hook). Any read that needs it inserts it if missing, so a failed hook heals itself.
+
+| Column | Type | Rules |
+| --- | --- | --- |
+| `user_id` | `TEXT` | Primary key. Foreign key to `user.id`, **on delete cascade**. |
+| `nickname` | `TEXT NOT NULL` | `CHECK (length(nickname) between 3 and 20 and nickname not glob '*[^A-Za-z0-9_]*')`. Banned words are checked in code. |
+| `nickname_changed_at` | `INTEGER` | Null while the starting nickname (like `Learner4821`) is unchanged. The 30-day wait counts from here. |
+| `avatar_id` | `TEXT NOT NULL` | One of the preset avatar ids, listed in code. Default is the first preset. |
+| `certificate_name` | `TEXT` | Full name, typed at the first certificate. `CHECK (certificate_name is null or length(trim(certificate_name)) between 1 and 100)`. Never shown on the leaderboard. |
+| `hide_from_leaderboard` | `INTEGER NOT NULL DEFAULT 0` | 0 or 1. Hidden learners still earn points. |
+| `version` | `INTEGER NOT NULL DEFAULT 1` | Settings edits send `expectedVersion`. |
+| `created_at`, `updated_at` | `INTEGER NOT NULL` |  |
+
+Indexes:
+
+- `profiles_nickname_unique` on `lower(nickname)`: two learners can't hold `Dara` and `dara`, even when two saves race.
+
+API: a taken nickname returns 409 `NICKNAME_TAKEN` (caught from the unique index, not only checked before). The UI shows "That nickname is taken".
+
+## Course content
+
+Only you write these tables, through the courses feature. A course is never hard-deleted once a learner has touched it: `restrict` keys from progress, tries and certificates stop the delete, so you unpublish instead.
+
+### `categories`
+
+| Column | Type | Rules |
+| --- | --- | --- |
+| `id` | `TEXT` | Primary key. |
+| `name` | `TEXT NOT NULL` | Unique on `lower(name)`. |
+| `slug` | `TEXT NOT NULL` | Unique. Used in catalog URLs. |
+| `sort_order` | `INTEGER NOT NULL DEFAULT 0` |  |
+| `version`, `created_at`, `updated_at` | `INTEGER NOT NULL` |  |
+
+### `courses`
+
+| Column | Type | Rules |
+| --- | --- | --- |
+| `id` | `TEXT` | Primary key. |
+| `slug` | `TEXT NOT NULL` | Unique. Course page URL. |
+| `title` | `TEXT NOT NULL` | `CHECK (length(title) between 1 and 120)`. |
+| `summary` | `TEXT NOT NULL DEFAULT ''` | Catalog card text. |
+| `description` | `TEXT NOT NULL DEFAULT ''` | Course page text. |
+| `cover_key` | `TEXT` | R2 key of the cover image. Null shows a placeholder. |
+| `category_id` | `TEXT` | Foreign key to `categories.id`, **on delete restrict**. Null only while a draft. |
+| `access_type` | `TEXT NOT NULL DEFAULT 'free'` | `CHECK (access_type in ('free', 'paid'))`. The service refuses `paid` in v1. |
+| `status` | `TEXT NOT NULL DEFAULT 'draft'` | `CHECK (status in ('draft', 'published', 'unpublished'))`. |
+| `exam_questions_per_try` | `INTEGER NOT NULL DEFAULT 20` | `CHECK (exam_questions_per_try >= 10)`. |
+| `published_at` | `INTEGER` | First time it was published. |
+| `version`, `created_at`, `updated_at` | `INTEGER NOT NULL` | `version` also covers the order of the course's sections. |
+
+Table checks:
+
+- `CHECK (status = 'draft' or (category_id is not null and published_at is not null))`: a published or unpublished course always has a category.
+
+Indexes: unique `slug`; `courses_catalog_idx` on `(status, category_id)`.
+
+Publish rules the database can't count (checked in the service, with tests): at least one live lesson, and an exam pool of at least `2 × exam_questions_per_try` live exam questions. Removing an exam question from a published course is refused if the pool would drop below that.
+
+Title search uses `title like '%' || ? || '%'`, a full scan of a small table. D1 caps a LIKE pattern at 50 bytes ([D1 limits](https://developers.cloudflare.com/d1/platform/limits/)), so the search box takes at most 40 characters.
+
+### `sections`
+
+| Column | Type | Rules |
+| --- | --- | --- |
+| `id` | `TEXT` | Primary key. |
+| `course_id` | `TEXT NOT NULL` | Foreign key to `courses.id`, **on delete cascade** (only a draft course can be deleted). |
+| `title` | `TEXT NOT NULL` |  |
+| `sort_order` | `INTEGER NOT NULL DEFAULT 0` |  |
+| `removed_at` | `INTEGER` | Set instead of deleting once learners exist. |
+| `version`, `created_at`, `updated_at` | `INTEGER NOT NULL` | `version` also covers the order of its lessons. |
+
+Keys and indexes: unique `(course_id, id)` for child keys; `sections_course_sort_idx` on `(course_id, sort_order)` where `removed_at is null`.
+
+### `lessons`
+
+One table for all three lesson types. Check constraints make each type carry exactly its own fields.
+
+| Column | Type | Rules |
+| --- | --- | --- |
+| `id` | `TEXT` | Primary key. |
+| `course_id` | `TEXT NOT NULL` | Copied from the section, for fast "lessons of this course" reads. |
+| `section_id` | `TEXT NOT NULL` | Foreign key `(course_id, section_id)` to `sections(course_id, id)`, **on delete cascade**. A lesson can move between sections of the same course only. |
+| `type` | `TEXT NOT NULL` | `CHECK (type in ('video', 'document', 'quiz'))`. Never changes after creation. |
+| `title` | `TEXT NOT NULL` |  |
+| `sort_order` | `INTEGER NOT NULL DEFAULT 0` |  |
+| `duration_seconds` | `INTEGER NOT NULL` | `CHECK (duration_seconds > 0)`. Video: its real length, used for the 90% rule and the heartbeat time cap. Others: estimated time. The catalog's "estimated time" is the sum. |
+| `video_source` | `TEXT` | `CHECK (video_source in ('youtube', 'vimeo', 'stream'))`. Agreed: the host is data, not code. |
+| `video_ref` | `TEXT` | The video id on that host. |
+| `document_body` | `TEXT` | Editor JSON, `json_valid`. Rendered and sanitized on the server. |
+| `pdf_key` | `TEXT` | R2 key of the optional PDF, private bucket. |
+| `removed_at` | `INTEGER` | Agreed: a removed lesson leaves the finish rule; points stay. |
+| `version`, `created_at`, `updated_at` | `INTEGER NOT NULL` | Fixing text or swapping a video keeps progress (agreed), because progress points at the lesson id, not its content. |
+
+Table checks:
+
+- `CHECK ((type = 'video') = (video_source is not null and video_ref is not null))`
+- `CHECK ((type = 'document') = (document_body is not null))`
+- `CHECK (pdf_key is null or type = 'document')`
+
+Keys and indexes: unique `(course_id, id)`; `lessons_section_sort_idx` on `(section_id, sort_order)` where `removed_at is null`; `lessons_course_live_idx` on `(course_id)` where `removed_at is null` (the finish rule counts these).
+
+### `questions`
+
+Lesson quiz questions and exam pool questions share one table. The `pool` column says which, and a check makes each kind point at the right parent.
+
+| Column | Type | Rules |
+| --- | --- | --- |
+| `id` | `TEXT` | Primary key. |
+| `course_id` | `TEXT NOT NULL` |  |
+| `pool` | `TEXT NOT NULL` | `CHECK (pool in ('lesson', 'exam'))`. |
+| `lesson_id` | `TEXT` | For `lesson` questions. Foreign key `(course_id, lesson_id)` to `lessons(course_id, id)`, **on delete cascade**. The service checks the lesson's type is `quiz`. |
+| `section_id` | `TEXT` | For `exam` questions: the course section it tests, used for section scores after a failed try. Foreign key `(course_id, section_id)` to `sections(course_id, id)`, **on delete cascade**. |
+| `type` | `TEXT NOT NULL` | `CHECK (type in ('single', 'multi', 'true_false', 'fill_blank', 'matching', 'ordering'))`. |
+| `prompt` | `TEXT NOT NULL` |  |
+| `content_json` | `TEXT NOT NULL` | Choices, items and pairs: everything safe to send to the browser. `json_valid`. |
+| `answer_key_json` | `TEXT NOT NULL` | Correct answers. `json_valid`. Never selected by any learner-facing query. |
+| `explanation` | `TEXT` | Shown after a lesson quiz try. Never shown for exam questions. |
+| `sort_order` | `INTEGER NOT NULL DEFAULT 0` | Order inside a lesson quiz. |
+| `removed_at` | `INTEGER` |  |
+| `version`, `created_at`, `updated_at` | `INTEGER NOT NULL` |  |
+
+Table checks:
+
+- `CHECK ((pool = 'lesson' and lesson_id is not null and section_id is null) or (pool = 'exam' and lesson_id is null and section_id is not null))`
+
+Indexes: `questions_lesson_idx` on `(lesson_id, sort_order)` where `removed_at is null`; `questions_exam_pool_idx` on `(course_id, section_id)` where `pool = 'exam' and removed_at is null`.
+
+Why two answer columns: the learner repository selects `content_json` only, so a missing mapper step can't leak answers. A test still checks the learner payload has no answer fields (stack doc).
+
+## Learning: progress, quizzes and exam tries
+
+A learner's progress is one row per started course plus one row per touched lesson. Exam tries copy their questions at the start, so later edits never change a try.
+
+### `course_progress`
+
+Made when a signed-in learner opens a course's first lesson (agreed: no enroll step). It also decides access to an unpublished course: a learner may keep studying it only if this row exists (agreed rule).
+
+| Column | Type | Rules |
+| --- | --- | --- |
+| `user_id` | `TEXT NOT NULL` | Foreign key to `user.id`, **on delete cascade**. |
+| `course_id` | `TEXT NOT NULL` | Foreign key to `courses.id`, **on delete restrict**. |
+| `started_at` | `INTEGER NOT NULL` |  |
+| `last_lesson_id` | `TEXT` | For "continue where you left off". Foreign key to `lessons.id`, **on delete set null**. |
+| `last_activity_at` | `INTEGER NOT NULL` | Sorts My learning. |
+| `completed_at` | `INTEGER` | Set in the same batch as the passed exam and the certificate. |
+
+Keys and indexes: primary key `(user_id, course_id)`; `course_progress_mine_idx` on `(user_id, last_activity_at desc)`; `course_progress_course_idx` on `(course_id)` for your stats.
+
+Percent done is worked out on read: completed live lessons divided by live lessons. It is never stored, so adding or removing a lesson can't leave a stale number (agreed: a new lesson must be done by learners still in progress).
+
+### `lesson_progress`
+
+| Column | Type | Rules |
+| --- | --- | --- |
+| `user_id` | `TEXT NOT NULL` |  |
+| `course_id` | `TEXT NOT NULL` | Foreign key `(user_id, course_id)` to `course_progress`, **on delete cascade**: no lesson progress without a started course. |
+| `lesson_id` | `TEXT NOT NULL` | Foreign key `(course_id, lesson_id)` to `lessons(course_id, id)`, **on delete restrict**. This is what forces a lesson with learner data to be removed, not deleted. |
+| `video_position_seconds` | `INTEGER NOT NULL DEFAULT 0` | Highest position the server has credited. `CHECK (video_position_seconds >= 0)`. |
+| `last_beat_at` | `INTEGER` | Time of the last accepted heartbeat. |
+| `completed_at` | `INTEGER` |  |
+| `completed_via` | `TEXT` | `CHECK (completed_via in ('video', 'document', 'quiz', 'carryover'))`. `carryover` = watched as a visitor before sign-up (agreed: counts as watched, no points). |
+| `created_at`, `updated_at` | `INTEGER NOT NULL` |  |
+
+Table checks: `CHECK ((completed_at is null) = (completed_via is null))`.
+
+Keys and indexes: primary key `(user_id, lesson_id)`; `lesson_progress_course_idx` on `(user_id, course_id)` (the finish rule and the outline ticks); `lesson_progress_done_idx` on `(lesson_id)` where `completed_at is not null` (your completion stats).
+
+Heartbeat write: the service credits at most the real time since `last_beat_at` plus a small margin, and saves `max(video_position_seconds, credited)`. Two open tabs can't add up, because `max` keeps the higher value, not the sum. At 90% of `duration_seconds` the same batch sets `completed_at` and awards points.
+
+### `quiz_attempts`
+
+One row per lesson quiz try. Graded on submit, so a try is never open.
+
+| Column | Type | Rules |
+| --- | --- | --- |
+| `id` | `TEXT` | Primary key. |
+| `user_id` | `TEXT NOT NULL` | Foreign key to `user.id`, **on delete cascade**. |
+| `course_id`, `lesson_id` | `TEXT NOT NULL` | Foreign key `(course_id, lesson_id)` to `lessons(course_id, id)`, **on delete restrict**. |
+| `answers_json` | `TEXT NOT NULL` | What the learner sent. `json_valid`. |
+| `correct_count`, `question_count` | `INTEGER NOT NULL` | `CHECK (correct_count between 0 and question_count and question_count > 0)`. |
+| `score_percent` | `INTEGER NOT NULL` | `CHECK (score_percent between 0 and 100)`. |
+| `passed` | `INTEGER NOT NULL` | 0 or 1, at 70% (agreed). |
+| `created_at` | `INTEGER NOT NULL` |  |
+
+Index: `quiz_attempts_mine_idx` on `(user_id, lesson_id, created_at)`.
+
+The first pass sets `lesson_progress.completed_at` and pays 20 points. Later passes pay nothing, enforced by the ledger key in Points, not by this table.
+
+### `exam_tries`
+
+| Column | Type | Rules |
+| --- | --- | --- |
+| `id` | `TEXT` | Primary key. |
+| `user_id` | `TEXT NOT NULL` | Foreign key to `user.id`, **on delete cascade**. |
+| `course_id` | `TEXT NOT NULL` | Foreign key to `courses.id`, **on delete restrict**. |
+| `try_number` | `INTEGER NOT NULL` | 1, 2, 3 and so on for this learner and course. `CHECK (try_number >= 1)`. |
+| `status` | `TEXT NOT NULL DEFAULT 'open'` | `CHECK (status in ('open', 'passed', 'failed'))`. |
+| `question_count` | `INTEGER NOT NULL` | Copied from the course at start. |
+| `pass_percent` | `INTEGER NOT NULL` | 70, copied at start so history stays true if the rule ever changes. |
+| `started_at` | `INTEGER NOT NULL` | Server time. |
+| `deadline_at` | `INTEGER NOT NULL` | `started_at + question_count × 60 s`. `CHECK (deadline_at > started_at)`. |
+| `closed_at` | `INTEGER` |  |
+| `closed_by` | `TEXT` | `CHECK (closed_by in ('submit', 'deadline'))`. `deadline` = closed by a later read or the 5-minute sweep (agreed: counts as a try). |
+| `correct_count` | `INTEGER` |  |
+| `score_percent` | `INTEGER` | `CHECK (score_percent between 0 and 100)`. |
+| `section_scores_json` | `TEXT` | Per-section correct and total, shown after a failed try (agreed: no answers). |
+
+Table checks:
+
+- `CHECK ((status = 'open') = (closed_at is null))`
+- `CHECK (status = 'open' or (closed_by is not null and correct_count is not null and score_percent is not null))`
+- `CHECK (status <> 'passed' or score_percent >= pass_percent)`
+
+Indexes:
+
+| Index | Columns | Enforces or serves |
+| --- | --- | --- |
+| `exam_tries_number_unique` | unique `(user_id, course_id, try_number)` | Two racing starts can't both become try 4. |
+| `exam_tries_one_open` | unique `(user_id, course_id)` where `status = 'open'` | One open try at a time (agreed). A second start returns the open try. |
+| `exam_tries_one_pass` | unique `(user_id, course_id)` where `status = 'passed'` | No retake after a pass (agreed). |
+| `exam_tries_sweep_idx` | `(deadline_at)` where `status = 'open'` | The 5-minute job finds expired tries fast. |
+
+The 24-hour wait is worked out from rows, not stored: try `n` with `n > 1` and `(n - 1) % 3 = 0` may start only 24 hours after try `n - 1` closed. Tries 1 to 3 run freely, try 4 waits for 24 hours after try 3, and so on (agreed: 3 tries, then 24 hours).
+
+### `exam_try_questions`
+
+The 20 questions fixed at the start of a try (agreed), each a copy.
+
+| Column | Type | Rules |
+| --- | --- | --- |
+| `try_id` | `TEXT NOT NULL` | Foreign key to `exam_tries.id`, **on delete cascade**. |
+| `position` | `INTEGER NOT NULL` | 1 to `question_count`. |
+| `question_id` | `TEXT NOT NULL` | Foreign key to `questions.id`, **on delete restrict** (questions are removed, not deleted). |
+| `section_id` | `TEXT NOT NULL` | Copied from the question, for section scores. Foreign key to `sections.id`, **on delete restrict**. |
+| `content_json` | `TEXT NOT NULL` | Copy of the question's content, choices already shuffled (agreed). |
+| `answer_key_json` | `TEXT NOT NULL` | Copy of the answer key, so an edit mid-try can't change grading. |
+| `answer_json` | `TEXT` | Latest saved answer. |
+| `answered_at` | `INTEGER` |  |
+| `is_correct` | `INTEGER` | Set at grading. |
+
+Keys: primary key `(try_id, position)`; unique `(try_id, question_id)`.
+
+Saving an answer is one guarded update: it changes the row only if the try belongs to the session's user, is open, and `now <= deadline_at + 30 s` (agreed grace). Zero rows changed returns 409 `EXAM_TRY_CLOSED`, and the UI shows the result screen.
+
+## Certificates
+
+A certificate is written once, in the same batch that closes the passed exam try, and keeps its own copy of the name and course title. That is how it stays true when the course changes or is unpublished (agreed).
+
+### `certificates`
+
+| Column | Type | Rules |
+| --- | --- | --- |
+| `id` | `TEXT` | Primary key. 128 random bits, base62. Used in `/verify/<id>` and the QR code. |
+| `user_id` | `TEXT NOT NULL` | Foreign key to `user.id`, **on delete cascade** (agreed: deleting the account deletes its certificates). |
+| `course_id` | `TEXT NOT NULL` | Foreign key to `courses.id`, **on delete restrict**. |
+| `exam_try_id` | `TEXT NOT NULL` | Unique. Foreign key to `exam_tries.id`, **on delete cascade**. The proof it came from a server-graded pass. |
+| `full_name` | `TEXT NOT NULL` | Copied from `profiles.certificate_name` at issue. `CHECK (length(trim(full_name)) between 1 and 100)`. |
+| `course_title` | `TEXT NOT NULL` | Copied from the course at issue. |
+| `issued_at` | `INTEGER NOT NULL` |  |
+| `name_corrected_at` | `INTEGER` | Set when you fix a typo (agreed: you fix typos on request). |
+| `version` | `INTEGER NOT NULL DEFAULT 1` | Your typo fix sends `expectedVersion`. |
+
+Keys and indexes: unique `(user_id, course_id)` (one certificate per course); unique `exam_try_id`; `certificates_mine_idx` on `(user_id, issued_at desc)` for My learning.
+
+The batch that issues it only runs when the try's status is `passed` and every live lesson is done; the unique keys stop a double issue if two requests race.
+
+Verify page: a lookup by `id`. A missing row returns 404, and the page says "Certificate not found". That covers a deleted account (agreed).
+
+PDF: built on request from this row (stack doc). Its R2 cache key is `certificates/<id>.pdf`, so no column is needed. Account deletion queues the R2 delete through `outbox_messages` in the same batch, because R2 is not inside the database transaction.
+
+## Points, streaks, badges and leaderboards
+
+The ledger `point_events` is the truth; `weekly_points` and `learner_stats` are running totals kept in the same batch so the boards read fast. If a total ever looks wrong, a script can rebuild both from the ledger.
+
+| Data | Stored or derived | Where |
+| --- | --- | --- |
+| Each award | Stored, never changed | `point_events` |
+| Weekly total per learner | Stored, updated with each award | `weekly_points` |
+| All-time total, streak | Stored, updated with each award | `learner_stats` |
+| Weekly and all-time ranks | Derived on read | index order |
+| Last week's top 3 | Derived on read | `weekly_points` for last week's key |
+| Streak shown today | Derived on read: `current_streak` if `last_active_date` is today or yesterday, else 0 | no midnight job |
+| Badges | Stored once | `user_badges` |
+
+### `point_events`
+
+| Column | Type | Rules |
+| --- | --- | --- |
+| `id` | `TEXT` | Primary key, made by the service before the insert. |
+| `user_id` | `TEXT NOT NULL` | Foreign key to `user.id`, **on delete cascade**. |
+| `reason` | `TEXT NOT NULL` | `CHECK (reason in ('lesson_done', 'quiz_first_pass', 'course_done', 'streak_day'))`. |
+| `item_key` | `TEXT NOT NULL` | Lesson id, course id, or the Cambodia date for `streak_day`. **No foreign key**, so points survive a removed lesson (agreed). |
+| `points` | `INTEGER NOT NULL` | `CHECK (points between 1 and 1000)`. Values (5, 20, 100, 5) live in code. |
+| `local_date` | `TEXT NOT NULL` | Cambodia date of the award. |
+| `week_start` | `TEXT NOT NULL` | Cambodia Monday of the award. |
+| `created_at` | `INTEGER NOT NULL` |  |
+
+Keys and indexes: unique `(user_id, reason, item_key)`, the "once per learner per item" rule (agreed). A double click or a retry hits this key and pays nothing. `point_events_mine_idx` on `(user_id, created_at desc)` for a points history.
+
+### `weekly_points`
+
+| Column | Type | Rules |
+| --- | --- | --- |
+| `user_id` | `TEXT NOT NULL` | Foreign key to `user.id`, **on delete cascade** (agreed: deleted learners leave the board at once). |
+| `week_start` | `TEXT NOT NULL` |  |
+| `points` | `INTEGER NOT NULL` | `CHECK (points >= 0)`. |
+| `reached_at` | `INTEGER NOT NULL` | When the total last changed. The earlier time wins a tie (agreed). |
+
+Keys and indexes: primary key `(user_id, week_start)`; `weekly_points_board_idx` on `(week_start, points desc, reached_at asc)`. Rows are kept after the week ends: 5,000 learners × 52 weeks is at most 260,000 small rows a year.
+
+### `learner_stats`
+
+| Column | Type | Rules |
+| --- | --- | --- |
+| `user_id` | `TEXT` | Primary key. Foreign key to `user.id`, **on delete cascade**. |
+| `total_points` | `INTEGER NOT NULL DEFAULT 0` | `CHECK (total_points >= 0)`. |
+| `total_reached_at` | `INTEGER NOT NULL` | Tie-break for the all-time board. |
+| `current_streak` | `INTEGER NOT NULL DEFAULT 0` |  |
+| `longest_streak` | `INTEGER NOT NULL DEFAULT 0` | `CHECK (longest_streak >= current_streak and current_streak >= 0)`. |
+| `last_active_date` | `TEXT` | Cambodia date of the last real learning action. |
+| `updated_at` | `INTEGER NOT NULL` |  |
+
+Index: `learner_stats_board_idx` on `(total_points desc, total_reached_at asc)`.
+
+### `user_badges`
+
+| Column | Type | Rules |
+| --- | --- | --- |
+| `user_id` | `TEXT NOT NULL` | Foreign key to `user.id`, **on delete cascade**. |
+| `badge` | `TEXT NOT NULL` | `CHECK (badge in ('first_lesson', 'first_course', 'streak_7', 'streak_30', 'courses_5', 'weekly_top_10'))` (agreed list). |
+| `awarded_at` | `INTEGER NOT NULL` |  |
+| `week_start` | `TEXT` | Only for `weekly_top_10`: the week it was first earned. |
+
+Key: primary key `(user_id, badge)`, so each badge is awarded once.
+
+### How an award is written
+
+Every award runs these statements in one `db.batch`. The guard `where exists (... id = :id)` means the totals move only if this request's ledger row was really inserted.
+
+```sql
+-- 1. Ledger row. A repeat hits the unique key and does nothing.
+insert into point_events (id, user_id, reason, item_key, points, local_date, week_start, created_at)
+values (:id, :userId, 'lesson_done', :lessonId, 5, :today, :week, :now)
+on conflict (user_id, reason, item_key) do nothing;
+
+-- 2. Weekly total, only if step 1 inserted.
+insert into weekly_points (user_id, week_start, points, reached_at)
+select :userId, :week, 5, :now
+where exists (select 1 from point_events where id = :id)
+on conflict (user_id, week_start) do update
+  set points = points + excluded.points, reached_at = excluded.reached_at;
+
+-- 3. All-time total, same guard, same shape on learner_stats.
+```
+
+Streaks use one statement that reads and writes the row at once, so two actions in the same second can't both add a day:
+
+```sql
+update learner_stats set
+  current_streak = case last_active_date when :today then current_streak
+                                         when :yesterday then current_streak + 1
+                                         else 1 end,
+  longest_streak = max(longest_streak, case last_active_date when :today then current_streak
+                                                             when :yesterday then current_streak + 1
+                                                             else 1 end),
+  last_active_date = :today
+where user_id = :userId;
+```
+
+The same batch then pays the `streak_day` award with `item_key = :today`, which the ledger key limits to once a day. Badges are `insert ... on conflict do nothing` with their condition in the statement, for example `streak_7` only `where current_streak >= 7`.
+
+### Board queries
+
+- **Weekly top 50:** `weekly_points` where `week_start = :thisWeek`, joined to `profiles` where `hide_from_leaderboard = 0`, ordered by `points desc, reached_at asc`, limit 50. The board index gives the order without sorting.
+- **My rank:** 1 + the count of visible rows that week with more points, or the same points reached earlier. A range read on the same index.
+- **All-time:** the same two queries on `learner_stats`.
+- **Last week's top 3:** the weekly query with last week's key and limit 3. No snapshot table, so hiding or deleting takes effect there at once too (agreed).
+- **Monday job** (Sunday 17:00 UTC): gives `weekly_top_10` to last week's visible top 10, through `runJob`. A second run changes nothing because of the badge key.
+
+Points are paid only to learners with a verified email (agreed). That check is in the service; the database can't see Better Auth's flag at insert time.
+
+## Moderation and platform tables
+
+### `nickname_reports`
+
+| Column | Type | Rules |
+| --- | --- | --- |
+| `id` | `TEXT` | Primary key. |
+| `reported_user_id` | `TEXT NOT NULL` | Foreign key to `user.id`, **on delete cascade**: a deleted learner needs no review. |
+| `reporter_user_id` | `TEXT` | Foreign key to `user.id`, **on delete set null**: the report stays for you if the reporter leaves. |
+| `nickname` | `TEXT NOT NULL` | The nickname as reported, so you see what was flagged even if it changed. |
+| `status` | `TEXT NOT NULL DEFAULT 'open'` | `CHECK (status in ('open', 'dismissed', 'actioned'))`. `actioned` = you reset the nickname to a starting one. |
+| `created_at` | `INTEGER NOT NULL` |  |
+| `resolved_at` | `INTEGER` | `CHECK ((status = 'open') = (resolved_at is null))`. |
+
+Keys and indexes: unique `(reporter_user_id, reported_user_id, nickname)` so one learner can't flood one report; `nickname_reports_queue_idx` on `(status, created_at)` for your review list.
+
+### Platform tables, copied from nuk-cafe-admin without `tenant_id`
+
+| Table | Used for | Notes |
+| --- | --- | --- |
+| `outbox_messages` | Verification and reset emails; R2 deletes of cached certificate PDFs after account deletion | Written in the same batch as the change, delivered after commit, at least once. |
+| `job_runs` | Last run, success and failure of each cron job | One row per job. |
+| `audit_events` | Your author actions (publish, unpublish, remove, certificate name fix) and account deletions | `actor_id` is plain text, not a foreign key, so history survives deletes. `metadata` never holds names or emails. |
+
+Not copied: `idempotency_keys`. In this app every retry is already safe through a database key (ledger key, one open try, `version`), so the table would have nothing to do. Add it when payments arrive.
+
+## Delete and lifecycle rules
+
+Two rules cover almost every relation: a deleted user takes all their rows with them, and content that learners used is removed, not deleted. The table lists each relation with what the database does, what the API returns and what the screen shows.
+
+| Parent → child | On delete | Why | API | UI |
+| --- | --- | --- | --- | --- |
+| `user` → every learner table (profiles, progress, attempts, tries, certificates, points, stats, badges, reports about them) | cascade | Agreed account deletion | Account delete returns 204. Later verify links return 404. | Warning first, with a reminder to download certificate PDFs. Verify page: "Certificate not found". |
+| `user` → `nickname_reports.reporter_user_id` | set null | The report is still useful to you | n/a | Report shows "reporter deleted" |
+| `user` → `session`, `account` | cascade (Better Auth) | Ends every sign-in at once | n/a | Signed out |
+| `categories` → `courses` | restrict | A course always has a category once published | 409 `CATEGORY_IN_USE` | "Move its courses to another category first" |
+| `courses` → `sections` → `lessons` → `questions` | cascade | Lets you delete a draft in one step | 204 for a draft with no learner data | Draft disappears |
+| `courses` → `course_progress`, `exam_tries`, `certificates` | restrict | Learner history and certificates must survive | 409 `COURSE_HAS_LEARNERS` | Offers Unpublish instead |
+| `lessons` → `lesson_progress`, `quiz_attempts` | restrict | Forces a soft remove once learners exist | The service sets `removed_at` instead and returns 200 | "Lesson removed. Learners keep the points they earned." |
+| `lessons` → `course_progress.last_lesson_id` | set null | Only a pointer | n/a | "Continue" opens the next live lesson |
+| `sections` → `exam_try_questions.section_id` | restrict | Old tries keep their section scores | Soft remove, as for lessons | Removing a section also removes its lessons, in one batch |
+| `questions` → `exam_try_questions` | restrict | Old tries keep their questions | Soft remove | Removed questions leave the pool; open tries keep their copy |
+| `exam_tries` → `exam_try_questions`, `certificates` | cascade | Only reached through a user delete | n/a | n/a |
+| `course_progress` → `lesson_progress` | cascade | Only reached through a user delete | n/a | n/a |
+| `point_events.item_key` → lesson or course | no foreign key | Earned points stay after a remove (agreed) | n/a | Points history shows "removed lesson" |
+
+### States that only move one way
+
+The service enforces these with guarded updates (`where status = :from`); zero rows changed returns 409 `INVALID_STATE`.
+
+- **Course:** `draft` → `published` ↔ `unpublished`. A course never goes back to `draft`, because learners may have started it. An unpublished course leaves the catalog and its page returns 404, except to learners with a `course_progress` row, who can finish it (agreed).
+- **Exam try:** `open` → `passed` or `failed`, once. A closed try never reopens.
+- **Nickname report:** `open` → `dismissed` or `actioned`.
+- **Removed content:** a removed lesson, section or question is hidden from learners and returns 404 `LESSON_NOT_FOUND` if opened by URL. You can restore it by clearing `removed_at` (no screen for that in v1).
+
+## Decided (Dec 11, 2026)
+
+You agreed to all three on Dec 11, 2026. These choices change what learners see or what the privacy policy must say.
+
+- **Points earned before email verification:** paid out when the learner verifies. The service replays their finished lessons, first quiz passes and passed exams through the normal award batch; the ledger key keeps it safe to run twice. The points land in the week they verify. Streak days are not paid back.
+- **Weekly top 10 badge:** awarded once, the first time, like the other badges. `user_badges.week_start` records that week.
+- **Deleted accounts in backups:** nightly backups are kept 30 days, so a deleted account is gone from backups within 30 days. The privacy policy says so.
+
+## Defaults I picked
+
+Small choices the spec doesn't decide. Each is easy to change before the first migration.
+
+| Choice | Default | Reason |
+| --- | --- | --- |
+| Version column name | `version`, client field `expectedVersion` | Matches nuk-cafe-admin and the stack doc; works exactly like your expectedRevision rule |
+| Removing used content | Soft remove with `removed_at`, no restore screen | Keeps progress and old tries explainable |
+| First nickname change | Free; the 30-day wait starts after the first change | The starting nickname is one you didn't choose |
+| Streak action | A newly finished lesson, a first quiz pass, or an exam pass | Re-passing a known quiz daily would make streaks free |
+| Day one of a streak | Pays 5 points like every other streak day | Simplest reading of "each day of a daily streak" |
+| Hidden learners and the weekly top 10 badge | Not awarded while hidden | They are not on the board |
+| Lesson quiz attempts | All kept | Small rows; useful for your stats |
+| Exam rules | 70%, 60 s per question, 3 tries, 24 h, 30 s grace live in code; only questions per try is per course | They are product-wide rules, and each try copies the ones it used |
+| Paid access | `access_type` allows `paid` in the check, the service refuses it | Avoids a table rebuild later; SQLite can't change a check in place |
+| Avatars | Preset ids listed in code, no table | No uploads in v1 (agreed) |
+| Document lessons | Editor JSON, rendered and sanitized on the server | Safer than storing HTML |
+| Profile row | Made at sign-up, re-made on read if missing | Better Auth's hook runs outside our batch |
+
+## Check during the first build step
+
+| Item | How | Why |
+| --- | --- | --- |
+| Better Auth absolute session lifetime | Read the installed version's session docs | If it has none, add an `absolute_expires_at` field to `session` |
+| Partial and expression indexes in drizzle-kit | Generate one migration and read the SQL | nuk-cafe-admin uses them, but the board index has `desc` columns |
+| Guarded upsert on D1 | One server test: same award twice, totals move once | The points design depends on it |
+| Cascade size on account delete | Server test with a heavy learner (hundreds of rows) | D1 caps a query at 30 s ([D1 limits](https://developers.cloudflare.com/d1/platform/limits/)) |

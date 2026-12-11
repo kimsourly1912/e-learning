@@ -1,0 +1,17 @@
+node_modules/
+.output/
+.nuxt/
+.nitro/
+.cache/
+dist/
+.wrangler/
+.data/
+coverage/
+playwright-report/
+test-results/
+*.log
+.env
+.env.*
+!.env.example
+.dev.vars
+.DS_Store

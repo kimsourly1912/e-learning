@@ -1,0 +1,320 @@
+# E-learning web app: v1 spec
+
+Copied from the Claude Doc on Dec 11, 2026. This file is now the copy agents read.
+
+## Summary
+
+Version 1 is a free, English-only learning site for public learners, mainly in Cambodia. You are the only author: you publish courses with videos, documents and quizzes. Learners earn points, climb a leaderboard, and get a certificate after they pass a final exam. Income comes from display ads. Paid courses may come later, so v1 keeps room for them but builds no payments.
+
+- **Expected size:** about 5,000 registered users (your estimate).
+- **Deadline:** none.
+- **Tech stack:** chosen Dec 11 in [E-learning web app: tech stack and architecture](https://claude.ai/artifact/L8ESULczjM1yLUV28ExNSt). This doc describes what the product does, not how it is built.
+
+### Goals
+
+1. Learners can find a course, study it, and see their progress.
+2. Learners who finish a course get a certificate that anyone can verify.
+3. Learners come back often, because of points, streaks, badges and a leaderboard.
+4. The site earns ad income, and ads never get in the way of studying.
+5. The design leaves room for paid courses later, without a rewrite.
+
+### Not in v1
+
+- Payments, paid courses and subscriptions. Only an access type field on each course is reserved for later.
+- More than one author or instructor.
+- Organizations, teams, classes or company accounts.
+- Languages other than English (Khmer comes later).
+- Essay or short written answers that a person must grade.
+- Hosting video files yourself. Your own videos go on unlisted YouTube in v1.
+- Rewards with money value, such as cash, gift cards or discounts.
+
+## Roles
+
+There are three roles, and only one person (you) holds the author role.
+
+| Role | Who | What they can do |
+| --- | --- | --- |
+| Visitor | Anyone not signed in | Browse the catalog and course pages, watch lesson videos, and open a certificate's verify page. Everything else needs an account (see Visitors and sign-up). |
+| Learner | Anyone with an account | Study lessons, take quizzes and final exams, earn points and badges, show on the leaderboard (unless hidden), get certificates, manage their profile and nickname. |
+| Author (admin) | You only | Create, edit, publish and unpublish courses, sections, lessons, quizzes and exams. Manage exam question pools. Review nickname reports. See basic stats. |
+
+The server decides what each role can do. Hiding a button in the page is never the only protection.
+
+## Visitors and sign-up
+
+**Agreed (Dec 11):** visitors can watch lesson videos without an account. Documents, quizzes, the final exam, progress, points and certificates need an account.
+
+| Feature | Visitor | Learner |
+| --- | --- | --- |
+| Catalog and course pages | Yes | Yes |
+| Lesson videos | Yes | Yes |
+| Documents | Locked | Yes |
+| Lesson quizzes and final exam | Locked | Yes |
+| Progress, points, streaks, badges | No | Yes |
+| Certificate | No | Yes |
+| Leaderboard | View only | Yes |
+| Verify a certificate | Yes | Yes |
+
+In v1, anyone with an unlisted YouTube link can watch the video anyway. So letting visitors watch costs nothing, and it brings people in.
+
+### Sign-up prompts (agreed Dec 11)
+
+Each prompt appears when a visitor reaches a real limit, so the reason to sign up is clear at that moment.
+
+1. **Locked items in the outline:** documents and quizzes show a lock and "Sign up free to open". Visitors see the whole course and what they are missing.
+2. **When a video ends:** a short card says "Sign up free to save your progress and take the quiz." Never in the middle of a video.
+3. **Course page:** show what an account gets (certificate, points, badges, saved progress). The main button says "Start learning free".
+4. **Progress hint:** "You watched 3 of 12 videos. Sign up to keep this progress." This needs the browser memory described below.
+5. **Leaderboard:** visitors see the top of the weekly board with a "Join this week" button.
+6. **Certificate verify page:** a line "Earn your own certificate" with a link to the course.
+7. **Back to the same place:** after sign-up, the learner returns to the lesson they were on, and the action they tried (open the document, start the quiz) continues.
+8. **Quick sign-up:** as few fields as possible. Google sign-in gives a one-tap option.
+
+### Rules for visitor access (agreed Dec 11)
+
+- No pop-up in the middle of a video, quiz or reading. No countdowns or fake urgency.
+- One prompt at a time. A visitor can close it, and it does not come back on that page during the same visit.
+- Before sign-up, watched videos are remembered only in the browser. They earn no points. At sign-up they carry over to the new account as watched (agreed Dec 11). Points start at sign-up.
+- The server checks for a signed-in learner on every document, quiz, exam and progress request. Hiding a button is not protection.
+- If documents are uploaded files, never give them public, permanent links. Use short-lived links for signed-in learners only.
+- Paid courses later will change this: their videos will be locked for visitors and for learners without access.
+- To measure: the share of visitors who sign up, and which prompt they signed up from.
+
+## Features
+
+A learner's path through a course is a straight line:
+
+1. Find a course in the catalog.
+2. Watch videos as a visitor, then sign up to read documents, take quizzes and save progress.
+3. Complete every lesson: videos, documents and lesson quizzes.
+4. Unlock and pass the final exam.
+5. Get a certificate with a public verify link and QR code.
+
+Points, streaks and badges are earned along the way.
+
+### Catalog and course pages
+
+- The catalog lists published courses with title, short description, cover image, number of lessons and estimated time.
+- A course page shows the description, the outline (sections and lessons), and what the learner can earn.
+- Ads show on these pages.
+- Each course has one category that you choose, and learners can search by course title (agreed Dec 11).
+
+### Course structure
+
+- A course has sections, and a section has lessons.
+- Lesson types: **video**, **document** and **quiz**.
+- Each course has one **final exam**.
+- Each course has an **access type** field. In v1 every course is free. The field is reserved for paid courses later.
+- Only published courses are visible to learners. Drafts are visible only to you. There is no separate enroll step: opening the first lesson while signed in starts the course and adds it to My learning (agreed Dec 11).
+
+### Video lessons
+
+- Each lesson stores its video source as data: **youtube**, **vimeo** or **stream**. Changing a video's host later means changing data, not code.
+- v1 decision: your own videos are unlisted YouTube videos. Other videos can come from YouTube or Vimeo. Stream is for later, when paid courses start.
+- The player reports watch progress every 15 to 30 seconds, through the player's own API (YouTube IFrame API, Vimeo Player API).
+- The browser sends this progress, so the server cannot fully trust it. A video lesson counts as done at 90% watched (agreed Dec 11). Video progress only marks lessons done and unlocks the exam. It never earns the certificate by itself.
+
+### Document lessons
+
+- **Format (agreed Dec 11):** written in the site as text with images. You can attach a PDF for download when useful. PDFs get short-lived links for signed-in learners only.
+- **Done when (agreed Dec 11):** the learner presses "Mark as complete" at the end of the page.
+
+### Quizzes
+
+All questions are graded on the server, because one person cannot grade 5,000 learners by hand. Correct answers are never sent to the browser before the learner submits.
+
+| Type | How it works |
+| --- | --- |
+| Single choice | One correct answer. |
+| Multiple select | Pick all correct answers. |
+| True or false | One of two answers. |
+| Fill in the blank | You list the accepted answers. |
+| Matching | Pair items from two lists. |
+| Ordering | Put steps in the right order. |
+
+**Lesson quiz rules (agreed):** unlimited retries, no time limit, explanations shown after each try, 70% to pass (pass mark agreed Dec 11). Points come from the first pass only.
+
+### Final exam (agreed rules)
+
+- **Pass mark:** 70%.
+- **Questions:** each try draws 20 random questions from a pool of 40. For short courses, the pool must hold at least twice the questions per try, with at least 10 per try (for example 10 from 20). A course can't be published until its pool is big enough (agreed Dec 11).
+- **Time limit:** about 1 minute per question. The server enforces it from the start time, not the browser clock.
+- **Tries:** 3 tries, then a 24-hour wait.
+- **Open tries:** only one try can be open at a time.
+- **After a failed try:** show the score for each section, not the correct answers.
+- **Unlock:** the exam opens only after all lessons in the course are complete.
+
+### Certificates
+
+- **Earned when:** the learner is signed in, has completed all lessons, and has passed the final exam (graded on the server).
+- **Verify:** each certificate has a public verify link and a QR code. The verify page shows the course, the learner's name, the date issued, and whether the certificate is valid.
+- **Name (agreed Dec 11):** learners type their full name the first time they earn a certificate. It is kept apart from the nickname and shows only on certificates. Issued certificates keep that name. You fix typos on request.
+- **Format (agreed Dec 11):** the verify web page, plus a PDF to download. The PDF carries the QR code that links back to the verify page.
+
+### Points, streaks and badges
+
+- Points come only from events the server can check, and each event pays once per learner per item.
+- No rewards with money value in v1.
+
+**Point values (agreed Dec 11):**
+
+| Event | Points |
+| --- | --- |
+| Video or document lesson done | 5 |
+| Lesson quiz passed the first time | 20 |
+| Course finished (final exam passed) | 100 |
+| Each day of a daily streak | 5 |
+
+Lessons pay the least, because their progress is easiest to fake.
+
+**Starting badges (agreed Dec 11):** first lesson, first course finished, 7-day streak, 30-day streak, 5 courses finished, weekly top 10.
+
+### Leaderboard
+
+- Two boards: **weekly** and **all-time**.
+- **Weekly reset (agreed Dec 11):** Monday at 00:00 Cambodia time. The board then shows last week's top 3.
+- Each entry shows a nickname the learner chose and an optional avatar. Never an email or real name.
+- A setting lets a learner hide from the leaderboard. They still earn points.
+- A report button flags a bad nickname. You review reports.
+
+### Accounts and profile
+
+- **Sign-in (agreed Dec 11):** Google sign-in, plus email and password. No phone codes in v1, because each text message costs money. Facebook sign-in can come later if learners ask for it.
+- **Email verification (agreed Dec 11):** learners can study right away. They must verify their email before they earn points, show on the leaderboard or get a certificate. Google accounts count as verified.
+- **Nickname (agreed Dec 11):** 3 to 20 letters, numbers or underscores. Unique, checked against a banned word list, and can change once every 30 days. New learners get a starting nickname such as "Learner4821".
+- **Avatar (agreed Dec 11):** chosen from a set of ready-made avatars. No uploads in v1.
+- Profile settings: nickname, avatar, leaderboard visibility.
+- **My learning** page: courses in progress, finished courses, certificates, points and badges.
+
+**Deleting an account (agreed Dec 11):** learners delete their account from settings. This removes their profile, progress, points, leaderboard entry and certificates. They see a warning first, with a reminder to download their certificate PDFs. Their verify links then show "not found".
+
+### Ads
+
+- Display ads (Google AdSense or similar) on catalog and course pages.
+- No ads in the lesson player, quizzes or exams.
+
+**Legal pages (agreed Dec 11):** a privacy policy and terms of use, written before applying for AdSense. A consent message for visitors from Europe, the UK and Switzerland, if Google's current rules require it (check before launch).
+
+### Author tools
+
+- Create, edit, reorder, publish and unpublish courses, sections and lessons.
+- Write quiz questions and build each course's exam question pool.
+- Preview a course as a learner.
+- Review nickname reports.
+- See basic stats: learners, lesson completions, exam pass rate.
+
+## Business rules and edge cases
+
+Every rule in this section is agreed (most on Dec 11). Lines marked **known risk** are warnings to keep in mind, not rules.
+
+### When you change a course
+
+- **Agreed (Dec 11):** a certificate never changes after it is issued. It records the course and the date it was earned, and stays verifiable even if the course changes or is unpublished.
+- **Agreed (Dec 11):** fixing a lesson's text or swapping its video link keeps every learner's progress.
+- **Agreed (Dec 11):** adding a lesson means learners still in progress must complete it to finish. Learners who already finished keep their certificate.
+- **Agreed (Dec 11):** deleting a lesson removes it from the finish rule. Points already earned for it stay.
+- **Agreed (Dec 11):** an unpublished course disappears from the catalog. Learners already in it can still finish it.
+
+### Final exam tries
+
+- **Agreed:** only one open try at a time. If a learner starts again, they get back the try that is already open.
+- **Agreed:** the server sets the deadline when the try starts (start time + time limit).
+- **Agreed (Dec 11):** a grace period of about 30 seconds for slow networks. Answers saved before the deadline are graded. Anything after is ignored.
+- **Agreed (Dec 11):** a try left open (closed tab, lost connection) ends at its deadline and counts as one of the 3 tries.
+- **Agreed (Dec 11):** the 20 questions are fixed when the try starts and don't change on reload. Answer choices are shuffled.
+- **Agreed:** after 3 failed tries, the learner waits 24 hours before the next try.
+- **Agreed (Dec 11):** no retakes after a pass. The certificate shows a pass, not a score.
+
+### Points and fair play
+
+- **Agreed:** points come only from events the server records, once per learner per item. A double click or a network retry never pays twice. Retaking a quiz or watching a video again pays nothing.
+- **Agreed (Dec 11):** a daily streak needs a real learning action that day (a finished lesson or a passed quiz), not just a sign-in. The day follows Cambodia time.
+- **Known risk:** video progress comes from the browser, so someone could fake it to collect lesson points. Keep video lesson points small. The certificate is safe, because it needs the server-graded exam.
+- **Known risk:** one person can make many accounts to climb the leaderboard. Email verification before earning points, and the report button, reduce this.
+- **Agreed (Dec 11):** when two learners have the same score, the one who reached it first ranks higher.
+- **Agreed (Dec 11):** hidden or deleted learners are removed from the leaderboard right away.
+
+### Privacy
+
+- **Agreed:** the leaderboard never shows an email or real name.
+- **Agreed:** ads never appear in lessons, quizzes or exams.
+
+## Video hosting: cost vs ad income
+
+**Decision (yours, Dec 11, 2026):** your own videos go on unlisted YouTube in v1. At launch, estimated ad income is lower than Cloudflare Stream's cost, and YouTube costs nothing. All numbers below are estimates, priced on Dec 11, 2026.
+
+### Assumptions
+
+- **Video library:** 100 hours of your own video (6,000 minutes).
+- **Light use:** 500 active learners, each watches 1 hour a month, about 12,500 ad views a month.
+- **Medium use:** 1,000 active learners, each watches 2 hours a month, about 50,000 ad views a month.
+- **Ad rate:** $0.50 to $2 per 1,000 ad views. No published rate for Cambodia was found. A comparison site lists Indonesia at about $1 to $5, and calls its own figures estimated examples. Cambodia is assumed to be lower.
+- **Ad placement:** catalog and course pages only, never the player or exams.
+
+### Prices used
+
+- **Cloudflare Stream:** $5 a month per 1,000 minutes stored (prepaid), plus $1 per 1,000 minutes watched. Upload, encoding and bandwidth are free.
+- **Cloudflare R2:** $0.0185 per GB a month for standard storage (raised from $0.015), and no bandwidth charges. You must convert each video to a streaming format (HLS) with ffmpeg and build signed links yourself.
+- **Unlisted YouTube or Vimeo:** $0 on your side.
+
+### Comparison (estimates, per month)
+
+Net = estimated ad income minus video cost.
+
+| Option | Light: cost | Light: net | Medium: cost | Medium: net | Your work |
+| --- | --- | --- | --- | --- | --- |
+| Unlisted YouTube | $0 | +$6 to +$25 | $0 | +$25 to +$100 | Low |
+| R2 + your own HLS | about $5 to $10 | about −$4 to +$20 | about $5 to $10 | about +$15 to +$95 | High |
+| Cloudflare Stream | about $60 | about −$54 to −$35 | about $150 | about −$125 to −$50 | Low |
+
+Stream cost: storage 6,000 minutes = $30. Light watching 30,000 minutes = $30, total $60. Medium watching 120,000 minutes = $120, total $150.
+
+### What YouTube costs you instead of money
+
+- YouTube can show its own ads and branding in your player.
+- Anyone with an unlisted link can share it. This matters little while courses are free.
+
+### Numbers that need real data
+
+- **Ad rate:** the weakest guess. Replace it with your first month of real AdSense data.
+- **Active learners and ad views per learner:** replace with real traffic.
+- **Watch hours per learner and library size:** these drive Stream's cost.
+- **R2 terms:** check that Cloudflare's terms allow serving video from R2 at this scale before choosing it.
+
+### When to look again
+
+- After the first month of real ad income.
+- When paid courses start. Paid content needs protection, and its income can pay for Stream. Because each lesson stores its video source as data, moving means re-uploading videos and changing one field, not changing code.
+
+Sources: [Cloudflare Stream pricing](https://developers.cloudflare.com/stream/pricing/) · [Cloudflare R2 pricing](https://developers.cloudflare.com/r2/pricing/) · [AdSense RPM by country (blogerhub, updated May 30, 2026)](https://blogerhub.com/adsense-rpm-by-country/)
+
+## Success metrics
+
+These show whether v1 meets its goals. Targets are not set yet; set them after the first month of real data.
+
+| Goal | Metric |
+| --- | --- |
+| Learners study | Weekly active learners; lessons completed per week |
+| Learners finish | Course completion rate; final exam pass rate (first try and overall) |
+| Learners come back | Share of learners who return after 7 and 30 days; average streak length |
+| The site earns | Ad income per month; ad income per 1,000 page views |
+| Costs stay below income | Monthly hosting and video cost compared with ad income |
+
+## Before launch
+
+All product questions for v1 are decided (Dec 11). These checks are left:
+
+- [ ] Check Google's current consent rules for visitors from Europe, the UK and Switzerland before applying for AdSense.
+- [x] Choose the tech stack.
+
+  Done Dec 11: see [E-learning web app: tech stack and architecture](https://claude.ai/artifact/L8ESULczjM1yLUV28ExNSt).
+- [ ] After the first month, replace the ad income estimates with real AdSense data and look at video hosting again.
+
+## Later phases
+
+- Paid courses or a subscription, using the access type field already on each course.
+- Cloudflare Stream (or R2) for paid video, when paid income can cover it.
+- Khmer language.
+- Essay and short written answers with manual grading.
+- More authors or instructors.
+- Organizations and teams.

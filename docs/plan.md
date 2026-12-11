@@ -1,0 +1,295 @@
+# E-learning web app: v1 build plan
+
+Copied from the Claude Doc on Dec 11, 2026. This file is now the copy agents read.
+
+v1 is built in 14 milestones, in order. Milestone 1 sets up the repo, CI and agent docs, and proves the certificate PDF can be made on Workers before anything depends on it.
+
+This plan turns three agreed docs into build steps: E-learning web app: v1 spec, E-learning web app: tech stack and architecture, and E-learning web app: data model. It adds no new product rules. Where it had to pick a small detail, the last section says so.
+
+## How to use this plan
+
+A milestone is a piece of the app that works end to end and can be tested on its own. Claude Code builds one milestone at a time, on its own branch, and opens a pull request. You review and merge it. Then the next milestone starts.
+
+### Rules every milestone follows
+
+- One branch and one pull request per milestone. A big milestone can be 2 or 3 pull requests, each one green on its own.
+- Claude Code never merges and never pushes to main.
+- Every new table comes with its migration, its constraints from the data model doc, and a server test that proves each guard. A guard is proven only when removing it makes a test fail.
+- Every new API procedure names one policy from the central policies file. The default-deny test fails if one has none.
+- Learner queries take userId from the session. Author edits send expectedVersion and get 409 when stale.
+- Writes for one use case run in one db.batch.
+- At the end, Claude Code rewrites docs/current-state.md and adds a decision file for any real decision it made.
+- If the spec doesn't answer a question, Claude Code adds it to docs/open-questions.md and asks you. It never guesses a product rule.
+
+### What "done" means for every milestone
+
+- pnpm lint, pnpm typecheck and pnpm test pass in CI.
+- The milestone's own done checks (listed below) pass.
+- docs/current-state.md says what was built and what is next.
+- You have reviewed and merged the pull request.
+
+## Milestones at a glance
+
+```mermaid
+flowchart LR
+  M1["M1 Setup + PDF test"] --> M2["M2 Server foundation"] --> M3["M3 Accounts, profiles"] --> M4["M4 Course authoring"] --> M5["M5 Questions, publish"] --> M6["M6 Catalog pages"]
+  M3 --> M7["M7 Points engine"]
+  M6 --> M8["M8 Lessons, progress"]
+  M7 --> M8
+  M8 --> M9["M9 Lesson quizzes"] --> M10["M10 Exam + certificate"] --> M11["M11 Verify page, PDF"]
+  M10 --> M12["M12 Leaderboards"]
+  M11 --> M13["M13 Delete account"]
+  M12 --> M13
+  M13 --> M14["M14 Ads, launch"]
+```
+
+The app grows in one line from setup to launch. The points engine (M7) is built before lessons (M8), so every completion pays points in its own write from the start.
+
+## Milestone details
+
+Each milestone lists its goal, scope, tables, endpoints and pages, tests, done checks and what it depends on. Table names match the data model doc.
+
+### M1. Project setup, CI, agent docs and certificate PDF test
+
+Goal: an empty app that builds and passes CI, plus proof that a certificate PDF can be made inside a Worker.
+
+- **Scope:** Nuxt 4 full-stack app with NuxtHub (D1, R2), Drizzle, Valibot, Nuxt UI, Vitest, pnpm, strict TypeScript and ESLint. Check current versions before copying any config from nuk-cafe-admin.
+- **Scope:** Wrangler config for separate staging and production D1 and R2. Names only; you create the resources.
+- **Scope:** CI runs lint, typecheck, pnpm audit --audit-level high, unit tests and the docs test. Actions pinned by commit, read-only token, no deploy job yet.
+- **Scope:** agent docs from the stack doc: CLAUDE.md, AGENTS.md, app/AGENTS.md, server/AGENTS.md and the docs/ folder. The first decision files are the stack doc's 5 decisions and the data model's 3 decided items. The spec, data model and this plan go in as docs/spec.md, docs/data-model.md and docs/plan.md, so Claude Code can read them.
+- **Scope:** certificate PDF test in spikes/certificate-pdf/: a tiny standalone Worker that draws one landscape certificate with an embedded font, a name, a course title, a date, an id, and a QR code (uqr matrix drawn as squares) that links to /verify/\<id>.
+- **Tables:** none.
+- **Endpoints and pages:** the starter page; the test Worker returns one PDF.
+- **Tests:** docs test (links and file paths); the test Worker's output starts with %PDF.
+- **Done when:** pnpm dev runs and CI is green. The test PDF opens in a PDF reader and its QR scans to the verify URL. Bundle size and CPU time per PDF are measured on one deployed copy of the test Worker and written in a decision file.
+- **If the PDF test fails:** try @cantoo/pdf-lib (a maintained fork) next, then Cloudflare Browser Run. pdf-lib's last release was May 2022 (npm, checked Dec 11, 2026), which is why the fork is the first fallback.
+- **Depends on:** nothing. Your part: deploy the test Worker once with your Cloudflare login.
+
+### M2. Server foundation
+
+Goal: the shared backbone every feature plugs into.
+
+- **Scope:** oRPC router and base procedure. Policy middleware runs session check, then policy, then input validation. One central file lists every policy.
+- **Scope:** shared error codes made with factory functions (no classes). A 5xx carries only the request id.
+- **Scope:** middleware 00.request-id, 10.origin-check, 20.rate-limit. Security headers and a strict default CSP per route.
+- **Scope:** utils: db.batch helper with row-count guards, newId (UUID v7), certificate id (128 random bits, base62), Cambodia localDate and weekStart.
+- **Scope:** runJob with a SCHEDULED\_TASKS map and cron config; outbox (written in the batch, sent after commit, printed to the console in dev).
+- **Scope:** server test setup on SQLite built from the real migrations; Playwright with one smoke test.
+- **Scope:** a staging deploy job (merge to main deploys staging), added once you have created the staging resources.
+- **Tables:** job\_runs, outbox\_messages, audit\_events.
+- **Endpoints and pages:** one health procedure.
+- **Tests:** default-deny test over every procedure; an unknown policy is an internal error; Cambodia week start at Sunday 16:59 and 17:00 UTC; runJob run twice changes things once; no outbox mail when the batch fails.
+- **Done when:** a test procedure with no policy is refused, and all tests above pass.
+- **Depends on:** M1.
+
+### M3. Accounts, sign-in and profiles
+
+Goal: learners can sign up, verify their email, sign in and set up their profile.
+
+- **Scope:** Better Auth with Google and email/password, email verification and password reset. Database sessions in HttpOnly, Secure cookies with an idle timeout and an absolute lifetime. If the installed version has no absolute lifetime, add absolute\_expires\_at to session (data model doc).
+- **Scope:** pick the email sender here: Cloudflare Email Sending if it is open to your account, otherwise Resend.
+- **Scope:** Turnstile and rate limits on sign-up and password reset. is\_author added to user with input: false.
+- **Scope:** profiles row made by the user-created hook and re-made on read if missing. Nickname rules: 3 to 20 letters, numbers or underscores, unique ignoring case, banned words, 30-day wait after the first change, starting nickname like Learner4821. Preset avatars.
+- **Scope:** sign-in and sign-up pages that return to the page the visitor came from (same-site paths only).
+- **Tables:** user, session, account, verification (Better Auth), profiles.
+- **Endpoints and pages:** /sign-in, /sign-up, /verify-email, /reset-password, /settings; profile.get and profile.update with expectedVersion.
+- **Tests:** is\_author can't be set by sign-up or profile update; two racing saves of one nickname give one 409 NICKNAME\_TAKEN; a stale version gives 409; the 30-day rule; sessions end after idle and absolute limits; a return path to another site is refused.
+- **Done when:** you sign up with email, verify, sign in with Google and change your nickname. Setting is\_author by hand in local D1 gives you author access.
+- **Depends on:** M2.
+
+### M4. Course authoring: courses, sections and lessons
+
+Goal: you can build a full draft course in the author area.
+
+- **Scope:** author area (SPA). Categories; courses with slug, title, summary, description, cover image in R2, category and access type (free only).
+- **Scope:** sections and lessons: create, edit, reorder. Video lessons store source and video id as data. Document lessons use rich text saved as editor JSON, sanitized on the server, with an optional PDF in a private R2 bucket.
+- **Scope:** soft remove (removed\_at) once learner data exists, hard delete before that; a course can be deleted only while it is a draft. Every author action writes an audit event.
+- **Tables:** categories, courses, sections, lessons.
+- **Endpoints and pages:** /author, /author/courses/:id; category, course, section and lesson procedures, all with author-only policies.
+- **Tests:** a lesson pointing at another course's section is refused by the database; a video lesson without a source is refused; a stale version gives 409; deleting a draft removes its sections and lessons; a script tag in a document is stripped; a learner gets FORBIDDEN on every author procedure.
+- **Done when:** you build a draft course with two sections, a video lesson and a document lesson with a PDF, and reorder them. Saving from a second, older tab gives a clear 409 message.
+- **Depends on:** M3.
+
+### M5. Quiz questions, exam pool and publishing
+
+Goal: you can write questions, build an exam pool and publish a course.
+
+- **Scope:** question editor for all 6 types, for lesson quizzes and for the exam pool (each exam question tied to a section). Answers saved in answer\_key\_json, apart from content\_json.
+- **Scope:** questions per try per course (at least 10). Publish rules: a category, at least one live lesson, every quiz lesson has questions, and an exam pool of at least 2 × questions per try.
+- **Scope:** course states draft → published ↔ unpublished, never back to draft. Removing an exam question is refused if the pool would fall below the minimum.
+- **Tables:** questions; courses (status).
+- **Endpoints and pages:** question editor in the author area; course.publish and course.unpublish.
+- **Tests:** publish refused with 19 pool questions at 10 per try; a remove that breaks the pool is refused; a wrong state change gives 409 INVALID\_STATE; no learner-side repository function selects answer\_key\_json.
+- **Done when:** you publish a real course and unpublish it again.
+- **Depends on:** M4.
+
+### M6. Catalog and course pages
+
+Goal: visitors can find courses and see what each one offers.
+
+- **Scope:** server-rendered home, catalog with category filter and title search (40 characters at most), and course page with outline, locks on documents and quizzes, what an account earns, and the "Start learning free" button. Short cache and search engine tags.
+- **Tables:** reads only.
+- **Endpoints and pages:** /, /courses, /courses/:slug; catalog.list and course.getPublic.
+- **Tests:** drafts and unpublished courses never show in the catalog; a 41-character search is refused; the public course payload has no question or answer data.
+- **Done when:** on staging, a visitor finds your published course by category and by title.
+- **Depends on:** M5.
+
+### M7. Points engine
+
+Goal: one tested function that pays points, keeps totals and streaks, and gives badges, before anything calls it.
+
+- **Scope:** the points feature returns statements for one award: ledger row, weekly total, all-time total, streak and badges, guarded so totals move only if the ledger row was inserted. Values 5, 20, 100 and 5 live in code.
+- **Scope:** only learners with a verified email are paid. A script rebuilds totals from the ledger.
+- **Tables:** point\_events, weekly\_points, learner\_stats, user\_badges.
+- **Endpoints and pages:** none.
+- **Tests:** the same award twice moves totals once; two learning actions in the same second add one streak day; a streak across Cambodia midnight; an unverified learner is paid nothing; streak\_7 is given once; the rebuild script matches the totals.
+- **Done when:** all tests pass on SQLite and once against local D1 (the guarded upsert check from the data model doc).
+- **Depends on:** M2, M3.
+
+### M8. Lesson player and progress
+
+Goal: learners study video and document lessons, and visitors can watch videos.
+
+- **Scope:** opening the first lesson while signed in starts the course (course\_progress). Lesson pages are SPA, no ads, strict CSP that allows YouTube and Vimeo players.
+- **Scope:** YouTube IFrame API and Vimeo Player SDK send a heartbeat every 15 to 30 seconds. The server credits at most the real time since the last beat, keeps the highest position, and at 90% completes the lesson and pays 5 points in the same batch.
+- **Scope:** document lessons with "Mark as complete"; PDF download through the Worker after a session check.
+- **Scope:** outline ticks and percent done worked out on read; continue where you left off; unpublished courses stay open to learners who started them; your preview as a learner; My learning (courses in progress and finished).
+- **Scope:** visitor mode: watch videos, watched list kept in the browser only, the 8 agreed sign-up prompts, return to the same lesson and action after sign-up, and carryover of watched videos with no points.
+- **Tables:** course\_progress, lesson\_progress.
+- **Endpoints and pages:** /learn/:courseSlug/:lessonId, /my-learning; progress.heartbeat, progress.completeDocument, progress.carryover, document.download.
+- **Tests:** a skip ahead credits only elapsed time; two tabs don't add up; completion pays once; carryover pays nothing; visitors get 401 on documents and progress; another learner's progress can't be read; a removed lesson leaves the finish rule.
+- **Done when:** as a visitor you watch a video and see the prompt, sign up, and land back on the same lesson with your progress kept. One unlisted YouTube video reports progress correctly.
+- **Depends on:** M6, M7.
+
+### M9. Lesson quizzes
+
+Goal: learners take lesson quizzes graded on the server.
+
+- **Scope:** quiz page; questions sent from content\_json only; grading as pure functions for the 6 types; 70% to pass; explanations after each try; unlimited tries; the first pass completes the lesson and pays 20 points.
+- **Tables:** quiz\_attempts.
+- **Endpoints and pages:** quiz.get, quiz.submit.
+- **Tests:** grading for each type, including partly right multi-select and ordering; the quiz payload has no answer fields; a second pass pays nothing; a double submit pays once.
+- **Done when:** you fail and then pass a quiz with all 6 question types, and the lesson ticks.
+- **Depends on:** M8.
+
+### M10. Final exam and certificate issue
+
+Goal: learners take the timed final exam, and a pass issues the certificate in the same write.
+
+- **Scope:** the exam opens after all live lessons are done. If the learner has no certificate name yet, the exam page asks for it before the first try.
+- **Scope:** starting a try picks random live pool questions, shuffles choices, copies content and answer keys, and sets the deadline. One open try at a time; starting again returns it.
+- **Scope:** each saved answer is accepted only before deadline + 30 seconds. Submit grades saved answers. Any read after the deadline closes the try, and a cron sweep every 5 minutes closes the rest. 3 tries, then a 24-hour wait. A failed try shows section scores only.
+- **Scope:** a pass, in one batch: try passed, course completed, certificate row with a random id, 100 points and course badges. No retake after a pass.
+- **Tables:** exam\_tries, exam\_try\_questions, certificates (insert).
+- **Endpoints and pages:** /learn/:courseSlug/exam; exam.start, exam.saveAnswer, exam.submit, exam.get; the sweep task.
+- **Tests:** two racing starts give one open try; try 4 waits 24 hours; an answer at deadline + 31 seconds gives 409 EXAM\_TRY\_CLOSED; a try abandoned and closed by the sweep counts; a double submit issues one certificate; an edit to a question mid-try doesn't change grading; the exam payload has no answers.
+- **Done when:** you pass an exam and see one certificate row, and you fail a try and see section scores.
+- **Depends on:** M9.
+
+### M11. Certificate verify page and PDF
+
+Goal: anyone can verify a certificate, and the learner can download its PDF.
+
+- **Scope:** server-rendered /verify/:id showing course, name, date and status, or "Certificate not found", plus the "Earn your own certificate" link.
+- **Scope:** the PDF built from the certificate row with the method M1 proved, cached in R2 as certificates/\<id>.pdf, with a QR code to the verify page.
+- **Scope:** certificates on My learning; your typo fix with expectedVersion, which also clears the cached PDF and writes an audit event.
+- **Tables:** certificates (read and name fix).
+- **Endpoints and pages:** /verify/:id; certificate.download, certificate.fixName.
+- **Tests:** an unknown id gives the not found page; another learner can't download your PDF; a name fix clears the cache.
+- **Done when:** you scan the PDF's QR with your phone and land on a valid verify page.
+- **Depends on:** M10.
+
+### M12. Leaderboards, badges and reports
+
+Goal: learners see the boards, their points, streak and badges, and can report a bad nickname.
+
+- **Scope:** weekly and all-time boards (top 50 and your rank), ties by who reached the score first, hidden learners left out, a visitor view with "Join this week", and last week's top 3.
+- **Scope:** the Monday job (Sunday 17:00 UTC) gives weekly top 10 badges through runJob.
+- **Scope:** points, streak and badges on My learning. Points earned before email verification are paid when the learner verifies, with no streak back-pay (agreed).
+- **Scope:** report a nickname; your review queue to dismiss or reset it.
+- **Tables:** nickname\_reports; reads the points tables.
+- **Endpoints and pages:** /leaderboard, /author/reports; leaderboard.weekly, leaderboard.allTime, report.create, report.resolve.
+- **Tests:** tie order; hiding removes a learner from the board at once; the Monday job run twice gives the same badges; the verify replay run twice pays once; one learner can't report the same nickname twice.
+- **Done when:** two test accounts appear on both boards in the right order, and a reported nickname can be reset.
+- **Depends on:** M10.
+
+### M13. Account deletion, cleanup and author stats
+
+Goal: learners can delete their account, old data is cleaned up, and you see basic stats.
+
+- **Scope:** delete account from settings, with a warning and a reminder to download certificate PDFs. The cascade removes all learner rows; cached PDFs are deleted from R2 through the outbox.
+- **Scope:** the daily cleanup job: expired sessions, old verification tokens and stale R2 cache.
+- **Scope:** author stats page: learners, lesson completions, exam pass rate.
+- **Tables:** none new.
+- **Endpoints and pages:** account.delete, /author/stats.
+- **Tests:** after a delete, no table holds the user's id; a heavy learner with hundreds of rows deletes in time; their verify link shows not found; sessions end.
+- **Done when:** you delete a test account and its verify link shows not found.
+- **Depends on:** M11, M12.
+
+### M14. Ads, legal pages and launch
+
+Goal: the site is ready for public learners and earns from ads.
+
+- **Scope:** AdSense on home, catalog and course pages only, with a public-page CSP that allows it. Learning pages keep the strict CSP.
+- **Scope:** privacy policy and terms pages (you write the words; the privacy policy says backups are kept 30 days). Check Google's consent rules for Europe, the UK and Switzerland before applying.
+- **Scope:** nightly backup Worker (export D1, encrypt, store in a separate R2 bucket, keep 30 days). Production deploy that needs your approval. Workers Paid turned on.
+- **Scope:** Playwright flow: sign up, study, pass a quiz, pass the exam, verify the certificate.
+- **Tables:** none new.
+- **Tests:** no ad script loads on lesson, quiz or exam pages; one backup restored into a scratch D1.
+- **Done when:** production runs, ads show on public pages only, and a backup restore has worked once.
+- **Depends on:** M13.
+
+## Handing a milestone to Claude Code
+
+Start each milestone in a fresh Claude Code session with the same short prompt. From M1 on, the repo's own docs (docs/spec.md, docs/data-model.md, docs/plan.md) are the copy Claude Code reads, so a change to a rule is made there.
+
+```markdown
+Build milestone M<N> from docs/plan.md: "<milestone title>".
+
+1. Read AGENTS.md, docs/current-state.md and the M<N> section of docs/plan.md.
+2. Show me a short step list before writing code.
+3. Work on branch m<N>-<short-name>. Open a draft pull request. Never merge, never push to main.
+4. If the spec or data model doesn't answer something, add it to docs/open-questions.md and ask me. Don't guess a product rule.
+5. Finish with CI green, every "Done when" check passing, and docs/current-state.md rewritten.
+```
+
+### Your review loop for each pull request
+
+1. Read the pull request's Before and After.
+2. Run the milestone's "Done when" checks yourself, locally or on staging.
+3. Run /code-review on the pull request for a second look at security and edge cases.
+4. Merge, then start the next milestone in a new session.
+
+### Things only you can do
+
+| When | Your step |
+| --- | --- |
+| M1 | Deploy the certificate test Worker once with your Cloudflare login |
+| M2 | Create staging Worker, D1 and R2 so the staging deploy job can run |
+| M3 | Create the Google sign-in client; open an email sender account (Cloudflare Email Sending or Resend) |
+| M3 | Set is\_author on your own user row by hand |
+| M14 | Write the privacy policy and terms; apply for AdSense; turn on Workers Paid; create production resources |
+
+## Defaults I picked
+
+These are small choices the three docs leave open. Each is easy to change before its milestone starts.
+
+| Choice | Default | Reason |
+| --- | --- | --- |
+| When the certificate name is asked | On the exam page, before the first try, if the learner has none yet | The certificate is written in the same batch as the passed try, and its name can't be empty |
+| Points engine order | Built in M7, before progress, quizzes and exams | Each completion then pays points in its own batch from day one, with no later rewiring |
+| Points paid on email verification | Built in M12, once lessons, quizzes and exams all exist | The replay reads all three |
+| Quiz lesson with no questions | Blocks publishing | An empty quiz could never be passed, so the course could never be finished |
+| Video hosts in the author form | YouTube and Vimeo only | stream stays allowed in the data for later, as agreed |
+| Fill in the blank matching | Ignore case, extra spaces and spaces at the ends | Learners shouldn't fail on a capital letter |
+| Certificate PDF download | The certificate's owner only; the verify page stays public | The PDF holds the full name; the verify page is enough for anyone checking |
+| PDF library order | pdf-lib, then @cantoo/pdf-lib, then Browser Run | pdf-lib hasn't been released since May 2022 |
+| Workers plan | Free while building, Paid from M14 | Nobody else uses the app before launch |
+
+## Question for you
+
+Your e-learning repo is empty, with no main branch yet, so a pull request has nothing to merge into. The first commit has to go straight to main.
+
+Recommendation: one first commit on main with a README, .gitignore and the three docs as markdown (docs/spec.md, docs/data-model.md, docs/plan.md). Every change after that goes through pull requests.
+
+- [ ] Choose who makes the first commit on main: me now, or Claude Code at the start of M1
