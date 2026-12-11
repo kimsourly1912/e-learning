@@ -1,0 +1,15 @@
+# Decisions
+
+One short file per decision: Context, Decision, Alternatives, Consequences. Add the next number and list it here.
+
+| # | Decision | Status |
+| --- | --- | --- |
+| [0001](0001-one-nuxt-full-stack-worker.md) | One Nuxt full-stack Worker | Accepted |
+| [0002](0002-workers-paid-plan.md) | Workers Paid plan from launch | Accepted |
+| [0003](0003-certificate-pdf-in-worker.md) | Certificate PDF built in the Worker | Accepted |
+| [0004](0004-no-durable-objects-or-queues.md) | No Durable Objects and no queues in v1 | Accepted |
+| [0005](0005-better-auth-database-sessions.md) | Better Auth with database sessions | Accepted |
+| [0006](0006-points-paid-on-email-verification.md) | Points earned before email verification are paid on verification | Accepted |
+| [0007](0007-weekly-top-10-badge-once.md) | The weekly top 10 badge is awarded once | Accepted |
+| [0008](0008-backups-kept-30-days.md) | Nightly backups are kept 30 days | Accepted |
+| [0009](0009-certificate-pdf-with-pdf-lib.md) | Certificate PDF with pdf-lib, proven by the M1 spike | Accepted; deployed CPU time pending |
