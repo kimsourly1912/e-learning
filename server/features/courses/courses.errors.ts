@@ -86,6 +86,11 @@ export function lessonNotQuizError() {
   return appError("LESSON_NOT_QUIZ", { status: 400, message: "Questions can only be added to a quiz lesson" });
 }
 
+/** A lesson quiz holds at most QUIZ_QUESTIONS_MAX questions, so a learner's submit always fits one request. */
+export function quizFullError(max: number) {
+  return appError("QUIZ_FULL", { status: 409, message: `A quiz holds at most ${max} questions`, data: { max } });
+}
+
 /**
  * The change would leave a published or unpublished course with fewer than 2 x questions per try live exam
  * questions (removing a question or a section, or raising the questions per try).

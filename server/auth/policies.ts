@@ -45,6 +45,9 @@ export const POLICIES = {
   "progress.completeDocument": signedIn,
   "progress.carryover": signedIn,
   "document.download": signedIn,
+  // Lesson quizzes (M9): graded on the server; same access as the lesson page. The author's preview saves nothing.
+  "quiz.get": signedIn,
+  "quiz.submit": signedIn,
   // Course authoring (M4): the author only.
   "category.list": author,
   "category.create": author,

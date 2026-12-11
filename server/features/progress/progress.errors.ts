@@ -15,3 +15,11 @@ export function progressChangedError() {
 export function pdfNotFoundError() {
   return appError("PDF_NOT_FOUND", { status: 404, message: "This lesson has no PDF" });
 }
+
+/**
+ * The quiz was edited (a question added, removed or changed) after the learner opened it, so the answers can't be
+ * graded. Nothing was saved; the page reloads the quiz.
+ */
+export function quizChangedError() {
+  return appError("QUIZ_CHANGED", { status: 409, message: "This quiz was updated. Reload it to see the latest questions." });
+}

@@ -72,3 +72,43 @@ export const lessonProgress = sqliteTable(
     index("lesson_progress_done_idx").on(table.lessonId).where(sql`${table.completedAt} is not null`),
   ],
 );
+
+// One row per lesson quiz try, graded on submit (plan M9), so a try is never open. Every try is kept (data-model
+// default "Lesson quiz attempts: all kept"). The score and the pass follow from the counts, and the checks say so, so
+// a row can't claim a pass its counts don't give.
+export const quizAttempts = sqliteTable(
+  "quiz_attempts",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    courseId: text("course_id").notNull(),
+    lessonId: text("lesson_id").notNull(),
+    // What the learner sent (question ids, versions and answers), as validated by the contract.
+    answersJson: text("answers_json").notNull(),
+    correctCount: integer("correct_count").notNull(),
+    questionCount: integer("question_count").notNull(),
+    scorePercent: integer("score_percent").notNull(),
+    passed: integer("passed", { mode: "boolean" }).notNull(),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [
+    // The lesson belongs to that course. Restrict: a quiz lesson with tries is soft-removed, not deleted.
+    foreignKey({
+      name: "quiz_attempts_lesson_fk",
+      columns: [table.courseId, table.lessonId],
+      foreignColumns: [lessons.courseId, lessons.id],
+    }).onDelete("restrict"),
+    check("quiz_attempts_answers_json", sql`json_valid(${table.answersJson})`),
+    check(
+      "quiz_attempts_counts",
+      sql`${table.questionCount} > 0 and ${table.correctCount} between 0 and ${table.questionCount}`,
+    ),
+    // Rounded down, so 69.9% shows as 69 and never reads as a pass.
+    check("quiz_attempts_score", sql`${table.scorePercent} = (${table.correctCount} * 100) / ${table.questionCount}`),
+    // 70%: QUIZ_PASS_PERCENT in shared/quizzes.ts (a test keeps the two equal). Changing it needs a migration.
+    check("quiz_attempts_passed", sql`${table.passed} = (${table.correctCount} * 100 >= ${table.questionCount} * 70)`),
+    index("quiz_attempts_mine_idx").on(table.userId, table.lessonId, table.createdAt),
+  ],
+);

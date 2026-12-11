@@ -134,6 +134,8 @@ All questions are graded on the server, because one person cannot grade 5,000 le
 
 **Lesson quiz rules (agreed):** unlimited retries, no time limit, explanations shown after each try, 70% to pass (pass mark agreed Dec 11). Points come from the first pass only.
 
+**Lesson quiz grading (agreed Dec 11, M9):** each question is all or nothing: a partly right multi-select, matching or ordering question counts as wrong, so 70% means 70% of the questions. After a try the learner sees which questions were right or wrong and each explanation, never the correct answer. A learner may submit with questions left blank; a blank counts as wrong, and the page asks "N questions are unanswered. Submit anyway?" first.
+
 ### Final exam (agreed rules)
 
 - **Pass mark:** 70%.

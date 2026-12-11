@@ -7,6 +7,7 @@ import { lessonContract } from "./lesson";
 import { profileContract } from "./profile";
 import { documentContract, learnContract, progressContract } from "./progress";
 import { questionContract } from "./question";
+import { quizContract } from "./quiz";
 import { sectionContract } from "./section";
 
 export const contract = {
@@ -20,6 +21,7 @@ export const contract = {
   profile: profileContract,
   progress: progressContract,
   question: questionContract,
+  quiz: quizContract,
   section: sectionContract,
 };
 

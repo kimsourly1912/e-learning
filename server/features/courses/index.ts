@@ -12,3 +12,6 @@ export {
 } from "./player.service";
 export type { PlayerCourse, PlayerLesson, PlayerLessonContent, PlayerOutline } from "./player.service";
 export { lessonNotFoundError, courseNotFoundError } from "./courses.errors";
+export { getQuizQuestions, gradeQuizAnswers } from "./quiz.service";
+export type { QuizGrade, SubmittedAnswer } from "./quiz.service";
+export { quizScore } from "./grading.rules";

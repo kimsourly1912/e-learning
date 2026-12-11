@@ -13,6 +13,8 @@ const FEATURES_DIR = join(ROOT, "server/features");
 
 const ALLOWED: Record<string, string> = {
   "server/features/courses/questions.repository.ts": "author only: the question editor shows and saves the answers",
+  "server/features/courses/quiz-grading.repository.ts":
+    "grades lesson quizzes on the server (M9): its only caller, gradeQuizAnswers, returns right or wrong, never a key",
 };
 
 // Naming the column, or selecting whole question rows (`select()` with no columns, or `select *` in raw SQL,
@@ -61,6 +63,8 @@ const ANSWER_KEY_FUNCTIONS: Record<string, readonly string[]> = {
   listLiveExamPool: ["server/features/courses/questions.service.ts"],
   toQuestionView: ["server/features/courses/questions.service.ts"],
   decodeQuestion: ["server/features/courses/courses.mappers.ts"],
+  listQuizAnswerKeys: ["server/features/courses/quiz.service.ts"],
+  parseAnswerKey: ["server/features/courses/quiz.service.ts"],
 };
 
 /** Only the author's procedures may call the question service: every function in it returns the answers. */

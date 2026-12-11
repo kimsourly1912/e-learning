@@ -8,6 +8,7 @@ import type {
 } from "#shared/contracts/question";
 import type { QuestionInput } from "#shared/questions";
 import { examPoolMinimum } from "#shared/questions";
+import { QUIZ_QUESTIONS_MAX } from "#shared/quizzes";
 import { auditEventStatement } from "#server/features/audit";
 import type { AuditMetadata } from "#server/features/audit";
 import { isBatchGuardError, runBatch } from "#server/utils/batch";
@@ -23,6 +24,7 @@ import {
   lessonNotQuizError,
   questionFieldsDontFitError,
   questionNotFoundError,
+  quizFullError,
   sectionNotFoundError,
   staleOrderError,
   versionConflictError,
@@ -159,6 +161,9 @@ export async function createQuestion(options: CreateQuestionOptions) {
   let parent: { lessonId: string } | { sectionId: string };
   if (input.pool === "lesson") {
     const lesson = await requireLiveQuizLesson(db, input.lessonId);
+    // A learner sends one answer per question in one request (M9), so a quiz has a ceiling. Checked here only: the
+    // single author would need two tabs racing at the limit to pass it, and a quiz over it is refused at submit.
+    if ((await listLiveQuestionsOfLesson({ db, lessonId: lesson.id })).length >= QUIZ_QUESTIONS_MAX) throw quizFullError(QUIZ_QUESTIONS_MAX);
     courseId = lesson.courseId;
     parent = { lessonId: lesson.id };
     parentStep = { statement: touchLiveQuizLessonStatement({ db, id: lesson.id, courseId, now }), expectRows: 1 };

@@ -17,6 +17,7 @@ import type { Db } from "#server/utils/db";
 import type { FileStore } from "#server/utils/file-store";
 import { AUTHOR, buildLearnerCourse, errorOf, newLearner, unpublish, VISITOR } from "./fixtures";
 import type { BuiltCourse } from "./fixtures";
+import { quizAnswers } from "./quiz-answers";
 
 // The player and progress procedures through the real router, policies and the app's own client setup.
 
@@ -111,5 +112,35 @@ describe("document.download", () => {
     // The author still previews it.
     const asAuthor = clientAs(AUTHOR);
     expect(await asAuthor.document.download({ courseSlug: course.slug, lessonId: course.documentId })).toBeInstanceOf(Blob);
+  });
+});
+
+describe("quiz procedures", () => {
+  it("refuse a visitor with 401 before reading input", async () => {
+    for (const path of ["quiz/get", "quiz/submit"]) {
+      const result = await callRpc({ handler, context: testContext({ db }), path, input: { lessonId: "not-an-id" } });
+      expect([path, result.status, result.body.code]).toEqual([path, 401, "UNAUTHENTICATED"]);
+    }
+  });
+
+  it("let a learner read and pass a quiz through the router; a client-sent score or user id is refused", async () => {
+    const rpc = clientAs(await newLearner(db, "quizzer"));
+    const quiz = await rpc.quiz.get({ lessonId: course.quizId });
+    expect(quiz.questions).toHaveLength(1);
+    const answers = await quizAnswers({ db, lessonId: course.quizId });
+
+    const withScore = { lessonId: course.quizId, answers, passed: true } as unknown as Parameters<typeof rpc.quiz.submit>[0];
+    expect(await errorOf(rpc.quiz.submit(withScore))).toMatchObject({ code: "VALIDATION_FAILED", status: 400 });
+    const withUser = { lessonId: course.quizId, answers, userId: "someone-else" } as unknown as Parameters<typeof rpc.quiz.submit>[0];
+    expect(await errorOf(rpc.quiz.submit(withUser))).toMatchObject({ code: "VALIDATION_FAILED" });
+    // A question answered twice, an answer with a "correct" flag, a typed answer too long.
+    expect(await errorOf(rpc.quiz.submit({ lessonId: course.quizId, answers: [...answers, ...answers] }))).toMatchObject({ code: "VALIDATION_FAILED" });
+    const flagged = answers.map((entry) => ({ ...entry, answer: { ...entry.answer, correct: true } })) as unknown as typeof answers;
+    expect(await errorOf(rpc.quiz.submit({ lessonId: course.quizId, answers: flagged }))).toMatchObject({ code: "VALIDATION_FAILED" });
+    const long = answers.map((entry) => ({ ...entry, answer: { type: "fill_blank" as const, text: "x".repeat(201) } }));
+    expect(await errorOf(rpc.quiz.submit({ lessonId: course.quizId, answers: long }))).toMatchObject({ code: "VALIDATION_FAILED" });
+
+    expect(await rpc.quiz.submit({ lessonId: course.quizId, answers })).toMatchObject({ passed: true, scorePercent: 100, completed: true, saved: true });
+    expect((await rpc.learn.openLesson({ courseSlug: course.slug, lessonId: course.quizId })).lesson.completed).toBe(true);
   });
 });

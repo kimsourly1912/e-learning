@@ -1,4 +1,5 @@
 // Progress test helpers: published courses built through the real course services, and learner actors.
+import type { QuestionInput } from "#shared/questions";
 import type { Actor } from "#server/auth/actor";
 import { publishCourse, unpublishCourse, getCourseView } from "#server/features/courses/courses.service";
 import { createLesson, getLesson, removeLesson } from "#server/features/courses/lessons.service";
@@ -75,4 +76,22 @@ export async function unpublish(db: Db, courseId: string) {
 export async function removeLessonAsAuthor(db: Db, lessonId: string) {
   const lesson = await getLesson({ db, id: lessonId });
   await removeLesson({ ...authorContext(db), input: { id: lessonId, expectedVersion: lesson.version } });
+}
+
+/** One question of each of the six types, each with an explanation (plan M9 "done when"). */
+export const ALL_TYPE_QUESTIONS: QuestionInput[] = [
+  { type: "single", prompt: "Which keyword reads rows?", explanation: "SELECT reads rows.", choices: [{ text: "SELECT", correct: true }, { text: "DROP", correct: false }, { text: "GRANT", correct: false }] },
+  { type: "multi", prompt: "Which are SQL clauses?", explanation: "WHERE and ORDER BY are clauses.", choices: [{ text: "WHERE", correct: true }, { text: "ORDER BY", correct: true }, { text: "PRINT", correct: false }] },
+  { type: "true_false", prompt: "A primary key may repeat.", explanation: "A primary key is unique.", correct: false },
+  { type: "fill_blank", prompt: "The key that names a row is the ___ key.", explanation: "The primary key.", acceptedAnswers: ["primary"] },
+  { type: "matching", prompt: "Match each command to its job.", explanation: "Insert adds, delete removes, update changes.", pairs: [{ left: "INSERT", right: "adds rows" }, { left: "DELETE", right: "removes rows" }, { left: "UPDATE", right: "changes rows" }] },
+  { type: "ordering", prompt: "Order the clauses.", explanation: "SELECT, FROM, WHERE.", items: ["SELECT", "FROM", "WHERE"] },
+];
+
+/** Adds a quiz lesson with one question of each type to a section of a published or draft course. */
+export async function addAllTypesQuiz(db: Db, sectionId: string) {
+  const context = authorContext(db);
+  const quiz = await createLesson({ ...context, input: { type: "quiz", sectionId, title: "All types", durationSeconds: 300 } });
+  for (const question of ALL_TYPE_QUESTIONS) await createQuestion({ ...context, input: { pool: "lesson", lessonId: quiz.id, question } });
+  return quiz.id;
 }
