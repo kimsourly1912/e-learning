@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { baseSecurityHeaders, htmlCsp, inlineScripts, nuxtScriptRegion, scriptHash } from "#server/utils/security-headers";
+import { baseSecurityHeaders, htmlCsp, inlineScripts, nuxtScriptRegion, scriptHash, TURNSTILE_PAGES } from "#server/utils/security-headers";
 
 describe("inlineScripts", () => {
   it("finds inline scripts and skips external scripts and data blocks", () => {
@@ -57,5 +57,23 @@ describe("baseSecurityHeaders", () => {
 
   it("denies everything to non-HTML responses", () => {
     expect(baseSecurityHeaders({ dev: false })["content-security-policy"]).toContain("default-src 'none'");
+  });
+});
+
+describe("htmlCsp with Turnstile", () => {
+  it("allows only Cloudflare's Turnstile origin for scripts and frames on Turnstile pages", () => {
+    const csp = htmlCsp({ scriptHashes: [], turnstile: true });
+    expect(csp).toContain("script-src 'self' https://challenges.cloudflare.com");
+    expect(csp).toContain("frame-src https://challenges.cloudflare.com");
+  });
+
+  it("other pages allow no frames and no outside scripts", () => {
+    const csp = htmlCsp({ scriptHashes: [] });
+    expect(csp).toContain("frame-src 'none'");
+    expect(csp).not.toContain("challenges.cloudflare.com");
+  });
+
+  it("lists the Turnstile pages", () => {
+    expect([...TURNSTILE_PAGES].sort()).toEqual(["/reset-password", "/settings", "/sign-up", "/verify-email"]);
   });
 });

@@ -1,6 +1,6 @@
 import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
-import { logError, logInfo } from "#server/utils/log";
+import { logError, logInfo, safeErrorMessage } from "#server/utils/log";
 import {
   claimJobStatement,
   ensureJobRowStatement,
@@ -35,13 +35,14 @@ export type RunJobResult = { status: "ran" } | { status: "skipped" };
  */
 export async function runJob(options: RunJobOptions): Promise<RunJobResult> {
   const { db, name, runKey, now, leaseMs = DEFAULT_LEASE_MS, run } = options;
+  const claimedLockUntil = now + leaseMs;
 
   try {
     await runBatch({
       db,
       steps: [
         { statement: ensureJobRowStatement({ db, name }) },
-        { statement: claimJobStatement({ db, name, runKey, now, lockUntil: now + leaseMs }), expectRows: 1 },
+        { statement: claimJobStatement({ db, name, runKey, now, lockUntil: claimedLockUntil }), expectRows: 1 },
       ],
     });
   } catch (error) {
@@ -55,12 +56,18 @@ export async function runJob(options: RunJobOptions): Promise<RunJobResult> {
   try {
     await run();
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    await runBatch({ db, steps: [{ statement: jobFailedStatement({ db, name, now: Date.now(), error: message }) }] });
+    const message = safeErrorMessage(error);
+    await runBatch({
+      db,
+      steps: [{ statement: jobFailedStatement({ db, name, now: Date.now(), claimedLockUntil, error: message }) }],
+    });
     logError("job failed", error, { job: name, runKey });
     throw error;
   }
 
-  await runBatch({ db, steps: [{ statement: jobSucceededStatement({ db, name, now: Date.now(), runKey }) }] });
+  await runBatch({
+    db,
+    steps: [{ statement: jobSucceededStatement({ db, name, now: Date.now(), claimedLockUntil, runKey }) }],
+  });
   return { status: "ran" };
 }

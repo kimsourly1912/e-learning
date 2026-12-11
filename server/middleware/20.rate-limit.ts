@@ -1,35 +1,64 @@
-import { createError, defineEventHandler, getRequestHeader, setResponseHeader } from "h3";
+import { defineEventHandler, getRequestHeader, setResponseHeader } from "h3";
+import type { H3Event } from "h3";
+import { sendApiError } from "#server/utils/send-api-error";
 import { logError } from "#server/utils/log";
+import { cleanPath } from "#server/utils/path";
+import { checkRateLimit, STRICT_AUTH_PATHS } from "#server/utils/rate-limit";
+import type { RateLimitBinding } from "#server/utils/rate-limit";
 
-// Workers rate-limit binding on the API, keyed by client IP (wrangler.jsonc: RATE_LIMIT_RPC).
-// Generous on purpose: Cambodian mobile carriers put many people behind one IP (carrier NAT).
-// M3 adds per-user keys for signed-in calls and strict limits on sign-up and password reset.
+// Workers rate-limit bindings (wrangler.jsonc "ratelimits").
+// - /rpc/*: RATE_LIMIT_RPC, keyed by user when signed in, else by client IP. Generous on purpose: Cambodian
+//   mobile carriers put many people behind one IP. A missing or failing limiter lets calls through (logged).
+// - Password and email auth endpoints: RATE_LIMIT_AUTH, keyed by client IP, strict. A missing or failing
+//   limiter refuses the request (503): there the limit is the protection.
 
-interface RateLimitBinding {
-  limit: (options: { key: string }) => Promise<{ success: boolean }>;
+interface Rule {
+  binding: "RATE_LIMIT_RPC" | "RATE_LIMIT_AUTH";
+  key: string;
+  failClosed: boolean;
 }
 
-let warnedMissingBinding = false;
+const warned = new Set<string>();
+
+function ruleFor(event: H3Event): Rule | undefined {
+  const ip = getRequestHeader(event, "cf-connecting-ip") ?? "unknown";
+  if (event.path.startsWith("/rpc/")) {
+    const actor = event.context.actor;
+    const key = actor?.kind === "user" ? `rpc:user:${actor.userId}` : `rpc:ip:${ip}`;
+    return { binding: "RATE_LIMIT_RPC", key, failClosed: false };
+  }
+  if (event.method === "POST" && STRICT_AUTH_PATHS.has(cleanPath(event.path))) {
+    return { binding: "RATE_LIMIT_AUTH", key: `auth:ip:${ip}`, failClosed: true };
+  }
+  return undefined;
+}
 
 export default defineEventHandler(async (event) => {
-  if (!event.path.startsWith("/rpc/")) return;
+  const rule = ruleFor(event);
+  if (!rule) return;
 
-  const env = event.context.cloudflare?.env as { RATE_LIMIT_RPC?: RateLimitBinding } | undefined;
-  const limiter = env?.RATE_LIMIT_RPC;
-  if (!limiter) {
-    // No binding under `nuxt dev`. In a Worker build it means a config mistake: log it, but don't take
-    // the whole site down over a missing limiter.
-    if (!import.meta.dev && !warnedMissingBinding) {
-      warnedMissingBinding = true;
-      logError("rate limiter binding missing", new Error("RATE_LIMIT_RPC not bound"), { requestId: event.context.requestId });
-    }
-    return;
-  }
+  const env = event.context.cloudflare?.env as Partial<Record<Rule["binding"], RateLimitBinding>> | undefined;
+  const outcome = await checkRateLimit({
+    limiter: env?.[rule.binding],
+    key: rule.key,
+    failClosed: rule.failClosed,
+    dev: import.meta.dev,
+    onProblem: (problem, error) => {
+      // A missing binding is logged once per isolate; a failing limit() every time.
+      if (problem === "missing" && warned.has(rule.binding)) return;
+      if (problem === "missing") warned.add(rule.binding);
+      logError(`rate limiter ${problem}`, error ?? new Error(`${rule.binding} not bound`), {
+        requestId: event.context.requestId,
+        binding: rule.binding,
+      });
+    },
+  });
 
-  const key = getRequestHeader(event, "cf-connecting-ip") ?? "unknown";
-  const { success } = await limiter.limit({ key: `rpc:${key}` });
-  if (!success) {
+  if (outcome === "limited") {
     setResponseHeader(event, "retry-after", 60);
-    throw createError({ statusCode: 429, statusMessage: "Too Many Requests", data: { code: "RATE_LIMITED" } });
+    return sendApiError(event, { status: 429, code: "RATE_LIMITED", message: "Too many requests, try again in a minute" });
+  }
+  if (outcome === "unavailable") {
+    return sendApiError(event, { status: 503, code: "UNAVAILABLE", message: "Try again later" });
   }
 });

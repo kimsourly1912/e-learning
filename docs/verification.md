@@ -7,15 +7,19 @@
 | `pnpm lint` | ESLint over the whole repo (Nuxt flat config) |
 | `pnpm typecheck` | `nuxt typecheck` (vue-tsc) for the app, then `tsc` for the spike Worker |
 | `pnpm test` | All Vitest projects |
-| `pnpm test:unit` | The `unit` project: `test/unit/**` (docs and architecture tests) |
-| `pnpm test:server` | The `server` project: `server/**/tests/**` (rules, services, oRPC, batches on SQLite and local D1) |
+| `pnpm test:unit` | The `unit` project: `test/unit/**` and `shared/**/tests/**` (docs, architecture, shared helpers) |
+| `pnpm test:server` | The `server` project: `server/**/tests/**` (rules, services, oRPC, auth, batches on SQLite and local D1) |
+| `pnpm test:nuxt` | The `nuxt` project: `app/**/tests/**` (Vue components with `@nuxt/test-utils` in happy-dom) |
 | `pnpm test:spike` | The `spike` project: `spikes/*/test/**` |
-| `pnpm test:e2e` | Playwright against the built staging Worker under `wrangler dev` (local). Build first: `CLOUDFLARE_ENV=staging pnpm build` |
+| `pnpm test:e2e` | Playwright with Nuxt's fixtures (`@nuxt/test-utils/playwright`, `nuxt.host` set to the Worker) against the built staging Worker under `wrangler dev` (local). Build first: `CLOUDFLARE_ENV=staging pnpm build` |
+| `node scripts/check-worker-config.ts staging` | The built `.output/server/wrangler.json` still has `DB`, both rate limiters, `EMAIL` and the crons |
 | `pnpm audit --audit-level high` | Known vulnerabilities at high or critical |
 
 CI runs lint, typecheck, audit and `pnpm test` in one job, and the staging build plus `pnpm test:e2e` in another,
-on every pull request (`.github/workflows/ci.yml`). On a machine whose preinstalled Chromium differs from the
-Playwright version, set `PLAYWRIGHT_CHROMIUM_PATH` to that browser.
+on every pull request (`.github/workflows/ci.yml`), with the built Worker config check between build and e2e.
+On a machine whose preinstalled Chromium differs from the Playwright version, set `PLAYWRIGHT_CHROMIUM_PATH` to
+that browser. The account flow test (`test/e2e/account.spec.ts`) needs Turnstile's siteverify over the network,
+so it runs only with `E2E_NETWORK=1` (set in CI).
 
 ## Test layers
 
@@ -29,7 +33,9 @@ Playwright version, set `PLAYWRIGHT_CHROMIUM_PATH` to that browser.
 | Local D1 | `server/utils/tests/batch.test.ts` | Batches and guards on local D1 (`createLocalD1Db` in `server/testing/d1.ts`), where drizzle's D1 driver differs from SQLite | M2 |
 | oRPC | `server/orpc/tests/rpc.test.ts` | Default deny, unknown policy, policy before validation, error shape, the real router's policies (`callRpc` in `server/testing/rpc.ts`) | M2 |
 | Config | `server/tests/scheduled-tasks.test.ts` | `SCHEDULED_TASKS` crons match `wrangler.jsonc` for every environment | M2 |
-| End to end | `test/e2e/` | Playwright on the built Worker: no CSP violations, headers, API, origin check | M2 |
+| Auth | `server/auth/tests/auth.test.ts` | Better Auth on SQLite: sign-up, `is_author` can't be set, absolute session limit, Turnstile, profile hook | M3 |
+| Components | `app/**/tests/*.test.ts` | Vue components mounted in the Nuxt environment (`mountSuspended`) | M3 |
+| End to end | `test/e2e/` | Playwright on the built Worker: no CSP violations, headers, API, origin check, auth pages, account flow | M2 |
 
 ## Proving a guard
 

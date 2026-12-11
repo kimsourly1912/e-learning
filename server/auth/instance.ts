@@ -1,0 +1,70 @@
+import { db } from "hub:db";
+import type { H3Event } from "h3";
+import { useRuntimeConfig } from "nitropack/runtime";
+import { deliverOutbox, outboxMessageStatement } from "#server/features/outbox";
+import type { EmailPayload } from "#server/features/outbox";
+import { createOutboxSenders } from "#server/features/outbox/outbox.senders";
+import { runBatch } from "#server/utils/batch";
+import { logError } from "#server/utils/log";
+import { actorFromHeaders } from "./actor";
+import type { Actor } from "./actor";
+import { createAuth } from "./auth";
+import type { Auth } from "./auth";
+import { authRequestScope } from "./request-scope";
+
+// The Worker's one Better Auth instance, built on first use from runtime config (Worker vars and secrets).
+// Worker-only: it loads hub:db and the real senders, so tests use createAuth directly instead.
+
+const DEV_SECRET = "dev-only-better-auth-secret-not-for-any-deployed-worker";
+// Cloudflare's published Turnstile test secret: always passes. Used only under `nuxt dev`.
+const DEV_TURNSTILE_SECRET = "1x0000000000000000000000000000000AA";
+
+const outboxSenders = createOutboxSenders({ dev: import.meta.dev });
+let instance: Auth | undefined;
+
+async function queueEmail(payload: EmailPayload) {
+  const now = Date.now();
+  const { id, statement } = outboxMessageStatement({ db, message: { kind: "email", payload }, now });
+  await runBatch({ db, steps: [{ statement }] });
+
+  // Inside the auth route: send now, after the response. Otherwise outbox:deliver sends it within 5 minutes.
+  const scope = authRequestScope.getStore();
+  if (!scope) return;
+  const delivery = deliverOutbox({ db, senders: outboxSenders, now, ids: [id] }).catch((error: unknown) => {
+    logError("after-commit outbox delivery failed", error, { requestId: scope.requestId });
+  });
+  scope.waitUntil(delivery);
+}
+
+export function getAuth(event: H3Event): Auth {
+  if (instance) return instance;
+  const config = useRuntimeConfig(event);
+  const dev = import.meta.dev;
+
+  const secret = config.betterAuthSecret || (dev ? DEV_SECRET : "");
+  // Fail closed: a deployed Worker without its secret must not sign anyone in with a guessable key.
+  if (secret.length < 32) throw new Error("NUXT_BETTER_AUTH_SECRET is missing or shorter than 32 characters");
+
+  const google = config.googleClientId && config.googleClientSecret
+    ? { clientId: config.googleClientId, clientSecret: config.googleClientSecret }
+    : undefined;
+
+  instance = createAuth({
+    db,
+    secret,
+    baseURL: config.public.siteUrl,
+    google,
+    turnstileSecretKey: config.turnstileSecretKey || (dev ? DEV_TURNSTILE_SECRET : ""),
+    dev,
+    queueEmail,
+  });
+  return instance;
+}
+
+/** The request's actor, read from the session cookie once per request and kept on the event. */
+export async function getActor(event: H3Event): Promise<Actor> {
+  if (event.context.actor) return event.context.actor;
+  const actor = await actorFromHeaders({ auth: getAuth(event), headers: event.headers, now: Date.now() });
+  event.context.actor = actor;
+  return actor;
+}

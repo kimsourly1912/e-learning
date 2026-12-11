@@ -1,7 +1,7 @@
 # Security
 
-Security rules for the whole app. Most of the code arrives in M2 (server foundation) and M3 (accounts); this
-file says what that code must do. Product rules come from [spec.md](spec.md); tables from
+Security rules for the whole app. The code arrived in M2 (server foundation) and M3 (accounts); this file says
+what that code must do. Product rules come from [spec.md](spec.md); tables from
 [data-model.md](data-model.md).
 
 ## Roles
@@ -16,10 +16,32 @@ There is no "become author" screen. The client never sends a role.
 
 ## Sessions
 
-- Better Auth server-side sessions stored in D1, in HttpOnly, Secure cookies ([decision 0005](decisions/0005-better-auth-database-sessions.md)).
-- A short idle timeout and an absolute lifetime. If the installed Better Auth has no absolute lifetime,
-  add `absolute_expires_at` to `session` (M3 checks this).
-- Deleting a user cascades to `session`, so every session ends at once.
+- Better Auth server-side sessions stored in D1, in HttpOnly, Secure, SameSite=Lax cookies
+  ([decision 0005](decisions/0005-better-auth-database-sessions.md)). No cookie cache: a revoked session ends
+  on the next request.
+- Idle limit about 7 days (moved forward at most once a day while used); absolute limit 30 days from sign-in.
+  Better Auth 1.7 has no absolute lifetime, so `session.absolute_expires_at` adds it: the `absoluteSessionLimit`
+  plugin (`server/auth/auth.ts`) ends an old session before any `/api/auth/*` endpoint runs, and `readSession`
+  (`server/auth/session.ts`) does the same for `/rpc`
+  ([decision 0013](decisions/0013-better-auth-direct-with-absolute-session-limit.md)).
+- `getActor` (`server/auth/instance.ts`) builds the actor from the session only; `15.actor` reads it once per
+  API request.
+- A password reset ends every session of that user. Deleting a user cascades to `session`.
+
+## Sign-up and sign-in
+
+- Google, and email with password (8 to 128 characters). Learners study before verifying; verification gates
+  points, the leaderboard and certificates (`verifiedLearner` policy). Google accounts come in verified.
+- Google links to an existing email account only if that account is verified, so pre-registering someone's
+  email can't capture their Google sign-in.
+- `user.is_author` has `input: false`: sign-up drops it, and `profile.update` refuses unknown keys
+  (`v.strictObject`).
+- Turnstile on sign-up, password reset requests and resending the verification email (Better Auth's captcha
+  plugin, header `x-captcha-response`).
+  A missing secret key refuses those requests; it never turns the check off.
+- Return paths after sign-in and sign-up go through `safeReturnPath` (`shared/utils/return-path.ts`): a path
+  on this site only, else `/`. Better Auth also checks its `callbackURL` against `trustedOrigins`.
+- Verification and reset links are one-time tokens in the outbox only; never logged.
 
 ## Access policies
 
@@ -50,18 +72,26 @@ Worker middleware runs in file order (`server/middleware/`):
 | `00.request-id` | A fresh UUID v7 per request, returned as `x-request-id`; a client-sent id is ignored |
 | `05.security-headers` | `nosniff`, `Referrer-Policy`, `X-Frame-Options: DENY`, `COOP`, `Permissions-Policy`, HSTS (not in dev), `default-src 'none'` CSP for non-HTML, `Cache-Control: no-store` on `/rpc` |
 | `10.origin-check` | POST, PUT, PATCH and DELETE must carry an `Origin` whose host is the request's host, else 403 (CSRF guard). No `Origin` is refused too |
-| `20.rate-limit` | `/rpc/*`: 300 requests per 60 s per client IP (`RATE_LIMIT_RPC` binding), else 429. Generous because Cambodian mobile carriers share one IP among many people |
+| `15.actor` | `/rpc/*`: reads the session cookie into the actor once (used by the rate limit and every procedure) |
+| `20.rate-limit` | `/rpc/*`: 300 requests per 60 s per user when signed in, else per client IP (`RATE_LIMIT_RPC`). Generous because Cambodian mobile carriers share one IP among many people. Password and email auth endpoints (sign-in, sign-up, password reset, resend verification): 20 per 60 s per client IP (`RATE_LIMIT_AUTH`). Else 429 |
 
-- Missing rate-limit binding: skipped under `nuxt dev`; in a Worker build an error is logged and requests pass,
-  so a config mistake can't take the site down.
-- M3 adds per-user keys for signed-in calls, strict limits on sign-up and password reset, and Turnstile.
-- Return paths after sign-in are same-site paths only (M3).
+- Under `nuxt dev` there are no bindings and nothing is limited.
+- `RATE_LIMIT_RPC` missing or failing: logged, and calls pass, so one limiter error can't break every API call.
+- `RATE_LIMIT_AUTH` missing or failing: auth requests are refused with 503 `UNAVAILABLE`; there the limit is
+  the protection.
+- CI checks the built Worker config keeps both limiters, `DB`, `EMAIL` and the crons
+  (`scripts/check-worker-config.ts`).
 
 ## Errors
 
 - Shared codes in `server/utils/errors.ts` (`VALIDATION_FAILED`, `UNAUTHENTICATED`, `FORBIDDEN`,
-  `EMAIL_NOT_VERIFIED`, `NOT_FOUND`, `VERSION_CONFLICT`, `INVALID_STATE`, `RATE_LIMITED`, `INTERNAL`), made with
-  factory functions. Services throw them; `server/orpc/errors.ts` is the only place they become HTTP.
+  `EMAIL_NOT_VERIFIED`, `NOT_FOUND`, `VERSION_CONFLICT`, `INVALID_STATE`, `RATE_LIMITED`, `INTERNAL`,
+  `UNAVAILABLE`), made with factory functions. Services throw them; `server/orpc/errors.ts` is the only place
+  they become HTTP.
+- One format for every API error: `{ code, status, message, data: { requestId } }`, also for the origin check,
+  rate limits and unknown RPC paths (`sendApiError`; [decision 0015](decisions/0015-one-api-error-format.md)).
+- Logs and `last_error` columns take `safeErrorMessage`: a Valibot error keeps only its failing field paths,
+  never the value.
 - Any 5xx, and any error that isn't ours, reaches the client as `INTERNAL` with only `{ requestId }`. The cause is
   logged as JSON under the same request id.
 
@@ -70,6 +100,7 @@ Worker middleware runs in file order (`server/middleware/`):
 | Pages | CSP |
 | --- | --- |
 | Every page (M2 default) | Strict: `script-src 'self'` plus the SHA-256 hash of each inline script Nuxt wrote into that page ([decision 0011](decisions/0011-csp-hashes-for-inline-scripts.md)); `object-src 'none'`, `base-uri 'none'`, `frame-src 'none'`, `frame-ancestors 'none'`, `form-action 'self'`; inline styles allowed |
+| Sign-up, reset password, verify email, settings | Strict, plus `https://challenges.cloudflare.com` in `script-src` and `frame-src` for Turnstile. Links to these pages are full page loads, because a page keeps the CSP it was loaded with |
 | Lesson player, quiz, exam, settings, author area | Strict; M8 allows only the YouTube and Vimeo players where needed. No ads. |
 | Home, catalog, course page, verify page | Looser, to allow AdSense (M14) |
 | API and other non-HTML responses | `default-src 'none'; frame-ancestors 'none'; base-uri 'none'` |
@@ -96,4 +127,7 @@ within 30 days ([decision 0008](decisions/0008-backups-kept-30-days.md)).
 ## Secrets
 
 Secrets never go in the repo. Local values go in `.env` (ignored by git); Worker secrets are set with
-`wrangler secret put`. The CI token is read-only.
+`wrangler secret put` or the dashboard: `NUXT_BETTER_AUTH_SECRET` (at least 32 characters; the Worker refuses
+to start auth without it), `NUXT_GOOGLE_CLIENT_ID`, `NUXT_GOOGLE_CLIENT_SECRET`, `NUXT_TURNSTILE_SECRET_KEY`.
+Public values (`NUXT_PUBLIC_TURNSTILE_SITE_KEY`, `NUXT_EMAIL_FROM`) are `wrangler.jsonc` vars. The CI token
+is read-only.

@@ -12,6 +12,8 @@ export const SHARED_ERROR_STATUS = {
   INVALID_STATE: 409,
   RATE_LIMITED: 429,
   INTERNAL: 500,
+  /** A required platform piece (for example an auth rate limiter) is missing, so the request is refused. */
+  UNAVAILABLE: 503,
 } as const;
 
 export type SharedErrorCode = keyof typeof SHARED_ERROR_STATUS;

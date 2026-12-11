@@ -2,7 +2,7 @@ import * as v from "valibot";
 import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
 import { newId } from "#server/utils/ids";
-import { logError } from "#server/utils/log";
+import { logError, safeErrorMessage } from "#server/utils/log";
 import {
   claimMessageStatement,
   insertOutboxStatement,
@@ -113,7 +113,7 @@ export async function deliverOutbox(options: DeliverOutboxOptions): Promise<Deli
     } catch (error) {
       const attempts = message.attempts + 1;
       const dead = isOutOfAttempts(attempts);
-      const text = error instanceof Error ? error.message : String(error);
+      const text = safeErrorMessage(error);
       await runBatch({
         db,
         steps: [{

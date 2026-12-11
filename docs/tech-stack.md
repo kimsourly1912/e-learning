@@ -27,7 +27,7 @@ Source: nuk-cafe-admin at commit `20a9c88` (Dec 11, 2026), read only. Product ru
 | API | oRPC 1.16: contract in `shared/contracts/*.ts`, one `<feature>.procedures.ts` per feature |
 | Validation | Valibot |
 | UI | Nuxt UI 4, Tailwind 4 |
-| Tests | Vitest 5 with projects (unit, server, nuxt, e2e), server tests on SQLite built from the real migrations |
+| Tests | Vitest 5 with projects (unit, server, nuxt, e2e), server tests on SQLite built from the real migrations (nuk-cafe-admin's setup; this repo's is in the table below) |
 | Tooling | pnpm 12, Node 24, TypeScript 6, ESLint 10, vue-tsc, Wrangler 4 |
 | Other | `uqr` for QR codes, Workers rate-limit bindings, Turnstile, Cloudflare Email Sending, strict CSP headers per route |
 
@@ -65,15 +65,15 @@ Source: nuk-cafe-admin at commit `20a9c88` (Dec 11, 2026), read only. Product ru
 | Database | Cloudflare D1 with Drizzle ORM and Drizzle migrations | Yes |
 | Files | Cloudflare R2 (lesson PDFs, cached certificate PDFs) | Yes |
 | Cache | Workers KV only if a real need shows up (start without it) | Changed: optional |
-| Auth | Better Auth: Google + email/password, email verification | Yes, different settings |
+| Auth | Better Auth 1.7 used directly (no Nuxt module), Google + email/password, email verification ([decision 0013](decisions/0013-better-auth-direct-with-absolute-session-limit.md)) | Yes, different settings |
 | API contract | oRPC contract in `shared/contracts`, Valibot schemas | Yes |
 | UI | Nuxt UI 4 + Tailwind 4 | Yes |
 | Video | YouTube IFrame Player API and Vimeo Player SDK in the browser | New |
 | Certificate PDF | `pdf-lib` in the Worker + `uqr` for the QR code | New (uqr reused) |
-| Email | Cloudflare Email Sending (verify), or Resend as fallback | Yes, to verify |
+| Email | Cloudflare Email Sending, `send_email` binding ([decision 0014](decisions/0014-cloudflare-email-sending.md)) | Chosen in M3 |
 | Scheduled jobs | Nitro tasks on Cloudflare Cron Triggers, `runJob` with a job log | Yes |
 | Abuse protection | Workers rate-limit bindings, Turnstile on sign-up and password reset | Yes |
-| Tests | Vitest (unit + server on SQLite from migrations), Playwright for a few end-to-end flows | Yes |
+| Tests | Vitest 5 with four projects (`vitest.config.ts`): `unit` (docs, architecture, shared helpers), `server` (rules, services on SQLite from migrations, local D1), `nuxt` (components with `@nuxt/test-utils` and happy-dom), `spike`. Playwright with `@nuxt/test-utils/playwright` for end-to-end flows on the built Worker (`nuxt.host` points the fixtures at `wrangler dev`, because Nuxt's own test server runs the Node build) | Yes |
 | Tooling | pnpm, TypeScript strict, ESLint, vue-tsc, Wrangler | Yes |
 
 ### Decision 1: one Nuxt full-stack app, not a separate Hono API

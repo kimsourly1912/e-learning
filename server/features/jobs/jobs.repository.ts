@@ -47,20 +47,27 @@ export interface FinishJobOptions {
   db: Db;
   name: string;
   now: number;
+  /** The lock_until this run claimed. The write changes nothing if another run holds the job now. */
+  claimedLockUntil: number;
 }
 
+/**
+ * Records a success, only while this run still holds the job: if its lease ran out and another run took
+ * over, this changes nothing, so it can't clear the other run's lock or mark its key done for it.
+ */
 export function jobSucceededStatement(options: FinishJobOptions & { runKey: string | undefined }) {
-  const { db, name, now, runKey } = options;
+  const { db, name, now, claimedLockUntil, runKey } = options;
   return db
     .update(jobRuns)
     .set({ lockUntil: null, lastSuccessAt: now, lastSuccessKey: runKey ?? null })
-    .where(eq(jobRuns.name, name));
+    .where(and(eq(jobRuns.name, name), eq(jobRuns.lockUntil, claimedLockUntil)));
 }
 
+/** Records a failure, fenced by the claimed lock like jobSucceededStatement. */
 export function jobFailedStatement(options: FinishJobOptions & { error: string }) {
-  const { db, name, now, error } = options;
+  const { db, name, now, claimedLockUntil, error } = options;
   return db
     .update(jobRuns)
     .set({ lockUntil: null, lastFailureAt: now, lastError: error.slice(0, 500) })
-    .where(eq(jobRuns.name, name));
+    .where(and(eq(jobRuns.name, name), eq(jobRuns.lockUntil, claimedLockUntil)));
 }

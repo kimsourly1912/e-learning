@@ -1,0 +1,251 @@
+import { eq } from "drizzle-orm";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { actorFromHeaders } from "#server/auth/actor";
+import { createAuth, SESSION_ABSOLUTE_MS, SESSION_IDLE_SECONDS } from "#server/auth/auth";
+import type { Auth } from "#server/auth/auth";
+import { profiles } from "#server/db/schema/profiles";
+import { session, user } from "#server/db/schema/auth";
+import type { EmailPayload } from "#server/features/outbox";
+import { createTestDb } from "#server/testing/db";
+import type { Db } from "#server/utils/db";
+
+// The real Better Auth config (createAuth) on SQLite built from the real migrations.
+
+const BASE_URL = "http://localhost:3000";
+const START = Date.parse("2026-12-01T00:00:00Z");
+const DAY = 24 * 60 * 60 * 1000;
+const PASSWORD = "correct horse battery";
+
+let db: Db;
+let auth: Auth;
+let emails: EmailPayload[];
+
+function makeAuth(overrides: { turnstileSecretKey?: string } = {}) {
+  return createAuth({
+    db,
+    secret: "test-secret-test-secret-test-secret-123",
+    baseURL: BASE_URL,
+    turnstileSecretKey: overrides.turnstileSecretKey ?? "turnstile-test-secret",
+    turnstileVerifyUrl: "https://turnstile.test/siteverify",
+    dev: true,
+    queueEmail: async (payload) => { emails.push(payload); },
+  });
+}
+
+/** Turns a response's set-cookie headers into a request cookie header. */
+function cookieHeaders(response: Headers) {
+  const cookies = response.getSetCookie().map((cookie) => cookie.split(";")[0]).join("; ");
+  return new Headers({ cookie: cookies });
+}
+
+async function signUp(email = "learner@example.com", body: Record<string, unknown> = {}) {
+  const { headers } = await auth.api.signUpEmail({
+    body: { email, password: PASSWORD, name: "Learner", ...body },
+    returnHeaders: true,
+  });
+  return cookieHeaders(headers);
+}
+
+/** Sends a request with the cookie from signUp, the way the browser calls Better Auth's endpoints. */
+function authRequest(path: string, cookies: Headers, init: { method?: string; body?: unknown } = {}) {
+  const { method = "GET", body } = init;
+  return auth.handler(new Request(`${BASE_URL}/api/auth${path}`, {
+    method,
+    headers: { "content-type": "application/json", origin: BASE_URL, cookie: cookies.get("cookie") ?? "" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }));
+}
+
+/** A session used every day since sign-up: the idle limit kept moving, now it is 30 days old. */
+async function ageSessionPastAbsoluteLimit() {
+  const now = START + SESSION_ABSOLUTE_MS + 1000;
+  await db.update(session).set({ expiresAt: new Date(now + DAY) });
+  vi.setSystemTime(now);
+}
+
+function postJson(path: string, body: unknown, headers: Record<string, string> = {}) {
+  return auth.handler(new Request(`${BASE_URL}/api/auth${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: BASE_URL, ...headers },
+    body: JSON.stringify(body),
+  }));
+}
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(START);
+  ({ db } = await createTestDb());
+  emails = [];
+  auth = makeAuth();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("sign-up", () => {
+  it("makes the user, their profile and a verification email; the user is not an author", async () => {
+    const headers = await signUp();
+    const actor = await actorFromHeaders({ auth, headers, now: Date.now() });
+    expect(actor).toMatchObject({ kind: "user", emailVerified: false, isAuthor: false });
+
+    const profile = await db.select().from(profiles).get();
+    expect(profile?.nickname).toMatch(/^Learner\d{4}$/);
+
+    expect(emails).toHaveLength(1);
+    expect(emails[0]).toMatchObject({ to: "learner@example.com", subject: "Verify your email" });
+    expect(emails[0]?.text).toContain(`${BASE_URL}/api/auth/verify-email?token=`);
+  });
+
+  it("is_author can't be set by sign-up", async () => {
+    // Better Auth 1.7 drops an input: false field: the account is made, without the flag.
+    const headers = await signUp("sneaky@example.com", { isAuthor: true });
+    const row = await db.select({ isAuthor: user.isAuthor }).from(user).where(eq(user.email, "sneaky@example.com")).get();
+    expect(row).toEqual({ isAuthor: false });
+    expect(await actorFromHeaders({ auth, headers, now: Date.now() })).toMatchObject({ kind: "user", isAuthor: false });
+  });
+
+  it("is_author set by hand in the database gives author access", async () => {
+    const headers = await signUp();
+    await db.update(user).set({ isAuthor: true });
+    expect(await actorFromHeaders({ auth, headers, now: Date.now() })).toMatchObject({ isAuthor: true });
+  });
+
+  it("a password reset request queues the reset email", async () => {
+    await signUp();
+    emails = [];
+    await auth.api.requestPasswordReset({ body: { email: "learner@example.com", redirectTo: "/reset-password" } });
+    expect(emails).toHaveLength(1);
+    expect(emails[0]).toMatchObject({ subject: "Reset your password" });
+  });
+});
+
+describe("session limits", () => {
+  it("a session ends after the idle limit", async () => {
+    const headers = await signUp();
+    vi.setSystemTime(START + SESSION_IDLE_SECONDS * 1000 - 60_000);
+    expect((await actorFromHeaders({ auth, headers, now: Date.now() })).kind).toBe("user");
+
+    // Used just now, so the idle limit moved forward; then left alone past it.
+    vi.setSystemTime(Date.now() + SESSION_IDLE_SECONDS * 1000 + 1000);
+    expect((await actorFromHeaders({ auth, headers, now: Date.now() })).kind).toBe("visitor");
+  });
+
+  it("a session used every day still ends at the absolute limit, and its row is deleted", async () => {
+    const headers = await signUp();
+    for (let time = START + DAY; time < START + SESSION_ABSOLUTE_MS; time += DAY) {
+      vi.setSystemTime(time);
+      expect((await actorFromHeaders({ auth, headers, now: time })).kind).toBe("user");
+    }
+    vi.setSystemTime(START + SESSION_ABSOLUTE_MS);
+    expect((await actorFromHeaders({ auth, headers, now: Date.now() })).kind).toBe("visitor");
+    expect(await db.select().from(session).all()).toHaveLength(0);
+  });
+
+  it("no cookie means a visitor", async () => {
+    expect(await actorFromHeaders({ auth, headers: new Headers(), now: Date.now() })).toEqual({ kind: "visitor" });
+  });
+
+  it("session cookies are HttpOnly", async () => {
+    const { headers } = await auth.api.signUpEmail({
+      body: { email: "c@example.com", password: PASSWORD, name: "C" },
+      returnHeaders: true,
+    });
+    const tokenCookie = headers.getSetCookie().find((cookie) => cookie.includes("session_token"));
+    expect(tokenCookie).toMatch(/HttpOnly/i);
+  });
+});
+
+describe("absolute limit on every auth endpoint", () => {
+  it("before the limit, the session can update the user", async () => {
+    const cookies = await signUp();
+    const response = await authRequest("/update-user", cookies, { method: "POST", body: { name: "Renamed" } });
+    expect(response.status).toBe(200);
+    expect((await db.select({ name: user.name }).from(user).get())?.name).toBe("Renamed");
+  });
+
+  it("a session past 30 days can't update the user, and its row is deleted", async () => {
+    const cookies = await signUp();
+    await ageSessionPastAbsoluteLimit();
+
+    const response = await authRequest("/update-user", cookies, { method: "POST", body: { name: "Renamed" } });
+    expect(response.status).toBe(401);
+    expect((await db.select({ name: user.name }).from(user).get())?.name).toBe("Learner");
+    expect(await db.select().from(session).all()).toHaveLength(0);
+  });
+
+  it.each([
+    { path: "/list-sessions", method: "GET", body: undefined },
+    { path: "/change-password", method: "POST", body: { currentPassword: PASSWORD, newPassword: "another long password" } },
+  ])("a session past 30 days is refused by $path", async ({ path, method, body }) => {
+    const cookies = await signUp();
+    await ageSessionPastAbsoluteLimit();
+
+    const response = await authRequest(path, cookies, { method, body });
+    expect(response.status).toBe(401);
+    expect(await db.select().from(session).all()).toHaveLength(0);
+  });
+
+  it("get-session reports no session past 30 days", async () => {
+    const cookies = await signUp();
+    await ageSessionPastAbsoluteLimit();
+
+    const response = await authRequest("/get-session", cookies);
+    expect(await response.json()).toBeNull();
+    expect(await db.select().from(session).all()).toHaveLength(0);
+  });
+
+  it("update-user refuses is_author and leaves the flag off", async () => {
+    const cookies = await signUp();
+    const response = await authRequest("/update-user", cookies, { method: "POST", body: { isAuthor: true } });
+    expect(response.status).toBe(400);
+    expect(await db.select({ isAuthor: user.isAuthor }).from(user).get()).toEqual({ isAuthor: false });
+  });
+});
+
+describe("Turnstile", () => {
+  const signUpBody = { email: "bot@example.com", password: PASSWORD, name: "Bot" };
+
+  it("sign-up without a token is refused", async () => {
+    const response = await postJson("/sign-up/email", signUpBody);
+    expect(response.status).toBe(400);
+    expect(await db.select().from(user).all()).toHaveLength(0);
+  });
+
+  it("sign-up with a token Turnstile rejects is refused", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ success: false, "error-codes": ["invalid-input-response"] })));
+    const response = await postJson("/sign-up/email", signUpBody, { "x-captcha-response": "bad" });
+    expect(response.status).toBe(403);
+    expect(await db.select().from(user).all()).toHaveLength(0);
+  });
+
+  it("sign-up with a token Turnstile accepts goes ahead", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ success: true })));
+    const response = await postJson("/sign-up/email", signUpBody, { "x-captcha-response": "good" });
+    expect(response.status).toBe(200);
+    expect(await db.select().from(user).all()).toHaveLength(1);
+  });
+
+  it("password reset requests need a token too", async () => {
+    const response = await postJson("/request-password-reset", { email: "x@example.com", redirectTo: "/reset-password" });
+    expect(response.status).toBe(400);
+  });
+
+  it("resending the verification email needs a token too", async () => {
+    await signUp();
+    emails = [];
+    const response = await postJson("/send-verification-email", { email: "learner@example.com" });
+    expect(response.status).toBe(400);
+    expect(emails).toHaveLength(0);
+  });
+
+  it("a missing secret key refuses instead of turning protection off", async () => {
+    auth = makeAuth({ turnstileSecretKey: "" });
+    const response = await postJson("/sign-up/email", signUpBody, { "x-captcha-response": "any" });
+    expect(response.status).toBe(500);
+    expect(await db.select().from(user).all()).toHaveLength(0);
+  });
+});

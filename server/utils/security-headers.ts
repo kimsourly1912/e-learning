@@ -24,7 +24,14 @@ export function baseSecurityHeaders(options: SecurityHeadersOptions): Record<str
 export interface HtmlCspOptions {
   /** "sha256-..." hashes of the page's inline scripts (Nuxt's config script, color mode). */
   scriptHashes: string[];
+  /** Allow the Cloudflare Turnstile widget (its script and iframe). Only on TURNSTILE_PAGES. */
+  turnstile?: boolean;
 }
+
+const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
+
+// Pages that show the Turnstile widget; the list is shared with the app, which must load them fully.
+export { TURNSTILE_PAGES } from "#shared/utils/turnstile-pages";
 
 /**
  * The strict default CSP for pages (decision 0011). Inline scripts are allowed only by their exact
@@ -33,8 +40,9 @@ export interface HtmlCspOptions {
  * public pages. No upgrade-insecure-requests: HSTS covers https, and it would break local http.
  */
 export function htmlCsp(options: HtmlCspOptions) {
-  const { scriptHashes } = options;
-  const scriptSources = ["'self'", ...scriptHashes.map((hash) => `'${hash}'`)].join(" ");
+  const { scriptHashes, turnstile = false } = options;
+  const extra = turnstile ? [TURNSTILE_ORIGIN] : [];
+  const scriptSources = ["'self'", ...extra, ...scriptHashes.map((hash) => `'${hash}'`)].join(" ");
   return [
     "default-src 'self'",
     `script-src ${scriptSources}`,
@@ -42,7 +50,7 @@ export function htmlCsp(options: HtmlCspOptions) {
     "img-src 'self' data:",
     "font-src 'self'",
     "connect-src 'self'",
-    "frame-src 'none'",
+    turnstile ? `frame-src ${TURNSTILE_ORIGIN}` : "frame-src 'none'",
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",

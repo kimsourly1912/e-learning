@@ -16,3 +16,6 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0010](0010-table-schemas-in-server-db-schema.md) | Table schemas live in server/db/schema, one file per feature | Accepted |
 | [0011](0011-csp-hashes-for-inline-scripts.md) | Strict CSP allows inline scripts by hash, not by nonce | Accepted |
 | [0012](0012-batch-guards-inside-sql.md) | Row-count guards run inside the SQL batch | Accepted |
+| [0013](0013-better-auth-direct-with-absolute-session-limit.md) | Better Auth used directly, with an absolute session limit added by the app | Accepted |
+| [0014](0014-cloudflare-email-sending.md) | Account emails through Cloudflare Email Sending | Accepted |
+| [0015](0015-one-api-error-format.md) | One error format for every API error, with the request id | Accepted |

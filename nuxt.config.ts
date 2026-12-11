@@ -9,6 +9,28 @@ export default defineNuxtConfig({
 
   css: ["~/assets/css/main.css"],
 
+  // Icons are bundled into the client: no runtime fetch from the Iconify API (an outside service the CSP
+  // would block anyway). Nuxt UI's own icons are listed because the scan only sees our source.
+  icon: {
+    serverBundle: false,
+    clientBundle: {
+      scan: true,
+      icons: [
+        "lucide:loader-circle",
+        "lucide:x",
+        "lucide:check",
+        "lucide:chevron-down",
+        "lucide:info",
+        "lucide:circle-alert",
+        "lucide:circle-check",
+        "lucide:circle-x",
+        "lucide:triangle-alert",
+        "lucide:eye",
+        "lucide:eye-off",
+      ],
+    },
+  },
+
   // D1 (binding DB) and R2 (binding BLOB) come from wrangler.jsonc per environment.
   // In dev, NuxtHub uses a local SQLite file and a local blob folder in .data/.
   hub: {
@@ -16,12 +38,29 @@ export default defineNuxtConfig({
     blob: true,
   },
 
-  // Public site URL, used for absolute links such as the certificate verify URL (M11).
-  // Set per environment by NUXT_PUBLIC_SITE_URL in wrangler.jsonc vars.
+  // Server-only values come from Worker secrets (wrangler secret put NUXT_...), never from the repo.
+  // Public values and the sender address are wrangler.jsonc vars per environment.
   runtimeConfig: {
+    betterAuthSecret: "", // NUXT_BETTER_AUTH_SECRET (secret, at least 32 characters)
+    googleClientId: "", // NUXT_GOOGLE_CLIENT_ID
+    googleClientSecret: "", // NUXT_GOOGLE_CLIENT_SECRET (secret)
+    turnstileSecretKey: "", // NUXT_TURNSTILE_SECRET_KEY (secret)
+    emailFrom: "", // NUXT_EMAIL_FROM: the sender address on the domain onboarded to Email Sending
     public: {
+      // Public site URL, for absolute links (verify URLs, email links). NUXT_PUBLIC_SITE_URL.
       siteUrl: "http://localhost:3000",
+      // NUXT_PUBLIC_TURNSTILE_SITE_KEY. Default: Cloudflare's published always-pass test key, for `nuxt dev`.
+      turnstileSiteKey: "1x00000000000000000000AA",
     },
+  },
+
+  // Signed-in and form pages are SPA: personal data never goes through server rendering or caches.
+  routeRules: {
+    "/sign-in": { ssr: false },
+    "/sign-up": { ssr: false },
+    "/verify-email": { ssr: false },
+    "/reset-password": { ssr: false },
+    "/settings": { ssr: false },
   },
 
   // The cloudflare_module preset makes NuxtHub pick the R2 driver, which needs a real binding.
@@ -30,6 +69,12 @@ export default defineNuxtConfig({
     hub: {
       blob: { driver: "fs", dir: ".data/blob" },
     },
+  },
+
+  // Component tests (Vitest "nuxt" project) load Nuxt without the server. NuxtHub's database setup copies the
+  // migrations folder on every load, and two loads at once race on it, so it is off in test mode.
+  $test: {
+    hub: { db: false, blob: false },
   },
 
   nitro: {
@@ -42,7 +87,13 @@ export default defineNuxtConfig({
     strict: true,
     // Type-check repo tooling and unit tests too (they run in Node, like nuxt.config.ts).
     nodeTsConfig: {
-      include: ["../test/**/*.ts", "../vitest.config.ts", "../eslint.config.mjs", "../playwright.config.ts"],
+      include: [
+        "../test/**/*.ts",
+        "../scripts/**/*.ts",
+        "../vitest.config.ts",
+        "../eslint.config.mjs",
+        "../playwright.config.ts",
+      ],
     },
   },
 

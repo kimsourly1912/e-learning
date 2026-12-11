@@ -1,3 +1,4 @@
+import * as v from "valibot";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestDb } from "#server/testing/db";
 import type { Db } from "#server/utils/db";
@@ -83,5 +84,83 @@ describe("runJob", () => {
 
     const retry = await runJob({ db, name: "test:weekly", runKey: "2026-12-14", now: NOW, run: async () => {} });
     expect(retry).toEqual({ status: "ran" });
+  });
+
+  it("a run whose lease ran out can't record its result over the run that took over", async () => {
+    let releaseFirst!: (outcome: "fail" | "succeed") => void;
+    let releaseSecond!: () => void;
+    let started = 0;
+
+    // The first run takes the job with a 1-second lease and then hangs.
+    const first = runJob({
+      db,
+      name: "test:fenced",
+      runKey: "k1",
+      now: NOW,
+      leaseMs: 1000,
+      run: () => new Promise<void>((resolve, reject) => {
+        started += 1;
+        releaseFirst = (outcome) => (outcome === "fail" ? reject(new Error("late failure")) : resolve());
+      }),
+    });
+    await vi.waitFor(() => expect(started).toBe(1));
+
+    // Its lease runs out; a second run takes over and is still working.
+    const second = runJob({
+      db,
+      name: "test:fenced",
+      runKey: "k2",
+      now: NOW + 1001,
+      run: () => new Promise<void>((resolve) => { started += 1; releaseSecond = resolve; }),
+    });
+    await vi.waitFor(() => expect(started).toBe(2));
+    const secondLock = (await getJobRun({ db, name: "test:fenced" }))?.lockUntil;
+
+    // The first run now fails: the second run's lock and record stay untouched.
+    releaseFirst("fail");
+    await expect(first).rejects.toThrow("late failure");
+    let row = await getJobRun({ db, name: "test:fenced" });
+    expect(row?.lockUntil).toBe(secondLock);
+    expect(row?.lastError).toBeNull();
+
+    releaseSecond();
+    await second;
+    row = await getJobRun({ db, name: "test:fenced" });
+    expect(row).toMatchObject({ lockUntil: null, lastSuccessKey: "k2" });
+  });
+
+  it("a late success can't mark its key done for the run that took over", async () => {
+    let releaseFirst!: () => void;
+    let started = 0;
+    const first = runJob({
+      db,
+      name: "test:fenced",
+      runKey: "k1",
+      now: NOW,
+      leaseMs: 1000,
+      run: () => new Promise<void>((resolve) => { started += 1; releaseFirst = resolve; }),
+    });
+    await vi.waitFor(() => expect(started).toBe(1));
+    const second = runJob({ db, name: "test:fenced", runKey: "k2", now: NOW + 1001, run: () => new Promise<void>(() => { started += 1; }) });
+    void second;
+    await vi.waitFor(() => expect(started).toBe(2));
+
+    releaseFirst();
+    await first;
+    const row = await getJobRun({ db, name: "test:fenced" });
+    expect(row?.lastSuccessKey).toBeNull();
+    expect(row?.lockUntil).not.toBeNull();
+  });
+
+  it("a failed run stores only the failing field paths of a Valibot error", async () => {
+    const failing = runJob({
+      db,
+      name: "test:valibot",
+      now: NOW,
+      run: async () => { v.parse(v.object({ to: v.pipe(v.string(), v.email()) }), { to: "dara@example" }); },
+    });
+    await expect(failing).rejects.toThrow();
+    const row = await getJobRun({ db, name: "test:valibot" });
+    expect(row?.lastError).toBe("VALIDATION_FAILED at to");
   });
 });
