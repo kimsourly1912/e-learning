@@ -14,9 +14,9 @@ the same one-way chain down to D1.
 ```text
 Browser
    ↓
-Worker middleware: request id, security headers, origin check, rate limit
+Worker middleware: request id, security headers, origin check,
+                   actor (Better Auth session from the cookie, or a visitor), rate limit
    ↓
-Better Auth: read session from cookie into the actor (or a visitor)   [M3; M2 = always visitor]
    ↓
 RPC handler: the procedure's named policy (default deny)
    ↓
@@ -79,7 +79,11 @@ Each backend feature folder has the same files; see [server/AGENTS.md](../server
 | --- | --- | --- |
 | `DB` | D1 database | `wrangler.jsonc`, per environment |
 | `BLOB` | R2 bucket (lesson PDFs, cached certificate PDFs) | `wrangler.jsonc`, per environment |
-| `RATE_LIMIT_RPC` | Workers rate limiter for `/rpc/*` | `wrangler.jsonc`, per environment |
+| `RATE_LIMIT_RPC` | Workers rate limiter for `/rpc/*` (per user or IP) | `wrangler.jsonc`, per environment |
+| `RATE_LIMIT_AUTH` | Workers rate limiter for password and email auth endpoints (per IP) | `wrangler.jsonc`, per environment |
+| `EMAIL` | Cloudflare Email Sending (`send_email`), account emails ([decision 0014](decisions/0014-cloudflare-email-sending.md)) | `wrangler.jsonc`, per environment |
+| `NUXT_PUBLIC_TURNSTILE_SITE_KEY`, `NUXT_EMAIL_FROM` | Turnstile widget key, email sender address | `wrangler.jsonc` vars |
+| `NUXT_BETTER_AUTH_SECRET`, `NUXT_GOOGLE_CLIENT_ID`, `NUXT_GOOGLE_CLIENT_SECRET`, `NUXT_TURNSTILE_SECRET_KEY` | Auth secrets | Worker secrets (never in the repo) |
 | `NUXT_PUBLIC_SITE_URL` | Public site URL (`runtimeConfig.public.siteUrl`), for absolute links like the verify URL | `wrangler.jsonc` vars, per environment |
 
 NuxtHub (`hub.db`, `hub.blob` in `nuxt.config.ts`) uses a local SQLite file and a local blob folder in
@@ -112,7 +116,15 @@ before the new code, so each one must work with the code still live.
   locks the job and skips a run key that already succeeded.
 - **Outbox:** a write that must email or delete an R2 file adds `outboxMessageStatement` to its batch, then calls
   `deliverOutboxAfterCommit` (`server/orpc/outbox.ts`). The `outbox:deliver` task retries every 5 minutes.
-  Under `nuxt dev`, emails print to the console; elsewhere, sending fails until M3 adds the email provider.
+  Under `nuxt dev`, emails print to the console; elsewhere they go through the `EMAIL` binding. Better Auth's
+  emails (verification, password reset) use the same outbox, sent after the auth response.
+
+## Auth
+
+Better Auth runs at `/api/auth/*` (`server/routes/api/auth/[...].ts`), configured in `server/auth/auth.ts`
+([decision 0013](decisions/0013-better-auth-direct-with-absolute-session-limit.md)). Its user-created hook
+makes the profile row (`ensureProfile`); a profile read re-makes it if the hook failed. Features never read
+the `user`, `session` or `account` tables; they get the actor.
 
 ## Code style
 

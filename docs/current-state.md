@@ -1,77 +1,86 @@
 # Current state
 
-Rewritten at the end of each milestone. Last update: M2 (2026-12-11).
+Rewritten at the end of each milestone. Last update: M3 (2026-12-11).
 
 ## Built
 
 - **App skeleton (M1):** Nuxt 4.7 full-stack app with NuxtHub 0.10 (D1 as `DB`, R2 as `BLOB`), Drizzle, Valibot,
-  Nuxt UI 4, strict TypeScript, ESLint, Vitest 5, pnpm 12. One starter page at `/`.
+  Nuxt UI 4, strict TypeScript, ESLint, Vitest 5, pnpm 12.
 - **oRPC API (M2):** contract in `shared/contracts/` (schemas plus one policy name per procedure), router in
-  `server/orpc/router.ts`, mounted at `/rpc` (`server/routes/rpc/[...].ts`). The RPC handler applies the policy
-  to every call before input validation; no policy = 403, unknown policy = 500. One procedure: `health.check`
-  (public, pings D1).
-- **Policies (M2):** `server/auth/policies.ts` with the `anyone`, `signedIn`, `verifiedLearner` and `author` rules.
-  `getActor` (`server/auth/actor.ts`) returns a visitor until M3 reads Better Auth sessions.
-- **Errors (M2):** shared codes with factory functions (`server/utils/errors.ts`); one mapping to the client
-  (`server/orpc/errors.ts`). A 5xx carries only `{ requestId }`; the cause is logged as JSON.
-- **Middleware (M2):** `00.request-id`, `05.security-headers`, `10.origin-check`, `20.rate-limit`
-  (300 per 60 s per IP on `/rpc/*`). Strict CSP on every page with hashes of Nuxt's inline scripts
-  ([decision 0011](decisions/0011-csp-hashes-for-inline-scripts.md)).
-- **Utils (M2):** `runBatch` with in-SQL row-count guards ([decision 0012](decisions/0012-batch-guards-inside-sql.md)),
-  `newId` (UUID v7), `newCertificateId` (128 bits, base62, 22 characters), `cambodiaLocalDate`,
-  `cambodiaWeekStart`, JSON logs.
-- **Tables (M2):** `job_runs`, `outbox_messages`, `audit_events` and the `batch_guard` view, in
-  `server/db/schema/` with migrations in `server/db/migrations/sqlite/` ([data-model.md](data-model.md#platform-tables)).
-- **Jobs and outbox (M2):** `runJob` (lock plus run key, `server/features/jobs`); outbox written in the batch,
-  sent after commit through `waitUntil`, retried by the `outbox:deliver` task every 5 minutes, printed to the
-  console under `nuxt dev`. Audit: `auditEventStatement` (`server/features/audit`).
-- **Tests (M2):** server tests on SQLite from the real migrations, batch guards also on local D1, oRPC default-deny
-  tests over a test router and the real router, a cron-config test, and a Playwright smoke test against the built
-  staging Worker under `wrangler dev`. Every guard was removed once and a test failed.
-- **CI and deploy (M2):** CI runs lint, typecheck, audit and all Vitest tests, plus a job that builds staging and
-  runs Playwright. `deploy-staging.yml` runs after CI passes on main: D1 migrations, then `wrangler deploy`.
-- **Domains:** production `learn.angder.app`, staging `staging.learn.angder.app`
-  ([architecture.md](architecture.md#environments-and-domains)). Staging's custom domain is in `wrangler.jsonc`.
-- **Certificate PDF spike (M1):** `spikes/certificate-pdf/`, results in
-  [decision 0009](decisions/0009-certificate-pdf-with-pdf-lib.md). Its QR now points at `learn.angder.app`.
+  `server/orpc/router.ts`, mounted at `/rpc` (`server/routes/rpc/[...].ts`). The policy runs before input
+  validation; no policy = 403, unknown policy = 500. Procedures: `health.check`, `profile.get`, `profile.update`.
+- **Auth (M3):** Better Auth 1.7 used directly at `/api/auth/*` (`server/auth/auth.ts`, `server/auth/instance.ts`;
+  [decision 0013](decisions/0013-better-auth-direct-with-absolute-session-limit.md)). Google and email/password,
+  email verification, password reset (ends every session). Database sessions: idle 7 days, absolute 30 days via
+  `session.absolute_expires_at` (`server/auth/session.ts`). `user.is_author` with `input: false`, set by hand.
+  Turnstile on sign-up and password reset requests. `getActor` reads the session; `15.actor` runs it once per
+  RPC request.
+- **Profiles (M3):** `server/features/profiles/` with the full chain. Row made by Better Auth's user-created hook,
+  re-made on read (`ensureProfile`). Nickname rules (3 to 20 letters, numbers, underscores; unique ignoring case
+  by index; banned words; 30-day wait after the first change; starting name like `Learner4821`), 8 preset
+  avatars (`shared/profiles.ts`, `public/avatars/`). `profile.update` takes `expectedVersion`; stale = 409.
+- **Email (M3):** Cloudflare Email Sending through the `EMAIL` binding
+  ([decision 0014](decisions/0014-cloudflare-email-sending.md)). Better Auth's emails go through the outbox and
+  are sent after the response (`server/auth/request-scope.ts`).
+- **Pages (M3):** `/sign-in`, `/sign-up`, `/verify-email`, `/reset-password`, `/settings` (SPA). Return paths go
+  through `safeReturnPath` (`shared/utils/return-path.ts`). App RPC client: `app/utils/rpc.ts`.
+- **Policies (M2):** `server/auth/policies.ts`: `anyone`, `signedIn`, `verifiedLearner`, `author`.
+- **Errors:** shared codes (`server/utils/errors.ts`), one mapping (`server/orpc/errors.ts`). Every API error,
+  middleware ones too, is `{ code, status, message, data: { requestId } }`
+  ([decision 0015](decisions/0015-one-api-error-format.md)). Logs and `last_error` keep only Valibot field paths.
+- **Middleware:** `00.request-id`, `05.security-headers`, `10.origin-check`, `15.actor`, `20.rate-limit`
+  (RPC: 300 per 60 s per user or IP, passes if the limiter is missing or fails; auth endpoints: 20 per 60 s per
+  IP, 503 if the limiter is missing or fails). Strict CSP per page with hashes
+  ([decision 0011](decisions/0011-csp-hashes-for-inline-scripts.md)); `/sign-up` and `/reset-password` also allow
+  Turnstile.
+- **Utils (M2):** `runBatch` with in-SQL guards ([decision 0012](decisions/0012-batch-guards-inside-sql.md)),
+  `newId`, `newCertificateId`, `cambodiaLocalDate`, `cambodiaWeekStart`, JSON logs, `isUniqueViolation`.
+- **Tables:** `job_runs`, `outbox_messages`, `audit_events`, `batch_guard` view (M2); `user`, `session`,
+  `account`, `verification`, `profiles` (M3, migration `0002_accounts_profiles`).
+- **Jobs and outbox (M2):** `runJob` with lock and run key; result writes are fenced by the claimed lock. Outbox
+  written in the batch, sent after commit, retried every 5 minutes.
+- **Tests:** server tests on SQLite from migrations, local D1 for batches and the nickname index, Better Auth on
+  SQLite (sign-up, `is_author`, session limits, Turnstile), oRPC default deny, a `nuxt` Vitest project for
+  components, Playwright on the built staging Worker (CSP, headers, auth pages; account flow with
+  `E2E_NETWORK=1`). Every guard was removed once and a test failed.
+- **CI and deploy:** lint, typecheck, audit, all Vitest tests; staging build, built Worker config check
+  (`scripts/check-worker-config.ts`), Playwright. `deploy-staging.yml` runs after CI on main, only for runs from
+  this repository.
+- **Domains:** production `learn.angder.app`, staging `staging.learn.angder.app`.
+- **Certificate PDF spike (M1):** `spikes/certificate-pdf/`, [decision 0009](decisions/0009-certificate-pdf-with-pdf-lib.md).
 
 ## Waiting on the owner
 
-Before merging the M2 pull request (the merge triggers the first staging deploy):
+Before the M3 pull request works on staging (steps are in the pull request description):
 
-1. **Cloudflare API token** (dashboard: Manage account → Account API tokens → Create token → template
-   "Edit Cloudflare Workers"):
-   - Account resources: only the kimsur61 account (`616f1620250832d0d88e93883d5a7898`).
-   - Zone resources: only `angder.app` (the template's Zone › Workers Routes › Edit attaches the custom domain).
-   - Add the permission Account › D1 › Edit (for `wrangler d1 migrations apply`).
-2. **GitHub:** repository Settings → Environments → New environment `staging`. Add environment secrets
-   `CLOUDFLARE_API_TOKEN` (the token above) and `CLOUDFLARE_ACCOUNT_ID` (`616f1620250832d0d88e93883d5a7898`).
-   Optional: limit the environment's deployment branches to `main`.
-3. **After merging:** the first deploy creates the `elearning-staging` Worker, the DNS record for
-   `staging.learn.angder.app` and its certificate (can take a few minutes). Check
-   `https://staging.learn.angder.app/` loads. No DNS record needs creating by hand.
+1. Worker secrets for `elearning-staging`: `NUXT_BETTER_AUTH_SECRET`, `NUXT_GOOGLE_CLIENT_ID`,
+   `NUXT_GOOGLE_CLIENT_SECRET`, `NUXT_TURNSTILE_SECRET_KEY`. Without the auth secret, auth refuses to start.
+2. Turnstile widget for `staging.learn.angder.app`; its site key goes in `wrangler.jsonc`
+   (`NUXT_PUBLIC_TURNSTILE_SITE_KEY`, now empty, so sign-up shows no widget and is refused).
+3. Google OAuth client with redirect URI `https://staging.learn.angder.app/api/auth/callback/google`.
+4. Email Sending onboarded for `angder.app`. On the Free plan it only sends to verified addresses.
+5. Review the defaults: session lengths (7 days idle, 30 absolute), the banned nickname list
+   (`profiles.rules.ts`).
 
 Still open: certificate names outside the Latin alphabet ([open-questions.md](open-questions.md)), needed by M10.
+`profile.update` doesn't set the certificate name yet; M10 adds it with that rule.
 
 ## Known gaps and notes
 
-- Email sending fails outside `nuxt dev` until M3 picks the provider; messages stay pending and are retried.
-- The rate limit is per IP only; M3 adds per-user keys and strict limits on auth routes.
-- A rate-limit 429 and an origin 403 come from Nitro middleware, not oRPC, so their body is h3's JSON error,
-  not the oRPC error shape. Fine for now; the app's client should treat them as generic errors.
-- drizzle-orm 0.45's D1 batch crashes on raw SQL with bound parameters; `guardStatement` avoids them
-  ([decision 0012](decisions/0012-batch-guards-inside-sql.md)). Use query builders, not raw SQL with parameters,
-  inside batches.
-- `outbox.senders.ts` is imported directly by the Worker entry points (RPC route, task), not through the
-  outbox `index.ts`, so tests of other features never load `hub:blob`.
+- The Google sign-in and the real email send were not run end to end (no keys in the build container). The
+  account e2e test needs Turnstile's siteverify, so it runs in CI only.
+- Better Auth has no absolute session limit; `readSession` adds it. Keep it if Better Auth is upgraded.
+- The banned word check is a substring match and refuses some innocent names (the Scunthorpe problem).
+- drizzle-orm 0.45's D1 batch crashes on raw SQL with bound parameters (decision 0012). Use query builders.
+- `outbox.senders.ts` is imported directly by Worker entry points, not through the outbox `index.ts`.
+- Nuxt Icon bundles the used lucide icons into the client (`nuxt.config.ts`); add new icon names there.
+- A page keeps the CSP it was loaded with, so links to `/sign-up` and `/reset-password` are full page loads.
 - If a route ever turns on Nuxt's HTML streaming, the CSP hashes no longer cover it (decision 0011).
 - `pnpm-workspace.yaml` overrides `tar` to 8.1.6 (build-time only). Remove once upstream moves to tar 8.
-- pnpm 12 refuses packages released less than a day ago. `@playwright/test` is pinned to 1.65.2 because 1.66.0
-  was too new; don't add `minimumReleaseAgeExclude` entries.
-- Local Node in the build container was 22; CI and the stack use Node 24.
+- pnpm 12 refuses packages released less than a day ago; don't add `minimumReleaseAgeExclude` entries.
 - Not set up yet: `.claude/` subagents and commands, `.mcp.json`.
 
 ## Next
 
-M3, accounts, sign-in and profiles: Better Auth into `getActor`, the email sender in `outbox.senders.ts`,
-Turnstile and per-user rate limits. See [plan.md](plan.md#m3-accounts-sign-in-and-profiles).
+M4, course authoring: courses, sections and lessons. See
+[plan.md](plan.md#m4-course-authoring-courses-sections-and-lessons).

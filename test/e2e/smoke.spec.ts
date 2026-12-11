@@ -1,15 +1,21 @@
 import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
-// One smoke test of the built Worker: the page renders with its strict CSP and no errors,
-// every response carries the security headers, the API answers, and writes from other sites fail.
+// Smoke tests of the built Worker: pages render with their strict CSP and no errors, every response
+// carries the security headers, the API answers, and every error made before oRPC runs has the one
+// error format (code plus request id).
 
-test("home page renders with a strict CSP and no browser errors", async ({ page }) => {
+function collectProblems(page: Page) {
   const problems: string[] = [];
   page.on("console", (message) => {
     if (message.type() === "error") problems.push(message.text());
   });
   page.on("pageerror", (error) => problems.push(error.message));
+  return problems;
+}
 
+test("home page renders with a strict CSP and no browser errors", async ({ page }) => {
+  const problems = collectProblems(page);
   const response = await page.goto("/");
   expect(response?.status()).toBe(200);
 
@@ -26,6 +32,25 @@ test("home page renders with a strict CSP and no browser errors", async ({ page 
   expect(problems).toEqual([]);
 });
 
+test("the sign-in page (SPA) renders with a strict CSP and no browser errors", async ({ page }) => {
+  const problems = collectProblems(page);
+  const response = await page.goto("/sign-in?returnTo=//evil.example");
+  expect(response?.headers()["content-security-policy"]).toContain("frame-src 'none'");
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  // The return path to another site was dropped: the sign-up link carries "/" instead.
+  await expect(page.getByRole("link", { name: "Create an account" })).toHaveAttribute("href", "/sign-up?returnTo=%2F");
+  expect(problems).toEqual([]);
+});
+
+test("only the Turnstile pages allow Cloudflare's challenge script", async ({ request }) => {
+  for (const path of ["/sign-up", "/reset-password"]) {
+    const csp = (await request.get(path)).headers()["content-security-policy"];
+    expect(csp).toContain("script-src 'self' https://challenges.cloudflare.com");
+    expect(csp).toContain("frame-src https://challenges.cloudflare.com");
+  }
+  expect((await request.get("/settings")).headers()["content-security-policy"]).not.toContain("challenges.cloudflare.com");
+});
+
 test("health.check answers through the API", async ({ request, baseURL }) => {
   const response = await request.post("/rpc/health/check", {
     headers: { origin: baseURL!, "content-type": "application/json" },
@@ -37,16 +62,60 @@ test("health.check answers through the API", async ({ request, baseURL }) => {
   expect(response.headers()["content-security-policy"]).toContain("default-src 'none'");
 });
 
-test("a write from another site is refused", async ({ request }) => {
+test("a write from another site is refused in the API error format", async ({ request }) => {
   const response = await request.post("/rpc/health/check", {
     headers: { origin: "https://evil.example", "content-type": "application/json" },
     data: { json: null },
   });
   expect(response.status()).toBe(403);
   expect(response.headers()["x-content-type-options"]).toBe("nosniff");
+  const body = await response.json();
+  expect(body).toMatchObject({ json: { code: "FORBIDDEN", status: 403, data: { requestId: response.headers()["x-request-id"] } } });
 });
 
 test("a write with no origin is refused", async ({ request }) => {
   const response = await request.post("/rpc/health/check", { data: { json: null } });
   expect(response.status()).toBe(403);
+});
+
+test("an unknown procedure is 404 in the API error format", async ({ request, baseURL }) => {
+  const response = await request.post("/rpc/nope/missing", {
+    headers: { origin: baseURL!, "content-type": "application/json" },
+    data: { json: null },
+  });
+  expect(response.status()).toBe(404);
+  expect(await response.json()).toMatchObject({ json: { code: "NOT_FOUND", data: { requestId: expect.any(String) } } });
+});
+
+test("a visitor calling profile.get is told to sign in (Better Auth reads the session on D1)", async ({ request, baseURL }) => {
+  const response = await request.post("/rpc/profile/get", {
+    headers: { origin: baseURL!, "content-type": "application/json" },
+    data: { json: null },
+  });
+  expect(response.status()).toBe(401);
+  expect(await response.json()).toMatchObject({ json: { code: "UNAUTHENTICATED", data: { requestId: expect.any(String) } } });
+});
+
+test("sign-up without a Turnstile token is refused", async ({ request, baseURL }) => {
+  const response = await request.post("/api/auth/sign-up/email", {
+    headers: { origin: baseURL!, "content-type": "application/json", "cf-connecting-ip": "203.0.113.10" },
+    data: { email: "bot@example.com", password: "long enough password", name: "Bot" },
+  });
+  expect(response.status()).toBe(400);
+});
+
+test("password sign-in is rate limited per client IP in the API error format", async ({ request, baseURL }) => {
+  const attempt = () => request.post("/api/auth/sign-in/email", {
+    headers: { origin: baseURL!, "content-type": "application/json", "cf-connecting-ip": "203.0.113.20" },
+    data: { email: "nobody@example.com", password: "wrong password" },
+  });
+  let limited;
+  for (let i = 0; i < 40 && !limited; i += 1) {
+    const response = await attempt();
+    if (response.status() === 429) limited = response;
+    else expect(response.status()).toBe(401);
+  }
+  expect(limited, "no 429 within 40 tries (limit is 20 per minute)").toBeDefined();
+  expect(limited!.headers()["retry-after"]).toBe("60");
+  expect(await limited!.json()).toMatchObject({ code: "RATE_LIMITED", data: { requestId: expect.any(String) } });
 });

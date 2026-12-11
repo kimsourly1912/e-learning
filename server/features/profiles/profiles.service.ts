@@ -1,0 +1,140 @@
+import { DEFAULT_AVATAR_ID } from "#shared/profiles";
+import type { ProfileUpdateInput } from "#shared/contracts/profile";
+import { isBatchGuardError, runBatch } from "#server/utils/batch";
+import type { Db } from "#server/utils/db";
+import { isUniqueViolation } from "#server/utils/db-errors";
+import { sharedError } from "#server/utils/errors";
+import { nicknameChangeTooSoonError, nicknameNotAllowedError, nicknameTakenError } from "./profiles.errors";
+import { toProfileView } from "./profiles.mappers";
+import { findProfile, insertProfileStatement, updateProfileStatement } from "./profiles.repository";
+import type { ProfileChanges, ProfileRow } from "./profiles.repository";
+import { isNicknameBanned, nextNicknameChangeAt, startingNickname } from "./profiles.rules";
+import type { StartingNicknameOptions } from "./profiles.rules";
+
+const NICKNAME_INDEX = "profiles_nickname_unique";
+/** Tries per digit count before moving to longer starting nicknames ("Learner4821", then 6, then 8 digits). */
+const TRIES_PER_LENGTH = 4;
+const STARTING_DIGITS = [4, 6, 8];
+
+export interface EnsureProfileOptions {
+  db: Db;
+  userId: string;
+  now: number;
+  /** Tests inject a fixed random source to force nickname collisions. */
+  randomInt?: StartingNicknameOptions["randomInt"];
+}
+
+/**
+ * Returns the user's profile, making it first if it is missing (Better Auth's user-created hook runs
+ * outside our batch, so a failed hook heals here). Safe to run twice at once: the insert changes nothing
+ * if the row exists, and a taken starting nickname just tries another one.
+ */
+export async function ensureProfile(options: EnsureProfileOptions): Promise<ProfileRow> {
+  const { db, userId, now, randomInt } = options;
+  const existing = await findProfile({ db, userId });
+  if (existing) return existing;
+
+  for (const digits of STARTING_DIGITS) {
+    for (let attempt = 0; attempt < TRIES_PER_LENGTH; attempt += 1) {
+      const nickname = startingNickname({ digits, randomInt });
+      try {
+        await runBatch({
+          db,
+          steps: [{
+            statement: insertProfileStatement({ db, userId, nickname, avatarId: DEFAULT_AVATAR_ID, now }),
+            expectRows: 1,
+          }],
+        });
+      } catch (error) {
+        if (!isBatchGuardError(error)) throw error;
+        // Zero rows: either another request made the profile first, or the nickname is taken.
+      }
+      const row = await findProfile({ db, userId });
+      if (row) return row;
+    }
+  }
+  throw new Error("Could not find a free starting nickname");
+}
+
+export interface GetMyProfileOptions {
+  db: Db;
+  userId: string;
+  now: number;
+}
+
+export async function getMyProfile(options: GetMyProfileOptions) {
+  const { db, userId, now } = options;
+  const row = await ensureProfile({ db, userId, now });
+  return toProfileView(row, now);
+}
+
+export interface UpdateMyProfileOptions {
+  db: Db;
+  userId: string;
+  input: ProfileUpdateInput;
+  now: number;
+}
+
+function versionConflict(currentVersion: number | undefined) {
+  return sharedError("VERSION_CONFLICT", { data: currentVersion === undefined ? {} : { currentVersion } });
+}
+
+interface PlanChangesOptions {
+  current: ProfileRow;
+  input: ProfileUpdateInput;
+  now: number;
+}
+
+/** Applies the profile rules and returns only the fields that really change. */
+function planChanges(options: PlanChangesOptions): ProfileChanges {
+  const { current, input, now } = options;
+  const changes: ProfileChanges = {};
+
+  if (input.nickname !== undefined && input.nickname !== current.nickname) {
+    if (isNicknameBanned(input.nickname)) throw nicknameNotAllowedError();
+    const nextChangeAt = nextNicknameChangeAt({ changedAt: current.nicknameChangedAt, now });
+    if (nextChangeAt !== null) throw nicknameChangeTooSoonError(nextChangeAt);
+    changes.nickname = input.nickname;
+    changes.nicknameChangedAt = now;
+  }
+  if (input.avatarId !== undefined && input.avatarId !== current.avatarId) changes.avatarId = input.avatarId;
+  if (input.hideFromLeaderboard !== undefined && input.hideFromLeaderboard !== current.hideFromLeaderboard) {
+    changes.hideFromLeaderboard = input.hideFromLeaderboard;
+  }
+  return changes;
+}
+
+/**
+ * Saves the learner's own nickname, avatar and leaderboard choice. Sends the version it loaded: a stale
+ * version gets 409 VERSION_CONFLICT. A nickname someone else holds gets 409 NICKNAME_TAKEN from the
+ * unique index, so two racing saves of one nickname can't both win.
+ */
+export async function updateMyProfile(options: UpdateMyProfileOptions) {
+  const { db, userId, input, now } = options;
+  const current = await ensureProfile({ db, userId, now });
+  if (current.version !== input.expectedVersion) throw versionConflict(current.version);
+
+  const changes = planChanges({ current, input, now });
+  if (Object.keys(changes).length === 0) return toProfileView(current, now);
+
+  try {
+    await runBatch({
+      db,
+      steps: [{
+        statement: updateProfileStatement({ db, userId, expectedVersion: input.expectedVersion, changes, now }),
+        expectRows: 1,
+      }],
+    });
+  } catch (error) {
+    if (isUniqueViolation(error, NICKNAME_INDEX)) throw nicknameTakenError();
+    if (isBatchGuardError(error)) {
+      const latest = await findProfile({ db, userId });
+      throw versionConflict(latest?.version);
+    }
+    throw error;
+  }
+
+  const saved = await findProfile({ db, userId });
+  if (!saved) throw new Error("Profile missing right after update");
+  return toProfileView(saved, now);
+}

@@ -12,6 +12,7 @@ import { deliverOutboxAfterCommit } from "#server/orpc/outbox";
 import { router } from "#server/orpc/router";
 import { createTestDb } from "#server/testing/db";
 import { callRpc, testContext } from "#server/testing/rpc";
+import { insertTestUser } from "#server/testing/users";
 import { runBatch } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
 import { sharedError } from "#server/utils/errors";
@@ -91,14 +92,14 @@ describe("default deny", () => {
     // A visitor sending bad input learns only that they must sign in.
     const result = await callRpc({ handler, context: testContext({ db }), path: "members", input: { count: "x" } });
     expect(result.status).toBe(401);
-    expect(result.body.code).toBe("UNAUTHENTICATED");
+    expect(result.body).toMatchObject({ code: "UNAUTHENTICATED", data: { requestId: "test-request-id" } });
   });
 
   it("validates input once the policy allows", async () => {
     const bad = await callRpc({ handler, context: testContext({ db, actor: learner }), path: "members", input: { count: "x" } });
     expect(bad.status).toBe(400);
     expect(bad.body.code).toBe("VALIDATION_FAILED");
-    expect(bad.body.data).toEqual({ issues: [expect.objectContaining({ path: ["count"] })] });
+    expect(bad.body.data).toEqual({ issues: [expect.objectContaining({ path: ["count"] })], requestId: "test-request-id" });
 
     const good = await callRpc({ handler, context: testContext({ db, actor: learner }), path: "members", input: { count: 2 } });
     expect(good).toEqual({ status: 200, body: { count: 2 } });
@@ -109,7 +110,7 @@ describe("errors", () => {
   it("an app error keeps its code, status and safe data", async () => {
     const result = await callRpc({ handler, context: testContext({ db }), path: "conflict" });
     expect(result.status).toBe(409);
-    expect(result.body).toMatchObject({ code: "VERSION_CONFLICT", data: { currentVersion: 3 } });
+    expect(result.body).toMatchObject({ code: "VERSION_CONFLICT", data: { currentVersion: 3, requestId: "test-request-id" } });
   });
 
   it("a 5xx app error carries only the request id", async () => {
@@ -164,6 +165,44 @@ describe("the real router", () => {
   it.each(listProcedures())("$path names a known policy", ({ policy }) => {
     expect(typeof policy).toBe("string");
     expect(Object.hasOwn(POLICIES, policy as string)).toBe(true);
+  });
+
+  it("profile procedures refuse a visitor before reading input", async () => {
+    const realHandler = createRpcHandler({ router, policies: POLICIES });
+    for (const path of ["profile/get", "profile/update"]) {
+      const result = await callRpc({ handler: realHandler, context: testContext({ db }), path, input: { expectedVersion: "x" } });
+      expect(result.status).toBe(401);
+      expect(result.body.code).toBe("UNAUTHENTICATED");
+    }
+  });
+
+  it("profile.update refuses isAuthor in its input", async () => {
+    await insertTestUser({ db, id: "u1" });
+    const realHandler = createRpcHandler({ router, policies: POLICIES });
+    const result = await callRpc({
+      handler: realHandler,
+      context: testContext({ db, actor: learner }),
+      path: "profile/update",
+      input: { expectedVersion: 1, isAuthor: true },
+    });
+    expect(result.status).toBe(400);
+    expect(result.body.code).toBe("VALIDATION_FAILED");
+  });
+
+  it("profile.get and profile.update work for the signed-in learner only", async () => {
+    await insertTestUser({ db, id: "u1" });
+    const realHandler = createRpcHandler({ router, policies: POLICIES });
+    const context = testContext({ db, actor: learner });
+    const got = await callRpc({ handler: realHandler, context, path: "profile/get" });
+    expect(got.status).toBe(200);
+    expect(got.body).toMatchObject({ version: 1, avatarId: "owl" });
+
+    const saved = await callRpc({ handler: realHandler, context, path: "profile/update", input: { expectedVersion: 1, nickname: "Dara" } });
+    expect(saved).toMatchObject({ status: 200, body: { nickname: "Dara", version: 2 } });
+
+    const stale = await callRpc({ handler: realHandler, context, path: "profile/update", input: { expectedVersion: 1, avatarId: "fox" } });
+    expect(stale.status).toBe(409);
+    expect(stale.body.code).toBe("VERSION_CONFLICT");
   });
 
   it("serves health.check to a visitor", async () => {

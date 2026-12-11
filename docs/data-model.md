@@ -143,7 +143,7 @@ Better Auth owns `user`, `session`, `account` and `verification`; the app adds o
 | Table | What the app uses |
 | --- | --- |
 | `user` | `id`, `email`, `emailVerified` (gate for points, leaderboard and certificates), `name` (from Google, never shown publicly). One added field: `is_author INTEGER NOT NULL DEFAULT 0 CHECK (is_author in (0,1))`, declared with `input: false` so sign-up and profile updates can't set it. You set it by hand in the database. |
-| `session` | Database sessions in HttpOnly cookies (agreed). Its `user_id` key cascades, so deleting a user ends every session at once. |
+| `session` | Database sessions in HttpOnly cookies (agreed). One added field: `absolute_expires_at` (30 days from sign-in), because Better Auth 1.7 has no absolute lifetime ([decision 0013](decisions/0013-better-auth-direct-with-absolute-session-limit.md)). Its `user_id` key cascades, so deleting a user ends every session at once. |
 | `account` | Google and email/password logins. Cascades with the user. |
 | `verification` | Email verification and password reset tokens. Cleaned up by the daily job. |
 
@@ -671,7 +671,7 @@ Small choices the spec doesn't decide. Each is easy to change before the first m
 
 | Item | How | Why |
 | --- | --- | --- |
-| Better Auth absolute session lifetime | Read the installed version's session docs | If it has none, add an `absolute_expires_at` field to `session` |
+| Better Auth absolute session lifetime | Done in M3: 1.7 has none, so `session.absolute_expires_at` was added | Decision 0013 |
 | Partial and expression indexes in drizzle-kit | Generate one migration and read the SQL | nuk-cafe-admin uses them, but the board index has `desc` columns |
 | Guarded upsert on D1 | One server test: same award twice, totals move once | The points design depends on it |
 | Cascade size on account delete | Server test with a heavy learner (hundreds of rows) | D1 caps a query at 30 s ([D1 limits](https://developers.cloudflare.com/d1/platform/limits/)) |

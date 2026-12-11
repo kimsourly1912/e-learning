@@ -1,15 +1,17 @@
 import { db } from "hub:db";
-import { defineEventHandler, setResponseStatus, toWebRequest } from "h3";
-import { getActor } from "#server/auth/actor";
+import { defineEventHandler, toWebRequest } from "h3";
+import { getActor } from "#server/auth/instance";
 import { POLICIES } from "#server/auth/policies";
 import { createOutboxSenders } from "#server/features/outbox/outbox.senders";
 import { createRpcHandler } from "#server/orpc/handler";
 import { router } from "#server/orpc/router";
+import { sendApiError } from "#server/utils/send-api-error";
 
 const handler = createRpcHandler({ router, policies: POLICIES });
 const outboxSenders = createOutboxSenders({ dev: import.meta.dev });
 
-// The API. Middleware has already set the request id, checked the origin and the rate limit.
+// The API. Middleware has already set the request id, checked the origin, read the actor from the
+// session cookie and applied the rate limit.
 export default defineEventHandler(async (event) => {
   const { matched, response } = await handler.handle(toWebRequest(event), {
     prefix: "/rpc",
@@ -22,6 +24,5 @@ export default defineEventHandler(async (event) => {
     },
   });
   if (matched) return response;
-  setResponseStatus(event, 404);
-  return { code: "NOT_FOUND" };
+  return sendApiError(event, { status: 404, code: "NOT_FOUND", message: "No such procedure" });
 });

@@ -31,6 +31,8 @@ export function author(actor: Actor): PolicyResult {
 
 export const POLICIES = {
   "health.check": anyone,
+  "profile.get": signedIn,
+  "profile.update": signedIn,
 } satisfies Record<string, PolicyCheck>;
 
 export type Policies = Readonly<Record<string, PolicyCheck>>;

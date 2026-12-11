@@ -74,9 +74,16 @@ jobs:
         env:
           CLOUDFLARE_ENV: staging
 
+      # The build must keep every binding and cron: D1, both rate limiters, EMAIL and the crons.
+      - name: Check built Worker config
+        run: node scripts/check-worker-config.ts staging
+
       - name: Install Playwright browser
         run: pnpm exec playwright install --with-deps chromium
 
       # Runs the built Worker under `wrangler dev` in local mode (local D1, no Cloudflare login).
+      # E2E_NETWORK: the account flow calls Turnstile's siteverify with Cloudflare's public test secret.
       - name: End-to-end tests
         run: pnpm test:e2e
+        env:
+          E2E_NETWORK: "1"

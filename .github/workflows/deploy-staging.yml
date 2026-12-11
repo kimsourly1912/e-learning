@@ -21,7 +21,11 @@ env:
 
 jobs:
   deploy:
-    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    # Only a CI run for a push to main in this repository: a fork's run must never reach the secrets.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment:
@@ -49,8 +53,12 @@ jobs:
         env:
           CLOUDFLARE_ENV: staging
 
-      # Migrations go first, so they must work with the code that is still live (add, don't break).
-      # --config wrangler.jsonc: the root config, where migrations_dir points at server/db/migrations.
+      - name: Check built Worker config
+        run: node scripts/check-worker-config.ts staging
+
+      # Migrations go first, so each one must work with the code that is still live (server/AGENTS.md).
+      # --config wrangler.jsonc: the root config, where migrations_dir points at server/db/migrations/sqlite
+      # (the built .output/server/wrangler.json resolves migrations_dir from .output/server, where there are none).
       - name: Apply D1 migrations
         run: pnpm exec wrangler d1 migrations apply DB --env staging --remote --config wrangler.jsonc
         env:

@@ -6,6 +6,12 @@
   another feature's table only for a foreign key. A repository imports only its own feature's schema file
   (checked by `test/unit/architecture.test.ts`); other features' data goes through their service.
 - Migrations: `pnpm db:generate --name <name>` (custom SQL: add `--custom`). Read the SQL by hand.
+  Deploys apply migrations before the new code goes live, so each migration must work with the code
+  still live: add tables and nullable or defaulted columns; rename or drop only after a deploy that
+  stopped using them.
+- Undo a bad deploy: re-run the deploy of the last good commit, or `wrangler rollback` for the code
+  (migrations stay applied, hence the rule above); for data, `wrangler d1 time-travel restore` (D1 Time
+  Travel: any minute of the last 30 days, 7 on Workers Free).
 - Other features: import from their `index.ts` only.
 - Contracts (`shared/contracts/<feature>.ts`) hold input/output schemas and the one policy name:
   `contractBase.meta({ policy: "x.y" })`. Add the policy to `server/auth/policies.ts`.
@@ -18,7 +24,10 @@
 - Mappers decide what leaves the server. Never send correct answers before a quiz or exam is submitted.
 - Time: store UTC milliseconds. Day and week use Cambodia time (UTC+7) through `server/utils/time.ts` only.
 - Errors: shared codes in `server/utils/errors.ts`, feature codes in `*.errors.ts` via `appError`.
-  5xx carry no details, only the request id.
+  5xx carry no details, only the request id. Every API error is `{ code, message, data.requestId }`;
+  outside oRPC use `sendApiError`. Logs and `last_error` take `safeErrorMessage`, never a raw value.
+- Auth: Better Auth in `server/auth/auth.ts`; `getActor` gives the session's actor. Never read user,
+  session or account tables from a feature.
 - Email and R2 deletes: `outboxMessageStatement` in the batch, then `deliverOutboxAfterCommit`.
 - Audit: `auditEventStatement` in the same batch. Metadata never holds names or emails.
 - Jobs: a task in `server/tasks/`, its cron in `server/scheduled-tasks.ts` and `wrangler.jsonc`, run through
