@@ -9,7 +9,7 @@
   "observability": { "enabled": true },
   "rules": [{ "type": "Data", "globs": ["**/*.ttf"], "fallthrough": false }],
   "vars": {
-    // The QR code links to <SITE_ORIGIN>/verify/<id>. Change it to the real site once it has a domain.
-    "SITE_ORIGIN": "https://elearning.example.com"
+    // The QR code links to <SITE_ORIGIN>/verify/<id>. Production site (owner's answer, 2026-12-11).
+    "SITE_ORIGIN": "https://learn.angder.app"
   }
 }

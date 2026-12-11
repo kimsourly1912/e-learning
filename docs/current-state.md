@@ -1,51 +1,77 @@
 # Current state
 
-Rewritten at the end of each milestone. Last update: M1 (2026-12-11).
+Rewritten at the end of each milestone. Last update: M2 (2026-12-11).
 
 ## Built
 
-- **App skeleton:** Nuxt 4.7 full-stack app with NuxtHub 0.10 (D1 as `DB`, R2 as `BLOB`), Drizzle (installed, no
-  tables yet), Valibot, Nuxt UI 4, strict TypeScript, ESLint (Nuxt flat config), Vitest 5, pnpm 12.
-  One starter page at `/` (`app/pages/index.vue`).
-- **Local dev:** `pnpm dev`. NuxtHub keeps a local SQLite database and a local blob folder in `.data/`.
-- **Cloudflare config:** `wrangler.jsonc` names separate staging and production Workers, D1 databases and R2
-  buckets. The top level has no bindings, so a build without `CLOUDFLARE_ENV` can't reach real data.
-- **CI:** `.github/workflows/ci.yml` runs install, lint, typecheck, `pnpm audit --audit-level high` and all tests on
-  every pull request and on pushes to main. Actions are pinned by commit and the token is read-only. No deploy job.
-- **Agent docs:** `CLAUDE.md`, `AGENTS.md`, `app/AGENTS.md`, `server/AGENTS.md`, and the docs listed in
-  [README.md](README.md). Decisions 0001 to 0010 in [decisions/](decisions/README.md).
-- **Docs test:** `test/unit/docs.test.ts` checks links, anchors, decision file names and index, and AGENTS.md sizes.
-- **Certificate PDF spike:** `spikes/certificate-pdf/` builds one landscape certificate with pdf-lib, an embedded
-  Lora font and a uqr QR code. Deployed once on workers.dev: 189 ms CPU for one PDF request, so Workers Paid is
-  needed. The QR decodes to the placeholder verify URL. Results in
-  [decision 0009](decisions/0009-certificate-pdf-with-pdf-lib.md).
+- **App skeleton (M1):** Nuxt 4.7 full-stack app with NuxtHub 0.10 (D1 as `DB`, R2 as `BLOB`), Drizzle, Valibot,
+  Nuxt UI 4, strict TypeScript, ESLint, Vitest 5, pnpm 12. One starter page at `/`.
+- **oRPC API (M2):** contract in `shared/contracts/` (schemas plus one policy name per procedure), router in
+  `server/orpc/router.ts`, mounted at `/rpc` (`server/routes/rpc/[...].ts`). The RPC handler applies the policy
+  to every call before input validation; no policy = 403, unknown policy = 500. One procedure: `health.check`
+  (public, pings D1).
+- **Policies (M2):** `server/auth/policies.ts` with the `anyone`, `signedIn`, `verifiedLearner` and `author` rules.
+  `getActor` (`server/auth/actor.ts`) returns a visitor until M3 reads Better Auth sessions.
+- **Errors (M2):** shared codes with factory functions (`server/utils/errors.ts`); one mapping to the client
+  (`server/orpc/errors.ts`). A 5xx carries only `{ requestId }`; the cause is logged as JSON.
+- **Middleware (M2):** `00.request-id`, `05.security-headers`, `10.origin-check`, `20.rate-limit`
+  (300 per 60 s per IP on `/rpc/*`). Strict CSP on every page with hashes of Nuxt's inline scripts
+  ([decision 0011](decisions/0011-csp-hashes-for-inline-scripts.md)).
+- **Utils (M2):** `runBatch` with in-SQL row-count guards ([decision 0012](decisions/0012-batch-guards-inside-sql.md)),
+  `newId` (UUID v7), `newCertificateId` (128 bits, base62, 22 characters), `cambodiaLocalDate`,
+  `cambodiaWeekStart`, JSON logs.
+- **Tables (M2):** `job_runs`, `outbox_messages`, `audit_events` and the `batch_guard` view, in
+  `server/db/schema/` with migrations in `server/db/migrations/sqlite/` ([data-model.md](data-model.md#platform-tables)).
+- **Jobs and outbox (M2):** `runJob` (lock plus run key, `server/features/jobs`); outbox written in the batch,
+  sent after commit through `waitUntil`, retried by the `outbox:deliver` task every 5 minutes, printed to the
+  console under `nuxt dev`. Audit: `auditEventStatement` (`server/features/audit`).
+- **Tests (M2):** server tests on SQLite from the real migrations, batch guards also on local D1, oRPC default-deny
+  tests over a test router and the real router, a cron-config test, and a Playwright smoke test against the built
+  staging Worker under `wrangler dev`. Every guard was removed once and a test failed.
+- **CI and deploy (M2):** CI runs lint, typecheck, audit and all Vitest tests, plus a job that builds staging and
+  runs Playwright. `deploy-staging.yml` runs after CI passes on main: D1 migrations, then `wrangler deploy`.
+- **Domains:** production `learn.angder.app`, staging `staging.learn.angder.app`
+  ([architecture.md](architecture.md#environments-and-domains)). Staging's custom domain is in `wrangler.jsonc`.
+- **Certificate PDF spike (M1):** `spikes/certificate-pdf/`, results in
+  [decision 0009](decisions/0009-certificate-pdf-with-pdf-lib.md). Its QR now points at `learn.angder.app`.
 
 ## Waiting on the owner
 
-- Answer the [open questions](open-questions.md): certificate name characters, public site domain.
-- Delete the spike Worker from workers.dev when it is no longer needed (`pnpm --filter certificate-pdf-spike exec wrangler delete`).
-- Before M2's deploy job: create the staging Worker, D1 database and R2 bucket, and put the D1 `database_id` in
-  `wrangler.jsonc`:
+Before merging the M2 pull request (the merge triggers the first staging deploy):
 
-  ```sh
-  pnpm exec wrangler d1 create elearning-staging
-  pnpm exec wrangler r2 bucket create elearning-staging-files
-  ```
+1. **Cloudflare API token** (dashboard: Manage account → Account API tokens → Create token → template
+   "Edit Cloudflare Workers"):
+   - Account resources: only the kimsur61 account (`616f1620250832d0d88e93883d5a7898`).
+   - Zone resources: only `angder.app` (the template's Zone › Workers Routes › Edit attaches the custom domain).
+   - Add the permission Account › D1 › Edit (for `wrangler d1 migrations apply`).
+2. **GitHub:** repository Settings → Environments → New environment `staging`. Add environment secrets
+   `CLOUDFLARE_API_TOKEN` (the token above) and `CLOUDFLARE_ACCOUNT_ID` (`616f1620250832d0d88e93883d5a7898`).
+   Optional: limit the environment's deployment branches to `main`.
+3. **After merging:** the first deploy creates the `elearning-staging` Worker, the DNS record for
+   `staging.learn.angder.app` and its certificate (can take a few minutes). Check
+   `https://staging.learn.angder.app/` loads. No DNS record needs creating by hand.
+
+Still open: certificate names outside the Latin alphabet ([open-questions.md](open-questions.md)), needed by M10.
 
 ## Known gaps and notes
 
-- `pnpm-workspace.yaml` overrides `tar` to 8.1.6 to clear high-severity advisories in a build-time-only
-  dependency (nitropack > @vercel/nft > @mapbox/node-pre-gyp). Remove it once upstream moves to tar 8.
-- pnpm 12 refuses packages released less than a day ago (`minimumReleaseAge`). Versions are pinned exactly and were
-  chosen to respect that; don't add exceptions to get a brand-new release.
-- Table schemas live in `server/db/schema/<feature>.ts` ([decision 0010](decisions/0010-table-schemas-in-server-db-schema.md)).
-  No tables yet, so the folder doesn't exist; M2 creates it with the first tables and `index.ts`.
-  `test/unit/architecture.test.ts` already checks that repositories import only their own schema file.
-- CI also builds the app with the staging config (`CLOUDFLARE_ENV=staging pnpm build`).
-- Local Node in the build container was 22; CI and the stack use Node 24 (`engines` in package.json).
-- Not set up yet (not in M1 scope): `.claude/` subagents and commands, `.mcp.json`.
+- Email sending fails outside `nuxt dev` until M3 picks the provider; messages stay pending and are retried.
+- The rate limit is per IP only; M3 adds per-user keys and strict limits on auth routes.
+- A rate-limit 429 and an origin 403 come from Nitro middleware, not oRPC, so their body is h3's JSON error,
+  not the oRPC error shape. Fine for now; the app's client should treat them as generic errors.
+- drizzle-orm 0.45's D1 batch crashes on raw SQL with bound parameters; `guardStatement` avoids them
+  ([decision 0012](decisions/0012-batch-guards-inside-sql.md)). Use query builders, not raw SQL with parameters,
+  inside batches.
+- `outbox.senders.ts` is imported directly by the Worker entry points (RPC route, task), not through the
+  outbox `index.ts`, so tests of other features never load `hub:blob`.
+- If a route ever turns on Nuxt's HTML streaming, the CSP hashes no longer cover it (decision 0011).
+- `pnpm-workspace.yaml` overrides `tar` to 8.1.6 (build-time only). Remove once upstream moves to tar 8.
+- pnpm 12 refuses packages released less than a day ago. `@playwright/test` is pinned to 1.65.2 because 1.66.0
+  was too new; don't add `minimumReleaseAgeExclude` entries.
+- Local Node in the build container was 22; CI and the stack use Node 24.
+- Not set up yet: `.claude/` subagents and commands, `.mcp.json`.
 
 ## Next
 
-M2, server foundation: oRPC router and policies, shared errors, middleware, utils, `runJob`, outbox, server tests
-on SQLite from migrations, Playwright smoke test. See [plan.md](plan.md#m2-server-foundation).
+M3, accounts, sign-in and profiles: Better Auth into `getActor`, the email sender in `outbox.senders.ts`,
+Turnstile and per-user rate limits. See [plan.md](plan.md#m3-accounts-sign-in-and-profiles).

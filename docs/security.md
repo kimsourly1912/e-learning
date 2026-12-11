@@ -23,8 +23,12 @@ There is no "become author" screen. The client never sends a role.
 
 ## Access policies
 
-- Each oRPC procedure names exactly one policy from `server/auth/policies.ts` (for example `lesson.readDocument`).
-- **Default deny:** a procedure with no policy is refused. A test lists every procedure and fails if one has none.
+- Each oRPC procedure names exactly one policy from `server/auth/policies.ts` (for example `lesson.readDocument`),
+  in its contract's meta: `contractBase.meta({ policy: "lesson.readDocument" })` in `shared/contracts/<feature>.ts`.
+- The RPC handler (`server/orpc/handler.ts`) applies the policy to every call before the procedure's middlewares
+  and input validation run, so no procedure can skip it.
+- **Default deny:** a procedure with no policy is refused (403 `FORBIDDEN`). A test walks the whole router and
+  fails if a procedure's policy is missing or not in `POLICIES`.
 - **Exact match:** no wildcards like `course.*`.
 - **Unknown policy:** a typo is an internal error, not a quiet allow.
 - **Order:** session check, then policy, then input validation.
@@ -39,16 +43,38 @@ There is no "become author" screen. The client never sends a role.
 
 ## Requests
 
-- Middleware in numbered files: `00.request-id`, `10.origin-check`, `20.rate-limit` (M2).
-- Workers rate-limit bindings on sensitive routes; Turnstile on sign-up and password reset (M3).
+Worker middleware runs in file order (`server/middleware/`):
+
+| File | What it does |
+| --- | --- |
+| `00.request-id` | A fresh UUID v7 per request, returned as `x-request-id`; a client-sent id is ignored |
+| `05.security-headers` | `nosniff`, `Referrer-Policy`, `X-Frame-Options: DENY`, `COOP`, `Permissions-Policy`, HSTS (not in dev), `default-src 'none'` CSP for non-HTML, `Cache-Control: no-store` on `/rpc` |
+| `10.origin-check` | POST, PUT, PATCH and DELETE must carry an `Origin` whose host is the request's host, else 403 (CSRF guard). No `Origin` is refused too |
+| `20.rate-limit` | `/rpc/*`: 300 requests per 60 s per client IP (`RATE_LIMIT_RPC` binding), else 429. Generous because Cambodian mobile carriers share one IP among many people |
+
+- Missing rate-limit binding: skipped under `nuxt dev`; in a Worker build an error is logged and requests pass,
+  so a config mistake can't take the site down.
+- M3 adds per-user keys for signed-in calls, strict limits on sign-up and password reset, and Turnstile.
 - Return paths after sign-in are same-site paths only (M3).
+
+## Errors
+
+- Shared codes in `server/utils/errors.ts` (`VALIDATION_FAILED`, `UNAUTHENTICATED`, `FORBIDDEN`,
+  `EMAIL_NOT_VERIFIED`, `NOT_FOUND`, `VERSION_CONFLICT`, `INVALID_STATE`, `RATE_LIMITED`, `INTERNAL`), made with
+  factory functions. Services throw them; `server/orpc/errors.ts` is the only place they become HTTP.
+- Any 5xx, and any error that isn't ours, reaches the client as `INTERNAL` with only `{ requestId }`. The cause is
+  logged as JSON under the same request id.
 
 ## Content Security Policy
 
 | Pages | CSP |
 | --- | --- |
-| Lesson player, quiz, exam, settings, author area | Strict; allows only the YouTube and Vimeo players where needed. No ads. |
+| Every page (M2 default) | Strict: `script-src 'self'` plus the SHA-256 hash of each inline script Nuxt wrote into that page ([decision 0011](decisions/0011-csp-hashes-for-inline-scripts.md)); `object-src 'none'`, `base-uri 'none'`, `frame-src 'none'`, `frame-ancestors 'none'`, `form-action 'self'`; inline styles allowed |
+| Lesson player, quiz, exam, settings, author area | Strict; M8 allows only the YouTube and Vimeo players where needed. No ads. |
 | Home, catalog, course page, verify page | Looser, to allow AdSense (M14) |
+| API and other non-HTML responses | `default-src 'none'; frame-ancestors 'none'; base-uri 'none'` |
+
+The CSP is off under `nuxt dev`. The Playwright smoke test runs the built Worker and fails on any CSP violation.
 
 ## Files
 

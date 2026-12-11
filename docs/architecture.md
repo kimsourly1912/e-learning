@@ -14,13 +14,13 @@ the same one-way chain down to D1.
 ```text
 Browser
    ↓
-Worker middleware: request id, origin check, rate limit, security headers
+Worker middleware: request id, security headers, origin check, rate limit
    ↓
-Better Auth: read session from cookie (or none for visitors)
+Better Auth: read session from cookie into the actor (or a visitor)   [M3; M2 = always visitor]
    ↓
-oRPC procedure: access check (default deny, named policy)
+RPC handler: the procedure's named policy (default deny)
    ↓
-oRPC procedure: validate input (Valibot)
+oRPC procedure: validate input (Valibot schema from the contract)
    ↓
 Service: business rules, version checks, build one batch
    ↓
@@ -36,7 +36,8 @@ Access is checked before input validation, so a stranger learns nothing from val
 | Layer | Owns | Must not |
 | --- | --- | --- |
 | Middleware (`server/middleware`) | Request id, origin check, rate limits, headers | Know about features |
-| Procedure (`<feature>.procedures.ts`) | Which policy applies, input schema, one service call, HTTP-shaped errors | Hold rules or SQL |
+| Contract (`shared/contracts/<feature>.ts`) | Input and output schemas, and the one policy name (in meta) | Know the server |
+| Procedure (`<feature>.procedures.ts`) | One service call per procedure, with values from the context (actor, db) | Hold rules or SQL |
 | Service (`<feature>.service.ts`) | Use cases, rules, version checks, building the batch, calling other features through their `index.ts` | Know HTTP, write raw SQL |
 | Repository (`<feature>.repository.ts`) | Drizzle queries; reads run, writes return statements | Hold rules, call other features |
 | Rules (`<feature>.rules.ts`) | Pure functions: grading, streak math, week start | Touch the database |
@@ -63,9 +64,10 @@ reads and writes only its own feature's tables; another feature's data comes thr
 ```text
 app/          Vue side (pages, features/<feature>, shared components, composables)
 shared/       oRPC contracts and types used by both sides
-server/       middleware, orpc, auth, features/<feature>, tasks, utils
+server/       middleware, orpc, auth, db (schema, migrations), features/<feature>, tasks, plugins, utils,
+              testing (server-test helpers only)
 docs/         this folder
-test/         unit tests (docs test) and, later, Playwright flows
+test/         unit tests (docs, architecture) and Playwright flows (test/e2e)
 spikes/       standalone throwaway Workers that prove a risky idea (not part of the app)
 ```
 
@@ -77,10 +79,40 @@ Each backend feature folder has the same files; see [server/AGENTS.md](../server
 | --- | --- | --- |
 | `DB` | D1 database | `wrangler.jsonc`, per environment |
 | `BLOB` | R2 bucket (lesson PDFs, cached certificate PDFs) | `wrangler.jsonc`, per environment |
+| `RATE_LIMIT_RPC` | Workers rate limiter for `/rpc/*` | `wrangler.jsonc`, per environment |
+| `NUXT_PUBLIC_SITE_URL` | Public site URL (`runtimeConfig.public.siteUrl`), for absolute links like the verify URL | `wrangler.jsonc` vars, per environment |
 
 NuxtHub (`hub.db`, `hub.blob` in `nuxt.config.ts`) uses a local SQLite file and a local blob folder in
 `.data/` during `pnpm dev`, and the bindings above in a Worker build. Build for one environment with
 `CLOUDFLARE_ENV=staging` or `CLOUDFLARE_ENV=production`.
+
+## Environments and domains
+
+| Environment | Worker | Site | D1 / R2 |
+| --- | --- | --- | --- |
+| Local | `pnpm dev` | `http://localhost:3000` | SQLite and files in `.data/` |
+| Staging | `elearning-staging` | `https://staging.learn.angder.app` | `elearning-staging` / `elearning-staging-files` |
+| Production | `elearning-production` | `https://learn.angder.app` | `elearning-production` / `elearning-production-files` (M14) |
+
+The owner owns `angder.app` on Cloudflare (answered 2026-12-11). Staging's host is a Workers Custom Domain in
+`wrangler.jsonc`: the first deploy creates its DNS record and its own certificate (Universal SSL covers only one
+level below `angder.app`; a Custom Domain gets a certificate at any depth). Production's custom domain is added
+with the production deploy in M14. Certificate verify URLs are `<siteUrl>/verify/<id>`.
+
+Deploys: merging to main runs CI, then `.github/workflows/deploy-staging.yml` applies D1 migrations
+(`wrangler d1 migrations apply`, tracked in `_hub_migrations` like NuxtHub) and deploys staging. Migrations run
+before the new code, so each one must work with the code still live.
+
+## Writes, jobs and the outbox
+
+- **Batches:** repositories return statements; the service passes them to `runBatch` with `expectRows` guards,
+  checked inside the batch ([decision 0012](decisions/0012-batch-guards-inside-sql.md)).
+- **Jobs:** `server/scheduled-tasks.ts` maps crons (UTC) to Nitro tasks in `server/tasks/`; `wrangler.jsonc` lists
+  the same crons (a test keeps them equal). Each task runs through `runJob` (`server/features/jobs`), which
+  locks the job and skips a run key that already succeeded.
+- **Outbox:** a write that must email or delete an R2 file adds `outboxMessageStatement` to its batch, then calls
+  `deliverOutboxAfterCommit` (`server/orpc/outbox.ts`). The `outbox:deliver` task retries every 5 minutes.
+  Under `nuxt dev`, emails print to the console; elsewhere, sending fails until M3 adds the email provider.
 
 ## Code style
 
