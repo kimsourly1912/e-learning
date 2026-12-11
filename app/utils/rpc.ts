@@ -8,8 +8,8 @@ import { contract } from "#shared/contracts";
 // The typed API client. Procedures the contract marks as GET (the public catalog reads) are sent as GET; every
 // other call is a POST. Same origin, so the session cookie goes with every call.
 // In the browser there is one client. During server rendering (home, catalog and course pages) each request gets
-// its own client that calls the API inside the Worker through Nitro's event.fetch, with the page request's
-// headers, so it passes the same middleware (rate limit, actor) as a browser call.
+// its own client that calls the API inside the Worker through Nitro's event.fetch, so it passes the same middleware
+// (rate limit, actor) as a browser call, always as a visitor (the page is cached for everyone).
 
 type RpcClient = ContractRouterClient<typeof contract>;
 
@@ -17,18 +17,39 @@ const method = inferRPCMethodFromContractRouter(contract);
 let browserClient: RpcClient | undefined;
 const serverClients = new WeakMap<H3Event, RpcClient>();
 
+/** Nitro's event.fetch, as the in-Worker client calls it: a path and plain init. */
+export interface EventFetchInit {
+  method: "GET";
+  headers: Record<string, string>;
+}
+export type EventFetch = (path: string, init: EventFetchInit) => Promise<Response>;
+
 /**
- * Nitro's event.fetch stays inside the Worker only for a path (a full URL or a Request object goes out to the
- * network), so this passes the path and the parts of the Request. Only GET calls happen while rendering: a POST
- * would need an Origin header, and server-rendered pages only read.
+ * Empty values for the headers that would make the in-Worker call run as the signed-in user. Public pages are cached for everyone as the
+ * visitor view (decision 0023), so the calls made while rendering them must be a visitor's, whatever the page
+ * request carried. event.fetch copies the page request's headers first and lets these replace them, so an empty
+ * value is how to remove one (h3 1.15 fetchWithEvent; leaving a header out would keep the page's copy).
  */
-function inWorkerFetch(event: H3Event) {
+export const SIGNED_OUT_HEADERS = { cookie: "", authorization: "" } as const;
+
+export interface InWorkerFetchOptions {
+  eventFetch: EventFetch;
+}
+
+/**
+ * The fetch for the server-rendering client. Nitro's event.fetch stays inside the Worker only for a path (a full URL
+ * or a Request object goes out to the network), so this passes the path and the parts of the Request. Only GET calls
+ * happen while rendering: a POST would need an Origin header, and server-rendered pages only read. The call is
+ * always a visitor's (SIGNED_OUT_HEADERS); the client IP still comes from the page request, so the rate limit holds.
+ */
+export function inWorkerFetch(options: InWorkerFetchOptions) {
+  const { eventFetch } = options;
   return async (request: Request) => {
     if (request.method !== "GET") throw new Error(`Server rendering may only call GET procedures, not ${request.method}`);
     const url = new URL(request.url);
     // event.fetch spreads these over the page request's headers, so they must be a plain object, not Headers.
-    const headers = Object.fromEntries(request.headers.entries());
-    return event.fetch(`${url.pathname}${url.search}`, { method: "GET", headers });
+    const headers = { ...Object.fromEntries(request.headers.entries()), ...SIGNED_OUT_HEADERS };
+    return eventFetch(`${url.pathname}${url.search}`, { method: "GET", headers });
   };
 }
 
@@ -43,7 +64,8 @@ export function useRpc(): RpcClient {
     let client = serverClients.get(event);
     if (!client) {
       const origin = useRequestURL().origin;
-      client = createClient(new RPCLink({ url: `${origin}/rpc`, method, fetch: inWorkerFetch(event) }));
+      const fetch = inWorkerFetch({ eventFetch: (path, init) => event.fetch(path, init) });
+      client = createClient(new RPCLink({ url: `${origin}/rpc`, method, fetch }));
       serverClients.set(event, client);
     }
     return client;
