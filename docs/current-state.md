@@ -56,8 +56,8 @@ Before the M3 pull request works on staging (steps are in the pull request descr
 
 1. Worker secrets for `elearning-staging`: `NUXT_BETTER_AUTH_SECRET`, `NUXT_GOOGLE_CLIENT_ID`,
    `NUXT_GOOGLE_CLIENT_SECRET`, `NUXT_TURNSTILE_SECRET_KEY`. Without the auth secret, auth refuses to start.
-2. Turnstile widget for `staging.learn.angder.app`; its site key goes in `wrangler.jsonc`
-   (`NUXT_PUBLIC_TURNSTILE_SITE_KEY`, now empty, so sign-up shows no widget and is refused).
+2. Turnstile widget for `staging.learn.angder.app`: done, its site key is in `wrangler.jsonc`
+   (`NUXT_PUBLIC_TURNSTILE_SITE_KEY`). Its secret key is the Worker secret in step 1.
 3. Google OAuth client with redirect URI `https://staging.learn.angder.app/api/auth/callback/google`.
 4. Email Sending onboarded for `angder.app`. On the Free plan it only sends to verified addresses.
 5. Review the defaults: session lengths (7 days idle, 30 absolute), the banned nickname list

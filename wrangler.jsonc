@@ -20,9 +20,9 @@
       // NUXT_TURNSTILE_SECRET_KEY) and NUXT_GOOGLE_CLIENT_ID are Worker secrets: wrangler secret put.
       "vars": {
         "NUXT_PUBLIC_SITE_URL": "https://staging.learn.angder.app",
-        // The Turnstile widget's site key (public). Empty until the owner creates the widget; sign-up and
-        // password reset are refused until it and NUXT_TURNSTILE_SECRET_KEY are set.
-        "NUXT_PUBLIC_TURNSTILE_SITE_KEY": "",
+        // The staging Turnstile widget's site key (public; widget "e-learning staging" for
+        // staging.learn.angder.app). Its secret key is the Worker secret NUXT_TURNSTILE_SECRET_KEY.
+        "NUXT_PUBLIC_TURNSTILE_SITE_KEY": "0x4AAAAAAGqcDD04CT3qsF_d",
         // Must be on a domain onboarded to Cloudflare Email Sending.
         "NUXT_EMAIL_FROM": "no-reply@angder.app"
       },
