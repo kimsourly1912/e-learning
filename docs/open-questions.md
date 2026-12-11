@@ -15,13 +15,14 @@ certificate name may contain. Recommendation: (a) for v1.
 Whatever is decided must be enforced when the certificate name is saved (M3/M10), not when the PDF is built:
 with a custom font, pdf-lib draws blank boxes for missing glyphs instead of throwing (PR #2 review).
 
-### Published course with no live lessons (needed by M8)
-
-After publish, an author can remove every lesson of a course while it stays published. Learners would then meet a
-course they can't study or finish. Recommendation (M5 review): the course page shows "no lessons yet" and the
-course can't be finished until it has a lesson again. Waiting for the owner's word.
-
 ## Answered
+
+### Published course with no live lessons (answered 2026-12-11, M6 planning)
+
+A published course whose lessons were all removed (or whose only lessons are empty quizzes) stays in the catalog.
+Its card and course page say "No lessons yet", the page has no "Start learning free" button, and it can't be
+finished until it has a lesson again. Recorded in the plan's [M6](plan.md#m6-catalog-and-course-pages) and
+[M8](plan.md#m8-lesson-player-and-progress) sections.
 
 ### Quiz lessons without questions after publish (answered 2026-12-11)
 
