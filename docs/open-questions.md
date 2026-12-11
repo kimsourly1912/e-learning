@@ -17,11 +17,12 @@ with a custom font, pdf-lib draws blank boxes for missing glyphs instead of thro
 
 ## Answered
 
-### Published course with no live lessons (answered 2026-12-11, M6 planning)
+### Published course with no live lessons (answered 2026-12-11)
 
 A published course whose lessons were all removed (or whose only lessons are empty quizzes) stays in the catalog.
 Its card and course page say "No lessons yet", the page has no "Start learning free" button, and it can't be
-finished until it has a lesson again. Recorded in the plan's [M6](plan.md#m6-catalog-and-course-pages) and
+finished until it has a lesson again. The owner agreed to this (the M5 review's recommendation) in the M6 review.
+Recorded in the plan's [M6](plan.md#m6-catalog-and-course-pages) and
 [M8](plan.md#m8-lesson-player-and-progress) sections.
 
 ### Quiz lessons without questions after publish (answered 2026-12-11)

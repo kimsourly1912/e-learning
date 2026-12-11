@@ -19,7 +19,10 @@ Home, catalog and course pages are server-rendered for search engines and ads, a
   plugin (on by default) refuses GET for every other procedure, so writes stay POST and keep the origin check.
 - **Calls stay inside the Worker.** While rendering, `useRpc()` (`app/utils/rpc.ts`) gives each request its own
   client whose fetch is Nitro's `event.fetch`, called with a path. The call goes through the same middleware and
-  RPC handler as a browser call, without a network round trip. The client refuses anything but GET there.
+  RPC handler as a browser call, without a network round trip. The client refuses anything but GET there, and
+  every call runs as a visitor: `event.fetch` copies the page request's headers, so the client blanks `cookie` and
+  `authorization` (an empty value replaces the page's copy; leaving a header out would keep it). The client IP header
+  still passes, so the rate limit keys on the visitor's IP. Added in the M6 review.
 - **The HTML is the visitor view.** The server always renders what a visitor sees. The public layout asks
   `/api/auth/get-session` once in the browser (`refreshSignedIn`), and signed-in learners then lose the locks and
   sign-up prompts. Since the HTML is the same for everyone, the three routes send `cache-control: public,
@@ -40,6 +43,11 @@ Home, catalog and course pages are server-rendered for search engines and ads, a
 
 - Signed-in learners see the visitor view for a moment after loading a public page, until the session check
   returns.
+- The shared cache is safe because the calls made while rendering can't see who loaded the page, not only because
+  today's public procedures ignore the caller. A public read that should differ per user must be called from the
+  browser.
+- Error pages (404, 500) get `no-cache` from Nitro's error handler in place of the route rule's `max-age=60`
+  (`catalog.spec.ts`), so a course published a moment ago isn't hidden by a cached 404.
 - Cloudflare does not cache Worker responses by default, so `max-age=60` helps browsers only. Edge caching (Cache
   API or a Cache Rule) can come later without changing the pages.
 - A new public read must be GET to be usable while rendering; a POST from a server-rendered page fails loudly.

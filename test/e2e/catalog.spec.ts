@@ -132,3 +132,11 @@ test("a published cover is the only file a visitor may read", async ({ request }
   const response = await request.get(`${HOST}/files/covers/00000000-0000-7000-8000-000000000000/0190a8f0-0000-7000-8000-000000000000.png`);
   expect(response.status()).toBe(401);
 });
+
+test("a missing course page is a 404 that browsers don't keep for a minute", async ({ request }) => {
+  // Nitro's error handler turns the route rule's cache-control into no-cache for error pages, so a course published
+  // a moment later, or a passing 500, isn't served from the browser cache (decision 0023).
+  const response = await request.get(`${HOST}/courses/no-such-course-anywhere`, { headers: { accept: "text/html" } });
+  expect(response.status()).toBe(404);
+  expect(response.headers()["cache-control"] ?? "").not.toContain("max-age=60");
+});

@@ -33,7 +33,8 @@ Rewritten at the end of each milestone. Last update: M6 (2026-12-11).
   documents and quizzes, "What a free account gets you", "Start learning free"). Server-rendered as the visitor
   view and sent with `cache-control: public, max-age=60`; the `public` layout checks the session once in the
   browser (`refreshSignedIn`) and then drops locks and prompts for signed-in learners. While rendering, `useRpc()`
-  calls the API inside the Worker through `event.fetch` (decision 0023). Title, description, canonical and Open
+  calls the API inside the Worker through `event.fetch`, always as a visitor: it blanks the cookie and
+  authorization headers (decision 0023, `app/utils/tests/rpc.test.ts`). Title, description, canonical and Open
   Graph tags; search results are `noindex`. Code in `app/features/catalog/`; `app.vue` now has `<NuxtLayout>`.
 - **Pages (M3):** `/sign-in`, `/sign-up`, `/verify-email`, `/reset-password`, `/settings` (SPA). Return paths go
   through `safeReturnPath` (`shared/utils/return-path.ts`). App RPC client: `app/utils/rpc.ts`.
@@ -138,9 +139,8 @@ From M5, if not done yet: confirm or reverse the slug lock
 
 For M6:
 
-1. The empty published course rule was decided while planning M6 (Dec 11): such a course stays in the catalog,
-   says "No lessons yet" and has no start button ([open-questions.md](open-questions.md)). It is in its own
-   commit; say if it should go back to "waiting for the owner".
+1. The empty published course rule was decided by the owner in the M6 review (Dec 11): such a course stays in the
+   catalog, says "No lessons yet" and has no start button ([open-questions.md](open-questions.md)).
 2. Review the defaults: catalog order is newest first publish first; only categories with a published course show
    as filters; a section with no visible lesson is hidden on the course page.
 3. On staging after merge: publish a course and find it by category and by title (plan M6 "done when").
