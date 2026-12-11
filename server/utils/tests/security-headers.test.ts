@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { baseSecurityHeaders, htmlCsp, inlineScripts, scriptHash } from "#server/utils/security-headers";
+import { baseSecurityHeaders, htmlCsp, inlineScripts, nuxtScriptRegion, scriptHash } from "#server/utils/security-headers";
 
 describe("inlineScripts", () => {
   it("finds inline scripts and skips external scripts and data blocks", () => {
@@ -13,6 +13,18 @@ describe("inlineScripts", () => {
       "<script></script>",
     ].join("");
     expect(inlineScripts(html)).toEqual(['{"imports":{"#entry":"/_nuxt/a.js"}}', "window.__NUXT__={};window.__NUXT__.config={}", 'console.log("x")']);
+  });
+});
+
+describe("nuxtScriptRegion", () => {
+  it("hashes Nuxt's scripts but never a script inside the app HTML", () => {
+    const page = nuxtScriptRegion({
+      head: ['<script type="importmap">{"imports":{}}</script>', "<script>colorMode()</script>"],
+      bodyPrepend: [],
+      body: ['<div id="__nuxt"><p>Lesson</p><script>stealCookies()</script></div>'],
+      bodyAppend: ["<script>window.__NUXT__={}</script>"],
+    });
+    expect(inlineScripts(page)).toEqual(['{"imports":{}}', "colorMode()", "window.__NUXT__={}"]);
   });
 });
 

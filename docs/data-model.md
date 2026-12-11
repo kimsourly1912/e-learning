@@ -579,7 +579,7 @@ same batch as the change, delivered after commit, at least once.
 | `status` | `TEXT NOT NULL DEFAULT 'pending'` | `CHECK (status in ('pending', 'sent', 'dead'))`. `dead` after 10 failed attempts. |
 | `attempts` | `INTEGER NOT NULL DEFAULT 0` | `CHECK (attempts >= 0)`. |
 | `next_attempt_at` | `INTEGER NOT NULL` | Backs off 1 min, 2 min, 4 min … up to 6 hours. |
-| `lock_until` | `INTEGER` | Held by one delivery at a time. |
+| `lock_until` | `INTEGER` | Held by one delivery at a time (2-minute lease; a send counts as failed after 1 minute). A failure is recorded only while that delivery still holds the lock, and a sent message never goes back to pending. |
 | `last_error` | `TEXT` | `CHECK (length(last_error) <= 500)`. |
 | `created_at` | `INTEGER NOT NULL` |  |
 | `sent_at` | `INTEGER` | `CHECK ((status = 'sent') = (sent_at is not null))`. |

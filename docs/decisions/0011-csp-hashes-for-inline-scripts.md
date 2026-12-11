@@ -13,7 +13,9 @@ Nuxt sends no CSP header of its own, and only passes a nonce along for streamed 
 ## Decision
 
 A Nitro plugin (`server/plugins/csp.ts`) hooks `render:html`, finds every inline script and import map in the
-page, hashes each with SHA-256 and sends `script-src 'self' 'sha256-…'` for that page. JSON data blocks
+parts of the page where Nuxt writes them (head, before and after the app), hashes each with SHA-256 and sends
+`script-src 'self' 'sha256-…'` for that page. The app's own HTML is never hashed: content renders there, so a
+script that got into it stays blocked instead of being allowed by its own hash. JSON data blocks
 (`__NUXT_DATA__`) are not run, so they are not hashed. Inline styles stay allowed (`style-src 'unsafe-inline'`):
 Nuxt UI sets them, and styles cannot run code. Non-HTML responses get `default-src 'none'`.
 

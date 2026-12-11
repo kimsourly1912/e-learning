@@ -109,6 +109,37 @@ describe("outbox", () => {
     expect(results.map((result) => result.skipped).sort()).toEqual([0, 1]);
   });
 
+  it("a delivery whose lease ran out cannot undo a message another delivery sent", async () => {
+    const id = await writeMessage();
+    let fail!: (error: Error) => void;
+    const slow = fakeSenders();
+    slow.email.mockImplementation(() => new Promise<void>((_, reject) => { fail = reject; }));
+    const first = deliverOutbox({ db, senders: slow, now: NOW });
+    await vi.waitFor(() => expect(slow.email).toHaveBeenCalledTimes(1));
+
+    // The first delivery's 2-minute lease runs out; a later one takes the message over and sends it.
+    const other = fakeSenders();
+    expect(await deliverOutbox({ db, senders: other, now: NOW + 3 * 60_000 })).toMatchObject({ sent: 1 });
+
+    // The first send now fails. Its write must change nothing: the message stays sent.
+    fail(new Error("provider timeout"));
+    expect(await first).toMatchObject({ failed: 1 });
+    expect(await getOutboxMessage({ db, id })).toMatchObject({ status: "sent", attempts: 0, lastError: null, lockUntil: null });
+  });
+
+  it("a send that takes too long counts as failed and is retried later", async () => {
+    const id = await writeMessage();
+    const hanging = fakeSenders();
+    hanging.email.mockImplementation(() => new Promise<void>(() => {}));
+    expect(await deliverOutbox({ db, senders: hanging, now: NOW, sendTimeoutMs: 10 })).toMatchObject({ failed: 1 });
+    expect(await getOutboxMessage({ db, id })).toMatchObject({
+      status: "pending",
+      attempts: 1,
+      lastError: "OUTBOX_SEND_TIMEOUT",
+      lockUntil: null,
+    });
+  });
+
   it("a failed send backs off, is retried and finally marked dead", async () => {
     const id = await writeMessage();
     const failing = fakeSenders();

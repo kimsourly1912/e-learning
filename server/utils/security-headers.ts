@@ -57,6 +57,23 @@ const TYPE_ATTR_RE = /\stype\s*=\s*["']?([^"'\s>]+)/i;
 // browsers apply script-src to inline import maps (Nuxt writes one), so they must be hashed.
 const NON_SCRIPT_TYPES = new Set(["application/json", "application/ld+json"]);
 
+export interface RenderedPageParts {
+  head: string[];
+  bodyPrepend: string[];
+  body: string[];
+  bodyAppend: string[];
+}
+
+/**
+ * The parts of a rendered page where Nuxt writes its own inline scripts: the head (import map, colour
+ * mode) and before and after the app (config and payload). The app's own HTML (`body`) is left out on
+ * purpose: content renders there, so a script that ever got into it must stay blocked, never be hashed.
+ */
+export function nuxtScriptRegion(parts: RenderedPageParts) {
+  const { head, bodyPrepend, bodyAppend } = parts;
+  return [...head, ...bodyPrepend, ...bodyAppend].join("");
+}
+
 /** The text of every inline script (and import map) that script-src governs, in page order. */
 export function inlineScripts(html: string) {
   const scripts: string[] = [];
