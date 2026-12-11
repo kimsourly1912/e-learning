@@ -13,3 +13,4 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0007](0007-weekly-top-10-badge-once.md) | The weekly top 10 badge is awarded once | Accepted |
 | [0008](0008-backups-kept-30-days.md) | Nightly backups are kept 30 days | Accepted |
 | [0009](0009-certificate-pdf-with-pdf-lib.md) | Certificate PDF with pdf-lib, proven by the M1 spike | Accepted; deployed CPU time pending |
+| [0010](0010-table-schemas-in-server-db-schema.md) | Table schemas live in server/db/schema, one file per feature | Accepted |

@@ -13,7 +13,7 @@ Rewritten at the end of each milestone. Last update: M1 (2026-12-11).
 - **CI:** `.github/workflows/ci.yml` runs install, lint, typecheck, `pnpm audit --audit-level high` and all tests on
   every pull request and on pushes to main. Actions are pinned by commit and the token is read-only. No deploy job.
 - **Agent docs:** `CLAUDE.md`, `AGENTS.md`, `app/AGENTS.md`, `server/AGENTS.md`, and the docs listed in
-  [README.md](README.md). Decisions 0001 to 0009 in [decisions/](decisions/README.md).
+  [README.md](README.md). Decisions 0001 to 0010 in [decisions/](decisions/README.md).
 - **Docs test:** `test/unit/docs.test.ts` checks links, anchors, decision file names and index, and AGENTS.md sizes.
 - **Certificate PDF spike:** `spikes/certificate-pdf/` builds one landscape certificate with pdf-lib, an embedded
   Lora font and a uqr QR code. Works in workerd; the QR decodes to the verify URL. Results in
@@ -22,7 +22,7 @@ Rewritten at the end of each milestone. Last update: M1 (2026-12-11).
 ## Waiting on the owner
 
 - Deploy the spike Worker once and record its CPU time per PDF in decision 0009 (steps are in that file).
-- Answer the [open questions](open-questions.md): certificate name characters, public site domain, schema location.
+- Answer the [open questions](open-questions.md): certificate name characters, public site domain.
 - Before M2's deploy job: create the staging Worker, D1 database and R2 bucket, and put the D1 `database_id` in
   `wrangler.jsonc`:
 
@@ -37,9 +37,9 @@ Rewritten at the end of each milestone. Last update: M1 (2026-12-11).
   dependency (nitropack > @vercel/nft > @mapbox/node-pre-gyp). Remove it once upstream moves to tar 8.
 - pnpm 12 refuses packages released less than a day ago (`minimumReleaseAge`). Versions are pinned exactly and were
   chosen to respect that; don't add exceptions to get a brand-new release.
-- Where table schemas live is an [open question](open-questions.md#where-table-schemas-live-needed-by-m2) for M2:
-  the "never import another feature's schema" rule conflicts with foreign keys, and NuxtHub looks in `server/db/`
-  by default. The rule is unchanged until the owner decides.
+- Table schemas live in `server/db/schema/<feature>.ts` ([decision 0010](decisions/0010-table-schemas-in-server-db-schema.md)).
+  No tables yet, so the folder doesn't exist; M2 creates it with the first tables and `index.ts`.
+  `test/unit/architecture.test.ts` already checks that repositories import only their own schema file.
 - CI also builds the app with the staging config (`CLOUDFLARE_ENV=staging pnpm build`).
 - Local Node in the build container was 22; CI and the stack use Node 24 (`engines` in package.json).
 - Not set up yet (not in M1 scope): `.claude/` subagents and commands, `.mcp.json`.

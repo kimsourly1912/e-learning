@@ -41,10 +41,14 @@ Access is checked before input validation, so a stranger learns nothing from val
 | Repository (`<feature>.repository.ts`) | Drizzle queries; reads run, writes return statements | Hold rules, call other features |
 | Rules (`<feature>.rules.ts`) | Pure functions: grading, streak math, week start | Touch the database |
 | Mappers (`<feature>.mappers.ts`) | What leaves the server (no answers before submit) | Load data |
-| Schema (`<feature>.schema.ts`) | Tables, constraints, indexes | Anything else |
+| Schema (`server/db/schema/<feature>.ts`) | Tables, constraints, indexes | Import another feature's table except to declare a foreign key |
 
 The chain is one-way. A repository never imports a service. A feature never imports another feature's
-repository or schema; it uses that feature's `index.ts`.
+repository; it uses that feature's `index.ts`.
+
+Schemas: one file per feature in `server/db/schema/`, re-exported by `server/db/schema/index.ts`. A repository
+reads and writes only its own feature's tables; another feature's data comes through that feature's service
+([decision 0010](decisions/0010-table-schemas-in-server-db-schema.md)).
 
 ## Rendering
 

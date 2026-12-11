@@ -1,7 +1,10 @@
 # Server rules
 
-- Feature folder files: `index.ts`, `*.procedures.ts`, `*.service.ts`, `*.repository.ts`, `*.schema.ts`,
+- Feature folder files: `index.ts`, `*.procedures.ts`, `*.service.ts`, `*.repository.ts`,
   `*.rules.ts`, `*.mappers.ts`, `*.errors.ts`, `*.types.ts`, `tests/`.
+- Tables: one file per feature in `server/db/schema/<feature>.ts`, re-exported by `index.ts` there. Import
+  another feature's table only for a foreign key. A repository imports only its own feature's schema file
+  (checked by `test/unit/architecture.test.ts`); other features' data goes through their service.
 - Other features: import from their `index.ts` only.
 - Procedures: name exactly one policy from `server/auth/policies.ts`, then call one service function.
   No rules, no SQL.
