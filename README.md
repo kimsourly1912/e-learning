@@ -7,6 +7,7 @@ Status: planning done, build not started.
 ## Docs
 
 - [docs/spec.md](docs/spec.md): what v1 does (product rules)
+- [docs/tech-stack.md](docs/tech-stack.md): stack, architecture and agent docs plan
 - [docs/data-model.md](docs/data-model.md): tables, constraints and delete rules
 - [docs/plan.md](docs/plan.md): the build plan, 14 milestones in order
 
