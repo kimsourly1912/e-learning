@@ -1,9 +1,10 @@
-import { onBeforeUnmount, onMounted, ref } from "vue";
+import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { Ref } from "vue";
 
 // Cloudflare Turnstile, rendered explicitly into one element. The token goes to the server in the
 // x-captcha-response header; the server checks it with Cloudflare. A token works once, so reset() after
-// each submit. Only pages listed in TURNSTILE_PAGES (server CSP) may use this.
+// each submit. Only pages listed in TURNSTILE_PAGES (shared/utils/turnstile-pages.ts) may use this. The
+// element may appear later (inside a v-if that waits for the session): the widget renders when it does.
 
 interface TurnstileApi {
   render: (element: HTMLElement, options: Record<string, unknown>) => string;
@@ -39,27 +40,41 @@ function loadScript() {
 export function useTurnstile(element: Ref<HTMLElement | null>) {
   const token = ref<string | null>(null);
   const failed = ref(false);
+  const scriptReady = ref(false);
   const siteKey = useRuntimeConfig().public.turnstileSiteKey;
   let widgetId: string | undefined;
+
+  function removeWidget() {
+    if (widgetId && window.turnstile) window.turnstile.remove(widgetId);
+    widgetId = undefined;
+    token.value = null;
+  }
+
+  function render(target: HTMLElement | null) {
+    removeWidget();
+    if (!target || !window.turnstile) return;
+    widgetId = window.turnstile.render(target, {
+      sitekey: siteKey,
+      callback: (value: string) => { token.value = value; failed.value = false; },
+      "expired-callback": () => { token.value = null; },
+      "error-callback": () => { token.value = null; failed.value = true; },
+    });
+  }
+
+  watch([element, scriptReady], ([target, ready]) => {
+    if (ready) render(target);
+  }, { flush: "post" });
 
   onMounted(async () => {
     try {
       await loadScript();
-      if (!element.value || !window.turnstile) return;
-      widgetId = window.turnstile.render(element.value, {
-        sitekey: siteKey,
-        callback: (value: string) => { token.value = value; failed.value = false; },
-        "expired-callback": () => { token.value = null; },
-        "error-callback": () => { token.value = null; failed.value = true; },
-      });
+      scriptReady.value = true;
     } catch {
       failed.value = true;
     }
   });
 
-  onBeforeUnmount(() => {
-    if (widgetId && window.turnstile) window.turnstile.remove(widgetId);
-  });
+  onBeforeUnmount(removeWidget);
 
   function reset() {
     token.value = null;

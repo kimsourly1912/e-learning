@@ -12,7 +12,8 @@ Rewritten at the end of each milestone. Last update: M3 (2026-12-11).
 - **Auth (M3):** Better Auth 1.7 used directly at `/api/auth/*` (`server/auth/auth.ts`, `server/auth/instance.ts`;
   [decision 0013](decisions/0013-better-auth-direct-with-absolute-session-limit.md)). Google and email/password,
   email verification, password reset (ends every session). Database sessions: idle 7 days, absolute 30 days via
-  `session.absolute_expires_at` (`server/auth/session.ts`). `user.is_author` with `input: false`, set by hand.
+  `session.absolute_expires_at`, enforced on every `/api/auth/*` endpoint (`absoluteSessionLimit` in
+  `server/auth/auth.ts`) and on `/rpc` (`server/auth/session.ts`). `user.is_author` with `input: false`, set by hand.
   Turnstile on sign-up and password reset requests. `getActor` reads the session; `15.actor` runs it once per
   RPC request.
 - **Profiles (M3):** `server/features/profiles/` with the full chain. Row made by Better Auth's user-created hook,
@@ -69,12 +70,20 @@ Still open: certificate names outside the Latin alphabet ([open-questions.md](op
 
 - The Google sign-in and the real email send were not run end to end (no keys in the build container). The
   account e2e test needs Turnstile's siteverify, so it runs in CI only.
-- Better Auth has no absolute session limit; `readSession` adds it. Keep it if Better Auth is upgraded.
-- The banned word check is a substring match and refuses some innocent names (the Scunthorpe problem).
+- Better Auth has no absolute session limit; the `absoluteSessionLimit` plugin and `readSession` add it. Keep
+  both if Better Auth is upgraded.
+- Banned words come in two lists (`profiles.rules.ts`): long words refused anywhere, short ones refused only as
+  the whole nickname or an underscore-separated part, so "therapist" and "Siriporn" pass. Joined compounds such
+  as "shithead" pass; the owner adds those to the anywhere list if they show up.
+- The outbox keeps each sent email's payload (address and one-time link) after sending. Links expire (1 hour
+  for reset, 24 hours for verification), but M13 should clear or trim sent payloads.
+- Google sign-in that would link to an unverified email/password account is refused by Better Auth; the
+  sign-in page explains it (verify the email first).
 - drizzle-orm 0.45's D1 batch crashes on raw SQL with bound parameters (decision 0012). Use query builders.
 - `outbox.senders.ts` is imported directly by Worker entry points, not through the outbox `index.ts`.
 - Nuxt Icon bundles the used lucide icons into the client (`nuxt.config.ts`); add new icon names there.
-- A page keeps the CSP it was loaded with, so links to `/sign-up` and `/reset-password` are full page loads.
+- A page keeps the CSP it was loaded with, so links to the Turnstile pages (`/sign-up`, `/reset-password`,
+  `/verify-email`, `/settings`) are full page loads.
 - If a route ever turns on Nuxt's HTML streaming, the CSP hashes no longer cover it (decision 0011).
 - `pnpm-workspace.yaml` overrides `tar` to 8.1.6 (build-time only). Remove once upstream moves to tar 8.
 - pnpm 12 refuses packages released less than a day ago; don't add `minimumReleaseAgeExclude` entries.

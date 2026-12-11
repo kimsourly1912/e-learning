@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { safeReturnPath } from "#shared/utils/return-path";
+import { isTurnstilePage } from "#shared/utils/turnstile-pages";
 import { authClient, authErrorMessage, useTurnstile } from "~/features/auth";
 
 useSeoMeta({ title: "Sign up · E-learning", robots: "noindex" });
@@ -38,13 +39,18 @@ async function signUpWithEmail() {
     return;
   }
   toast.add({ title: "Welcome!", description: "We sent you an email. Verify it to earn points and certificates." });
-  // Learners study right away; back to where they were.
-  await navigateTo(returnTo.value);
+  // Learners study right away; back to where they were. A Turnstile page needs its own CSP, so it loads fully.
+  await navigateTo(returnTo.value, { external: isTurnstilePage(returnTo.value) });
 }
 
 async function signUpWithGoogle() {
   busy.value = true;
-  const result = await authClient.signIn.social({ provider: "google", callbackURL: returnTo.value });
+  const result = await authClient.signIn.social({
+    provider: "google",
+    callbackURL: returnTo.value,
+    // A failed Google sign-in lands on the sign-in page, which explains Better Auth's ?error=<code>.
+    errorCallbackURL: `/sign-in?returnTo=${encodeURIComponent(returnTo.value)}`,
+  });
   if (result.error) {
     busy.value = false;
     error.value = authErrorMessage(result.error);

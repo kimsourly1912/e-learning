@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "@nuxt/test-utils/playwright";
 
 // The M3 flow on the built Worker: sign up with email, sign in, change the nickname in settings.
 // Sign-up needs Turnstile: the Worker runs with Cloudflare's test secret, which accepts the published dummy
@@ -7,21 +7,22 @@ test.skip(!process.env.E2E_NETWORK, "needs internet for Turnstile siteverify (CI
 
 const DUMMY_TURNSTILE_TOKEN = "XXXX.DUMMY.TOKEN.XXXX";
 
-test("sign up, sign in and change the nickname", async ({ page, request, baseURL }) => {
+test("sign up, sign in and change the nickname", async ({ page, goto, request, baseURL }) => {
   const suffix = Date.now().toString(36);
   const email = `e2e-${suffix}@example.com`;
   const password = "e2e password long enough";
 
   const signUp = await request.post("/api/auth/sign-up/email", {
-    headers: { origin: baseURL!, "content-type": "application/json", "x-captcha-response": DUMMY_TURNSTILE_TOKEN },
+    headers: { origin: new URL(baseURL!).origin, "content-type": "application/json", "x-captcha-response": DUMMY_TURNSTILE_TOKEN },
     data: { email, password, name: "Learner", isAuthor: true },
   });
   expect(signUp.status()).toBe(200);
 
-  await page.goto("/sign-in?returnTo=/settings");
+  await goto("/sign-in?returnTo=/settings", { waitUntil: "hydration" });
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  // Settings shows Turnstile (resend the verification email), so sign-in loads it as a full page.
   await page.waitForURL("**/settings");
 
   const nickname = page.getByLabel("Nickname");

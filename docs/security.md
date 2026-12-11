@@ -20,8 +20,10 @@ There is no "become author" screen. The client never sends a role.
   ([decision 0005](decisions/0005-better-auth-database-sessions.md)). No cookie cache: a revoked session ends
   on the next request.
 - Idle limit about 7 days (moved forward at most once a day while used); absolute limit 30 days from sign-in.
-  Better Auth 1.7 has no absolute lifetime, so `session.absolute_expires_at` and `readSession`
-  (`server/auth/session.ts`) add it ([decision 0013](decisions/0013-better-auth-direct-with-absolute-session-limit.md)).
+  Better Auth 1.7 has no absolute lifetime, so `session.absolute_expires_at` adds it: the `absoluteSessionLimit`
+  plugin (`server/auth/auth.ts`) ends an old session before any `/api/auth/*` endpoint runs, and `readSession`
+  (`server/auth/session.ts`) does the same for `/rpc`
+  ([decision 0013](decisions/0013-better-auth-direct-with-absolute-session-limit.md)).
 - `getActor` (`server/auth/instance.ts`) builds the actor from the session only; `15.actor` reads it once per
   API request.
 - A password reset ends every session of that user. Deleting a user cascades to `session`.
@@ -34,7 +36,8 @@ There is no "become author" screen. The client never sends a role.
   email can't capture their Google sign-in.
 - `user.is_author` has `input: false`: sign-up drops it, and `profile.update` refuses unknown keys
   (`v.strictObject`).
-- Turnstile on sign-up and password reset requests (Better Auth's captcha plugin, header `x-captcha-response`).
+- Turnstile on sign-up, password reset requests and resending the verification email (Better Auth's captcha
+  plugin, header `x-captcha-response`).
   A missing secret key refuses those requests; it never turns the check off.
 - Return paths after sign-in and sign-up go through `safeReturnPath` (`shared/utils/return-path.ts`): a path
   on this site only, else `/`. Better Auth also checks its `callbackURL` against `trustedOrigins`.
@@ -97,7 +100,7 @@ Worker middleware runs in file order (`server/middleware/`):
 | Pages | CSP |
 | --- | --- |
 | Every page (M2 default) | Strict: `script-src 'self'` plus the SHA-256 hash of each inline script Nuxt wrote into that page ([decision 0011](decisions/0011-csp-hashes-for-inline-scripts.md)); `object-src 'none'`, `base-uri 'none'`, `frame-src 'none'`, `frame-ancestors 'none'`, `form-action 'self'`; inline styles allowed |
-| Sign-up, reset password | Strict, plus `https://challenges.cloudflare.com` in `script-src` and `frame-src` for Turnstile. Links to these pages are full page loads, because a page keeps the CSP it was loaded with |
+| Sign-up, reset password, verify email, settings | Strict, plus `https://challenges.cloudflare.com` in `script-src` and `frame-src` for Turnstile. Links to these pages are full page loads, because a page keeps the CSP it was loaded with |
 | Lesson player, quiz, exam, settings, author area | Strict; M8 allows only the YouTube and Vimeo players where needed. No ads. |
 | Home, catalog, course page, verify page | Looser, to allow AdSense (M14) |
 | API and other non-HTML responses | `default-src 'none'; frame-ancestors 'none'; base-uri 'none'` |

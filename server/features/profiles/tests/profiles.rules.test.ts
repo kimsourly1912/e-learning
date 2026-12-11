@@ -26,7 +26,22 @@ describe("isNicknameBanned", () => {
     expect(isNicknameBanned(name)).toBe(false);
   });
 
-  it.each(["fuckface", "Sh1t_head", "s_h_i_t", "admin", "Admin7", "MODERATOR", "angder", "support_"])("refuses %s", (name) => {
+  // Short banned words inside ordinary words and names (the "Scunthorpe problem").
+  it.each(["therapist", "grapes", "Siriporn", "Yoshito", "mash_it", "Nazir", "Scunthorpe", "Swanky", "Admiral"])(
+    "allows %s, which only contains a short banned word or reserved name",
+    (name) => {
+      expect(isNicknameBanned(name)).toBe(false);
+    },
+  );
+
+  it.each(["fuckface", "my_b1tch", "Sh1t_head", "s_h_i_t", "Sh1t", "rape_x", "porn2024", "n4zi", "the_slut"])(
+    "refuses %s",
+    (name) => {
+      expect(isNicknameBanned(name)).toBe(true);
+    },
+  );
+
+  it.each(["admin", "Admin7", "4dmin", "m0d", "MODERATOR", "angder", "support_", "s_t_a_f_f"])("refuses the reserved name %s", (name) => {
     expect(isNicknameBanned(name)).toBe(true);
   });
 

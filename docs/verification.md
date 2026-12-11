@@ -11,7 +11,7 @@
 | `pnpm test:server` | The `server` project: `server/**/tests/**` (rules, services, oRPC, auth, batches on SQLite and local D1) |
 | `pnpm test:nuxt` | The `nuxt` project: `app/**/tests/**` (Vue components with `@nuxt/test-utils` in happy-dom) |
 | `pnpm test:spike` | The `spike` project: `spikes/*/test/**` |
-| `pnpm test:e2e` | Playwright against the built staging Worker under `wrangler dev` (local). Build first: `CLOUDFLARE_ENV=staging pnpm build` |
+| `pnpm test:e2e` | Playwright with Nuxt's fixtures (`@nuxt/test-utils/playwright`, `nuxt.host` set to the Worker) against the built staging Worker under `wrangler dev` (local). Build first: `CLOUDFLARE_ENV=staging pnpm build` |
 | `node scripts/check-worker-config.ts staging` | The built `.output/server/wrangler.json` still has `DB`, both rate limiters, `EMAIL` and the crons |
 | `pnpm audit --audit-level high` | Known vulnerabilities at high or critical |
 

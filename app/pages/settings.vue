@@ -3,7 +3,7 @@ import * as v from "valibot";
 import type { ProfileView } from "#shared/contracts/profile";
 import { nicknameSchema } from "#shared/profiles";
 import type { AvatarId } from "#shared/profiles";
-import { authClient, authErrorMessage } from "~/features/auth";
+import { authClient, authErrorMessage, useTurnstile } from "~/features/auth";
 import { AvatarPicker, profileErrorMessage } from "~/features/profiles";
 import { rpcErrorCode, rpcRequestId, useRpc } from "~/utils/rpc";
 
@@ -20,6 +20,11 @@ const loading = ref(true);
 const saving = ref(false);
 const error = ref<string | null>(null);
 const verificationSent = ref(false);
+const sendingVerification = ref(false);
+const verificationError = ref<string | null>(null);
+// Resending sends mail, so it needs a Turnstile token like sign-up (server: CAPTCHA_ENDPOINTS).
+const turnstileElement = ref<HTMLElement | null>(null);
+const turnstile = useTurnstile(turnstileElement);
 
 // Same schema the server uses, for an early message only; the server decides.
 const nicknameError = computed(() => {
@@ -79,8 +84,20 @@ async function save() {
 async function resendVerification() {
   const email = session.value.data?.user.email;
   if (!email) return;
-  const result = await authClient.sendVerificationEmail({ email, callbackURL: "/verify-email?returnTo=/settings" });
-  if (result.error) error.value = authErrorMessage(result.error);
+  if (!turnstile.token.value) {
+    verificationError.value = "Please complete the check above.";
+    return;
+  }
+  sendingVerification.value = true;
+  verificationError.value = null;
+  const result = await authClient.sendVerificationEmail({
+    email,
+    callbackURL: "/verify-email?returnTo=/settings",
+    fetchOptions: { headers: { "x-captcha-response": turnstile.token.value } },
+  });
+  sendingVerification.value = false;
+  turnstile.reset();
+  if (result.error) verificationError.value = authErrorMessage(result.error);
   else verificationSent.value = true;
 }
 
@@ -122,15 +139,35 @@ onMounted(load);
           variant="subtle"
           title="Verify your email to earn points, join the leaderboard and get certificates."
         />
+        <div
+          v-if="!verificationSent"
+          ref="turnstileElement"
+          class="mt-3"
+        />
+        <UAlert
+          v-if="turnstile.failed.value"
+          class="mt-3"
+          color="warning"
+          variant="subtle"
+          title="The check didn't load. Reload the page and try again."
+        />
         <UButton
           class="mt-3"
           size="sm"
           variant="outline"
+          :loading="sendingVerification"
           :disabled="verificationSent"
           @click="resendVerification"
         >
           {{ verificationSent ? "Email sent" : "Send the link again" }}
         </UButton>
+        <UAlert
+          v-if="verificationError"
+          class="mt-3"
+          color="error"
+          variant="subtle"
+          :title="verificationError"
+        />
       </div>
     </UCard>
 

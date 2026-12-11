@@ -73,7 +73,7 @@ Source: nuk-cafe-admin at commit `20a9c88` (Dec 11, 2026), read only. Product ru
 | Email | Cloudflare Email Sending, `send_email` binding ([decision 0014](decisions/0014-cloudflare-email-sending.md)) | Chosen in M3 |
 | Scheduled jobs | Nitro tasks on Cloudflare Cron Triggers, `runJob` with a job log | Yes |
 | Abuse protection | Workers rate-limit bindings, Turnstile on sign-up and password reset | Yes |
-| Tests | Vitest 5 with four projects (`vitest.config.ts`): `unit` (docs, architecture, shared helpers), `server` (rules, services on SQLite from migrations, local D1), `nuxt` (components with `@nuxt/test-utils` and happy-dom), `spike`. Playwright for end-to-end flows on the built Worker | Yes |
+| Tests | Vitest 5 with four projects (`vitest.config.ts`): `unit` (docs, architecture, shared helpers), `server` (rules, services on SQLite from migrations, local D1), `nuxt` (components with `@nuxt/test-utils` and happy-dom), `spike`. Playwright with `@nuxt/test-utils/playwright` for end-to-end flows on the built Worker (`nuxt.host` points the fixtures at `wrangler dev`, because Nuxt's own test server runs the Node build) | Yes |
 | Tooling | pnpm, TypeScript strict, ESLint, vue-tsc, Wrangler | Yes |
 
 ### Decision 1: one Nuxt full-stack app, not a separate Hono API

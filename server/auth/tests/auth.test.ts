@@ -46,6 +46,23 @@ async function signUp(email = "learner@example.com", body: Record<string, unknow
   return cookieHeaders(headers);
 }
 
+/** Sends a request with the cookie from signUp, the way the browser calls Better Auth's endpoints. */
+function authRequest(path: string, cookies: Headers, init: { method?: string; body?: unknown } = {}) {
+  const { method = "GET", body } = init;
+  return auth.handler(new Request(`${BASE_URL}/api/auth${path}`, {
+    method,
+    headers: { "content-type": "application/json", origin: BASE_URL, cookie: cookies.get("cookie") ?? "" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }));
+}
+
+/** A session used every day since sign-up: the idle limit kept moving, now it is 30 days old. */
+async function ageSessionPastAbsoluteLimit() {
+  const now = START + SESSION_ABSOLUTE_MS + 1000;
+  await db.update(session).set({ expiresAt: new Date(now + DAY) });
+  vi.setSystemTime(now);
+}
+
 function postJson(path: string, body: unknown, headers: Record<string, string> = {}) {
   return auth.handler(new Request(`${BASE_URL}/api/auth${path}`, {
     method: "POST",
@@ -142,6 +159,53 @@ describe("session limits", () => {
   });
 });
 
+describe("absolute limit on every auth endpoint", () => {
+  it("before the limit, the session can update the user", async () => {
+    const cookies = await signUp();
+    const response = await authRequest("/update-user", cookies, { method: "POST", body: { name: "Renamed" } });
+    expect(response.status).toBe(200);
+    expect((await db.select({ name: user.name }).from(user).get())?.name).toBe("Renamed");
+  });
+
+  it("a session past 30 days can't update the user, and its row is deleted", async () => {
+    const cookies = await signUp();
+    await ageSessionPastAbsoluteLimit();
+
+    const response = await authRequest("/update-user", cookies, { method: "POST", body: { name: "Renamed" } });
+    expect(response.status).toBe(401);
+    expect((await db.select({ name: user.name }).from(user).get())?.name).toBe("Learner");
+    expect(await db.select().from(session).all()).toHaveLength(0);
+  });
+
+  it.each([
+    { path: "/list-sessions", method: "GET", body: undefined },
+    { path: "/change-password", method: "POST", body: { currentPassword: PASSWORD, newPassword: "another long password" } },
+  ])("a session past 30 days is refused by $path", async ({ path, method, body }) => {
+    const cookies = await signUp();
+    await ageSessionPastAbsoluteLimit();
+
+    const response = await authRequest(path, cookies, { method, body });
+    expect(response.status).toBe(401);
+    expect(await db.select().from(session).all()).toHaveLength(0);
+  });
+
+  it("get-session reports no session past 30 days", async () => {
+    const cookies = await signUp();
+    await ageSessionPastAbsoluteLimit();
+
+    const response = await authRequest("/get-session", cookies);
+    expect(await response.json()).toBeNull();
+    expect(await db.select().from(session).all()).toHaveLength(0);
+  });
+
+  it("update-user refuses is_author and leaves the flag off", async () => {
+    const cookies = await signUp();
+    const response = await authRequest("/update-user", cookies, { method: "POST", body: { isAuthor: true } });
+    expect(response.status).toBe(400);
+    expect(await db.select({ isAuthor: user.isAuthor }).from(user).get()).toEqual({ isAuthor: false });
+  });
+});
+
 describe("Turnstile", () => {
   const signUpBody = { email: "bot@example.com", password: PASSWORD, name: "Bot" };
 
@@ -168,6 +232,14 @@ describe("Turnstile", () => {
   it("password reset requests need a token too", async () => {
     const response = await postJson("/request-password-reset", { email: "x@example.com", redirectTo: "/reset-password" });
     expect(response.status).toBe(400);
+  });
+
+  it("resending the verification email needs a token too", async () => {
+    await signUp();
+    emails = [];
+    const response = await postJson("/send-verification-email", { email: "learner@example.com" });
+    expect(response.status).toBe(400);
+    expect(emails).toHaveLength(0);
   });
 
   it("a missing secret key refuses instead of turning protection off", async () => {

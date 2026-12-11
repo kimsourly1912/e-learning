@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
+import { expect, test } from "@nuxt/test-utils/playwright";
 
 // Smoke tests of the built Worker: pages render with their strict CSP and no errors, every response
 // carries the security headers, the API answers, and every error made before oRPC runs has the one
@@ -14,9 +14,10 @@ function collectProblems(page: Page) {
   return problems;
 }
 
-test("home page renders with a strict CSP and no browser errors", async ({ page }) => {
+test("home page renders with a strict CSP and no browser errors", async ({ page, goto }) => {
   const problems = collectProblems(page);
-  const response = await page.goto("/");
+  // Waits until Nuxt has hydrated, which needs the hashed inline config script to run under the CSP.
+  const response = await goto("/", { waitUntil: "hydration" });
   expect(response?.status()).toBe(200);
 
   const headers = response!.headers();
@@ -26,15 +27,13 @@ test("home page renders with a strict CSP and no browser errors", async ({ page 
   expect(headers["x-frame-options"]).toBe("DENY");
   expect(headers["x-request-id"]).toMatch(/^[0-9a-f-]{36}$/);
 
-  // Hydration ran: Nuxt's client app mounted (it needs the hashed inline config script).
   await expect(page.locator("#__nuxt")).not.toBeEmpty();
-  await page.waitForFunction(() => Boolean((window as { useNuxtApp?: unknown }).useNuxtApp) || document.querySelector("[data-v-app]") !== null);
   expect(problems).toEqual([]);
 });
 
-test("the sign-in page (SPA) renders with a strict CSP and no browser errors", async ({ page }) => {
+test("the sign-in page (SPA) renders with a strict CSP and no browser errors", async ({ page, goto }) => {
   const problems = collectProblems(page);
-  const response = await page.goto("/sign-in?returnTo=//evil.example");
+  const response = await goto("/sign-in?returnTo=//evil.example", { waitUntil: "hydration" });
   expect(response?.headers()["content-security-policy"]).toContain("frame-src 'none'");
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   // The return path to another site was dropped: the sign-up link carries "/" instead.
@@ -43,17 +42,27 @@ test("the sign-in page (SPA) renders with a strict CSP and no browser errors", a
 });
 
 test("only the Turnstile pages allow Cloudflare's challenge script", async ({ request }) => {
-  for (const path of ["/sign-up", "/reset-password"]) {
+  for (const path of ["/sign-up", "/reset-password", "/verify-email", "/settings"]) {
     const csp = (await request.get(path)).headers()["content-security-policy"];
     expect(csp).toContain("script-src 'self' https://challenges.cloudflare.com");
     expect(csp).toContain("frame-src https://challenges.cloudflare.com");
   }
-  expect((await request.get("/settings")).headers()["content-security-policy"]).not.toContain("challenges.cloudflare.com");
+  for (const path of ["/", "/sign-in"]) {
+    expect((await request.get(path)).headers()["content-security-policy"]).not.toContain("challenges.cloudflare.com");
+  }
+});
+
+test("resending the verification email without a Turnstile token is refused", async ({ request, baseURL }) => {
+  const response = await request.post("/api/auth/send-verification-email", {
+    headers: { origin: new URL(baseURL!).origin, "content-type": "application/json", "cf-connecting-ip": "203.0.113.30" },
+    data: { email: "someone@example.com" },
+  });
+  expect(response.status()).toBe(400);
 });
 
 test("health.check answers through the API", async ({ request, baseURL }) => {
   const response = await request.post("/rpc/health/check", {
-    headers: { origin: baseURL!, "content-type": "application/json" },
+    headers: { origin: new URL(baseURL!).origin, "content-type": "application/json" },
     data: { json: null },
   });
   expect(response.status()).toBe(200);
@@ -80,7 +89,7 @@ test("a write with no origin is refused", async ({ request }) => {
 
 test("an unknown procedure is 404 in the API error format", async ({ request, baseURL }) => {
   const response = await request.post("/rpc/nope/missing", {
-    headers: { origin: baseURL!, "content-type": "application/json" },
+    headers: { origin: new URL(baseURL!).origin, "content-type": "application/json" },
     data: { json: null },
   });
   expect(response.status()).toBe(404);
@@ -89,7 +98,7 @@ test("an unknown procedure is 404 in the API error format", async ({ request, ba
 
 test("a visitor calling profile.get is told to sign in (Better Auth reads the session on D1)", async ({ request, baseURL }) => {
   const response = await request.post("/rpc/profile/get", {
-    headers: { origin: baseURL!, "content-type": "application/json" },
+    headers: { origin: new URL(baseURL!).origin, "content-type": "application/json" },
     data: { json: null },
   });
   expect(response.status()).toBe(401);
@@ -98,7 +107,7 @@ test("a visitor calling profile.get is told to sign in (Better Auth reads the se
 
 test("sign-up without a Turnstile token is refused", async ({ request, baseURL }) => {
   const response = await request.post("/api/auth/sign-up/email", {
-    headers: { origin: baseURL!, "content-type": "application/json", "cf-connecting-ip": "203.0.113.10" },
+    headers: { origin: new URL(baseURL!).origin, "content-type": "application/json", "cf-connecting-ip": "203.0.113.10" },
     data: { email: "bot@example.com", password: "long enough password", name: "Bot" },
   });
   expect(response.status()).toBe(400);
@@ -106,7 +115,7 @@ test("sign-up without a Turnstile token is refused", async ({ request, baseURL }
 
 test("password sign-in is rate limited per client IP in the API error format", async ({ request, baseURL }) => {
   const attempt = () => request.post("/api/auth/sign-in/email", {
-    headers: { origin: baseURL!, "content-type": "application/json", "cf-connecting-ip": "203.0.113.20" },
+    headers: { origin: new URL(baseURL!).origin, "content-type": "application/json", "cf-connecting-ip": "203.0.113.20" },
     data: { email: "nobody@example.com", password: "wrong password" },
   });
   let limited;

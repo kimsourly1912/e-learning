@@ -19,3 +19,20 @@ export function authErrorMessage(error: { code?: string; status?: number } | nul
   if (error.status === 429) return MESSAGES.RATE_LIMITED!;
   return (error.code && MESSAGES[error.code]) || "Something went wrong. Try again.";
 }
+
+// Better Auth sends a failed Google sign-in back to the sign-in page with ?error=<code>.
+const GOOGLE_MESSAGES: Record<string, string> = {
+  // Google's email matches an email/password account that isn't verified yet. Better Auth won't link them,
+  // so nobody can sign up with someone else's email and later take over their Google sign-in.
+  account_not_linked:
+    "This email already has an account that signs in with a password and isn't verified yet. Sign in with your "
+    + "password (or reset it), verify your email in Settings, then Google sign-in will work.",
+  access_denied: "Google sign-in was cancelled.",
+};
+
+/** The message for a failed Google sign-in, from the sign-in page's ?error= value (null if there is none). */
+export function googleSignInErrorMessage(error: unknown) {
+  const code = Array.isArray(error) ? error.at(-1) : error;
+  if (typeof code !== "string" || code === "") return null;
+  return GOOGLE_MESSAGES[code] ?? "Google sign-in didn't finish. Try again.";
+}

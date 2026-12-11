@@ -30,11 +30,8 @@ export interface HtmlCspOptions {
 
 const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
 
-/**
- * Pages that show the Turnstile widget. Links to them must be full page loads (not client-side navigation),
- * because a page keeps the CSP of the document it was loaded with.
- */
-export const TURNSTILE_PAGES = new Set(["/sign-up", "/reset-password"]);
+// Pages that show the Turnstile widget; the list is shared with the app, which must load them fully.
+export { TURNSTILE_PAGES } from "#shared/utils/turnstile-pages";
 
 /**
  * The strict default CSP for pages (decision 0011). Inline scripts are allowed only by their exact

@@ -17,8 +17,10 @@ installed `@better-auth/core` types).
 - `better-auth` 1.7 directly: `createAuth` in `server/auth/auth.ts` (tests run the real config on SQLite),
   one instance in `server/auth/instance.ts`, Better Auth's endpoints at `/api/auth/*`.
 - Idle limit 7 days (`expiresIn`), moved forward at most once a day (`updateAge`). Absolute limit 30 days:
-  `session.absolute_expires_at`, set by a `session.create.before` hook and never moved. `readSession` deletes a
-  session past it and treats the caller as a visitor; `getActor` and `/api/auth/get-session` both go through it.
+  `session.absolute_expires_at`, set by a `session.create.before` hook and never moved. A small Better Auth
+  plugin (`absoluteSessionLimit` in `server/auth/auth.ts`) runs before every `/api/auth/*` endpoint and deletes a
+  session past it, so update-user, change-password, list-sessions and get-session all refuse it. `readSession`
+  repeats the check for `/rpc` (through `getActor`) as a backstop.
 - No cookie cache, so a revoked session ends on the next request. Better Auth's own rate limiter is off (it
   counts in one isolate's memory); Workers rate-limit bindings do the job.
 - `user.is_author` is an additional field with `input: false`: Better Auth drops it from sign-up input.
@@ -33,7 +35,7 @@ installed `@better-auth/core` types).
 
 ## Consequences
 
-- One extra session read on `/api/auth/get-session` (the SPA's session check).
+- One extra session read on each `/api/auth/*` request that carries a session cookie.
 - Session lengths are constants in `server/auth/auth.ts` (`SESSION_IDLE_SECONDS`, `SESSION_ABSOLUTE_MS`); the
   owner may change them.
 - A Better Auth upgrade that adds an absolute lifetime can replace the extra column.

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { safeReturnPath } from "#shared/utils/return-path";
-import { authClient, authErrorMessage } from "~/features/auth";
+import { isTurnstilePage } from "#shared/utils/turnstile-pages";
+import { authClient, authErrorMessage, googleSignInErrorMessage } from "~/features/auth";
 
 useSeoMeta({ title: "Sign in · E-learning", robots: "noindex" });
 
@@ -12,7 +13,8 @@ const withReturn = (path: string) => `${path}?returnTo=${encodeURIComponent(retu
 const email = ref("");
 const password = ref("");
 const busy = ref(false);
-const error = ref<string | null>(route.query.error ? "Google sign-in didn't finish. Try again." : null);
+// Set when Better Auth sends a failed Google sign-in back here (?error=account_not_linked, ...).
+const error = ref<string | null>(googleSignInErrorMessage(route.query.error));
 
 async function signInWithEmail() {
   busy.value = true;
@@ -23,7 +25,8 @@ async function signInWithEmail() {
     error.value = authErrorMessage(result.error);
     return;
   }
-  await navigateTo(returnTo.value);
+  // A Turnstile page (settings, for example) needs its own CSP, so it must load fully.
+  await navigateTo(returnTo.value, { external: isTurnstilePage(returnTo.value) });
 }
 
 async function signInWithGoogle() {
@@ -31,7 +34,8 @@ async function signInWithGoogle() {
   const result = await authClient.signIn.social({
     provider: "google",
     callbackURL: returnTo.value,
-    errorCallbackURL: withReturn("/sign-in") + "&error=google",
+    // Better Auth adds ?error=<code> to this URL when Google sign-in fails.
+    errorCallbackURL: withReturn("/sign-in"),
   });
   if (result.error) {
     busy.value = false;

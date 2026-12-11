@@ -1,5 +1,7 @@
 import { betterAuth } from "better-auth";
+import type { BetterAuthPlugin } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { captcha } from "better-auth/plugins";
 import { account, session, user, verification } from "#server/db/schema/auth";
 import type { EmailPayload } from "#server/features/outbox";
@@ -19,7 +21,34 @@ export const SESSION_REFRESH_SECONDS = 24 * 60 * 60;
 export const SESSION_ABSOLUTE_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** Auth endpoints that need a Turnstile token (header x-captcha-response): they create accounts or send mail. */
-export const CAPTCHA_ENDPOINTS = ["/sign-up/email", "/request-password-reset"];
+export const CAPTCHA_ENDPOINTS = ["/sign-up/email", "/request-password-reset", "/send-verification-email"];
+
+/**
+ * Better Auth has no absolute session lifetime (decision 0013). This plugin runs before every auth endpoint,
+ * the internal ones (update-user, change-password, list-sessions, ...) as well as get-session, and deletes
+ * the request's session once it is past absolute_expires_at. The endpoint then finds no session and refuses.
+ */
+export function absoluteSessionLimit() {
+  const endExpiredSession = createAuthMiddleware(async (ctx) => {
+    const current = await getSessionFromCtx(ctx, { disableRefresh: true });
+    // Let the endpoint read the session itself, with its own options (refresh, cookie handling).
+    ctx.context.session = null;
+    if (!current) return;
+
+    const raw = (current.session as { absoluteExpiresAt?: Date | string | number | null }).absoluteExpiresAt;
+    const limit = raw == null ? Number.NaN : new Date(raw).getTime();
+    // A missing or unreadable limit counts as expired: fail closed.
+    if (Number.isFinite(limit) && limit > Date.now()) return;
+    await ctx.context.internalAdapter.deleteSession(current.session.token);
+  });
+
+  return {
+    id: "absolute-session-limit",
+    hooks: {
+      before: [{ matcher: () => true, handler: endExpiredSession }],
+    },
+  } satisfies BetterAuthPlugin;
+}
 
 export interface GoogleCredentials {
   clientId: string;
@@ -125,6 +154,7 @@ export function createAuth(options: CreateAuthOptions) {
       ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
     },
     plugins: [
+      absoluteSessionLimit(),
       captcha({
         provider: "cloudflare-turnstile",
         secretKey: turnstileSecretKey,
