@@ -5,13 +5,16 @@ on:
   push:
     branches: [main]
 
-# Read-only token: CI only reads the code. No deploy job yet (staging deploy arrives in M2).
+# Read-only token: CI only reads the code. Deploys run in deploy-staging.yml after CI passes on main.
 permissions:
   contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
+
+env:
+  WRANGLER_SEND_METRICS: "false"
 
 jobs:
   check:
@@ -43,12 +46,37 @@ jobs:
       - name: Audit
         run: pnpm audit --audit-level high
 
+      # Unit, server (SQLite and local D1 through wrangler) and spike tests.
       - name: Test
         run: pnpm test
 
-      # Proves the app still builds as a Worker with the staging bindings (NuxtHub + Wrangler config).
-      # Building needs no Cloudflare credentials; nothing is deployed.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Enable pnpm
+        run: corepack enable
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # Builds the Worker with the staging bindings. Needs no Cloudflare credentials; nothing is deployed.
       - name: Build (staging config)
         run: pnpm build
         env:
           CLOUDFLARE_ENV: staging
+
+      - name: Install Playwright browser
+        run: pnpm exec playwright install --with-deps chromium
+
+      # Runs the built Worker under `wrangler dev` in local mode (local D1, no Cloudflare login).
+      - name: End-to-end tests
+        run: pnpm test:e2e
