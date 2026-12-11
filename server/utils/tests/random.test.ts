@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { randomInt, shuffled } from "#server/utils/random";
+import { randomInt, randomToken, shuffled } from "#server/utils/random";
 
 describe("randomInt", () => {
   it("stays in range and reaches every value", () => {
@@ -30,5 +30,21 @@ describe("shuffled", () => {
     }
     expect(input).toEqual([1, 2, 3, 4]);
     expect(orders.size).toBeGreaterThan(1);
+  });
+});
+
+describe("randomToken", () => {
+  it("has the asked length, uses digits and consonants only, and differs between calls", () => {
+    const tokens = new Set<string>();
+    for (let index = 0; index < 200; index += 1) {
+      const token = randomToken(10);
+      expect(token).toMatch(/^[0-9bcdfghjkmnpqrstvwxz]{10}$/);
+      tokens.add(token);
+    }
+    expect(tokens.size).toBe(200);
+  });
+
+  it("refuses a bad length", () => {
+    for (const bad of [0, -1, 1.5, 65]) expect(() => randomToken(bad)).toThrow();
   });
 });

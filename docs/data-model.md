@@ -285,7 +285,7 @@ Stored shapes (built by `questions.rules.ts`, [decision 0021](decisions/0021-que
 
 | Type | `content_json` | `answer_key_json` |
 | --- | --- | --- |
-| `single`, `multi` | `{ choices: [{ id: "c1", text }] }` | `{ correct: ["c1"] }` |
+| `single`, `multi` | `{ choices: [{ id: "c7k2m9q4x0b", text }] }`, author's order, random ids | `{ correct: ["c7k2m9q4x0b"] }` |
 | `true_false` | `{}` | `{ correct: true }` |
 | `fill_blank` | `{}` | `{ accepted: ["..."] }`, compared after `normalizeAnswerText` |
 | `matching` | `{ left: [{ id: "l1", text }], right: [{ id: "r1", text }] }`, right column stored shuffled | `{ pairs: [["l1", "r3"]] }` |

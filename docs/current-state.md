@@ -37,9 +37,11 @@ Rewritten at the end of each milestone. Last update: M5 (2026-12-11).
   outbox.
 - **Questions (M5):** `questions` table (migration `0004_questions`) for lesson quizzes and the exam pool (each exam
   question tied to a live section). Six types (`shared/questions.ts`). `questions.rules.ts` splits a question into
-  `content_json` and `answer_key_json` with server-made ids and shuffled stored order for matching and ordering
-  ([decision 0021](decisions/0021-question-content-and-answer-key-apart.md)). Only `questions.repository.ts`
-  (author only) selects the answer key; `test/unit/answer-keys.test.ts` enforces it. Exam questions have no
+  `content_json` and `answer_key_json` with server-made ids (random for choices, by stored position for matching
+  and ordering) and shuffled stored order for matching and ordering; reading back checks the key against the
+  content ([decision 0021](decisions/0021-question-content-and-answer-key-apart.md)). Only `questions.repository.ts`
+  (author only) selects the answer key, and only listed author files import the functions that return answers;
+  `test/unit/answer-keys.test.ts` enforces both. Exam questions have no
   explanation (check). Soft-removing a lesson or section soft-removes its questions in the same batch.
 - **Publishing (M5):** `course.publish` and `course.unpublish`; states `draft` → `published` ↔ `unpublished`
   (wrong change = 409 `INVALID_STATE`). Publish needs a category, a live lesson, questions in every live quiz
@@ -76,7 +78,7 @@ Rewritten at the end of each milestone. Last update: M5 (2026-12-11).
   Turnstile.
 - **Utils (M2):** `runBatch` with in-SQL guards ([decision 0012](decisions/0012-batch-guards-inside-sql.md)),
   `newId`, `newCertificateId`, `cambodiaLocalDate`, `cambodiaWeekStart`, JSON logs, `isUniqueViolation`,
-  `isForeignKeyViolation` (M4), `isTriggerAbort`, `randomInt` and `shuffled` (crypto, M5).
+  `isForeignKeyViolation` (M4), `isTriggerAbort`, `randomInt`, `shuffled` and `randomToken` (crypto, M5).
 - **Tables:** `job_runs`, `outbox_messages`, `audit_events`, `batch_guard` view (M2); `user`, `session`,
   `account`, `verification`, `profiles` (M3, migration `0002_accounts_profiles`); `categories`, `courses`,
   `sections`, `lessons` (M4, migration `0003_course_content`); `questions` and the slug trigger (M5, migrations
@@ -145,8 +147,10 @@ Still open: certificate names outside the Latin alphabet ([open-questions.md](op
   non-authors are refused before their body is read, and every body is capped (JSON 2 MiB, uploads 10.5 MiB;
   413 `PAYLOAD_TOO_LARGE`). See `server/utils/request-body.ts`.
 - The `/files` route is author-only, so the learner side (M6 covers, M8 lesson files) must widen it.
-- A published course can still get an empty quiz lesson or lose a quiz's last question (open question above).
-- Editing a question regenerates its choice and item ids (decision 0021). M8 attempts must copy what they show.
+- A published course can still get an empty quiz lesson or lose a quiz's last question. Recommended fix (M8, waiting
+  for the owner): hide such a quiz from learners and leave it out of the finish rule (open questions, plan M8).
+- Editing a question regenerates its choice and item ids (decision 0021). Quiz and exam attempts (M9, M10) must
+  copy what they show.
 - The exam pool page and quiz editor have component tests for the form only; the flow is covered by
   `publish.spec.ts`.
 - The author pages have no component tests. `test/e2e/author.spec.ts` runs M4's "done when" on the built Worker

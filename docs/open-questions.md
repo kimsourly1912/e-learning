@@ -26,6 +26,9 @@ from learners; (c) allow them and show "coming soon". Recommendation: (b), becau
 learner never meets a dead end; the same applies when every lesson of a published course is removed (the course
 page shows "no lessons yet").
 
+Recommended in the M5 review (2026-12-11), waiting for the owner's word: (b). The plan's M8 section carries it as
+a recommended rule, so M8 can build it once the owner agrees. Until then it is not a decision.
+
 ## Answered
 
 ### Changing a course slug after publish (answered for review 2026-12-11, M5)

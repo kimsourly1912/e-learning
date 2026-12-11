@@ -4,7 +4,10 @@ import type { QuestionInput, QuestionType } from "#shared/questions";
 // Pure rules for questions: how the author's question is split into content_json (safe for a learner) and
 // answer_key_json (the correct answers), and how the two are read back for the author's editor.
 //
-// Stored shapes (ids are positions in the stored order, so they say nothing about the answer):
+// Stored shapes. Ids never say anything about the answer:
+//   - choices keep the author's order (the editor shows them as written), so their ids are random tokens; an id by
+//     position would tell a learner where the author wrote each choice, even after a try shuffles them;
+//   - matching's right column and ordering's items are stored shuffled, so ids by stored position are safe.
 //   single, multi  content { choices: [{ id, text }] }          key { correct: [choiceId] }
 //   true_false     content {}                                  key { correct: boolean }
 //   fill_blank     content {}                                  key { accepted: [text] }
@@ -25,10 +28,26 @@ export interface EncodeQuestionOptions {
   input: QuestionInput;
   /** Returns the items in a random order (server/utils/random.ts `shuffled`). Tests pass a fixed one. */
   shuffle: <T>(items: readonly T[]) => T[];
+  /** Returns a new random choice id (`c` + server/utils/random.ts `randomToken`). Tests pass a fixed one. */
+  choiceId: () => string;
 }
 
 function labelled(prefix: string, texts: readonly string[]) {
   return texts.map((text, index) => ({ id: `${prefix}${index + 1}`, text }));
+}
+
+/** Gives each text a fresh id from `makeId`, drawing again on the (very unlikely) repeat of an id. */
+function withRandomIds(texts: readonly string[], makeId: () => string) {
+  const used = new Set<string>();
+  return texts.map((text) => {
+    let id = makeId();
+    for (let tries = 0; used.has(id); tries += 1) {
+      if (tries >= 10) throw new Error("choiceId keeps returning the same id");
+      id = makeId();
+    }
+    used.add(id);
+    return { id, text };
+  });
 }
 
 function emptyToNull(text: string | null) {
@@ -37,7 +56,7 @@ function emptyToNull(text: string | null) {
 
 /** Splits the author's question into the two stored JSON columns. */
 export function encodeQuestion(options: EncodeQuestionOptions): EncodedQuestion {
-  const { input, shuffle } = options;
+  const { input, shuffle, choiceId } = options;
   const common = { type: input.type, prompt: input.prompt, explanation: emptyToNull(input.explanation) };
   let content: unknown;
   let key: unknown;
@@ -45,7 +64,7 @@ export function encodeQuestion(options: EncodeQuestionOptions): EncodedQuestion 
   switch (input.type) {
     case "single":
     case "multi": {
-      const choices = labelled("c", input.choices.map((choice) => choice.text));
+      const choices = withRandomIds(input.choices.map((choice) => choice.text), choiceId);
       content = { choices };
       key = { correct: choices.filter((_, index) => input.choices[index]?.correct).map((choice) => choice.id) };
       break;
@@ -119,7 +138,15 @@ export function decodeQuestion(row: StoredQuestion): QuestionInput {
     case "single":
     case "multi": {
       const { choices } = v.parse(choiceContent, content);
-      const correct = new Set(v.parse(choiceKey, key).correct);
+      const correctIds = v.parse(choiceKey, key).correct;
+      // Every key id must name a stored choice, without repeats, and a single choice has exactly one: anything else
+      // is a server bug, so it throws (500) instead of showing the author a question with no right answer.
+      for (const id of correctIds) textOf(choices, id);
+      const correct = new Set(correctIds);
+      if (correct.size !== correctIds.length) throw new Error("stored question repeats a correct choice");
+      if (row.type === "single" ? correct.size !== 1 : correct.size < 1) {
+        throw new Error(`stored ${row.type} question has ${correct.size} correct choices`);
+      }
       return {
         type: row.type,
         prompt,

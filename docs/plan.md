@@ -157,7 +157,8 @@ Goal: learners study video and document lessons, and visitors can watch videos.
 - **Scope:** visitor mode: watch videos, watched list kept in the browser only, the 8 agreed sign-up prompts, return to the same lesson and action after sign-up, and carryover of watched videos with no points.
 - **Tables:** course\_progress, lesson\_progress.
 - **Endpoints and pages:** /learn/:courseSlug/:lessonId, /my-learning; progress.heartbeat, progress.completeDocument, progress.carryover, document.download.
-- **Tests:** a skip ahead credits only elapsed time; two tabs don't add up; completion pays once; carryover pays nothing; visitors get 401 on documents and progress; another learner's progress can't be read; a removed lesson leaves the finish rule.
+- **Scope (recommended in the M5 review, waiting for the owner's word; see [open-questions.md](open-questions.md)):** a quiz lesson with no live questions is hidden from learners and left out of the finish rule and percent done, until it has a question. A published course with no live lessons shows "no lessons yet" and can't be finished. Check the owner's answer before building this.
+- **Tests:** a skip ahead credits only elapsed time; two tabs don't add up; completion pays once; carryover pays nothing; visitors get 401 on documents and progress; another learner's progress can't be read; a removed lesson leaves the finish rule; (if the owner agrees) a quiz lesson with no questions is hidden and leaves the finish rule.
 - **Done when:** as a visitor you watch a video and see the prompt, sign up, and land back on the same lesson with your progress kept. One unlisted YouTube video reports progress correctly.
 - **Depends on:** M6, M7.
 

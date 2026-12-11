@@ -15,7 +15,7 @@ import type { BatchStep } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
 import { isForeignKeyViolation } from "#server/utils/db-errors";
 import { newId } from "#server/utils/ids";
-import { shuffled } from "#server/utils/random";
+import { randomToken, shuffled } from "#server/utils/random";
 import {
   courseNotFoundError,
   examPoolTooSmallError,
@@ -90,8 +90,13 @@ function checkFitsPool(pool: QuestionRow["pool"], question: QuestionInput) {
   }
 }
 
+/** Choice ids: "c" and 10 random characters (about 49 bits), new on every save (decision 0021). */
+function newChoiceId() {
+  return `c${randomToken(10)}`;
+}
+
 function encode(question: QuestionInput) {
-  return encodeQuestion({ input: question, shuffle: shuffled });
+  return encodeQuestion({ input: question, shuffle: shuffled, choiceId: newChoiceId });
 }
 
 function auditQuestion(context: AuthorContext, options: { action: string; questionId: string; metadata?: AuditMetadata }) {

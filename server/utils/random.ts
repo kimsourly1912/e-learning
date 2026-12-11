@@ -25,3 +25,17 @@ export function shuffled<T>(items: readonly T[]): T[] {
   }
   return result;
 }
+
+// Digits and lower-case consonants only (no vowels, no l): a token can't spell a word, so it can't happen to read
+// like a hint or an answer.
+const TOKEN_ALPHABET = "0123456789bcdfghjkmnpqrstvwxz";
+
+/** A random token of `length` characters from TOKEN_ALPHABET (about 4.9 bits each), for server-made ids. */
+export function randomToken(length: number) {
+  if (!Number.isSafeInteger(length) || length < 1 || length > 64) {
+    throw new Error(`length must be a whole number from 1 to 64, got ${length}`);
+  }
+  let token = "";
+  for (let index = 0; index < length; index += 1) token += TOKEN_ALPHABET[randomInt(TOKEN_ALPHABET.length)];
+  return token;
+}
