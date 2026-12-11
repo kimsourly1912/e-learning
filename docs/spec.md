@@ -167,7 +167,7 @@ All questions are graded on the server, because one person cannot grade 5,000 le
 
 Lessons pay the least, because their progress is easiest to fake.
 
-**Starting badges (agreed Dec 11):** first lesson, first course finished, 7-day streak, 30-day streak, 5 courses finished, weekly top 10.
+**Starting badges (agreed Dec 11):** first lesson, first course finished, 7-day streak, 30-day streak, 5 courses finished, weekly top 10. A passed quiz lesson counts as a finished lesson for the first lesson badge (agreed Dec 11).
 
 ### Leaderboard
 
@@ -180,7 +180,7 @@ Lessons pay the least, because their progress is easiest to fake.
 ### Accounts and profile
 
 - **Sign-in (agreed Dec 11):** Google sign-in, plus email and password. No phone codes in v1, because each text message costs money. Facebook sign-in can come later if learners ask for it.
-- **Email verification (agreed Dec 11):** learners can study right away. They must verify their email before they earn points, show on the leaderboard or get a certificate. Google accounts count as verified.
+- **Email verification (agreed Dec 11):** learners can study right away. They must verify their email before they earn points, show on the leaderboard or get a certificate. Google accounts count as verified. Points for lessons, quizzes and exams finished before verifying are paid when they verify; streak days are not, and the streak starts on the first learning day after verifying (agreed Dec 11).
 - **Nickname (agreed Dec 11):** 3 to 20 letters, numbers or underscores. Unique, checked against a banned word list, and can change once every 30 days. New learners get a starting nickname such as "Learner4821".
 - **Avatar (agreed Dec 11):** chosen from a set of ready-made avatars. No uploads in v1.
 - Profile settings: nickname, avatar, leaderboard visibility.
