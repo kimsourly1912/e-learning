@@ -8,10 +8,14 @@
 | `pnpm typecheck` | `nuxt typecheck` (vue-tsc) for the app, then `tsc` for the spike Worker |
 | `pnpm test` | All Vitest projects |
 | `pnpm test:unit` | The `unit` project: `test/unit/**` (docs and architecture tests) |
+| `pnpm test:server` | The `server` project: `server/**/tests/**` (rules, services, oRPC, batches on SQLite and local D1) |
 | `pnpm test:spike` | The `spike` project: `spikes/*/test/**` |
+| `pnpm test:e2e` | Playwright against the built staging Worker under `wrangler dev` (local). Build first: `CLOUDFLARE_ENV=staging pnpm build` |
 | `pnpm audit --audit-level high` | Known vulnerabilities at high or critical |
 
-CI runs lint, typecheck, audit and `pnpm test` on every pull request (`.github/workflows/ci.yml`).
+CI runs lint, typecheck, audit and `pnpm test` in one job, and the staging build plus `pnpm test:e2e` in another,
+on every pull request (`.github/workflows/ci.yml`). On a machine whose preinstalled Chromium differs from the
+Playwright version, set `PLAYWRIGHT_CHROMIUM_PATH` to that browser.
 
 ## Test layers
 
@@ -21,8 +25,11 @@ CI runs lint, typecheck, audit and `pnpm test` on every pull request (`.github/w
 | Architecture | `test/unit/architecture.test.ts` | Repositories import only their own feature's schema file (decision 0010) | M1 |
 | Spike | `spikes/certificate-pdf/test/` | The certificate builder returns a PDF | M1 |
 | Rules | `server/features/<f>/tests/*.rules.test.ts` | Pure functions, no database | M2 |
-| Server | `server/features/<f>/tests/*.service.test.ts` | Services on SQLite built from the real migrations | M2 |
-| End to end | `test/e2e/` | A few Playwright flows | M2 |
+| Server | `server/features/<f>/tests/*.service.test.ts` | Services on SQLite built from the real migrations (`createTestDb` in `server/testing/db.ts`) | M2 |
+| Local D1 | `server/utils/tests/batch.test.ts` | Batches and guards on local D1 (`createLocalD1Db` in `server/testing/d1.ts`), where drizzle's D1 driver differs from SQLite | M2 |
+| oRPC | `server/orpc/tests/rpc.test.ts` | Default deny, unknown policy, policy before validation, error shape, the real router's policies (`callRpc` in `server/testing/rpc.ts`) | M2 |
+| Config | `server/tests/scheduled-tasks.test.ts` | `SCHEDULED_TASKS` crons match `wrangler.jsonc` for every environment | M2 |
+| End to end | `test/e2e/` | Playwright on the built Worker: no CSP violations, headers, API, origin check | M2 |
 
 ## Proving a guard
 

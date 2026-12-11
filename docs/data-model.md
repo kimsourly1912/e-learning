@@ -546,13 +546,68 @@ Points are paid only to learners with a verified email (agreed). That check is i
 
 Keys and indexes: unique `(reporter_user_id, reported_user_id, nickname)` so one learner can't flood one report; `nickname_reports_queue_idx` on `(status, created_at)` for your review list.
 
-### Platform tables, copied from nuk-cafe-admin without `tenant_id`
+### Platform tables
 
-| Table | Used for | Notes |
+Built in M2 (`server/db/schema/jobs.ts`, `outbox.ts`, `audit.ts`). The data model first said "copied from
+nuk-cafe-admin without `tenant_id`"; that repo was not available, so the columns below were designed in M2.
+None has a foreign key.
+
+#### `job_runs`
+
+One row per scheduled job: its lock and its last run. Used by `runJob` (`server/features/jobs`).
+
+| Column | Type | Rules |
 | --- | --- | --- |
-| `outbox_messages` | Verification and reset emails; R2 deletes of cached certificate PDFs after account deletion | Written in the same batch as the change, delivered after commit, at least once. |
-| `job_runs` | Last run, success and failure of each cron job | One row per job. |
-| `audit_events` | Your author actions (publish, unpublish, remove, certificate name fix) and account deletions | `actor_id` is plain text, not a foreign key, so history survives deletes. `metadata` never holds names or emails. |
+| `name` | `TEXT` | Primary key. The Nitro task name, for example `outbox:deliver`. |
+| `lock_until` | `INTEGER` | Set while a run holds the job; a run may take the lock only if it is null or past. |
+| `last_started_at` | `INTEGER` |  |
+| `last_success_at` | `INTEGER` |  |
+| `last_success_key` | `TEXT` | The run key of the last success (for example a week start). The same key never runs twice. |
+| `last_failure_at` | `INTEGER` |  |
+| `last_error` | `TEXT` | Message only. `CHECK (length(last_error) <= 500)`. Never names, emails or links. |
+
+#### `outbox_messages`
+
+Verification and reset emails, and R2 deletes of cached certificate PDFs after account deletion. Written in the
+same batch as the change, delivered after commit, at least once.
+
+| Column | Type | Rules |
+| --- | --- | --- |
+| `id` | `TEXT` | Primary key. |
+| `kind` | `TEXT NOT NULL` | `CHECK (kind in ('email', 'r2_delete'))`. Both kinds exist from the start, so later milestones need no table rebuild. |
+| `payload_json` | `TEXT NOT NULL` | `CHECK (json_valid(payload_json))`. Parsed again with Valibot before sending. May hold one-time links: never logged. |
+| `status` | `TEXT NOT NULL DEFAULT 'pending'` | `CHECK (status in ('pending', 'sent', 'dead'))`. `dead` after 10 failed attempts. |
+| `attempts` | `INTEGER NOT NULL DEFAULT 0` | `CHECK (attempts >= 0)`. |
+| `next_attempt_at` | `INTEGER NOT NULL` | Backs off 1 min, 2 min, 4 min … up to 6 hours. |
+| `lock_until` | `INTEGER` | Held by one delivery at a time (2-minute lease; a send counts as failed after 1 minute). A failure is recorded only while that delivery still holds the lock, and a sent message never goes back to pending. |
+| `last_error` | `TEXT` | `CHECK (length(last_error) <= 500)`. |
+| `created_at` | `INTEGER NOT NULL` |  |
+| `sent_at` | `INTEGER` | `CHECK ((status = 'sent') = (sent_at is not null))`. |
+
+Index: `outbox_messages_due_idx` on `(status, next_attempt_at)`. Old sent and dead rows are removed by the daily
+cleanup job (M13).
+
+#### `audit_events`
+
+Your author actions (publish, unpublish, remove, certificate name fix) and account deletions.
+
+| Column | Type | Rules |
+| --- | --- | --- |
+| `id` | `TEXT` | Primary key. |
+| `actor_id` | `TEXT` | Plain text, not a foreign key, so history survives deletes. Null for system jobs. |
+| `action` | `TEXT NOT NULL` | For example `course.publish`. |
+| `target_type` | `TEXT NOT NULL` | For example `course`. |
+| `target_id` | `TEXT NOT NULL` |  |
+| `metadata_json` | `TEXT NOT NULL DEFAULT '{}'` | `CHECK (json_valid(metadata_json))`. Ids, codes, counts and flags only; never names or emails. |
+| `request_id` | `TEXT` | Links the event to the request's logs. |
+| `created_at` | `INTEGER NOT NULL` |  |
+
+Indexes: `audit_events_target_idx` on `(target_type, target_id, created_at)`; `audit_events_created_at_idx`.
+
+#### `batch_guard` (view)
+
+Not a table: a view with an `INSTEAD OF INSERT` trigger that aborts the batch when a guarded statement changed the
+wrong number of rows ([decision 0012](decisions/0012-batch-guards-inside-sql.md)). It stores nothing.
 
 Not copied: `idempotency_keys`. In this app every retry is already safe through a database key (ledger key, one open try, `version`), so the table would have nothing to do. Add it when payments arrive.
 

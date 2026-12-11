@@ -14,3 +14,12 @@ certificate name may contain. Recommendation: (a) for v1.
 
 Whatever is decided must be enforced when the certificate name is saved (M3/M10), not when the PDF is built:
 with a custom font, pdf-lib draws blank boxes for missing glyphs instead of throwing (PR #2 review).
+
+## Answered
+
+### Public site domain (answered 2026-12-11)
+
+The owner owns `angder.app` on Cloudflare. Production is `learn.angder.app`, staging is `staging.learn.angder.app`,
+and certificate verify URLs use the environment's site. Recorded in
+[architecture.md](architecture.md#environments-and-domains) and `wrangler.jsonc` (`NUXT_PUBLIC_SITE_URL`).
+

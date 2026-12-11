@@ -1,0 +1,136 @@
+import * as v from "valibot";
+import { isBatchGuardError, runBatch } from "#server/utils/batch";
+import type { Db } from "#server/utils/db";
+import { newId } from "#server/utils/ids";
+import { logError } from "#server/utils/log";
+import {
+  claimMessageStatement,
+  insertOutboxStatement,
+  listDueMessages,
+  markFailedStatement,
+  markSentStatement,
+} from "./outbox.repository";
+import { isOutOfAttempts, retryDelayMs } from "./outbox.rules";
+import { emailPayloadSchema, r2DeletePayloadSchema } from "./outbox.types";
+import type { DeliverResult, OutboxMessage, OutboxSenders } from "./outbox.types";
+
+/** How long one delivery may hold a message before another may try it. */
+const SEND_LEASE_MS = 2 * 60 * 1000;
+/** A send that takes longer counts as failed, well before the lease runs out. */
+const DEFAULT_SEND_TIMEOUT_MS = 60 * 1000;
+const DEFAULT_BATCH_LIMIT = 25;
+
+export interface OutboxStatementOptions {
+  db: Db;
+  message: OutboxMessage;
+  now: number;
+}
+
+/**
+ * The insert for one outbox message. Put it in the same runBatch as the change it belongs to:
+ * if the batch rolls back, the message never exists, so nothing is sent.
+ */
+export function outboxMessageStatement(options: OutboxStatementOptions) {
+  const { db, message, now } = options;
+  const id = newId();
+  const statement = insertOutboxStatement({
+    db,
+    id,
+    kind: message.kind,
+    payloadJson: JSON.stringify(message.payload),
+    now,
+  });
+  return { id, statement };
+}
+
+async function send(senders: OutboxSenders, kind: string, payloadJson: string) {
+  const payload: unknown = JSON.parse(payloadJson);
+  if (kind === "email") return senders.email(v.parse(emailPayloadSchema, payload));
+  if (kind === "r2_delete") return senders.r2Delete(v.parse(r2DeletePayloadSchema, payload));
+  throw new Error(`Unknown outbox kind: ${kind}`);
+}
+
+interface WithTimeoutOptions {
+  work: Promise<void>;
+  timeoutMs: number;
+}
+
+/** Fails with OUTBOX_SEND_TIMEOUT if the work takes longer. The work itself is not stopped. */
+async function withTimeout(options: WithTimeoutOptions) {
+  const { work, timeoutMs } = options;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("OUTBOX_SEND_TIMEOUT")), timeoutMs);
+  });
+  try {
+    await Promise.race([work, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export interface DeliverOutboxOptions {
+  db: Db;
+  senders: OutboxSenders;
+  now: number;
+  /** Only these messages; used right after commit for the messages a request wrote. */
+  ids?: string[];
+  limit?: number;
+  /** Tests shorten this; it must stay below the send lease. */
+  sendTimeoutMs?: number;
+}
+
+/**
+ * Sends due messages, at least once each. Each message is claimed with a guarded update first,
+ * so two deliveries running together never send the same message at the same time.
+ * Failures back off and become "dead" after the last attempt. Never logs payloads (they may hold links).
+ */
+export async function deliverOutbox(options: DeliverOutboxOptions): Promise<DeliverResult> {
+  const { db, senders, now, ids, limit = DEFAULT_BATCH_LIMIT, sendTimeoutMs = DEFAULT_SEND_TIMEOUT_MS } = options;
+  const result: DeliverResult = { sent: 0, failed: 0, skipped: 0 };
+  if (ids && ids.length === 0) return result;
+
+  const due = await listDueMessages({ db, now, limit, ids });
+  for (const message of due) {
+    const lockUntil = now + SEND_LEASE_MS;
+    try {
+      await runBatch({
+        db,
+        steps: [{ statement: claimMessageStatement({ db, id: message.id, now, lockUntil }), expectRows: 1 }],
+      });
+    } catch (error) {
+      if (isBatchGuardError(error)) {
+        result.skipped += 1;
+        continue;
+      }
+      throw error;
+    }
+
+    try {
+      await withTimeout({ work: send(senders, message.kind, message.payloadJson), timeoutMs: sendTimeoutMs });
+      await runBatch({ db, steps: [{ statement: markSentStatement({ db, id: message.id, now: Date.now() }) }] });
+      result.sent += 1;
+    } catch (error) {
+      const attempts = message.attempts + 1;
+      const dead = isOutOfAttempts(attempts);
+      const text = error instanceof Error ? error.message : String(error);
+      await runBatch({
+        db,
+        steps: [{
+          statement: markFailedStatement({
+            db,
+            id: message.id,
+            claimedLockUntil: lockUntil,
+            attempts,
+            nextAttemptAt: now + retryDelayMs(attempts),
+            dead,
+            error: text,
+          }),
+        }],
+      });
+      logError("outbox delivery failed", error, { outboxId: message.id, kind: message.kind, attempts, dead });
+      result.failed += 1;
+    }
+  }
+  return result;
+}

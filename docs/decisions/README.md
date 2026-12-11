@@ -14,3 +14,5 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0008](0008-backups-kept-30-days.md) | Nightly backups are kept 30 days | Accepted |
 | [0009](0009-certificate-pdf-with-pdf-lib.md) | Certificate PDF with pdf-lib, proven by the M1 spike | Accepted |
 | [0010](0010-table-schemas-in-server-db-schema.md) | Table schemas live in server/db/schema, one file per feature | Accepted |
+| [0011](0011-csp-hashes-for-inline-scripts.md) | Strict CSP allows inline scripts by hash, not by nonce | Accepted |
+| [0012](0012-batch-guards-inside-sql.md) | Row-count guards run inside the SQL batch | Accepted |

@@ -48,8 +48,8 @@ curl -o cert.pdf https://elearning-certificate-pdf-spike.<your-subdomain>.worker
 ```
 
 Open the PDF, scan the QR with a phone, then in the Cloudflare dashboard open the Worker's Logs (observability is
-on) and read the CPU time of a few requests. Done on 2026-12-11 (result above). Delete the spike Worker when it is
-no longer needed: `pnpm --filter certificate-pdf-spike exec wrangler delete`.
+on) and read the CPU time of a few requests. Done on 2026-12-11 (result above). The owner has since deleted the
+deployed spike Worker.
 
 ## Alternatives
 
@@ -58,6 +58,10 @@ no longer needed: `pnpm --filter certificate-pdf-spike exec wrangler delete`.
 
 ## Consequences
 
+- The site domain is now decided: `learn.angder.app` in production, `staging.learn.angder.app` on staging
+  ([architecture.md](../architecture.md#environments-and-domains)). The spike's `SITE_ORIGIN` now points at production;
+  the measurements above were taken with the old placeholder and are unchanged. M11 builds the verify URL from the
+  app's `siteUrl` runtime config, so each environment's QR codes link to its own site.
 - M11 reuses `buildCertificatePdf` from the spike, moved into `server/features/certificates/`.
 - The layout is drawn in code. Text shrinks to fit for long names and titles.
 - Lora covers Latin text only. A name with characters outside the font (for example Khmer) can't be drawn.
