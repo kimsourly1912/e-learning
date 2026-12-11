@@ -7,6 +7,7 @@ import {
   DocumentLesson,
   isPromptClosed,
   LessonOutline,
+  QuizLesson,
   readWatchedVideos,
   SignUpPrompt,
   VideoLesson,
@@ -15,8 +16,8 @@ import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
 // The lesson player (plan M8): SPA, no ads, a CSP that allows only the YouTube and Vimeo players. Anyone can open a
 // published course's lessons; the server decides what each one gets (learn.openLesson): visitors see videos and a
-// lock on documents and quizzes, learners save progress, the author previews and saves nothing. Opening a lesson
-// while signed in starts the course.
+// lock on documents and quizzes, learners save progress and take quizzes (M9), the author previews and saves
+// nothing. Opening a lesson while signed in starts the course.
 
 definePageMeta({ layout: "learn" });
 useSeoMeta({ robots: "noindex" });
@@ -180,12 +181,13 @@ onMounted(async () => {
             :preview="page.mode === 'preview'"
             @completed="onCompleted"
           />
-          <UAlert
-            v-else
-            color="neutral"
-            variant="subtle"
-            icon="i-lucide-list-checks"
-            title="Lesson quizzes open soon."
+          <QuizLesson
+            v-else-if="page.lesson.type === 'quiz'"
+            :key="page.lesson.id"
+            :lesson-id="page.lesson.id"
+            :completed="page.lesson.completed"
+            :preview="page.mode === 'preview'"
+            @completed="onCompleted"
           />
 
           <SignUpPrompt

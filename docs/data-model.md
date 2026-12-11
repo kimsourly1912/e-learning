@@ -335,7 +335,7 @@ Heartbeat write: the service credits at most 2x the real time since `last_beat_a
 
 ### `quiz_attempts`
 
-One row per lesson quiz try. Graded on submit, so a try is never open.
+Built in M9 (migration `0008_quiz_attempts`). One row per lesson quiz try. Graded on submit, so a try is never open.
 
 | Column | Type | Rules |
 | --- | --- | --- |
@@ -344,13 +344,13 @@ One row per lesson quiz try. Graded on submit, so a try is never open.
 | `course_id`, `lesson_id` | `TEXT NOT NULL` | Foreign key `(course_id, lesson_id)` to `lessons(course_id, id)`, **on delete restrict**. |
 | `answers_json` | `TEXT NOT NULL` | What the learner sent. `json_valid`. |
 | `correct_count`, `question_count` | `INTEGER NOT NULL` | `CHECK (correct_count between 0 and question_count and question_count > 0)`. |
-| `score_percent` | `INTEGER NOT NULL` | `CHECK (score_percent between 0 and 100)`. |
-| `passed` | `INTEGER NOT NULL` | 0 or 1, at 70% (agreed). |
+| `score_percent` | `INTEGER NOT NULL` | `CHECK (score_percent = correct_count * 100 / question_count)`: rounded down, so 0 to 100. |
+| `passed` | `INTEGER NOT NULL` | `CHECK (passed = (correct_count * 100 >= question_count * 70))`: 70% of the questions (agreed); each question is all or nothing (agreed Dec 11, M9). |
 | `created_at` | `INTEGER NOT NULL` |  |
 
 Index: `quiz_attempts_mine_idx` on `(user_id, lesson_id, created_at)`.
 
-The first pass sets `lesson_progress.completed_at` and pays 20 points. Later passes pay nothing, enforced by the ledger key in Points, not by this table.
+The first pass sets `lesson_progress.completed_at` and pays 20 points. Later passes pay nothing, enforced by the ledger key in Points, not by this table. A submit names each question's version; answers for a quiz that changed since it was read are refused with 409 `QUIZ_CHANGED` and nothing is saved ([decision 0027](decisions/0027-lesson-quiz-grading-beside-the-answer-key.md)). A quiz holds at most 100 questions.
 
 ### `exam_tries`
 

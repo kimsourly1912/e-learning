@@ -1,6 +1,6 @@
 # Current state
 
-Rewritten at the end of each milestone. Last update: M8 (2026-12-11).
+Rewritten at the end of each milestone. Last update: M9 (2026-12-11).
 
 ## Built
 
@@ -11,7 +11,8 @@ Rewritten at the end of each milestone. Last update: M8 (2026-12-11).
   validation; no policy = 403, unknown policy = 500. The route caps bodies and refuses non-author uploads before
   oRPC reads them (`server/utils/request-body.ts`). Procedures: `health.check`, `profile.*`, the author-only
   `category.*`, `course.*`, `section.*`, `lesson.*` (M4), `question.*` and `course.publish`/`course.unpublish`
-  (M5), and the public `catalog.list` and `course.getPublic` (M6). File uploads go as multipart through oRPC.
+  (M5), the public `catalog.list` and `course.getPublic` (M6), the player's `learn.*`, `progress.*` and
+  `document.download` (M8), and `quiz.get` and `quiz.submit` (M9). File uploads go as multipart through oRPC.
   The two public reads are the only GET procedures; oRPC refuses GET for every other one, and the app client
   picks the method from the contract ([decision 0023](decisions/0023-public-pages-read-through-get-procedures.md)).
 - **Auth (M3):** Better Auth 1.7 used directly at `/api/auth/*` (`server/auth/auth.ts`, `server/auth/instance.ts`;
@@ -80,8 +81,8 @@ Rewritten at the end of each milestone. Last update: M8 (2026-12-11).
   `first_lesson` (any finished lesson, quiz passes too), `first_course`, `courses_5`, `streak_7`, `streak_30`, each
   with its condition in the statement. Times only move forward (`max`). The user id and verified flag come from the
   session actor; an unverified learner or a visitor gets `[]`, so nothing is written
-  ([decision 0024](decisions/0024-point-totals-follow-the-ledger-row.md)). M8's lesson completions add its steps
-  to their batches; M9 and M10 follow. An author account is paid nothing (M8). `weekly_top_10` comes with M12's Monday job.
+  ([decision 0024](decisions/0024-point-totals-follow-the-ledger-row.md)). M8's lesson completions and M9's first quiz
+  passes add its steps to their batches; M10 follows. An author account is paid nothing (M8). `weekly_top_10` comes with M12's Monday job.
 - **Lesson player and progress (M8):** tables `course_progress` and `lesson_progress` (migration `0007_progress`).
   `server/features/progress/` (rules, repository, service, mappers, procedures) and the player reads in
   `server/features/courses/player.*`. Procedures: `learn.openLesson` (`anyone`), `learn.myLearning`,
@@ -102,6 +103,22 @@ Rewritten at the end of each milestone. Last update: M8 (2026-12-11).
   play, pause, end and leaving the page; visitor prompts one at a time, closable per page for the visit) and
   `/my-learning` (in progress and finished, "Continue"). Player pages have their own CSP (YouTube and Vimeo only),
   so links into `/learn/**` are full page loads (`shared/utils/player-pages.ts`). Code in `app/features/learn/`.
+- **Lesson quizzes (M9):** table `quiz_attempts` (migration `0008_quiz_attempts`; the score and the pass are checked
+  against the counts). Grading sits beside the answer key in the courses feature: `grading.rules.ts` (pure, six types,
+  each question all or nothing, `quizScore` at 70% rounded down), `quiz.repository.ts` (content only) and
+  `quiz-grading.repository.ts` (the keys, only for `gradeQuizAnswers`, which returns right or wrong and the
+  explanation). The progress feature's `quiz.service.ts` decides access (the player's rule; the author previews and
+  saves nothing) and writes one batch per try: course activity, the try, and on the first pass the completion
+  (`completed_via = 'quiz'`) and `quiz_first_pass` (20 points, also counts for "first lesson"). A later pass or a
+  double submit saves its try and pays nothing (ledger key). `quiz.get` shuffles choices, matching columns and
+  ordering items on every read; each question carries its version, and a submit for a changed quiz is 409
+  `QUIZ_CHANGED` with nothing saved ([decision 0027](decisions/0027-lesson-quiz-grading-beside-the-answer-key.md)).
+  A quiz holds at most 100 questions (author gets 409 `QUIZ_FULL`). Owner's answers (Dec 11, M9): all or nothing,
+  results show right or wrong and explanations only, blanks count as wrong after a "Submit anyway?" check.
+- **Quiz page (M9):** `QuizLesson.vue` in the player (`app/features/learn/`): one form for the six types (radio,
+  checkboxes, true or false, text, a select per matching item, up and down buttons for ordering), the
+  unanswered-questions check, the score with right or wrong and explanations per question, "Try again" (reads the
+  quiz again, newly shuffled), and the tick in the outline after a pass. Form state in `quiz-answers.ts` (tested).
 - **Point rebuild (M7):** `scripts/rebuild-point-totals.sql` rebuilds `weekly_points` and `learner_stats` (totals,
   tie-break times and streaks) from `point_events`; run by hand with `pnpm wrangler d1 execute DB --env <env>
   --remote --file scripts/rebuild-point-totals.sql`. Safe to run twice and while awards come in. Badges untouched.
@@ -139,7 +156,8 @@ Rewritten at the end of each milestone. Last update: M8 (2026-12-11).
   `account`, `verification`, `profiles` (M3, migration `0002_accounts_profiles`); `categories`, `courses`,
   `sections`, `lessons` (M4, migration `0003_course_content`); `questions` and the slug trigger (M5, migrations
   `0004_questions`, `0005_course_slug_lock`); `point_events`, `weekly_points`, `learner_stats`, `user_badges` (M7,
-  migration `0006_points`); `course_progress`, `lesson_progress` (M8, migration `0007_progress`).
+  migration `0006_points`); `course_progress`, `lesson_progress` (M8, migration `0007_progress`); `quiz_attempts`
+  (M9, migration `0008_quiz_attempts`).
 - **Jobs and outbox (M2):** `runJob` with lock and run key; result writes are fenced by the claimed lock. Outbox
   written in the batch, sent after commit, retried every 5 minutes.
 - **Tests:** server tests on SQLite from migrations, local D1 for batches and the nickname index, Better Auth on
@@ -147,14 +165,18 @@ Rewritten at the end of each milestone. Last update: M8 (2026-12-11).
   every author procedure, guarded course statements run alone, a `nuxt` Vitest project for components,
   Playwright on the built staging Worker (CSP, headers, auth pages, the author flow, stale-chunk reload;
   account flow with `E2E_NETWORK=1`; publish and unpublish a real course, `publish.spec.ts`; a visitor finds a
-  published course by category and title, never a draft, `catalog.spec.ts`). Every guard was removed once and a
+  published course by category and title, never a draft, `catalog.spec.ts`; M9's "done when": fail, then pass a
+  quiz with all six types and the lesson ticks, and the quiz payload holds no answers, `quiz.spec.ts`). The quiz
+  tests run on SQLite and on local D1 (`quiz.d1.test.ts`). Every guard was removed once and a
   test failed (M4: 15 server and schema guards, and the chunk plugin; M5: every publish, pool, question and slug
   guard; M6: the published filter in all three reads, the removed lesson, removed section and empty quiz
   conditions, the search and category filters, the 40-character limit, the public field list and the cover's
   public flag; M7: the ledger key, both total guards, the three `max` times, the streak's forward-only and new-event
   conditions, the streak-day condition, every badge condition, the verified check and each part of the rebuild
   script; M8: every progress statement guard, the credit cap, the 90% rule, the access rules, the preview no-ops,
-  the visitor lock, the image check and the visible-lesson and same-course conditions). The points tests run on SQLite and on local D1 (`points.d1.test.ts`). Three M5 service pre-checks (publish and unpublish state, slug) survive removal by
+  the visitor lock, the image check and the visible-lesson and same-course conditions; M9: the quiz type and access
+  checks, the version and coverage check, the first-pass condition, course activity, the preview no-op, the quiz
+  size cap, each grading condition and every `quiz_attempts` check). The points tests run on SQLite and on local D1 (`points.d1.test.ts`). Three M5 service pre-checks (publish and unpublish state, slug) survive removal by
   design: the SQL guard or trigger behind them returns the same error.
 - **CI and deploy:** lint, typecheck, audit, all Vitest tests; staging build, built Worker config check
   (`scripts/check-worker-config.ts`), Playwright. `deploy-staging.yml` runs after CI on main, only for runs from
@@ -199,6 +221,15 @@ For M8:
    [decision 0026](decisions/0026-learner-files-through-the-worker.md).
 4. On staging after merge: as a visitor watch a video, sign up from the prompt and land back on the lesson.
 
+For M9:
+
+1. Answered in the M9 build (Dec 11): each question all or nothing; results show right or wrong and explanations,
+   never the correct answers; blanks count as wrong after a "Submit anyway?" check ([open-questions.md](open-questions.md)).
+2. Review [decision 0027](decisions/0027-lesson-quiz-grading-beside-the-answer-key.md) and the new default: a quiz
+   holds at most 100 questions.
+3. On staging after merge: fail and then pass a quiz with all six question types and see the lesson tick (plan M9
+   "done when"; passed locally on the built Worker, `quiz.spec.ts`).
+
 Still open: certificate names outside the Latin alphabet ([open-questions.md](open-questions.md)), needed by M10.
 `profile.update` doesn't set the certificate name yet; M10 adds it with that rule.
 
@@ -230,8 +261,14 @@ Still open: certificate names outside the Latin alphabet ([open-questions.md](op
 - oRPC reads the whole request body before the policy runs, so the RPC route checks first: uploads from
   non-authors are refused before their body is read, and every body is capped (JSON 2 MiB, uploads 10.5 MiB;
   413 `PAYLOAD_TOO_LARGE`). See `server/utils/request-body.ts`.
-- Editing a question regenerates its choice and item ids (decision 0021). Quiz and exam attempts (M9, M10) must
-  copy what they show.
+- Editing a question regenerates its choice and item ids (decision 0021). Lesson quizzes refuse a stale submit
+  (409 `QUIZ_CHANGED`, decision 0027); exam tries (M10) must copy what they show, as planned.
+- M10's exam grading reuses `isAnswerCorrect` and `quizScore` (`grading.rules.ts`) on its copied keys. Any new file
+  that reads answer keys must be added to `test/unit/answer-keys.test.ts` with its reason.
+- A double submit of a quiz saves two tries (and pays once). The quiz count limit (100) is checked by the service
+  only; two author tabs racing at the limit could pass it, and learners then get a validation error on submit.
+- Matching left items carry ids by the author's order (`l1`...); that order is the list of prompts, not an answer
+  (decision 0021). Their display order is shuffled.
 - The exam pool page and quiz editor have component tests for the form only; the flow is covered by
   `publish.spec.ts`.
 - The author pages have no component tests. `test/e2e/author.spec.ts` runs M4's "done when" on the built Worker
@@ -253,7 +290,7 @@ Still open: certificate names outside the Latin alphabet ([open-questions.md](op
   it with the live totals.
 - `course.getPublic` stays 404 for an unpublished course, for everyone; learners who started it reach it through
   `/learn` and My learning.
-- Quiz lessons show "Lesson quizzes open soon." in the player until M9. An empty quiz is hidden from learners.
+- An empty quiz is hidden from learners (M8).
 - `savingLearnerId`'s author check in `openLesson` survives removal by design: an author is always in preview
   mode and only learner mode saves, so it only skips a needless read.
 - The document "Mark as complete" batch's row-count check is proven only at the statement level
@@ -266,5 +303,7 @@ Still open: certificate names outside the Latin alphabet ([open-questions.md](op
 
 ## Next
 
-M9 (lesson quizzes): quiz attempts in the player, `quiz_first_pass` points, and the quiz lessons count once passed.
+M10 (final exam and certificate issue): the exam opens after every live lesson is done; tries copy their questions
+and keys, with a deadline, 3 tries then a 24-hour wait; a pass issues the certificate in the same batch. Waiting on
+the owner first: certificate names outside the Latin alphabet ([open-questions.md](open-questions.md)).
 See [plan.md](plan.md).

@@ -64,9 +64,16 @@ There is no "become author" screen. The client never sends a role.
   client's position is only an upper bound. Carryover of a visitor's watched videos pays no points. An author's
   preview saves nothing and the points engine pays an author nothing.
 
+- **Lesson quizzes (M9):** `quiz.get` and `quiz.submit` use `signedIn` and the player's access rule (published, or
+  unpublished and started; the author previews). The payload is built from `content_json` only and shuffled on
+  every read; grading runs beside the key in the courses feature and returns right or wrong and the explanation,
+  never the correct answer, also after a submit (owner's decision, Dec 11, M9;
+  [decision 0027](decisions/0027-lesson-quiz-grading-beside-the-answer-key.md)). The score and pass are decided by
+  the server and checked by the table.
+
 ## Data the client must never get
 
-- Correct answers (`answer_key_json`) before a quiz or exam is submitted. Learner-side repository functions
+- Correct answers (`answer_key_json`) before a quiz or exam is submitted; for lesson quizzes, never (M9). Learner-side repository functions
   never select that column, and mappers build every learner payload.
 - Another learner's email, real name or progress. The leaderboard shows nickname and avatar only.
 - Details of a 5xx error. The response carries only the request id; the cause goes to the log.
