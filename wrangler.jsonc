@@ -1,0 +1,49 @@
+// Cloudflare config for the app Worker.
+// Build for one environment with CLOUDFLARE_ENV=staging or CLOUDFLARE_ENV=production;
+// NuxtHub then keeps only that environment's bindings in .output/server/wrangler.json.
+// The top level has no bindings on purpose: a build without CLOUDFLARE_ENV can't reach real data.
+// The resources below are names only. Create them with your Cloudflare login, then put the ids here:
+//   wrangler d1 create elearning-staging
+//   wrangler r2 bucket create elearning-staging-files
+// (and the same for production). See docs/current-state.md.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "elearning",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  "env": {
+    "staging": {
+      "name": "elearning-staging",
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "elearning-staging",
+          "database_id": "00000000-0000-0000-0000-000000000000"
+        }
+      ],
+      "r2_buckets": [
+        {
+          "binding": "BLOB",
+          "bucket_name": "elearning-staging-files"
+        }
+      ]
+    },
+    "production": {
+      "name": "elearning-production",
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "elearning-production",
+          "database_id": "00000000-0000-0000-0000-000000000000"
+        }
+      ],
+      "r2_buckets": [
+        {
+          "binding": "BLOB",
+          "bucket_name": "elearning-production-files"
+        }
+      ]
+    }
+  }
+}
