@@ -21,8 +21,8 @@ export const DAY_1 = Date.parse("2026-12-11T03:00:00Z");
 
 const REBUILD_SQL = readFileSync(resolve(import.meta.dirname, "../../../../scripts/rebuild-point-totals.sql"), "utf8");
 
-function learner(userId: string, emailVerified = true): Actor {
-  return { kind: "user", userId, emailVerified, isAuthor: false };
+function learner(userId: string, emailVerified = true, isAuthor = false): Actor {
+  return { kind: "user", userId, emailVerified, isAuthor };
 }
 
 interface AwardOptions {
@@ -32,11 +32,12 @@ interface AwardOptions {
   itemKey: string;
   now: number;
   emailVerified?: boolean;
+  isAuthor?: boolean;
 }
 
 export async function award(options: AwardOptions) {
-  const { db, userId, reason = "lesson_done", itemKey, now, emailVerified = true } = options;
-  await runBatch({ db, steps: pointAwardSteps({ db, actor: learner(userId, emailVerified), reason, itemKey, now }) });
+  const { db, userId, reason = "lesson_done", itemKey, now, emailVerified = true, isAuthor = false } = options;
+  await runBatch({ db, steps: pointAwardSteps({ db, actor: learner(userId, emailVerified, isAuthor), reason, itemKey, now }) });
 }
 
 export async function pointsOf(db: Db, userId: string) {
@@ -201,6 +202,20 @@ export function definePointsTests(getDb: () => Db) {
     await award({ db, userId, itemKey: "lesson-a", now: DAY_1, emailVerified: false });
     await award({ db, userId, reason: "course_done", itemKey: "course-1", now: DAY_1, emailVerified: false });
 
+    expect(await pointsOf(db, userId)).toEqual({ events: [], weeks: [], stats: undefined, badges: [] });
+  });
+
+  it("pays the author's account nothing: a preview never earns points, a streak, a badge or a board place", async () => {
+    const db = getDb();
+    const userId = await newLearner("author-preview");
+    expect(pointAwardSteps({ db, actor: learner(userId, true, true), reason: "lesson_done", itemKey: "x", now: DAY_1 })).toEqual([]);
+    for (let day = 0; day < 7; day += 1) {
+      await award({ db, userId, itemKey: `lesson-${day}`, now: DAY_1 + day * DAY_MS, isAuthor: true });
+    }
+    await award({ db, userId, reason: "quiz_first_pass", itemKey: "quiz-a", now: DAY_1, isAuthor: true });
+    await award({ db, userId, reason: "course_done", itemKey: "course-1", now: DAY_1, isAuthor: true });
+
+    // No ledger row, no weekly or all-time total (so no leaderboard row), no streak, no badge.
     expect(await pointsOf(db, userId)).toEqual({ events: [], weeks: [], stats: undefined, badges: [] });
   });
 

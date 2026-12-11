@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { safeReturnPath } from "#shared/utils/return-path";
-import { isTurnstilePage } from "#shared/utils/turnstile-pages";
+import { needsFullPageLoad } from "#shared/utils/player-pages";
 import { authClient, authErrorMessage, useTurnstile } from "~/features/auth";
 
 useSeoMeta({ title: "Sign up · E-learning", robots: "noindex" });
@@ -39,8 +39,8 @@ async function signUpWithEmail() {
     return;
   }
   toast.add({ title: "Welcome!", description: "We sent you an email. Verify it to earn points and certificates." });
-  // Learners study right away; back to where they were. A Turnstile page needs its own CSP, so it loads fully.
-  await navigateTo(returnTo.value, { external: isTurnstilePage(returnTo.value) });
+  // Learners study right away; back to where they were. A Turnstile or lesson page needs its own CSP, so it loads fully.
+  await navigateTo(returnTo.value, { external: needsFullPageLoad(returnTo.value) });
 }
 
 async function signUpWithGoogle() {

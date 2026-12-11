@@ -299,7 +299,7 @@ A learner's progress is one row per started course plus one row per touched less
 
 ### `course_progress`
 
-Made when a signed-in learner opens a course's first lesson (agreed: no enroll step). It also decides access to an unpublished course: a learner may keep studying it only if this row exists (agreed rule).
+Built in M8 (migration `0007_progress`). Made when a signed-in learner opens any visible lesson of the course (agreed: no enroll step; decided Dec 11). An author's preview never makes one. It also decides access to an unpublished course: a learner may keep studying it only if this row exists (agreed rule).
 
 | Column | Type | Rules |
 | --- | --- | --- |
@@ -331,7 +331,7 @@ Table checks: `CHECK ((completed_at is null) = (completed_via is null))`.
 
 Keys and indexes: primary key `(user_id, lesson_id)`; `lesson_progress_course_idx` on `(user_id, course_id)` (the finish rule and the outline ticks); `lesson_progress_done_idx` on `(lesson_id)` where `completed_at is not null` (your completion stats).
 
-Heartbeat write: the service credits at most the real time since `last_beat_at` plus a small margin, and saves `max(video_position_seconds, credited)`. Two open tabs can't add up, because `max` keeps the higher value, not the sum. At 90% of `duration_seconds` the same batch sets `completed_at` and awards points.
+Heartbeat write: the service credits at most 2x the real time since `last_beat_at` plus 5 s, and in total at most 2x the real time since the lesson's first beat (`created_at`) plus 5 s, so the margin counts once per lesson; it saves `max(video_position_seconds, credited)`. The update is a compare-and-set on `last_beat_at`, so of two beats sent at once from two tabs one wins and the other gets 409 `PROGRESS_CHANGED`; they can't add up ([decision 0025](decisions/0025-heartbeat-credit-compare-and-set.md)). At 90% of `duration_seconds` the same batch sets `completed_at` and awards points.
 
 ### `quiz_attempts`
 
@@ -665,6 +665,9 @@ You agreed to these on Dec 11, 2026 (the two M7 items in the M7 build). These ch
 - **Before verification nothing is written (M7):** no ledger row, totals, streak or badge for an unverified learner. The streak starts on the first learning day after verifying, so streak days are exactly the `streak_day` ledger rows.
 - **First lesson badge (M7):** the first finished lesson of any kind, so `lesson_done` or `quiz_first_pass`.
 - **Weekly top 10 badge:** awarded once, the first time, like the other badges. `user_badges.week_start` records that week.
+- **Heartbeat credit (M8):** a beat credits at most 2x the real time since the last accepted beat plus a small margin, so learners who watch at 2x complete. The first beat of a lesson credits only the margin.
+- **Author preview (M8):** the author's preview saves no `course_progress` or `lesson_progress`, and `pointAwardSteps` writes nothing for an author account.
+- **Starting a course (M8):** opening any visible lesson of a published course while signed in makes the `course_progress` row, not only the first lesson.
 - **Deleted accounts in backups:** nightly backups are kept 30 days, so a deleted account is gone from backups within 30 days. The privacy policy says so.
 
 ## Defaults I picked

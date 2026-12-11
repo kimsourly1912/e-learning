@@ -4,6 +4,7 @@ import type { CourseView } from "#shared/contracts/course";
 import { COURSE_DESCRIPTION_MAX, COURSE_SUMMARY_MAX, IMAGE_MIME_TYPES } from "#shared/courses";
 import { EXAM_QUESTIONS_PER_TRY_MAX, EXAM_QUESTIONS_PER_TRY_MIN } from "#shared/questions";
 import { CourseOutline, FilePickButton, publishProblemMessage, useAuthorErrors } from "~/features/authoring";
+import { lessonPath } from "~/features/catalog";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
 // One course in the author area: details, cover, outline, final exam summary and publishing.
@@ -19,6 +20,11 @@ const { report, messageFor } = useAuthorErrors();
 const toast = useToast();
 
 const course = ref<CourseView | null>(null);
+// "Preview as learner" opens the first lesson a learner would see (a quiz with no question is hidden from them).
+// The preview saves nothing and earns nothing (owner's decision, Dec 11, M8).
+const previewLessonId = computed(() => course.value?.sections
+  .flatMap((section) => section.lessons)
+  .find((lesson) => lesson.type !== "quiz" || lesson.questionCount > 0)?.id ?? null);
 const categories = ref<CategoryView[]>([]);
 const blocked = ref<string | null>(null);
 const saving = ref(false);
@@ -231,6 +237,18 @@ onMounted(load);
         >
           Free
         </UBadge>
+        <!-- The lesson player has its own CSP (YouTube and Vimeo): a plain link, a full page load. -->
+        <UButton
+          v-if="previewLessonId"
+          :href="lessonPath(course.slug, previewLessonId)"
+          external
+          size="sm"
+          color="neutral"
+          variant="outline"
+          icon="i-lucide-eye"
+          label="Preview as learner"
+          data-testid="preview-as-learner"
+        />
       </div>
 
       <section class="mt-8 grid gap-6 md:grid-cols-[1fr_16rem]">

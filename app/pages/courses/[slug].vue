@@ -85,9 +85,11 @@ useHead({ link: [{ rel: "canonical", href: () => pageUrl.value }] });
         </p>
 
         <div class="mt-6">
+          <!-- The lesson player has its own CSP (YouTube and Vimeo), so it loads as a full page. -->
           <UButton
             v-if="startPath"
-            :to="startPath"
+            :href="startPath"
+            external
             size="lg"
             :label="signedIn ? 'Start learning' : 'Start learning free'"
             data-testid="start-learning"

@@ -1,0 +1,110 @@
+import { describe, expect, it } from "vitest";
+import {
+  BEAT_MARGIN_SECONDS,
+  continueLessonId,
+  creditBeat,
+  isVideoDone,
+  mayRecordProgress,
+  percentDone,
+  playerAccess,
+} from "#server/features/progress/progress.rules";
+
+const T = 1_000_000;
+
+describe("creditBeat", () => {
+  // The lesson's first beat was 10 minutes ago, so the per-lesson cap doesn't bind unless a test moves it.
+  const base = { storedPositionSeconds: 100, durationSeconds: 300, now: T + 20_000, firstBeatAt: T - 600_000 };
+
+  it("credits the first beat only the margin", () => {
+    const first = { ...base, storedPositionSeconds: 0, lastBeatAt: null, firstBeatAt: null };
+    expect(creditBeat({ ...first, reportedPositionSeconds: 250 })).toBe(BEAT_MARGIN_SECONDS);
+    expect(creditBeat({ ...first, reportedPositionSeconds: 3 })).toBe(3);
+  });
+
+  it("credits at most 2x the real time since the last beat plus the margin", () => {
+    // 20 s elapsed: 100 + 40 + 5.
+    expect(creditBeat({ ...base, lastBeatAt: T, reportedPositionSeconds: 290 })).toBe(145);
+    // Normal playback is credited as reported.
+    expect(creditBeat({ ...base, lastBeatAt: T, reportedPositionSeconds: 120 })).toBe(120);
+  });
+
+  it("adds the margin once per lesson: beats a fraction of a second apart can't add it up", () => {
+    // The last beat was 0.2 s ago and the first 20 s ago: at most 2 x 20 + 5 = 45 in total, so nothing new here.
+    expect(creditBeat({ ...base, firstBeatAt: T, lastBeatAt: T + 19_800, reportedPositionSeconds: 300 })).toBe(100);
+    expect(creditBeat({ ...base, storedPositionSeconds: 42, firstBeatAt: T, lastBeatAt: T + 19_800, reportedPositionSeconds: 300 })).toBe(45);
+
+    // A script beating every 200 ms for a minute gets no more than 2x that minute plus one margin.
+    let stored = 0;
+    let lastBeatAt: number | null = null;
+    for (let at = T; at <= T + 60_000; at += 200) {
+      const firstBeatAt = lastBeatAt === null ? null : T;
+      stored = creditBeat({ storedPositionSeconds: stored, lastBeatAt, firstBeatAt, reportedPositionSeconds: 3_600, durationSeconds: 3_600, now: at });
+      lastBeatAt = at;
+    }
+    expect(stored).toBe(60 * 2 + BEAT_MARGIN_SECONDS);
+  });
+
+  it("never goes back, never past the video's length, and ignores a clock that ran backwards", () => {
+    expect(creditBeat({ ...base, lastBeatAt: T, reportedPositionSeconds: 10 })).toBe(100);
+    expect(creditBeat({ ...base, storedPositionSeconds: 290, lastBeatAt: T, reportedPositionSeconds: 999 })).toBe(300);
+    expect(creditBeat({ ...base, lastBeatAt: T + 60_000, reportedPositionSeconds: 200 })).toBe(100 + BEAT_MARGIN_SECONDS);
+  });
+});
+
+describe("isVideoDone", () => {
+  it("is true from 90% of the stored length", () => {
+    expect(isVideoDone({ positionSeconds: 269, durationSeconds: 300 })).toBe(false);
+    expect(isVideoDone({ positionSeconds: 270, durationSeconds: 300 })).toBe(true);
+    expect(isVideoDone({ positionSeconds: 9, durationSeconds: 10 })).toBe(true);
+    expect(isVideoDone({ positionSeconds: 8, durationSeconds: 10 })).toBe(false);
+  });
+});
+
+describe("playerAccess", () => {
+  const visitor = { kind: "visitor" } as const;
+  const learner = { kind: "user", isAuthor: false } as const;
+  const author = { kind: "user", isAuthor: true } as const;
+
+  it("opens a published course to everyone, as a visitor or a learner", () => {
+    expect(playerAccess({ courseStatus: "published", actor: visitor, started: false })).toBe("visitor");
+    expect(playerAccess({ courseStatus: "published", actor: learner, started: false })).toBe("learner");
+  });
+
+  it("opens an unpublished course only to learners who started it", () => {
+    expect(playerAccess({ courseStatus: "unpublished", actor: learner, started: true })).toBe("learner");
+    expect(playerAccess({ courseStatus: "unpublished", actor: learner, started: false })).toBeNull();
+    expect(playerAccess({ courseStatus: "unpublished", actor: visitor, started: false })).toBeNull();
+  });
+
+  it("never opens a draft to anyone but the author, who previews every course", () => {
+    expect(playerAccess({ courseStatus: "draft", actor: learner, started: true })).toBeNull();
+    expect(playerAccess({ courseStatus: "draft", actor: visitor, started: false })).toBeNull();
+    for (const courseStatus of ["draft", "published", "unpublished"] as const) {
+      expect(playerAccess({ courseStatus, actor: author, started: false })).toBe("preview");
+    }
+  });
+
+  it("lets progress be written for published courses and started unpublished ones", () => {
+    expect(mayRecordProgress({ courseStatus: "published", started: false })).toBe(true);
+    expect(mayRecordProgress({ courseStatus: "unpublished", started: true })).toBe(true);
+    expect(mayRecordProgress({ courseStatus: "unpublished", started: false })).toBe(false);
+    expect(mayRecordProgress({ courseStatus: "draft", started: true })).toBe(false);
+  });
+});
+
+describe("percentDone and continueLessonId", () => {
+  it("rounds down, reaches 100 only when all are done, and is 0 for no lessons", () => {
+    expect(percentDone({ completed: 1, total: 3 })).toBe(33);
+    expect(percentDone({ completed: 2, total: 3 })).toBe(66);
+    expect(percentDone({ completed: 3, total: 3 })).toBe(100);
+    expect(percentDone({ completed: 0, total: 0 })).toBe(0);
+  });
+
+  it("continues at the last lesson while visible, else the first not done, else the first", () => {
+    const lessonIds = ["a", "b", "c"];
+    expect(continueLessonId({ lessonIds, completedIds: new Set(["a"]), lastLessonId: "c" })).toBe("c");
+    expect(continueLessonId({ lessonIds, completedIds: new Set(["a"]), lastLessonId: "removed" })).toBe("b");
+    expect(continueLessonId({ lessonIds, completedIds: new Set(["a", "b", "c"]), lastLessonId: null })).toBe("a");
+    expect(continueLessonId({ lessonIds: [], completedIds: new Set(), lastLessonId: "a" })).toBeNull();
+  });
+});

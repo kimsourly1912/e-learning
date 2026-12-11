@@ -28,3 +28,5 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0022](0022-title-search-with-instr.md) | Course title search uses instr, not LIKE | Accepted |
 | [0023](0023-public-pages-read-through-get-procedures.md) | Public pages read through GET procedures inside the Worker, and are cached as the visitor view | Accepted |
 | [0024](0024-point-totals-follow-the-ledger-row.md) | Point totals are copied from the ledger row, and rebuilt by a SQL file | Accepted |
+| [0025](0025-heartbeat-credit-compare-and-set.md) | A heartbeat is credited real time with a compare-and-set on the last beat | Accepted |
+| [0026](0026-learner-files-through-the-worker.md) | Learners get lesson PDFs through `document.download`, and lesson images through /files | Accepted |

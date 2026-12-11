@@ -1,0 +1,318 @@
+import type { CarryoverInput, HeartbeatInput } from "#shared/contracts/progress";
+import type { Actor } from "#server/auth/actor";
+import { requireUserId } from "#server/auth/actor";
+import {
+  courseNotFoundError,
+  findPlayerCourse,
+  findPlayerLessonPdfKey,
+  findPlayerLessons,
+  getPlayerLessonContent,
+  getPlayerOutline,
+  lessonNotFoundError,
+  listPlayerCourses,
+  listVisibleLessonIds,
+} from "#server/features/courses";
+import type { PlayerLesson } from "#server/features/courses";
+import { pointAwardSteps } from "#server/features/points";
+import type { BatchStep } from "#server/utils/batch";
+import { isBatchGuardError, runBatch } from "#server/utils/batch";
+import type { Db } from "#server/utils/db";
+import type { FileStore } from "#server/utils/file-store";
+import { pdfNotFoundError, progressChangedError } from "./progress.errors";
+import { toLessonPageView, toMyLearningCourse } from "./progress.mappers";
+import {
+  CARRYOVER_ROWS_PER_STATEMENT,
+  carryoverStatement,
+  completeDocumentStatement,
+  courseActivityStatement,
+  ensureCourseStartedStatement,
+  findCourseProgress,
+  findLessonProgress,
+  insertFirstBeatStatement,
+  listCompletedLessons,
+  listMyCourseProgress,
+  updateBeatStatement,
+} from "./progress.repository";
+import { creditBeat, isVideoDone, mayRecordProgress, playerAccess } from "./progress.rules";
+import type { CourseStatus } from "./progress.rules";
+
+// The lesson player and progress (plan M8). The user id always comes from the session actor. The author's preview
+// reads like a learner's page but saves nothing (owner's decision, Dec 11): no progress rows, so no ticks, no stats,
+// no blocked draft delete, and no points (the points engine also refuses the author on its own).
+
+/** The signed-in learner whose progress is saved, or null for a visitor or the author's preview. */
+function savingLearnerId(actor: Actor) {
+  return actor.kind === "user" && !actor.isAuthor ? actor.userId : null;
+}
+
+function isPreview(actor: Actor) {
+  return actor.kind === "user" && actor.isAuthor;
+}
+
+export interface OpenLessonOptions {
+  db: Db;
+  actor: Actor;
+  courseSlug: string;
+  lessonId: string;
+  now: number;
+}
+
+/**
+ * A lesson page. Anyone may call it: a visitor gets the outline and videos, with documents and quizzes locked (no
+ * content sent). A signed-in learner starts the course here if it isn't started yet (any visible lesson starts it,
+ * owner's decision Dec 11) and records the lesson for "continue". A draft, or an unpublished course the learner never
+ * started, is 404 COURSE_NOT_FOUND, the same as a missing slug; a removed or hidden lesson is 404 LESSON_NOT_FOUND.
+ */
+export async function openLesson(options: OpenLessonOptions) {
+  const { db, actor, courseSlug, lessonId, now } = options;
+  const course = await findPlayerCourse({ db, slug: courseSlug });
+  if (!course) throw courseNotFoundError();
+  const learnerId = savingLearnerId(actor);
+  const started = learnerId ? await findCourseProgress({ db, userId: learnerId, courseId: course.id }) : undefined;
+  const mode = playerAccess({ courseStatus: course.status, actor, started: started !== undefined });
+  if (!mode) throw courseNotFoundError();
+
+  // The content read returns only a visible lesson of this course, so a removed lesson or an empty quiz is 404.
+  const [outline, content] = await Promise.all([
+    getPlayerOutline({ db, courseId: course.id }),
+    getPlayerLessonContent({ db, courseId: course.id, lessonId }),
+  ]);
+  if (!content) throw lessonNotFoundError();
+
+  let completedIds = new Set<string>();
+  let positionSeconds = 0;
+  if (mode === "learner" && learnerId) {
+    const [completed, lessonRow] = await Promise.all([
+      listCompletedLessons({ db, userId: learnerId, courseId: course.id }),
+      findLessonProgress({ db, userId: learnerId, lessonId }),
+    ]);
+    completedIds = new Set(completed.map((row) => row.lessonId));
+    positionSeconds = lessonRow?.videoPositionSeconds ?? 0;
+    await runBatch({ db, steps: [{ statement: courseActivityStatement({ db, userId: learnerId, courseId: course.id, lessonId, now }) }] });
+  }
+  return toLessonPageView({ mode, course, outline, lessonId, content, completedIds, positionSeconds });
+}
+
+interface LearnerLesson {
+  lesson: PlayerLesson;
+  /** The learner already has a course_progress row for its course. */
+  started: boolean;
+}
+
+/**
+ * A visible lesson of the wanted type that this learner may write progress for: its course is published, or
+ * unpublished and already started. Anything else is 404 LESSON_NOT_FOUND, so nothing tells a learner more.
+ */
+async function requireLearnerLesson(options: { db: Db; userId: string; lessonId: string; type: PlayerLesson["type"] }): Promise<LearnerLesson> {
+  const { db, userId, lessonId, type } = options;
+  const [lesson] = await findPlayerLessons({ db, ids: [lessonId] });
+  if (!lesson || lesson.type !== type) throw lessonNotFoundError();
+  const started = (await findCourseProgress({ db, userId, courseId: lesson.courseId })) !== undefined;
+  if (!mayRecordProgress({ courseStatus: lesson.courseStatus, started })) throw lessonNotFoundError();
+  return { lesson, started };
+}
+
+export interface RecordHeartbeatOptions {
+  db: Db;
+  actor: Actor;
+  input: HeartbeatInput;
+  now: number;
+}
+
+/**
+ * One heartbeat from the video player. The server credits at most the real time since the last accepted beat (up to
+ * 2x for faster playback) plus a margin, keeps the highest position, and at 90% completes the lesson and pays its
+ * points in the same batch. The write is a compare-and-set on last_beat_at: if another tab's beat came in between, the
+ * whole batch rolls back (409 PROGRESS_CHANGED) and the player simply sends its next beat.
+ */
+export async function recordHeartbeat(options: RecordHeartbeatOptions) {
+  const { db, actor, input, now } = options;
+  const userId = requireUserId(actor);
+  if (isPreview(actor)) return { positionSeconds: 0, completed: false, saved: false };
+  const { lessonId, positionSeconds: reported } = input;
+  const { lesson, started } = await requireLearnerLesson({ db, userId, lessonId, type: "video" });
+  const row = await findLessonProgress({ db, userId, lessonId });
+
+  const positionSeconds = creditBeat({
+    storedPositionSeconds: row?.videoPositionSeconds ?? 0,
+    lastBeatAt: row?.lastBeatAt ?? null,
+    // A video lesson's row is made by its first beat (or by a carryover, already done), so its creation time is
+    // when this learner started watching it.
+    firstBeatAt: row?.createdAt ?? null,
+    reportedPositionSeconds: reported,
+    durationSeconds: lesson.durationSeconds,
+    now,
+  });
+  const alreadyDone = row?.completedAt != null;
+  const complete = !alreadyDone && isVideoDone({ positionSeconds, durationSeconds: lesson.durationSeconds });
+
+  const steps: BatchStep[] = [];
+  if (!started || complete) {
+    steps.push({ statement: courseActivityStatement({ db, userId, courseId: lesson.courseId, lessonId, now }) });
+  }
+  steps.push({
+    statement: row
+      ? updateBeatStatement({ db, userId, lessonId, expectedLastBeatAt: row.lastBeatAt, positionSeconds, complete, now })
+      : insertFirstBeatStatement({ db, userId, courseId: lesson.courseId, lessonId, positionSeconds, complete, now }),
+    expectRows: 1,
+  });
+  if (complete) steps.push(...pointAwardSteps({ db, actor, reason: "lesson_done", itemKey: lessonId, now }));
+
+  try {
+    await runBatch({ db, steps });
+  } catch (error) {
+    if (isBatchGuardError(error)) throw progressChangedError();
+    throw error;
+  }
+  return { positionSeconds, completed: alreadyDone || complete, saved: true };
+}
+
+export interface CompleteDocumentOptions {
+  db: Db;
+  actor: Actor;
+  lessonId: string;
+  now: number;
+}
+
+/**
+ * "Mark as complete" on a document lesson. Pays its points in the same batch, only when this call is the one that
+ * completed it: the write changes no row for a lesson already done, and the guard then rolls the points back too.
+ * A double click or a retry is answered as done.
+ */
+export async function completeDocument(options: CompleteDocumentOptions) {
+  const { db, actor, lessonId, now } = options;
+  const userId = requireUserId(actor);
+  if (isPreview(actor)) return { completed: false, saved: false };
+  const { lesson } = await requireLearnerLesson({ db, userId, lessonId, type: "document" });
+  const row = await findLessonProgress({ db, userId, lessonId });
+  if (row?.completedAt != null) return { completed: true, saved: true };
+
+  try {
+    await runBatch({
+      db,
+      steps: [
+        { statement: courseActivityStatement({ db, userId, courseId: lesson.courseId, lessonId, now }) },
+        { statement: completeDocumentStatement({ db, userId, courseId: lesson.courseId, lessonId, now }), expectRows: 1 },
+        ...pointAwardSteps({ db, actor, reason: "lesson_done", itemKey: lessonId, now }),
+      ],
+    });
+  } catch (error) {
+    // Another request completed it between the read and the write: it is done, and that request paid.
+    if (!isBatchGuardError(error)) throw error;
+  }
+  return { completed: true, saved: true };
+}
+
+export interface CarryOverOptions {
+  db: Db;
+  actor: Actor;
+  input: CarryoverInput;
+  now: number;
+}
+
+/**
+ * Videos a visitor watched before signing up or in, sent from the browser's list, marked done as 'carryover'
+ * (spec "Rules for visitor access", owner's decision Dec 11). Only visible video lessons of courses the learner may
+ * open count; others are skipped without an error, since the list comes from the browser. Starts each course that
+ * isn't started yet. Pays nothing: no points and no streak day (pointAwardSteps is never called here).
+ */
+export async function carryOver(options: CarryOverOptions) {
+  const { db, actor, input, now } = options;
+  const userId = requireUserId(actor);
+  if (isPreview(actor)) return { carriedOver: 0 };
+
+  const [lessons, startedRows, completedRows] = await Promise.all([
+    findPlayerLessons({ db, ids: input.lessonIds }),
+    listMyCourseProgress({ db, userId }),
+    listCompletedLessons({ db, userId }),
+  ]);
+  const startedIds = new Set(startedRows.map((row) => row.courseId));
+  const completedIds = new Set(completedRows.map((row) => row.lessonId));
+  const rows = lessons
+    .filter((lesson) => lesson.type === "video" && !completedIds.has(lesson.id))
+    .filter((lesson) => mayRecordProgress({ courseStatus: lesson.courseStatus, started: startedIds.has(lesson.courseId) }))
+    .map((lesson) => ({ courseId: lesson.courseId, lessonId: lesson.id }));
+  if (rows.length === 0) return { carriedOver: 0 };
+
+  const steps: BatchStep[] = [...new Set(rows.map((row) => row.courseId))]
+    .filter((courseId) => !startedIds.has(courseId))
+    .map((courseId) => ({ statement: ensureCourseStartedStatement({ db, userId, courseId, now }) }));
+  for (let start = 0; start < rows.length; start += CARRYOVER_ROWS_PER_STATEMENT) {
+    steps.push({ statement: carryoverStatement({ db, userId, lessons: rows.slice(start, start + CARRYOVER_ROWS_PER_STATEMENT), now }) });
+  }
+  await runBatch({ db, steps });
+  return { carriedOver: rows.length };
+}
+
+/** The learner's courses: in progress (most recent first), and finished (final exam passed, from M10). */
+export async function getMyLearning(options: { db: Db; actor: Actor }) {
+  const { db, actor } = options;
+  const userId = requireUserId(actor);
+  const progressRows = await listMyCourseProgress({ db, userId });
+  const courseIds = progressRows.map((row) => row.courseId);
+  const [courses, lessonIdsByCourse, completedRows] = await Promise.all([
+    listPlayerCourses({ db, ids: courseIds }),
+    listVisibleLessonIds({ db, courseIds }),
+    listCompletedLessons({ db, userId }),
+  ]);
+  const coursesById = new Map(courses.map((course) => [course.id, course]));
+  const completedIds = new Set(completedRows.map((row) => row.lessonId));
+
+  const views = progressRows.flatMap((progress) => {
+    const course = coursesById.get(progress.courseId);
+    if (!course) return [];
+    const view = toMyLearningCourse({ course, progress, lessonIds: lessonIdsByCourse.get(course.id) ?? [], completedIds });
+    return [view];
+  });
+  return {
+    inProgress: views.filter((view) => view.completedAt === null),
+    finished: views.filter((view) => view.completedAt !== null),
+  };
+}
+
+export interface DownloadDocumentOptions {
+  db: Db;
+  actor: Actor;
+  files: FileStore;
+  courseSlug: string;
+  lessonId: string;
+}
+
+/**
+ * A document lesson's PDF, read from private R2 and sent through the Worker after the session and access check
+ * (spec "Document lessons": never a public, permanent link). The same access rule as the lesson page; the author
+ * may download from any course (preview).
+ */
+export async function downloadDocument(options: DownloadDocumentOptions) {
+  const { db, actor, files, courseSlug, lessonId } = options;
+  requireUserId(actor);
+  const course = await findPlayerCourse({ db, slug: courseSlug });
+  if (!course) throw courseNotFoundError();
+  const learnerId = savingLearnerId(actor);
+  const started = learnerId ? (await findCourseProgress({ db, userId: learnerId, courseId: course.id })) !== undefined : false;
+  if (!playerAccess({ courseStatus: course.status, actor, started })) throw courseNotFoundError();
+
+  const key = await findPlayerLessonPdfKey({ db, courseId: course.id, lessonId });
+  const blob = key ? await files.get(key) : null;
+  if (!blob) throw pdfNotFoundError();
+  return new File([blob], `${course.slug}.pdf`, { type: "application/pdf" });
+}
+
+export interface MayReadCourseFilesOptions {
+  db: Db;
+  actor: Actor;
+  course: { id: string; status: CourseStatus };
+}
+
+/**
+ * Whether the caller may read a course's learner files (images a visible document shows): the author always, a
+ * signed-in learner if the course is published or they started it. Visitors never (documents need an account).
+ */
+export async function mayReadCourseFiles(options: MayReadCourseFilesOptions) {
+  const { db, actor, course } = options;
+  if (actor.kind !== "user") return false;
+  if (actor.isAuthor) return true;
+  if (course.status === "published") return true;
+  if (course.status !== "unpublished") return false;
+  return (await findCourseProgress({ db, userId: actor.userId, courseId: course.id })) !== undefined;
+}

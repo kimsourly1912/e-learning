@@ -26,9 +26,16 @@ export interface HtmlCspOptions {
   scriptHashes: string[];
   /** Allow the Cloudflare Turnstile widget (its script and iframe). Only on TURNSTILE_PAGES. */
   turnstile?: boolean;
+  /** Allow the YouTube and Vimeo players (their iframes, and the YouTube IFrame API script). Only on player pages. */
+  player?: boolean;
 }
 
 const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
+// The YouTube IFrame API script (iframe_api and the widget script it loads) comes from www.youtube.com; the player
+// itself is the privacy-enhanced youtube-nocookie.com embed. Vimeo's Player SDK is bundled with the app and talks to
+// an iframe the app makes, so Vimeo needs only its player frame.
+const YOUTUBE_SCRIPT_ORIGIN = "https://www.youtube.com";
+const PLAYER_FRAME_ORIGINS = ["https://www.youtube-nocookie.com", "https://player.vimeo.com"];
 
 // Pages that show the Turnstile widget; the list is shared with the app, which must load them fully.
 export { TURNSTILE_PAGES } from "#shared/utils/turnstile-pages";
@@ -36,12 +43,13 @@ export { TURNSTILE_PAGES } from "#shared/utils/turnstile-pages";
 /**
  * The strict default CSP for pages (decision 0011). Inline scripts are allowed only by their exact
  * hash, so an injected script never runs. Inline styles are allowed: Nuxt UI sets them, and styles
- * cannot run code. M8 adds the YouTube and Vimeo players for lesson pages; M14 adds AdSense for
+ * cannot run code. Lesson player pages (M8) also allow the YouTube and Vimeo players; M14 adds AdSense for
  * public pages. No upgrade-insecure-requests: HSTS covers https, and it would break local http.
  */
 export function htmlCsp(options: HtmlCspOptions) {
-  const { scriptHashes, turnstile = false } = options;
-  const extra = turnstile ? [TURNSTILE_ORIGIN] : [];
+  const { scriptHashes, turnstile = false, player = false } = options;
+  const extra = [...(turnstile ? [TURNSTILE_ORIGIN] : []), ...(player ? [YOUTUBE_SCRIPT_ORIGIN] : [])];
+  const frames = [...(turnstile ? [TURNSTILE_ORIGIN] : []), ...(player ? PLAYER_FRAME_ORIGINS : [])];
   const scriptSources = ["'self'", ...extra, ...scriptHashes.map((hash) => `'${hash}'`)].join(" ");
   return [
     "default-src 'self'",
@@ -50,7 +58,7 @@ export function htmlCsp(options: HtmlCspOptions) {
     "img-src 'self' data:",
     "font-src 'self'",
     "connect-src 'self'",
-    turnstile ? `frame-src ${TURNSTILE_ORIGIN}` : "frame-src 'none'",
+    frames.length > 0 ? `frame-src ${frames.join(" ")}` : "frame-src 'none'",
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",

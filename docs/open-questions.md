@@ -17,6 +17,17 @@ with a custom font, pdf-lib draws blank boxes for missing glyphs instead of thro
 
 ## Answered
 
+### Lesson player questions (answered 2026-12-11, M8)
+
+The owner chose all five recommendations: (1) the author's preview opens any of their courses, drafts too, and saves
+no progress; separately the points engine pays nothing to an author account; (2) a heartbeat credits up to 2x the
+real time since the last beat, plus a small margin, so 2x watchers complete; (3) opening any visible lesson starts the
+course; (4) the browser sends its watched list after a sign-up or a sign-in and then clears it: video lessons only,
+marked done as `carryover`, no points and no streak day, and they count toward the exam unlock; (5) CI's end-to-end
+tests use a stand-in for the YouTube IFrame API, and an opt-in test (`E2E_YOUTUBE=1`) plays one real unlisted video
+whose id comes from `E2E_YOUTUBE_VIDEO_ID` (not set yet). Recorded in the [plan's M8 section](plan.md#m8-lesson-player-and-progress),
+[spec.md](spec.md#visitors-and-sign-up) and [data-model.md](data-model.md#decided-dec-11-2026).
+
 ### "First lesson" badge and streaks before email verification (answered 2026-12-11, M7)
 
 The owner chose both recommendations: (1) the "first lesson" badge comes with the first finished lesson of any kind,

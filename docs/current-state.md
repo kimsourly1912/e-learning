@@ -1,6 +1,6 @@
 # Current state
 
-Rewritten at the end of each milestone. Last update: M7 (2026-12-11).
+Rewritten at the end of each milestone. Last update: M8 (2026-12-11).
 
 ## Built
 
@@ -80,8 +80,28 @@ Rewritten at the end of each milestone. Last update: M7 (2026-12-11).
   `first_lesson` (any finished lesson, quiz passes too), `first_course`, `courses_5`, `streak_7`, `streak_30`, each
   with its condition in the statement. Times only move forward (`max`). The user id and verified flag come from the
   session actor; an unverified learner or a visitor gets `[]`, so nothing is written
-  ([decision 0024](decisions/0024-point-totals-follow-the-ledger-row.md)). Nothing calls it yet: M8, M9 and M10 add
-  its steps to their batches. `weekly_top_10` comes with M12's Monday job.
+  ([decision 0024](decisions/0024-point-totals-follow-the-ledger-row.md)). M8's lesson completions add its steps
+  to their batches; M9 and M10 follow. An author account is paid nothing (M8). `weekly_top_10` comes with M12's Monday job.
+- **Lesson player and progress (M8):** tables `course_progress` and `lesson_progress` (migration `0007_progress`).
+  `server/features/progress/` (rules, repository, service, mappers, procedures) and the player reads in
+  `server/features/courses/player.*`. Procedures: `learn.openLesson` (`anyone`), `learn.myLearning`,
+  `progress.heartbeat`, `progress.completeDocument`, `progress.carryover`, `document.download` (all `signedIn`).
+  Opening any visible lesson while signed in starts the course and records the last lesson. A heartbeat credits at
+  most 2x real time plus 5 s (the 5 s once per lesson, so frequent beats don't add up), keeps the highest position, and at 90% completes the lesson and pays
+  `lesson_done` in the same batch; it is a compare-and-set on `last_beat_at`, so two tabs can't add up (409
+  `PROGRESS_CHANGED`; [decision 0025](decisions/0025-heartbeat-credit-compare-and-set.md)). Documents get "Mark as
+  complete". Ticks, percent done and "continue" are worked out on read from visible lessons only, so a removed
+  lesson or an empty quiz leaves the finish rule. Unpublished courses stay open to learners who started them.
+  Visitors watch videos (documents and quizzes come back locked, with no content); their watched list lives in
+  `localStorage` and is carried over after sign-up or sign-in with no points and no streak day. The author's
+  "Preview as learner" saves nothing, and `pointAwardSteps` pays an author account nothing. PDFs download
+  through `document.download`; lesson images through `/files` when the saved text shows them
+  ([decision 0026](decisions/0026-learner-files-through-the-worker.md)).
+- **Player pages (M8):** `/learn/<slug>/<lessonId>` (layout `learn`, SPA, outline with ticks and percent, YouTube
+  through the IFrame API on `youtube-nocookie.com`, Vimeo through `@vimeo/player`, heartbeat every 20 s and on
+  play, pause, end and leaving the page; visitor prompts one at a time, closable per page for the visit) and
+  `/my-learning` (in progress and finished, "Continue"). Player pages have their own CSP (YouTube and Vimeo only),
+  so links into `/learn/**` are full page loads (`shared/utils/player-pages.ts`). Code in `app/features/learn/`.
 - **Point rebuild (M7):** `scripts/rebuild-point-totals.sql` rebuilds `weekly_points` and `learner_stats` (totals,
   tie-break times and streaks) from `point_events`; run by hand with `pnpm wrangler d1 execute DB --env <env>
   --remote --file scripts/rebuild-point-totals.sql`. Safe to run twice and while awards come in. Badges untouched.
@@ -111,7 +131,7 @@ Rewritten at the end of each milestone. Last update: M7 (2026-12-11).
   (RPC: 300 per 60 s per user or IP, passes if the limiter is missing or fails; auth endpoints: 20 per 60 s per
   IP, 503 if the limiter is missing or fails). Strict CSP per page with hashes
   ([decision 0011](decisions/0011-csp-hashes-for-inline-scripts.md)); `/sign-up` and `/reset-password` also allow
-  Turnstile.
+  Turnstile; `/learn/**` allows only the YouTube and Vimeo players (M8).
 - **Utils (M2):** `runBatch` with in-SQL guards ([decision 0012](decisions/0012-batch-guards-inside-sql.md)),
   `newId`, `newCertificateId`, `cambodiaLocalDate`, `cambodiaWeekStart`, JSON logs, `isUniqueViolation`,
   `isForeignKeyViolation` (M4), `isTriggerAbort`, `randomInt`, `shuffled` and `randomToken` (crypto, M5).
@@ -119,7 +139,7 @@ Rewritten at the end of each milestone. Last update: M7 (2026-12-11).
   `account`, `verification`, `profiles` (M3, migration `0002_accounts_profiles`); `categories`, `courses`,
   `sections`, `lessons` (M4, migration `0003_course_content`); `questions` and the slug trigger (M5, migrations
   `0004_questions`, `0005_course_slug_lock`); `point_events`, `weekly_points`, `learner_stats`, `user_badges` (M7,
-  migration `0006_points`).
+  migration `0006_points`); `course_progress`, `lesson_progress` (M8, migration `0007_progress`).
 - **Jobs and outbox (M2):** `runJob` with lock and run key; result writes are fenced by the claimed lock. Outbox
   written in the batch, sent after commit, retried every 5 minutes.
 - **Tests:** server tests on SQLite from migrations, local D1 for batches and the nickname index, Better Auth on
@@ -133,7 +153,8 @@ Rewritten at the end of each milestone. Last update: M7 (2026-12-11).
   conditions, the search and category filters, the 40-character limit, the public field list and the cover's
   public flag; M7: the ledger key, both total guards, the three `max` times, the streak's forward-only and new-event
   conditions, the streak-day condition, every badge condition, the verified check and each part of the rebuild
-  script). The points tests run on SQLite and on local D1 (`points.d1.test.ts`). Three M5 service pre-checks (publish and unpublish state, slug) survive removal by
+  script; M8: every progress statement guard, the credit cap, the 90% rule, the access rules, the preview no-ops,
+  the visitor lock, the image check and the visible-lesson and same-course conditions). The points tests run on SQLite and on local D1 (`points.d1.test.ts`). Three M5 service pre-checks (publish and unpublish state, slug) survive removal by
   design: the SQL guard or trigger behind them returns the same error.
 - **CI and deploy:** lint, typecheck, audit, all Vitest tests; staging build, built Worker config check
   (`scripts/check-worker-config.ts`), Playwright. `deploy-staging.yml` runs after CI on main, only for runs from
@@ -168,6 +189,16 @@ For M7:
 2. Review [decision 0024](decisions/0024-point-totals-follow-the-ledger-row.md): totals copied from the ledger row,
    times only forward, and the rebuild as a SQL file.
 
+For M8:
+
+1. Answered in the M8 build (Dec 11): the five player questions ([open-questions.md](open-questions.md)): preview
+   saves nothing, 2x credit, any lesson starts the course, carryover after sign-in, stand-in YouTube in CI.
+2. Set `E2E_YOUTUBE_VIDEO_ID` (an unlisted test video) when you have one, and run the opt-in check with
+   `E2E_YOUTUBE=1` (plan M8 "done when", the real-video part).
+3. Review [decision 0025](decisions/0025-heartbeat-credit-compare-and-set.md) and
+   [decision 0026](decisions/0026-learner-files-through-the-worker.md).
+4. On staging after merge: as a visitor watch a video, sign up from the prompt and land back on the lesson.
+
 Still open: certificate names outside the Latin alphabet ([open-questions.md](open-questions.md)), needed by M10.
 `profile.update` doesn't set the certificate name yet; M10 adds it with that rule.
 
@@ -199,20 +230,12 @@ Still open: certificate names outside the Latin alphabet ([open-questions.md](op
 - oRPC reads the whole request body before the policy runs, so the RPC route checks first: uploads from
   non-authors are refused before their body is read, and every body is capped (JSON 2 MiB, uploads 10.5 MiB;
   413 `PAYLOAD_TOO_LARGE`). See `server/utils/request-body.ts`.
-- The `/files` route serves published covers to everyone and the rest to the author only; M8 must open lesson
-  PDFs and images to signed-in learners.
-- A published course can still get an empty quiz lesson or lose a quiz's last question. Decided (Dec 11): M8 hides
-  such a quiz from learners and leaves it out of completion (plan M8).
 - Editing a question regenerates its choice and item ids (decision 0021). Quiz and exam attempts (M9, M10) must
   copy what they show.
 - The exam pool page and quiz editor have component tests for the form only; the flow is covered by
   `publish.spec.ts`.
 - The author pages have no component tests. `test/e2e/author.spec.ts` runs M4's "done when" on the built Worker
   (it writes an author straight into the e2e D1, since `is_author` has no API).
-- "Start learning free" and the lesson rows link to `/learn/<slug>/<lessonId>`, which M8 builds; until then they
-  are 404. Sign-up links carry that path as `returnTo`.
-- `course.getPublic` is 404 for an unpublished course, for everyone. M8 opens unpublished courses to learners who
-  started them, on the lesson pages.
 - Icons on public pages are drawn in the browser (`icon.serverBundle: false`), so the server HTML has empty icon
   spans until the page loads.
 - `max-age=60` only helps browsers: Cloudflare doesn't cache Worker responses by default. Edge caching can come
@@ -228,9 +251,20 @@ Still open: certificate names outside the Latin alphabet ([open-questions.md](op
   stamp, but no streak day, and the streak doesn't move.
 - If the award rules change, change `scripts/rebuild-point-totals.sql` in the same pull request; its test compares
   it with the live totals.
+- `course.getPublic` stays 404 for an unpublished course, for everyone; learners who started it reach it through
+  `/learn` and My learning.
+- Quiz lessons show "Lesson quizzes open soon." in the player until M9. An empty quiz is hidden from learners.
+- `savingLearnerId`'s author check in `openLesson` survives removal by design: an author is always in preview
+  mode and only learner mode saves, so it only skips a needless read.
+- The document "Mark as complete" batch's row-count check is proven only at the statement level
+  (`progress.repository.test.ts`): if it were removed, the ledger key would still stop a double payment, so no
+  service test can see the difference.
+- Progress beats are sent with `fetch` while the page is open and once on `pagehide`; a beat lost when the tab
+  closes costs at most 20 s of credit.
+- The real YouTube player was not run in this build container (no YouTube access); CI uses a stand-in API.
 - Not set up yet: `.claude/` subagents and commands, `.mcp.json`.
 
 ## Next
 
-M8 (lesson player and progress): opening a lesson starts the course, heartbeats complete video lessons, and each
-completion adds `pointAwardSteps` to its batch. See [plan.md](plan.md).
+M9 (lesson quizzes): quiz attempts in the player, `quiz_first_pass` points, and the quiz lessons count once passed.
+See [plan.md](plan.md).

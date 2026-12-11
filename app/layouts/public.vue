@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { refreshSignedIn, useSignedIn } from "~/features/auth";
 import { signInPath, signUpPath } from "~/features/catalog";
+import { carryOverWatchedVideos } from "~/features/learn";
 
 // Header for the public, server-rendered pages (home, catalog, course page). The server renders the visitor view
 // (cached for everyone); once in the browser it asks who is signed in and swaps the account links.
@@ -8,8 +9,10 @@ import { signInPath, signUpPath } from "~/features/catalog";
 const route = useRoute();
 const signedIn = useSignedIn();
 
-onMounted(() => {
-  void refreshSignedIn();
+onMounted(async () => {
+  await refreshSignedIn();
+  // Back from sign-up or sign-in on a public page: videos watched as a visitor carry over (no points).
+  if (signedIn.value) await carryOverWatchedVideos();
 });
 </script>
 
@@ -33,11 +36,18 @@ onMounted(() => {
         </div>
         <nav class="flex items-center gap-4 text-sm">
           <!-- /settings and /sign-up show Turnstile and need their own CSP: plain links, full page loads. -->
-          <a
-            v-if="signedIn"
-            href="/settings"
-            class="text-muted hover:text-default"
-          >Settings</a>
+          <template v-if="signedIn">
+            <NuxtLink
+              to="/my-learning"
+              class="text-muted hover:text-default"
+            >
+              My learning
+            </NuxtLink>
+            <a
+              href="/settings"
+              class="text-muted hover:text-default"
+            >Settings</a>
+          </template>
           <template v-else>
             <NuxtLink
               :to="signInPath(route.fullPath)"

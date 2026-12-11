@@ -40,6 +40,12 @@ export default defineNuxtConfig({
         "lucide:bookmark-check",
         "lucide:lock",
         "lucide:graduation-cap",
+        // Lesson player and My learning (M8).
+        "lucide:sparkles",
+        "lucide:file-down",
+        "lucide:arrow-left",
+        "lucide:arrow-right",
+        "lucide:book-open",
       ],
     },
   },
@@ -80,6 +86,9 @@ export default defineNuxtConfig({
     "/reset-password": { ssr: false },
     "/settings": { ssr: false },
     "/author/**": { ssr: false },
+    // Lesson player and My learning (M8): personal progress, SPA, no ads.
+    "/learn/**": { ssr: false },
+    "/my-learning": { ssr: false },
   },
 
   // The cloudflare_module preset makes NuxtHub pick the R2 driver, which needs a real binding.

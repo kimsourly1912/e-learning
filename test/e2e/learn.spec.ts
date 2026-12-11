@@ -1,0 +1,275 @@
+import type { BrowserContext, Page } from "@playwright/test";
+import { expect, test } from "@nuxt/test-utils/playwright";
+import { rpcAs, seedAuthor, seedLearner } from "./author-helpers";
+
+// M8's "done when" on the built Worker: as a visitor you watch a video and see the prompt, sign up (or sign in), and
+// land back on the same lesson with your progress kept; a signed-in learner's video reports progress and completes
+// at 90%; a document is marked complete; My learning shows the course.
+//
+// CI plays videos through a stand-in for the YouTube IFrame API, served by Playwright at the real script URL (so the
+// page's CSP is tested as is) and needing no network: YouTube often challenges datacenter IPs (owner's decision,
+// Dec 11). The stand-in plays at 1x in real time, so the server's real-time credit is exercised as it is.
+// A real unlisted video runs only with E2E_YOUTUBE=1 and E2E_YOUTUBE_VIDEO_ID (by hand, and on staging).
+
+const HOST = "http://127.0.0.1:8787";
+const VIDEO_SECONDS = 12;
+
+const YOUTUBE_STAND_IN = `
+window.YT = {
+  Player: function (element, options) {
+    var time = 0;
+    var timer = null;
+    var events = options.events || {};
+    var button = document.createElement("button");
+    button.textContent = "Play the stand-in video";
+    button.setAttribute("data-testid", "stand-in-play");
+    element.appendChild(button);
+    function report(state) { if (events.onStateChange) events.onStateChange({ data: state }); }
+    button.addEventListener("click", function () {
+      if (timer) return;
+      report(1);
+      timer = setInterval(function () {
+        time += 1;
+        if (time >= ${VIDEO_SECONDS}) { clearInterval(timer); timer = null; report(0); }
+      }, 1000);
+    });
+    this.getCurrentTime = function () { return time; };
+    this.playVideo = function () { button.click(); };
+    this.destroy = function () { if (timer) clearInterval(timer); };
+    setTimeout(function () { if (events.onReady) events.onReady(); }, 0);
+  },
+};
+setTimeout(function () { if (window.onYouTubeIframeAPIReady) window.onYouTubeIframeAPIReady(); }, 0);
+`;
+
+async function useYouTubeStandIn(context: BrowserContext) {
+  await context.route("https://www.youtube.com/iframe_api", (route) =>
+    route.fulfill({ status: 200, contentType: "text/javascript", body: YOUTUBE_STAND_IN }));
+}
+
+function collectProblems(page: Page) {
+  const problems: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") problems.push(message.text());
+  });
+  page.on("pageerror", (error) => problems.push(error.message));
+  return problems;
+}
+
+interface PublishedCourse {
+  slug: string;
+  videoId: string;
+  documentId: string;
+}
+
+/** A published course built through the author API: a 12 s YouTube video and a document, and a pool of 20. */
+async function publishCourse(page: Page, goto: (url: string, options: { waitUntil: "hydration" }) => Promise<unknown>, options: { suffix: string; videoRef: string; videoSeconds: number }): Promise<PublishedCourse> {
+  const { suffix, videoRef, videoSeconds } = options;
+  const email = `learn-author-${suffix}@example.com`;
+  const password = "author password long enough";
+  await seedAuthor(email, password);
+  await goto("/sign-in?returnTo=/author", { waitUntil: "hydration" });
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.waitForURL((url) => url.pathname === "/author");
+  const rpc = rpcAs(page, HOST);
+
+  const category = await rpc.category.create({ name: `Learning ${suffix}`, slug: `learning-${suffix}` });
+  const title = `Player course ${suffix}`;
+  const slug = `player-course-${suffix}`;
+  let course = await rpc.course.create({ title, slug });
+  course = await rpc.section.create({ courseId: course.id, title: "Start here" });
+  const sectionId = course.sections[0]?.id ?? "";
+  const video = await rpc.lesson.create({ type: "video", sectionId, title: "Watch this", durationSeconds: videoSeconds, video: { source: "youtube", ref: videoRef } });
+  const document = await rpc.lesson.create({ type: "document", sectionId, title: "Read this", durationSeconds: 120 });
+  await rpc.lesson.update({
+    id: document.id,
+    expectedVersion: document.version,
+    title: "Read this",
+    durationSeconds: 120,
+    documentBody: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "The reading text." }] }] },
+  });
+  course = await rpc.course.get({ id: course.id });
+  course = await rpc.course.update({ id: course.id, expectedVersion: course.version, title, slug, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10 });
+  for (let n = 1; n <= 20; n += 1) {
+    await rpc.question.create({ pool: "exam", sectionId, question: { type: "true_false", prompt: `Claim ${n}`, explanation: null, correct: n % 2 === 0 } });
+  }
+  await rpc.course.publish({ id: course.id, expectedVersion: course.version });
+  return { slug, videoId: video.id, documentId: document.id };
+}
+
+async function signIn(page: Page, email: string, password: string) {
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+}
+
+/**
+ * Waits until the page itself is at `path`. A glob like `**\/learn/...` would also match the sign-in or sign-up page,
+ * whose `returnTo` the router shows with plain slashes.
+ */
+function waitForPath(page: Page, path: string, options: { timeout?: number } = {}) {
+  return page.waitForURL((url) => url.pathname === path, options);
+}
+
+function outlineLesson(page: Page, lessonId: string) {
+  return page.getByTestId(`outline-lesson-${lessonId}`);
+}
+
+test("the lesson pages carry a CSP that allows only the YouTube and Vimeo players", async ({ request }) => {
+  const response = await request.get("/learn/any-course/0190a1b2-0000-7000-8000-000000000000");
+  const csp = response.headers()["content-security-policy"] ?? "";
+  expect(csp).toContain("frame-src https://www.youtube-nocookie.com https://player.vimeo.com");
+  expect(csp).toMatch(/script-src 'self' https:\/\/www\.youtube\.com/);
+  const other = (await request.get("/courses")).headers()["content-security-policy"] ?? "";
+  expect(other).toContain("frame-src 'none'");
+});
+
+test("a signed-in learner's video completes at 90% from real-time heartbeats, and a document by Mark as complete", async ({ page, goto, browser }) => {
+  test.setTimeout(120_000);
+  const suffix = `l${Date.now().toString(36)}`;
+  const course = await publishCourse(page, goto, { suffix, videoRef: "aaaaaaaaaaa", videoSeconds: VIDEO_SECONDS });
+
+  const email = `learner-${suffix}@example.com`;
+  const password = "learner password long enough";
+  await seedLearner(email, password);
+  const context = await browser.newContext();
+  await useYouTubeStandIn(context);
+  const learner = await context.newPage();
+  const problems = collectProblems(learner);
+
+  const lessonPath = `/learn/${course.slug}/${course.videoId}`;
+  await learner.goto(`${HOST}/sign-in?returnTo=${encodeURIComponent(lessonPath)}`);
+  await signIn(learner, email, password);
+  await waitForPath(learner, lessonPath);
+  await expect(learner.getByTestId("course-percent")).toContainText("0 of 2 done");
+
+  await learner.getByTestId("stand-in-play").click();
+  // The video ends after 12 s; the last beat is credited only real time, which is enough for 90%.
+  await expect(outlineLesson(learner, course.videoId)).toHaveAttribute("data-completed", "true", { timeout: 30_000 });
+  await expect(learner.getByTestId("course-percent")).toContainText("1 of 2 done · 50%");
+
+  await outlineLesson(learner, course.documentId).click();
+  await expect(learner.getByText("The reading text.")).toBeVisible();
+  await learner.getByTestId("mark-complete").click();
+  await expect(learner.getByTestId("document-done")).toBeVisible();
+  await expect(learner.getByTestId("course-percent")).toContainText("2 of 2 done · 100%");
+
+  await learner.getByRole("link", { name: "My learning" }).click();
+  await expect(learner.getByTestId(`my-course-${course.slug}`)).toContainText("All lessons done");
+  expect(problems).toEqual([]);
+  await context.close();
+});
+
+test("a visitor watches a video, gets the prompts, signs in and lands back on the lesson with the video done", async ({ page, goto, browser }) => {
+  test.setTimeout(120_000);
+  const suffix = `v${Date.now().toString(36)}`;
+  const course = await publishCourse(page, goto, { suffix, videoRef: "bbbbbbbbbbb", videoSeconds: VIDEO_SECONDS });
+  const email = `visitor-${suffix}@example.com`;
+  const password = "visitor password long enough";
+  await seedLearner(email, password);
+
+  const context = await browser.newContext();
+  await useYouTubeStandIn(context);
+  const visitor = await context.newPage();
+  const problems = collectProblems(visitor);
+  const lessonPath = `/learn/${course.slug}/${course.videoId}`;
+
+  // From the public course page, "Start learning free" opens the first lesson as a full page.
+  await visitor.goto(`${HOST}/courses/${course.slug}`);
+  await visitor.getByTestId("start-learning").click();
+  await waitForPath(visitor, lessonPath);
+  await expect(visitor.getByTestId("course-percent")).toHaveCount(0);
+
+  await visitor.getByTestId("stand-in-play").click();
+  // Prompt 2, only when the video ends.
+  await expect(visitor.getByTestId("sign-up-prompt")).toHaveCount(0);
+  await expect(visitor.getByText("Sign up free to save your progress and take the quiz.")).toBeVisible({ timeout: 30_000 });
+
+  // Prompt 4 after a reload; once closed it stays closed on this page for this visit.
+  await visitor.reload();
+  const hint = visitor.getByTestId("sign-up-prompt").filter({ hasText: "You watched 1 of 1 video. Sign up to keep this progress." });
+  await expect(hint).toBeVisible();
+  await hint.getByRole("button", { name: "Close" }).click();
+  await expect(hint).toHaveCount(0);
+  await visitor.reload();
+  await expect(visitor.getByTestId("lesson-outline")).toBeVisible();
+  await expect(visitor.getByTestId("sign-up-prompt")).toHaveCount(0);
+
+  // Prompt 1: the document is locked, with no content sent.
+  await outlineLesson(visitor, course.documentId).click();
+  await expect(visitor.getByText("Sign up free to open this reading.")).toBeVisible();
+  await expect(visitor.getByText("The reading text.")).toHaveCount(0);
+
+  // Prompt 7: sign in from the document and come back to it, the reading now open and the video carried over.
+  await visitor.getByRole("link", { name: "I have an account" }).click();
+  await signIn(visitor, email, password);
+  await waitForPath(visitor, `/learn/${course.slug}/${course.documentId}`);
+  await expect(visitor.getByText("The reading text.")).toBeVisible();
+  await expect(outlineLesson(visitor, course.videoId)).toHaveAttribute("data-completed", "true");
+  await expect(visitor.getByTestId("course-percent")).toContainText("1 of 2 done");
+  expect(await visitor.evaluate(() => localStorage.getItem("elearning:watched-videos:v1"))).toBeNull();
+  expect(problems).toEqual([]);
+  await context.close();
+});
+
+test.describe("with internet", () => {
+  test.skip(!process.env.E2E_NETWORK, "needs internet for Turnstile siteverify (CI sets E2E_NETWORK=1)");
+
+  test("done when: a visitor watches, sees the prompt, signs up and lands back on the same lesson with progress kept", async ({ page, goto, browser }) => {
+    test.setTimeout(150_000);
+    const suffix = `s${Date.now().toString(36)}`;
+    const course = await publishCourse(page, goto, { suffix, videoRef: "ccccccccccc", videoSeconds: VIDEO_SECONDS });
+    const context = await browser.newContext();
+    await useYouTubeStandIn(context);
+    const visitor = await context.newPage();
+    const lessonPath = `/learn/${course.slug}/${course.videoId}`;
+
+    await visitor.goto(`${HOST}${lessonPath}`);
+    await visitor.getByTestId("stand-in-play").click();
+    const prompt = visitor.getByTestId("sign-up-prompt");
+    await expect(prompt).toContainText("Sign up free to save your progress", { timeout: 30_000 });
+    await prompt.getByTestId("prompt-sign-up").click();
+    await waitForPath(visitor, "/sign-up");
+
+    await visitor.getByLabel("Email").fill(`signup-${suffix}@example.com`);
+    await visitor.getByLabel("Password").fill("sign up password long enough");
+    // Cloudflare's test widget passes on its own after a moment; until then the form asks to complete the check.
+    await expect(async () => {
+      if (new URL(visitor.url()).pathname === "/sign-up") await visitor.getByRole("button", { name: "Sign up", exact: true }).click({ timeout: 2_000 });
+      await waitForPath(visitor, lessonPath, { timeout: 3_000 });
+    }).toPass({ timeout: 30_000 });
+
+    await expect(outlineLesson(visitor, course.videoId)).toHaveAttribute("data-completed", "true");
+    await expect(visitor.getByTestId("course-percent")).toContainText("1 of 2 done");
+    await context.close();
+  });
+});
+
+test.describe("a real unlisted YouTube video", () => {
+  const videoId = process.env.E2E_YOUTUBE_VIDEO_ID ?? "";
+  const videoSeconds = Number(process.env.E2E_YOUTUBE_VIDEO_SECONDS ?? "20");
+  test.skip(!process.env.E2E_YOUTUBE || !videoId, "opt-in: E2E_YOUTUBE=1 and E2E_YOUTUBE_VIDEO_ID (owner's decision, Dec 11)");
+
+  test("reports progress and completes the lesson", async ({ page, goto, browser }) => {
+    test.setTimeout(120_000 + videoSeconds * 2_000);
+    const suffix = `y${Date.now().toString(36)}`;
+    const course = await publishCourse(page, goto, { suffix, videoRef: videoId, videoSeconds });
+    const email = `youtube-${suffix}@example.com`;
+    const password = "youtube password long enough";
+    await seedLearner(email, password);
+    const context = await browser.newContext();
+    const learner = await context.newPage();
+    const problems = collectProblems(learner);
+    const lessonPath = `/learn/${course.slug}/${course.videoId}`;
+
+    await learner.goto(`${HOST}/sign-in?returnTo=${encodeURIComponent(lessonPath)}`);
+    await signIn(learner, email, password);
+    await waitForPath(learner, lessonPath);
+    await learner.frameLocator("iframe[src*='youtube-nocookie.com']").locator(".ytp-large-play-button").click();
+    await expect(outlineLesson(learner, course.videoId)).toHaveAttribute("data-completed", "true", { timeout: videoSeconds * 1_000 + 60_000 });
+    expect(problems.filter((problem) => problem.includes("Content Security Policy"))).toEqual([]);
+    await context.close();
+  });
+});

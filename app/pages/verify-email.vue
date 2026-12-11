@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { safeReturnPath } from "#shared/utils/return-path";
-import { isTurnstilePage } from "#shared/utils/turnstile-pages";
+import { needsFullPageLoad } from "#shared/utils/player-pages";
 import { authClient, authErrorMessage, useTurnstile } from "~/features/auth";
 
 useSeoMeta({ title: "Verify email · E-learning", robots: "noindex" });
@@ -101,7 +101,7 @@ async function resend() {
       <UButton
         class="mt-6"
         :to="returnTo"
-        :external="isTurnstilePage(returnTo)"
+        :external="needsFullPageLoad(returnTo)"
       >
         Continue
       </UButton>

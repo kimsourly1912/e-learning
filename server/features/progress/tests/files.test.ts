@@ -1,0 +1,84 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { findStoredFile } from "#server/features/courses";
+import { getLesson, updateLesson, uploadLessonImage, uploadLessonPdf } from "#server/features/courses/lessons.service";
+import { authorContext, fileOf, PDF_BYTES, PNG_BYTES } from "#server/features/courses/tests/fixtures";
+import { mayReadCourseFiles } from "#server/features/progress";
+import { openLesson } from "#server/features/progress/progress.service";
+import { createTestDb } from "#server/testing/db";
+import { createMemoryFileStore } from "#server/testing/files";
+import type { Db } from "#server/utils/db";
+import { AUTHOR, buildLearnerCourse, newLearner, T0, unpublish, VISITOR } from "./fixtures";
+import type { BuiltCourse } from "./fixtures";
+
+// Who may read a lesson file through /files (server/routes/files/...): the route asks findStoredFile which course a
+// file belongs to, and mayReadCourseFiles whether the caller may open that course.
+
+let db: Db;
+let course: BuiltCourse;
+const { store } = createMemoryFileStore();
+
+beforeEach(async () => {
+  ({ db } = await createTestDb());
+  course = await buildLearnerCourse(db, { slug: "files-course" });
+});
+
+function partsOf(src: string) {
+  const [, , folder = "", ownerId = "", fileName = ""] = src.split("/");
+  return { folder, ownerId, fileName };
+}
+
+async function imageInDocument(options: { saved: boolean }) {
+  const context = authorContext(db);
+  const { src } = await uploadLessonImage({ ...context, files: store, input: { id: course.documentId, file: fileOf(PNG_BYTES, "a.png", "image/png") } });
+  if (options.saved) {
+    const lesson = await getLesson({ db, id: course.documentId });
+    await updateLesson({
+      ...context,
+      input: { id: course.documentId, expectedVersion: lesson.version, title: "Reading", durationSeconds: 600, documentBody: { type: "doc", content: [{ type: "image", attrs: { src } }] } },
+    });
+  }
+  return src;
+}
+
+describe("lesson files for learners", () => {
+  it("opens an image the saved document shows to learners of the course, never to visitors", async () => {
+    const src = await imageInDocument({ saved: true });
+    const stored = await findStoredFile({ db, ...partsOf(src) });
+    expect(stored).toMatchObject({ isPublic: false, learnerCourse: { id: course.courseId, status: "published" } });
+
+    const learner = await newLearner(db, "reader");
+    expect(await mayReadCourseFiles({ db, actor: learner, course: stored!.learnerCourse! })).toBe(true);
+    expect(await mayReadCourseFiles({ db, actor: VISITOR, course: stored!.learnerCourse! })).toBe(false);
+    expect(await mayReadCourseFiles({ db, actor: AUTHOR, course: stored!.learnerCourse! })).toBe(true);
+  });
+
+  it("keeps an image the saved text doesn't show, and every PDF, for the author only", async () => {
+    const src = await imageInDocument({ saved: false });
+    expect(await findStoredFile({ db, ...partsOf(src) })).toMatchObject({ learnerCourse: null });
+
+    const lesson = await getLesson({ db, id: course.documentId });
+    await uploadLessonPdf({ ...authorContext(db), files: store, input: { id: course.documentId, expectedVersion: lesson.version, file: fileOf(PDF_BYTES, "a.pdf", "application/pdf") } });
+    const pdfKey = (await getLesson({ db, id: course.documentId })).pdfUrl;
+    expect(pdfKey).toBeTruthy();
+    expect(await findStoredFile({ db, ...partsOf(pdfKey!) })).toMatchObject({ learnerCourse: null });
+  });
+
+  it("opens an unpublished course's images only to learners who started it", async () => {
+    const src = await imageInDocument({ saved: true });
+    const starter = await newLearner(db, "starter");
+    const stranger = await newLearner(db, "stranger");
+    await openLesson({ db, actor: starter, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
+    await unpublish(db, course.courseId);
+
+    const stored = await findStoredFile({ db, ...partsOf(src) });
+    expect(stored?.learnerCourse).toEqual({ id: course.courseId, status: "unpublished" });
+    expect(await mayReadCourseFiles({ db, actor: starter, course: stored!.learnerCourse! })).toBe(true);
+    expect(await mayReadCourseFiles({ db, actor: stranger, course: stored!.learnerCourse! })).toBe(false);
+  });
+
+  it("never opens a draft's images to learners", async () => {
+    const draft = await buildLearnerCourse(db, { slug: "draft-files", publish: false });
+    const learner = await newLearner(db, "reader");
+    expect(await mayReadCourseFiles({ db, actor: learner, course: { id: draft.courseId, status: "draft" } })).toBe(false);
+  });
+});

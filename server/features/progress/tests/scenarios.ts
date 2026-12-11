@@ -1,0 +1,375 @@
+// The progress tests, written once and run on SQLite (progress.service.test.ts) and on local D1
+// (progress.d1.test.ts): the heartbeat's compare-and-set, the upserts with a WHERE on their update and the points
+// in the same batch are where the two drivers could differ. Every test uses its own course slug and user ids, so one
+// database can hold them all.
+import { and, eq } from "drizzle-orm";
+import { expect, it } from "vitest";
+import type { Actor } from "#server/auth/actor";
+import { pointEvents } from "#server/db/schema/points";
+import { courseProgress, lessonProgress } from "#server/db/schema/progress";
+import { carryoverStatement } from "#server/features/progress/progress.repository";
+import { carryOver, completeDocument, getMyLearning, openLesson, recordHeartbeat } from "#server/features/progress/progress.service";
+import type { Db } from "#server/utils/db";
+import {
+  AUTHOR,
+  buildLearnerCourse,
+  errorOf,
+  newLearner,
+  NEXT_DAY,
+  removeLessonAsAuthor,
+  T0,
+  unpublish,
+  VISITOR,
+} from "./fixtures";
+import type { BuiltCourse } from "./fixtures";
+
+const SECOND = 1000;
+
+async function ledgerOf(db: Db, userId: string) {
+  return db
+    .select({ reason: pointEvents.reason, itemKey: pointEvents.itemKey, points: pointEvents.points })
+    .from(pointEvents)
+    .where(eq(pointEvents.userId, userId))
+    .all();
+}
+
+async function lessonRow(db: Db, userId: string, lessonId: string) {
+  return db
+    .select()
+    .from(lessonProgress)
+    .where(and(eq(lessonProgress.userId, userId), eq(lessonProgress.lessonId, lessonId)))
+    .get();
+}
+
+async function progressRowsOf(db: Db, userId: string) {
+  const [courses, lessons] = await Promise.all([
+    db.select().from(courseProgress).where(eq(courseProgress.userId, userId)).all(),
+    db.select().from(lessonProgress).where(eq(lessonProgress.userId, userId)).all(),
+  ]);
+  return { courses, lessons };
+}
+
+interface BeatOptions {
+  db: Db;
+  actor: Actor;
+  lessonId: string;
+  at: number;
+  position: number;
+}
+
+function beat(options: BeatOptions) {
+  const { db, actor, lessonId, at, position } = options;
+  return recordHeartbeat({ db, actor, input: { lessonId, positionSeconds: position }, now: at });
+}
+
+/** Opens the video, then plays it at 1x with a beat every 20 s until `until` seconds. Returns the last beat's time. */
+async function watch(options: { db: Db; actor: Actor; course: BuiltCourse; until: number; start?: number }) {
+  const { db, actor, course, until, start = T0 } = options;
+  await openLesson({ db, actor, courseSlug: course.slug, lessonId: course.videoId, now: start });
+  let at = start;
+  for (let position = 0; position <= until; position += 20) {
+    at = start + position * SECOND;
+    await beat({ db, actor, lessonId: course.videoId, at, position });
+  }
+  return at;
+}
+
+export function defineProgressTests(getDb: () => Db) {
+  let counter = 0;
+  async function setup(options: { publish?: boolean } = {}) {
+    counter += 1;
+    const db = getDb();
+    const course = await buildLearnerCourse(db, { slug: `progress-course-${counter}`, publish: options.publish });
+    const learner = await newLearner(db, `learner-${counter}`);
+    return { db, course, learner, userId: `learner-${counter}` };
+  }
+
+  it("opening any visible lesson starts the course; a visitor's open writes nothing", async () => {
+    const { db, course, learner, userId } = await setup();
+    const visitorPage = await openLesson({ db, actor: VISITOR, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
+    expect(visitorPage.mode).toBe("visitor");
+    // A visitor gets no document content, only the lock.
+    expect(visitorPage.lesson).toMatchObject({ locked: true, document: null, hasPdf: false });
+
+    const page = await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
+    expect(page.mode).toBe("learner");
+    expect(page.lesson.locked).toBe(false);
+    expect(page.lesson.document).toMatchObject({ type: "doc" });
+    expect((await progressRowsOf(db, userId)).courses).toEqual([
+      { userId, courseId: course.courseId, startedAt: T0, lastLessonId: course.documentId, lastActivityAt: T0, completedAt: null },
+    ]);
+
+    // Opening another lesson later keeps the start time and moves "continue" and the activity time forward.
+    await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.videoId, now: T0 + 60 * SECOND });
+    // A late request (stamped earlier) never moves the activity time back.
+    await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.videoId, now: T0 + 30 * SECOND });
+    expect((await progressRowsOf(db, userId)).courses[0]).toMatchObject({ startedAt: T0, lastLessonId: course.videoId, lastActivityAt: T0 + 60 * SECOND });
+  });
+
+  it("a skip ahead credits only the real time since the last beat (up to 2x), never the jump", async () => {
+    const { db, course, learner, userId } = await setup();
+    await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.videoId, now: T0 });
+    // First beat: nothing to measure from, so only the 5 s margin, even when the player claims 280 s.
+    expect(await beat({ db, actor: learner, lessonId: course.videoId, at: T0, position: 280 })).toMatchObject({ positionSeconds: 5, completed: false });
+    // 20 s later the player claims 290 s: credited 2 x 20 + 5 = 45 (the margin counts once per lesson, not per beat).
+    expect(await beat({ db, actor: learner, lessonId: course.videoId, at: T0 + 20 * SECOND, position: 290 })).toMatchObject({ positionSeconds: 45 });
+    // Seeking back never lowers the credited position.
+    expect(await beat({ db, actor: learner, lessonId: course.videoId, at: T0 + 21 * SECOND, position: 10 })).toMatchObject({ positionSeconds: 45 });
+    expect(await lessonRow(db, userId, course.videoId)).toMatchObject({ videoPositionSeconds: 45, lastBeatAt: T0 + 21 * SECOND, completedAt: null });
+    expect(await ledgerOf(db, userId)).toEqual([]);
+  });
+
+  it("beats sent every 200 ms credit no more than 2x the real time since the first beat", async () => {
+    const { db, course, learner, userId } = await setup();
+    await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.videoId, now: T0 });
+    // 21 s of beats 200 ms apart, each claiming the end. Without the per-lesson cap each beat would add the 5 s
+    // margin and the 300 s video would be done (270 s) after about 11 s.
+    let result = await beat({ db, actor: learner, lessonId: course.videoId, at: T0, position: 300 });
+    for (let ms = 200; ms <= 21_000; ms += 200) {
+      result = await beat({ db, actor: learner, lessonId: course.videoId, at: T0 + ms, position: 300 });
+    }
+    expect(result).toMatchObject({ positionSeconds: 2 * 21 + 5, completed: false });
+    expect((await lessonRow(db, userId, course.videoId))?.completedAt).toBeNull();
+    expect(await ledgerOf(db, userId)).toEqual([]);
+  });
+
+  it("watching at 2x completes the lesson in about half its length", async () => {
+    const { db, course, learner, userId } = await setup();
+    await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.videoId, now: T0 });
+    let result = await beat({ db, actor: learner, lessonId: course.videoId, at: T0, position: 0 });
+    for (let elapsed = 20; !result.completed && elapsed <= 200; elapsed += 20) {
+      result = await beat({ db, actor: learner, lessonId: course.videoId, at: T0 + elapsed * SECOND, position: elapsed * 2 });
+    }
+    // 90% of 300 s is 270 s; at 2x that is reached after 140 s of real time.
+    expect(result.completed).toBe(true);
+    expect((await lessonRow(db, userId, course.videoId))?.lastBeatAt).toBe(T0 + 140 * SECOND);
+  });
+
+  it("two tabs don't add up: their beats share one clock, and a beat that raced another is refused whole", async () => {
+    const { db, course, learner, userId } = await setup();
+    await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.videoId, now: T0 });
+    await beat({ db, actor: learner, lessonId: course.videoId, at: T0, position: 0 });
+    // Tab A and tab B both play from 0. Tab A beats at 20 s; tab B, one second later, can add only 1 s of real time.
+    await beat({ db, actor: learner, lessonId: course.videoId, at: T0 + 20 * SECOND, position: 20 });
+    expect(await beat({ db, actor: learner, lessonId: course.videoId, at: T0 + 21 * SECOND, position: 120 })).toMatchObject({ positionSeconds: 27 });
+
+    // Two beats read the same row at once: one wins, the other changes nothing (409 PROGRESS_CHANGED).
+    const results = await Promise.allSettled([
+      beat({ db, actor: learner, lessonId: course.videoId, at: T0 + 40 * SECOND, position: 47 }),
+      beat({ db, actor: learner, lessonId: course.videoId, at: T0 + 40 * SECOND, position: 47 }),
+    ]);
+    const refused = results.filter((result) => result.status === "rejected");
+    expect(refused).toHaveLength(1);
+    for (const result of refused) expect((result as PromiseRejectedResult).reason).toMatchObject({ code: "PROGRESS_CHANGED", status: 409 });
+    expect((await lessonRow(db, userId, course.videoId))?.videoPositionSeconds).toBe(47);
+  });
+
+  it("completes a video at 90% and pays 5 points once, in the same batch, whatever comes after", async () => {
+    const { db, course, learner, userId } = await setup();
+    const lastBeat = await watch({ db, actor: learner, course, until: 260 });
+    expect((await lessonRow(db, userId, course.videoId))?.completedAt).toBeNull();
+    // 270 s of 300 s: done.
+    expect(await beat({ db, actor: learner, lessonId: course.videoId, at: lastBeat + 10 * SECOND, position: 270 })).toMatchObject({ completed: true });
+    expect(await lessonRow(db, userId, course.videoId)).toMatchObject({ completedVia: "video", completedAt: lastBeat + 10 * SECOND });
+
+    // More beats, a rewatch on another day and reopening pay nothing more and never change how it was done.
+    await beat({ db, actor: learner, lessonId: course.videoId, at: lastBeat + 30 * SECOND, position: 290 });
+    await watch({ db, actor: learner, course, until: 280, start: NEXT_DAY });
+    expect(await ledgerOf(db, userId)).toEqual([
+      { reason: "lesson_done", itemKey: course.videoId, points: 5 },
+      { reason: "streak_day", itemKey: "2026-12-11", points: 5 },
+    ]);
+    expect(await lessonRow(db, userId, course.videoId)).toMatchObject({ completedVia: "video", completedAt: lastBeat + 10 * SECOND });
+  });
+
+  it("marks a document complete once and pays once; a double click is answered as done", async () => {
+    const { db, course, learner, userId } = await setup();
+    await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
+    const results = await Promise.all([
+      completeDocument({ db, actor: learner, lessonId: course.documentId, now: T0 + SECOND }),
+      completeDocument({ db, actor: learner, lessonId: course.documentId, now: T0 + SECOND }),
+    ]);
+    expect(results).toEqual([{ completed: true, saved: true }, { completed: true, saved: true }]);
+    await completeDocument({ db, actor: learner, lessonId: course.documentId, now: NEXT_DAY });
+    expect(await ledgerOf(db, userId)).toEqual([
+      { reason: "lesson_done", itemKey: course.documentId, points: 5 },
+      { reason: "streak_day", itemKey: "2026-12-11", points: 5 },
+    ]);
+    expect(await lessonRow(db, userId, course.documentId)).toMatchObject({ completedVia: "document", completedAt: T0 + SECOND });
+
+    // Mark as complete works only on a document; a video is 404, as for a lesson that isn't there.
+    expect(await errorOf(completeDocument({ db, actor: learner, lessonId: course.videoId, now: T0 }))).toMatchObject({ code: "LESSON_NOT_FOUND" });
+    expect(await errorOf(beat({ db, actor: learner, lessonId: course.documentId, at: T0, position: 0 }))).toMatchObject({ code: "LESSON_NOT_FOUND" });
+  });
+
+  it("does not pay for a lesson already done, even when its row has no points (carryover)", async () => {
+    const { db, course, learner, userId } = await setup();
+    expect(await carryOver({ db, actor: learner, input: { lessonIds: [course.videoId] }, now: T0 })).toEqual({ carriedOver: 1 });
+    await watch({ db, actor: learner, course, until: 300 });
+    expect(await ledgerOf(db, userId)).toEqual([]);
+    expect(await lessonRow(db, userId, course.videoId)).toMatchObject({ completedVia: "carryover" });
+  });
+
+  it("a lesson opened under another course's address is 404 and starts nothing", async () => {
+    const { db, course, learner, userId } = await setup();
+    counter += 1;
+    const other = await buildLearnerCourse(db, { slug: `progress-course-${counter}` });
+    for (const actor of [learner, VISITOR]) {
+      expect(await errorOf(openLesson({ db, actor, courseSlug: course.slug, lessonId: other.documentId, now: T0 }))).toMatchObject({ code: "LESSON_NOT_FOUND" });
+    }
+    expect(await progressRowsOf(db, userId)).toEqual({ courses: [], lessons: [] });
+  });
+
+  it("carryover marks visible videos done, starts their course and pays nothing", async () => {
+    const { db, course, learner, userId } = await setup();
+    // A second published course and an unpublished one the learner never started.
+    counter += 1;
+    const other = await buildLearnerCourse(db, { slug: `progress-course-${counter}` });
+    counter += 1;
+    const hidden = await buildLearnerCourse(db, { slug: `progress-course-${counter}` });
+    await unpublish(db, hidden.courseId);
+
+    const result = await carryOver({
+      db,
+      actor: learner,
+      input: { lessonIds: [course.videoId, other.videoId, hidden.videoId, course.documentId, course.quizId, course.emptyQuizId] },
+      now: T0,
+    });
+    // Only the two videos of courses the learner may open; the document, the quizzes and the unpublished course's
+    // video are skipped.
+    expect(result).toEqual({ carriedOver: 2 });
+    const rows = await progressRowsOf(db, userId);
+    expect(rows.courses.map((row) => row.courseId).sort()).toEqual([course.courseId, other.courseId].sort());
+    expect(rows.lessons.map((row) => [row.lessonId, row.completedVia]).sort()).toEqual(
+      [[course.videoId, "carryover"], [other.videoId, "carryover"]].sort(),
+    );
+    expect(await ledgerOf(db, userId)).toEqual([]);
+
+    // Again: nothing new.
+    expect(await carryOver({ db, actor: learner, input: { lessonIds: [course.videoId] }, now: T0 + SECOND })).toEqual({ carriedOver: 0 });
+  });
+
+  it("carryover never changes how a done lesson was done", async () => {
+    const { db, course, learner, userId } = await setup();
+    await watch({ db, actor: learner, course, until: 280 });
+    // Sent straight to the statement too, as a race would: the update's WHERE keeps the video completion.
+    await carryoverStatement({ db, userId, lessons: [{ courseId: course.courseId, lessonId: course.videoId }], now: NEXT_DAY }).run();
+    await carryOver({ db, actor: learner, input: { lessonIds: [course.videoId] }, now: NEXT_DAY });
+    expect(await lessonRow(db, userId, course.videoId)).toMatchObject({ completedVia: "video", completedAt: T0 + 280 * SECOND });
+  });
+
+  it("a removed lesson and an empty quiz are hidden and leave the finish rule", async () => {
+    const { db, course, learner } = await setup();
+    const page = await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.videoId, now: T0 });
+    // Video, document and the quiz with a question; the empty quiz is hidden.
+    expect(page.sections.flatMap((section) => section.lessons.map((lesson) => lesson.id))).toEqual([course.videoId, course.documentId, course.quizId]);
+    expect(page.lessonCount).toBe(3);
+    expect(await errorOf(openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.emptyQuizId, now: T0 }))).toMatchObject({ code: "LESSON_NOT_FOUND", status: 404 });
+
+    await completeDocument({ db, actor: learner, lessonId: course.documentId, now: T0 });
+    expect((await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.documentId, now: T0 })).percentDone).toBe(33);
+
+    // The author removes the video (soft remove: the learner's progress row points at it).
+    await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.videoId, now: T0 });
+    await beat({ db, actor: learner, lessonId: course.videoId, at: T0, position: 0 });
+    await removeLessonAsAuthor(db, course.videoId);
+    const after = await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
+    expect(after).toMatchObject({ lessonCount: 2, completedCount: 1, percentDone: 50 });
+    expect(await errorOf(openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.videoId, now: T0 }))).toMatchObject({ code: "LESSON_NOT_FOUND" });
+    expect(await errorOf(beat({ db, actor: learner, lessonId: course.videoId, at: T0 + 20 * SECOND, position: 20 }))).toMatchObject({ code: "LESSON_NOT_FOUND" });
+  });
+
+  it("an unpublished course stays open to learners who started it, and only to them", async () => {
+    const { db, course, learner, userId } = await setup();
+    const stranger = await newLearner(db, `${userId}-stranger`);
+    await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.videoId, now: T0 });
+    await unpublish(db, course.courseId);
+
+    expect((await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.documentId, now: T0 })).course.status).toBe("unpublished");
+    expect(await completeDocument({ db, actor: learner, lessonId: course.documentId, now: T0 })).toEqual({ completed: true, saved: true });
+    expect(await beat({ db, actor: learner, lessonId: course.videoId, at: T0, position: 0 })).toMatchObject({ saved: true });
+
+    for (const actor of [stranger, VISITOR]) {
+      expect(await errorOf(openLesson({ db, actor, courseSlug: course.slug, lessonId: course.videoId, now: T0 }))).toMatchObject({ code: "COURSE_NOT_FOUND", status: 404 });
+    }
+    expect(await errorOf(beat({ db, actor: stranger, lessonId: course.videoId, at: T0, position: 0 }))).toMatchObject({ code: "LESSON_NOT_FOUND" });
+    expect(await errorOf(completeDocument({ db, actor: stranger, lessonId: course.documentId, now: T0 }))).toMatchObject({ code: "LESSON_NOT_FOUND" });
+    expect((await progressRowsOf(db, `${userId}-stranger`)).courses).toEqual([]);
+  });
+
+  it("a draft is 404 to learners and visitors; the author previews it and nothing is saved or paid", async () => {
+    const { db, course, learner } = await setup({ publish: false });
+    for (const actor of [learner, VISITOR]) {
+      expect(await errorOf(openLesson({ db, actor, courseSlug: course.slug, lessonId: course.videoId, now: T0 }))).toMatchObject({ code: "COURSE_NOT_FOUND" });
+    }
+    expect(await errorOf(beat({ db, actor: learner, lessonId: course.videoId, at: T0, position: 0 }))).toMatchObject({ code: "LESSON_NOT_FOUND" });
+
+    const preview = await openLesson({ db, actor: AUTHOR, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
+    expect(preview).toMatchObject({ mode: "preview", lesson: { locked: false } });
+    expect(await beat({ db, actor: AUTHOR, lessonId: course.videoId, at: T0, position: 290 })).toEqual({ positionSeconds: 0, completed: false, saved: false });
+    expect(await completeDocument({ db, actor: AUTHOR, lessonId: course.documentId, now: T0 })).toEqual({ completed: false, saved: false });
+    expect(await carryOver({ db, actor: AUTHOR, input: { lessonIds: [course.videoId] }, now: T0 })).toEqual({ carriedOver: 0 });
+    expect(await progressRowsOf(db, AUTHOR.kind === "user" ? AUTHOR.userId : "")).toEqual({ courses: [], lessons: [] });
+    expect(await getMyLearning({ db, actor: AUTHOR })).toEqual({ inProgress: [], finished: [] });
+  });
+
+  it("the author's preview of a published course saves nothing, carryover included", async () => {
+    const { db, course } = await setup();
+    const preview = await openLesson({ db, actor: AUTHOR, courseSlug: course.slug, lessonId: course.videoId, now: T0 });
+    expect(preview).toMatchObject({ mode: "preview" });
+    expect(await beat({ db, actor: AUTHOR, lessonId: course.videoId, at: T0, position: 290 })).toEqual({ positionSeconds: 0, completed: false, saved: false });
+    expect(await completeDocument({ db, actor: AUTHOR, lessonId: course.documentId, now: T0 })).toEqual({ completed: false, saved: false });
+    expect(await carryOver({ db, actor: AUTHOR, input: { lessonIds: [course.videoId] }, now: T0 })).toEqual({ carriedOver: 0 });
+    expect(await progressRowsOf(db, AUTHOR.kind === "user" ? AUTHOR.userId : "")).toEqual({ courses: [], lessons: [] });
+  });
+
+  it("an unverified learner keeps progress but earns no points", async () => {
+    const { db, course } = await setup();
+    const unverified = await newLearner(db, `unverified-${counter}`, false);
+    await openLesson({ db, actor: unverified, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
+    expect(await completeDocument({ db, actor: unverified, lessonId: course.documentId, now: T0 })).toEqual({ completed: true, saved: true });
+    expect(await lessonRow(db, `unverified-${counter}`, course.documentId)).toMatchObject({ completedVia: "document" });
+    expect(await ledgerOf(db, `unverified-${counter}`)).toEqual([]);
+  });
+
+  it("keeps each learner's progress apart", async () => {
+    const { db, course, learner, userId } = await setup();
+    const other = await newLearner(db, `${userId}-other`);
+    await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
+    await completeDocument({ db, actor: learner, lessonId: course.documentId, now: T0 });
+
+    const theirPage = await openLesson({ db, actor: other, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
+    expect(theirPage).toMatchObject({ completedCount: 0, percentDone: 0, lesson: { completed: false } });
+    expect((await getMyLearning({ db, actor: other })).inProgress.map((item) => item.completedCount)).toEqual([0]);
+    expect((await getMyLearning({ db, actor: learner })).inProgress.map((item) => item.completedCount)).toEqual([1]);
+  });
+
+  it("My learning lists started courses, newest activity first, with percent done and where to continue", async () => {
+    const { db, course, learner } = await setup();
+    counter += 1;
+    const second = await buildLearnerCourse(db, { slug: `progress-course-${counter}` });
+    await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
+    await completeDocument({ db, actor: learner, lessonId: course.documentId, now: T0 + SECOND });
+    await openLesson({ db, actor: learner, courseSlug: second.slug, lessonId: second.videoId, now: T0 + 2 * SECOND });
+    await unpublish(db, second.courseId);
+
+    const view = await getMyLearning({ db, actor: learner });
+    expect(view.finished).toEqual([]);
+    expect(view.inProgress).toMatchObject([
+      { slug: second.slug, unpublished: true, lessonCount: 3, completedCount: 0, percentDone: 0, continueLessonId: second.videoId },
+      { slug: course.slug, unpublished: false, lessonCount: 3, completedCount: 1, percentDone: 33, continueLessonId: course.documentId },
+    ]);
+
+    // The last lesson removed: "continue" goes to the first lesson not done yet.
+    await removeLessonAsAuthor(db, second.videoId);
+    expect((await getMyLearning({ db, actor: learner })).inProgress[0]).toMatchObject({ lessonCount: 2, continueLessonId: second.documentId });
+  });
+
+  it("refuses a visitor on every progress write", async () => {
+    const { db, course } = await setup();
+    expect(await errorOf(beat({ db, actor: VISITOR, lessonId: course.videoId, at: T0, position: 0 }))).toMatchObject({ code: "UNAUTHENTICATED" });
+    expect(await errorOf(completeDocument({ db, actor: VISITOR, lessonId: course.documentId, now: T0 }))).toMatchObject({ code: "UNAUTHENTICATED" });
+    expect(await errorOf(carryOver({ db, actor: VISITOR, input: { lessonIds: [course.videoId] }, now: T0 }))).toMatchObject({ code: "UNAUTHENTICATED" });
+    expect(await errorOf(getMyLearning({ db, actor: VISITOR }))).toMatchObject({ code: "UNAUTHENTICATED" });
+  });
+}

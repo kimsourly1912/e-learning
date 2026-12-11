@@ -8,3 +8,4 @@ export * from "./jobs";
 export * from "./outbox";
 export * from "./points";
 export * from "./profiles";
+export * from "./progress";

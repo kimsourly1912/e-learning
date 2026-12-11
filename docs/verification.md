@@ -20,7 +20,12 @@ CI runs lint, typecheck, audit and `pnpm test` in one job, and the staging build
 on every pull request (`.github/workflows/ci.yml`), with the built Worker config check between build and e2e.
 On a machine whose preinstalled Chromium differs from the Playwright version, set `PLAYWRIGHT_CHROMIUM_PATH` to
 that browser. The account flow test (`test/e2e/account.spec.ts`) needs Turnstile's siteverify over the network,
-so it runs only with `E2E_NETWORK=1` (set in CI).
+so it runs only with `E2E_NETWORK=1` (set in CI), as does the lesson player's sign-up test.
+
+The lesson player e2e tests (`test/e2e/learn.spec.ts`) play videos through a stand-in for the YouTube IFrame API that
+Playwright serves at the real script URL, so CI needs no YouTube. A real unlisted video runs only with
+`E2E_YOUTUBE=1` and `E2E_YOUTUBE_VIDEO_ID=<id>` (optional `E2E_YOUTUBE_VIDEO_SECONDS`, default 20); the id is not
+set yet (owner's decision, Dec 11).
 
 ## Test layers
 
@@ -34,12 +39,12 @@ so it runs only with `E2E_NETWORK=1` (set in CI).
 | Rules | `server/features/<f>/tests/*.rules.test.ts` | Pure functions, no database | M2 |
 | Server | `server/features/<f>/tests/*.service.test.ts` | Services on SQLite built from the real migrations (`createTestDb` in `server/testing/db.ts`) | M2 |
 | Statements | `server/features/<f>/tests/*.repository.test.ts` | Guarded write statements run alone with a stale version or wrong parent change no row (the service checks first, so only these prove the SQL guard) | M4 |
-| Local D1 | `server/utils/tests/batch.test.ts`, `server/features/courses/tests/courses.d1.test.ts`, `server/features/points/tests/points.d1.test.ts` | Batches and guards on local D1 (`createLocalD1Db` in `server/testing/d1.ts`), where drizzle's D1 driver differs from SQLite | M2 |
+| Local D1 | `server/utils/tests/batch.test.ts`, `server/features/courses/tests/courses.d1.test.ts`, `server/features/points/tests/points.d1.test.ts`, `server/features/progress/tests/progress.d1.test.ts` | Batches and guards on local D1 (`createLocalD1Db` in `server/testing/d1.ts`), where drizzle's D1 driver differs from SQLite | M2 |
 | oRPC | `server/orpc/tests/rpc.test.ts` | Default deny, unknown policy, policy before validation, error shape, the real router's policies (`callRpc` in `server/testing/rpc.ts`) | M2 |
 | Config | `server/tests/scheduled-tasks.test.ts` | `SCHEDULED_TASKS` crons match `wrangler.jsonc` for every environment | M2 |
 | Auth | `server/auth/tests/auth.test.ts` | Better Auth on SQLite: sign-up, `is_author` can't be set, absolute session limit, Turnstile, profile hook | M3 |
 | Components | `app/**/tests/*.test.ts` | Vue components mounted in the Nuxt environment (`mountSuspended`) | M3 |
-| End to end | `test/e2e/` | Playwright on the built Worker: no CSP violations, headers, API, origin check, auth pages, account flow, the author flow with a stale-tab 409 (`author.spec.ts`), files route sign-in, reload after a stale chunk (`chunk-reload.spec.ts`), build and publish a course with quiz and exam questions, then unpublish it (`publish.spec.ts`), a visitor finds a published course by category and title and never a draft (`catalog.spec.ts`) | M2 |
+| End to end | `test/e2e/` | Playwright on the built Worker: no CSP violations, headers, API, origin check, auth pages, account flow, the author flow with a stale-tab 409 (`author.spec.ts`), files route sign-in, reload after a stale chunk (`chunk-reload.spec.ts`), build and publish a course with quiz and exam questions, then unpublish it (`publish.spec.ts`), a visitor finds a published course by category and title and never a draft (`catalog.spec.ts`), the lesson player: a learner's video completes from heartbeats, a visitor's prompts and carryover after sign-in, the player CSP (`learn.spec.ts`) | M2 |
 
 ## Proving a guard
 
