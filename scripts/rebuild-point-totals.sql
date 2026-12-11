@@ -6,7 +6,8 @@
 -- Safe while awards keep coming: each statement sets values computed from the ledger as it stands at that moment
 -- (no delete-then-insert), and an award batch is atomic, so it lands wholly before or after each statement.
 -- Badges are not touched: they are given once and stay.
--- server/features/points/tests/rebuild.test.ts runs this file and checks it gives back the live totals.
+-- The rebuild test in server/features/points/tests/scenarios.ts (run on SQLite and local D1) runs this file and checks it
+-- gives back the live totals.
 
 -- 1. Weekly totals. reached_at is the time of that week's last award, as each award sets it.
 INSERT INTO weekly_points (user_id, week_start, points, reached_at)
