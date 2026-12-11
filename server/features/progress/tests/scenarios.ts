@@ -289,6 +289,16 @@ export function defineProgressTests(getDb: () => Db) {
     expect(await getMyLearning({ db, actor: AUTHOR })).toEqual({ inProgress: [], finished: [] });
   });
 
+  it("the author's preview of a published course saves nothing, carryover included", async () => {
+    const { db, course } = await setup();
+    const preview = await openLesson({ db, actor: AUTHOR, courseSlug: course.slug, lessonId: course.videoId, now: T0 });
+    expect(preview).toMatchObject({ mode: "preview" });
+    expect(await beat({ db, actor: AUTHOR, lessonId: course.videoId, at: T0, position: 290 })).toEqual({ positionSeconds: 0, completed: false, saved: false });
+    expect(await completeDocument({ db, actor: AUTHOR, lessonId: course.documentId, now: T0 })).toEqual({ completed: false, saved: false });
+    expect(await carryOver({ db, actor: AUTHOR, input: { lessonIds: [course.videoId] }, now: T0 })).toEqual({ carriedOver: 0 });
+    expect(await progressRowsOf(db, AUTHOR.kind === "user" ? AUTHOR.userId : "")).toEqual({ courses: [], lessons: [] });
+  });
+
   it("an unverified learner keeps progress but earns no points", async () => {
     const { db, course } = await setup();
     const unverified = await newLearner(db, `unverified-${counter}`, false);

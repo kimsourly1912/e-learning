@@ -53,8 +53,8 @@ export function forgetWatchedVideos(lessonIds?: readonly string[]) {
     localStorage.removeItem(WATCHED_KEY);
     return;
   }
-  const watched = readWatchedVideos();
-  for (const id of lessonIds) delete watched[id];
+  const gone = new Set(lessonIds);
+  const watched = Object.fromEntries(Object.entries(readWatchedVideos()).filter(([id]) => !gone.has(id)));
   if (Object.keys(watched).length === 0) localStorage.removeItem(WATCHED_KEY);
   else writeJson(localStorage, WATCHED_KEY, watched);
 }

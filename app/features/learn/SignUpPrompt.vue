@@ -21,7 +21,7 @@ const emit = defineEmits<{ close: [] }>();
     variant="subtle"
     icon="i-lucide-sparkles"
     :title="message"
-    :close="closable ? { 'aria-label': 'Close' } : false"
+    :close="closable"
     data-testid="sign-up-prompt"
     @update:open="(open: boolean) => !open && emit('close')"
   >

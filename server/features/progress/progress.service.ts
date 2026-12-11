@@ -72,9 +72,11 @@ export async function openLesson(options: OpenLessonOptions) {
   const mode = playerAccess({ courseStatus: course.status, actor, started: started !== undefined });
   if (!mode) throw courseNotFoundError();
 
-  const outline = await getPlayerOutline({ db, courseId: course.id });
-  const inOutline = outline.sections.some((section) => section.lessons.some((lesson) => lesson.id === lessonId));
-  const content = inOutline ? await getPlayerLessonContent({ db, courseId: course.id, lessonId }) : undefined;
+  // The content read returns only a visible lesson of this course, so a removed lesson or an empty quiz is 404.
+  const [outline, content] = await Promise.all([
+    getPlayerOutline({ db, courseId: course.id }),
+    getPlayerLessonContent({ db, courseId: course.id, lessonId }),
+  ]);
   if (!content) throw lessonNotFoundError();
 
   let completedIds = new Set<string>();
