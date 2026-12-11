@@ -1,6 +1,6 @@
 # 0009: Certificate PDF with pdf-lib, proven by the M1 spike
 
-Status: accepted (2026-12-11) for the library choice. **Deployed CPU time: pending** (the owner deploys the spike once; see below).
+Status: accepted (2026-12-11). Deployed CPU time measured on workers.dev: 189 ms for one request.
 
 ## Context
 
@@ -22,21 +22,22 @@ The spike is in `spikes/certificate-pdf/`: a standalone Worker that serves `GET 
 | Runs in the Workers runtime | Yes | `wrangler dev` (local workerd), `GET /certificate.pdf` returns 200 `application/pdf` |
 | Output starts with `%PDF` | Yes (`%PDF-1.7`) | Vitest test in the spike, and the bytes from workerd |
 | Opens in a PDF reader | Yes | Rendered with poppler `pdftoppm`; layout looks right (landscape A4, name, course, date, id, QR) |
-| QR decodes to the verify URL | Yes: `https://elearning.example.com/verify/7GqLx2VbN9pRtY4kWm3sZa` | Rendered page decoded with `jsqr` |
+| QR decodes to the verify URL | Yes: `https://elearning.example.com/verify/7GqLx2VbN9pRtY4kWm3sZa` | Rendered page decoded with `jsqr`; the owner's phone also scanned it. The link doesn't open: `elearning.example.com` is a placeholder and there is no verify page before M11 |
 | PDF size | 13 KB | Two subset fonts, one page |
 | Bundle size (minified) | 1,648 KiB, **685 KiB gzip** | `wrangler deploy --dry-run --minify` |
 | Bundle size (not minified) | 2,511 KiB, 772 KiB gzip | `wrangler deploy --dry-run` |
 | Time per PDF, Node 22 on the build machine | median 28 ms, first call 92 ms (warm-up) | 30 runs in Vitest |
 | Request time, local workerd | 34 to 45 ms per request | `curl`, 5 runs |
-| **CPU time per PDF, deployed** | **pending** | Owner deploys once, then reads CPU time in Workers Logs |
+| **CPU time per PDF, deployed** | **189 ms CPU, 212 ms wall** (one request, likely the first) | Workers Logs on the owner's workers.dev deploy (Workers Paid) |
 
 The Workers size limits are 3 MB gzip on Free and 10 MB on Paid, so the PDF code fits with room left for the app.
 Most of the bundle is fontkit (font parsing and subsetting), not pdf-lib.
 
-Local timing suggests a PDF needs more than the Free plan's 10 ms CPU limit per request, which would mean
-certificate downloads need Workers Paid ([0002](0002-workers-paid-plan.md)). This is Node wall time on the build
-machine, not Workers CPU time, so it is not a measurement of the limit; the deployed CPU number below decides it.
-The R2 cache (M11) means each certificate is built once.
+The deployed request used 189 ms of CPU, far above the Free plan's 10 ms per request and far below Paid's 30 s
+default. Certificate downloads need Workers Paid ([0002](0002-workers-paid-plan.md)). It is one sample and probably
+a cold start (font parsing, first run of the code), so a warm request is likely cheaper; even so, a warm request
+would also have to be under 10 ms to fit Free, and local warm runs took about 28 ms. The R2 cache (M11) means each
+certificate is built once, so this cost is paid once per certificate.
 
 ### Owner step: measure CPU on a deployed copy
 
@@ -47,8 +48,8 @@ curl -o cert.pdf https://elearning-certificate-pdf-spike.<your-subdomain>.worker
 ```
 
 Open the PDF, scan the QR with a phone, then in the Cloudflare dashboard open the Worker's Logs (observability is
-on) and read the CPU time of a few requests (first and warm). Replace "pending" above with the numbers, then
-delete the spike Worker: `pnpm --filter certificate-pdf-spike exec wrangler delete`.
+on) and read the CPU time of a few requests. Done on 2026-12-11 (result above). Delete the spike Worker when it is
+no longer needed: `pnpm --filter certificate-pdf-spike exec wrangler delete`.
 
 ## Alternatives
 

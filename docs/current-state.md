@@ -16,13 +16,14 @@ Rewritten at the end of each milestone. Last update: M1 (2026-12-11).
   [README.md](README.md). Decisions 0001 to 0010 in [decisions/](decisions/README.md).
 - **Docs test:** `test/unit/docs.test.ts` checks links, anchors, decision file names and index, and AGENTS.md sizes.
 - **Certificate PDF spike:** `spikes/certificate-pdf/` builds one landscape certificate with pdf-lib, an embedded
-  Lora font and a uqr QR code. Works in workerd; the QR decodes to the verify URL. Results in
+  Lora font and a uqr QR code. Deployed once on workers.dev: 189 ms CPU for one PDF request, so Workers Paid is
+  needed. The QR decodes to the placeholder verify URL. Results in
   [decision 0009](decisions/0009-certificate-pdf-with-pdf-lib.md).
 
 ## Waiting on the owner
 
-- Deploy the spike Worker once and record its CPU time per PDF in decision 0009 (steps are in that file).
 - Answer the [open questions](open-questions.md): certificate name characters, public site domain.
+- Delete the spike Worker from workers.dev when it is no longer needed (`pnpm --filter certificate-pdf-spike exec wrangler delete`).
 - Before M2's deploy job: create the staging Worker, D1 database and R2 bucket, and put the D1 `database_id` in
   `wrangler.jsonc`:
 
