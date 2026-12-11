@@ -15,6 +15,41 @@ certificate name may contain. Recommendation: (a) for v1.
 Whatever is decided must be enforced when the certificate name is saved (M3/M10), not when the PDF is built:
 with a custom font, pdf-lib draws blank boxes for missing glyphs instead of throwing (PR #2 review).
 
+### Author preview as a learner (M8)
+
+The M7 review says the author's preview must not earn points or count toward streaks, badges or the leaderboard.
+It doesn't say whether the preview saves progress. Saving it would make a `course_progress` row, which blocks
+deleting a draft (`restrict` key) and counts the author in learner stats. Recommendation: the preview opens any of
+the author's courses (drafts too) in the lesson player and saves nothing (no progress, no ticks); and, separately,
+the points engine pays nothing to an author account, so no other path can pay the author either.
+
+### Video playback speed and the heartbeat credit (M8)
+
+The data model says a heartbeat credits "at most the real time since the last beat plus a small margin". Read
+literally, a learner watching at 2x reaches the end with about half the video credited and can't complete the
+lesson without watching again. Options: (a) 1x real time, as written; (b) up to 2x real time per beat, so 2x
+watchers complete, and a faker still needs at least 45% of the video's length in real time. Recommendation: (b).
+
+### Which lesson starts a course (M8)
+
+The spec says "opening the first lesson while signed in starts the course". A learner can also open lesson 5 first
+from a shared link. Recommendation: opening any visible lesson of a published course starts it.
+
+### Carryover of videos watched as a visitor (M8)
+
+The spec says watched videos carry over "at sign-up". The server can't tell a sign-up from a sign-in. Recommendation:
+the browser sends its watched list after a sign-up or a sign-in, then clears it. Only video lessons of courses the
+learner may open are counted; each is marked done with `completed_via = 'carryover'`, starts its course if needed,
+and pays no points and no streak day.
+
+### The real YouTube check (M8 "done when")
+
+"One unlisted YouTube video reports progress correctly" needs a real video and YouTube's network. YouTube often
+blocks or challenges datacenter IPs, so a test against it in CI may be flaky. Recommendation: CI's end-to-end
+tests use a stand-in for the YouTube IFrame API (served by Playwright, no network), and a separate opt-in test
+(`E2E_YOUTUBE=1`) plays one real unlisted video, run by hand and on staging. Needed from the owner: the id of
+one short unlisted test video.
+
 ## Answered
 
 ### "First lesson" badge and streaks before email verification (answered 2026-12-11, M7)
