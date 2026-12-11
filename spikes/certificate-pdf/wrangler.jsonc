@@ -1,0 +1,15 @@
+// Standalone spike Worker: proves a certificate PDF can be built inside a Worker.
+// Deploy once with your own Cloudflare login: pnpm --filter certificate-pdf-spike deploy
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "elearning-certificate-pdf-spike",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "minify": true,
+  "observability": { "enabled": true },
+  "rules": [{ "type": "Data", "globs": ["**/*.ttf"], "fallthrough": false }],
+  "vars": {
+    // The QR code links to <SITE_ORIGIN>/verify/<id>. Change it to the real site once it has a domain.
+    "SITE_ORIGIN": "https://elearning.example.com"
+  }
+}
