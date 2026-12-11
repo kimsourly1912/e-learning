@@ -1,0 +1,91 @@
+import type { Client } from "@libsql/client";
+import { beforeEach, describe, expect, it } from "vitest";
+import { createTestDb } from "#server/testing/db";
+
+// The database is the last guard: these constraints hold even if the service had a bug. Raw SQL on purpose.
+
+let client: Client;
+
+const NOW = 1_796_000_000_000;
+
+async function run(sql: string) {
+  return client.execute(sql);
+}
+
+beforeEach(async () => {
+  ({ client } = await createTestDb());
+  await run(`insert into courses (id, slug, title, created_at, updated_at) values ('c1', 'one', 'One', ${NOW}, ${NOW}), ('c2', 'two', 'Two', ${NOW}, ${NOW})`);
+  await run(`insert into sections (id, course_id, title, created_at, updated_at) values ('s1', 'c1', 'S1', ${NOW}, ${NOW}), ('s2', 'c2', 'S2', ${NOW}, ${NOW})`);
+});
+
+function insertLesson(values: string) {
+  return run(`insert into lessons (id, course_id, section_id, type, title, duration_seconds, video_source, video_ref, document_body, pdf_key, created_at, updated_at) values (${values}, ${NOW}, ${NOW})`);
+}
+
+describe("lessons", () => {
+  it("a lesson pointing at another course's section is refused", async () => {
+    await expect(insertLesson(`'l1', 'c1', 's2', 'quiz', 'Q', 60, null, null, null, null`)).rejects.toThrow(/FOREIGN KEY/);
+    await expect(insertLesson(`'l1', 'c1', 's1', 'quiz', 'Q', 60, null, null, null, null`)).resolves.toBeDefined();
+  });
+
+  it("a video lesson without a source is refused", async () => {
+    await expect(insertLesson(`'l1', 'c1', 's1', 'video', 'V', 60, null, 'abc', null, null`)).rejects.toThrow(/lessons_video_fields/);
+    await expect(insertLesson(`'l1', 'c1', 's1', 'video', 'V', 60, 'youtube', null, null, null`)).rejects.toThrow(/lessons_video_fields/);
+  });
+
+  it("only a video lesson carries a video, only a document a body or a PDF", async () => {
+    await expect(insertLesson(`'l1', 'c1', 's1', 'quiz', 'Q', 60, 'youtube', 'abc', null, null`)).rejects.toThrow(/lessons_video_fields/);
+    await expect(insertLesson(`'l1', 'c1', 's1', 'document', 'D', 60, null, null, null, null`)).rejects.toThrow(/lessons_document_fields/);
+    await expect(insertLesson(`'l1', 'c1', 's1', 'quiz', 'Q', 60, null, null, '{}', null`)).rejects.toThrow(/lessons_document_fields/);
+    await expect(insertLesson(`'l1', 'c1', 's1', 'quiz', 'Q', 60, null, null, null, 'k.pdf'`)).rejects.toThrow(/lessons_pdf_document_only/);
+    await expect(insertLesson(`'l1', 'c1', 's1', 'document', 'D', 60, null, null, 'not json', null`)).rejects.toThrow(/lessons_document_body_json/);
+  });
+
+  it("refuses an unknown type or video host, and a zero length", async () => {
+    await expect(insertLesson(`'l1', 'c1', 's1', 'game', 'G', 60, null, null, null, null`)).rejects.toThrow(/lessons_type/);
+    await expect(insertLesson(`'l1', 'c1', 's1', 'video', 'V', 60, 'dailymotion', 'x', null, null`)).rejects.toThrow(/lessons_video_source/);
+    await expect(insertLesson(`'l1', 'c1', 's1', 'quiz', 'Q', 0, null, null, null, null`)).rejects.toThrow(/lessons_duration_seconds/);
+  });
+
+  it("deleting a section deletes its lessons, and deleting a course its sections", async () => {
+    await insertLesson(`'l1', 'c1', 's1', 'quiz', 'Q', 60, null, null, null, null`);
+    await run(`delete from courses where id = 'c1'`);
+    expect((await run(`select count(*) as n from sections where course_id = 'c1'`)).rows[0]?.n).toBe(0);
+    expect((await run(`select count(*) as n from lessons where course_id = 'c1'`)).rows[0]?.n).toBe(0);
+  });
+});
+
+describe("courses and categories", () => {
+  it("a course title of only spaces is refused, like section and lesson titles", async () => {
+    await expect(run(`update courses set title = '   ' where id = 'c1'`)).rejects.toThrow(/courses_title_length/);
+    await expect(run(`update courses set title = ' Fine ' where id = 'c1'`)).resolves.toBeDefined();
+  });
+
+  it("a published course must have a category", async () => {
+    await expect(run(`update courses set status = 'published', published_at = ${NOW} where id = 'c1'`)).rejects.toThrow(/courses_published_has_category/);
+    await run(`insert into categories (id, name, slug, created_at, updated_at) values ('k1', 'Data', 'data', ${NOW}, ${NOW})`);
+    await run(`update courses set status = 'published', published_at = ${NOW}, category_id = 'k1' where id = 'c1'`);
+    await expect(run(`update courses set category_id = null where id = 'c1'`)).rejects.toThrow(/courses_published_has_category/);
+  });
+
+  it("a category a course uses can't be deleted", async () => {
+    await run(`insert into categories (id, name, slug, created_at, updated_at) values ('k1', 'Data', 'data', ${NOW}, ${NOW})`);
+    await run(`update courses set category_id = 'k1' where id = 'c1'`);
+    await expect(run(`delete from categories where id = 'k1'`)).rejects.toThrow(/FOREIGN KEY/);
+  });
+
+  it("category names are unique ignoring case, slugs unique and well formed", async () => {
+    await run(`insert into categories (id, name, slug, created_at, updated_at) values ('k1', 'Data', 'data', ${NOW}, ${NOW})`);
+    await expect(run(`insert into categories (id, name, slug, created_at, updated_at) values ('k2', 'DATA', 'data-2', ${NOW}, ${NOW})`)).rejects.toThrow(/categories_name_unique/);
+    await expect(run(`insert into categories (id, name, slug, created_at, updated_at) values ('k2', 'Other', 'data', ${NOW}, ${NOW})`)).rejects.toThrow(/UNIQUE/);
+    for (const slug of ["Data", "da ta", "-data", "data-", "da--ta", ""]) {
+      await expect(run(`insert into categories (id, name, slug, created_at, updated_at) values ('k3', 'X${slug}', '${slug}', ${NOW}, ${NOW})`)).rejects.toThrow(/categories_slug_format/);
+    }
+  });
+
+  it("refuses paid-or-free typos and too few exam questions", async () => {
+    await expect(run(`update courses set access_type = 'premium' where id = 'c1'`)).rejects.toThrow(/courses_access_type/);
+    await expect(run(`update courses set exam_questions_per_try = 9 where id = 'c1'`)).rejects.toThrow(/courses_exam_questions_per_try/);
+    await expect(run(`update courses set status = 'archived' where id = 'c1'`)).rejects.toThrow(/courses_status/);
+  });
+});

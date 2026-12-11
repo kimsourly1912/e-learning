@@ -1,0 +1,164 @@
+<script setup lang="ts">
+import * as v from "valibot";
+import type { CourseSummaryView } from "#shared/contracts/course";
+import { courseTitleSchema, slugFromTitle, slugSchema } from "#shared/courses";
+import { CategoryManager, useAuthorErrors } from "~/features/authoring";
+import { rpcErrorCode, useRpc } from "~/utils/rpc";
+
+// The author area's home: every course (drafts too), a new-course form and the categories.
+// The server allows only the author; this page only explains its answer.
+
+useSeoMeta({ title: "Author · E-learning", robots: "noindex" });
+
+const { report, messageFor } = useAuthorErrors();
+const courses = ref<CourseSummaryView[]>([]);
+const loading = ref(true);
+const blocked = ref<string | null>(null);
+const title = ref("");
+const slug = ref("");
+const slugEdited = ref(false);
+const creating = ref(false);
+
+const STATUS_COLORS = { draft: "neutral", published: "success", unpublished: "warning" } as const;
+
+function firstIssue(schema: v.GenericSchema, value: string) {
+  if (value === "") return null;
+  const result = v.safeParse(schema, value);
+  return result.success ? null : (result.issues[0]?.message ?? null);
+}
+const titleError = computed(() => firstIssue(courseTitleSchema, title.value));
+const slugError = computed(() => firstIssue(slugSchema, slug.value));
+
+watch(title, (value) => {
+  if (!slugEdited.value) slug.value = slugFromTitle(value);
+});
+
+async function load() {
+  loading.value = true;
+  try {
+    courses.value = await useRpc().course.list();
+  } catch (error) {
+    if (rpcErrorCode(error) === "FORBIDDEN") blocked.value = messageFor(error);
+    else await report(error);
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function createCourse() {
+  if (!title.value || titleError.value || slugError.value) return;
+  creating.value = true;
+  try {
+    const course = await useRpc().course.create({ title: title.value.trim(), slug: slug.value.trim() });
+    await navigateTo(`/author/courses/${course.id}`);
+  } catch (error) {
+    await report(error);
+  } finally {
+    creating.value = false;
+  }
+}
+
+onMounted(load);
+</script>
+
+<template>
+  <UContainer class="max-w-4xl py-12">
+    <h1 class="text-2xl font-semibold">
+      Author area
+    </h1>
+
+    <p
+      v-if="loading"
+      class="mt-8 text-muted"
+    >
+      Loading…
+    </p>
+
+    <UAlert
+      v-else-if="blocked"
+      class="mt-8"
+      color="warning"
+      variant="subtle"
+      :title="blocked"
+    />
+
+    <template v-else>
+      <section class="mt-8">
+        <h2 class="text-lg font-semibold">
+          Courses
+        </h2>
+        <ul class="mt-3 divide-y divide-default rounded-md border border-default">
+          <li
+            v-if="courses.length === 0"
+            class="p-4 text-sm text-muted"
+          >
+            No courses yet.
+          </li>
+          <li
+            v-for="course in courses"
+            :key="course.id"
+            class="flex items-center gap-3 p-4"
+          >
+            <NuxtLink
+              :to="`/author/courses/${course.id}`"
+              class="font-medium hover:underline"
+            >
+              {{ course.title }}
+            </NuxtLink>
+            <span class="text-sm text-muted">/{{ course.slug }}</span>
+            <UBadge
+              class="ms-auto"
+              variant="subtle"
+              :color="STATUS_COLORS[course.status]"
+            >
+              {{ course.status }}
+            </UBadge>
+          </li>
+        </ul>
+
+        <form
+          class="mt-4 flex flex-wrap items-start gap-2"
+          @submit.prevent="createCourse"
+        >
+          <UFormField
+            label="New course title"
+            :error="titleError ?? undefined"
+          >
+            <UInput
+              v-model="title"
+              maxlength="120"
+              class="w-72"
+            />
+          </UFormField>
+          <UFormField
+            label="Slug (course page address)"
+            :error="slugError ?? undefined"
+          >
+            <UInput
+              v-model="slug"
+              maxlength="80"
+              class="w-60"
+              @input="slugEdited = true"
+            />
+          </UFormField>
+          <UButton
+            type="submit"
+            class="mt-6"
+            icon="i-lucide-plus"
+            :loading="creating"
+            :disabled="!title || Boolean(titleError || slugError)"
+          >
+            Create draft
+          </UButton>
+        </form>
+      </section>
+
+      <section class="mt-12">
+        <h2 class="text-lg font-semibold">
+          Categories
+        </h2>
+        <CategoryManager class="mt-3" />
+      </section>
+    </template>
+  </UContainer>
+</template>

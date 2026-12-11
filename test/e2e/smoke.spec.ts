@@ -71,6 +71,25 @@ test("health.check answers through the API", async ({ request, baseURL }) => {
   expect(response.headers()["content-security-policy"]).toContain("default-src 'none'");
 });
 
+test("an API body over the size limit is refused before it is read", async ({ request, baseURL }) => {
+  // oRPC reads the whole body before the policy check, so the route caps it first (server/utils/request-body.ts).
+  const response = await request.post("/rpc/health/check", {
+    headers: { origin: new URL(baseURL!).origin, "content-type": "application/json" },
+    data: JSON.stringify({ json: "x".repeat(3 * 1024 * 1024) }),
+  });
+  expect(response.status()).toBe(413);
+  expect(await response.json()).toMatchObject({ json: { code: "PAYLOAD_TOO_LARGE", data: { requestId: expect.any(String) } } });
+});
+
+test("an upload from a visitor is refused before its body is read", async ({ request, baseURL }) => {
+  const response = await request.post("/rpc/lesson/uploadImage", {
+    headers: { origin: new URL(baseURL!).origin },
+    multipart: { data: JSON.stringify({ json: { id: crypto.randomUUID(), file: {} } }), "0": { name: "a.png", mimeType: "image/png", buffer: Buffer.alloc(16) } },
+  });
+  expect(response.status()).toBe(401);
+  expect(await response.json()).toMatchObject({ json: { code: "UNAUTHENTICATED" } });
+});
+
 test("a write from another site is refused in the API error format", async ({ request }) => {
   const response = await request.post("/rpc/health/check", {
     headers: { origin: "https://evil.example", "content-type": "application/json" },
@@ -127,4 +146,21 @@ test("password sign-in is rate limited per client IP in the API error format", a
   expect(limited, "no 429 within 40 tries (limit is 20 per minute)").toBeDefined();
   expect(limited!.headers()["retry-after"]).toBe("60");
   expect(await limited!.json()).toMatchObject({ code: "RATE_LIMITED", data: { requestId: expect.any(String) } });
+});
+
+test("the author area (SPA) renders with a strict CSP and asks a visitor to sign in", async ({ page, goto }) => {
+  const problems = collectProblems(page);
+  const response = await goto("/author", { waitUntil: "hydration" });
+  expect(response?.headers()["content-security-policy"]).toContain("frame-src 'none'");
+  // The API refuses the visitor (401), and the page sends them to sign in, then back here.
+  await expect(page).toHaveURL(/\/sign-in\?returnTo=(%2F|\/)author$/);
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  expect(problems.filter((problem) => !problem.includes("401"))).toEqual([]);
+});
+
+test("uploaded course files are served only to the author", async ({ request }) => {
+  const response = await request.get("/files/covers/0190a000-0000-7000-8000-000000000001/0190a000-0000-7000-8000-000000000002.png");
+  expect(response.status()).toBe(401);
+  expect(await response.json()).toMatchObject({ code: "UNAUTHENTICATED", data: { requestId: expect.any(String) } });
+  expect(response.headers()["content-security-policy"]).toContain("default-src 'none'");
 });

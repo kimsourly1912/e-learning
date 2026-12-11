@@ -15,6 +15,18 @@ certificate name may contain. Recommendation: (a) for v1.
 Whatever is decided must be enforced when the certificate name is saved (M3/M10), not when the PDF is built:
 with a custom font, pdf-lib draws blank boxes for missing glyphs instead of throwing (PR #2 review).
 
+### Changing a course slug after publish (needed by M6)
+
+M4 lets the author change a slug at any time, which matches the plan. Once a course is published, a new slug breaks
+shared links and search results to the old course page. Options: (a) lock the slug once the course is first
+published; (b) allow the change and keep old slugs as redirects (a new `course_slug_redirects` table);
+(c) allow it with a warning and no redirect. Recommendation: (a) for v1, the smallest rule that keeps links working.
+
+Guidance for M5, not a decision yet (PR #5 review): if the owner picks (a), build it with `course.publish` in M5.
+Set the lock when a course is first published (for example, refuse a slug change once `published_at` is set, also
+after an unpublish), enforce it in the service and with a database check, and grey out the slug field on the
+author page with a short reason. Until the owner answers, M5 keeps the current behaviour.
+
 ## Answered
 
 ### Public site domain (answered 2026-12-11)

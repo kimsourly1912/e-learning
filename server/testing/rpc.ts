@@ -3,19 +3,23 @@ import type { Actor } from "#server/auth/actor";
 import type { OutboxSenders } from "#server/features/outbox";
 import type { RpcContext } from "#server/orpc/context";
 import type { createRpcHandler } from "#server/orpc/handler";
+import { createMemoryFileStore } from "#server/testing/files";
 import type { Db } from "#server/utils/db";
+import type { FileStore } from "#server/utils/file-store";
 
 export interface TestContextOptions {
   db: Db;
   actor?: Actor;
   outboxSenders?: OutboxSenders;
+  files?: FileStore;
   waitUntil?: (promise: Promise<unknown>) => void;
 }
 
 export function testContext(options: TestContextOptions): RpcContext {
   const { db, actor = { kind: "visitor" }, waitUntil = () => {} } = options;
   const outboxSenders = options.outboxSenders ?? { email: async () => {}, r2Delete: async () => {} };
-  return { requestId: "test-request-id", actor, db, outboxSenders, waitUntil };
+  const files = options.files ?? createMemoryFileStore().store;
+  return { requestId: "test-request-id", actor, db, outboxSenders, files, waitUntil };
 }
 
 export interface CallRpcOptions {

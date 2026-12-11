@@ -27,6 +27,7 @@ export default defineNuxtConfig({
         "lucide:triangle-alert",
         "lucide:eye",
         "lucide:eye-off",
+        "lucide:minus",
       ],
     },
   },
@@ -61,6 +62,7 @@ export default defineNuxtConfig({
     "/verify-email": { ssr: false },
     "/reset-password": { ssr: false },
     "/settings": { ssr: false },
+    "/author/**": { ssr: false },
   },
 
   // The cloudflare_module preset makes NuxtHub pick the R2 driver, which needs a real binding.

@@ -57,7 +57,7 @@ reads and writes only its own feature's tables; another feature's data comes thr
 | --- | --- | --- |
 | Home, catalog, course page, `/verify/<id>`, legal pages | Server-rendered, cached briefly | Search engines, ads, fast first view |
 | Lesson player, quiz, exam, profile, settings | SPA, no ads | Personal data, strict CSP |
-| Author area | SPA | Only one user |
+| Author area (`/author/**`, `ssr: false` in `nuxt.config.ts`) | SPA | Only one user |
 
 ## Folder layout
 
@@ -78,7 +78,7 @@ Each backend feature folder has the same files; see [server/AGENTS.md](../server
 | Binding | What | Where it is set |
 | --- | --- | --- |
 | `DB` | D1 database | `wrangler.jsonc`, per environment |
-| `BLOB` | R2 bucket (lesson PDFs, cached certificate PDFs) | `wrangler.jsonc`, per environment |
+| `BLOB` | Private R2 bucket: course covers, lesson PDFs, lesson images, cached certificate PDFs. Reached through the `FileStore` in the RPC context (`server/utils/blob-file-store.ts`; tests use `server/testing/files.ts`) | `wrangler.jsonc`, per environment |
 | `RATE_LIMIT_RPC` | Workers rate limiter for `/rpc/*` (per user or IP) | `wrangler.jsonc`, per environment |
 | `RATE_LIMIT_AUTH` | Workers rate limiter for password and email auth endpoints (per IP) | `wrangler.jsonc`, per environment |
 | `EMAIL` | Cloudflare Email Sending (`send_email`), account emails ([decision 0014](decisions/0014-cloudflare-email-sending.md)) | `wrangler.jsonc`, per environment |

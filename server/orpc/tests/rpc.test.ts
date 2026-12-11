@@ -3,7 +3,7 @@ import * as v from "valibot";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { contractBase } from "#shared/contracts/base";
 import { contract } from "#shared/contracts";
-import { anyone, POLICIES, signedIn } from "#server/auth/policies";
+import { anyone, author, POLICIES, signedIn } from "#server/auth/policies";
 import { outboxMessageStatement } from "#server/features/outbox";
 import { getOutboxMessage } from "#server/features/outbox/outbox.repository";
 import type { RpcContext } from "#server/orpc/context";
@@ -203,6 +203,20 @@ describe("the real router", () => {
     const stale = await callRpc({ handler: realHandler, context, path: "profile/update", input: { expectedVersion: 1, avatarId: "fox" } });
     expect(stale.status).toBe(409);
     expect(stale.body.code).toBe("VERSION_CONFLICT");
+  });
+
+  it("a learner gets FORBIDDEN and a visitor UNAUTHENTICATED on every author procedure, before input is read", async () => {
+    const realHandler = createRpcHandler({ router, policies: POLICIES });
+    const authorPaths = listProcedures()
+      .filter(({ policy }) => POLICIES[policy as keyof typeof POLICIES] === author)
+      .map(({ path }) => path.replaceAll(".", "/"));
+    expect(authorPaths.length).toBeGreaterThanOrEqual(24);
+    for (const path of authorPaths) {
+      const asLearner = await callRpc({ handler: realHandler, context: testContext({ db, actor: learner }), path, input: { id: "x" } });
+      expect([path, asLearner.status, asLearner.body.code]).toEqual([path, 403, "FORBIDDEN"]);
+      const asVisitor = await callRpc({ handler: realHandler, context: testContext({ db }), path, input: { id: "x" } });
+      expect([path, asVisitor.status, asVisitor.body.code]).toEqual([path, 401, "UNAUTHENTICATED"]);
+    }
   });
 
   it("serves health.check to a visitor", async () => {

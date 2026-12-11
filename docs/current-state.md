@@ -1,6 +1,6 @@
 # Current state
 
-Rewritten at the end of each milestone. Last update: M3 (2026-12-11).
+Rewritten at the end of each milestone. Last update: M4 (2026-12-11).
 
 ## Built
 
@@ -8,7 +8,9 @@ Rewritten at the end of each milestone. Last update: M3 (2026-12-11).
   Nuxt UI 4, strict TypeScript, ESLint, Vitest 5, pnpm 12.
 - **oRPC API (M2):** contract in `shared/contracts/` (schemas plus one policy name per procedure), router in
   `server/orpc/router.ts`, mounted at `/rpc` (`server/routes/rpc/[...].ts`). The policy runs before input
-  validation; no policy = 403, unknown policy = 500. Procedures: `health.check`, `profile.get`, `profile.update`.
+  validation; no policy = 403, unknown policy = 500. The route caps bodies and refuses non-author uploads before
+  oRPC reads them (`server/utils/request-body.ts`). Procedures: `health.check`, `profile.*`, and the author-only
+  `category.*`, `course.*`, `section.*`, `lesson.*` (M4). File uploads go as multipart through oRPC.
 - **Auth (M3):** Better Auth 1.7 used directly at `/api/auth/*` (`server/auth/auth.ts`, `server/auth/instance.ts`;
   [decision 0013](decisions/0013-better-auth-direct-with-absolute-session-limit.md)). Google and email/password,
   email verification, password reset (ends every session). Database sessions: idle 7 days, absolute 30 days via
@@ -25,6 +27,26 @@ Rewritten at the end of each milestone. Last update: M3 (2026-12-11).
   are sent after the response (`server/auth/request-scope.ts`).
 - **Pages (M3):** `/sign-in`, `/sign-up`, `/verify-email`, `/reset-password`, `/settings` (SPA). Return paths go
   through `safeReturnPath` (`shared/utils/return-path.ts`). App RPC client: `app/utils/rpc.ts`.
+- **Course authoring (M4):** `server/features/courses/` with the full chain for categories, courses, sections
+  and lessons (video and document; quiz lessons come in M5). Every edit takes `expectedVersion` (stale = 409
+  `VERSION_CONFLICT`); reorders send the full live id list plus the parent's version. Sections and lessons are
+  deleted, or soft-removed when a learner row's `restrict` key refuses the delete
+  ([decision 0016](decisions/0016-author-content-delete-then-soft-remove.md)); a course is deletable only while a
+  draft. Publish needs a category (the rest of the publish rules come with M5/M6). Every write adds an audit event
+  in its batch; replaced or deleted files go to R2 deletion through the outbox.
+- **Document lessons (M4):** Nuxt UI `UEditor` (TipTap) JSON, cleaned by an allowlist on the server
+  (`document.rules.ts`, [decision 0017](decisions/0017-document-lessons-sanitized-editor-json.md)). Images and an
+  optional PDF are uploaded per lesson.
+- **Files (M4):** private R2 through a `FileStore` in the RPC context. Uploads are checked by bytes and size
+  ([decision 0019](decisions/0019-author-uploads-checked-by-bytes-in-private-r2.md)) and served by
+  `/files/<folder>/<ownerId>/<file>`, author-only for now, only while a row points at the key.
+- **Author pages (M4):** `/author` (courses and categories), `/author/courses/<id>` (details, cover, outline with
+  sections and lessons, reorder, delete draft), `/author/courses/<id>/lessons/<lessonId>` (lesson editor). SPA
+  (`ssr: false`). A 409 keeps the author's unsaved edits in the form and shows "changed in another tab or window"
+  with a "Load the latest version" button. Code in `app/features/authoring/`.
+- **Stale chunks after a deploy:** `app/plugins/chunk-error-reload.client.ts` reloads the page once when a chunk
+  fails to load outside a navigation (Nuxt itself handles failed navigations); a second failure on the same path
+  within 60 s shows the error instead of looping ([decision 0018](decisions/0018-reload-once-on-stale-chunks.md)).
 - **Policies (M2):** `server/auth/policies.ts`: `anyone`, `signedIn`, `verifiedLearner`, `author`.
 - **Errors:** shared codes (`server/utils/errors.ts`), one mapping (`server/orpc/errors.ts`). Every API error,
   middleware ones too, is `{ code, status, message, data: { requestId } }`
@@ -35,15 +57,19 @@ Rewritten at the end of each milestone. Last update: M3 (2026-12-11).
   ([decision 0011](decisions/0011-csp-hashes-for-inline-scripts.md)); `/sign-up` and `/reset-password` also allow
   Turnstile.
 - **Utils (M2):** `runBatch` with in-SQL guards ([decision 0012](decisions/0012-batch-guards-inside-sql.md)),
-  `newId`, `newCertificateId`, `cambodiaLocalDate`, `cambodiaWeekStart`, JSON logs, `isUniqueViolation`.
+  `newId`, `newCertificateId`, `cambodiaLocalDate`, `cambodiaWeekStart`, JSON logs, `isUniqueViolation`,
+  `isForeignKeyViolation` (M4).
 - **Tables:** `job_runs`, `outbox_messages`, `audit_events`, `batch_guard` view (M2); `user`, `session`,
-  `account`, `verification`, `profiles` (M3, migration `0002_accounts_profiles`).
+  `account`, `verification`, `profiles` (M3, migration `0002_accounts_profiles`); `categories`, `courses`,
+  `sections`, `lessons` (M4, migration `0003_course_content`).
 - **Jobs and outbox (M2):** `runJob` with lock and run key; result writes are fenced by the claimed lock. Outbox
   written in the batch, sent after commit, retried every 5 minutes.
 - **Tests:** server tests on SQLite from migrations, local D1 for batches and the nickname index, Better Auth on
-  SQLite (sign-up, `is_author`, session limits, Turnstile), oRPC default deny, a `nuxt` Vitest project for
-  components, Playwright on the built staging Worker (CSP, headers, auth pages; account flow with
-  `E2E_NETWORK=1`). Every guard was removed once and a test failed.
+  SQLite (sign-up, `is_author`, session limits, Turnstile), oRPC default deny, learners and visitors refused on
+  every author procedure, guarded course statements run alone, a `nuxt` Vitest project for components,
+  Playwright on the built staging Worker (CSP, headers, auth pages, the author flow, stale-chunk reload;
+  account flow with `E2E_NETWORK=1`). Every guard was removed once and a test failed (M4: 15 server and schema
+  guards, and the chunk plugin).
 - **CI and deploy:** lint, typecheck, audit, all Vitest tests; staging build, built Worker config check
   (`scripts/check-worker-config.ts`), Playwright. `deploy-staging.yml` runs after CI on main, only for runs from
   this repository.
@@ -52,16 +78,16 @@ Rewritten at the end of each milestone. Last update: M3 (2026-12-11).
 
 ## Waiting on the owner
 
-Before the M3 pull request works on staging (steps are in the pull request description):
+From M3, if not done yet: Worker secrets for `elearning-staging` (`NUXT_BETTER_AUTH_SECRET`,
+`NUXT_GOOGLE_CLIENT_ID`, `NUXT_GOOGLE_CLIENT_SECRET`, `NUXT_TURNSTILE_SECRET_KEY`), the Google OAuth redirect URI
+`https://staging.learn.angder.app/api/auth/callback/google`, and Email Sending for `angder.app`.
 
-1. Worker secrets for `elearning-staging`: `NUXT_BETTER_AUTH_SECRET`, `NUXT_GOOGLE_CLIENT_ID`,
-   `NUXT_GOOGLE_CLIENT_SECRET`, `NUXT_TURNSTILE_SECRET_KEY`. Without the auth secret, auth refuses to start.
-2. Turnstile widget for `staging.learn.angder.app`: done, its site key is in `wrangler.jsonc`
-   (`NUXT_PUBLIC_TURNSTILE_SITE_KEY`). Its secret key is the Worker secret in step 1.
-3. Google OAuth client with redirect URI `https://staging.learn.angder.app/api/auth/callback/google`.
-4. Email Sending onboarded for `angder.app`. On the Free plan it only sends to verified addresses.
-5. Review the defaults: session lengths (7 days idle, 30 absolute), the banned nickname list
-   (`profiles.rules.ts`).
+For M4 (steps are in the pull request description):
+
+1. Set `is_author = 1` on your own user row in the staging D1 (there is no screen for it, on purpose).
+2. Review the defaults: cover and lesson image 2 MB, PDF 10 MB; summary 200 and description 5,000 characters;
+   lesson length at most 24 hours.
+3. Answer "Changing a course slug after publish" in [open-questions.md](open-questions.md) before M6.
 
 Still open: certificate names outside the Latin alphabet ([open-questions.md](open-questions.md)), needed by M10.
 `profile.update` doesn't set the certificate name yet; M10 adds it with that rule.
@@ -87,9 +113,19 @@ Still open: certificate names outside the Latin alphabet ([open-questions.md](op
 - If a route ever turns on Nuxt's HTML streaming, the CSP hashes no longer cover it (decision 0011).
 - `pnpm-workspace.yaml` overrides `tar` to 8.1.6 (build-time only). Remove once upstream moves to tar 8.
 - pnpm 12 refuses packages released less than a day ago; don't add `minimumReleaseAgeExclude` entries.
+- A document image removed from the text is queued for R2 deletion when the lesson is saved. An image that was
+  uploaded but never saved into the text (the author deleted it before saving, or left the page) stays in R2 and
+  is still served to authors, because `/files` serves any image under that lesson's folder. M13's cleanup job
+  should delete images no saved document points at.
+- oRPC reads the whole request body before the policy runs, so the RPC route checks first: uploads from
+  non-authors are refused before their body is read, and every body is capped (JSON 2 MiB, uploads 10.5 MiB;
+  413 `PAYLOAD_TOO_LARGE`). See `server/utils/request-body.ts`.
+- The `/files` route is author-only, so the learner side (M6 covers, M8 lesson files) must widen it.
+- Slugs can still change after publish (open question above).
+- The author pages have no component tests. `test/e2e/author.spec.ts` runs M4's "done when" on the built Worker
+  (it writes an author straight into the e2e D1, since `is_author` has no API).
 - Not set up yet: `.claude/` subagents and commands, `.mcp.json`.
 
 ## Next
 
-M4, course authoring: courses, sections and lessons. See
-[plan.md](plan.md#m4-course-authoring-courses-sections-and-lessons).
+M5. See [plan.md](plan.md).
