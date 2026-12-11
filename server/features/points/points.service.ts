@@ -32,12 +32,15 @@ export interface PointAwardOptions {
  * badge (spec.md "Accounts and profile"; open-questions answer, Dec 11). Their earlier actions are paid when they
  * verify (M12), with no streak back-pay.
  *
+ * The author account is paid nothing either: everything the author does in the lesson player is a preview, which
+ * must never earn points, a streak, a badge or a leaderboard place (M7 review; owner's decision, Dec 11, M8).
+ *
  * Safe to run twice: a repeat of the same (learner, reason, item) hits the ledger key, and every later statement
  * is guarded by that ledger row's id, so totals, streak and streak day move once.
  */
 export function pointAwardSteps(options: PointAwardOptions): BatchStep[] {
   const { db, actor, reason, itemKey, now } = options;
-  if (actor.kind !== "user" || !actor.emailVerified) return [];
+  if (actor.kind !== "user" || !actor.emailVerified || actor.isAuthor) return [];
   const { userId } = actor;
   const { today, yesterday, weekStart } = awardDates(now);
   const actionEventId = newId();

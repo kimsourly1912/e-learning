@@ -12,7 +12,7 @@ import type { Db } from "#server/utils/db";
  * question (the owner's rule of 2026-12-11, plan M8). The catalog's counts and the course outline both use it, so
  * they always agree. Needs `sections` joined on the lesson's section.
  */
-function visibleLessonSql(): SQL | undefined {
+export function visibleLessonSql(): SQL | undefined {
   return and(
     isNull(lessons.removedAt),
     isNull(sections.removedAt),

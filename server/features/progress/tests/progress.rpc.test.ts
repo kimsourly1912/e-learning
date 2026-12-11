@@ -1,0 +1,115 @@
+import { createORPCClient } from "@orpc/client";
+import { RPCLink } from "@orpc/client/fetch";
+import { inferRPCMethodFromContractRouter } from "@orpc/contract";
+import type { ContractRouterClient } from "@orpc/contract";
+import { beforeEach, describe, expect, it } from "vitest";
+import { contract } from "#shared/contracts";
+import type { Actor } from "#server/auth/actor";
+import { POLICIES } from "#server/auth/policies";
+import { getLesson, uploadLessonPdf } from "#server/features/courses/lessons.service";
+import { authorContext, fileOf, PDF_BYTES } from "#server/features/courses/tests/fixtures";
+import { createRpcHandler } from "#server/orpc/handler";
+import { router } from "#server/orpc/router";
+import { createTestDb } from "#server/testing/db";
+import { createMemoryFileStore } from "#server/testing/files";
+import { callRpc, testContext } from "#server/testing/rpc";
+import type { Db } from "#server/utils/db";
+import type { FileStore } from "#server/utils/file-store";
+import { AUTHOR, buildLearnerCourse, errorOf, newLearner, unpublish, VISITOR } from "./fixtures";
+import type { BuiltCourse } from "./fixtures";
+
+// The player and progress procedures through the real router, policies and the app's own client setup.
+
+let db: Db;
+let files: FileStore;
+let course: BuiltCourse;
+
+const handler = createRpcHandler({ router, policies: POLICIES });
+
+function clientAs(actor: Actor) {
+  const link = new RPCLink({
+    url: "http://localhost/rpc",
+    method: inferRPCMethodFromContractRouter(contract),
+    fetch: async (request) => {
+      const { response } = await handler.handle(request as Request, { prefix: "/rpc", context: testContext({ db, actor, files }) });
+      return response ?? new Response(null, { status: 404 });
+    },
+  });
+  return createORPCClient<ContractRouterClient<typeof contract>>(link);
+}
+
+async function attachPdf(lessonId: string) {
+  const lesson = await getLesson({ db, id: lessonId });
+  await uploadLessonPdf({ ...authorContext(db), files, input: { id: lessonId, expectedVersion: lesson.version, file: fileOf(PDF_BYTES, "notes.pdf", "application/pdf") } });
+}
+
+beforeEach(async () => {
+  ({ db } = await createTestDb());
+  files = createMemoryFileStore().store;
+  course = await buildLearnerCourse(db, { slug: "rpc-course" });
+});
+
+describe("progress procedures", () => {
+  it("refuse a visitor with 401 on every progress, My learning and document call, before reading input", async () => {
+    for (const path of ["progress/heartbeat", "progress/completeDocument", "progress/carryover", "learn/myLearning", "document/download"]) {
+      const result = await callRpc({ handler, context: testContext({ db }), path, input: { lessonId: "not-an-id" } });
+      expect([path, result.status, result.body.code]).toEqual([path, 401, "UNAUTHENTICATED"]);
+    }
+  });
+
+  it("let a visitor open a video lesson, and send a locked document without its content", async () => {
+    const rpc = clientAs(VISITOR);
+    const video = await rpc.learn.openLesson({ courseSlug: course.slug, lessonId: course.videoId });
+    expect(video).toMatchObject({ mode: "visitor", lesson: { type: "video", locked: false, video: { source: "youtube", ref: "dQw4w9WgXcQ" } } });
+    const document = await rpc.learn.openLesson({ courseSlug: course.slug, lessonId: course.documentId });
+    expect(document.lesson).toMatchObject({ locked: true, document: null, hasPdf: false });
+  });
+
+  it("refuse a client-sent user id or position beyond a day (strict input)", async () => {
+    const learner = await newLearner(db, "strict");
+    const rpc = clientAs(learner);
+    const withUser = { lessonId: course.videoId, positionSeconds: 1, userId: "someone-else" } as unknown as { lessonId: string; positionSeconds: number };
+    expect(await errorOf(rpc.progress.heartbeat(withUser))).toMatchObject({ code: "VALIDATION_FAILED", status: 400 });
+    expect(await errorOf(rpc.progress.heartbeat({ lessonId: course.videoId, positionSeconds: 86_401 }))).toMatchObject({ code: "VALIDATION_FAILED" });
+    expect(await errorOf(rpc.progress.carryover({ lessonIds: Array.from({ length: 51 }, () => course.videoId) }))).toMatchObject({ code: "VALIDATION_FAILED" });
+  });
+
+  it("let a learner save progress and read only their own My learning", async () => {
+    const learner = await newLearner(db, "saver");
+    const rpc = clientAs(learner);
+    await rpc.learn.openLesson({ courseSlug: course.slug, lessonId: course.documentId });
+    expect(await rpc.progress.completeDocument({ lessonId: course.documentId })).toEqual({ completed: true, saved: true });
+    expect((await rpc.learn.myLearning()).inProgress).toMatchObject([{ slug: course.slug, completedCount: 1 }]);
+
+    const other = clientAs(await newLearner(db, "other"));
+    expect(await other.learn.myLearning()).toEqual({ inProgress: [], finished: [] });
+  });
+});
+
+describe("document.download", () => {
+  it("streams the PDF through the Worker to a signed-in learner", async () => {
+    await attachPdf(course.documentId);
+    const rpc = clientAs(await newLearner(db, "reader"));
+    const page = await rpc.learn.openLesson({ courseSlug: course.slug, lessonId: course.documentId });
+    expect(page.lesson.hasPdf).toBe(true);
+
+    const file = await rpc.document.download({ courseSlug: course.slug, lessonId: course.documentId });
+    expect(file).toBeInstanceOf(Blob);
+    expect(new Uint8Array(await file.arrayBuffer())).toEqual(PDF_BYTES);
+    expect(file.type).toBe("application/pdf");
+  });
+
+  it("is 404 for a lesson without a PDF, and for an unpublished course the learner never started", async () => {
+    const rpc = clientAs(await newLearner(db, "reader"));
+    expect(await errorOf(rpc.document.download({ courseSlug: course.slug, lessonId: course.documentId }))).toMatchObject({ code: "PDF_NOT_FOUND", status: 404 });
+    // A video lesson is not a document: no PDF.
+    expect(await errorOf(rpc.document.download({ courseSlug: course.slug, lessonId: course.videoId }))).toMatchObject({ code: "PDF_NOT_FOUND" });
+
+    await attachPdf(course.documentId);
+    await unpublish(db, course.courseId);
+    expect(await errorOf(rpc.document.download({ courseSlug: course.slug, lessonId: course.documentId }))).toMatchObject({ code: "COURSE_NOT_FOUND", status: 404 });
+    // The author still previews it.
+    const asAuthor = clientAs(AUTHOR);
+    expect(await asAuthor.document.download({ courseSlug: course.slug, lessonId: course.documentId })).toBeInstanceOf(Blob);
+  });
+});

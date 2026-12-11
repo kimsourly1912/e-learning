@@ -8,6 +8,7 @@ import { fileTypeNotAllowedError } from "./courses.errors";
 import { FILE_FOLDERS, parseFileName } from "./files.rules";
 import type { FileKind } from "./files.rules";
 import { findLesson } from "./lessons.repository";
+import { playerLessonShowsImage } from "./player.service";
 
 // Uploaded files: storing one with its database change, deleting old ones through the outbox, and deciding
 // which stored file a URL may read.
@@ -81,15 +82,21 @@ export interface StoredFileRequest {
 export interface StoredFile {
   key: string;
   kind: FileKind;
-  /** Anyone may read it: the cover of a published course (plan M6). Everything else is author-only for now. */
+  /** Anyone may read it: the cover of a published course (plan M6). */
   isPublic: boolean;
+  /**
+   * Signed-in learners who may open this course may read it too (plan M8): an image that a visible document
+   * lesson shows in its saved text. Null for files only the author reads (a PDF is downloaded through
+   * document.download, never this URL; an image the saved text doesn't show stays the author's).
+   */
+  learnerCourse: { id: string; status: "draft" | "published" | "unpublished" } | null;
 }
 
 /**
  * The stored file a URL names, or null if there is none. Only the file a row really points at is served (an old
  * cover or PDF that was replaced is not), and images only under their own lesson. Who may read is checked by the
- * caller: anyone for a public file (a published course's cover), else the author only until M8 opens lesson files
- * to learners.
+ * caller: anyone for a public file (a published course's cover), learners of the course for `learnerCourse`, and
+ * the author for everything.
  */
 export async function findStoredFile(options: StoredFileRequest): Promise<StoredFile | null> {
   const { db, folder, ownerId, fileName } = options;
@@ -99,16 +106,19 @@ export async function findStoredFile(options: StoredFileRequest): Promise<Stored
 
   if (folder === FILE_FOLDERS.cover) {
     const course = await findCourse({ db, id: ownerId });
-    return course?.coverKey === key ? { key, kind: parsed.kind, isPublic: course.status === "published" } : null;
+    return course?.coverKey === key ? { key, kind: parsed.kind, isPublic: course.status === "published", learnerCourse: null } : null;
   }
   if (folder === FILE_FOLDERS.lessonPdf) {
     const lesson = await findLesson({ db, id: ownerId });
-    return lesson?.pdfKey === key ? { key, kind: parsed.kind, isPublic: false } : null;
+    return lesson?.pdfKey === key ? { key, kind: parsed.kind, isPublic: false, learnerCourse: null } : null;
   }
   if (folder === FILE_FOLDERS.lessonImage) {
     if (parsed.kind.extension === "pdf") return null;
     const lesson = await findLesson({ db, id: ownerId });
-    return lesson?.type === "document" ? { key, kind: parsed.kind, isPublic: false } : null;
+    if (lesson?.type !== "document") return null;
+    const shown = await playerLessonShowsImage({ db, courseId: lesson.courseId, lessonId: lesson.id, key });
+    const course = shown ? await findCourse({ db, id: lesson.courseId }) : undefined;
+    return { key, kind: parsed.kind, isPublic: false, learnerCourse: course ? { id: course.id, status: course.status } : null };
   }
   return null;
 }

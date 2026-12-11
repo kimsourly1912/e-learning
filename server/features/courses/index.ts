@@ -1,3 +1,14 @@
 // Public door of the courses feature (categories, courses, sections, lessons). Other code imports from here only.
 export { findStoredFile } from "./files.service";
 export type { StoredFile, StoredFileRequest } from "./files.service";
+export {
+  findPlayerCourse,
+  findPlayerLessonPdfKey,
+  findPlayerLessons,
+  getPlayerLessonContent,
+  getPlayerOutline,
+  listPlayerCourses,
+  listVisibleLessonIds,
+} from "./player.service";
+export type { PlayerCourse, PlayerLesson, PlayerLessonContent, PlayerOutline } from "./player.service";
+export { lessonNotFoundError, courseNotFoundError } from "./courses.errors";

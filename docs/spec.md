@@ -74,7 +74,7 @@ Each prompt appears when a visitor reaches a real limit, so the reason to sign u
 
 - No pop-up in the middle of a video, quiz or reading. No countdowns or fake urgency.
 - One prompt at a time. A visitor can close it, and it does not come back on that page during the same visit.
-- Before sign-up, watched videos are remembered only in the browser. They earn no points. At sign-up they carry over to the new account as watched (agreed Dec 11). Points start at sign-up.
+- Before sign-up, watched videos are remembered only in the browser. They earn no points. At sign-up they carry over to the new account as watched (agreed Dec 11). Points start at sign-up. The carryover also runs after a sign-in, then the browser list is cleared; carried-over videos pay no points or streak day, but count as done (agreed Dec 11, M8).
 - The server checks for a signed-in learner on every document, quiz, exam and progress request. Hiding a button is not protection.
 - If documents are uploaded files, never give them public, permanent links. Use short-lived links for signed-in learners only.
 - Paid courses later will change this: their videos will be locked for visitors and for learners without access.
@@ -199,7 +199,7 @@ Lessons pay the least, because their progress is easiest to fake.
 
 - Create, edit, reorder, publish and unpublish courses, sections and lessons.
 - Write quiz questions and build each course's exam question pool.
-- Preview a course as a learner.
+- Preview a course as a learner. The preview saves no progress, and the author account never earns points, streaks, badges or a leaderboard place (agreed Dec 11, M8).
 - Review nickname reports.
 - See basic stats: learners, lesson completions, exam pass rate.
 

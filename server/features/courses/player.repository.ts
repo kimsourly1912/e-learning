@@ -1,0 +1,93 @@
+import { and, asc, eq, inArray } from "drizzle-orm";
+import { courses, lessons, sections } from "#server/db/schema/courses";
+import type { Db } from "#server/utils/db";
+import { visibleLessonSql } from "./catalog.repository";
+
+// Reads for the lesson player (plan M8). Unlike the catalog these return courses in any status: whether a learner
+// may open one (published, or unpublished and already started, or the author's preview) is decided by the
+// progress feature, which knows who started what. Lessons are always the visible ones only (live, in a live
+// section, not a quiz without a live question), the same SQL as the catalog, so the outline, the finish rule and
+// the percent done all agree. Never selects question content or answers (test/unit/answer-keys.test.ts).
+
+const playerCourseColumns = {
+  id: courses.id,
+  slug: courses.slug,
+  title: courses.title,
+  status: courses.status,
+  coverKey: courses.coverKey,
+};
+
+export function findPlayerCourseBySlug(options: { db: Db; slug: string }) {
+  const { db, slug } = options;
+  return db.select(playerCourseColumns).from(courses).where(eq(courses.slug, slug)).get();
+}
+
+export type PlayerCourseRow = NonNullable<Awaited<ReturnType<typeof findPlayerCourseBySlug>>>;
+
+/** Courses by id, any status. The caller keeps the list under D1's 100 bound parameters. */
+export function listPlayerCoursesByIds(options: { db: Db; ids: string[] }) {
+  const { db, ids } = options;
+  if (ids.length === 0) return Promise.resolve([]);
+  return db.select(playerCourseColumns).from(courses).where(inArray(courses.id, ids)).all();
+}
+
+/**
+ * Visible lesson ids of these courses (the finish rule's lessons), in outline order within each course. The caller
+ * keeps the list under 100 ids.
+ */
+export function listVisibleLessonIdsOfCourses(options: { db: Db; courseIds: string[] }) {
+  const { db, courseIds } = options;
+  if (courseIds.length === 0) return Promise.resolve([]);
+  return db
+    .select({ id: lessons.id, courseId: lessons.courseId })
+    .from(lessons)
+    .innerJoin(sections, eq(sections.id, lessons.sectionId))
+    .where(and(inArray(lessons.courseId, courseIds), visibleLessonSql()))
+    .orderBy(asc(lessons.courseId), asc(sections.sortOrder), asc(sections.id), asc(lessons.sortOrder), asc(lessons.id))
+    .all();
+}
+
+/**
+ * Visible lessons by id with their course's status, for progress writes (heartbeat, mark as complete, carryover).
+ * A removed lesson, one in a removed section and an empty quiz are not returned. The caller keeps the list under
+ * 100 ids.
+ */
+export function listVisiblePlayerLessonsByIds(options: { db: Db; ids: string[] }) {
+  const { db, ids } = options;
+  if (ids.length === 0) return Promise.resolve([]);
+  return db
+    .select({
+      id: lessons.id,
+      courseId: lessons.courseId,
+      type: lessons.type,
+      durationSeconds: lessons.durationSeconds,
+      courseStatus: courses.status,
+    })
+    .from(lessons)
+    .innerJoin(sections, eq(sections.id, lessons.sectionId))
+    .innerJoin(courses, eq(courses.id, lessons.courseId))
+    .where(and(inArray(lessons.id, ids), visibleLessonSql()))
+    .all();
+}
+
+export type VisiblePlayerLessonRow = Awaited<ReturnType<typeof listVisiblePlayerLessonsByIds>>[number];
+
+/** One visible lesson of a course with its content (video, document, PDF key). Undefined if not visible. */
+export function findVisibleLessonContent(options: { db: Db; courseId: string; lessonId: string }) {
+  const { db, courseId, lessonId } = options;
+  return db
+    .select({
+      id: lessons.id,
+      type: lessons.type,
+      videoSource: lessons.videoSource,
+      videoRef: lessons.videoRef,
+      documentBody: lessons.documentBody,
+      pdfKey: lessons.pdfKey,
+    })
+    .from(lessons)
+    .innerJoin(sections, eq(sections.id, lessons.sectionId))
+    .where(and(eq(lessons.id, lessonId), eq(lessons.courseId, courseId), visibleLessonSql()))
+    .get();
+}
+
+export type VisibleLessonContentRow = NonNullable<Awaited<ReturnType<typeof findVisibleLessonContent>>>;

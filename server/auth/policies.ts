@@ -36,6 +36,15 @@ export const POLICIES = {
   // Public catalog and course pages (M6): published courses only, no question data.
   "catalog.list": anyone,
   "course.getPublic": anyone,
+  // Lesson player and progress (M8). Visitors open lessons (videos only; documents and quizzes come back locked);
+  // everything that reads or writes a learner's own progress, or a document's PDF, needs an account. An unverified
+  // learner keeps progress too; only points wait for verification (pointAwardSteps).
+  "learn.openLesson": anyone,
+  "learn.myLearning": signedIn,
+  "progress.heartbeat": signedIn,
+  "progress.completeDocument": signedIn,
+  "progress.carryover": signedIn,
+  "document.download": signedIn,
   // Course authoring (M4): the author only.
   "category.list": author,
   "category.create": author,

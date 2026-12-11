@@ -665,6 +665,9 @@ You agreed to these on Dec 11, 2026 (the two M7 items in the M7 build). These ch
 - **Before verification nothing is written (M7):** no ledger row, totals, streak or badge for an unverified learner. The streak starts on the first learning day after verifying, so streak days are exactly the `streak_day` ledger rows.
 - **First lesson badge (M7):** the first finished lesson of any kind, so `lesson_done` or `quiz_first_pass`.
 - **Weekly top 10 badge:** awarded once, the first time, like the other badges. `user_badges.week_start` records that week.
+- **Heartbeat credit (M8):** a beat credits at most 2x the real time since the last accepted beat plus a small margin, so learners who watch at 2x complete. The first beat of a lesson credits only the margin.
+- **Author preview (M8):** the author's preview saves no `course_progress` or `lesson_progress`, and `pointAwardSteps` writes nothing for an author account.
+- **Starting a course (M8):** opening any visible lesson of a published course while signed in makes the `course_progress` row, not only the first lesson.
 - **Deleted accounts in backups:** nightly backups are kept 30 days, so a deleted account is gone from backups within 30 days. The privacy policy says so.
 
 ## Defaults I picked

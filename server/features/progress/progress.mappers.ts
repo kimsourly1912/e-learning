@@ -1,0 +1,89 @@
+import type { LessonPageView, MyLearningCourse } from "#shared/contracts/progress";
+import type { PlayerCourse, PlayerLessonContent, PlayerOutline } from "#server/features/courses";
+import type { PlayerMode } from "./progress.rules";
+import { continueLessonId, percentDone } from "./progress.rules";
+
+// What leaves the server for the lesson player and My learning. Listed fields only: no user ids, no section ids, no
+// files but the cover, nothing about questions or the exam, and no content for a visitor's locked lesson.
+
+/** Documents and quizzes need an account; videos are open to visitors (spec "Visitors and sign-up"). */
+function needsAccount(type: "video" | "document" | "quiz") {
+  return type !== "video";
+}
+
+export interface LessonPageParts {
+  mode: PlayerMode;
+  course: PlayerCourse;
+  outline: PlayerOutline;
+  lessonId: string;
+  content: PlayerLessonContent;
+  completedIds: ReadonlySet<string>;
+  positionSeconds: number;
+}
+
+export function toLessonPageView(parts: LessonPageParts): LessonPageView {
+  const { mode, course, outline, lessonId, content, completedIds, positionSeconds } = parts;
+  const flat = outline.sections.flatMap((section) => section.lessons);
+  const index = flat.findIndex((lesson) => lesson.id === lessonId);
+  const lesson = flat[index]!;
+  const locked = mode === "visitor" && needsAccount(lesson.type);
+  const completedCount = flat.filter((item) => completedIds.has(item.id)).length;
+  return {
+    mode,
+    course: { slug: course.slug, title: course.title, status: course.status },
+    sections: outline.sections.map((section) => ({
+      title: section.title,
+      lessons: section.lessons.map((item) => ({
+        id: item.id,
+        type: item.type,
+        title: item.title,
+        durationSeconds: item.durationSeconds,
+        needsAccount: needsAccount(item.type),
+        completed: completedIds.has(item.id),
+      })),
+    })),
+    lessonCount: flat.length,
+    completedCount,
+    percentDone: percentDone({ completed: completedCount, total: flat.length }),
+    lesson: {
+      id: lesson.id,
+      type: lesson.type,
+      title: lesson.title,
+      durationSeconds: lesson.durationSeconds,
+      locked,
+      video: content.type === "video" ? content.video : null,
+      document: content.type === "document" && !locked ? content.document : null,
+      hasPdf: content.type === "document" && !locked && content.hasPdf,
+      positionSeconds,
+      completed: completedIds.has(lesson.id),
+    },
+    previousLessonId: flat[index - 1]?.id ?? null,
+    nextLessonId: flat[index + 1]?.id ?? null,
+  };
+}
+
+export interface MyLearningCourseParts {
+  course: PlayerCourse;
+  progress: { startedAt: number; lastActivityAt: number; lastLessonId: string | null; completedAt: number | null };
+  /** Visible lesson ids in outline order. */
+  lessonIds: readonly string[];
+  completedIds: ReadonlySet<string>;
+}
+
+export function toMyLearningCourse(parts: MyLearningCourseParts): MyLearningCourse {
+  const { course, progress, lessonIds, completedIds } = parts;
+  const completedCount = lessonIds.filter((id) => completedIds.has(id)).length;
+  return {
+    slug: course.slug,
+    title: course.title,
+    coverUrl: course.coverUrl,
+    unpublished: course.status !== "published",
+    lessonCount: lessonIds.length,
+    completedCount,
+    percentDone: percentDone({ completed: completedCount, total: lessonIds.length }),
+    continueLessonId: continueLessonId({ lessonIds, completedIds, lastLessonId: progress.lastLessonId }),
+    startedAt: progress.startedAt,
+    lastActivityAt: progress.lastActivityAt,
+    completedAt: progress.completedAt,
+  };
+}

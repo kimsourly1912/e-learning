@@ -8,6 +8,7 @@ import {
 } from "#server/features/courses/courses.procedures";
 import { healthProcedures } from "#server/features/health/health.procedures";
 import { profileProcedures } from "#server/features/profiles/profiles.procedures";
+import { documentProcedures, learnProcedures, progressProcedures } from "#server/features/progress/progress.procedures";
 import { os } from "./base";
 
 /** Every procedure, one entry per feature. The type check fails if a contract procedure is missing. */
@@ -15,9 +16,12 @@ export const router = os.router({
   catalog: catalogProcedures,
   category: categoryProcedures,
   course: courseProcedures,
+  document: documentProcedures,
   health: healthProcedures,
+  learn: learnProcedures,
   lesson: lessonProcedures,
   profile: profileProcedures,
+  progress: progressProcedures,
   question: questionProcedures,
   section: sectionProcedures,
 });

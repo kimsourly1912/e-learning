@@ -1,0 +1,217 @@
+import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
+import { courseProgress, lessonProgress } from "#server/db/schema/progress";
+import type { Db } from "#server/utils/db";
+
+// Reads run; writes return statements for the service's one batch. Every query is scoped by the session's user id,
+// which the service takes from the actor, never from the client.
+
+export function findCourseProgress(options: { db: Db; userId: string; courseId: string }) {
+  const { db, userId, courseId } = options;
+  return db
+    .select()
+    .from(courseProgress)
+    .where(and(eq(courseProgress.userId, userId), eq(courseProgress.courseId, courseId)))
+    .get();
+}
+
+/** The learner's started courses, most recent activity first (My learning). */
+export function listMyCourseProgress(options: { db: Db; userId: string }) {
+  const { db, userId } = options;
+  return db
+    .select()
+    .from(courseProgress)
+    .where(eq(courseProgress.userId, userId))
+    .orderBy(desc(courseProgress.lastActivityAt), desc(courseProgress.courseId))
+    .all();
+}
+
+/** Lessons the learner completed, in one course or in all of them. */
+export function listCompletedLessons(options: { db: Db; userId: string; courseId?: string }) {
+  const { db, userId, courseId } = options;
+  return db
+    .select({ courseId: lessonProgress.courseId, lessonId: lessonProgress.lessonId })
+    .from(lessonProgress)
+    .where(
+      and(
+        eq(lessonProgress.userId, userId),
+        courseId === undefined ? undefined : eq(lessonProgress.courseId, courseId),
+        isNotNull(lessonProgress.completedAt),
+      ),
+    )
+    .all();
+}
+
+export function findLessonProgress(options: { db: Db; userId: string; lessonId: string }) {
+  const { db, userId, lessonId } = options;
+  return db
+    .select()
+    .from(lessonProgress)
+    .where(and(eq(lessonProgress.userId, userId), eq(lessonProgress.lessonId, lessonId)))
+    .get();
+}
+
+export type LessonProgressRow = NonNullable<Awaited<ReturnType<typeof findLessonProgress>>>;
+
+export interface CourseActivityOptions {
+  db: Db;
+  userId: string;
+  courseId: string;
+  /** The lesson opened or finished, for "continue where you left off". */
+  lessonId: string;
+  now: number;
+}
+
+/**
+ * Starts the course if needed (no enroll step: opening a lesson starts it) and records the lesson and the time
+ * for "continue" and My learning's order. The time only moves forward, so a late request never reorders the list.
+ */
+export function courseActivityStatement(options: CourseActivityOptions) {
+  const { db, userId, courseId, lessonId, now } = options;
+  return db
+    .insert(courseProgress)
+    .values({ userId, courseId, startedAt: now, lastLessonId: lessonId, lastActivityAt: now })
+    .onConflictDoUpdate({
+      target: [courseProgress.userId, courseProgress.courseId],
+      set: {
+        lastLessonId: sql`excluded.last_lesson_id`,
+        lastActivityAt: sql`max(${courseProgress.lastActivityAt}, excluded.last_activity_at)`,
+      },
+    });
+}
+
+/** Starts the course if needed and changes nothing else (carryover). */
+export function ensureCourseStartedStatement(options: { db: Db; userId: string; courseId: string; now: number }) {
+  const { db, userId, courseId, now } = options;
+  return db
+    .insert(courseProgress)
+    .values({ userId, courseId, startedAt: now, lastActivityAt: now })
+    .onConflictDoNothing({ target: [courseProgress.userId, courseProgress.courseId] });
+}
+
+export interface FirstBeatOptions {
+  db: Db;
+  userId: string;
+  courseId: string;
+  lessonId: string;
+  positionSeconds: number;
+  /** The beat completes the lesson (only possible for a very short video). */
+  complete: boolean;
+  now: number;
+}
+
+/** The lesson's first heartbeat. Changes no row if another beat made the row first (the service guards it). */
+export function insertFirstBeatStatement(options: FirstBeatOptions) {
+  const { db, userId, courseId, lessonId, positionSeconds, complete, now } = options;
+  return db
+    .insert(lessonProgress)
+    .values({
+      userId,
+      courseId,
+      lessonId,
+      videoPositionSeconds: positionSeconds,
+      lastBeatAt: now,
+      completedAt: complete ? now : null,
+      completedVia: complete ? "video" : null,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .onConflictDoNothing({ target: [lessonProgress.userId, lessonProgress.lessonId] });
+}
+
+export interface NextBeatOptions {
+  db: Db;
+  userId: string;
+  lessonId: string;
+  /** last_beat_at as the service read it. The update changes no row if another beat came in since. */
+  expectedLastBeatAt: number | null;
+  positionSeconds: number;
+  /** The beat completes the lesson. Then the update also needs the row to be not completed yet. */
+  complete: boolean;
+  now: number;
+}
+
+/**
+ * A later heartbeat, as a compare-and-set on last_beat_at: if another tab's beat (or a carryover, for a completing
+ * beat) changed the row since it was read, no row changes and the service's guard rolls the batch back, points
+ * included. So two tabs can never be credited twice for the same real time.
+ */
+export function updateBeatStatement(options: NextBeatOptions) {
+  const { db, userId, lessonId, expectedLastBeatAt, positionSeconds, complete, now } = options;
+  return db
+    .update(lessonProgress)
+    .set({
+      videoPositionSeconds: positionSeconds,
+      lastBeatAt: now,
+      updatedAt: now,
+      ...(complete ? { completedAt: now, completedVia: "video" as const } : {}),
+    })
+    .where(
+      and(
+        eq(lessonProgress.userId, userId),
+        eq(lessonProgress.lessonId, lessonId),
+        // `is` compares null to null as equal, so the very first stored beat (null) is matched too.
+        sql`${lessonProgress.lastBeatAt} is ${expectedLastBeatAt}`,
+        complete ? sql`${lessonProgress.completedAt} is null` : undefined,
+      ),
+    );
+}
+
+export interface CompleteLessonOptions {
+  db: Db;
+  userId: string;
+  courseId: string;
+  lessonId: string;
+  now: number;
+}
+
+/**
+ * Marks a document lesson complete. Changes one row when it wasn't complete yet, and none when it already was
+ * (the service guards on that, so its points are in the batch only when this really completed it).
+ */
+export function completeDocumentStatement(options: CompleteLessonOptions) {
+  const { db, userId, courseId, lessonId, now } = options;
+  return db
+    .insert(lessonProgress)
+    .values({ userId, courseId, lessonId, completedAt: now, completedVia: "document", createdAt: now, updatedAt: now })
+    .onConflictDoUpdate({
+      target: [lessonProgress.userId, lessonProgress.lessonId],
+      set: { completedAt: sql`excluded.completed_at`, completedVia: sql`excluded.completed_via`, updatedAt: sql`excluded.updated_at` },
+      setWhere: sql`${lessonProgress.completedAt} is null`,
+    });
+}
+
+export interface CarryoverOptions {
+  db: Db;
+  userId: string;
+  lessons: { courseId: string; lessonId: string }[];
+  now: number;
+}
+
+/**
+ * Marks videos watched as a visitor as done (completed_via 'carryover'). A lesson already done keeps how it was
+ * done. One multi-row statement; the service sends at most CARRYOVER_ROWS_PER_STATEMENT rows, under D1's 100
+ * bound parameters (9 per row; every column is given, so none falls back to a default).
+ */
+export function carryoverStatement(options: CarryoverOptions) {
+  const { db, userId, lessons, now } = options;
+  return db
+    .insert(lessonProgress)
+    .values(lessons.map(({ courseId, lessonId }) => ({
+      userId,
+      courseId,
+      lessonId,
+      videoPositionSeconds: 0,
+      lastBeatAt: null,
+      completedAt: now,
+      completedVia: "carryover" as const,
+      createdAt: now,
+      updatedAt: now,
+    })))
+    .onConflictDoUpdate({
+      target: [lessonProgress.userId, lessonProgress.lessonId],
+      set: { completedAt: sql`excluded.completed_at`, completedVia: sql`excluded.completed_via`, updatedAt: sql`excluded.updated_at` },
+      setWhere: sql`${lessonProgress.completedAt} is null`,
+    });
+}
+
+export const CARRYOVER_ROWS_PER_STATEMENT = 10;

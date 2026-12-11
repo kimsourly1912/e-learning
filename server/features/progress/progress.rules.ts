@@ -1,0 +1,97 @@
+// Pure rules for lesson progress (plan M8). Tested without a database.
+
+/**
+ * A heartbeat may credit at most this many seconds of video per second of real time since the last accepted beat,
+ * so a learner watching at 2x completes, and a faker still needs about 45% of the video's length in real time
+ * (owner's decision, Dec 11, M8).
+ */
+export const MAX_PLAYBACK_RATE = 2;
+
+/** Seconds added to every beat's allowance, for clock and network jitter. The first beat of a lesson gets only this. */
+export const BEAT_MARGIN_SECONDS = 5;
+
+/** A video lesson is done at 90% of its stored length (spec "Video lessons"). */
+export function isVideoDone(options: { positionSeconds: number; durationSeconds: number }) {
+  const { positionSeconds, durationSeconds } = options;
+  return positionSeconds * 10 >= durationSeconds * 9;
+}
+
+export interface CreditBeatOptions {
+  /** Highest position credited so far (0 for a new row). */
+  storedPositionSeconds: number;
+  /** Time of the last accepted beat, null before the first. */
+  lastBeatAt: number | null;
+  /** The position the browser says the player is at. Never trusted beyond the allowance. */
+  reportedPositionSeconds: number;
+  durationSeconds: number;
+  now: number;
+}
+
+/**
+ * The position a heartbeat may save: the reported one, but at most the stored position plus the real time since the
+ * last beat (times MAX_PLAYBACK_RATE) plus a margin, and never past the video's length. It only moves forward, so
+ * seeking back or a second tab never lowers it, and two tabs share one clock (last_beat_at), so they never add up.
+ */
+export function creditBeat(options: CreditBeatOptions) {
+  const { storedPositionSeconds, lastBeatAt, reportedPositionSeconds, durationSeconds, now } = options;
+  const elapsedSeconds = lastBeatAt === null ? 0 : Math.max(0, now - lastBeatAt) / 1000;
+  const allowance = Math.floor(elapsedSeconds * MAX_PLAYBACK_RATE) + BEAT_MARGIN_SECONDS;
+  const credited = Math.min(reportedPositionSeconds, durationSeconds, storedPositionSeconds + allowance);
+  return Math.max(storedPositionSeconds, Math.floor(credited));
+}
+
+export type CourseStatus = "draft" | "published" | "unpublished";
+
+export type PlayerMode = "visitor" | "learner" | "preview";
+
+export interface PlayerAccessOptions {
+  courseStatus: CourseStatus;
+  /** Who is calling, from the session. */
+  actor: { kind: "visitor" } | { kind: "user"; isAuthor: boolean };
+  /** The caller has a course_progress row for this course. */
+  started: boolean;
+}
+
+/**
+ * How the caller may open a course's lessons, or null for not at all (404, the same as a missing course).
+ * The author previews any course, drafts too, and nothing is saved (owner's decision, Dec 11, M8). Everyone else
+ * needs a published course, or an unpublished one they already started (spec "When you change a course").
+ */
+export function playerAccess(options: PlayerAccessOptions): PlayerMode | null {
+  const { courseStatus, actor, started } = options;
+  if (actor.kind === "user" && actor.isAuthor) return "preview";
+  if (courseStatus === "published") return actor.kind === "user" ? "learner" : "visitor";
+  if (courseStatus === "unpublished" && actor.kind === "user" && started) return "learner";
+  return null;
+}
+
+/** Whether a learner may write progress for a lesson of a course in this status (same rule, without preview). */
+export function mayRecordProgress(options: { courseStatus: CourseStatus; started: boolean }) {
+  const { courseStatus, started } = options;
+  return courseStatus === "published" || (courseStatus === "unpublished" && started);
+}
+
+/** Percent done, worked out on read: completed visible lessons over visible lessons, rounded down (100 only when all are done). */
+export function percentDone(options: { completed: number; total: number }) {
+  const { completed, total } = options;
+  if (total === 0) return 0;
+  return Math.floor((Math.min(completed, total) * 100) / total);
+}
+
+export interface ContinueLessonOptions {
+  /** Visible lesson ids in outline order. */
+  lessonIds: readonly string[];
+  completedIds: ReadonlySet<string>;
+  lastLessonId: string | null;
+}
+
+/**
+ * Where "Continue" goes: the last opened lesson while it is still visible, else the first lesson not done yet, else
+ * the first lesson (data-model "Delete and lifecycle rules": a removed last lesson opens the next live one).
+ * Null when the course has no visible lessons.
+ */
+export function continueLessonId(options: ContinueLessonOptions) {
+  const { lessonIds, completedIds, lastLessonId } = options;
+  if (lastLessonId !== null && lessonIds.includes(lastLessonId)) return lastLessonId;
+  return lessonIds.find((id) => !completedIds.has(id)) ?? lessonIds[0] ?? null;
+}
