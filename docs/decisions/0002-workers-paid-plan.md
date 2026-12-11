@@ -17,5 +17,6 @@ Stay on Free: requests that render pages or build PDFs can hit the CPU limit, an
 
 ## Consequences
 
-A fixed cost before ad income starts. The certificate spike ([0009](0009-certificate-pdf-with-pdf-lib.md))
-measured more than 10 ms per PDF, which confirms Paid is needed for certificates.
+A fixed cost before ad income starts. Local timing in the certificate spike
+([0009](0009-certificate-pdf-with-pdf-lib.md)) suggests a PDF needs more than 10 ms of CPU, so certificates likely
+need Paid. This is Node wall time on the build machine, not Workers CPU time; the deployed number is still pending.

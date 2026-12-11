@@ -45,3 +45,10 @@ jobs:
 
       - name: Test
         run: pnpm test
+
+      # Proves the app still builds as a Worker with the staging bindings (NuxtHub + Wrangler config).
+      # Building needs no Cloudflare credentials; nothing is deployed.
+      - name: Build (staging config)
+        run: pnpm build
+        env:
+          CLOUDFLARE_ENV: staging

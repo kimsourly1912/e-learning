@@ -22,7 +22,7 @@ Rewritten at the end of each milestone. Last update: M1 (2026-12-11).
 ## Waiting on the owner
 
 - Deploy the spike Worker once and record its CPU time per PDF in decision 0009 (steps are in that file).
-- Answer the [open questions](open-questions.md): certificate name characters, public site domain.
+- Answer the [open questions](open-questions.md): certificate name characters, public site domain, schema location.
 - Before M2's deploy job: create the staging Worker, D1 database and R2 bucket, and put the D1 `database_id` in
   `wrangler.jsonc`:
 
@@ -37,9 +37,10 @@ Rewritten at the end of each milestone. Last update: M1 (2026-12-11).
   dependency (nitropack > @vercel/nft > @mapbox/node-pre-gyp). Remove it once upstream moves to tar 8.
 - pnpm 12 refuses packages released less than a day ago (`minimumReleaseAge`). Versions are pinned exactly and were
   chosen to respect that; don't add exceptions to get a brand-new release.
-- NuxtHub looks for Drizzle schema in `server/db/` and migrations in `server/db/migrations/` by default. The stack
-  doc puts schema files in `server/features/<feature>/<feature>.schema.ts`. M2 must wire that up (NuxtHub's
-  `hub:db:schema:extend` hook) when the first tables arrive.
+- Where table schemas live is an [open question](open-questions.md#where-table-schemas-live-needed-by-m2) for M2:
+  the "never import another feature's schema" rule conflicts with foreign keys, and NuxtHub looks in `server/db/`
+  by default. The rule is unchanged until the owner decides.
+- CI also builds the app with the staging config (`CLOUDFLARE_ENV=staging pnpm build`).
 - Local Node in the build container was 22; CI and the stack use Node 24 (`engines` in package.json).
 - Not set up yet (not in M1 scope): `.claude/` subagents and commands, `.mcp.json`.
 

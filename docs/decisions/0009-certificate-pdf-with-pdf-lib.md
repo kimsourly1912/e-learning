@@ -33,8 +33,10 @@ The spike is in `spikes/certificate-pdf/`: a standalone Worker that serves `GET 
 The Workers size limits are 3 MB gzip on Free and 10 MB on Paid, so the PDF code fits with room left for the app.
 Most of the bundle is fontkit (font parsing and subsetting), not pdf-lib.
 
-The local timings are above the Free plan's 10 ms CPU limit per request. That matches [0002](0002-workers-paid-plan.md):
-certificate downloads need Workers Paid. The R2 cache (M11) means each certificate is built once.
+Local timing suggests a PDF needs more than the Free plan's 10 ms CPU limit per request, which would mean
+certificate downloads need Workers Paid ([0002](0002-workers-paid-plan.md)). This is Node wall time on the build
+machine, not Workers CPU time, so it is not a measurement of the limit; the deployed CPU number below decides it.
+The R2 cache (M11) means each certificate is built once.
 
 ### Owner step: measure CPU on a deployed copy
 
