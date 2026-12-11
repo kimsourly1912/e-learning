@@ -1,0 +1,174 @@
+<script setup lang="ts">
+import * as v from "valibot";
+import { CATALOG_SEARCH_MAX, catalogSearchSchema } from "#shared/catalog";
+import { slugSchema } from "#shared/courses";
+import { catalogPath, CourseCard } from "~/features/catalog";
+import { useRpc } from "~/utils/rpc";
+
+// The catalog (server-rendered, cached briefly): published courses, filtered by category and title search. The
+// filter lives in the URL (?category=<slug>&q=<text>), so every result has a link and the search form works without
+// JavaScript too. The server checks the same limits; this page only explains them early.
+
+definePageMeta({ layout: "public" });
+
+const route = useRoute();
+const siteUrl = useRuntimeConfig().public.siteUrl;
+const rpc = useRpc();
+
+function queryText(value: unknown) {
+  return typeof value === "string" ? value : undefined;
+}
+
+const category = computed(() => queryText(route.query.category));
+const search = computed(() => v.safeParse(catalogSearchSchema, queryText(route.query.q) ?? ""));
+const searchText = computed(() => (search.value.success ? search.value.output : ""));
+const searchError = computed(() => (search.value.success ? null : (search.value.issues[0]?.message ?? "Search is too long")));
+// A category slug that can't exist finds nothing, without asking the server.
+const categoryValid = computed(() => category.value === undefined || v.safeParse(slugSchema, category.value).success);
+
+const { data, error } = await useAsyncData(
+  () => `catalog:${category.value ?? ""}:${searchText.value}`,
+  async () => {
+    if (searchError.value || !categoryValid.value) return null;
+    return rpc.catalog.list({ category: category.value, q: searchText.value || undefined });
+  },
+);
+
+// Every answer carries all categories with published courses, whatever the filter.
+const categories = computed(() => data.value?.categories ?? []);
+const courses = computed(() => data.value?.courses ?? []);
+const activeCategory = computed(() => categories.value.find((item) => item.slug === category.value));
+
+const searchInput = ref(searchText.value);
+watch(searchText, (value) => {
+  searchInput.value = value;
+});
+const inputError = computed(() => {
+  const result = v.safeParse(catalogSearchSchema, searchInput.value);
+  return result.success ? null : (result.issues[0]?.message ?? null);
+});
+
+async function submitSearch() {
+  if (inputError.value) return;
+  await navigateTo(catalogPath({ category: category.value, q: searchInput.value.trim() }));
+}
+
+const title = computed(() => (activeCategory.value ? `${activeCategory.value.name} courses` : "All courses"));
+useSeoMeta({
+  title: () => `${title.value} · E-learning`,
+  description: "Free courses with videos, quizzes and verifiable certificates.",
+  ogTitle: () => `${title.value} · E-learning`,
+  ogDescription: "Free courses with videos, quizzes and verifiable certificates.",
+  ogType: "website",
+  ogUrl: () => `${siteUrl}${catalogPath({ category: category.value })}`,
+  // Search results are not pages of their own for search engines; category pages are.
+  robots: () => (searchText.value ? "noindex, follow" : undefined),
+});
+useHead({ link: [{ rel: "canonical", href: () => `${siteUrl}${catalogPath({ category: category.value })}` }] });
+</script>
+
+<template>
+  <UContainer class="py-10">
+    <h1 class="text-3xl font-semibold">
+      {{ title }}
+    </h1>
+
+    <form
+      class="mt-6 flex max-w-xl gap-2"
+      action="/courses"
+      method="get"
+      role="search"
+      @submit.prevent="submitSearch"
+    >
+      <input
+        v-if="category"
+        type="hidden"
+        name="category"
+        :value="category"
+      >
+      <UFormField
+        :error="inputError ?? undefined"
+        class="flex-1"
+      >
+        <UInput
+          v-model="searchInput"
+          name="q"
+          type="search"
+          placeholder="Search course titles"
+          aria-label="Search course titles"
+          :maxlength="CATALOG_SEARCH_MAX"
+          class="w-full"
+        />
+      </UFormField>
+      <UButton
+        type="submit"
+        label="Search"
+        :disabled="!!inputError"
+      />
+    </form>
+
+    <nav
+      v-if="categories.length > 0"
+      class="mt-6 flex flex-wrap gap-2"
+      aria-label="Categories"
+    >
+      <UButton
+        :to="catalogPath({ q: searchText })"
+        :variant="category ? 'outline' : 'solid'"
+        size="sm"
+        label="All"
+      />
+      <UButton
+        v-for="item in categories"
+        :key="item.slug"
+        :to="catalogPath({ category: item.slug, q: searchText })"
+        :variant="item.slug === category ? 'solid' : 'outline'"
+        size="sm"
+        :label="item.name"
+      />
+    </nav>
+
+    <p
+      v-if="searchError"
+      class="mt-8 text-error"
+      data-testid="catalog-message"
+    >
+      {{ searchError }}
+    </p>
+    <p
+      v-else-if="error"
+      class="mt-8 text-muted"
+      data-testid="catalog-message"
+    >
+      Courses couldn't be loaded. Try again in a moment.
+    </p>
+    <div
+      v-else-if="courses.length === 0"
+      class="mt-8 text-muted"
+      data-testid="catalog-message"
+    >
+      <p v-if="searchText || category">
+        No courses match.
+        <NuxtLink
+          to="/courses"
+          class="text-primary hover:underline"
+        >
+          See all courses
+        </NuxtLink>
+      </p>
+      <p v-else>
+        The first courses are coming soon.
+      </p>
+    </div>
+    <div
+      v-else
+      class="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3"
+    >
+      <CourseCard
+        v-for="course in courses"
+        :key="course.slug"
+        :course="course"
+      />
+    </div>
+  </UContainer>
+</template>

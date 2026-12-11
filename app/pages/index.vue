@@ -1,17 +1,72 @@
 <script setup lang="ts">
+import { CourseCard } from "~/features/catalog";
+import { useRpc } from "~/utils/rpc";
+
+// Home (server-rendered, cached briefly): what the site is and the newest courses.
+
+definePageMeta({ layout: "public" });
+
+const NEWEST = 6;
+const siteUrl = useRuntimeConfig().public.siteUrl;
+const rpc = useRpc();
+const { data, error } = await useAsyncData("home:catalog", () => rpc.catalog.list({}));
+const newest = computed(() => data.value?.courses.slice(0, NEWEST) ?? []);
+
 useSeoMeta({
-  title: "E-learning",
+  title: "E-learning: free courses with certificates",
   description: "Free courses with videos, quizzes and verifiable certificates.",
+  ogTitle: "E-learning: free courses with certificates",
+  ogDescription: "Free courses with videos, quizzes and verifiable certificates.",
+  ogType: "website",
+  ogUrl: `${siteUrl}/`,
 });
+useHead({ link: [{ rel: "canonical", href: `${siteUrl}/` }] });
 </script>
 
 <template>
-  <UContainer class="py-16">
-    <h1 class="text-3xl font-semibold">
-      E-learning
-    </h1>
-    <p class="mt-4 text-muted">
-      Free courses with videos, quizzes and verifiable certificates. Coming soon.
-    </p>
+  <UContainer class="py-12">
+    <section class="max-w-2xl">
+      <h1 class="text-3xl font-semibold sm:text-4xl">
+        Learn for free, earn a certificate
+      </h1>
+      <p class="mt-4 text-lg text-muted">
+        Free courses with videos, quizzes and certificates anyone can verify. Watch the videos without an account;
+        sign up free to read, take quizzes and save your progress.
+      </p>
+      <UButton
+        to="/courses"
+        class="mt-6"
+        size="lg"
+        label="Browse courses"
+      />
+    </section>
+
+    <section class="mt-14">
+      <h2 class="text-xl font-semibold">
+        Newest courses
+      </h2>
+      <p
+        v-if="error"
+        class="mt-4 text-muted"
+      >
+        Courses couldn't be loaded. Try again in a moment.
+      </p>
+      <p
+        v-else-if="newest.length === 0"
+        class="mt-4 text-muted"
+      >
+        The first courses are coming soon.
+      </p>
+      <div
+        v-else
+        class="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3"
+      >
+        <CourseCard
+          v-for="course in newest"
+          :key="course.slug"
+          :course="course"
+        />
+      </div>
+    </section>
   </UContainer>
 </template>

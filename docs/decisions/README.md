@@ -25,3 +25,5 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0019](0019-author-uploads-checked-by-bytes-in-private-r2.md) | Author uploads go through oRPC, are checked by their bytes and served by the Worker | Accepted |
 | [0020](0020-course-slug-locked-at-first-publish.md) | A course slug is locked once the course is first published | Accepted (for review) |
 | [0021](0021-question-content-and-answer-key-apart.md) | Question content and answer key are stored apart, with server-made ids | Accepted |
+| [0022](0022-title-search-with-instr.md) | Course title search uses instr, not LIKE | Accepted |
+| [0023](0023-public-pages-read-through-get-procedures.md) | Public pages read through GET procedures inside the Worker, and are cached as the visitor view | Accepted |

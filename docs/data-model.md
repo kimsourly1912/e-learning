@@ -209,7 +209,7 @@ Publish rules the database can't count with a check: a category, at least one li
 
 Once a course has left draft, the pool must stay big enough. Removing an exam question, removing a section (its exam questions leave the pool) or raising `exam_questions_per_try` is refused with 409 `EXAM_POOL_TOO_SMALL` if the pool would drop below the minimum; each guard also sits inside its SQL statement. While a draft, the pool can be anything.
 
-Title search uses `title like '%' || ? || '%'`, a full scan of a small table. D1 caps a LIKE pattern at 50 bytes ([D1 limits](https://developers.cloudflare.com/d1/platform/limits/)), so the search box takes at most 40 characters.
+Title search uses `instr(lower(title), lower(?)) > 0`, a full scan of a small table. The search box takes at most 40 characters (plan M6). Not LIKE: D1 caps a LIKE pattern at 50 bytes ([D1 limits](https://developers.cloudflare.com/d1/platform/limits/)), which 40 non-Latin characters pass, and `%` and `_` would act as wildcards ([decision 0022](decisions/0022-title-search-with-instr.md)).
 
 ### `sections`
 

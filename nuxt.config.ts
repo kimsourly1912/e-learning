@@ -1,5 +1,7 @@
 import { SCHEDULED_TASKS } from "./server/scheduled-tasks";
 
+const PUBLIC_PAGE_CACHE = "public, max-age=60";
+
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   compatibilityDate: "2026-12-01",
@@ -28,6 +30,16 @@ export default defineNuxtConfig({
         "lucide:eye",
         "lucide:eye-off",
         "lucide:minus",
+        // Public course pages (names picked at run time, so the scan can't see them).
+        "lucide:circle-play",
+        "lucide:file-text",
+        "lucide:list-checks",
+        "lucide:award",
+        "lucide:star",
+        "lucide:medal",
+        "lucide:bookmark-check",
+        "lucide:lock",
+        "lucide:graduation-cap",
       ],
     },
   },
@@ -56,7 +68,12 @@ export default defineNuxtConfig({
   },
 
   // Signed-in and form pages are SPA: personal data never goes through server rendering or caches.
+  // Public pages (home, catalog, course page) are server-rendered as a visitor sees them, the same for everyone, so
+  // browsers may keep them a minute (plan M6 "short cache"); the account view is added in the browser.
   routeRules: {
+    "/": { headers: { "cache-control": PUBLIC_PAGE_CACHE } },
+    "/courses": { headers: { "cache-control": PUBLIC_PAGE_CACHE } },
+    "/courses/**": { headers: { "cache-control": PUBLIC_PAGE_CACHE } },
     "/sign-in": { ssr: false },
     "/sign-up": { ssr: false },
     "/verify-email": { ssr: false },

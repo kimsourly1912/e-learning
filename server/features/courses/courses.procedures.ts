@@ -2,6 +2,7 @@ import { requireUserId } from "#server/auth/actor";
 import { os } from "#server/orpc/base";
 import type { RpcContext } from "#server/orpc/context";
 import { deliverOutboxAfterCommit } from "#server/orpc/outbox";
+import { getPublicCourse, listCatalog } from "./catalog.service";
 import { createCategory, deleteCategory, listCategories, updateCategory } from "./categories.service";
 import {
   createCourse,
@@ -29,7 +30,8 @@ import {
 import { createQuestion, getExamPool, getLessonQuiz, removeQuestion, reorderQuestions, updateQuestion } from "./questions.service";
 import { createSection, removeSection, reorderSections, updateSection } from "./sections.service";
 
-// Course authoring and questions. Every procedure's policy is the author-only one of the same name (shared/contracts and
+// Course authoring and questions, plus the public catalog and course page (catalog.list and course.getPublic, open
+// to anyone; they read published courses only). Every other procedure's policy is the author-only one of the same name (shared/contracts and
 // server/auth/policies.ts); the handler applies it before input is validated. oRPC has already read the body by
 // then, so the RPC route caps body size and refuses uploads from anyone but the author first
 // (server/utils/request-body.ts). The actor id comes from the session.
@@ -43,6 +45,10 @@ function authorContext(context: RpcContext): AuthorContext {
     afterCommit: (ids) => deliverOutboxAfterCommit({ context, ids }),
   };
 }
+
+export const catalogProcedures = {
+  list: os.catalog.list.handler(async ({ context, input }) => listCatalog({ db: context.db, input })),
+};
 
 export const categoryProcedures = {
   list: os.category.list.handler(async ({ context }) => listCategories({ db: context.db })),
@@ -62,6 +68,7 @@ export const courseProcedures = {
   removeCover: os.course.removeCover.handler(async ({ context, input }) => removeCourseCover({ ...authorContext(context), input })),
   publish: os.course.publish.handler(async ({ context, input }) => publishCourse({ ...authorContext(context), input })),
   unpublish: os.course.unpublish.handler(async ({ context, input }) => unpublishCourse({ ...authorContext(context), input })),
+  getPublic: os.course.getPublic.handler(async ({ context, input }) => getPublicCourse({ db: context.db, slug: input.slug })),
 };
 
 export const sectionProcedures = {

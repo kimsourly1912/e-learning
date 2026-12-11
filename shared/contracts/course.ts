@@ -13,8 +13,8 @@ import {
 import { EXAM_QUESTIONS_PER_TRY_MAX, EXAM_QUESTIONS_PER_TRY_MIN } from "#shared/questions";
 import { contractBase } from "./base";
 
-// Courses in the author area. Every procedure here is author-only; M6 adds the public course page
-// (course.getPublic). The access type is always "free" in v1, so no input sets it.
+// Courses in the author area, author-only, plus the public course page (course.getPublic, M6) for anyone.
+// The access type is always "free" in v1, so no input sets it.
 
 export const COURSE_STATUSES = ["draft", "published", "unpublished"] as const;
 
@@ -106,6 +106,41 @@ export const courseCoverInputSchema = v.strictObject({
   file: coverFileSchema,
 });
 
+/** One lesson in the public outline. Never carries content, questions, files or author fields. */
+export const publicLessonViewSchema = v.object({
+  id: v.string(),
+  type: v.picklist(LESSON_TYPES),
+  title: v.string(),
+  durationSeconds: v.number(),
+  /** Documents and quizzes need an account (spec "Visitors and sign-up"); videos are open to visitors. */
+  needsAccount: v.boolean(),
+});
+
+export const publicSectionViewSchema = v.object({
+  title: v.string(),
+  lessons: v.array(publicLessonViewSchema),
+});
+
+/**
+ * A published course's page (plan M6). The outline holds live sections and lessons a learner can open: quiz lessons
+ * with no live questions are left out, and so are sections left with no lessons. No exam or question data.
+ */
+export const publicCourseViewSchema = v.object({
+  slug: v.string(),
+  title: v.string(),
+  summary: v.string(),
+  description: v.string(),
+  coverUrl: v.nullable(v.string()),
+  category: v.object({ name: v.string(), slug: v.string() }),
+  lessonCount: v.number(),
+  estimatedSeconds: v.number(),
+  /** The lesson "Start learning free" opens; null when the course has no lessons yet (no button then). */
+  firstLessonId: v.nullable(v.string()),
+  sections: v.array(publicSectionViewSchema),
+});
+
+export const coursePublicInputSchema = v.strictObject({ slug: slugSchema });
+
 export type CourseSummaryView = v.InferOutput<typeof courseSummaryViewSchema>;
 export type CourseView = v.InferOutput<typeof courseViewSchema>;
 export type SectionView = v.InferOutput<typeof sectionViewSchema>;
@@ -114,6 +149,9 @@ export type CourseCreateInput = v.InferOutput<typeof courseCreateInputSchema>;
 export type CourseUpdateInput = v.InferOutput<typeof courseUpdateInputSchema>;
 export type CourseVersionInput = v.InferOutput<typeof courseVersionInputSchema>;
 export type CourseCoverInput = v.InferOutput<typeof courseCoverInputSchema>;
+export type PublicCourseView = v.InferOutput<typeof publicCourseViewSchema>;
+export type PublicSectionView = v.InferOutput<typeof publicSectionViewSchema>;
+export type PublicLessonView = v.InferOutput<typeof publicLessonViewSchema>;
 
 export const courseContract = {
   list: contractBase.meta({ policy: "course.list" }).output(v.array(courseSummaryViewSchema)),
@@ -130,4 +168,13 @@ export const courseContract = {
   publish: contractBase.meta({ policy: "course.publish" }).input(courseVersionInputSchema).output(courseViewSchema),
   /** published -> unpublished. Learners who started it can still finish it (from M8). */
   unpublish: contractBase.meta({ policy: "course.unpublish" }).input(courseVersionInputSchema).output(courseViewSchema),
+  /**
+   * Anyone: a published course by slug, for its public page. 404 COURSE_NOT_FOUND for a missing, draft or
+   * unpublished course. GET, like catalog.list, so server-rendered pages can call it.
+   */
+  getPublic: contractBase
+    .meta({ policy: "course.getPublic" })
+    .route({ method: "GET" })
+    .input(coursePublicInputSchema)
+    .output(publicCourseViewSchema),
 };

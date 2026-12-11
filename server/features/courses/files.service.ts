@@ -81,12 +81,15 @@ export interface StoredFileRequest {
 export interface StoredFile {
   key: string;
   kind: FileKind;
+  /** Anyone may read it: the cover of a published course (plan M6). Everything else is author-only for now. */
+  isPublic: boolean;
 }
 
 /**
  * The stored file a URL names, or null if there is none. Only the file a row really points at is served (an old
  * cover or PDF that was replaced is not), and images only under their own lesson. Who may read is checked by the
- * caller: in M4 the author only; M6 and M8 open covers, PDFs and images to learners.
+ * caller: anyone for a public file (a published course's cover), else the author only until M8 opens lesson files
+ * to learners.
  */
 export async function findStoredFile(options: StoredFileRequest): Promise<StoredFile | null> {
   const { db, folder, ownerId, fileName } = options;
@@ -96,16 +99,16 @@ export async function findStoredFile(options: StoredFileRequest): Promise<Stored
 
   if (folder === FILE_FOLDERS.cover) {
     const course = await findCourse({ db, id: ownerId });
-    return course?.coverKey === key ? { key, kind: parsed.kind } : null;
+    return course?.coverKey === key ? { key, kind: parsed.kind, isPublic: course.status === "published" } : null;
   }
   if (folder === FILE_FOLDERS.lessonPdf) {
     const lesson = await findLesson({ db, id: ownerId });
-    return lesson?.pdfKey === key ? { key, kind: parsed.kind } : null;
+    return lesson?.pdfKey === key ? { key, kind: parsed.kind, isPublic: false } : null;
   }
   if (folder === FILE_FOLDERS.lessonImage) {
     if (parsed.kind.extension === "pdf") return null;
     const lesson = await findLesson({ db, id: ownerId });
-    return lesson?.type === "document" ? { key, kind: parsed.kind } : null;
+    return lesson?.type === "document" ? { key, kind: parsed.kind, isPublic: false } : null;
   }
   return null;
 }

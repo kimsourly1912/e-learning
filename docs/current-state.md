@@ -1,6 +1,6 @@
 # Current state
 
-Rewritten at the end of each milestone. Last update: M5 (2026-12-11).
+Rewritten at the end of each milestone. Last update: M6 (2026-12-11).
 
 ## Built
 
@@ -9,9 +9,11 @@ Rewritten at the end of each milestone. Last update: M5 (2026-12-11).
 - **oRPC API (M2):** contract in `shared/contracts/` (schemas plus one policy name per procedure), router in
   `server/orpc/router.ts`, mounted at `/rpc` (`server/routes/rpc/[...].ts`). The policy runs before input
   validation; no policy = 403, unknown policy = 500. The route caps bodies and refuses non-author uploads before
-  oRPC reads them (`server/utils/request-body.ts`). Procedures: `health.check`, `profile.*`, and the author-only
+  oRPC reads them (`server/utils/request-body.ts`). Procedures: `health.check`, `profile.*`, the author-only
   `category.*`, `course.*`, `section.*`, `lesson.*` (M4), `question.*` and `course.publish`/`course.unpublish`
-  (M5). File uploads go as multipart through oRPC.
+  (M5), and the public `catalog.list` and `course.getPublic` (M6). File uploads go as multipart through oRPC.
+  The two public reads are the only GET procedures; oRPC refuses GET for every other one, and the app client
+  picks the method from the contract ([decision 0023](decisions/0023-public-pages-read-through-get-procedures.md)).
 - **Auth (M3):** Better Auth 1.7 used directly at `/api/auth/*` (`server/auth/auth.ts`, `server/auth/instance.ts`;
   [decision 0013](decisions/0013-better-auth-direct-with-absolute-session-limit.md)). Google and email/password,
   email verification, password reset (ends every session). Database sessions: idle 7 days, absolute 30 days via
@@ -26,6 +28,13 @@ Rewritten at the end of each milestone. Last update: M5 (2026-12-11).
 - **Email (M3):** Cloudflare Email Sending through the `EMAIL` binding
   ([decision 0014](decisions/0014-cloudflare-email-sending.md)). Better Auth's emails go through the outbox and
   are sent after the response (`server/auth/request-scope.ts`).
+- **Public pages (M6):** `/` (newest 6 courses), `/courses` (category buttons and a search form that works without
+  JavaScript, filter in the URL), `/courses/<slug>` (description, outline with a lock and "Sign up free to open" on
+  documents and quizzes, "What a free account gets you", "Start learning free"). Server-rendered as the visitor
+  view and sent with `cache-control: public, max-age=60`; the `public` layout checks the session once in the
+  browser (`refreshSignedIn`) and then drops locks and prompts for signed-in learners. While rendering, `useRpc()`
+  calls the API inside the Worker through `event.fetch` (decision 0023). Title, description, canonical and Open
+  Graph tags; search results are `noindex`. Code in `app/features/catalog/`; `app.vue` now has `<NuxtLayout>`.
 - **Pages (M3):** `/sign-in`, `/sign-up`, `/verify-email`, `/reset-password`, `/settings` (SPA). Return paths go
   through `safeReturnPath` (`shared/utils/return-path.ts`). App RPC client: `app/utils/rpc.ts`.
 - **Course authoring (M4):** `server/features/courses/` with the full chain for categories, courses, sections
@@ -52,12 +61,24 @@ Rewritten at the end of each milestone. Last update: M5 (2026-12-11).
   also after an unpublish (service plus trigger `courses_slug_locked`, migration `0005_course_slug_lock`;
   [decision 0020](decisions/0020-course-slug-locked-at-first-publish.md), reversible in review). Audit events
   `course.publish` (with `firstPublish`) and `course.unpublish`.
+- **Catalog and course pages (M6):** `server/features/courses/catalog.*` (repository, rules, service, mappers). Reads
+  only, published courses only: a draft or an unpublished course never shows, and its page is 404
+  `COURSE_NOT_FOUND`. A visible lesson is live, in a live section, and not a quiz lesson without a live question
+  (one SQL condition, `visibleLessonSql`, for counts and outline). `catalog.list` takes a category slug and a title
+  search of at most 40 characters (400 at 41), matched with `instr`, not LIKE
+  ([decision 0022](decisions/0022-title-search-with-instr.md)); it returns the categories that have published
+  courses and course cards (cover, summary, lesson count, estimated time), newest first publish first.
+  `course.getPublic` returns the outline without empty sections, `needsAccount` on documents and quizzes, and
+  the first lesson (none = "No lessons yet", no start button). Public mappers list every field; a test checks
+  that payloads hold only the schema's keys and no question text.
 - **Document lessons (M4):** Nuxt UI `UEditor` (TipTap) JSON, cleaned by an allowlist on the server
   (`document.rules.ts`, [decision 0017](decisions/0017-document-lessons-sanitized-editor-json.md)). Images and an
   optional PDF are uploaded per lesson.
 - **Files (M4):** private R2 through a `FileStore` in the RPC context. Uploads are checked by bytes and size
   ([decision 0019](decisions/0019-author-uploads-checked-by-bytes-in-private-r2.md)) and served by
-  `/files/<folder>/<ownerId>/<file>`, author-only for now, only while a row points at the key.
+  `/files/<folder>/<ownerId>/<file>`, only while a row points at the key. The cover of a published course is
+  public (`public, max-age=3600`, M6); everything else is author-only, and a non-public or missing file gets the
+  same 401/403.
 - **Author pages (M4):** `/author` (courses and categories), `/author/courses/<id>` (details, cover, outline with
   sections and lessons, reorder, delete draft), `/author/courses/<id>/lessons/<lessonId>` (lesson editor; quiz lessons get the question list and editor, M5),
   `/author/courses/<id>/exam` (exam pool by section, M5). The course page shows questions per try, the pool size,
@@ -67,7 +88,8 @@ Rewritten at the end of each milestone. Last update: M5 (2026-12-11).
 - **Stale chunks after a deploy:** `app/plugins/chunk-error-reload.client.ts` reloads the page once when a chunk
   fails to load outside a navigation (Nuxt itself handles failed navigations); a second failure on the same path
   within 60 s shows the error instead of looping ([decision 0018](decisions/0018-reload-once-on-stale-chunks.md)).
-- **Policies (M2):** `server/auth/policies.ts`: `anyone`, `signedIn`, `verifiedLearner`, `author`.
+- **Policies (M2):** `server/auth/policies.ts`: `anyone`, `signedIn`, `verifiedLearner`, `author`. M6's
+  `catalog.list` and `course.getPublic` use `anyone`.
 - **Errors:** shared codes (`server/utils/errors.ts`), one mapping (`server/orpc/errors.ts`). Every API error,
   middleware ones too, is `{ code, status, message, data: { requestId } }`
   ([decision 0015](decisions/0015-one-api-error-format.md)). Logs and `last_error` keep only Valibot field paths.
@@ -89,9 +111,12 @@ Rewritten at the end of each milestone. Last update: M5 (2026-12-11).
   SQLite (sign-up, `is_author`, session limits, Turnstile), oRPC default deny, learners and visitors refused on
   every author procedure, guarded course statements run alone, a `nuxt` Vitest project for components,
   Playwright on the built staging Worker (CSP, headers, auth pages, the author flow, stale-chunk reload;
-  account flow with `E2E_NETWORK=1`; publish and unpublish a real course, `publish.spec.ts`). Every guard was
-  removed once and a test failed (M4: 15 server and schema guards, and the chunk plugin; M5: every publish, pool,
-  question and slug guard). Three M5 service pre-checks (publish and unpublish state, slug) survive removal by
+  account flow with `E2E_NETWORK=1`; publish and unpublish a real course, `publish.spec.ts`; a visitor finds a
+  published course by category and title, never a draft, `catalog.spec.ts`). Every guard was removed once and a
+  test failed (M4: 15 server and schema guards, and the chunk plugin; M5: every publish, pool, question and slug
+  guard; M6: the published filter in all three reads, the removed lesson, removed section and empty quiz
+  conditions, the search and category filters, the 40-character limit, the public field list and the cover's
+  public flag). Three M5 service pre-checks (publish and unpublish state, slug) survive removal by
   design: the SQL guard or trigger behind them returns the same error.
 - **CI and deploy:** lint, typecheck, audit, all Vitest tests; staging build, built Worker config check
   (`scripts/check-worker-config.ts`), Playwright. `deploy-staging.yml` runs after CI on main, only for runs from
@@ -108,12 +133,17 @@ From M3, if not done yet: Worker secrets for `elearning-staging` (`NUXT_BETTER_A
 From M4, if not done yet: set `is_author = 1` on your own user row in the staging D1, and review the M4 upload
 and text limits.
 
-For M5 (steps are in the pull request description):
+From M5, if not done yet: confirm or reverse the slug lock
+([decision 0020](decisions/0020-course-slug-locked-at-first-publish.md)) and review the question limits.
 
-1. Confirm or reverse the slug lock ([decision 0020](decisions/0020-course-slug-locked-at-first-publish.md)).
-2. Review the defaults: questions per try 10 to 100; prompt 1,000, explanation 2,000, choice 300, pair and item
-   200 characters; 2 to 8 choices; 1 to 10 accepted blank answers.
-3. Answered Dec 11: a quiz lesson with no questions is hidden from learners and left out of completion (plan M8).
+For M6:
+
+1. The empty published course rule was decided while planning M6 (Dec 11): such a course stays in the catalog,
+   says "No lessons yet" and has no start button ([open-questions.md](open-questions.md)). It is in its own
+   commit; say if it should go back to "waiting for the owner".
+2. Review the defaults: catalog order is newest first publish first; only categories with a published course show
+   as filters; a section with no visible lesson is hidden on the course page.
+3. On staging after merge: publish a course and find it by category and by title (plan M6 "done when").
 
 Still open: certificate names outside the Latin alphabet ([open-questions.md](open-questions.md)), needed by M10.
 `profile.update` doesn't set the certificate name yet; M10 adds it with that rule.
@@ -146,7 +176,8 @@ Still open: certificate names outside the Latin alphabet ([open-questions.md](op
 - oRPC reads the whole request body before the policy runs, so the RPC route checks first: uploads from
   non-authors are refused before their body is read, and every body is capped (JSON 2 MiB, uploads 10.5 MiB;
   413 `PAYLOAD_TOO_LARGE`). See `server/utils/request-body.ts`.
-- The `/files` route is author-only, so the learner side (M6 covers, M8 lesson files) must widen it.
+- The `/files` route serves published covers to everyone and the rest to the author only; M8 must open lesson
+  PDFs and images to signed-in learners.
 - A published course can still get an empty quiz lesson or lose a quiz's last question. Decided (Dec 11): M8 hides
   such a quiz from learners and leaves it out of completion (plan M8).
 - Editing a question regenerates its choice and item ids (decision 0021). Quiz and exam attempts (M9, M10) must
@@ -155,8 +186,21 @@ Still open: certificate names outside the Latin alphabet ([open-questions.md](op
   `publish.spec.ts`.
 - The author pages have no component tests. `test/e2e/author.spec.ts` runs M4's "done when" on the built Worker
   (it writes an author straight into the e2e D1, since `is_author` has no API).
+- "Start learning free" and the lesson rows link to `/learn/<slug>/<lessonId>`, which M8 builds; until then they
+  are 404. Sign-up links carry that path as `returnTo`.
+- `course.getPublic` is 404 for an unpublished course, for everyone. M8 opens unpublished courses to learners who
+  started them, on the lesson pages.
+- Icons on public pages are drawn in the browser (`icon.serverBundle: false`), so the server HTML has empty icon
+  spans until the page loads.
+- `max-age=60` only helps browsers: Cloudflare doesn't cache Worker responses by default. Edge caching can come
+  later (decision 0023). Signed-in learners see the visitor view for a moment after a load.
+- The catalog is not paginated; every published course comes in one answer. Fine for one author; add pages if it
+  passes about 100 courses.
+- Staging is not marked `noindex`, so search engines could index it once linked. M14 (launch) should add that
+  for every environment but production.
+- Ads and their looser CSP on public pages come in M14; these pages still have the strict CSP.
 - Not set up yet: `.claude/` subagents and commands, `.mcp.json`.
 
 ## Next
 
-M6. See [plan.md](plan.md).
+M7 (points engine). See [plan.md](plan.md).

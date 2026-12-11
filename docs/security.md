@@ -55,6 +55,9 @@ There is no "become author" screen. The client never sends a role.
 - **Unknown policy:** a typo is an internal error, not a quiet allow.
 - **Order:** session check, then policy, then input validation.
 - **Ownership:** every learner query takes `userId` from the session. The client never sends its own user id.
+- **Public reads (M6):** `catalog.list` and `course.getPublic` use `anyone`, read published courses only, and are
+  the only GET procedures; oRPC refuses GET for every other procedure, so writes keep the origin check
+  ([decision 0023](decisions/0023-public-pages-read-through-get-procedures.md)).
 
 ## Data the client must never get
 
@@ -62,6 +65,8 @@ There is no "become author" screen. The client never sends a role.
   never select that column, and mappers build every learner payload.
 - Another learner's email, real name or progress. The leaderboard shows nickname and avatar only.
 - Details of a 5xx error. The response carries only the request id; the cause goes to the log.
+- On public pages: anything about drafts or unpublished courses (they are 404), questions or the exam, versions or
+  author fields. The public mappers (`catalog.mappers.ts`) list every field that leaves.
 
 ## Requests
 
@@ -111,8 +116,9 @@ The CSP is off under `nuxt dev`. The Playwright smoke test runs the built Worker
 ## Files
 
 - R2 buckets are private. Files are served only by `server/routes/files/[folder]/[ownerId]/[file].get.ts`
-  after a session check, never by a public R2 link. In M4 that route is author-only; M6 opens covers to everyone
-  and M8 opens lesson PDFs and images to signed-in learners of published courses.
+  after a session check, never by a public R2 link. The cover of a published course is served to everyone (M6);
+  everything else is author-only until M8 opens lesson PDFs and images to signed-in learners of published courses.
+  A non-public or missing file gets the same 401/403 for anyone but the author.
 - A file key is `<folder>/<ownerId>/<uuid>.<ext>` and is served only while a row still points at it, so a
   replaced or removed file stops being served at once even before the outbox deletes it. A document image is
   queued for deletion when a save drops it from the lesson's text.
