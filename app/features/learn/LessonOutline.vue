@@ -1,0 +1,82 @@
+<script setup lang="ts">
+import type { PlayerMode, PlayerSection } from "#shared/contracts/progress";
+import { formatDuration } from "#shared/courses";
+import { lessonPath } from "~/features/catalog";
+
+// The course outline beside a lesson: ticks for done lessons and percent done (worked out on the server on each
+// read), the current lesson marked, and a lock on documents and quizzes for visitors (sign-up prompt 1). Moving
+// between lessons stays inside the player pages, so it is client-side navigation.
+
+const props = defineProps<{
+  courseSlug: string;
+  sections: PlayerSection[];
+  currentLessonId: string;
+  mode: PlayerMode;
+  completedCount: number;
+  lessonCount: number;
+  percentDone: number;
+}>();
+
+const TYPE_ICONS = { video: "i-lucide-circle-play", document: "i-lucide-file-text", quiz: "i-lucide-list-checks" } as const;
+
+function iconOf(lesson: PlayerSection["lessons"][number]) {
+  if (lesson.completed) return "i-lucide-circle-check";
+  if (props.mode === "visitor" && lesson.needsAccount) return "i-lucide-lock";
+  return TYPE_ICONS[lesson.type];
+}
+</script>
+
+<template>
+  <nav
+    aria-label="Course outline"
+    data-testid="lesson-outline"
+  >
+    <div
+      v-if="mode === 'learner'"
+      class="mb-4"
+      data-testid="course-percent"
+    >
+      <p class="text-sm text-muted">
+        {{ completedCount }} of {{ lessonCount }} done · {{ percentDone }}%
+      </p>
+      <UProgress
+        :model-value="percentDone"
+        class="mt-2"
+        size="sm"
+      />
+    </div>
+    <section
+      v-for="(section, sectionIndex) in sections"
+      :key="sectionIndex"
+      class="mb-4"
+    >
+      <h3 class="text-sm font-semibold">
+        {{ section.title }}
+      </h3>
+      <ul class="mt-1">
+        <li
+          v-for="lesson in section.lessons"
+          :key="lesson.id"
+        >
+          <NuxtLink
+            :to="lessonPath(courseSlug, lesson.id)"
+            class="flex items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-elevated"
+            :class="lesson.id === currentLessonId ? 'bg-elevated font-medium' : ''"
+            :aria-current="lesson.id === currentLessonId ? 'page' : undefined"
+            :data-testid="`outline-lesson-${lesson.id}`"
+            :data-completed="lesson.completed ? 'true' : 'false'"
+          >
+            <UIcon
+              :name="iconOf(lesson)"
+              class="size-4 shrink-0"
+              :class="lesson.completed ? 'text-success' : 'text-muted'"
+              :aria-label="lesson.completed ? 'Done' : undefined"
+            />
+            <span class="min-w-0 flex-1 truncate">{{ lesson.title }}</span>
+            <span class="shrink-0 text-xs text-dimmed">{{ formatDuration(lesson.durationSeconds) }}</span>
+          </NuxtLink>
+        </li>
+      </ul>
+    </section>
+  </nav>
+</template>

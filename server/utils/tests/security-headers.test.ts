@@ -77,3 +77,22 @@ describe("htmlCsp with Turnstile", () => {
     expect([...TURNSTILE_PAGES].sort()).toEqual(["/reset-password", "/settings", "/sign-up", "/verify-email"]);
   });
 });
+
+describe("htmlCsp on lesson player pages", () => {
+  it("allows the YouTube IFrame API script and only the YouTube (nocookie) and Vimeo player frames", () => {
+    const csp = htmlCsp({ scriptHashes: ["sha256-abc"], player: true });
+    expect(csp).toContain("script-src 'self' https://www.youtube.com 'sha256-abc'");
+    expect(csp).toContain("frame-src https://www.youtube-nocookie.com https://player.vimeo.com");
+    // Still no inline or eval scripts, no other connections, no plugins.
+    expect(csp).not.toMatch(/script-src[^;]*unsafe/);
+    expect(csp).toContain("connect-src 'self'");
+    expect(csp).toContain("object-src 'none'");
+    expect(csp).not.toContain("challenges.cloudflare.com");
+  });
+
+  it("other pages allow neither player", () => {
+    const csp = htmlCsp({ scriptHashes: [] });
+    expect(csp).not.toContain("youtube");
+    expect(csp).not.toContain("vimeo");
+  });
+});

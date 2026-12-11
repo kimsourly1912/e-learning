@@ -1,0 +1,233 @@
+<script setup lang="ts">
+import { useSignedIn } from "~/features/auth";
+import { lessonPath } from "~/features/catalog";
+import {
+  carryOverWatchedVideos,
+  closePrompt,
+  DocumentLesson,
+  isPromptClosed,
+  LessonOutline,
+  readWatchedVideos,
+  SignUpPrompt,
+  VideoLesson,
+} from "~/features/learn";
+import { rpcErrorCode, useRpc } from "~/utils/rpc";
+
+// The lesson player (plan M8): SPA, no ads, a CSP that allows only the YouTube and Vimeo players. Anyone can open a
+// published course's lessons; the server decides what each one gets (learn.openLesson): visitors see videos and a
+// lock on documents and quizzes, learners save progress, the author previews and saves nothing. Opening a lesson
+// while signed in starts the course.
+
+definePageMeta({ layout: "learn" });
+useSeoMeta({ robots: "noindex" });
+
+const route = useRoute();
+const rpc = useRpc();
+const toast = useToast();
+const signedIn = useSignedIn();
+const courseSlug = computed(() => String(route.params.courseSlug ?? ""));
+const lessonId = computed(() => String(route.params.lessonId ?? ""));
+
+const NOT_FOUND_CODES = ["COURSE_NOT_FOUND", "LESSON_NOT_FOUND", "VALIDATION_FAILED"];
+
+const { data: page, error, refresh } = await useAsyncData(
+  () => `lesson:${courseSlug.value}:${lessonId.value}`,
+  async () => {
+    try {
+      return await rpc.learn.openLesson({ courseSlug: courseSlug.value, lessonId: lessonId.value });
+    } catch (caught) {
+      if (NOT_FOUND_CODES.includes(rpcErrorCode(caught))) return null;
+      throw caught;
+    }
+  },
+);
+
+watchEffect(() => {
+  if (error.value) showError({ statusCode: 500, statusMessage: "Something went wrong" });
+  else if (page.value === null) showError({ statusCode: 404, statusMessage: "Lesson not found" });
+  else if (page.value) signedIn.value = page.value.mode !== "visitor";
+});
+
+useHead({ title: () => (page.value ? `${page.value.lesson.title} · ${page.value.course.title}` : "Lesson") });
+
+// Visitor prompts: one at a time, inside the page, and once closed it stays closed on this page for this visit.
+const videoEnded = ref(false);
+const watchedTick = ref(0);
+const promptClosed = ref(false);
+
+watch(
+  () => route.path,
+  (path) => {
+    videoEnded.value = false;
+    promptClosed.value = isPromptClosed(path);
+  },
+  { immediate: true },
+);
+
+const courseVideoIds = computed(() =>
+  (page.value?.sections ?? []).flatMap((section) => section.lessons.filter((lesson) => lesson.type === "video").map((lesson) => lesson.id)),
+);
+
+const watchedCount = computed(() => {
+  void watchedTick.value;
+  if (import.meta.server || page.value?.mode !== "visitor") return 0;
+  const watched = readWatchedVideos();
+  return courseVideoIds.value.filter((id) => watched[id]).length;
+});
+
+const prompt = computed(() => {
+  if (page.value?.mode !== "visitor" || page.value.lesson.locked || promptClosed.value) return null;
+  if (videoEnded.value) return "Sign up free to save your progress and take the quiz.";
+  if (watchedCount.value > 0) {
+    const total = courseVideoIds.value.length;
+    return `You watched ${watchedCount.value} of ${total} ${total === 1 ? "video" : "videos"}. Sign up to keep this progress.`;
+  }
+  return null;
+});
+
+function closeThisPrompt() {
+  closePrompt(route.path);
+  promptClosed.value = true;
+}
+
+const lockedMessage = computed(() =>
+  page.value?.lesson.type === "quiz" ? "Sign up free to take this quiz." : "Sign up free to open this reading.",
+);
+
+async function onCompleted() {
+  await refresh();
+}
+
+// Videos watched before signing up or in carry over once, as done, with no points.
+onMounted(async () => {
+  if (!page.value || page.value.mode !== "learner") return;
+  const carried = await carryOverWatchedVideos();
+  if (carried > 0) {
+    toast.add({ title: "Progress saved", description: `${carried} ${carried === 1 ? "video" : "videos"} you watched before signing in now count as done.` });
+    await refresh();
+  }
+});
+</script>
+
+<template>
+  <UContainer
+    v-if="page"
+    class="py-6"
+  >
+    <UAlert
+      v-if="page.mode === 'preview'"
+      class="mb-4"
+      color="warning"
+      variant="subtle"
+      icon="i-lucide-eye"
+      title="Preview as a learner"
+      description="Nothing is saved and no points are earned."
+      data-testid="preview-banner"
+    />
+    <UAlert
+      v-else-if="page.course.status === 'unpublished'"
+      class="mb-4"
+      color="neutral"
+      variant="subtle"
+      title="This course is no longer in the catalog. You can still finish it."
+    />
+
+    <div class="grid gap-8 lg:grid-cols-[1fr_20rem]">
+      <div class="min-w-0">
+        <p class="text-sm text-muted">
+          {{ page.course.title }}
+        </p>
+        <h1 class="mt-1 text-2xl font-semibold">
+          {{ page.lesson.title }}
+        </h1>
+
+        <div class="mt-6 space-y-4">
+          <SignUpPrompt
+            v-if="page.lesson.locked"
+            :message="lockedMessage"
+            :return-to="route.fullPath"
+          />
+          <template v-else-if="page.lesson.type === 'video'">
+            <VideoLesson
+              :key="page.lesson.id"
+              :lesson="page.lesson"
+              :course-slug="page.course.slug"
+              :mode="page.mode"
+              @completed="onCompleted"
+              @ended="videoEnded = true"
+              @watched="watchedTick += 1"
+            />
+            <p
+              v-if="page.lesson.completed"
+              class="flex items-center gap-2 text-sm text-success"
+              data-testid="video-done"
+            >
+              <UIcon
+                name="i-lucide-circle-check"
+                class="size-4"
+              />
+              Done
+            </p>
+          </template>
+          <DocumentLesson
+            v-else-if="page.lesson.type === 'document'"
+            :key="page.lesson.id"
+            :course-slug="page.course.slug"
+            :lesson-id="page.lesson.id"
+            :document="page.lesson.document"
+            :has-pdf="page.lesson.hasPdf"
+            :completed="page.lesson.completed"
+            :preview="page.mode === 'preview'"
+            @completed="onCompleted"
+          />
+          <UAlert
+            v-else
+            color="neutral"
+            variant="subtle"
+            icon="i-lucide-list-checks"
+            title="Lesson quizzes open soon."
+          />
+
+          <SignUpPrompt
+            v-if="prompt"
+            :message="prompt"
+            :return-to="route.fullPath"
+            closable
+            @close="closeThisPrompt"
+          />
+        </div>
+
+        <div class="mt-8 flex justify-between gap-4">
+          <UButton
+            v-if="page.previousLessonId"
+            :to="lessonPath(page.course.slug, page.previousLessonId)"
+            color="neutral"
+            variant="ghost"
+            icon="i-lucide-arrow-left"
+            label="Previous"
+          />
+          <span v-else />
+          <UButton
+            v-if="page.nextLessonId"
+            :to="lessonPath(page.course.slug, page.nextLessonId)"
+            trailing-icon="i-lucide-arrow-right"
+            label="Next lesson"
+            data-testid="next-lesson"
+          />
+        </div>
+      </div>
+
+      <aside>
+        <LessonOutline
+          :course-slug="page.course.slug"
+          :sections="page.sections"
+          :current-lesson-id="page.lesson.id"
+          :mode="page.mode"
+          :completed-count="page.completedCount"
+          :lesson-count="page.lessonCount"
+          :percent-done="page.percentDone"
+        />
+      </aside>
+    </div>
+  </UContainer>
+</template>

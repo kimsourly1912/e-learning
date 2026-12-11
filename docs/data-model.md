@@ -299,7 +299,7 @@ A learner's progress is one row per started course plus one row per touched less
 
 ### `course_progress`
 
-Made when a signed-in learner opens a course's first lesson (agreed: no enroll step). It also decides access to an unpublished course: a learner may keep studying it only if this row exists (agreed rule).
+Built in M8 (migration `0007_progress`). Made when a signed-in learner opens any visible lesson of the course (agreed: no enroll step; decided Dec 11). An author's preview never makes one. It also decides access to an unpublished course: a learner may keep studying it only if this row exists (agreed rule).
 
 | Column | Type | Rules |
 | --- | --- | --- |
@@ -331,7 +331,7 @@ Table checks: `CHECK ((completed_at is null) = (completed_via is null))`.
 
 Keys and indexes: primary key `(user_id, lesson_id)`; `lesson_progress_course_idx` on `(user_id, course_id)` (the finish rule and the outline ticks); `lesson_progress_done_idx` on `(lesson_id)` where `completed_at is not null` (your completion stats).
 
-Heartbeat write: the service credits at most the real time since `last_beat_at` plus a small margin, and saves `max(video_position_seconds, credited)`. Two open tabs can't add up, because `max` keeps the higher value, not the sum. At 90% of `duration_seconds` the same batch sets `completed_at` and awards points.
+Heartbeat write: the service credits at most 2x the real time since `last_beat_at` plus 5 s, and saves `max(video_position_seconds, credited)`. The update is a compare-and-set on `last_beat_at`, so of two beats sent at once from two tabs one wins and the other gets 409 `PROGRESS_CHANGED`; they can't add up ([decision 0025](decisions/0025-heartbeat-credit-compare-and-set.md)). At 90% of `duration_seconds` the same batch sets `completed_at` and awards points.
 
 ### `quiz_attempts`
 

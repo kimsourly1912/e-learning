@@ -145,6 +145,7 @@ export function defineProgressTests(getDb: () => Db) {
       beat({ db, actor: learner, lessonId: course.videoId, at: T0 + 40 * SECOND, position: 47 }),
     ]);
     const refused = results.filter((result) => result.status === "rejected");
+    expect(refused).toHaveLength(1);
     for (const result of refused) expect((result as PromiseRejectedResult).reason).toMatchObject({ code: "PROGRESS_CHANGED", status: 409 });
     expect((await lessonRow(db, userId, course.videoId))?.videoPositionSeconds).toBe(47);
   });

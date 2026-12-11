@@ -6,16 +6,32 @@ import type { ContractRouterClient } from "@orpc/contract";
 import type { Page } from "@playwright/test";
 import type { contract } from "#shared/contracts";
 
-// Helpers for the author e2e tests. `is_author` can't be set through the API (on purpose), so the author is written
-// straight into the Worker's local D1 (the same files `pnpm e2e:serve` uses). Signing in with a password needs no
+// Helpers for the e2e tests. `is_author` can't be set through the API (on purpose), so the author (and a ready,
+// verified learner) is written straight into the Worker's local D1 (the same files `pnpm e2e:serve` uses). Signing in with a password needs no
 // Turnstile or network.
 
 export async function seedAuthor(email: string, password: string) {
+  await seedUser({ email, password, isAuthor: true });
+}
+
+/** A verified learner with a password (no Turnstile needed to sign in). */
+export async function seedLearner(email: string, password: string) {
+  await seedUser({ email, password, isAuthor: false });
+}
+
+interface SeedUserOptions {
+  email: string;
+  password: string;
+  isAuthor: boolean;
+}
+
+async function seedUser(options: SeedUserOptions) {
+  const { email, password, isAuthor } = options;
   const userId = crypto.randomUUID();
   const now = Date.now();
   const hash = await hashPassword(password);
   const sql = [
-    `insert into user (id, name, email, email_verified, is_author, created_at, updated_at) values ('${userId}', 'Author', '${email}', 1, 1, ${now}, ${now});`,
+    `insert into user (id, name, email, email_verified, is_author, created_at, updated_at) values ('${userId}', 'Seeded', '${email}', 1, ${isAuthor ? 1 : 0}, ${now}, ${now});`,
     `insert into account (id, account_id, provider_id, user_id, password, created_at, updated_at) values ('${crypto.randomUUID()}', '${userId}', 'credential', '${userId}', '${hash}', ${now}, ${now});`,
   ].join(" ");
   execFileSync(

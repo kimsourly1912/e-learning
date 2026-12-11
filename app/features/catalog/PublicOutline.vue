@@ -65,13 +65,14 @@ function isLocked(needsAccount: boolean) {
             />
             Sign up free to open
           </a>
-          <NuxtLink
+          <!-- The lesson player has its own CSP (YouTube and Vimeo): a full page load too. -->
+          <a
             v-else
-            :to="lessonPath(courseSlug, lesson.id)"
+            :href="lessonPath(courseSlug, lesson.id)"
             class="shrink-0 text-sm text-primary hover:underline"
           >
             Open
-          </NuxtLink>
+          </a>
         </li>
       </ul>
     </section>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { safeReturnPath } from "#shared/utils/return-path";
-import { isTurnstilePage } from "#shared/utils/turnstile-pages";
+import { needsFullPageLoad } from "#shared/utils/player-pages";
 import { authClient, authErrorMessage, googleSignInErrorMessage } from "~/features/auth";
 
 useSeoMeta({ title: "Sign in · E-learning", robots: "noindex" });
@@ -25,8 +25,8 @@ async function signInWithEmail() {
     error.value = authErrorMessage(result.error);
     return;
   }
-  // A Turnstile page (settings, for example) needs its own CSP, so it must load fully.
-  await navigateTo(returnTo.value, { external: isTurnstilePage(returnTo.value) });
+  // A Turnstile page (settings, for example) or a lesson page needs its own CSP, so it must load fully.
+  await navigateTo(returnTo.value, { external: needsFullPageLoad(returnTo.value) });
 }
 
 async function signInWithGoogle() {
