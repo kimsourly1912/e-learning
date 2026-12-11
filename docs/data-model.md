@@ -545,6 +545,8 @@ The same batch then pays the `streak_day` award with `item_key = :today`, which 
 
 Points are paid only to learners with a verified email (agreed). That check is in the service; the database can't see Better Auth's flag at insert time.
 
+As built in M7 ([decision 0024](decisions/0024-point-totals-follow-the-ledger-row.md)): the totals are `INSERT ... SELECT` from the new ledger row by its id (the same guard as `where exists`), times only move forward (`max`), and the streak update runs only while `last_active_date` is before today. `scripts/rebuild-point-totals.sql` is the rebuild script.
+
 ## Moderation and platform tables
 
 ### `nickname_reports`
@@ -657,9 +659,11 @@ The service enforces these with guarded updates (`where status = :from`); zero r
 
 ## Decided (Dec 11, 2026)
 
-You agreed to all three on Dec 11, 2026. These choices change what learners see or what the privacy policy must say.
+You agreed to these on Dec 11, 2026 (the two M7 items in the M7 build). These choices change what learners see or what the privacy policy must say.
 
 - **Points earned before email verification:** paid out when the learner verifies. The service replays their finished lessons, first quiz passes and passed exams through the normal award batch; the ledger key keeps it safe to run twice. The points land in the week they verify. Streak days are not paid back.
+- **Before verification nothing is written (M7):** no ledger row, totals, streak or badge for an unverified learner. The streak starts on the first learning day after verifying, so streak days are exactly the `streak_day` ledger rows.
+- **First lesson badge (M7):** the first finished lesson of any kind, so `lesson_done` or `quiz_first_pass`.
 - **Weekly top 10 badge:** awarded once, the first time, like the other badges. `user_badges.week_start` records that week.
 - **Deleted accounts in backups:** nightly backups are kept 30 days, so a deleted account is gone from backups within 30 days. The privacy policy says so.
 
@@ -687,6 +691,6 @@ Small choices the spec doesn't decide. Each is easy to change before the first m
 | Item | How | Why |
 | --- | --- | --- |
 | Better Auth absolute session lifetime | Done in M3: 1.7 has none, so `session.absolute_expires_at` was added | Decision 0013 |
-| Partial and expression indexes in drizzle-kit | Generate one migration and read the SQL | nuk-cafe-admin uses them, but the board index has `desc` columns |
-| Guarded upsert on D1 | One server test: same award twice, totals move once | The points design depends on it |
+| Partial and expression indexes in drizzle-kit | Done in M7: `sql` columns with `desc` come out as written (migration `0006_points`) | nuk-cafe-admin uses them, but the board index has `desc` columns |
+| Guarded upsert on D1 | Done in M7: `points.d1.test.ts` runs every points test on local D1 | The points design depends on it |
 | Cascade size on account delete | Server test with a heavy learner (hundreds of rows) | D1 caps a query at 30 s ([D1 limits](https://developers.cloudflare.com/d1/platform/limits/)) |

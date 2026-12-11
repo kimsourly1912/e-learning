@@ -17,6 +17,13 @@ with a custom font, pdf-lib draws blank boxes for missing glyphs instead of thro
 
 ## Answered
 
+### "First lesson" badge and streaks before email verification (answered 2026-12-11, M7)
+
+The owner chose both recommendations: (1) the "first lesson" badge comes with the first finished lesson of any kind,
+including a passed quiz lesson (`lesson_done` or `quiz_first_pass`); (2) nothing is written for an unverified learner
+(no ledger row, totals, streak or badge), so the streak starts on the first learning day after verifying. Recorded in
+[spec.md](spec.md#points-streaks-and-badges) and [data-model.md](data-model.md#decided-dec-11-2026).
+
 ### Published course with no live lessons (answered 2026-12-11)
 
 A published course whose lessons were all removed (or whose only lessons are empty quizzes) stays in the catalog.

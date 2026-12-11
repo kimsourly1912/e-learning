@@ -1,6 +1,6 @@
 # Current state
 
-Rewritten at the end of each milestone. Last update: M6 (2026-12-11).
+Rewritten at the end of each milestone. Last update: M7 (2026-12-11).
 
 ## Built
 
@@ -72,6 +72,19 @@ Rewritten at the end of each milestone. Last update: M6 (2026-12-11).
   `course.getPublic` returns the outline without empty sections, `needsAccount` on documents and quizzes, and
   the first lesson (none = "No lessons yet", no start button). Public mappers list every field; a test checks
   that payloads hold only the schema's keys and no question text.
+- **Points engine (M7):** `server/features/points/` (rules, repository, service; no procedures or pages yet).
+  `pointAwardSteps({ db, actor, reason, itemKey, now })` returns the `BatchStep`s that pay one learning action
+  (`lesson_done` 5, `quiz_first_pass` 20, `course_done` 100) for the caller's own batch: the ledger row (unique
+  `(user_id, reason, item_key)`), the weekly and all-time totals as `INSERT ... SELECT` from that row by id, the
+  one-statement streak update (Cambodia days, only forward), the `streak_day` row (5, once a day), and the badges
+  `first_lesson` (any finished lesson, quiz passes too), `first_course`, `courses_5`, `streak_7`, `streak_30`, each
+  with its condition in the statement. Times only move forward (`max`). The user id and verified flag come from the
+  session actor; an unverified learner or a visitor gets `[]`, so nothing is written
+  ([decision 0024](decisions/0024-point-totals-follow-the-ledger-row.md)). Nothing calls it yet: M8, M9 and M10 add
+  its steps to their batches. `weekly_top_10` comes with M12's Monday job.
+- **Point rebuild (M7):** `scripts/rebuild-point-totals.sql` rebuilds `weekly_points` and `learner_stats` (totals,
+  tie-break times and streaks) from `point_events`; run by hand with `pnpm wrangler d1 execute DB --env <env>
+  --remote --file scripts/rebuild-point-totals.sql`. Safe to run twice and while awards come in. Badges untouched.
 - **Document lessons (M4):** Nuxt UI `UEditor` (TipTap) JSON, cleaned by an allowlist on the server
   (`document.rules.ts`, [decision 0017](decisions/0017-document-lessons-sanitized-editor-json.md)). Images and an
   optional PDF are uploaded per lesson.
@@ -105,7 +118,8 @@ Rewritten at the end of each milestone. Last update: M6 (2026-12-11).
 - **Tables:** `job_runs`, `outbox_messages`, `audit_events`, `batch_guard` view (M2); `user`, `session`,
   `account`, `verification`, `profiles` (M3, migration `0002_accounts_profiles`); `categories`, `courses`,
   `sections`, `lessons` (M4, migration `0003_course_content`); `questions` and the slug trigger (M5, migrations
-  `0004_questions`, `0005_course_slug_lock`).
+  `0004_questions`, `0005_course_slug_lock`); `point_events`, `weekly_points`, `learner_stats`, `user_badges` (M7,
+  migration `0006_points`).
 - **Jobs and outbox (M2):** `runJob` with lock and run key; result writes are fenced by the claimed lock. Outbox
   written in the batch, sent after commit, retried every 5 minutes.
 - **Tests:** server tests on SQLite from migrations, local D1 for batches and the nickname index, Better Auth on
@@ -117,7 +131,9 @@ Rewritten at the end of each milestone. Last update: M6 (2026-12-11).
   test failed (M4: 15 server and schema guards, and the chunk plugin; M5: every publish, pool, question and slug
   guard; M6: the published filter in all three reads, the removed lesson, removed section and empty quiz
   conditions, the search and category filters, the 40-character limit, the public field list and the cover's
-  public flag). Three M5 service pre-checks (publish and unpublish state, slug) survive removal by
+  public flag; M7: the ledger key, both total guards, the three `max` times, the streak's forward-only and new-event
+  conditions, the streak-day condition, every badge condition, the verified check and each part of the rebuild
+  script). The points tests run on SQLite and on local D1 (`points.d1.test.ts`). Three M5 service pre-checks (publish and unpublish state, slug) survive removal by
   design: the SQL guard or trigger behind them returns the same error.
 - **CI and deploy:** lint, typecheck, audit, all Vitest tests; staging build, built Worker config check
   (`scripts/check-worker-config.ts`), Playwright. `deploy-staging.yml` runs after CI on main, only for runs from
@@ -144,6 +160,13 @@ For M6:
 2. Review the defaults: catalog order is newest first publish first; only categories with a published course show
    as filters; a section with no visible lesson is hidden on the course page.
 3. On staging after merge: publish a course and find it by category and by title (plan M6 "done when").
+
+For M7:
+
+1. Answered in the M7 build (Dec 11): a passed quiz lesson counts for the "first lesson" badge, and nothing is
+   written for an unverified learner, so the streak starts after verifying ([open-questions.md](open-questions.md)).
+2. Review [decision 0024](decisions/0024-point-totals-follow-the-ledger-row.md): totals copied from the ledger row,
+   times only forward, and the rebuild as a SQL file.
 
 Still open: certificate names outside the Latin alphabet ([open-questions.md](open-questions.md)), needed by M10.
 `profile.update` doesn't set the certificate name yet; M10 adds it with that rule.
@@ -199,8 +222,15 @@ Still open: certificate names outside the Latin alphabet ([open-questions.md](op
 - Staging is not marked `noindex`, so search engines could index it once linked. M14 (launch) should add that
   for every environment but production.
 - Ads and their looser CSP on public pages come in M14; these pages still have the strict CSP.
+- M12's replay of points on email verification must pay without the streak statements (no streak back-pay): add
+  an option to `pointAwardSteps` then (decision 0024). The ledger key makes the replay safe to run twice.
+- A late request (stamped before the learner's last counted day) still pays its own points, in the week of its
+  stamp, but no streak day, and the streak doesn't move.
+- If the award rules change, change `scripts/rebuild-point-totals.sql` in the same pull request; its test compares
+  it with the live totals.
 - Not set up yet: `.claude/` subagents and commands, `.mcp.json`.
 
 ## Next
 
-M7 (points engine). See [plan.md](plan.md).
+M8 (lesson player and progress): opening a lesson starts the course, heartbeats complete video lessons, and each
+completion adds `pointAwardSteps` to its batch. See [plan.md](plan.md).

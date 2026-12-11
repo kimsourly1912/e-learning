@@ -27,3 +27,4 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0021](0021-question-content-and-answer-key-apart.md) | Question content and answer key are stored apart, with server-made ids | Accepted |
 | [0022](0022-title-search-with-instr.md) | Course title search uses instr, not LIKE | Accepted |
 | [0023](0023-public-pages-read-through-get-procedures.md) | Public pages read through GET procedures inside the Worker, and are cached as the visitor view | Accepted |
+| [0024](0024-point-totals-follow-the-ledger-row.md) | Point totals are copied from the ledger row, and rebuilt by a SQL file | Accepted |
