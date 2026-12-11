@@ -35,6 +35,10 @@ twice.
 - **A quiz holds at most 100 questions** (`QUIZ_QUESTIONS_MAX`), checked when the author adds one (409 `QUIZ_FULL`),
   so one submit always fits the request and the input schema's limit.
 - **The author's preview is graded and saves nothing** (owner's M8 decision for the player).
+- **At most 10 submits a minute per signed-in user** (`RATE_LIMIT_QUIZ`, owner's choice after the M9 review). Every
+  try stores the learner's answers (up to tens of KB), so at the general API limit (300 a minute) one account could
+  add about 1 GB an hour to D1. Ten a minute is far above a real learner's pace. The limiter fails open, like the
+  general one, and CI checks it is bound.
 
 ## Alternatives
 
@@ -51,5 +55,6 @@ twice.
 
 - A learner whose quiz was edited mid-try must answer again (rare: the author is editing a live quiz).
 - A double submit leaves two tries in the stats.
+- An 11th submit within a minute is 429 `RATE_LIMITED`; the page keeps the answers and asks the learner to wait.
 - `parseAnswerKey` and `listQuizAnswerKeys` are on the answer-key import list; M10's exam grading must be added
   there with its reason.

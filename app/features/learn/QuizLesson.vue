@@ -66,6 +66,9 @@ async function submit() {
     if (rpcErrorCode(error) === "QUIZ_CHANGED") {
       toast.add({ color: "warning", title: "This quiz was updated", description: "Here are the latest questions. Please answer again." });
       await load();
+    } else if (rpcErrorCode(error) === "RATE_LIMITED") {
+      // At most 10 tries a minute per learner (RATE_LIMIT_QUIZ). The answers stay on the page.
+      toast.add({ color: "warning", title: "That's a lot of tries in a row", description: "Wait a minute, then send your answers again." });
     } else {
       toast.add({ color: "error", title: "Couldn't send your answers", description: `Please try again (${rpcErrorCode(error)}).` });
     }

@@ -145,8 +145,8 @@ Rewritten at the end of each milestone. Last update: M9 (2026-12-11).
   middleware ones too, is `{ code, status, message, data: { requestId } }`
   ([decision 0015](decisions/0015-one-api-error-format.md)). Logs and `last_error` keep only Valibot field paths.
 - **Middleware:** `00.request-id`, `05.security-headers`, `10.origin-check`, `15.actor`, `20.rate-limit`
-  (RPC: 300 per 60 s per user or IP, passes if the limiter is missing or fails; auth endpoints: 20 per 60 s per
-  IP, 503 if the limiter is missing or fails). Strict CSP per page with hashes
+  (RPC: 300 per 60 s per user or IP, passes if the limiter is missing or fails; `quiz.submit` also 10 per 60 s per
+  user, same failure rule; auth endpoints: 20 per 60 s per IP, 503 if the limiter is missing or fails). Strict CSP per page with hashes
   ([decision 0011](decisions/0011-csp-hashes-for-inline-scripts.md)); `/sign-up` and `/reset-password` also allow
   Turnstile; `/learn/**` allows only the YouTube and Vimeo players (M8).
 - **Utils (M2):** `runBatch` with in-SQL guards ([decision 0012](decisions/0012-batch-guards-inside-sql.md)),

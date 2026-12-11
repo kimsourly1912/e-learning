@@ -161,3 +161,26 @@ test("a visitor sees the quiz locked, with no questions sent", async ({ page, go
   await expect(visitor.getByText("Which keyword reads rows?")).toHaveCount(0);
   await context.close();
 });
+
+test("quiz submits are limited per user: after 10 tries in a minute, 429 RATE_LIMITED", async ({ page, goto }) => {
+  test.setTimeout(90_000);
+  const suffix = `qr${Date.now().toString(36)}`;
+  const course = await publishQuizCourse(page, goto, suffix);
+  // The author's preview: graded and never saved, but counted like any signed-in user's tries.
+  const rpc = rpcAs(page, HOST);
+  const quiz = await rpc.quiz.get({ lessonId: course.quizId });
+  const answers = quiz.questions.map((question) => ({ questionId: question.id, version: question.version, answer: null }));
+  let limitedAt = 0;
+  for (let attempt = 1; attempt <= 20 && limitedAt === 0; attempt += 1) {
+    try {
+      await rpc.quiz.submit({ lessonId: course.quizId, answers });
+    } catch (error) {
+      expect(error).toMatchObject({ code: "RATE_LIMITED", status: 429 });
+      limitedAt = attempt;
+    }
+  }
+  // RATE_LIMIT_QUIZ allows 10 a minute; the general API limit (300) is far away.
+  expect(limitedAt, "no 429 within 20 tries (limit is 10 per minute)").toBeGreaterThan(10);
+  // Reading the quiz is not counted by the quiz limit.
+  await expect(rpc.quiz.get({ lessonId: course.quizId })).resolves.toMatchObject({ lessonId: course.quizId });
+});

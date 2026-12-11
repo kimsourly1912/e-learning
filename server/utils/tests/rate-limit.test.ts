@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { cleanPath } from "#server/utils/path";
-import { checkRateLimit, STRICT_AUTH_PATHS } from "#server/utils/rate-limit";
+import { checkRateLimit, QUIZ_SUBMIT_PATH, rateLimitRules, STRICT_AUTH_PATHS } from "#server/utils/rate-limit";
 import type { RateLimitBinding } from "#server/utils/rate-limit";
 
 const allowing: RateLimitBinding = { limit: async () => ({ success: true }) };
@@ -57,5 +57,43 @@ describe("cleanPath", () => {
   ])("%s -> %s", (input, expected) => {
     expect(cleanPath(input)).toBe(expected);
     expect(STRICT_AUTH_PATHS.has(cleanPath(input))).toBe(expected.startsWith("/api/auth/sign-in"));
+  });
+});
+
+describe("rateLimitRules", () => {
+  const base = { method: "POST", ip: "203.0.113.5" };
+
+  it("API calls count against the general limit, by user when signed in, else by client IP", () => {
+    expect(rateLimitRules({ ...base, path: "/rpc/quiz/get", userId: "u1" })).toEqual([
+      { binding: "RATE_LIMIT_RPC", key: "rpc:user:u1", failClosed: false },
+    ]);
+    expect(rateLimitRules({ ...base, path: "/rpc/quiz/get", userId: null })).toEqual([
+      { binding: "RATE_LIMIT_RPC", key: "rpc:ip:203.0.113.5", failClosed: false },
+    ]);
+  });
+
+  it("a learner's quiz submit also counts against the quiz limit, keyed by that learner", () => {
+    expect(QUIZ_SUBMIT_PATH).toBe("/rpc/quiz/submit");
+    // Spellings the RPC router still sends to quiz.submit (one extra slash, a trailing slash, a query) count too.
+    for (const path of ["/rpc/quiz/submit", "/rpc//quiz/submit", "/rpc/quiz/submit/", "/rpc/quiz/submit?x=1"]) {
+      expect(rateLimitRules({ ...base, path, userId: "u1" })).toEqual([
+        { binding: "RATE_LIMIT_RPC", key: "rpc:user:u1", failClosed: false },
+        { binding: "RATE_LIMIT_QUIZ", key: "quiz:user:u1", failClosed: false },
+      ]);
+    }
+    // Learners are counted apart.
+    expect(rateLimitRules({ ...base, path: QUIZ_SUBMIT_PATH, userId: "u2" })[1]?.key).toBe("quiz:user:u2");
+  });
+
+  it("a visitor's quiz submit counts only against the general limit (the procedure refuses it with 401)", () => {
+    expect(rateLimitRules({ ...base, path: QUIZ_SUBMIT_PATH, userId: null }).map((rule) => rule.binding)).toEqual(["RATE_LIMIT_RPC"]);
+  });
+
+  it("password and email auth endpoints use the strict limit by client IP; other paths none", () => {
+    expect(rateLimitRules({ ...base, path: "/api/auth/sign-in/email/", userId: null })).toEqual([
+      { binding: "RATE_LIMIT_AUTH", key: "auth:ip:203.0.113.5", failClosed: true },
+    ]);
+    expect(rateLimitRules({ ...base, method: "GET", path: "/api/auth/sign-in/email", userId: null })).toEqual([]);
+    expect(rateLimitRules({ ...base, method: "GET", path: "/courses", userId: null })).toEqual([]);
   });
 });
