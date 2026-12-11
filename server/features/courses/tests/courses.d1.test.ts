@@ -4,11 +4,13 @@ import { lessons } from "#server/db/schema/courses";
 import { createLocalD1Db } from "#server/testing/d1";
 import { createMemoryFileStore } from "#server/testing/files";
 import type { Db } from "#server/utils/db";
+import { isTriggerAbort } from "#server/utils/db-errors";
 import { createCategory, deleteCategory } from "#server/features/courses/categories.service";
-import { createCourse, deleteCourse, updateCourse, uploadCourseCover } from "#server/features/courses/courses.service";
+import { createCourse, deleteCourse, getCourseView, publishCourse, unpublishCourse, updateCourse, uploadCourseCover } from "#server/features/courses/courses.service";
 import { createLesson, moveLesson, removeLesson, reorderLessons } from "#server/features/courses/lessons.service";
+import { createQuestion, removeQuestion, reorderQuestions } from "#server/features/courses/questions.service";
 import { createSection, removeSection, reorderSections } from "#server/features/courses/sections.service";
-import { authorContext, buildCourse, errorOf, fileOf, PNG_BYTES } from "./fixtures";
+import { authorContext, buildCourse, buildPublishableCourse, errorOf, fileOf, PNG_BYTES, singleChoice } from "./fixtures";
 
 // The Worker's driver: drizzle's D1 batch is separate code from libsql's, and D1 words constraint errors its own
 // way. The sort-order subqueries, the guards, the unique and foreign key mappings and the soft-remove fallback
@@ -82,5 +84,35 @@ describe("course authoring on local D1", () => {
     expect(afterSection.sections).toEqual([]);
     const rows = await db.select().from(lessons).where(sql`${lessons.sectionId} = ${sectionId}`).all();
     expect(rows.map((row) => row.removedAt !== null)).toEqual([true, true]);
+  });
+
+  it("publishes with the rules inside the SQL, guards the pool, and locks the slug (M5)", async () => {
+    const context = authorContext(db);
+    const course = await buildPublishableCourse(db, { slug: "d1-publish", poolSize: 19 });
+    const quiz = await createLesson({ ...context, input: { type: "quiz", sectionId: course.sectionId, title: "Quiz", durationSeconds: 60 } });
+    const first = await createQuestion({ ...context, input: { pool: "lesson", lessonId: quiz.id, question: singleChoice(1, "Why") } });
+    const second = await createQuestion({ ...context, input: { pool: "lesson", lessonId: quiz.id, question: singleChoice(2) } });
+    const reordered = await reorderQuestions({ ...context, input: { lessonId: quiz.id, expectedVersion: 1, questionIds: [second.id, first.id] } });
+    expect(reordered.questions.map((question) => question.id)).toEqual([second.id, first.id]);
+
+    const tooSmall = await errorOf(publishCourse({ ...context, input: { id: course.courseId, expectedVersion: course.version } }));
+    expect(tooSmall).toMatchObject({ code: "COURSE_NOT_READY", data: { problems: ["EXAM_POOL_TOO_SMALL"] } });
+    await createQuestion({ ...context, input: { pool: "exam", sectionId: course.sectionId, question: singleChoice(20) } });
+    const published = await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: course.version } });
+    expect(published).toMatchObject({ status: "published", slugLocked: true });
+
+    expect(await errorOf(removeQuestion({ ...context, input: { id: course.questionIds[0]!, expectedVersion: 1 } }))).toMatchObject({ code: "EXAM_POOL_TOO_SMALL" });
+    expect(await errorOf(removeSection({ ...context, input: { id: course.sectionId, expectedVersion: 1 } }))).toMatchObject({ code: "EXAM_POOL_TOO_SMALL" });
+
+    const view = await getCourseView({ db, id: course.courseId });
+    const details = { id: view.id, expectedVersion: view.version, title: view.title, summary: "", description: "", categoryId: view.categoryId };
+    expect(await errorOf(updateCourse({ ...context, input: { ...details, slug: "d1-moved" } }))).toMatchObject({ code: "SLUG_LOCKED" });
+    expect(await errorOf(updateCourse({ ...context, input: { ...details, slug: view.slug, examQuestionsPerTry: 11 } }))).toMatchObject({ code: "EXAM_POOL_TOO_SMALL" });
+    // The trigger is the last guard, also on D1.
+    const raw = await errorOf(db.run(sql`update courses set slug = 'd1-moved' where id = ${course.courseId}`));
+    expect(isTriggerAbort(raw, "COURSE_SLUG_LOCKED")).toBe(true);
+
+    const unpublished = await unpublishCourse({ ...context, input: { id: course.courseId, expectedVersion: view.version } });
+    expect(unpublished.status).toBe("unpublished");
   });
 });

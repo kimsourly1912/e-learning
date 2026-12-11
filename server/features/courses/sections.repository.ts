@@ -1,6 +1,7 @@
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { sections } from "#server/db/schema/courses";
 import type { Db } from "#server/utils/db";
+import { examPoolStaysValidSql } from "./questions.repository";
 
 // Reads run; writes return statements for runBatch. Writes to a section only touch live ones (removed_at null).
 
@@ -94,18 +95,29 @@ export interface SectionVersionOptions {
   expectedVersion: number;
 }
 
-/** Hard delete; its lessons go with it (cascade). Learner rows on those lessons (later) restrict it. */
+/**
+ * A live section at this version, whose exam questions the course can lose: removing them must not leave a
+ * published course with too small a pool.
+ */
+function removableWhere(options: SectionVersionOptions) {
+  const { id, expectedVersion } = options;
+  return and(
+    eq(sections.id, id),
+    eq(sections.version, expectedVersion),
+    isNull(sections.removedAt),
+    examPoolStaysValidSql({ courseId: sections.courseId, excludeSectionId: sections.id }),
+  );
+}
+
+/** Hard delete; its lessons and questions go with it (cascade). Learner rows on those lessons (later) restrict it. */
 export function deleteSectionStatement(options: SectionVersionOptions) {
-  const { db, id, expectedVersion } = options;
-  return db
-    .delete(sections)
-    .where(and(eq(sections.id, id), eq(sections.version, expectedVersion), isNull(sections.removedAt)));
+  return options.db.delete(sections).where(removableWhere(options));
 }
 
 export function softRemoveSectionStatement(options: SectionVersionOptions & { now: number }) {
-  const { db, id, expectedVersion, now } = options;
+  const { db, expectedVersion, now } = options;
   return db
     .update(sections)
     .set({ removedAt: now, version: expectedVersion + 1, updatedAt: now })
-    .where(and(eq(sections.id, id), eq(sections.version, expectedVersion), isNull(sections.removedAt)));
+    .where(removableWhere(options));
 }

@@ -45,6 +45,9 @@ export const POLICIES = {
   "course.delete": author,
   "course.uploadCover": author,
   "course.removeCover": author,
+  // Publishing (M5): the author only.
+  "course.publish": author,
+  "course.unpublish": author,
   "section.create": author,
   "section.update": author,
   "section.remove": author,
@@ -58,6 +61,13 @@ export const POLICIES = {
   "lesson.uploadPdf": author,
   "lesson.removePdf": author,
   "lesson.uploadImage": author,
+  // Questions (M5): the author only. Answers are part of these payloads.
+  "question.listForLesson": author,
+  "question.examPool": author,
+  "question.create": author,
+  "question.update": author,
+  "question.remove": author,
+  "question.reorder": author,
 } satisfies Record<string, PolicyCheck>;
 
 export type Policies = Readonly<Record<string, PolicyCheck>>;

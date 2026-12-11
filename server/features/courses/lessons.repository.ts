@@ -96,6 +96,18 @@ export function insertLessonStatement(options: InsertLessonOptions) {
   });
 }
 
+/**
+ * Marks a quiz lesson changed. Guarded for one row, it proves inside the batch that the lesson is a live quiz
+ * lesson of this course (used when a question is added to it).
+ */
+export function touchLiveQuizLessonStatement(options: { db: Db; id: string; courseId: string; now: number }) {
+  const { db, id, courseId, now } = options;
+  return db
+    .update(lessons)
+    .set({ updatedAt: now })
+    .where(and(eq(lessons.id, id), eq(lessons.courseId, courseId), eq(lessons.type, "quiz"), isNull(lessons.removedAt)));
+}
+
 export interface LessonChanges {
   title?: string;
   durationSeconds?: number;

@@ -187,7 +187,7 @@ Only you write these tables, through the courses feature (M4, migration `0003_co
 | Column | Type | Rules |
 | --- | --- | --- |
 | `id` | `TEXT` | Primary key. |
-| `slug` | `TEXT NOT NULL` | Unique. Course page URL. |
+| `slug` | `TEXT NOT NULL` | Unique. Course page URL. Locked once `published_at` is set: trigger `courses_slug_locked` aborts a change ([decision 0020](decisions/0020-course-slug-locked-at-first-publish.md)). |
 | `title` | `TEXT NOT NULL` | `CHECK (length(title) between 1 and 120)`. |
 | `summary` | `TEXT NOT NULL DEFAULT ''` | Catalog card text. |
 | `description` | `TEXT NOT NULL DEFAULT ''` | Course page text. |
@@ -195,8 +195,8 @@ Only you write these tables, through the courses feature (M4, migration `0003_co
 | `category_id` | `TEXT` | Foreign key to `categories.id`, **on delete restrict**. Null only while a draft. |
 | `access_type` | `TEXT NOT NULL DEFAULT 'free'` | `CHECK (access_type in ('free', 'paid'))`. The service refuses `paid` in v1. |
 | `status` | `TEXT NOT NULL DEFAULT 'draft'` | `CHECK (status in ('draft', 'published', 'unpublished'))`. |
-| `exam_questions_per_try` | `INTEGER NOT NULL DEFAULT 20` | `CHECK (exam_questions_per_try >= 10)`. |
-| `published_at` | `INTEGER` | First time it was published. |
+| `exam_questions_per_try` | `INTEGER NOT NULL DEFAULT 20` | `CHECK (exam_questions_per_try >= 10)`. The API allows 10 to 100. Raising it on a published or unpublished course is refused if the pool would be too small. |
+| `published_at` | `INTEGER` | First time it was published. Never cleared by an unpublish. |
 | `version`, `created_at`, `updated_at` | `INTEGER NOT NULL` | `version` also covers the order of the course's sections. |
 
 Table checks:
@@ -205,7 +205,9 @@ Table checks:
 
 Indexes: unique `slug`; `courses_catalog_idx` on `(status, category_id)`.
 
-Publish rules the database can't count (checked in the service, with tests): at least one live lesson, and an exam pool of at least `2 × exam_questions_per_try` live exam questions. Removing an exam question from a published course is refused if the pool would drop below that.
+Publish rules the database can't count with a check: a category, at least one live lesson, every live quiz lesson has at least one live question, and an exam pool of at least `2 × exam_questions_per_try` live exam questions in live sections. The service checks them first for a clear message (409 `COURSE_NOT_READY` with the list), and the publish `UPDATE` repeats them in its `WHERE` (decision 0012). States: `draft` → `published` ↔ `unpublished`, never back to draft (409 `INVALID_STATE`).
+
+Once a course has left draft, the pool must stay big enough. Removing an exam question, removing a section (its exam questions leave the pool) or raising `exam_questions_per_try` is refused with 409 `EXAM_POOL_TOO_SMALL` if the pool would drop below the minimum; each guard also sits inside its SQL statement. While a draft, the pool can be anything.
 
 Title search uses `title like '%' || ? || '%'`, a full scan of a small table. D1 caps a LIKE pattern at 50 bytes ([D1 limits](https://developers.cloudflare.com/d1/platform/limits/)), so the search box takes at most 40 characters.
 
@@ -263,12 +265,12 @@ Lesson quiz questions and exam pool questions share one table. The `pool` column
 | `lesson_id` | `TEXT` | For `lesson` questions. Foreign key `(course_id, lesson_id)` to `lessons(course_id, id)`, **on delete cascade**. The service checks the lesson's type is `quiz`. |
 | `section_id` | `TEXT` | For `exam` questions: the course section it tests, used for section scores after a failed try. Foreign key `(course_id, section_id)` to `sections(course_id, id)`, **on delete cascade**. |
 | `type` | `TEXT NOT NULL` | `CHECK (type in ('single', 'multi', 'true_false', 'fill_blank', 'matching', 'ordering'))`. |
-| `prompt` | `TEXT NOT NULL` |  |
+| `prompt` | `TEXT NOT NULL` | Trimmed length 1 to 1,000 (check). |
 | `content_json` | `TEXT NOT NULL` | Choices, items and pairs: everything safe to send to the browser. `json_valid`. |
 | `answer_key_json` | `TEXT NOT NULL` | Correct answers. `json_valid`. Never selected by any learner-facing query. |
-| `explanation` | `TEXT` | Shown after a lesson quiz try. Never shown for exam questions. |
+| `explanation` | `TEXT` | Shown after a lesson quiz try. Must be null for exam questions (check). |
 | `sort_order` | `INTEGER NOT NULL DEFAULT 0` | Order inside a lesson quiz. |
-| `removed_at` | `INTEGER` |  |
+| `removed_at` | `INTEGER` | Also set when its lesson or section is soft-removed, in the same batch. |
 | `version`, `created_at`, `updated_at` | `INTEGER NOT NULL` |  |
 
 Table checks:
@@ -277,7 +279,19 @@ Table checks:
 
 Indexes: `questions_lesson_idx` on `(lesson_id, sort_order)` where `removed_at is null`; `questions_exam_pool_idx` on `(course_id, section_id)` where `pool = 'exam' and removed_at is null`.
 
-Why two answer columns: the learner repository selects `content_json` only, so a missing mapper step can't leak answers. A test still checks the learner payload has no answer fields (stack doc).
+- `CHECK (pool = 'lesson' or explanation is null)`, `json_valid` on both JSON columns, `version >= 1`.
+
+Stored shapes (built by `questions.rules.ts`, [decision 0021](decisions/0021-question-content-and-answer-key-apart.md)); ids are made by the server on each save:
+
+| Type | `content_json` | `answer_key_json` |
+| --- | --- | --- |
+| `single`, `multi` | `{ choices: [{ id: "c7k2m9q4x0b", text }] }`, author's order, random ids | `{ correct: ["c7k2m9q4x0b"] }` |
+| `true_false` | `{}` | `{ correct: true }` |
+| `fill_blank` | `{}` | `{ accepted: ["..."] }`, compared after `normalizeAnswerText` |
+| `matching` | `{ left: [{ id: "l1", text }], right: [{ id: "r1", text }] }`, right column stored shuffled | `{ pairs: [["l1", "r3"]] }` |
+| `ordering` | `{ items: [{ id: "i1", text }] }`, stored shuffled | `{ order: ["i3", "i1"] }` |
+
+Why two answer columns: the learner repository selects `content_json` only, so a missing mapper step can't leak answers. `test/unit/answer-keys.test.ts` fails if any repository other than `questions.repository.ts` (author only) names `answer_key_json` or selects whole question rows.
 
 ## Learning: progress, quizzes and exam tries
 

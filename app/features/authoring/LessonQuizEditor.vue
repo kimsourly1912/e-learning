@@ -1,0 +1,219 @@
+<script setup lang="ts">
+import type { LessonQuizView, QuestionView } from "#shared/contracts/question";
+import type { QuestionInput } from "#shared/questions";
+import { QUESTION_TYPE_LABELS } from "#shared/questions";
+import { rpcErrorCode, useRpc } from "~/utils/rpc";
+import QuestionForm from "./QuestionForm.vue";
+import { useAuthorErrors } from "./useAuthorErrors";
+
+// A quiz lesson's questions: add, edit, remove and reorder. A question edit sends the version the form was opened
+// with. On a 409 the form stays open with the author's edits and a warning; saving again still sends the old
+// version (so it can't overwrite the newer question) until the author reopens the question to load the latest.
+// A reorder is guarded by the lesson version (it covers the question order), so the parent page hears the new
+// lesson version through `lessonVersion` and can adopt it.
+
+const props = defineProps<{ lessonId: string }>();
+const emit = defineEmits<{ lessonVersion: [previous: number, next: number] }>();
+const { report } = useAuthorErrors();
+
+const quiz = ref<LessonQuizView | null>(null);
+const busy = ref(false);
+/** The question being edited ("new" for a new one), with the version its form was opened at. */
+const editing = ref<{ id: string; version: number } | "new" | null>(null);
+const conflict = ref(false);
+
+async function load() {
+  try {
+    quiz.value = await useRpc().question.listForLesson({ lessonId: props.lessonId });
+  } catch (error) {
+    await report(error);
+  }
+}
+
+function open(question: QuestionView | "new") {
+  conflict.value = false;
+  editing.value = question === "new" ? "new" : { id: question.id, version: question.version };
+}
+
+function close() {
+  editing.value = null;
+  conflict.value = false;
+}
+
+async function save(question: QuestionInput) {
+  const target = editing.value;
+  if (!target) return;
+  busy.value = true;
+  try {
+    if (target === "new") await useRpc().question.create({ pool: "lesson", lessonId: props.lessonId, question });
+    else await useRpc().question.update({ id: target.id, expectedVersion: target.version, question });
+    close();
+    await load();
+  } catch (error) {
+    const code = await report(error);
+    if (code === "VERSION_CONFLICT") conflict.value = true;
+    if (code === "QUESTION_NOT_FOUND") close();
+    if (code === "VERSION_CONFLICT" || code === "QUESTION_NOT_FOUND") await load();
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function remove(question: QuestionView) {
+  if (!window.confirm(`Remove the question "${question.question.prompt}"?`)) return;
+  busy.value = true;
+  try {
+    await useRpc().question.remove({ id: question.id, expectedVersion: question.version });
+  } catch (error) {
+    await report(error);
+  } finally {
+    busy.value = false;
+    await load();
+  }
+}
+
+async function move(index: number, offset: number) {
+  const current = quiz.value;
+  if (!current) return;
+  const ids = current.questions.map((question) => question.id);
+  const [id] = ids.splice(index, 1);
+  if (id === undefined) return;
+  ids.splice(index + offset, 0, id);
+  busy.value = true;
+  try {
+    const next = await useRpc().question.reorder({ lessonId: props.lessonId, expectedVersion: current.lessonVersion, questionIds: ids });
+    emit("lessonVersion", current.lessonVersion, next.lessonVersion);
+    quiz.value = next;
+  } catch (error) {
+    const code = rpcErrorCode(error);
+    await report(error);
+    if (code === "VERSION_CONFLICT") await load();
+  } finally {
+    busy.value = false;
+  }
+}
+
+defineExpose({ load });
+onMounted(load);
+</script>
+
+<template>
+  <section
+    class="space-y-4"
+    data-testid="quiz-questions"
+  >
+    <div class="flex items-center gap-3">
+      <h2 class="text-lg font-semibold">
+        Questions
+      </h2>
+      <span
+        v-if="quiz"
+        class="text-sm text-muted"
+      >{{ quiz.questions.length }}</span>
+    </div>
+    <p class="text-sm text-muted">
+      Learners need 70% to pass. They see the explanations after each try. A quiz needs at least one question
+      before the course can be published.
+    </p>
+
+    <p
+      v-if="!quiz"
+      class="text-muted"
+    >
+      Loading…
+    </p>
+    <template v-else>
+      <UCard
+        v-for="(item, index) in quiz.questions"
+        :key="item.id"
+        :data-testid="`question-${index}`"
+      >
+        <QuestionForm
+          v-if="editing !== null && editing !== 'new' && editing.id === item.id"
+          :initial="item.question"
+          pool="lesson"
+          :saving="busy"
+          @save="save"
+          @cancel="close"
+        />
+        <div
+          v-else
+          class="flex flex-wrap items-start gap-2"
+        >
+          <span class="text-sm text-muted">{{ index + 1 }}.</span>
+          <p class="min-w-0 flex-1 whitespace-pre-line">
+            {{ item.question.prompt }}
+          </p>
+          <UBadge
+            size="sm"
+            variant="subtle"
+            color="neutral"
+          >
+            {{ QUESTION_TYPE_LABELS[item.question.type] }}
+          </UBadge>
+          <span class="flex items-center gap-1">
+            <UButton
+              size="xs"
+              variant="ghost"
+              icon="i-lucide-arrow-up"
+              aria-label="Move question up"
+              :disabled="busy || index === 0"
+              @click="move(index, -1)"
+            />
+            <UButton
+              size="xs"
+              variant="ghost"
+              icon="i-lucide-arrow-down"
+              aria-label="Move question down"
+              :disabled="busy || index === quiz.questions.length - 1"
+              @click="move(index, 1)"
+            />
+            <UButton
+              size="xs"
+              variant="ghost"
+              icon="i-lucide-pencil"
+              aria-label="Edit question"
+              :disabled="busy || editing !== null"
+              @click="open(item)"
+            />
+            <UButton
+              size="xs"
+              variant="ghost"
+              color="error"
+              icon="i-lucide-trash-2"
+              aria-label="Remove question"
+              :disabled="busy"
+              @click="remove(item)"
+            />
+          </span>
+        </div>
+        <UAlert
+          v-if="conflict && editing !== null && editing !== 'new' && editing.id === item.id"
+          class="mt-3"
+          color="warning"
+          variant="subtle"
+          title="This question changed in another tab or window"
+          description="Your edits are still in the form, but they can't be saved over the newer version. Copy anything you want to keep, then cancel and edit the question again to load the latest version."
+        />
+      </UCard>
+
+      <UCard v-if="editing === 'new'">
+        <QuestionForm
+          pool="lesson"
+          :saving="busy"
+          submit-label="Add question"
+          @save="save"
+          @cancel="close"
+        />
+      </UCard>
+      <UButton
+        v-else
+        icon="i-lucide-plus"
+        :disabled="busy || editing !== null"
+        @click="open('new')"
+      >
+        Add a question
+      </UButton>
+    </template>
+  </section>
+</template>

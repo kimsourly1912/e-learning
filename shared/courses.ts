@@ -159,3 +159,10 @@ export function formatDuration(seconds: number) {
   const rest = seconds % 60;
   return rest === 0 ? `${minutes} min` : `${minutes} min ${rest} s`;
 }
+
+/**
+ * Why a course can't be published yet (plan M5): no category, no live lesson, a quiz lesson without questions, or
+ * an exam pool smaller than 2 x questions per try. The server sends these codes; the author page explains them.
+ */
+export const PUBLISH_PROBLEMS = ["CATEGORY_MISSING", "NO_LESSONS", "QUIZ_WITHOUT_QUESTIONS", "EXAM_POOL_TOO_SMALL"] as const;
+export type PublishProblem = (typeof PUBLISH_PROBLEMS)[number];

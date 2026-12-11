@@ -28,3 +28,8 @@ export function isUniqueViolation(error: unknown, indexName: string) {
 export function isForeignKeyViolation(error: unknown) {
   return messages(error).some((message) => message.includes("FOREIGN KEY constraint failed"));
 }
+
+/** True if a trigger's `RAISE(ABORT, '<message>')` stopped the statement (for example `COURSE_SLUG_LOCKED`). */
+export function isTriggerAbort(error: unknown, message: string) {
+  return messages(error).some((text) => text.includes(message));
+}

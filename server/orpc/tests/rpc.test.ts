@@ -210,7 +210,7 @@ describe("the real router", () => {
     const authorPaths = listProcedures()
       .filter(({ policy }) => POLICIES[policy as keyof typeof POLICIES] === author)
       .map(({ path }) => path.replaceAll(".", "/"));
-    expect(authorPaths.length).toBeGreaterThanOrEqual(24);
+    expect(authorPaths.length).toBeGreaterThanOrEqual(32);
     for (const path of authorPaths) {
       const asLearner = await callRpc({ handler: realHandler, context: testContext({ db, actor: learner }), path, input: { id: "x" } });
       expect([path, asLearner.status, asLearner.body.code]).toEqual([path, 403, "FORBIDDEN"]);

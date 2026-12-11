@@ -1,10 +1,16 @@
 import type { CategoryView } from "#shared/contracts/category";
 import type { CourseSummaryView, CourseView, SectionView } from "#shared/contracts/course";
 import type { LessonView } from "#shared/contracts/lesson";
+import type { QuestionView } from "#shared/contracts/question";
+import type { PublishProblem } from "#shared/courses";
+import { examPoolMinimum } from "#shared/questions";
 import type { CategoryRow } from "./categories.repository";
 import type { CourseRow } from "./courses.repository";
 import { fileUrl } from "./files.rules";
 import type { LessonRow, LessonSummaryRow } from "./lessons.repository";
+import { isSlugLocked } from "./publish.rules";
+import type { QuestionRow } from "./questions.repository";
+import { decodeQuestion } from "./questions.rules";
 import type { SectionRow } from "./sections.repository";
 
 // What leaves the server about course content. R2 keys become Worker URLs; nothing else is renamed.
@@ -32,10 +38,14 @@ export interface CourseViewParts {
   sections: SectionRow[];
   /** Live lessons of the course in order. */
   lessons: LessonSummaryRow[];
+  /** Live questions per quiz lesson id. */
+  questionCounts: ReadonlyMap<string, number>;
+  examPoolSize: number;
+  publishProblems: PublishProblem[];
 }
 
 export function toCourseView(parts: CourseViewParts): CourseView {
-  const { course, sections, lessons } = parts;
+  const { course, sections, lessons, questionCounts, examPoolSize, publishProblems } = parts;
   const sectionViews: SectionView[] = sections.map((section) => ({
     id: section.id,
     title: section.title,
@@ -48,6 +58,7 @@ export function toCourseView(parts: CourseViewParts): CourseView {
         title: lesson.title,
         durationSeconds: lesson.durationSeconds,
         hasPdf: lesson.pdfKey !== null,
+        questionCount: questionCounts.get(lesson.id) ?? 0,
         version: lesson.version,
       })),
   }));
@@ -61,6 +72,12 @@ export function toCourseView(parts: CourseViewParts): CourseView {
     accessType: course.accessType,
     status: course.status,
     coverUrl: course.coverKey ? fileUrl(course.coverKey) : null,
+    examQuestionsPerTry: course.examQuestionsPerTry,
+    examPoolSize,
+    examPoolMinimum: examPoolMinimum(course.examQuestionsPerTry),
+    publishProblems,
+    publishedAt: course.publishedAt,
+    slugLocked: isSlugLocked(course),
     version: course.version,
     sections: sectionViews,
   };
@@ -77,6 +94,18 @@ export function toLessonView(row: LessonRow): LessonView {
     video: row.videoSource && row.videoRef ? { source: row.videoSource, ref: row.videoRef } : null,
     documentBody: row.documentBody === null ? null : (JSON.parse(row.documentBody) as unknown),
     pdfUrl: row.pdfKey ? fileUrl(row.pdfKey) : null,
+    version: row.version,
+  };
+}
+
+/** Author only: the question with its correct answers, in the editor's shape. */
+export function toQuestionView(row: QuestionRow): QuestionView {
+  return {
+    id: row.id,
+    pool: row.pool,
+    lessonId: row.lessonId,
+    sectionId: row.sectionId,
+    question: decodeQuestion(row),
     version: row.version,
   };
 }

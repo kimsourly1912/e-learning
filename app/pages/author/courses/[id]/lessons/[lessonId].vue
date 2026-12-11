@@ -2,7 +2,7 @@
 import type { LessonView } from "#shared/contracts/lesson";
 import { parseVideoLink } from "#shared/courses";
 import type { DocumentJson } from "#shared/courses";
-import { DocumentEditor, FilePickButton, useAuthorErrors } from "~/features/authoring";
+import { DocumentEditor, FilePickButton, LessonQuizEditor, useAuthorErrors } from "~/features/authoring";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
 // One lesson in the author area. The form remembers the lesson version it was filled from. A save from an older
@@ -91,6 +91,15 @@ async function save() {
   }
 }
 
+/**
+ * A question reorder is guarded by the lesson version (it covers the question order). If this tab's form held that
+ * version, the new one came from this tab, so the form adopts it and a title save doesn't get a false 409.
+ */
+function applyQuestionOrderBump(previous: number, next: number) {
+  if (formVersion.value === previous) formVersion.value = next;
+  if (lesson.value?.version === previous) lesson.value = { ...lesson.value, version: next };
+}
+
 /** A PDF change is guarded by the version this tab holds, so the form may adopt the new version. */
 function applyPdfChange(view: LessonView) {
   const ownBump = lesson.value !== null && formVersion.value === lesson.value.version;
@@ -150,134 +159,135 @@ onMounted(load);
       Loading…
     </p>
 
-    <form
-      v-else
-      class="mt-4 space-y-6"
-      @submit.prevent="save"
-    >
-      <div
-        v-if="conflict"
-        class="space-y-2"
-        data-testid="version-conflict"
+    <template v-else>
+      <form
+        class="mt-4 space-y-6"
+        @submit.prevent="save"
       >
-        <UAlert
-          color="warning"
-          variant="subtle"
-          title="This lesson changed in another tab or window"
-          description="Your unsaved changes are still below, but they can't be saved over the newer version. Copy anything you want to keep, then load the latest version."
-        />
-        <UButton
-          type="button"
-          color="warning"
-          variant="outline"
-          label="Load the latest version"
-          @click="loadLatest"
-        />
-      </div>
-
-      <div class="flex items-center gap-3">
-        <h1 class="text-2xl font-semibold">
-          Edit lesson
-        </h1>
-        <UBadge variant="subtle">
-          {{ lesson.type }}
-        </UBadge>
-      </div>
-
-      <UFormField label="Title">
-        <UInput
-          v-model="form.title"
-          maxlength="120"
-          class="w-full"
-        />
-      </UFormField>
-
-      <UFormField
-        v-if="lesson.type === 'video'"
-        label="YouTube or Vimeo link"
-        :error="!video ? 'Paste a YouTube or Vimeo video link' : undefined"
-        help="Swapping the video keeps every learner's progress."
-      >
-        <UInput
-          v-model="form.videoLink"
-          class="w-full"
-        />
-      </UFormField>
-
-      <div class="flex items-end gap-3">
-        <UFormField :label="lesson.type === 'video' ? 'Video length: minutes' : 'Estimated time: minutes'">
-          <UInputNumber
-            v-model="form.minutes"
-            :min="0"
-            :max="1440"
-            class="w-32"
+        <div
+          v-if="conflict"
+          class="space-y-2"
+          data-testid="version-conflict"
+        >
+          <UAlert
+            color="warning"
+            variant="subtle"
+            title="This lesson changed in another tab or window"
+            description="Your unsaved changes are still below, but they can't be saved over the newer version. Copy anything you want to keep, then load the latest version."
           />
-        </UFormField>
-        <UFormField label="Seconds">
-          <UInputNumber
-            v-model="form.seconds"
-            :min="0"
-            :max="59"
-            class="w-28"
+          <UButton
+            type="button"
+            color="warning"
+            variant="outline"
+            label="Load the latest version"
+            @click="loadLatest"
           />
-        </UFormField>
-      </div>
-
-      <template v-if="lesson.type === 'document'">
-        <UFormField label="Text">
-          <DocumentEditor
-            v-model="documentBody"
-            :lesson-id="lessonId"
-          />
-        </UFormField>
-
-        <div class="space-y-2">
-          <p class="text-sm font-medium">
-            PDF for download (optional)
-          </p>
-          <div class="flex flex-wrap items-center gap-2">
-            <a
-              v-if="lesson.pdfUrl"
-              :href="lesson.pdfUrl"
-              class="text-sm underline"
-            >Download the attached PDF</a>
-            <FilePickButton
-              :label="lesson.pdfUrl ? 'Replace PDF' : 'Attach PDF'"
-              accept="application/pdf"
-              :loading="uploading"
-              @pick="uploadPdf"
-            />
-            <UButton
-              v-if="lesson.pdfUrl"
-              size="sm"
-              variant="ghost"
-              color="error"
-              :disabled="uploading"
-              @click="removePdf"
-            >
-              Remove PDF
-            </UButton>
-          </div>
-          <p class="text-xs text-muted">
-            At most 10 MB. Signed-in learners will download it.
-          </p>
         </div>
-      </template>
 
-      <UAlert
+        <div class="flex items-center gap-3">
+          <h1 class="text-2xl font-semibold">
+            Edit lesson
+          </h1>
+          <UBadge variant="subtle">
+            {{ lesson.type }}
+          </UBadge>
+        </div>
+
+        <UFormField label="Title">
+          <UInput
+            v-model="form.title"
+            maxlength="120"
+            class="w-full"
+          />
+        </UFormField>
+
+        <UFormField
+          v-if="lesson.type === 'video'"
+          label="YouTube or Vimeo link"
+          :error="!video ? 'Paste a YouTube or Vimeo video link' : undefined"
+          help="Swapping the video keeps every learner's progress."
+        >
+          <UInput
+            v-model="form.videoLink"
+            class="w-full"
+          />
+        </UFormField>
+
+        <div class="flex items-end gap-3">
+          <UFormField :label="lesson.type === 'video' ? 'Video length: minutes' : 'Estimated time: minutes'">
+            <UInputNumber
+              v-model="form.minutes"
+              :min="0"
+              :max="1440"
+              class="w-32"
+            />
+          </UFormField>
+          <UFormField label="Seconds">
+            <UInputNumber
+              v-model="form.seconds"
+              :min="0"
+              :max="59"
+              class="w-28"
+            />
+          </UFormField>
+        </div>
+
+        <template v-if="lesson.type === 'document'">
+          <UFormField label="Text">
+            <DocumentEditor
+              v-model="documentBody"
+              :lesson-id="lessonId"
+            />
+          </UFormField>
+
+          <div class="space-y-2">
+            <p class="text-sm font-medium">
+              PDF for download (optional)
+            </p>
+            <div class="flex flex-wrap items-center gap-2">
+              <a
+                v-if="lesson.pdfUrl"
+                :href="lesson.pdfUrl"
+                class="text-sm underline"
+              >Download the attached PDF</a>
+              <FilePickButton
+                :label="lesson.pdfUrl ? 'Replace PDF' : 'Attach PDF'"
+                accept="application/pdf"
+                :loading="uploading"
+                @pick="uploadPdf"
+              />
+              <UButton
+                v-if="lesson.pdfUrl"
+                size="sm"
+                variant="ghost"
+                color="error"
+                :disabled="uploading"
+                @click="removePdf"
+              >
+                Remove PDF
+              </UButton>
+            </div>
+            <p class="text-xs text-muted">
+              At most 10 MB. Signed-in learners will download it.
+            </p>
+          </div>
+        </template>
+
+        <UButton
+          type="submit"
+          :loading="saving"
+          :disabled="!form.title.trim() || (lesson.type === 'video' && !video) || form.minutes * 60 + form.seconds < 1"
+        >
+          Save lesson
+        </UButton>
+      </form>
+
+      <LessonQuizEditor
         v-if="lesson.type === 'quiz'"
-        color="neutral"
-        variant="subtle"
-        title="Quiz questions are written in the question editor, coming in the next milestone."
+        class="mt-12 border-t border-default pt-6"
+        :lesson-id="lessonId"
+        @lesson-version="applyQuestionOrderBump"
       />
-
-      <UButton
-        type="submit"
-        :loading="saving"
-        :disabled="!form.title.trim() || (lesson.type === 'video' && !video) || form.minutes * 60 + form.seconds < 1"
-      >
-        Save lesson
-      </UButton>
-    </form>
+    </template>
   </UContainer>
 </template>

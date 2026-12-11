@@ -71,3 +71,44 @@ export function fileTypeNotAllowedError() {
 export function documentTooLargeError() {
   return appError("DOCUMENT_TOO_LARGE", { status: 400, message: "The document is too large" });
 }
+
+export function questionNotFoundError() {
+  return appError("QUESTION_NOT_FOUND", { status: 404, message: "Question not found" });
+}
+
+/** A field that doesn't fit the question's pool, such as an explanation on an exam question. */
+export function questionFieldsDontFitError(message = "That field doesn't fit this question") {
+  return appError("QUESTION_FIELDS_DONT_FIT", { status: 400, message });
+}
+
+/** A lesson quiz question needs a quiz lesson. */
+export function lessonNotQuizError() {
+  return appError("LESSON_NOT_QUIZ", { status: 400, message: "Questions can only be added to a quiz lesson" });
+}
+
+/**
+ * The change would leave a published or unpublished course with fewer than 2 x questions per try live exam
+ * questions (removing a question or a section, or raising the questions per try).
+ */
+export function examPoolTooSmallError(details: { size: number; minimum: number }) {
+  return appError("EXAM_POOL_TOO_SMALL", {
+    status: 409,
+    message: `The exam pool needs at least ${details.minimum} questions`,
+    data: details,
+  });
+}
+
+/** Publish refused: the course breaks one or more publish rules (codes in shared/courses.ts PUBLISH_PROBLEMS). */
+export function courseNotReadyError(problems: readonly string[]) {
+  return appError("COURSE_NOT_READY", { status: 409, message: "The course isn't ready to publish", data: { problems } });
+}
+
+/** A wrong status change: publishing a published course, or unpublishing one that isn't published. */
+export function invalidCourseStateError(message: string) {
+  return sharedError("INVALID_STATE", { message });
+}
+
+/** The slug is locked once the course was first published (decision 0020). */
+export function slugLockedError() {
+  return appError("SLUG_LOCKED", { status: 409, message: "The slug can't change after the course was first published" });
+}

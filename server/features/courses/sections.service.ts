@@ -4,7 +4,8 @@ import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
 import { isForeignKeyViolation } from "#server/utils/db-errors";
 import { newId } from "#server/utils/ids";
-import { courseNotFoundError, sectionNotFoundError, staleOrderError, versionConflictError } from "./courses.errors";
+import { examPoolMinimum } from "#shared/questions";
+import { courseNotFoundError, examPoolTooSmallError, sectionNotFoundError, staleOrderError, versionConflictError } from "./courses.errors";
 import { findCourse, updateCourseStatement } from "./courses.repository";
 import { getCourseView } from "./courses.service";
 import type { AuthorContext } from "./courses.types";
@@ -12,6 +13,7 @@ import { sameIds } from "./order.rules";
 import { storedDocumentImageKeys } from "./document.rules";
 import { r2DeleteSteps } from "./files.service";
 import { listLessonFilesOfSection, softRemoveLessonsOfSectionStatement } from "./lessons.repository";
+import { countLiveExamPool, softRemoveQuestionsOfSectionStatement } from "./questions.repository";
 import {
   deleteSectionStatement,
   findSection,
@@ -91,15 +93,40 @@ export interface RemoveSectionOptions extends AuthorContext {
 }
 
 /**
- * Removes a section with its lessons. While nothing refers to them they are deleted, and their files are queued
- * for deletion from R2. Once learner rows point at one of its lessons (from M8), the restrict key refuses the
- * delete and the section and its lessons are soft-removed instead, in one batch (decision 0016).
+ * 409 EXAM_POOL_TOO_SMALL if the section's exam questions are needed: the course left draft and its pool without
+ * them would hold fewer than 2 x questions per try.
+ */
+async function checkPoolWithoutSection(db: Db, section: SectionRow) {
+  const course = await findCourse({ db, id: section.courseId });
+  if (!course || course.status === "draft") return;
+  const [size, inSection] = await Promise.all([
+    countLiveExamPool({ db, courseId: course.id }),
+    countLiveExamPool({ db, courseId: course.id, sectionId: section.id }),
+  ]);
+  const minimum = examPoolMinimum(course.examQuestionsPerTry);
+  if (inSection > 0 && size - inSection < minimum) throw examPoolTooSmallError({ size, minimum });
+}
+
+/**
+ * Removes a section with its lessons and questions. While nothing refers to them they are deleted, and their files
+ * are queued for deletion from R2. Once learner rows point at one of its lessons (from M8), the restrict key
+ * refuses the delete and the section, its lessons and questions are soft-removed instead, in one batch (decision
+ * 0016). A section whose exam questions a published or unpublished course still needs for its pool is refused
+ * (checked here and inside the remove's SQL).
  */
 export async function removeSection(options: RemoveSectionOptions) {
   const { db, actorId, requestId, now, afterCommit, input } = options;
   const { id, expectedVersion } = input;
   const section = await requireLiveSection(db, id);
   if (section.version !== expectedVersion) throw versionConflictError(section.version);
+  await checkPoolWithoutSection(db, section);
+
+  /** After a guard failed: missing, stale, or the pool shrank in between. */
+  async function explain() {
+    const latest = await findSection({ db, id });
+    if (latest && latest.removedAt === null && latest.version === expectedVersion) await checkPoolWithoutSection(db, latest);
+    return sectionConflictOrMissing(db, id);
+  }
 
   const lessonFiles = await listLessonFilesOfSection({ db, sectionId: id });
   const keys = lessonFiles.flatMap((lesson) => [lesson.pdfKey, ...storedDocumentImageKeys(lesson.documentBody)]);
@@ -119,19 +146,20 @@ export async function removeSection(options: RemoveSectionOptions) {
     });
     afterCommit(r2.ids);
   } catch (error) {
-    if (isBatchGuardError(error)) throw await sectionConflictOrMissing(db, id);
+    if (isBatchGuardError(error)) throw await explain();
     if (!isForeignKeyViolation(error)) throw error;
     try {
       await runBatch({
         db,
         steps: [
           { statement: softRemoveSectionStatement({ db, id, expectedVersion, now }), expectRows: 1 },
+          { statement: softRemoveQuestionsOfSectionStatement({ db, sectionId: id, now }) },
           { statement: softRemoveLessonsOfSectionStatement({ db, sectionId: id, now }) },
           { statement: audit("removed") },
         ],
       });
     } catch (softError) {
-      if (isBatchGuardError(softError)) throw await sectionConflictOrMissing(db, id);
+      if (isBatchGuardError(softError)) throw await explain();
       throw softError;
     }
   }

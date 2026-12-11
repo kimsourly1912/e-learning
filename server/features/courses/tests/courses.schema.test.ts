@@ -89,3 +89,55 @@ describe("courses and categories", () => {
     await expect(run(`update courses set status = 'archived' where id = 'c1'`)).rejects.toThrow(/courses_status/);
   });
 });
+
+function insertQuestion(values: string) {
+  return run(`insert into questions (id, course_id, pool, lesson_id, section_id, type, prompt, content_json, answer_key_json, explanation, created_at, updated_at) values (${values}, ${NOW}, ${NOW})`);
+}
+
+describe("questions", () => {
+  beforeEach(async () => {
+    await insertLesson(`'q1', 'c1', 's1', 'quiz', 'Quiz', 60, null, null, null, null`);
+    await insertLesson(`'q2', 'c2', 's2', 'quiz', 'Quiz', 60, null, null, null, null`);
+  });
+
+  it("a question pointing at another course's lesson or section is refused", async () => {
+    await expect(insertQuestion(`'x1', 'c1', 'lesson', 'q2', null, 'single', 'P', '{}', '{}', null`)).rejects.toThrow(/FOREIGN KEY/);
+    await expect(insertQuestion(`'x1', 'c1', 'exam', null, 's2', 'single', 'P', '{}', '{}', null`)).rejects.toThrow(/FOREIGN KEY/);
+    await expect(insertQuestion(`'x1', 'c1', 'lesson', 'q1', null, 'single', 'P', '{}', '{}', null`)).resolves.toBeDefined();
+    await expect(insertQuestion(`'x2', 'c1', 'exam', null, 's1', 'single', 'P', '{}', '{}', null`)).resolves.toBeDefined();
+  });
+
+  it("each pool points at exactly its own parent", async () => {
+    await expect(insertQuestion(`'x1', 'c1', 'lesson', null, 's1', 'single', 'P', '{}', '{}', null`)).rejects.toThrow(/questions_pool_parent/);
+    await expect(insertQuestion(`'x1', 'c1', 'exam', 'q1', null, 'single', 'P', '{}', '{}', null`)).rejects.toThrow(/questions_pool_parent/);
+    await expect(insertQuestion(`'x1', 'c1', 'lesson', 'q1', 's1', 'single', 'P', '{}', '{}', null`)).rejects.toThrow(/questions_pool_parent/);
+    await expect(insertQuestion(`'x1', 'c1', 'quiz', 'q1', null, 'single', 'P', '{}', '{}', null`)).rejects.toThrow(/questions_pool/);
+  });
+
+  it("refuses an unknown type, a blank prompt, invalid JSON and an explanation on an exam question", async () => {
+    await expect(insertQuestion(`'x1', 'c1', 'lesson', 'q1', null, 'essay', 'P', '{}', '{}', null`)).rejects.toThrow(/questions_type/);
+    await expect(insertQuestion(`'x1', 'c1', 'lesson', 'q1', null, 'single', '  ', '{}', '{}', null`)).rejects.toThrow(/questions_prompt_length/);
+    await expect(insertQuestion(`'x1', 'c1', 'lesson', 'q1', null, 'single', 'P', '{', '{}', null`)).rejects.toThrow(/questions_content_json/);
+    await expect(insertQuestion(`'x1', 'c1', 'lesson', 'q1', null, 'single', 'P', '{}', 'nope', null`)).rejects.toThrow(/questions_answer_key_json/);
+    await expect(insertQuestion(`'x1', 'c1', 'exam', null, 's1', 'single', 'P', '{}', '{}', 'Why'`)).rejects.toThrow(/questions_exam_no_explanation/);
+    await expect(insertQuestion(`'x1', 'c1', 'lesson', 'q1', null, 'single', 'P', '{}', '{}', 'Why'`)).resolves.toBeDefined();
+  });
+
+  it("deleting a draft course deletes its sections, lessons and questions", async () => {
+    await insertQuestion(`'x1', 'c1', 'lesson', 'q1', null, 'single', 'P', '{}', '{}', null`);
+    await insertQuestion(`'x2', 'c1', 'exam', null, 's1', 'single', 'P', '{}', '{}', null`);
+    await run(`delete from courses where id = 'c1'`);
+    const left = await run(`select id from questions`);
+    expect(left.rows).toEqual([]);
+  });
+
+  it("the slug can't change once the course was first published", async () => {
+    await run(`update courses set slug = 'renamed' where id = 'c1'`);
+    await run(`insert into categories (id, name, slug, created_at, updated_at) values ('k1', 'Data', 'data', ${NOW}, ${NOW})`);
+    await run(`update courses set status = 'published', published_at = ${NOW}, category_id = 'k1' where id = 'c1'`);
+    await expect(run(`update courses set slug = 'moved' where id = 'c1'`)).rejects.toThrow(/COURSE_SLUG_LOCKED/);
+    await run(`update courses set status = 'unpublished' where id = 'c1'`);
+    await expect(run(`update courses set slug = 'moved' where id = 'c1'`)).rejects.toThrow(/COURSE_SLUG_LOCKED/);
+    await run(`update courses set slug = 'renamed', title = 'Same slug' where id = 'c1'`);
+  });
+});

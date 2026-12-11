@@ -79,4 +79,35 @@ describe("author procedures over RPC", () => {
     // accessType is not an input: v1 courses are always free.
     await expect(client.course.update(input)).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
   });
+
+  it("writes quiz and exam questions and publishes, then unpublishes (M5 done check)", async () => {
+    const { client } = clientFor();
+    const category = await client.category.create({ name: "Data", slug: "data" });
+    const course = await client.course.create({ title: "Intro to SQL", slug: "intro-sql" });
+    const withSection = await client.section.create({ courseId: course.id, title: "Basics" });
+    const section = withSection.sections[0]!;
+    const quiz = await client.lesson.create({ type: "quiz", sectionId: section.id, title: "Check", durationSeconds: 120 });
+    await client.question.create({
+      pool: "lesson",
+      lessonId: quiz.id,
+      question: { type: "ordering", prompt: "Order the clauses", explanation: "SELECT comes first.", items: ["SELECT", "FROM", "WHERE"] },
+    });
+    const lessonQuiz = await client.question.listForLesson({ lessonId: quiz.id });
+    expect(lessonQuiz.questions[0]?.question).toMatchObject({ type: "ordering", items: ["SELECT", "FROM", "WHERE"] });
+
+    const loaded = await client.course.get({ id: course.id });
+    const details = await client.course.update({
+      id: course.id, expectedVersion: loaded.version, title: loaded.title, slug: loaded.slug, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10,
+    });
+    for (let n = 1; n <= 20; n += 1) {
+      await client.question.create({ pool: "exam", sectionId: section.id, question: { type: "true_false", prompt: `Claim ${n}`, explanation: null, correct: n % 2 === 0 } });
+    }
+    const pool = await client.question.examPool({ courseId: course.id });
+    expect(pool).toMatchObject({ size: 20, minimum: 20 });
+
+    const published = await client.course.publish({ id: course.id, expectedVersion: details.version });
+    expect(published).toMatchObject({ status: "published", slugLocked: true, publishProblems: [] });
+    const unpublished = await client.course.unpublish({ id: course.id, expectedVersion: published.version });
+    expect(unpublished.status).toBe("unpublished");
+  });
 });

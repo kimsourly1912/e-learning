@@ -39,6 +39,7 @@ import {
 } from "./lessons.repository";
 import type { LessonChanges, LessonRow } from "./lessons.repository";
 import { sameIds } from "./order.rules";
+import { softRemoveQuestionsOfLessonStatement } from "./questions.repository";
 import { findSection, touchLiveSectionStatement, updateSectionStatement } from "./sections.repository";
 
 /** A live lesson, or 404 LESSON_NOT_FOUND (also for a removed one). */
@@ -269,9 +270,10 @@ export interface RemoveLessonOptions extends AuthorContext {
 }
 
 /**
- * Removes a lesson. While nothing refers to it, it is deleted and its files are queued for deletion from R2. Once
- * learner rows point at it (from M8), the restrict key refuses the delete and the lesson is soft-removed instead
- * (removed_at): it leaves the finish rule and learners keep their points (decision 0016).
+ * Removes a lesson. While nothing refers to it, it is deleted with its quiz questions and its files are queued for
+ * deletion from R2. Once learner rows point at it (from M8), the restrict key refuses the delete and the lesson and
+ * its questions are soft-removed instead (removed_at): it leaves the finish rule and learners keep their points
+ * (decision 0016).
  */
 export async function removeLesson(options: RemoveLessonOptions) {
   const { input, ...context } = options;
@@ -299,6 +301,7 @@ export async function removeLesson(options: RemoveLessonOptions) {
         db,
         steps: [
           { statement: softRemoveLessonStatement({ db, id, expectedVersion, now }), expectRows: 1 },
+          { statement: softRemoveQuestionsOfLessonStatement({ db, lessonId: id, now }) },
           { statement: auditLesson(context, { action: "lesson.remove", lessonId: id, metadata: { mode: "removed" } }) },
         ],
       });
