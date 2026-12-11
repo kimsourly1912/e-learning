@@ -1,0 +1,46 @@
+// Server tests only: call an RPC handler the way the app's client does (RPC protocol over fetch).
+import type { Actor } from "#server/auth/actor";
+import type { OutboxSenders } from "#server/features/outbox";
+import type { RpcContext } from "#server/orpc/context";
+import type { createRpcHandler } from "#server/orpc/handler";
+import type { Db } from "#server/utils/db";
+
+export interface TestContextOptions {
+  db: Db;
+  actor?: Actor;
+  outboxSenders?: OutboxSenders;
+  waitUntil?: (promise: Promise<unknown>) => void;
+}
+
+export function testContext(options: TestContextOptions): RpcContext {
+  const { db, actor = { kind: "visitor" }, waitUntil = () => {} } = options;
+  const outboxSenders = options.outboxSenders ?? { email: async () => {}, r2Delete: async () => {} };
+  return { requestId: "test-request-id", actor, db, outboxSenders, waitUntil };
+}
+
+export interface CallRpcOptions {
+  handler: ReturnType<typeof createRpcHandler>;
+  context: RpcContext;
+  /** Procedure path, for example "health/check". */
+  path: string;
+  input?: unknown;
+}
+
+export interface RpcResult {
+  status: number;
+  /** The decoded value for a success, or the error object ({ code, status, message, data }). */
+  body: { code?: string; message?: string; data?: unknown; [key: string]: unknown };
+}
+
+export async function callRpc(options: CallRpcOptions): Promise<RpcResult> {
+  const { handler, context, path, input } = options;
+  const request = new Request(`http://localhost/rpc/${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ json: input }),
+  });
+  const { matched, response } = await handler.handle(request, { prefix: "/rpc", context });
+  if (!matched || !response) return { status: 404, body: {} };
+  const payload = (await response.json()) as { json: RpcResult["body"] };
+  return { status: response.status, body: payload.json };
+}

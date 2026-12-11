@@ -2,10 +2,8 @@
 // Build for one environment with CLOUDFLARE_ENV=staging or CLOUDFLARE_ENV=production;
 // NuxtHub then keeps only that environment's bindings in .output/server/wrangler.json.
 // The top level has no bindings on purpose: a build without CLOUDFLARE_ENV can't reach real data.
-// The resources below are names only. Create them with your Cloudflare login, then put the ids here:
-//   wrangler d1 create elearning-staging
-//   wrangler r2 bucket create elearning-staging-files
-// (and the same for production). See docs/current-state.md.
+// Staging resources exist (D1 elearning-staging, R2 elearning-staging-files). Production resources are
+// created before launch (M14), then their ids go here. See docs/current-state.md.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "elearning",
@@ -15,11 +13,21 @@
   "env": {
     "staging": {
       "name": "elearning-staging",
+      // A Workers Custom Domain: the first deploy creates the DNS record and a certificate for this
+      // host (a certificate is issued even two levels below angder.app).
+      "routes": [{ "pattern": "staging.learn.angder.app", "custom_domain": true }],
+      "vars": {
+        "NUXT_PUBLIC_SITE_URL": "https://staging.learn.angder.app"
+      },
+      // Must match server/scheduled-tasks.ts (checked by server/tests/scheduled-tasks.test.ts).
+      "triggers": { "crons": ["*/5 * * * *"] },
       "d1_databases": [
         {
           "binding": "DB",
           "database_name": "elearning-staging",
-          "database_id": "00000000-0000-0000-0000-000000000000"
+          "database_id": "559f1cb2-6f44-44a6-8925-ecaa420b1063",
+          "migrations_dir": "server/db/migrations/sqlite",
+          "migrations_table": "_hub_migrations"
         }
       ],
       "r2_buckets": [
@@ -27,21 +35,43 @@
           "binding": "BLOB",
           "bucket_name": "elearning-staging-files"
         }
+      ],
+      // API rate limit per client IP (server/middleware/20.rate-limit.ts).
+      "ratelimits": [
+        {
+          "name": "RATE_LIMIT_RPC",
+          "namespace_id": "1001",
+          "simple": { "limit": 300, "period": 60 }
+        }
       ]
     },
     "production": {
       "name": "elearning-production",
+      // The learn.angder.app custom domain is added at launch (M14), with the production deploy.
+      "vars": {
+        "NUXT_PUBLIC_SITE_URL": "https://learn.angder.app"
+      },
+      "triggers": { "crons": ["*/5 * * * *"] },
       "d1_databases": [
         {
           "binding": "DB",
           "database_name": "elearning-production",
-          "database_id": "00000000-0000-0000-0000-000000000000"
+          "database_id": "00000000-0000-0000-0000-000000000000",
+          "migrations_dir": "server/db/migrations/sqlite",
+          "migrations_table": "_hub_migrations"
         }
       ],
       "r2_buckets": [
         {
           "binding": "BLOB",
           "bucket_name": "elearning-production-files"
+        }
+      ],
+      "ratelimits": [
+        {
+          "name": "RATE_LIMIT_RPC",
+          "namespace_id": "2001",
+          "simple": { "limit": 300, "period": 60 }
         }
       ]
     }

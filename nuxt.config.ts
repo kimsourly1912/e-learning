@@ -1,3 +1,5 @@
+import { SCHEDULED_TASKS } from "./server/scheduled-tasks";
+
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   compatibilityDate: "2026-12-01",
@@ -14,6 +16,14 @@ export default defineNuxtConfig({
     blob: true,
   },
 
+  // Public site URL, used for absolute links such as the certificate verify URL (M11).
+  // Set per environment by NUXT_PUBLIC_SITE_URL in wrangler.jsonc vars.
+  runtimeConfig: {
+    public: {
+      siteUrl: "http://localhost:3000",
+    },
+  },
+
   // The cloudflare_module preset makes NuxtHub pick the R2 driver, which needs a real binding.
   // In dev, keep files in .data/blob instead, next to the local SQLite database.
   $development: {
@@ -24,13 +34,15 @@ export default defineNuxtConfig({
 
   nitro: {
     preset: "cloudflare_module",
+    experimental: { tasks: true },
+    scheduledTasks: SCHEDULED_TASKS,
   },
 
   typescript: {
     strict: true,
     // Type-check repo tooling and unit tests too (they run in Node, like nuxt.config.ts).
     nodeTsConfig: {
-      include: ["../test/**/*.ts", "../vitest.config.ts", "../eslint.config.mjs"],
+      include: ["../test/**/*.ts", "../vitest.config.ts", "../eslint.config.mjs", "../playwright.config.ts"],
     },
   },
 

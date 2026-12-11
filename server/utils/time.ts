@@ -1,0 +1,21 @@
+// Cambodia time is UTC+7 all year (no daylight saving). Every day and week rule goes through this file.
+// Instants are stored as UTC milliseconds; Cambodia dates are "YYYY-MM-DD" text.
+
+const CAMBODIA_OFFSET_MS = 7 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The Cambodia calendar date of an instant, as "YYYY-MM-DD". */
+export function cambodiaLocalDate(instantMs: number) {
+  return new Date(instantMs + CAMBODIA_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+/**
+ * The Monday that starts the Cambodia week holding this instant, as "YYYY-MM-DD".
+ * A week runs Monday 00:00 to Sunday 24:00 Cambodia time, so it turns at Sunday 17:00 UTC.
+ */
+export function cambodiaWeekStart(instantMs: number) {
+  const local = new Date(instantMs + CAMBODIA_OFFSET_MS);
+  // getUTCDay on the shifted date gives the Cambodia weekday: 0 = Sunday ... 6 = Saturday.
+  const daysSinceMonday = (local.getUTCDay() + 6) % 7;
+  return new Date(local.getTime() - daysSinceMonday * DAY_MS).toISOString().slice(0, 10);
+}
