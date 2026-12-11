@@ -1,9 +1,12 @@
 // Course test helpers: an author context and quick ways to build a course outline through the real services.
 import { vi } from "vitest";
+import type { QuestionInput } from "#shared/questions";
 import type { Db } from "#server/utils/db";
-import { createCourse } from "#server/features/courses/courses.service";
+import { createCategory } from "#server/features/courses/categories.service";
+import { createCourse, getCourseView, updateCourse } from "#server/features/courses/courses.service";
 import type { AuthorContext } from "#server/features/courses/courses.types";
 import { createLesson } from "#server/features/courses/lessons.service";
+import { createQuestion } from "#server/features/courses/questions.service";
 import { createSection } from "#server/features/courses/sections.service";
 
 export const NOW = Date.parse("2026-12-11T00:00:00Z");
@@ -46,4 +49,43 @@ export const PDF_BYTES = new TextEncoder().encode("%PDF-1.7\n%test\n");
 
 export function fileOf(bytes: Uint8Array, name: string, type: string) {
   return new File([new Uint8Array(bytes)], name, { type });
+}
+
+/** A single-choice question; `n` makes each prompt different. */
+export function singleChoice(n = 1, explanation: string | null = null): QuestionInput {
+  return {
+    type: "single",
+    prompt: `Question ${n}?`,
+    explanation,
+    choices: [{ text: "Yes", correct: true }, { text: "No", correct: false }],
+  };
+}
+
+export interface PublishableCourseOptions {
+  slug?: string;
+  /** Exam questions to add to the course's one section. Default: 20 (the minimum at 10 per try). */
+  poolSize?: number;
+}
+
+/**
+ * A draft course that can be published: a category, one section with a video lesson, 10 exam questions per try
+ * and a pool of `poolSize` exam questions in that section.
+ */
+export async function buildPublishableCourse(db: Db, options: PublishableCourseOptions = {}) {
+  const { slug = "ready-course", poolSize = 20 } = options;
+  const context = authorContext(db);
+  const ids = await buildCourse(db, slug);
+  const category = await createCategory({ ...context, input: { name: `Category ${slug}`, slug: `category-${slug}` } });
+  const course = await getCourseView({ db, id: ids.courseId });
+  await updateCourse({
+    ...context,
+    input: { id: ids.courseId, expectedVersion: course.version, title: course.title, slug, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10 },
+  });
+  const questionIds: string[] = [];
+  for (let n = 1; n <= poolSize; n += 1) {
+    const question = await createQuestion({ ...context, input: { pool: "exam", sectionId: ids.sectionId, question: singleChoice(n) } });
+    questionIds.push(question.id);
+  }
+  const view = await getCourseView({ db, id: ids.courseId });
+  return { ...ids, categoryId: category.id, questionIds, version: view.version };
 }

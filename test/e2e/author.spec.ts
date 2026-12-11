@@ -1,28 +1,10 @@
-import { execFileSync } from "node:child_process";
-import { hashPassword } from "better-auth/crypto";
 import { expect, test } from "@nuxt/test-utils/playwright";
+import { seedAuthor } from "./author-helpers";
 
 // M4's "done when" on the built Worker: build a draft course with two sections, a video lesson and a document
 // lesson with a PDF, reorder, then save from an older tab and get a clear conflict message that keeps what was typed.
-// `is_author` can't be set through the API (on purpose), so the author is written straight into the Worker's
-// local D1 (the same files `pnpm e2e:serve` uses). Signing in with a password needs no Turnstile or network.
 
 const PDF_BYTES = Buffer.from("%PDF-1.4\n1 0 obj << >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n");
-
-async function seedAuthor(email: string, password: string) {
-  const userId = crypto.randomUUID();
-  const now = Date.now();
-  const hash = await hashPassword(password);
-  const sql = [
-    `insert into user (id, name, email, email_verified, is_author, created_at, updated_at) values ('${userId}', 'Author', '${email}', 1, 1, ${now}, ${now});`,
-    `insert into account (id, account_id, provider_id, user_id, password, created_at, updated_at) values ('${crypto.randomUUID()}', '${userId}', 'credential', '${userId}', '${hash}', ${now}, ${now});`,
-  ].join(" ");
-  execFileSync(
-    "pnpm",
-    ["exec", "wrangler", "d1", "execute", "DB", "--local", "--env", "staging", "--config", "wrangler.jsonc", "--persist-to", ".wrangler/e2e-state", "--command", sql],
-    { stdio: "pipe", env: { ...process.env, WRANGLER_SEND_METRICS: "false" } },
-  );
-}
 
 test("an author builds a draft course and a stale tab gets a clear conflict", async ({ page, goto, context }) => {
   test.setTimeout(90_000);

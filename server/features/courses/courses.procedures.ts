@@ -8,7 +8,9 @@ import {
   deleteCourse,
   getCourseView,
   listCourses,
+  publishCourse,
   removeCourseCover,
+  unpublishCourse,
   updateCourse,
   uploadCourseCover,
 } from "./courses.service";
@@ -24,9 +26,10 @@ import {
   uploadLessonImage,
   uploadLessonPdf,
 } from "./lessons.service";
+import { createQuestion, getExamPool, getLessonQuiz, removeQuestion, reorderQuestions, updateQuestion } from "./questions.service";
 import { createSection, removeSection, reorderSections, updateSection } from "./sections.service";
 
-// Course authoring. Every procedure's policy is the author-only one of the same name (shared/contracts and
+// Course authoring and questions. Every procedure's policy is the author-only one of the same name (shared/contracts and
 // server/auth/policies.ts); the handler applies it before input is validated. oRPC has already read the body by
 // then, so the RPC route caps body size and refuses uploads from anyone but the author first
 // (server/utils/request-body.ts). The actor id comes from the session.
@@ -57,6 +60,8 @@ export const courseProcedures = {
   uploadCover: os.course.uploadCover.handler(async ({ context, input }) =>
     uploadCourseCover({ ...authorContext(context), files: context.files, input })),
   removeCover: os.course.removeCover.handler(async ({ context, input }) => removeCourseCover({ ...authorContext(context), input })),
+  publish: os.course.publish.handler(async ({ context, input }) => publishCourse({ ...authorContext(context), input })),
+  unpublish: os.course.unpublish.handler(async ({ context, input }) => unpublishCourse({ ...authorContext(context), input })),
 };
 
 export const sectionProcedures = {
@@ -78,4 +83,13 @@ export const lessonProcedures = {
   removePdf: os.lesson.removePdf.handler(async ({ context, input }) => removeLessonPdf({ ...authorContext(context), input })),
   uploadImage: os.lesson.uploadImage.handler(async ({ context, input }) =>
     uploadLessonImage({ ...authorContext(context), files: context.files, input })),
+};
+
+export const questionProcedures = {
+  listForLesson: os.question.listForLesson.handler(async ({ context, input }) => getLessonQuiz({ db: context.db, lessonId: input.lessonId })),
+  examPool: os.question.examPool.handler(async ({ context, input }) => getExamPool({ db: context.db, courseId: input.courseId })),
+  create: os.question.create.handler(async ({ context, input }) => createQuestion({ ...authorContext(context), input })),
+  update: os.question.update.handler(async ({ context, input }) => updateQuestion({ ...authorContext(context), input })),
+  remove: os.question.remove.handler(async ({ context, input }) => removeQuestion({ ...authorContext(context), input })),
+  reorder: os.question.reorder.handler(async ({ context, input }) => reorderQuestions({ ...authorContext(context), input })),
 };

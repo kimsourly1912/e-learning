@@ -26,7 +26,7 @@ const TYPE_ICONS: Record<LessonType, string> = {
 const TYPE_ITEMS = [
   { label: "Video", value: "video" },
   { label: "Document", value: "document" },
-  { label: "Quiz (questions in the next step)", value: "quiz" },
+  { label: "Quiz", value: "quiz" },
 ];
 
 const parsedVideo = computed(() => (adding.value?.type === "video" ? parseVideoLink(adding.value.videoLink) : null));
@@ -237,6 +237,14 @@ function otherSections(section: SectionView) {
             color="neutral"
           >
             PDF
+          </UBadge>
+          <UBadge
+            v-if="lesson.type === 'quiz'"
+            size="sm"
+            variant="subtle"
+            :color="lesson.questionCount > 0 ? 'neutral' : 'warning'"
+          >
+            {{ lesson.questionCount === 0 ? "No questions yet" : `${lesson.questionCount} question${lesson.questionCount === 1 ? "" : "s"}` }}
           </UBadge>
           <span class="ms-auto flex items-center gap-1">
             <USelect

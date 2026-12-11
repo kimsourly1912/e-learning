@@ -1,4 +1,10 @@
-import { categoryProcedures, courseProcedures, lessonProcedures, sectionProcedures } from "#server/features/courses/courses.procedures";
+import {
+  categoryProcedures,
+  courseProcedures,
+  lessonProcedures,
+  questionProcedures,
+  sectionProcedures,
+} from "#server/features/courses/courses.procedures";
 import { healthProcedures } from "#server/features/health/health.procedures";
 import { profileProcedures } from "#server/features/profiles/profiles.procedures";
 import { os } from "./base";
@@ -10,5 +16,6 @@ export const router = os.router({
   health: healthProcedures,
   lesson: lessonProcedures,
   profile: profileProcedures,
+  question: questionProcedures,
   section: sectionProcedures,
 });

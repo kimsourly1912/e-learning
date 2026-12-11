@@ -1,6 +1,6 @@
 # Current state
 
-Rewritten at the end of each milestone. Last update: M4 (2026-12-11).
+Rewritten at the end of each milestone. Last update: M5 (2026-12-11).
 
 ## Built
 
@@ -10,7 +10,8 @@ Rewritten at the end of each milestone. Last update: M4 (2026-12-11).
   `server/orpc/router.ts`, mounted at `/rpc` (`server/routes/rpc/[...].ts`). The policy runs before input
   validation; no policy = 403, unknown policy = 500. The route caps bodies and refuses non-author uploads before
   oRPC reads them (`server/utils/request-body.ts`). Procedures: `health.check`, `profile.*`, and the author-only
-  `category.*`, `course.*`, `section.*`, `lesson.*` (M4). File uploads go as multipart through oRPC.
+  `category.*`, `course.*`, `section.*`, `lesson.*` (M4), `question.*` and `course.publish`/`course.unpublish`
+  (M5). File uploads go as multipart through oRPC.
 - **Auth (M3):** Better Auth 1.7 used directly at `/api/auth/*` (`server/auth/auth.ts`, `server/auth/instance.ts`;
   [decision 0013](decisions/0013-better-auth-direct-with-absolute-session-limit.md)). Google and email/password,
   email verification, password reset (ends every session). Database sessions: idle 7 days, absolute 30 days via
@@ -32,8 +33,23 @@ Rewritten at the end of each milestone. Last update: M4 (2026-12-11).
   `VERSION_CONFLICT`); reorders send the full live id list plus the parent's version. Sections and lessons are
   deleted, or soft-removed when a learner row's `restrict` key refuses the delete
   ([decision 0016](decisions/0016-author-content-delete-then-soft-remove.md)); a course is deletable only while a
-  draft. Publish needs a category (the rest of the publish rules come with M5/M6). Every write adds an audit event
-  in its batch; replaced or deleted files go to R2 deletion through the outbox.
+  draft. Every write adds an audit event in its batch; replaced or deleted files go to R2 deletion through the
+  outbox.
+- **Questions (M5):** `questions` table (migration `0004_questions`) for lesson quizzes and the exam pool (each exam
+  question tied to a live section). Six types (`shared/questions.ts`). `questions.rules.ts` splits a question into
+  `content_json` and `answer_key_json` with server-made ids and shuffled stored order for matching and ordering
+  ([decision 0021](decisions/0021-question-content-and-answer-key-apart.md)). Only `questions.repository.ts`
+  (author only) selects the answer key; `test/unit/answer-keys.test.ts` enforces it. Exam questions have no
+  explanation (check). Soft-removing a lesson or section soft-removes its questions in the same batch.
+- **Publishing (M5):** `course.publish` and `course.unpublish`; states `draft` → `published` ↔ `unpublished`
+  (wrong change = 409 `INVALID_STATE`). Publish needs a category, a live lesson, questions in every live quiz
+  lesson and an exam pool of at least 2 × questions per try (10 to 100, set per course); refused with 409
+  `COURSE_NOT_READY` and the problem list, and the same rules sit in the publish `UPDATE`. After the first publish
+  the pool can't drop below the minimum: removing an exam question or a section, or raising questions per try, is
+  refused with 409 `EXAM_POOL_TOO_SMALL` (service check plus SQL guard). The slug is locked at the first publish,
+  also after an unpublish (service plus trigger `courses_slug_locked`, migration `0005_course_slug_lock`;
+  [decision 0020](decisions/0020-course-slug-locked-at-first-publish.md), reversible in review). Audit events
+  `course.publish` (with `firstPublish`) and `course.unpublish`.
 - **Document lessons (M4):** Nuxt UI `UEditor` (TipTap) JSON, cleaned by an allowlist on the server
   (`document.rules.ts`, [decision 0017](decisions/0017-document-lessons-sanitized-editor-json.md)). Images and an
   optional PDF are uploaded per lesson.
@@ -41,7 +57,9 @@ Rewritten at the end of each milestone. Last update: M4 (2026-12-11).
   ([decision 0019](decisions/0019-author-uploads-checked-by-bytes-in-private-r2.md)) and served by
   `/files/<folder>/<ownerId>/<file>`, author-only for now, only while a row points at the key.
 - **Author pages (M4):** `/author` (courses and categories), `/author/courses/<id>` (details, cover, outline with
-  sections and lessons, reorder, delete draft), `/author/courses/<id>/lessons/<lessonId>` (lesson editor). SPA
+  sections and lessons, reorder, delete draft), `/author/courses/<id>/lessons/<lessonId>` (lesson editor; quiz lessons get the question list and editor, M5),
+  `/author/courses/<id>/exam` (exam pool by section, M5). The course page shows questions per try, the pool size,
+  publish problems and Publish / Unpublish buttons, and greys out a locked slug. SPA
   (`ssr: false`). A 409 keeps the author's unsaved edits in the form and shows "changed in another tab or window"
   with a "Load the latest version" button. Code in `app/features/authoring/`.
 - **Stale chunks after a deploy:** `app/plugins/chunk-error-reload.client.ts` reloads the page once when a chunk
@@ -58,18 +76,21 @@ Rewritten at the end of each milestone. Last update: M4 (2026-12-11).
   Turnstile.
 - **Utils (M2):** `runBatch` with in-SQL guards ([decision 0012](decisions/0012-batch-guards-inside-sql.md)),
   `newId`, `newCertificateId`, `cambodiaLocalDate`, `cambodiaWeekStart`, JSON logs, `isUniqueViolation`,
-  `isForeignKeyViolation` (M4).
+  `isForeignKeyViolation` (M4), `isTriggerAbort`, `randomInt` and `shuffled` (crypto, M5).
 - **Tables:** `job_runs`, `outbox_messages`, `audit_events`, `batch_guard` view (M2); `user`, `session`,
   `account`, `verification`, `profiles` (M3, migration `0002_accounts_profiles`); `categories`, `courses`,
-  `sections`, `lessons` (M4, migration `0003_course_content`).
+  `sections`, `lessons` (M4, migration `0003_course_content`); `questions` and the slug trigger (M5, migrations
+  `0004_questions`, `0005_course_slug_lock`).
 - **Jobs and outbox (M2):** `runJob` with lock and run key; result writes are fenced by the claimed lock. Outbox
   written in the batch, sent after commit, retried every 5 minutes.
 - **Tests:** server tests on SQLite from migrations, local D1 for batches and the nickname index, Better Auth on
   SQLite (sign-up, `is_author`, session limits, Turnstile), oRPC default deny, learners and visitors refused on
   every author procedure, guarded course statements run alone, a `nuxt` Vitest project for components,
   Playwright on the built staging Worker (CSP, headers, auth pages, the author flow, stale-chunk reload;
-  account flow with `E2E_NETWORK=1`). Every guard was removed once and a test failed (M4: 15 server and schema
-  guards, and the chunk plugin).
+  account flow with `E2E_NETWORK=1`; publish and unpublish a real course, `publish.spec.ts`). Every guard was
+  removed once and a test failed (M4: 15 server and schema guards, and the chunk plugin; M5: every publish, pool,
+  question and slug guard). Three M5 service pre-checks (publish and unpublish state, slug) survive removal by
+  design: the SQL guard or trigger behind them returns the same error.
 - **CI and deploy:** lint, typecheck, audit, all Vitest tests; staging build, built Worker config check
   (`scripts/check-worker-config.ts`), Playwright. `deploy-staging.yml` runs after CI on main, only for runs from
   this repository.
@@ -82,12 +103,15 @@ From M3, if not done yet: Worker secrets for `elearning-staging` (`NUXT_BETTER_A
 `NUXT_GOOGLE_CLIENT_ID`, `NUXT_GOOGLE_CLIENT_SECRET`, `NUXT_TURNSTILE_SECRET_KEY`), the Google OAuth redirect URI
 `https://staging.learn.angder.app/api/auth/callback/google`, and Email Sending for `angder.app`.
 
-For M4 (steps are in the pull request description):
+From M4, if not done yet: set `is_author = 1` on your own user row in the staging D1, and review the M4 upload
+and text limits.
 
-1. Set `is_author = 1` on your own user row in the staging D1 (there is no screen for it, on purpose).
-2. Review the defaults: cover and lesson image 2 MB, PDF 10 MB; summary 200 and description 5,000 characters;
-   lesson length at most 24 hours.
-3. Answer "Changing a course slug after publish" in [open-questions.md](open-questions.md) before M6.
+For M5 (steps are in the pull request description):
+
+1. Confirm or reverse the slug lock ([decision 0020](decisions/0020-course-slug-locked-at-first-publish.md)).
+2. Review the defaults: questions per try 10 to 100; prompt 1,000, explanation 2,000, choice 300, pair and item
+   200 characters; 2 to 8 choices; 1 to 10 accepted blank answers.
+3. Answer "Quiz lessons without questions after publish" in [open-questions.md](open-questions.md) before M8.
 
 Still open: certificate names outside the Latin alphabet ([open-questions.md](open-questions.md)), needed by M10.
 `profile.update` doesn't set the certificate name yet; M10 adds it with that rule.
@@ -121,11 +145,14 @@ Still open: certificate names outside the Latin alphabet ([open-questions.md](op
   non-authors are refused before their body is read, and every body is capped (JSON 2 MiB, uploads 10.5 MiB;
   413 `PAYLOAD_TOO_LARGE`). See `server/utils/request-body.ts`.
 - The `/files` route is author-only, so the learner side (M6 covers, M8 lesson files) must widen it.
-- Slugs can still change after publish (open question above).
+- A published course can still get an empty quiz lesson or lose a quiz's last question (open question above).
+- Editing a question regenerates its choice and item ids (decision 0021). M8 attempts must copy what they show.
+- The exam pool page and quiz editor have component tests for the form only; the flow is covered by
+  `publish.spec.ts`.
 - The author pages have no component tests. `test/e2e/author.spec.ts` runs M4's "done when" on the built Worker
   (it writes an author straight into the e2e D1, since `is_author` has no API).
 - Not set up yet: `.claude/` subagents and commands, `.mcp.json`.
 
 ## Next
 
-M5. See [plan.md](plan.md).
+M6. See [plan.md](plan.md).

@@ -1,3 +1,5 @@
+import type { PublishProblem } from "#shared/courses";
+
 // Messages for the author procedures' error codes (server/features/courses/courses.errors.ts and shared codes).
 
 const MESSAGES: Record<string, string> = {
@@ -10,12 +12,18 @@ const MESSAGES: Record<string, string> = {
   COURSE_NOT_FOUND: "This course no longer exists.",
   SECTION_NOT_FOUND: "That section no longer exists. Reload the page.",
   LESSON_NOT_FOUND: "This lesson no longer exists.",
-  INVALID_STATE: "Only a draft course can be deleted. Unpublish it instead.",
+  INVALID_STATE: "The course was published, unpublished or changed in another tab or window. Reload the page.",
   COURSE_HAS_LEARNERS: "Learners have used this course, so it can't be deleted. Unpublish it instead.",
   LESSON_FIELDS_DONT_FIT: "That doesn't fit this lesson type.",
   FILE_TYPE_NOT_ALLOWED: "This file type is not allowed. Use PNG, JPEG or WebP images, or a PDF.",
   PAYLOAD_TOO_LARGE: "That is too large to send. Files can be at most 2 MB (images) or 10 MB (PDFs).",
   DOCUMENT_TOO_LARGE: "The document is too large. Split it into two lessons.",
+  QUESTION_NOT_FOUND: "That question no longer exists. The list was reloaded.",
+  QUESTION_FIELDS_DONT_FIT: "That doesn't fit this question. Exam questions have no explanation.",
+  LESSON_NOT_QUIZ: "Questions can only be added to a quiz lesson.",
+  EXAM_POOL_TOO_SMALL: "The course is live, so its exam pool can't hold fewer than twice the questions per try. Add questions first.",
+  COURSE_NOT_READY: "The course isn't ready to publish yet. See the list under Publishing.",
+  SLUG_LOCKED: "The slug can't change after the course was first published, so old links keep working.",
   VALIDATION_FAILED: "Check the fields and try again.",
   UNAUTHENTICATED: "Your session ended. Sign in again.",
   FORBIDDEN: "This area is for the course author only.",
@@ -24,4 +32,16 @@ const MESSAGES: Record<string, string> = {
 
 export function authoringErrorMessage(code: string) {
   return MESSAGES[code] ?? "Something went wrong. Try again.";
+}
+
+const PUBLISH_PROBLEM_MESSAGES: Record<PublishProblem, string> = {
+  CATEGORY_MISSING: "Choose a category.",
+  NO_LESSONS: "Add at least one lesson.",
+  QUIZ_WITHOUT_QUESTIONS: "Every quiz lesson needs at least one question.",
+  EXAM_POOL_TOO_SMALL: "The final exam pool needs at least twice the questions per try.",
+};
+
+/** What the author must still do before publishing (codes from the server's publish rules). */
+export function publishProblemMessage(problem: PublishProblem) {
+  return PUBLISH_PROBLEM_MESSAGES[problem];
 }

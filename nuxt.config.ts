@@ -96,6 +96,10 @@ export default defineNuxtConfig({
         "../eslint.config.mjs",
         "../playwright.config.ts",
       ],
+      // The e2e helpers type their API client with the shared contract (a type-only import).
+      compilerOptions: {
+        paths: { "#shared": ["../shared"], "#shared/*": ["../shared/*"] },
+      },
     },
   },
 

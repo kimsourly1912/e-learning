@@ -15,19 +15,24 @@ certificate name may contain. Recommendation: (a) for v1.
 Whatever is decided must be enforced when the certificate name is saved (M3/M10), not when the PDF is built:
 with a custom font, pdf-lib draws blank boxes for missing glyphs instead of throwing (PR #2 review).
 
-### Changing a course slug after publish (needed by M6)
+### Quiz lessons without questions after publish (needed by M8)
 
-M4 lets the author change a slug at any time, which matches the plan. Once a course is published, a new slug breaks
-shared links and search results to the old course page. Options: (a) lock the slug once the course is first
-published; (b) allow the change and keep old slugs as redirects (a new `course_slug_redirects` table);
-(c) allow it with a warning and no redirect. Recommendation: (a) for v1, the smallest rule that keeps links working.
-
-Guidance for M5, not a decision yet (PR #5 review): if the owner picks (a), build it with `course.publish` in M5.
-Set the lock when a course is first published (for example, refuse a slug change once `published_at` is set, also
-after an unpublish), enforce it in the service and with a database check, and grey out the slug field on the
-author page with a short reason. Until the owner answers, M5 keeps the current behaviour.
+Publish refuses a quiz lesson with no questions, but after publish an author can still add a new quiz lesson
+(it starts empty) or remove a quiz's last question while the course is live. Learners would then meet a quiz they
+can't take, and the finish rule (M8) would wait on it. Options: (a) refuse those edits on a published course
+(add an empty quiz lesson only to a draft or unpublished course; refuse removing a quiz's last question while
+published); (b) allow them, and have M8 skip a quiz lesson with no live questions in the finish rule and hide it
+from learners; (c) allow them and show "coming soon". Recommendation: (b), because it keeps editing free and the
+learner never meets a dead end; the same applies when every lesson of a published course is removed (the course
+page shows "no lessons yet").
 
 ## Answered
+
+### Changing a course slug after publish (answered for review 2026-12-11, M5)
+
+Built option (a): the slug is locked once the course is first published, also after an unpublish
+([decision 0020](decisions/0020-course-slug-locked-at-first-publish.md)). The owner can still reverse it in the M5
+review; the decision lists the undo steps.
 
 ### Public site domain (answered 2026-12-11)
 

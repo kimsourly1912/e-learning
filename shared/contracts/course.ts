@@ -7,12 +7,14 @@ import {
   expectedVersionSchema,
   idSchema,
   LESSON_TYPES,
+  PUBLISH_PROBLEMS,
   slugSchema,
 } from "#shared/courses";
+import { EXAM_QUESTIONS_PER_TRY_MAX, EXAM_QUESTIONS_PER_TRY_MIN } from "#shared/questions";
 import { contractBase } from "./base";
 
-// Courses in the author area. Every procedure here is author-only; M5 adds publish and unpublish, M6 the public
-// course page (course.getPublic). The access type is always "free" in v1, so no input sets it.
+// Courses in the author area. Every procedure here is author-only; M6 adds the public course page
+// (course.getPublic). The access type is always "free" in v1, so no input sets it.
 
 export const COURSE_STATUSES = ["draft", "published", "unpublished"] as const;
 
@@ -33,6 +35,8 @@ export const lessonSummaryViewSchema = v.object({
   title: v.string(),
   durationSeconds: v.number(),
   hasPdf: v.boolean(),
+  /** Live questions of a quiz lesson; 0 for other types. */
+  questionCount: v.number(),
   version: v.number(),
 });
 
@@ -54,6 +58,16 @@ export const courseViewSchema = v.object({
   accessType: v.picklist(["free", "paid"]),
   status: v.picklist(COURSE_STATUSES),
   coverUrl: v.nullable(v.string()),
+  examQuestionsPerTry: v.number(),
+  /** Live exam pool questions in live sections. */
+  examPoolSize: v.number(),
+  /** 2 x examQuestionsPerTry. */
+  examPoolMinimum: v.number(),
+  /** Why the course can't be published yet; empty when it can. */
+  publishProblems: v.array(v.picklist(PUBLISH_PROBLEMS)),
+  publishedAt: v.nullable(v.number()),
+  /** True once the course was first published: the slug can't change (decision 0020). */
+  slugLocked: v.boolean(),
   version: v.number(),
   sections: v.array(sectionViewSchema),
 });
@@ -73,6 +87,15 @@ export const courseUpdateInputSchema = v.strictObject({
   summary: courseSummarySchema,
   description: courseDescriptionSchema,
   categoryId: v.nullable(idSchema),
+  /** Leave out to keep the current number. */
+  examQuestionsPerTry: v.optional(
+    v.pipe(
+      v.number(),
+      v.integer("Use a whole number"),
+      v.minValue(EXAM_QUESTIONS_PER_TRY_MIN, `At least ${EXAM_QUESTIONS_PER_TRY_MIN} questions per try`),
+      v.maxValue(EXAM_QUESTIONS_PER_TRY_MAX, `At most ${EXAM_QUESTIONS_PER_TRY_MAX} questions per try`),
+    ),
+  ),
 });
 
 export const courseVersionInputSchema = v.strictObject({ id: idSchema, expectedVersion: expectedVersionSchema });
@@ -103,4 +126,8 @@ export const courseContract = {
     .output(v.object({ ok: v.literal(true) })),
   uploadCover: contractBase.meta({ policy: "course.uploadCover" }).input(courseCoverInputSchema).output(courseViewSchema),
   removeCover: contractBase.meta({ policy: "course.removeCover" }).input(courseVersionInputSchema).output(courseViewSchema),
+  /** draft or unpublished -> published, if every publish rule holds (409 COURSE_NOT_READY with the problems). */
+  publish: contractBase.meta({ policy: "course.publish" }).input(courseVersionInputSchema).output(courseViewSchema),
+  /** published -> unpublished. Learners who started it can still finish it (from M8). */
+  unpublish: contractBase.meta({ policy: "course.unpublish" }).input(courseVersionInputSchema).output(courseViewSchema),
 };

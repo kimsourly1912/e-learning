@@ -2,10 +2,11 @@
 import type { CategoryView } from "#shared/contracts/category";
 import type { CourseView } from "#shared/contracts/course";
 import { COURSE_DESCRIPTION_MAX, COURSE_SUMMARY_MAX, IMAGE_MIME_TYPES } from "#shared/courses";
-import { CourseOutline, FilePickButton, useAuthorErrors } from "~/features/authoring";
+import { EXAM_QUESTIONS_PER_TRY_MAX, EXAM_QUESTIONS_PER_TRY_MIN } from "#shared/questions";
+import { CourseOutline, FilePickButton, publishProblemMessage, useAuthorErrors } from "~/features/authoring";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
-// One course in the author area: details, cover and outline.
+// One course in the author area: details, cover, outline, final exam summary and publishing.
 // The details form remembers the course version it was filled from and sends it as expectedVersion. A save from an
 // older tab gets 409: the page shows the latest course but keeps the author's unsaved edits in the form until they
 // choose to load the latest version, so nothing typed is thrown away.
@@ -22,7 +23,8 @@ const categories = ref<CategoryView[]>([]);
 const blocked = ref<string | null>(null);
 const saving = ref(false);
 const uploading = ref(false);
-const form = reactive({ title: "", slug: "", summary: "", description: "", categoryId: "" });
+const publishing = ref(false);
+const form = reactive({ title: "", slug: "", summary: "", description: "", categoryId: "", examQuestionsPerTry: 20 });
 /** The course version the details form was filled from. */
 const formVersion = ref(0);
 const formSnapshot = ref("");
@@ -43,6 +45,7 @@ function fillForm(view: CourseView) {
     summary: view.summary,
     description: view.description,
     categoryId: view.categoryId ?? NO_CATEGORY,
+    examQuestionsPerTry: view.examQuestionsPerTry,
   });
   formVersion.value = view.version;
   formSnapshot.value = JSON.stringify(form);
@@ -100,6 +103,7 @@ async function saveDetails() {
       summary: form.summary.trim(),
       description: form.description.trim(),
       categoryId: form.categoryId === NO_CATEGORY ? null : form.categoryId,
+      examQuestionsPerTry: form.examQuestionsPerTry,
     });
     course.value = view;
     fillForm(view);
@@ -136,6 +140,24 @@ async function removeCover() {
     if (code === "VERSION_CONFLICT") await showLatestAfterConflict();
   } finally {
     uploading.value = false;
+  }
+}
+
+/** Publish or unpublish. Guarded by the course version this tab holds, so the details form may adopt the new one. */
+async function changeStatus(to: "published" | "unpublished") {
+  if (!course.value) return;
+  if (to === "unpublished" && !window.confirm("Unpublish this course? It leaves the catalog; learners who started it can still finish it.")) return;
+  publishing.value = true;
+  try {
+    const input = { id: courseId, expectedVersion: course.value.version };
+    const view = to === "published" ? await useRpc().course.publish(input) : await useRpc().course.unpublish(input);
+    applyCourse(view, true);
+    toast.add({ title: to === "published" ? "Course published" : "Course unpublished" });
+  } catch (error) {
+    const code = await report(error);
+    if (code === "VERSION_CONFLICT" || code === "INVALID_STATE" || code === "COURSE_NOT_READY") await showLatestAfterConflict();
+  } finally {
+    publishing.value = false;
   }
 }
 
@@ -225,12 +247,16 @@ onMounted(load);
           </UFormField>
           <UFormField
             label="Slug"
-            help="The course page address. Changing it after publishing breaks old links."
+            :help="course.slugLocked
+              ? 'Locked: the course was published, so its address stays the same and old links keep working.'
+              : 'The course page address. It locks when the course is first published.'"
           >
             <UInput
               v-model="form.slug"
               maxlength="80"
               class="w-full"
+              :disabled="course.slugLocked"
+              data-testid="course-slug"
             />
           </UFormField>
           <UFormField label="Category">
@@ -260,6 +286,17 @@ onMounted(load);
               :maxlength="COURSE_DESCRIPTION_MAX"
               :rows="6"
               class="w-full"
+            />
+          </UFormField>
+          <UFormField
+            label="Final exam: questions per try"
+            :help="`Between ${EXAM_QUESTIONS_PER_TRY_MIN} and ${EXAM_QUESTIONS_PER_TRY_MAX}. The exam pool needs twice as many.`"
+          >
+            <UInputNumber
+              v-model="form.examQuestionsPerTry"
+              :min="EXAM_QUESTIONS_PER_TRY_MIN"
+              :max="EXAM_QUESTIONS_PER_TRY_MAX"
+              class="w-32"
             />
           </UFormField>
           <UButton
@@ -319,6 +356,77 @@ onMounted(load);
           :course="course"
           @update="applyCourse"
         />
+      </section>
+
+      <section class="mt-12">
+        <h2 class="mb-2 text-lg font-semibold">
+          Final exam
+        </h2>
+        <p
+          class="text-sm"
+          data-testid="exam-pool-summary"
+        >
+          {{ course.examPoolSize }} of at least {{ course.examPoolMinimum }} questions in the pool
+          ({{ course.examQuestionsPerTry }} per try).
+        </p>
+        <UButton
+          class="mt-3"
+          variant="outline"
+          icon="i-lucide-list-checks"
+          :to="`/author/courses/${courseId}/exam`"
+        >
+          Edit the exam questions
+        </UButton>
+      </section>
+
+      <section
+        class="mt-12 border-t border-default pt-6"
+        data-testid="publishing"
+      >
+        <h2 class="mb-2 text-lg font-semibold">
+          Publishing
+        </h2>
+        <template v-if="course.status !== 'published'">
+          <ul
+            v-if="course.publishProblems.length > 0"
+            class="mb-3 list-disc space-y-1 ps-5 text-sm"
+            data-testid="publish-problems"
+          >
+            <li
+              v-for="problem in course.publishProblems"
+              :key="problem"
+            >
+              {{ publishProblemMessage(problem) }}
+            </li>
+          </ul>
+          <p
+            v-else
+            class="mb-3 text-sm text-muted"
+          >
+            Ready to publish. The slug locks at the first publish.
+          </p>
+          <UButton
+            icon="i-lucide-check"
+            :loading="publishing"
+            :disabled="course.publishProblems.length > 0"
+            @click="changeStatus('published')"
+          >
+            {{ course.status === "draft" ? "Publish" : "Publish again" }}
+          </UButton>
+        </template>
+        <template v-else>
+          <p class="mb-3 text-sm text-muted">
+            The course is in the catalog. Unpublishing takes it out; learners who started it can still finish it.
+          </p>
+          <UButton
+            color="warning"
+            variant="outline"
+            :loading="publishing"
+            @click="changeStatus('unpublished')"
+          >
+            Unpublish
+          </UButton>
+        </template>
       </section>
 
       <section
