@@ -29,6 +29,7 @@ so it runs only with `E2E_NETWORK=1` (set in CI).
 | Architecture | `test/unit/architecture.test.ts` | Repositories import only their own feature's schema file (decision 0010) | M1 |
 | Answer keys | `test/unit/answer-keys.test.ts` | No repository but the author-only `questions.repository.ts` names `answer_key_json` or selects whole question rows (decision 0021) | M5 |
 | Spike | `spikes/certificate-pdf/test/` | The certificate builder returns a PDF | M1 |
+| Public payloads | `server/features/courses/tests/catalog.service.test.ts` | Public catalog and course payloads hold only their schema's fields and no question, answer or author data | M6 |
 | Rules | `server/features/<f>/tests/*.rules.test.ts` | Pure functions, no database | M2 |
 | Server | `server/features/<f>/tests/*.service.test.ts` | Services on SQLite built from the real migrations (`createTestDb` in `server/testing/db.ts`) | M2 |
 | Statements | `server/features/<f>/tests/*.repository.test.ts` | Guarded write statements run alone with a stale version or wrong parent change no row (the service checks first, so only these prove the SQL guard) | M4 |
@@ -37,7 +38,7 @@ so it runs only with `E2E_NETWORK=1` (set in CI).
 | Config | `server/tests/scheduled-tasks.test.ts` | `SCHEDULED_TASKS` crons match `wrangler.jsonc` for every environment | M2 |
 | Auth | `server/auth/tests/auth.test.ts` | Better Auth on SQLite: sign-up, `is_author` can't be set, absolute session limit, Turnstile, profile hook | M3 |
 | Components | `app/**/tests/*.test.ts` | Vue components mounted in the Nuxt environment (`mountSuspended`) | M3 |
-| End to end | `test/e2e/` | Playwright on the built Worker: no CSP violations, headers, API, origin check, auth pages, account flow, the author flow with a stale-tab 409 (`author.spec.ts`), files route sign-in, reload after a stale chunk (`chunk-reload.spec.ts`), build and publish a course with quiz and exam questions, then unpublish it (`publish.spec.ts`) | M2 |
+| End to end | `test/e2e/` | Playwright on the built Worker: no CSP violations, headers, API, origin check, auth pages, account flow, the author flow with a stale-tab 409 (`author.spec.ts`), files route sign-in, reload after a stale chunk (`chunk-reload.spec.ts`), build and publish a course with quiz and exam questions, then unpublish it (`publish.spec.ts`), a visitor finds a published course by category and title and never a draft (`catalog.spec.ts`) | M2 |
 
 ## Proving a guard
 

@@ -15,21 +15,21 @@ certificate name may contain. Recommendation: (a) for v1.
 Whatever is decided must be enforced when the certificate name is saved (M3/M10), not when the PDF is built:
 with a custom font, pdf-lib draws blank boxes for missing glyphs instead of throwing (PR #2 review).
 
-### Quiz lessons without questions after publish (needed by M8)
-
-Publish refuses a quiz lesson with no questions, but after publish an author can still add a new quiz lesson
-(it starts empty) or remove a quiz's last question while the course is live. Learners would then meet a quiz they
-can't take, and the finish rule (M8) would wait on it. Options: (a) refuse those edits on a published course
-(add an empty quiz lesson only to a draft or unpublished course; refuse removing a quiz's last question while
-published); (b) allow them, and have M8 skip a quiz lesson with no live questions in the finish rule and hide it
-from learners; (c) allow them and show "coming soon". Recommendation: (b), because it keeps editing free and the
-learner never meets a dead end; the same applies when every lesson of a published course is removed (the course
-page shows "no lessons yet").
-
-Recommended in the M5 review (2026-12-11), waiting for the owner's word: (b). The plan's M8 section carries it as
-a recommended rule, so M8 can build it once the owner agrees. Until then it is not a decision.
-
 ## Answered
+
+### Published course with no live lessons (answered 2026-12-11, M6 planning)
+
+A published course whose lessons were all removed (or whose only lessons are empty quizzes) stays in the catalog.
+Its card and course page say "No lessons yet", the page has no "Start learning free" button, and it can't be
+finished until it has a lesson again. Recorded in the plan's [M6](plan.md#m6-catalog-and-course-pages) and
+[M8](plan.md#m8-lesson-player-and-progress) sections.
+
+### Quiz lessons without questions after publish (answered 2026-12-11)
+
+The owner chose option (b): editing stays free on a published course (a new quiz lesson may start empty, and a
+quiz's last question may be removed), and a quiz lesson with no live questions is hidden from learners and left out
+of course completion and percent done until it has a question. Publishing still refuses an empty quiz lesson.
+Recorded in the [plan's M8 section](plan.md#m8-lesson-player-and-progress).
 
 ### Changing a course slug after publish (answered for review 2026-12-11, M5)
 

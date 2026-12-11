@@ -2,3 +2,4 @@
 export { authClient } from "./auth-client";
 export { authErrorMessage, googleSignInErrorMessage } from "./messages";
 export { useTurnstile } from "./useTurnstile";
+export { refreshSignedIn, useSignedIn } from "./useSignedIn";

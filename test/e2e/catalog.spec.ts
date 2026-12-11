@@ -1,0 +1,134 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "@nuxt/test-utils/playwright";
+import { rpcAs, seedAuthor } from "./author-helpers";
+
+// M6's "done when" on the built Worker: a visitor finds a published course by category and by title, opens its
+// server-rendered page (outline with locks, what an account gets, "Start learning free"), sees the cover, and never
+// sees a draft. The course is built through the API the author pages use.
+
+const HOST = "http://127.0.0.1:8787";
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+function collectProblems(page: Page) {
+  const problems: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") problems.push(message.text());
+  });
+  page.on("pageerror", (error) => problems.push(error.message));
+  return problems;
+}
+
+async function signInAsAuthor(page: Page, goto: (url: string, options: { waitUntil: "hydration" }) => Promise<unknown>, suffix: string) {
+  const email = `catalog-${suffix}@example.com`;
+  const password = "author password long enough";
+  await seedAuthor(email, password);
+  await goto("/sign-in?returnTo=/author", { waitUntil: "hydration" });
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  // "**/author" would also match /sign-in?returnTo=/author, before the session exists.
+  await page.waitForURL((url) => url.pathname === "/author");
+  return rpcAs(page, HOST);
+}
+
+test("a visitor finds a published course by category and by title, and never a draft", async ({ page, goto, browser }) => {
+  test.setTimeout(120_000);
+  const suffix = Date.now().toString(36);
+  const rpc = await signInAsAuthor(page, goto, suffix);
+
+  // A published course: category, a video, a document, an empty quiz (hidden), a cover and a pool of 20.
+  const category = await rpc.category.create({ name: `Databases ${suffix}`, slug: `databases-${suffix}` });
+  const title = `Catalog SQL ${suffix}`;
+  const slug = `catalog-sql-${suffix}`;
+  let course = await rpc.course.create({ title, slug });
+  course = await rpc.section.create({ courseId: course.id, title: "Basics" });
+  const sectionId = course.sections[0]?.id ?? "";
+  await rpc.lesson.create({ type: "video", sectionId, title: "Welcome video", durationSeconds: 300, video: { source: "youtube", ref: "dQw4w9WgXcQ" } });
+  await rpc.lesson.create({ type: "document", sectionId, title: "Reading notes", durationSeconds: 600 });
+  course = await rpc.course.get({ id: course.id });
+  course = await rpc.course.update({
+    id: course.id, expectedVersion: course.version, title, slug, summary: "Learn to query data.", description: "Tables, rows and SELECT.", categoryId: category.id, examQuestionsPerTry: 10,
+  });
+  course = await rpc.course.uploadCover({ id: course.id, expectedVersion: course.version, file: new File([PNG], "cover.png", { type: "image/png" }) });
+  for (let n = 1; n <= 20; n += 1) {
+    await rpc.question.create({ pool: "exam", sectionId, question: { type: "true_false", prompt: `Claim ${n}`, explanation: null, correct: n % 2 === 0 } });
+  }
+  course = await rpc.course.publish({ id: course.id, expectedVersion: course.version });
+  await rpc.lesson.create({ type: "quiz", sectionId, title: "Empty quiz", durationSeconds: 60 });
+  const coverUrl = course.coverUrl ?? "";
+
+  // A draft that must never show.
+  const draft = await rpc.course.create({ title: `Catalog draft ${suffix}`, slug: `catalog-draft-${suffix}` });
+
+  // From here on: a visitor with no session.
+  const visitorContext = await browser.newContext();
+  const visitor = await visitorContext.newPage();
+  const problems = collectProblems(visitor);
+
+  // By category.
+  const catalogResponse = await visitor.goto(`${HOST}/courses`);
+  expect(catalogResponse?.headers()["cache-control"]).toBe("public, max-age=60");
+  await visitor.getByRole("navigation", { name: "Categories" }).getByRole("link", { name: category.name }).click();
+  await visitor.waitForURL(`**/courses?category=${category.slug}`);
+  const card = visitor.getByTestId("course-card").filter({ hasText: title });
+  await expect(card).toBeVisible();
+  await expect(card).toContainText("2 lessons · 15 min");
+  await expect(visitor.getByTestId("course-card").filter({ hasText: draft.title })).toHaveCount(0);
+
+  // By title, typed into the search box (part of the title, other case).
+  await visitor.goto(`${HOST}/courses`);
+  await visitor.getByRole("searchbox", { name: "Search course titles" }).fill(`sql ${suffix}`.toUpperCase());
+  await visitor.getByRole("button", { name: "Search" }).click();
+  await visitor.waitForURL(/\/courses\?q=/);
+  await expect(visitor.getByTestId("course-card").filter({ hasText: title })).toBeVisible();
+  await expect(visitor.getByTestId("course-card")).toHaveCount(1);
+
+  await visitor.goto(`${HOST}/courses?q=${encodeURIComponent(`draft ${suffix}`)}`);
+  await expect(visitor.getByTestId("catalog-message")).toContainText("No courses match.");
+  await visitor.goto(`${HOST}/courses?q=${"a".repeat(41)}`);
+  await expect(visitor.getByTestId("catalog-message")).toContainText("Search with at most 40 characters");
+
+  // The course page, rendered on the server.
+  await visitor.goto(`${HOST}/courses?category=${category.slug}`);
+  await visitor.getByTestId("course-card").filter({ hasText: title }).click();
+  await visitor.waitForURL(`**/courses/${slug}`);
+  await expect(visitor.getByRole("heading", { name: title, level: 1 })).toBeVisible();
+  await expect(visitor.getByTestId("course-facts")).toHaveText("2 lessons · about 15 min");
+  await expect(visitor.getByTestId("start-learning")).toHaveText("Start learning free");
+  await expect(visitor.getByTestId("account-benefits")).toContainText("A certificate");
+  const outline = visitor.getByTestId("course-outline");
+  await expect(outline).toContainText("Welcome video");
+  await expect(outline).toContainText("Reading notes");
+  await expect(outline).not.toContainText("Empty quiz");
+  const locks = outline.getByTestId("lesson-locked");
+  await expect(locks).toHaveCount(1);
+  await expect(locks).toHaveAttribute("href", /^\/sign-up\?returnTo=%2Flearn%2F/);
+
+  const html = await (await visitorContext.request.get(`${HOST}/courses/${slug}`)).text();
+  expect(html).toContain(title);
+  expect(html).toContain("Sign up free to open");
+  expect(html).toContain(`<link rel="canonical" href="${HOST}/courses/${slug}">`);
+  expect(html).toContain(`<meta property="og:image" content="${HOST}${coverUrl}">`);
+
+  // The cover is public now; a draft's page is not found and its files stay private.
+  const cover = await visitorContext.request.get(`${HOST}${coverUrl}`);
+  expect(cover.status()).toBe(200);
+  expect(cover.headers()["cache-control"]).toBe("public, max-age=3600");
+  expect((await visitorContext.request.get(`${HOST}/courses/${draft.slug}`)).status()).toBe(404);
+  expect(problems).toEqual([]);
+  await visitorContext.close();
+
+  // Signed in, the same page drops the locks and the visitor prompts once it runs in the browser.
+  await goto(`/courses/${slug}`, { waitUntil: "hydration" });
+  await expect(page.getByTestId("start-learning")).toHaveText("Start learning");
+  await expect(page.getByTestId("lesson-locked")).toHaveCount(0);
+  await expect(page.getByTestId("account-benefits")).toHaveCount(0);
+});
+
+test("a published cover is the only file a visitor may read", async ({ request }) => {
+  const response = await request.get(`${HOST}/files/covers/00000000-0000-7000-8000-000000000000/0190a8f0-0000-7000-8000-000000000000.png`);
+  expect(response.status()).toBe(401);
+});

@@ -128,6 +128,7 @@ Goal: you can write questions, build an exam pool and publish a course.
 Goal: visitors can find courses and see what each one offers.
 
 - **Scope:** server-rendered home, catalog with category filter and title search (40 characters at most), and course page with outline, locks on documents and quizzes, what an account earns, and the "Start learning free" button. Short cache and search engine tags.
+- **Scope (decided 2026-12-11):** a quiz lesson with no live questions is left out of the public outline, the lesson count and the estimated time. A published course with no such visible lesson stays in the catalog; its card and page say "No lessons yet" and the page has no "Start learning free" button.
 - **Tables:** reads only.
 - **Endpoints and pages:** /, /courses, /courses/:slug; catalog.list and course.getPublic.
 - **Tests:** drafts and unpublished courses never show in the catalog; a 41-character search is refused; the public course payload has no question or answer data.
@@ -157,8 +158,9 @@ Goal: learners study video and document lessons, and visitors can watch videos.
 - **Scope:** visitor mode: watch videos, watched list kept in the browser only, the 8 agreed sign-up prompts, return to the same lesson and action after sign-up, and carryover of watched videos with no points.
 - **Tables:** course\_progress, lesson\_progress.
 - **Endpoints and pages:** /learn/:courseSlug/:lessonId, /my-learning; progress.heartbeat, progress.completeDocument, progress.carryover, document.download.
-- **Scope (recommended in the M5 review, waiting for the owner's word; see [open-questions.md](open-questions.md)):** a quiz lesson with no live questions is hidden from learners and left out of the finish rule and percent done, until it has a question. A published course with no live lessons shows "no lessons yet" and can't be finished. Check the owner's answer before building this.
-- **Tests:** a skip ahead credits only elapsed time; two tabs don't add up; completion pays once; carryover pays nothing; visitors get 401 on documents and progress; another learner's progress can't be read; a removed lesson leaves the finish rule; (if the owner agrees) a quiz lesson with no questions is hidden and leaves the finish rule.
+- **Scope (decided by the owner, 2026-12-11):** a quiz lesson with no live questions is hidden from learners and left out of the finish rule and percent done, until it has a question.
+- **Scope (decided 2026-12-11):** a published course with no live lessons shows "no lessons yet" and can't be finished.
+- **Tests:** a skip ahead credits only elapsed time; two tabs don't add up; completion pays once; carryover pays nothing; visitors get 401 on documents and progress; another learner's progress can't be read; a removed lesson leaves the finish rule; a quiz lesson with no questions is hidden and leaves the finish rule.
 - **Done when:** as a visitor you watch a video and see the prompt, sign up, and land back on the same lesson with your progress kept. One unlisted YouTube video reports progress correctly.
 - **Depends on:** M6, M7.
 

@@ -5,6 +5,7 @@ import { createLocalD1Db } from "#server/testing/d1";
 import { createMemoryFileStore } from "#server/testing/files";
 import type { Db } from "#server/utils/db";
 import { isTriggerAbort } from "#server/utils/db-errors";
+import { getPublicCourse, listCatalog } from "#server/features/courses/catalog.service";
 import { createCategory, deleteCategory } from "#server/features/courses/categories.service";
 import { createCourse, deleteCourse, getCourseView, publishCourse, unpublishCourse, updateCourse, uploadCourseCover } from "#server/features/courses/courses.service";
 import { createLesson, moveLesson, removeLesson, reorderLessons } from "#server/features/courses/lessons.service";
@@ -114,5 +115,26 @@ describe("course authoring on local D1", () => {
 
     const unpublished = await unpublishCourse({ ...context, input: { id: course.courseId, expectedVersion: view.version } });
     expect(unpublished.status).toBe("unpublished");
+  });
+});
+
+describe("public catalog on local D1", () => {
+  it("searches with 40 non-Latin characters and with % as plain text, and reads a course page", async () => {
+    const context = authorContext(db);
+    const course = await buildPublishableCourse(db, { slug: "d1-catalog" });
+    const view = await getCourseView({ db, id: course.courseId });
+    const saved = await updateCourse({
+      ...context,
+      input: { id: view.id, expectedVersion: view.version, title: "100% SQL", slug: view.slug, summary: "", description: "", categoryId: view.categoryId },
+    });
+    await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: saved.version } });
+
+    // 40 Khmer letters are 120 bytes: past D1's 50-byte LIKE pattern cap, fine for instr (decision 0022).
+    expect((await listCatalog({ db, input: { q: "ក".repeat(40) } })).courses).toEqual([]);
+    expect((await listCatalog({ db, input: { q: "0% s" } })).courses.map((item) => item.slug)).toEqual(["d1-catalog"]);
+    expect((await listCatalog({ db, input: { q: "1%l" } })).courses).toEqual([]);
+    const filtered = await listCatalog({ db, input: { category: "category-d1-catalog" } });
+    expect(filtered.courses).toMatchObject([{ slug: "d1-catalog", lessonCount: 2, estimatedSeconds: 900 }]);
+    expect(await getPublicCourse({ db, slug: "d1-catalog" })).toMatchObject({ lessonCount: 2, firstLessonId: course.videoId });
   });
 });
