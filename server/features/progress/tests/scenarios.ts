@@ -196,6 +196,16 @@ export function defineProgressTests(getDb: () => Db) {
     expect(await lessonRow(db, userId, course.videoId)).toMatchObject({ completedVia: "carryover" });
   });
 
+  it("a lesson opened under another course's address is 404 and starts nothing", async () => {
+    const { db, course, learner, userId } = await setup();
+    counter += 1;
+    const other = await buildLearnerCourse(db, { slug: `progress-course-${counter}` });
+    for (const actor of [learner, VISITOR]) {
+      expect(await errorOf(openLesson({ db, actor, courseSlug: course.slug, lessonId: other.documentId, now: T0 }))).toMatchObject({ code: "LESSON_NOT_FOUND" });
+    }
+    expect(await progressRowsOf(db, userId)).toEqual({ courses: [], lessons: [] });
+  });
+
   it("carryover marks visible videos done, starts their course and pays nothing", async () => {
     const { db, course, learner, userId } = await setup();
     // A second published course and an unpublished one the learner never started.
@@ -274,7 +284,7 @@ export function defineProgressTests(getDb: () => Db) {
   });
 
   it("a draft is 404 to learners and visitors; the author previews it and nothing is saved or paid", async () => {
-    const { db, course, learner, userId } = await setup({ publish: false });
+    const { db, course, learner } = await setup({ publish: false });
     for (const actor of [learner, VISITOR]) {
       expect(await errorOf(openLesson({ db, actor, courseSlug: course.slug, lessonId: course.videoId, now: T0 }))).toMatchObject({ code: "COURSE_NOT_FOUND" });
     }

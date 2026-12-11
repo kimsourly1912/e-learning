@@ -154,7 +154,7 @@ Rewritten at the end of each milestone. Last update: M8 (2026-12-11).
   public flag; M7: the ledger key, both total guards, the three `max` times, the streak's forward-only and new-event
   conditions, the streak-day condition, every badge condition, the verified check and each part of the rebuild
   script; M8: every progress statement guard, the credit cap, the 90% rule, the access rules, the preview no-ops,
-  the visitor lock, the image check and the visible-lesson filter). The points tests run on SQLite and on local D1 (`points.d1.test.ts`). Three M5 service pre-checks (publish and unpublish state, slug) survive removal by
+  the visitor lock, the image check and the visible-lesson and same-course conditions). The points tests run on SQLite and on local D1 (`points.d1.test.ts`). Three M5 service pre-checks (publish and unpublish state, slug) survive removal by
   design: the SQL guard or trigger behind them returns the same error.
 - **CI and deploy:** lint, typecheck, audit, all Vitest tests; staging build, built Worker config check
   (`scripts/check-worker-config.ts`), Playwright. `deploy-staging.yml` runs after CI on main, only for runs from
@@ -254,6 +254,8 @@ Still open: certificate names outside the Latin alphabet ([open-questions.md](op
 - `course.getPublic` stays 404 for an unpublished course, for everyone; learners who started it reach it through
   `/learn` and My learning.
 - Quiz lessons show "Lesson quizzes open soon." in the player until M9. An empty quiz is hidden from learners.
+- `savingLearnerId`'s author check in `openLesson` survives removal by design: an author is always in preview
+  mode and only learner mode saves, so it only skips a needless read.
 - The document "Mark as complete" batch's row-count check is proven only at the statement level
   (`progress.repository.test.ts`): if it were removed, the ledger key would still stop a double payment, so no
   service test can see the difference.
