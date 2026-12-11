@@ -3,6 +3,7 @@
 // Decision 0010: a repository imports only its own feature's file, never this index.
 export * from "./audit";
 export * from "./auth";
+export * from "./courses";
 export * from "./jobs";
 export * from "./outbox";
 export * from "./profiles";

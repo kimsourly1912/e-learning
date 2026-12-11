@@ -19,3 +19,7 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0013](0013-better-auth-direct-with-absolute-session-limit.md) | Better Auth used directly, with an absolute session limit added by the app | Accepted |
 | [0014](0014-cloudflare-email-sending.md) | Account emails through Cloudflare Email Sending | Accepted |
 | [0015](0015-one-api-error-format.md) | One error format for every API error, with the request id | Accepted |
+| [0016](0016-author-content-delete-then-soft-remove.md) | Author content is deleted while unused, soft-removed once learners used it | Accepted |
+| [0017](0017-document-lessons-sanitized-editor-json.md) | Document lessons are editor JSON, rebuilt from an allowlist on save | Accepted |
+| [0018](0018-reload-once-on-stale-chunks.md) | Reload once when a JS chunk from an old build is gone | Accepted |
+| [0019](0019-author-uploads-checked-by-bytes-in-private-r2.md) | Author uploads go through oRPC, are checked by their bytes and served by the Worker | Accepted |

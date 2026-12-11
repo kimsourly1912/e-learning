@@ -128,3 +128,20 @@ test("password sign-in is rate limited per client IP in the API error format", a
   expect(limited!.headers()["retry-after"]).toBe("60");
   expect(await limited!.json()).toMatchObject({ code: "RATE_LIMITED", data: { requestId: expect.any(String) } });
 });
+
+test("the author area (SPA) renders with a strict CSP and asks a visitor to sign in", async ({ page, goto }) => {
+  const problems = collectProblems(page);
+  const response = await goto("/author", { waitUntil: "hydration" });
+  expect(response?.headers()["content-security-policy"]).toContain("frame-src 'none'");
+  // The API refuses the visitor (401), and the page sends them to sign in, then back here.
+  await expect(page).toHaveURL(/\/sign-in\?returnTo=(%2F|\/)author$/);
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  expect(problems.filter((problem) => !problem.includes("401"))).toEqual([]);
+});
+
+test("uploaded course files are served only to the author", async ({ request }) => {
+  const response = await request.get("/files/covers/0190a000-0000-7000-8000-000000000001/0190a000-0000-7000-8000-000000000002.png");
+  expect(response.status()).toBe(401);
+  expect(await response.json()).toMatchObject({ code: "UNAUTHENTICATED", data: { requestId: expect.any(String) } });
+  expect(response.headers()["content-security-policy"]).toContain("default-src 'none'");
+});

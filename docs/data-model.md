@@ -170,7 +170,7 @@ API: a taken nickname returns 409 `NICKNAME_TAKEN` (caught from the unique index
 
 ## Course content
 
-Only you write these tables, through the courses feature. A course is never hard-deleted once a learner has touched it: `restrict` keys from progress, tries and certificates stop the delete, so you unpublish instead.
+Only you write these tables, through the courses feature (M4, migration `0003_course_content`). Slugs are lowercase letters, numbers and single hyphens (`CHECK` on both tables). Titles and category names are 1 to 120 (names 1 to 60) characters after trimming, by `CHECK`. Every `version` is `CHECK (version >= 1)`. A course is never hard-deleted once a learner has touched it: `restrict` keys from progress, tries and certificates stop the delete, so you unpublish instead.
 
 ### `categories`
 
@@ -235,7 +235,7 @@ One table for all three lesson types. Check constraints make each type carry exa
 | `title` | `TEXT NOT NULL` |  |
 | `sort_order` | `INTEGER NOT NULL DEFAULT 0` |  |
 | `duration_seconds` | `INTEGER NOT NULL` | `CHECK (duration_seconds > 0)`. Video: its real length, used for the 90% rule and the heartbeat time cap. Others: estimated time. The catalog's "estimated time" is the sum. |
-| `video_source` | `TEXT` | `CHECK (video_source in ('youtube', 'vimeo', 'stream'))`. Agreed: the host is data, not code. |
+| `video_source` | `TEXT` | `CHECK (video_source in ('youtube', 'vimeo', 'stream'))`. Agreed: the host is data, not code. The author form offers YouTube and Vimeo only until Stream is set up. |
 | `video_ref` | `TEXT` | The video id on that host. |
 | `document_body` | `TEXT` | Editor JSON, `json_valid`. Rendered and sanitized on the server. |
 | `pdf_key` | `TEXT` | R2 key of the optional PDF, private bucket. |
@@ -247,6 +247,7 @@ Table checks:
 - `CHECK ((type = 'video') = (video_source is not null and video_ref is not null))`
 - `CHECK ((type = 'document') = (document_body is not null))`
 - `CHECK (pdf_key is null or type = 'document')`
+- `CHECK (document_body is null or json_valid(document_body))`
 
 Keys and indexes: unique `(course_id, id)`; `lessons_section_sort_idx` on `(section_id, sort_order)` where `removed_at is null`; `lessons_course_live_idx` on `(course_id)` where `removed_at is null` (the finish rule counts these).
 

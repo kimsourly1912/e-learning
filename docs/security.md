@@ -109,7 +109,16 @@ The CSP is off under `nuxt dev`. The Playwright smoke test runs the built Worker
 
 ## Files
 
-- R2 buckets are private. Lesson PDFs are streamed through the Worker after a session check.
+- R2 buckets are private. Files are served only by `server/routes/files/[folder]/[ownerId]/[file].get.ts`
+  after a session check, never by a public R2 link. In M4 that route is author-only; M6 opens covers to everyone
+  and M8 opens lesson PDFs and images to signed-in learners of published courses.
+- A file key is `<folder>/<ownerId>/<uuid>.<ext>` and is served only while a row still points at it, so a
+  replaced or removed file stops being served at once even before the outbox deletes it.
+- Uploads are checked by their bytes (PNG, JPEG, WebP, PDF magic numbers), not the browser's type or name, and
+  by size (cover and lesson image 2 MB, PDF 10 MB) ([decision 0019](decisions/0019-author-uploads-checked-by-bytes-in-private-r2.md)).
+- Document lessons store editor JSON cleaned by an allowlist on the server: unknown nodes and marks are dropped,
+  links must be `http`, `https` or `mailto`, images must be that lesson's own uploads
+  ([decision 0017](decisions/0017-document-lessons-sanitized-editor-json.md)).
 - Certificate PDFs are cached in R2 as `certificates/<id>.pdf`; only the certificate's owner can download one.
   The verify page stays public and shows no email.
 

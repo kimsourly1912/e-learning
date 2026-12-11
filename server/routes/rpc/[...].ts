@@ -5,10 +5,12 @@ import { POLICIES } from "#server/auth/policies";
 import { createOutboxSenders } from "#server/features/outbox/outbox.senders";
 import { createRpcHandler } from "#server/orpc/handler";
 import { router } from "#server/orpc/router";
+import { createBlobFileStore } from "#server/utils/blob-file-store";
 import { sendApiError } from "#server/utils/send-api-error";
 
 const handler = createRpcHandler({ router, policies: POLICIES });
 const outboxSenders = createOutboxSenders({ dev: import.meta.dev });
+const files = createBlobFileStore();
 
 // The API. Middleware has already set the request id, checked the origin, read the actor from the
 // session cookie and applied the rate limit.
@@ -20,6 +22,7 @@ export default defineEventHandler(async (event) => {
       actor: await getActor(event),
       db,
       outboxSenders,
+      files,
       waitUntil: (promise) => event.waitUntil(promise),
     },
   });

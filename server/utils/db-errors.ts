@@ -12,9 +12,19 @@ function messages(error: unknown) {
 }
 
 /**
- * True if the error is a unique constraint failure on `indexName` (SQLite: "UNIQUE constraint failed:
- * index 'profiles_nickname_unique'"). Used to turn a lost race into a clear 409 instead of a 500.
+ * True if the error is a unique constraint failure on `indexName`. SQLite names an expression index
+ * ("UNIQUE constraint failed: index 'profiles_nickname_unique'") but a plain column index by its columns
+ * ("UNIQUE constraint failed: courses.slug"), so pass whichever SQLite will print.
+ * Used to turn a lost race into a clear 409 instead of a 500.
  */
 export function isUniqueViolation(error: unknown, indexName: string) {
   return messages(error).some((message) => message.includes("UNIQUE constraint failed") && message.includes(indexName));
+}
+
+/**
+ * True if the error is a foreign key failure (SQLite: "FOREIGN KEY constraint failed"). SQLite doesn't say which
+ * key, so callers use it only where one kind of key can fail, such as a `restrict` key blocking a delete.
+ */
+export function isForeignKeyViolation(error: unknown) {
+  return messages(error).some((message) => message.includes("FOREIGN KEY constraint failed"));
 }

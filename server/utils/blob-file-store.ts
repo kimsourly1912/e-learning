@@ -1,0 +1,21 @@
+import { blob } from "hub:blob";
+import type { FileStore } from "./file-store";
+
+// The Worker's file store: the private R2 bucket (binding BLOB) through NuxtHub, or .data/blob under `nuxt dev`.
+// Only Worker entry points import this file; tests use createMemoryFileStore.
+
+export function createBlobFileStore(): FileStore {
+  async function put(key: string, body: Uint8Array, contentType: string) {
+    await blob.put(key, body, { contentType });
+  }
+
+  async function get(key: string) {
+    return blob.get(key);
+  }
+
+  async function remove(key: string) {
+    await blob.del(key);
+  }
+
+  return { put, get, delete: remove };
+}

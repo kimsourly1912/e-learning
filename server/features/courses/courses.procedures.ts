@@ -1,0 +1,79 @@
+import { requireUserId } from "#server/auth/actor";
+import { os } from "#server/orpc/base";
+import type { RpcContext } from "#server/orpc/context";
+import { deliverOutboxAfterCommit } from "#server/orpc/outbox";
+import { createCategory, deleteCategory, listCategories, updateCategory } from "./categories.service";
+import {
+  createCourse,
+  deleteCourse,
+  getCourseView,
+  listCourses,
+  removeCourseCover,
+  updateCourse,
+  uploadCourseCover,
+} from "./courses.service";
+import type { AuthorContext } from "./courses.types";
+import {
+  createLesson,
+  getLesson,
+  moveLesson,
+  removeLesson,
+  removeLessonPdf,
+  reorderLessons,
+  updateLesson,
+  uploadLessonImage,
+  uploadLessonPdf,
+} from "./lessons.service";
+import { createSection, removeSection, reorderSections, updateSection } from "./sections.service";
+
+// Course authoring. Every procedure's policy is the author-only one of the same name (shared/contracts and
+// server/auth/policies.ts); the handler applies it before input is read. The actor id comes from the session.
+
+function authorContext(context: RpcContext): AuthorContext {
+  return {
+    db: context.db,
+    actorId: requireUserId(context.actor),
+    requestId: context.requestId,
+    now: Date.now(),
+    afterCommit: (ids) => deliverOutboxAfterCommit({ context, ids }),
+  };
+}
+
+export const categoryProcedures = {
+  list: os.category.list.handler(async ({ context }) => listCategories({ db: context.db })),
+  create: os.category.create.handler(async ({ context, input }) => createCategory({ ...authorContext(context), input })),
+  update: os.category.update.handler(async ({ context, input }) => updateCategory({ ...authorContext(context), input })),
+  delete: os.category.delete.handler(async ({ context, input }) => deleteCategory({ ...authorContext(context), input })),
+};
+
+export const courseProcedures = {
+  list: os.course.list.handler(async ({ context }) => listCourses({ db: context.db })),
+  get: os.course.get.handler(async ({ context, input }) => getCourseView({ db: context.db, id: input.id })),
+  create: os.course.create.handler(async ({ context, input }) => createCourse({ ...authorContext(context), input })),
+  update: os.course.update.handler(async ({ context, input }) => updateCourse({ ...authorContext(context), input })),
+  delete: os.course.delete.handler(async ({ context, input }) => deleteCourse({ ...authorContext(context), input })),
+  uploadCover: os.course.uploadCover.handler(async ({ context, input }) =>
+    uploadCourseCover({ ...authorContext(context), files: context.files, input })),
+  removeCover: os.course.removeCover.handler(async ({ context, input }) => removeCourseCover({ ...authorContext(context), input })),
+};
+
+export const sectionProcedures = {
+  create: os.section.create.handler(async ({ context, input }) => createSection({ ...authorContext(context), input })),
+  update: os.section.update.handler(async ({ context, input }) => updateSection({ ...authorContext(context), input })),
+  remove: os.section.remove.handler(async ({ context, input }) => removeSection({ ...authorContext(context), input })),
+  reorder: os.section.reorder.handler(async ({ context, input }) => reorderSections({ ...authorContext(context), input })),
+};
+
+export const lessonProcedures = {
+  get: os.lesson.get.handler(async ({ context, input }) => getLesson({ db: context.db, id: input.id })),
+  create: os.lesson.create.handler(async ({ context, input }) => createLesson({ ...authorContext(context), input })),
+  update: os.lesson.update.handler(async ({ context, input }) => updateLesson({ ...authorContext(context), input })),
+  move: os.lesson.move.handler(async ({ context, input }) => moveLesson({ ...authorContext(context), input })),
+  reorder: os.lesson.reorder.handler(async ({ context, input }) => reorderLessons({ ...authorContext(context), input })),
+  remove: os.lesson.remove.handler(async ({ context, input }) => removeLesson({ ...authorContext(context), input })),
+  uploadPdf: os.lesson.uploadPdf.handler(async ({ context, input }) =>
+    uploadLessonPdf({ ...authorContext(context), files: context.files, input })),
+  removePdf: os.lesson.removePdf.handler(async ({ context, input }) => removeLessonPdf({ ...authorContext(context), input })),
+  uploadImage: os.lesson.uploadImage.handler(async ({ context, input }) =>
+    uploadLessonImage({ ...authorContext(context), files: context.files, input })),
+};

@@ -30,12 +30,13 @@ so it runs only with `E2E_NETWORK=1` (set in CI).
 | Spike | `spikes/certificate-pdf/test/` | The certificate builder returns a PDF | M1 |
 | Rules | `server/features/<f>/tests/*.rules.test.ts` | Pure functions, no database | M2 |
 | Server | `server/features/<f>/tests/*.service.test.ts` | Services on SQLite built from the real migrations (`createTestDb` in `server/testing/db.ts`) | M2 |
-| Local D1 | `server/utils/tests/batch.test.ts` | Batches and guards on local D1 (`createLocalD1Db` in `server/testing/d1.ts`), where drizzle's D1 driver differs from SQLite | M2 |
+| Statements | `server/features/<f>/tests/*.repository.test.ts` | Guarded write statements run alone with a stale version or wrong parent change no row (the service checks first, so only these prove the SQL guard) | M4 |
+| Local D1 | `server/utils/tests/batch.test.ts`, `server/features/courses/tests/courses.d1.test.ts` | Batches and guards on local D1 (`createLocalD1Db` in `server/testing/d1.ts`), where drizzle's D1 driver differs from SQLite | M2 |
 | oRPC | `server/orpc/tests/rpc.test.ts` | Default deny, unknown policy, policy before validation, error shape, the real router's policies (`callRpc` in `server/testing/rpc.ts`) | M2 |
 | Config | `server/tests/scheduled-tasks.test.ts` | `SCHEDULED_TASKS` crons match `wrangler.jsonc` for every environment | M2 |
 | Auth | `server/auth/tests/auth.test.ts` | Better Auth on SQLite: sign-up, `is_author` can't be set, absolute session limit, Turnstile, profile hook | M3 |
 | Components | `app/**/tests/*.test.ts` | Vue components mounted in the Nuxt environment (`mountSuspended`) | M3 |
-| End to end | `test/e2e/` | Playwright on the built Worker: no CSP violations, headers, API, origin check, auth pages, account flow | M2 |
+| End to end | `test/e2e/` | Playwright on the built Worker: no CSP violations, headers, API, origin check, auth pages, account flow, the author flow with a stale-tab 409 (`author.spec.ts`), files route sign-in, reload after a stale chunk (`chunk-reload.spec.ts`) | M2 |
 
 ## Proving a guard
 

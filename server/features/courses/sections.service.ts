@@ -1,0 +1,177 @@
+import type { SectionCreateInput, SectionRemoveInput, SectionReorderInput, SectionUpdateInput } from "#shared/contracts/section";
+import { auditEventStatement } from "#server/features/audit";
+import { isBatchGuardError, runBatch } from "#server/utils/batch";
+import type { Db } from "#server/utils/db";
+import { isForeignKeyViolation } from "#server/utils/db-errors";
+import { newId } from "#server/utils/ids";
+import { courseNotFoundError, sectionNotFoundError, staleOrderError, versionConflictError } from "./courses.errors";
+import { findCourse, updateCourseStatement } from "./courses.repository";
+import { getCourseView } from "./courses.service";
+import type { AuthorContext } from "./courses.types";
+import { sameIds } from "./order.rules";
+import { storedDocumentImageKeys } from "./document.rules";
+import { r2DeleteSteps } from "./files.service";
+import { listLessonFilesOfSection, softRemoveLessonsOfSectionStatement } from "./lessons.repository";
+import {
+  deleteSectionStatement,
+  findSection,
+  insertSectionStatement,
+  listLiveSections,
+  setSectionOrderStatement,
+  softRemoveSectionStatement,
+  updateSectionStatement,
+} from "./sections.repository";
+import type { SectionRow } from "./sections.repository";
+
+/** A live section, or 404 SECTION_NOT_FOUND (also for a removed one). */
+async function requireLiveSection(db: Db, id: string): Promise<SectionRow> {
+  const section = await findSection({ db, id });
+  if (!section || section.removedAt !== null) throw sectionNotFoundError();
+  return section;
+}
+
+async function sectionConflictOrMissing(db: Db, id: string) {
+  const section = await findSection({ db, id });
+  if (!section || section.removedAt !== null) return sectionNotFoundError();
+  return versionConflictError(section.version);
+}
+
+export interface CreateSectionOptions extends AuthorContext {
+  input: SectionCreateInput;
+}
+
+/** Adds a section at the end of the course. A missing course is refused by the foreign key. */
+export async function createSection(options: CreateSectionOptions) {
+  const { db, actorId, requestId, now, input } = options;
+  const id = newId();
+  try {
+    await runBatch({
+      db,
+      steps: [
+        { statement: insertSectionStatement({ db, id, courseId: input.courseId, title: input.title, now }) },
+        {
+          statement: auditEventStatement({
+            db, actorId, action: "section.create", targetType: "section", targetId: id, metadata: { courseId: input.courseId }, requestId, now,
+          }),
+        },
+      ],
+    });
+  } catch (error) {
+    if (isForeignKeyViolation(error)) throw courseNotFoundError();
+    throw error;
+  }
+  return getCourseView({ db, id: input.courseId });
+}
+
+export interface UpdateSectionOptions extends AuthorContext {
+  input: SectionUpdateInput;
+}
+
+export async function updateSection(options: UpdateSectionOptions) {
+  const { db, actorId, requestId, now, input } = options;
+  const { id, expectedVersion, title } = input;
+  const section = await requireLiveSection(db, id);
+  try {
+    await runBatch({
+      db,
+      steps: [
+        { statement: updateSectionStatement({ db, id, expectedVersion, title, now }), expectRows: 1 },
+        { statement: auditEventStatement({ db, actorId, action: "section.update", targetType: "section", targetId: id, requestId, now }) },
+      ],
+    });
+  } catch (error) {
+    if (isBatchGuardError(error)) throw await sectionConflictOrMissing(db, id);
+    throw error;
+  }
+  return getCourseView({ db, id: section.courseId });
+}
+
+export interface RemoveSectionOptions extends AuthorContext {
+  input: SectionRemoveInput;
+}
+
+/**
+ * Removes a section with its lessons. While nothing refers to them they are deleted, and their files are queued
+ * for deletion from R2. Once learner rows point at one of its lessons (from M8), the restrict key refuses the
+ * delete and the section and its lessons are soft-removed instead, in one batch (decision 0016).
+ */
+export async function removeSection(options: RemoveSectionOptions) {
+  const { db, actorId, requestId, now, afterCommit, input } = options;
+  const { id, expectedVersion } = input;
+  const section = await requireLiveSection(db, id);
+  if (section.version !== expectedVersion) throw versionConflictError(section.version);
+
+  const lessonFiles = await listLessonFilesOfSection({ db, sectionId: id });
+  const keys = lessonFiles.flatMap((lesson) => [lesson.pdfKey, ...storedDocumentImageKeys(lesson.documentBody)]);
+  const r2 = r2DeleteSteps({ db, keys, now });
+  const audit = (mode: "deleted" | "removed") => auditEventStatement({
+    db, actorId, action: "section.remove", targetType: "section", targetId: id, metadata: { courseId: section.courseId, mode }, requestId, now,
+  });
+
+  try {
+    await runBatch({
+      db,
+      steps: [
+        { statement: deleteSectionStatement({ db, id, expectedVersion }), expectRows: 1 },
+        { statement: audit("deleted") },
+        ...r2.steps,
+      ],
+    });
+    afterCommit(r2.ids);
+  } catch (error) {
+    if (isBatchGuardError(error)) throw await sectionConflictOrMissing(db, id);
+    if (!isForeignKeyViolation(error)) throw error;
+    try {
+      await runBatch({
+        db,
+        steps: [
+          { statement: softRemoveSectionStatement({ db, id, expectedVersion, now }), expectRows: 1 },
+          { statement: softRemoveLessonsOfSectionStatement({ db, sectionId: id, now }) },
+          { statement: audit("removed") },
+        ],
+      });
+    } catch (softError) {
+      if (isBatchGuardError(softError)) throw await sectionConflictOrMissing(db, id);
+      throw softError;
+    }
+  }
+  return getCourseView({ db, id: section.courseId });
+}
+
+export interface ReorderSectionsOptions extends AuthorContext {
+  input: SectionReorderInput;
+}
+
+/**
+ * Puts the course's sections in the given order. The list must be exactly the live sections, and the course
+ * version must match (it covers the section order): otherwise 409, and the author reloads.
+ */
+export async function reorderSections(options: ReorderSectionsOptions) {
+  const { db, actorId, requestId, now, input } = options;
+  const { courseId, expectedVersion, sectionIds } = input;
+  const course = await findCourse({ db, id: courseId });
+  if (!course) throw courseNotFoundError();
+  if (course.version !== expectedVersion) throw versionConflictError(course.version);
+
+  const live = await listLiveSections({ db, courseId });
+  if (!sameIds(live.map((section) => section.id), sectionIds)) throw staleOrderError();
+
+  try {
+    await runBatch({
+      db,
+      steps: [
+        { statement: updateCourseStatement({ db, id: courseId, expectedVersion, changes: {}, now }), expectRows: 1 },
+        ...sectionIds.map((id, sortOrder) => ({ statement: setSectionOrderStatement({ db, id, courseId, sortOrder }), expectRows: 1 })),
+        {
+          statement: auditEventStatement({
+            db, actorId, action: "section.reorder", targetType: "course", targetId: courseId, metadata: { sections: sectionIds.length }, requestId, now,
+          }),
+        },
+      ],
+    });
+  } catch (error) {
+    if (isBatchGuardError(error)) throw staleOrderError();
+    throw error;
+  }
+  return getCourseView({ db, id: courseId });
+}

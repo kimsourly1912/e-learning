@@ -1,0 +1,73 @@
+import { appError, sharedError } from "#server/utils/errors";
+
+// Course content error codes. The author area shows a clear message for each (app/features/authoring/messages.ts).
+
+/** Someone saved first (another tab). Carries the current version when the row still exists. */
+export function versionConflictError(currentVersion?: number) {
+  return sharedError("VERSION_CONFLICT", { data: currentVersion === undefined ? {} : { currentVersion } });
+}
+
+export function categoryNotFoundError() {
+  return appError("CATEGORY_NOT_FOUND", { status: 404, message: "Category not found" });
+}
+
+export function courseNotFoundError() {
+  return appError("COURSE_NOT_FOUND", { status: 404, message: "Course not found" });
+}
+
+export function sectionNotFoundError() {
+  return appError("SECTION_NOT_FOUND", { status: 404, message: "Section not found" });
+}
+
+export function lessonNotFoundError() {
+  return appError("LESSON_NOT_FOUND", { status: 404, message: "Lesson not found" });
+}
+
+/** Another category or course already uses this slug. Caught from the unique index. */
+export function slugTakenError() {
+  return appError("SLUG_TAKEN", { status: 409, message: "That slug is already used" });
+}
+
+/** Another category has this name (ignoring case). Caught from the unique index. */
+export function categoryNameTakenError() {
+  return appError("CATEGORY_NAME_TAKEN", { status: 409, message: "A category with that name exists" });
+}
+
+/** A published or unpublished course must keep a category (the table check is the final guard). */
+export function categoryRequiredError() {
+  return appError("CATEGORY_REQUIRED", { status: 400, message: "A published course needs a category" });
+}
+
+/** A course uses the category (the restrict key refused the delete). */
+export function categoryInUseError() {
+  return appError("CATEGORY_IN_USE", { status: 409, message: "Move its courses to another category first" });
+}
+
+/** Only a draft course can be deleted; a published one is unpublished instead. */
+export function courseNotDraftError() {
+  return sharedError("INVALID_STATE", { message: "Only a draft course can be deleted" });
+}
+
+/** Learner history points at the course (restrict keys from progress, tries or certificates). */
+export function courseHasLearnersError() {
+  return appError("COURSE_HAS_LEARNERS", { status: 409, message: "Learners have used this course; unpublish it instead" });
+}
+
+/** A field that doesn't belong to the lesson's type, such as a video on a document lesson. */
+export function lessonFieldsDontFitError() {
+  return appError("LESSON_FIELDS_DONT_FIT", { status: 400, message: "That field doesn't fit this lesson type" });
+}
+
+/** The section list sent for a reorder isn't exactly the live list (another tab added or removed one). */
+export function staleOrderError() {
+  return sharedError("VERSION_CONFLICT", { message: "The list changed; reload and try again" });
+}
+
+/** The file's first bytes don't match an allowed type, whatever its name says. */
+export function fileTypeNotAllowedError() {
+  return appError("FILE_TYPE_NOT_ALLOWED", { status: 400, message: "This file type is not allowed" });
+}
+
+export function documentTooLargeError() {
+  return appError("DOCUMENT_TOO_LARGE", { status: 400, message: "The document is too large" });
+}
