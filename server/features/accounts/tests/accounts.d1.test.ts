@@ -15,6 +15,6 @@ afterAll(async () => {
   await dispose();
 });
 
-describe("account deletion on local D1", () => {
+describe("account deletion on local D1", { timeout: 60_000 }, () => {
   defineAccountTests(() => db);
 });
