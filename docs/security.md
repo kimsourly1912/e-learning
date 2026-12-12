@@ -88,6 +88,9 @@ There is no "become author" screen. The client never sends a role.
   compare-and-set on the reported nickname. Lesson points are capped at 20 lessons a day,
   quiz lessons included ([decision 0033](decisions/0033-daily-lesson-points-cap.md)).
 
+- **Account deletion and stats (M13):** `account.delete` uses `signedIn` (rules under [Account deletion](#account-deletion));
+  `stats.overview` uses `author` and returns counts only, no learner ids.
+
 ## Data the client must never get
 
 - Correct answers (`answer_key_json`) before a quiz or exam is submitted; for lesson quizzes and exam tries, never
@@ -183,7 +186,12 @@ The CSP is off under `nuxt dev`. The Playwright smoke test runs the built Worker
 ## Account deletion
 
 Deleting an account removes all learner rows through `on delete cascade`, and cached certificate PDFs are
-deleted from R2 through the outbox. Nightly backups are kept 30 days, so a deleted account is gone from backups
+deleted from R2 through the outbox. `account.delete` (M13, `signedIn`) deletes only the session's own account, needs a
+session signed in within the last 24 hours (403 `REAUTH_REQUIRED`) and refuses the author (403 `AUTHOR_ACCOUNT`, also a
+guard in the delete statement). The same batch drops every outbox email to the address and takes the id out of older
+audit rows; the sessions end with the user row (no cookie cache). The daily cleanup job deletes expired sessions and
+verification tokens, old outbox rows, cached PDFs whose certificate is gone and uploads no saved row points at after 7
+days ([decision 0036](decisions/0036-account-deletion-cleanup-and-stats.md)). Nightly backups are kept 30 days, so a deleted account is gone from backups
 within 30 days ([decision 0008](decisions/0008-backups-kept-30-days.md)).
 
 ## Secrets

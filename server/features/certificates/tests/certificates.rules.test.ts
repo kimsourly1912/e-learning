@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { issuedOnLabel, pdfCacheKey, pdfFileName } from "#server/features/certificates/certificates.rules";
+import { certificateIdFromCacheKey, issuedOnLabel, pdfCacheKey, pdfFileName } from "#server/features/certificates/certificates.rules";
 
 describe("pdfCacheKey", () => {
   it("is certificates/<id>.pdf (data-model.md)", () => {
@@ -23,5 +23,14 @@ describe("issuedOnLabel", () => {
 describe("pdfFileName", () => {
   it("holds the id only, never a name or a course", () => {
     expect(pdfFileName("abc")).toBe("certificate-abc.pdf");
+  });
+});
+
+describe("certificateIdFromCacheKey", () => {
+  it("reads the id back from a cache key, and nothing from other keys", () => {
+    expect(certificateIdFromCacheKey(pdfCacheKey("7GqLx2VbN9pRtY4kWm3sZa"))).toBe("7GqLx2VbN9pRtY4kWm3sZa");
+    expect(certificateIdFromCacheKey("certificates/notes.txt")).toBeNull();
+    expect(certificateIdFromCacheKey("certificates/a/b.pdf")).toBeNull();
+    expect(certificateIdFromCacheKey("covers/7GqLx2VbN9pRtY4kWm3sZa.pdf")).toBeNull();
   });
 });

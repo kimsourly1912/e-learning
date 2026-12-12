@@ -195,7 +195,7 @@ Lessons pay the least, because their progress is easiest to fake.
 - Profile settings: nickname, avatar, leaderboard visibility.
 - **My learning** page: courses in progress, finished courses, certificates, points and badges.
 
-**Deleting an account (agreed Dec 11):** learners delete their account from settings. This removes their profile, progress, points, leaderboard entry and certificates. They see a warning first, with a reminder to download their certificate PDFs. Their verify links then show "not found".
+**Deleting an account (agreed Dec 11):** learners delete their account from settings. This removes their profile, progress, points, leaderboard entry and certificates. They see a warning first, with a reminder to download their certificate PDFs. Their verify links then show "not found". **Agreed (Dec 12, M13):** the deletion needs a sign-in within the last 24 hours (else "sign in again"); the author account can't be deleted from the site; the page asks the learner to type DELETE. Reports they filed stay with no reporter, and no table keeps their id ([decision 0036](decisions/0036-account-deletion-cleanup-and-stats.md)).
 
 ### Ads
 
@@ -210,7 +210,7 @@ Lessons pay the least, because their progress is easiest to fake.
 - Write quiz questions and build each course's exam question pool.
 - Preview a course as a learner. The preview saves no progress, and the author account never earns points, streaks, badges or a leaderboard place (agreed Dec 11, M8).
 - Review nickname reports.
-- See basic stats: learners, lesson completions, exam pass rate.
+- See basic stats: learners, lesson completions, exam pass rate. **Agreed (Dec 12, M13):** all time, one row per course plus a total; learners = accounts that started the course; lesson completions = done lessons (carryover included); pass rate = passed tries / closed tries (open tries left out), plus learners who passed. Deleted learners drop out.
 
 ## Business rules and edge cases
 
