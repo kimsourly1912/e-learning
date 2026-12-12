@@ -20,3 +20,14 @@ export function nicknameChangeTooSoonError(nextChangeAt: number) {
     data: { nextChangeAt },
   });
 }
+
+/**
+ * The first certificate was issued, so only the author's typo fix can change the name now (owner's decision, Dec 12,
+ * 2026; spec "Certificates"). The client tells the learner to ask the author.
+ */
+export function certificateNameLockedError() {
+  return appError("CERTIFICATE_NAME_LOCKED", {
+    status: 409,
+    message: "Your certificate name is locked because you already have a certificate. Ask the author to fix a typo.",
+  });
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { cleanPath } from "#server/utils/path";
-import { checkRateLimit, QUIZ_SUBMIT_PATH, rateLimitRules, STRICT_AUTH_PATHS } from "#server/utils/rate-limit";
+import { checkRateLimit, EXAM_SAVE_ANSWER_PATH, QUIZ_SUBMIT_PATH, rateLimitRules, STRICT_AUTH_PATHS } from "#server/utils/rate-limit";
 import type { RateLimitBinding } from "#server/utils/rate-limit";
 
 const allowing: RateLimitBinding = { limit: async () => ({ success: true }) };
@@ -87,6 +87,28 @@ describe("rateLimitRules", () => {
 
   it("a visitor's quiz submit counts only against the general limit (the procedure refuses it with 401)", () => {
     expect(rateLimitRules({ ...base, path: QUIZ_SUBMIT_PATH, userId: null }).map((rule) => rule.binding)).toEqual(["RATE_LIMIT_RPC"]);
+  });
+
+  it("a learner's exam answer save also counts against the exam limit, keyed by that learner and not by IP", () => {
+    expect(EXAM_SAVE_ANSWER_PATH).toBe("/rpc/exam/saveAnswer");
+    for (const path of ["/rpc/exam/saveAnswer", "/rpc//exam/saveAnswer", "/rpc/exam/saveAnswer/", "/rpc/exam/saveAnswer?x=1"]) {
+      expect(rateLimitRules({ ...base, path, userId: "u1" })).toEqual([
+        { binding: "RATE_LIMIT_RPC", key: "rpc:user:u1", failClosed: false },
+        { binding: "RATE_LIMIT_EXAM", key: "exam:user:u1", failClosed: false },
+      ]);
+    }
+    // Two learners behind one IP are counted apart, so a classroom sharing an address does not share a limit.
+    const first = rateLimitRules({ ...base, path: EXAM_SAVE_ANSWER_PATH, userId: "u1" });
+    const second = rateLimitRules({ ...base, path: EXAM_SAVE_ANSWER_PATH, userId: "u2" });
+    expect(first[1]?.key).not.toBe(second[1]?.key);
+    expect(JSON.stringify([first, second])).not.toContain(base.ip);
+  });
+
+  it("the other exam calls and a visitor's save do not use the exam limit", () => {
+    for (const path of ["/rpc/exam/get", "/rpc/exam/start", "/rpc/exam/submit"]) {
+      expect(rateLimitRules({ ...base, path, userId: "u1" }).map((rule) => rule.binding)).toEqual(["RATE_LIMIT_RPC"]);
+    }
+    expect(rateLimitRules({ ...base, path: EXAM_SAVE_ANSWER_PATH, userId: null }).map((rule) => rule.binding)).toEqual(["RATE_LIMIT_RPC"]);
   });
 
   it("password and email auth endpoints use the strict limit by client IP; other paths none", () => {

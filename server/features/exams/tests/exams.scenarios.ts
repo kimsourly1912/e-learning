@@ -399,7 +399,8 @@ export function defineExamTests(getDb: () => Db) {
     await answerTry(db, { actor: learner, view, right: 10, now: T0 + SECOND });
     await submitExam({ db, actor: learner, input: { courseSlug: slug, tryId: view.openTry!.id }, now: T0 + 2 * SECOND });
     await db.update(courses).set({ title: "Renamed course" }).where(eq(courses.id, course.courseId));
-    await setCertificateName(db, { userId, name: "Someone Else", now: T0 + HOUR });
+    // The name is locked once the first certificate exists (decision 0029), so a profile edit can't reach it either.
+    expect(await errorOf(setCertificateName(db, { userId, name: "Someone Else", now: T0 + HOUR }))).toMatchObject({ code: "CERTIFICATE_NAME_LOCKED" });
     expect(await certificatesOf(db, userId)).toMatchObject([{ fullName: "Dara Sok", courseTitle: "Intro to SQL" }]);
   });
 

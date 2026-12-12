@@ -33,7 +33,7 @@ export const CERTIFICATE_NAME_MAX = 100;
 /**
  * Letters the certificate font draws: A to Z, and the accented Latin letters of Latin-1 and Latin Extended-A
  * (U+00C0 to U+017F without the signs × and ÷ and the obsolete letter ĸ, which Lora lacks). Kept as one string so the
- * server, the form, the database check and the font test (spikes/certificate-pdf) read the same list.
+ * server, the form, the database check and the font test (server/features/certificates/tests/name-glyphs.test.ts) read the same list.
  */
 export const CERTIFICATE_NAME_LETTERS = "A-Za-zÀ-ÖØ-öø-ķĹ-ſ";
 

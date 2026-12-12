@@ -1,3 +1,12 @@
 // Public door of the certificates feature. Other code imports from here only.
-export { certificateIssueSteps, findMyCertificate, isCertificateAlreadyIssued } from "./certificates.service";
-export type { CertificateIssueOptions } from "./certificates.service";
+export {
+  certificateIssueSteps,
+  downloadCertificate,
+  findMyCertificate,
+  fixCertificateName,
+  isCertificateAlreadyIssued,
+  listMyCertificates,
+  verifyCertificate,
+} from "./certificates.service";
+export type { CertificateIssueOptions, DownloadCertificateOptions, FixCertificateNameOptions } from "./certificates.service";
+export type { CertificateFonts } from "./certificate-pdf";

@@ -32,3 +32,5 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0026](0026-learner-files-through-the-worker.md) | Learners get lesson PDFs through `document.download`, and lesson images through /files | Accepted |
 | [0027](0027-lesson-quiz-grading-beside-the-answer-key.md) | Lesson quizzes are graded beside the answer key, against the question versions the learner read | Accepted |
 | [0028](0028-exam-tries-copy-questions-and-certificates-latin-names.md) | Exam tries copy their questions; a pass issues the certificate in the same batch; certificate names are Latin only | Accepted (for review) |
+| [0029](0029-certificate-name-locks-at-first-certificate.md) | The certificate name locks at the first certificate; only the author's typo fix changes it | Accepted |
+| [0030](0030-exam-answer-saves-have-a-per-learner-limit.md) | Exam answer saves have their own per-learner rate limit | Accepted |

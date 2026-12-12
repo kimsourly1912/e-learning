@@ -1,6 +1,7 @@
 // The whole API contract, one entry per feature. Shared by the server router and the app client.
 import { catalogContract } from "./catalog";
 import { categoryContract } from "./category";
+import { certificateContract } from "./certificate";
 import { courseContract } from "./course";
 import { examContract } from "./exam";
 import { healthContract } from "./health";
@@ -14,6 +15,7 @@ import { sectionContract } from "./section";
 export const contract = {
   catalog: catalogContract,
   category: categoryContract,
+  certificate: certificateContract,
   course: courseContract,
   document: documentContract,
   exam: examContract,

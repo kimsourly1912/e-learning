@@ -54,6 +54,12 @@ export const POLICIES = {
   "exam.start": signedIn,
   "exam.saveAnswer": signedIn,
   "exam.submit": signedIn,
+  // Certificates (M11): anyone can verify one; only its owner downloads the PDF (it holds the full name); only the
+  // author fixes a typo. Which certificate belongs to the caller is checked in the service, by session user id.
+  "certificate.verify": anyone,
+  "certificate.listMine": signedIn,
+  "certificate.download": signedIn,
+  "certificate.fixName": author,
   // Course authoring (M4): the author only.
   "category.list": author,
   "category.create": author,

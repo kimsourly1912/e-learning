@@ -1,17 +1,6 @@
-import { readFile } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
-import { buildCertificatePdf, verifyUrl } from "../src/certificate";
-
-const require = createRequire(import.meta.url);
-
-async function loadFonts() {
-  const [regular, bold] = await Promise.all([
-    readFile(require.resolve("@expo-google-fonts/lora/400Regular/Lora_400Regular.ttf")),
-    readFile(require.resolve("@expo-google-fonts/lora/700Bold/Lora_700Bold.ttf")),
-  ]);
-  return { regular, bold };
-}
+import { buildCertificatePdf, verifyUrl } from "#server/features/certificates/certificate-pdf";
+import { loadTestFonts as loadFonts } from "#server/testing/fonts";
 
 const data = {
   certificateId: "7GqLx2VbN9pRtY4kWm3sZa",

@@ -14,7 +14,7 @@ interface WorkerConfig {
   vars?: Record<string, string>;
 }
 
-const REQUIRED_RATE_LIMITS = ["RATE_LIMIT_RPC", "RATE_LIMIT_QUIZ", "RATE_LIMIT_AUTH"];
+const REQUIRED_RATE_LIMITS = ["RATE_LIMIT_RPC", "RATE_LIMIT_QUIZ", "RATE_LIMIT_EXAM", "RATE_LIMIT_AUTH"];
 
 function readJsonc(path: string) {
   const { config, error } = ts.parseConfigFileTextToJson(path, readFileSync(path, "utf8"));

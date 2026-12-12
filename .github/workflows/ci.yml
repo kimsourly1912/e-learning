@@ -46,7 +46,7 @@ jobs:
       - name: Audit
         run: pnpm audit --audit-level high
 
-      # Unit, server (SQLite and local D1 through wrangler) and spike tests.
+      # Unit, server (SQLite and local D1 through wrangler) and component tests.
       - name: Test
         run: pnpm test
 
@@ -74,7 +74,7 @@ jobs:
         env:
           CLOUDFLARE_ENV: staging
 
-      # The build must keep every binding and cron: D1, both rate limiters, EMAIL and the crons.
+      # The build must keep every binding and cron: D1, every rate limiter, EMAIL and the crons.
       - name: Check built Worker config
         run: node scripts/check-worker-config.ts staging
 

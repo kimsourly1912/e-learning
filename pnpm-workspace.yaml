@@ -1,6 +1,3 @@
-packages:
-  - spikes/*
-
 # Packages allowed to run install scripts (native binaries).
 allowBuilds:
   esbuild: true

@@ -1,5 +1,6 @@
 import { db } from "hub:db";
 import { defineEventHandler, toWebRequest } from "h3";
+import { useRuntimeConfig } from "nitropack/runtime";
 import { getActor } from "#server/auth/instance";
 import { author, POLICIES } from "#server/auth/policies";
 import type { PolicyResult } from "#server/auth/policies";
@@ -7,6 +8,7 @@ import { createOutboxSenders } from "#server/features/outbox/outbox.senders";
 import { createRpcHandler } from "#server/orpc/handler";
 import { router } from "#server/orpc/router";
 import { createBlobFileStore } from "#server/utils/blob-file-store";
+import { loadCertificateFonts } from "#server/utils/certificate-fonts";
 import { payloadTooLarge, readLimitedBody, rpcBodyRule } from "#server/utils/request-body";
 import { sendApiError } from "#server/utils/send-api-error";
 
@@ -59,6 +61,8 @@ export default defineEventHandler(async (event) => {
       db,
       outboxSenders,
       files,
+      loadCertificateFonts,
+      siteOrigin: useRuntimeConfig(event).public.siteUrl.replace(/\/+$/, ""),
       waitUntil: (promise) => event.waitUntil(promise),
     },
   });

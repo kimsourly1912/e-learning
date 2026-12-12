@@ -5,7 +5,7 @@
 | Command | What it runs |
 | --- | --- |
 | `pnpm lint` | ESLint over the whole repo (Nuxt flat config) |
-| `pnpm typecheck` | `nuxt typecheck` (vue-tsc) for the app, then `tsc` for the spike Worker |
+| `pnpm typecheck` | `nuxt typecheck` (vue-tsc) for the app |
 | `pnpm check` | `pnpm lint`, `pnpm typecheck` and `pnpm test`: the full local check before a pull request |
 | `pnpm test` | All Vitest projects, local D1 included |
 | `pnpm test:fast` | Every project but `d1` (about 20 s instead of about 60 s): the default while working |
@@ -13,9 +13,8 @@
 | `pnpm test:unit` | The `unit` project: `test/unit/**` and `shared/**/tests/**` (docs, architecture, shared helpers) |
 | `pnpm test:server` | The `server` project: `server/**/tests/**` except `*.d1.test.ts` (rules, services, oRPC, auth, batches on SQLite; `batch.test.ts` also on local D1) |
 | `pnpm test:nuxt` | The `nuxt` project: `app/**/tests/**` (Vue components with `@nuxt/test-utils` in happy-dom) |
-| `pnpm test:spike` | The `spike` project: `spikes/*/test/**` |
 | `pnpm test:e2e` | Playwright with Nuxt's fixtures (`@nuxt/test-utils/playwright`, `nuxt.host` set to the Worker) against the built staging Worker under `wrangler dev` (local). Build first: `CLOUDFLARE_ENV=staging pnpm build` |
-| `node scripts/check-worker-config.ts staging` | The built `.output/server/wrangler.json` still has `DB`, both rate limiters, `EMAIL` and the crons |
+| `node scripts/check-worker-config.ts staging` | The built `.output/server/wrangler.json` still has `DB`, every rate limiter, `EMAIL` and the crons |
 | `pnpm audit --audit-level high` | Known vulnerabilities at high or critical |
 | `pnpm wrangler d1 execute DB --env staging --remote --file scripts/rebuild-point-totals.sql` | By hand only: rebuilds point totals and streaks from the ledger (decision 0024) |
 
@@ -54,7 +53,7 @@ loses nothing.
 | Docs | `test/unit/docs.test.ts` | Markdown links and anchors resolve, decision files are named and listed, AGENTS.md files stay small | M1 |
 | Architecture | `test/unit/architecture.test.ts` | Repositories import only their own feature's schema file (decision 0010) | M1 |
 | Answer keys | `test/unit/answer-keys.test.ts` | No repository but the author-only `questions.repository.ts` names `answer_key_json` or selects whole question rows (decision 0021) | M5 |
-| Spike | `spikes/certificate-pdf/test/` | The certificate builder returns a PDF | M1 |
+| Certificate PDF | `server/features/certificates/tests/certificate-pdf.test.ts`, `name-glyphs.test.ts` | The builder returns a PDF with a QR code; every allowed name letter has a glyph in the font | M1, M11 |
 | Public payloads | `server/features/courses/tests/catalog.service.test.ts` | Public catalog and course payloads hold only their schema's fields and no question, answer or author data | M6 |
 | Rules | `server/features/<f>/tests/*.rules.test.ts` | Pure functions, no database | M2 |
 | Server | `server/features/<f>/tests/*.service.test.ts` | Services on SQLite built from the real migrations (`createTestDb` in `server/testing/db.ts`) | M2 |

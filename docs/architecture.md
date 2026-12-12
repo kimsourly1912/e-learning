@@ -68,7 +68,6 @@ server/       middleware, orpc, auth, db (schema, migrations), features/<feature
               testing (server-test helpers only)
 docs/         this folder
 test/         unit tests (docs, architecture) and Playwright flows (test/e2e)
-spikes/       standalone throwaway Workers that prove a risky idea (not part of the app)
 ```
 
 Each backend feature folder has the same files; see [server/AGENTS.md](../server/AGENTS.md).

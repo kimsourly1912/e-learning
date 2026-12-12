@@ -62,7 +62,7 @@ deployed spike Worker.
   ([architecture.md](../architecture.md#environments-and-domains)). The spike's `SITE_ORIGIN` now points at production;
   the measurements above were taken with the old placeholder and are unchanged. M11 builds the verify URL from the
   app's `siteUrl` runtime config, so each environment's QR codes link to its own site.
-- M11 reuses `buildCertificatePdf` from the spike, moved into `server/features/certificates/`.
+- M11 reuses `buildCertificatePdf` from the spike, moved into `server/features/certificates/certificate-pdf.ts` (done in M11: the spike folder is deleted, its tests moved with it, and the two Lora files live in `server/assets/fonts/`, bundled by Nitro and read through `useStorage("assets:server")`).
 - The layout is drawn in code. Text shrinks to fit for long names and titles.
 - Lora covers Latin text only. A name with characters outside the font (for example Khmer) can't be drawn.
   M11 must refuse or handle such names; this is in [open-questions.md](../open-questions.md).

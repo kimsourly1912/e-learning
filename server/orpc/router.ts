@@ -6,6 +6,7 @@ import {
   questionProcedures,
   sectionProcedures,
 } from "#server/features/courses/courses.procedures";
+import { certificateProcedures } from "#server/features/certificates/certificates.procedures";
 import { examProcedures } from "#server/features/exams/exams.procedures";
 import { healthProcedures } from "#server/features/health/health.procedures";
 import { profileProcedures } from "#server/features/profiles/profiles.procedures";
@@ -17,6 +18,7 @@ import { os } from "./base";
 export const router = os.router({
   catalog: catalogProcedures,
   category: categoryProcedures,
+  certificate: certificateProcedures,
   course: courseProcedures,
   document: documentProcedures,
   exam: examProcedures,

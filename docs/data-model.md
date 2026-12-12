@@ -432,7 +432,9 @@ Keys and indexes: unique `(user_id, course_id)` (one certificate per course); un
 
 The batch that issues it only runs when the try passed, the learner's email is verified and every visible lesson is done; the unique keys stop a double issue if two requests race. A pass whose rules don't hold yet (unverified email, a lesson added during the try, or a try closed by the sweep) is kept, and the learner's next exam page read issues the certificate once they hold ([decision 0028](decisions/0028-exam-tries-copy-questions-and-certificates-latin-names.md)). The same batch sets `course_progress.completed_at` and pays `course_done`. When the certificate waits, a pass with every visible lesson done still sets `course_progress.completed_at` in the batch that closes the try (the sweep's too), and a later issue counts that finish as "every lesson done", so a lesson added after the pass is never required.
 
-Verify page: a lookup by `id`. A missing row returns 404, and the page says "Certificate not found". That covers a deleted account (agreed).
+Verify page: a lookup by `id`. A missing row returns 404, and the page says "Certificate not found". That covers a deleted account (agreed). Every row found is valid: v1 has no revoking and a certificate never changes after issue, except the name fix below. The page links "Earn your own certificate" to the course while it is published, else to the catalog (decided Dec 12).
+
+Name lock and typo fix (decided Dec 12, [decision 0029](decisions/0029-certificate-name-locks-at-first-certificate.md)): once a learner has a certificate, `profiles.certificate_name` can't change. The trigger `profiles_certificate_name_locked` (migration `0010`) aborts an update that changes it, and `profile.update` maps that to 409 `CERTIFICATE_NAME_LOCKED`. `certificate.fixName` (author, `expectedVersion`) is the one way through: one batch updates the certificate (`full_name`, `name_corrected_at`, `version`), updates the profile name if it still holds the old name (the trigger lets a profile take the name of one of the learner's corrected certificates), queues the R2 delete of the cached PDF and writes an audit event with ids only. The learner's other certificates stay as issued.
 
 PDF: built on request from this row (stack doc). Its R2 cache key is `certificates/<id>.pdf`, so no column is needed. Account deletion queues the R2 delete through `outbox_messages` in the same batch, because R2 is not inside the database transaction.
 
@@ -675,6 +677,9 @@ You agreed to these on Dec 11, 2026 (the two M7 items in the M7 build). These ch
 ## Decided (Dec 12, 2026)
 
 - **Certificate name characters (M10):** Latin letters only for v1: A to Z and the accented Latin letters U+00C0 to U+017F that the certificate font draws (not ×, ÷ or ĸ), plus spaces, hyphens and apostrophes, 1 to 100 characters with at least one letter. Saved normalized (NFC, straight apostrophes, single spaces). Khmer names come later with a Khmer font. Enforced by `certificateNameSchema` on save and by a check on `certificates.full_name`.
+
+- **Certificate name lock (M11):** after the learner's first certificate only the author's typo fix changes the name; the fix also updates the profile name while it still holds the old one, and leaves other certificates as issued. A trigger on `profiles` enforces it.
+- **Exam answer saves (M11):** `exam.saveAnswer` has its own limit of 60 a minute per learner (`RATE_LIMIT_EXAM`), see [decision 0030](decisions/0030-exam-answer-saves-have-a-per-learner-limit.md).
 
 ## Defaults I picked
 

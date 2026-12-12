@@ -14,7 +14,6 @@ Shared rules for Claude Code and Codex. Folder rules in [app/AGENTS.md](app/AGEN
 - Writes for one use case run in one db.batch.
 - Check library APIs against the installed version's docs, not memory.
 - App and server imports use `~/` (app only), `#server`, `#shared` and `./`. Never `../`.
-  `spikes/` are standalone throwaway Workers and may use relative paths.
 - Type-only imports go on their own `import type` line.
 
 ## Load context for the task
