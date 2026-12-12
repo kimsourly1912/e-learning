@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { profiles } from "#server/db/schema/profiles";
 import type { Db } from "#server/utils/db";
 
@@ -82,4 +82,57 @@ export function fixCertificateNameStatement(options: FixCertificateNameOptions) 
     .update(profiles)
     .set({ certificateName: to, version: sql`${profiles.version} + 1`, updatedAt: now })
     .where(and(eq(profiles.userId, userId), eq(profiles.certificateName, from)));
+}
+
+/**
+ * The ids of learners who may appear on the leaderboard: a profile, not hidden. A subquery for the points feature's
+ * board reads (they never import this table), so hiding takes effect on the next read (spec: at once).
+ */
+export function visibleLearnerIdsQuery(options: { db: Db }) {
+  const { db } = options;
+  return db.select({ userId: profiles.userId }).from(profiles).where(eq(profiles.hideFromLeaderboard, false));
+}
+
+/** Nickname and avatar of these learners, for a board's rows. */
+export function listProfilesByIds(options: { db: Db; userIds: readonly string[] }) {
+  const { db, userIds } = options;
+  if (userIds.length === 0) return Promise.resolve([]);
+  return db
+    .select({ userId: profiles.userId, nickname: profiles.nickname, avatarId: profiles.avatarId, hideFromLeaderboard: profiles.hideFromLeaderboard })
+    .from(profiles)
+    .where(inArray(profiles.userId, [...userIds]))
+    .all();
+}
+
+/** The learner holding this nickname, compared like the unique index (lower case), or undefined. */
+export function findProfileByNickname(options: { db: Db; nickname: string }) {
+  const { db, nickname } = options;
+  return db
+    .select({ userId: profiles.userId, nickname: profiles.nickname })
+    .from(profiles)
+    .where(eq(sql`lower(${profiles.nickname})`, nickname.toLowerCase()))
+    .get();
+}
+
+export interface ResetNicknameOptions {
+  db: Db;
+  userId: string;
+  /** The nickname as reported. The reset changes nothing if the learner has changed it since. */
+  from: string;
+  /** A new starting nickname. */
+  to: string;
+  now: number;
+}
+
+/**
+ * The author's reset of a reported nickname to a starting one: only while the learner still holds the reported
+ * nickname (exactly). nickname_changed_at goes back to null, so the learner may pick a new one at once (owner's
+ * decision, Dec 12, 2026). The version moves, so a settings form open on the old nickname gets 409.
+ */
+export function resetNicknameStatement(options: ResetNicknameOptions) {
+  const { db, userId, from, to, now } = options;
+  return db
+    .update(profiles)
+    .set({ nickname: to, nicknameChangedAt: null, version: sql`${profiles.version} + 1`, updatedAt: now })
+    .where(and(eq(profiles.userId, userId), eq(profiles.nickname, from)));
 }

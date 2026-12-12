@@ -36,6 +36,16 @@ export function listMyTries(options: { db: Db; userId: string; courseId: string 
 
 export type ExamTryRow = Awaited<ReturnType<typeof listMyTries>>[number];
 
+/** The learner's passed tries, one per course at most (exam_tries_one_pass). */
+export function listPassedTriesOfUser(options: { db: Db; userId: string }) {
+  const { db, userId } = options;
+  return db
+    .select({ id: examTries.id, courseId: examTries.courseId })
+    .from(examTries)
+    .where(and(eq(examTries.userId, userId), eq(examTries.status, "passed")))
+    .all();
+}
+
 /** One of the learner's tries, or undefined (another learner's try reads as missing). */
 export function findMyTry(options: { db: Db; userId: string; tryId: string }) {
   const { db, userId, tryId } = options;

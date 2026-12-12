@@ -163,6 +163,24 @@ onMounted(load);
 
       <section class="mt-12">
         <h2 class="text-lg font-semibold">
+          Nickname reports
+        </h2>
+        <p class="mt-1 text-sm text-muted">
+          Learners flag bad nicknames on the leaderboard. You dismiss a report or reset the nickname.
+        </p>
+        <UButton
+          to="/author/reports"
+          class="mt-3"
+          color="neutral"
+          variant="outline"
+          icon="i-lucide-flag"
+          label="Review reports"
+          data-testid="author-reports-link"
+        />
+      </section>
+
+      <section class="mt-12">
+        <h2 class="text-lg font-semibold">
           Fix a certificate name
         </h2>
         <p class="mt-1 text-sm text-muted">

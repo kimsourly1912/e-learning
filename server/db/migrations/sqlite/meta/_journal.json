@@ -78,6 +78,20 @@
       "when": 1797042515554,
       "tag": "0010_certificate_name_lock",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1797046297273,
+      "tag": "0011_nickname_reports",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1797048473953,
+      "tag": "0012_point_replays",
+      "breakpoints": true
     }
   ]
 }

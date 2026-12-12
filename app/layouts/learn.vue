@@ -26,6 +26,12 @@ const signedIn = useSignedIn();
           >
             Courses
           </NuxtLink>
+          <NuxtLink
+            to="/leaderboard"
+            class="text-sm text-muted hover:text-default"
+          >
+            Leaderboard
+          </NuxtLink>
         </div>
         <nav class="flex items-center gap-4 text-sm">
           <template v-if="signedIn">

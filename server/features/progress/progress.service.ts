@@ -13,13 +13,15 @@ import {
   listVisibleLessonIds,
 } from "#server/features/courses";
 import type { PlayerLesson } from "#server/features/courses";
-import { pointAwardSteps } from "#server/features/points";
+import { getPointsSummary, isReplayOwed, pointAwardSteps, pointReplaySteps } from "#server/features/points";
+import type { ReplayAward } from "#server/features/points";
 import type { BatchStep } from "#server/utils/batch";
 import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
 import type { FileStore } from "#server/utils/file-store";
+import { logError } from "#server/utils/log";
 import { pdfNotFoundError, progressChangedError } from "./progress.errors";
-import { toLessonPageView, toMyLearningCourse } from "./progress.mappers";
+import { toLessonPageView, toMyLearningCourse, toMyPoints } from "./progress.mappers";
 import {
   CARRYOVER_ROWS_PER_STATEMENT,
   carryoverStatement,
@@ -30,6 +32,7 @@ import {
   findLessonProgress,
   insertFirstBeatStatement,
   listCompletedLessons,
+  listFinishedLessonsToPay,
   listMyCourseProgress,
   updateBeatStatement,
 } from "./progress.repository";
@@ -82,6 +85,7 @@ export async function openLesson(options: OpenLessonOptions) {
   let completedIds = new Set<string>();
   let positionSeconds = 0;
   if (mode === "learner" && learnerId) {
+    await payOwedReplay({ db, actor, now });
     const [completed, lessonRow] = await Promise.all([
       listCompletedLessons({ db, userId: learnerId, courseId: course.id }),
       findLessonProgress({ db, userId: learnerId, lessonId }),
@@ -244,16 +248,21 @@ export async function carryOver(options: CarryOverOptions) {
   return { carriedOver: rows.length };
 }
 
-/** The learner's courses: in progress (most recent first), and finished (final exam passed, from M10). */
-export async function getMyLearning(options: { db: Db; actor: Actor }) {
-  const { db, actor } = options;
+/**
+ * The learner's courses: in progress (most recent first), and finished (final exam passed, from M10); and their
+ * points, this week's points, streak and badges (M12).
+ */
+export async function getMyLearning(options: { db: Db; actor: Actor; now: number }) {
+  const { db, actor, now } = options;
   const userId = requireUserId(actor);
+  await payOwedReplay({ db, actor, now });
   const progressRows = await listMyCourseProgress({ db, userId });
   const courseIds = progressRows.map((row) => row.courseId);
-  const [courses, lessonIdsByCourse, completedRows] = await Promise.all([
+  const [courses, lessonIdsByCourse, completedRows, summary] = await Promise.all([
     listPlayerCourses({ db, ids: courseIds }),
     listVisibleLessonIds({ db, courseIds }),
     listCompletedLessons({ db, userId }),
+    getPointsSummary({ db, userId, now }),
   ]);
   const coursesById = new Map(courses.map((course) => [course.id, course]));
   const completedIds = new Set(completedRows.map((row) => row.lessonId));
@@ -267,6 +276,8 @@ export async function getMyLearning(options: { db: Db; actor: Actor }) {
   return {
     inProgress: views.filter((view) => view.completedAt === null),
     finished: views.filter((view) => view.completedAt !== null),
+    // The author never earns points, so My learning shows no points card for them.
+    points: actor.kind === "user" && actor.isAuthor ? null : toMyPoints({ summary, emailVerified: actor.kind === "user" && actor.emailVerified }),
   };
 }
 
@@ -315,4 +326,45 @@ export async function mayReadCourseFiles(options: MayReadCourseFilesOptions) {
   if (course.status === "published") return true;
   if (course.status !== "unpublished") return false;
   return (await findCourseProgress({ db, userId: actor.userId, courseId: course.id })) !== undefined;
+}
+
+export interface PayLearningBeforeVerificationOptions {
+  db: Db;
+  /** The session's actor, just verified. */
+  actor: Actor;
+  now: number;
+}
+
+/**
+ * Pays the lessons and quizzes a learner finished before verifying their email (decision 0006), run when they verify:
+ * a video or document lesson as lesson_done (5), a quiz lesson as quiz_first_pass (20: a quiz lesson completes only on
+ * its first pass), never a carried-over video. No streak day (agreed). The points engine picks which lessons fit the
+ * day's lesson cap. Safe to run twice: the ledger key pays each item once.
+ */
+export async function payLearningBeforeVerification(options: PayLearningBeforeVerificationOptions) {
+  const { db, actor, now } = options;
+  const userId = savingLearnerId(actor);
+  if (userId === null) return { paid: 0 };
+  const rows = await listFinishedLessonsToPay({ db, userId });
+  const awards: ReplayAward[] = rows.map((row) => ({
+    reason: row.completedVia === "quiz" ? "quiz_first_pass" : "lesson_done",
+    itemKey: row.lessonId,
+    doneAt: row.completedAt ?? now,
+  }));
+  const steps = pointReplaySteps({ db, actor, awards, now });
+  if (steps.length > 0) await runBatch({ db, steps });
+  return { paid: awards.length };
+}
+
+/**
+ * Runs the verify replay again when it is still owed (M12 review): the hook at verification only logs a failure, so
+ * the learner's next My learning read or lesson open pays it. A failure here is logged too and never blocks the page.
+ */
+async function payOwedReplay(options: PayLearningBeforeVerificationOptions) {
+  const { db, actor, now } = options;
+  try {
+    if (await isReplayOwed({ db, actor })) await payLearningBeforeVerification({ db, actor, now });
+  } catch (error) {
+    logError("points before verification not paid on a later visit", error, { userId: actor.kind === "user" ? actor.userId : null });
+  }
 }

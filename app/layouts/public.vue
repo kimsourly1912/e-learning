@@ -33,6 +33,12 @@ onMounted(async () => {
           >
             Courses
           </NuxtLink>
+          <NuxtLink
+            to="/leaderboard"
+            class="text-sm text-muted hover:text-default"
+          >
+            Leaderboard
+          </NuxtLink>
         </div>
         <nav class="flex items-center gap-4 text-sm">
           <!-- /settings and /sign-up show Turnstile and need their own CSP: plain links, full page loads. -->

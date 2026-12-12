@@ -183,6 +183,8 @@ Lessons pay the least, because their progress is easiest to fake.
 - Each entry shows a nickname the learner chose and an optional avatar. Never an email or real name.
 - A setting lets a learner hide from the leaderboard. They still earn points.
 - A report button flags a bad nickname. You review reports.
+- **Who sees and reports (decided Dec 12, M12):** visitors see both boards (top 50, no rank of their own). Reporting needs a verified email, at most 5 reports a minute, never your own nickname, and the same nickname once per learner.
+- **Your review (decided Dec 12, M12):** you dismiss a report or reset the nickname to a starting one (like Learner4821). One decision closes every open report of that learner's nickname. After a reset the learner may choose a new nickname at once. A reset is refused if the learner already changed that nickname.
 
 ### Accounts and profile
 
@@ -237,6 +239,8 @@ Every rule in this section is agreed (most on Dec 11). Lines marked **known risk
 - **Agreed:** points come only from events the server records, once per learner per item. A double click or a network retry never pays twice. Retaking a quiz or watching a video again pays nothing.
 - **Agreed (Dec 11):** a daily streak needs a real learning action that day (a finished lesson or a passed quiz), not just a sign-in. The day follows Cambodia time.
 - **Known risk:** video progress comes from the browser, so someone could fake it to collect lesson points. Keep video lesson points small. The certificate is safe, because it needs the server-graded exam.
+- **Daily lesson cap (decided Dec 12, M12):** at most 20 lessons a day pay points, quiz lessons included (extended to quizzes at the M12 review). Each video lesson keeps its own clock, so many can play at once, documents complete on a click, and a quiz shows which answers were right with unlimited tries; without a cap one script could collect every lesson's points within an hour. Lessons past the cap still count as done but never pay. Finished courses are not capped ([decision 0033](decisions/0033-daily-lesson-points-cap.md)).
+- **Points earned before verifying (M12):** paid when the learner verifies, at each award's own value (a quiz first pass 20, a lesson 5), within the day's lesson cap, with no streak days. If that payment fails, the learner's next visit to My learning or a lesson pays it. A certificate that waited for the email is issued then too, with its 100 points and no streak day. A certificate issued late in any way (also after the 5-minute sweep closed the pass) pays no streak day, because a streak day needs a learning action that day ([decision 0034](decisions/0034-verify-replay-and-late-certificates-pay-no-streak-day.md)).
 - **Known risk:** one person can make many accounts to climb the leaderboard. Email verification before earning points, and the report button, reduce this.
 - **Agreed (Dec 11):** when two learners have the same score, the one who reached it first ranks higher.
 - **Agreed (Dec 11):** hidden or deleted learners are removed from the leaderboard right away.

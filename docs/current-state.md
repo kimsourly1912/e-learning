@@ -1,6 +1,6 @@
 # Current state
 
-Rewritten at the end of each milestone. Last update: M11 (2026-12-12). Keep under 12 KB. The full record up to M11
+Rewritten at the end of each milestone. Last update: M12 (2026-12-12). Keep under 12 KB. The full record up to M11
 (every feature in detail, each milestone's owner items, every guard proven by removal) is in
 [history.md](history.md), an archive: grep it only when you need old detail.
 
@@ -50,10 +50,20 @@ Rewritten at the end of each milestone. Last update: M11 (2026-12-12). Keep unde
   `certificates/<id>.pdf`; a name fix during a build leaves no stale copy. The author's `fixName` form on `/author`
   takes the verify link or id (0032): version-guarded, updates the profile name if it still held the typo, deletes
   the cached PDF through the outbox, writes an audit event. Failed exam saves retry every 5 s (60 s after a 429; 0030).
+- **Leaderboards, badges and reports (M12):** `server/features/{leaderboard,reports}/`, `app/features/{leaderboard,reports}/`.
+  Weekly (Monday 00:00 Cambodia) and all-time boards, top 50 plus your rank, hidden learners left out at once (0035),
+  last week's top 3; `weekly_top_10` badges by the `leaderboard:weekly-badges` job (Monday, run on the 5-minute timer,
+  retried). One daily cap of 20 lessons, quizzes included (0033). Points earned before verifying are paid once on
+  verify, or on the next My learning or lesson visit if the hook failed; late certificates pay no streak day (0034).
+  Pages: `/leaderboard` (SPA, no shared cache; tabs, place card, visitor "Join this week", report dialog with one
+  message per error code, "Try again" on a load error), points, streak and badges on `/my-learning` (no card for the
+  author: `points` is null), `/author/reports` (dismiss, or reset after a confirm step; a 409 reloads the list, and so
+  does clearing the last shown group, as `report.listOpen` sends at most 100), links in both headers and on `/author`.
+  Spec: `test/e2e/leaderboard.spec.ts`.
 - **Tests and CI:** Vitest projects unit, server (SQLite), d1 (local D1), nuxt (components); Playwright on the built
   staging Worker (one spec per milestone "done when"). CI: lint, typecheck, audit, tests, staging build, Worker
   config check, e2e. `deploy-staging.yml` runs after CI on main. Every guard is proven by removing it once.
-- **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0010` in `server/db/migrations/sqlite/`.
+- **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0012` in `server/db/migrations/sqlite/`.
 
 ## Waiting on the owner
 
@@ -62,17 +72,19 @@ Rewritten at the end of each milestone. Last update: M11 (2026-12-12). Keep unde
 3. M11 on staging after merge: pass an exam, download the PDF and scan its QR with your phone. Review decisions
    [0029](decisions/0029-certificate-name-locks-at-first-certificate.md) to
    [0032](decisions/0032-author-fixes-a-certificate-name-from-the-verify-link.md).
-4. Earlier milestones' staging checks and reviews, if not done yet: listed in [history.md](history.md).
+4. M12 on staging after merge: two accounts on both boards, report and reset a nickname. Review decisions
+   [0033](decisions/0033-daily-lesson-points-cap.md) (amended: quizzes share the cap of 20),
+   [0034](decisions/0034-verify-replay-and-late-certificates-pay-no-streak-day.md) and
+   [0035](decisions/0035-boards-read-visible-learners-through-a-profiles-subquery.md).
+5. Earlier milestones' staging checks and reviews, if not done yet: listed in [history.md](history.md).
 
 ## Known gaps and notes
 
-For M12 to M14:
+For M13 and M14:
 
-- M12's replay of points on email verification must pay without streak statements (no streak back-pay): add an
-  option to `pointAwardSteps` (0024). The ledger key makes the replay safe to run twice.
 - A waiting certificate is issued only on the learner's next exam page read, not by a job (0028).
 - M13: clear or trim sent outbox email payloads; delete uploaded images no saved document points at.
-- M14: create `RATE_LIMIT_EXAM` for production; keep `/verify/**` out of any sitemap; mark staging `noindex`; ads
+- M14: create `RATE_LIMIT_EXAM` and `RATE_LIMIT_REPORT` for production; keep `/verify/**` out of any sitemap; mark staging `noindex`; ads
   and their looser CSP on public pages.
 - The catalog is not paginated (fine below about 100 courses).
 
@@ -97,4 +109,4 @@ Rules and traps:
 
 ## Next
 
-M12 (leaderboards, badges and reports). See [plan.md](plan.md).
+M13 (account deletion, cleanup and author stats). See [plan.md](plan.md).

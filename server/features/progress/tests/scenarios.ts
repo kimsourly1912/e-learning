@@ -8,7 +8,18 @@ import type { Actor } from "#server/auth/actor";
 import { pointEvents } from "#server/db/schema/points";
 import { courseProgress, lessonProgress } from "#server/db/schema/progress";
 import { carryoverStatement } from "#server/features/progress/progress.repository";
-import { carryOver, completeDocument, getMyLearning, openLesson, recordHeartbeat } from "#server/features/progress/progress.service";
+import { user } from "#server/db/schema/auth";
+import { isReplayOwed, LESSON_AWARDS_PER_DAY, pointAwardSteps } from "#server/features/points";
+import {
+  carryOver,
+  completeDocument,
+  getMyLearning,
+  openLesson,
+  payLearningBeforeVerification,
+  recordHeartbeat,
+} from "#server/features/progress/progress.service";
+import { submitQuiz } from "#server/features/progress/quiz.service";
+import { runBatch } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
 import {
   AUTHOR,
@@ -17,10 +28,12 @@ import {
   newLearner,
   NEXT_DAY,
   removeLessonAsAuthor,
+  learnerActor,
   T0,
   unpublish,
   VISITOR,
 } from "./fixtures";
+import { quizAnswers } from "./quiz-answers";
 import type { BuiltCourse } from "./fixtures";
 
 const SECOND = 1000;
@@ -310,7 +323,7 @@ export function defineProgressTests(getDb: () => Db) {
     expect(await completeDocument({ db, actor: AUTHOR, lessonId: course.documentId, now: T0 })).toEqual({ completed: false, saved: false });
     expect(await carryOver({ db, actor: AUTHOR, input: { lessonIds: [course.videoId] }, now: T0 })).toEqual({ carriedOver: 0 });
     expect(await progressRowsOf(db, AUTHOR.kind === "user" ? AUTHOR.userId : "")).toEqual({ courses: [], lessons: [] });
-    expect(await getMyLearning({ db, actor: AUTHOR })).toEqual({ inProgress: [], finished: [] });
+    expect(await getMyLearning({ db, actor: AUTHOR, now: T0 })).toMatchObject({ inProgress: [], finished: [], points: null });
   });
 
   it("the author's preview of a published course saves nothing, carryover included", async () => {
@@ -340,8 +353,8 @@ export function defineProgressTests(getDb: () => Db) {
 
     const theirPage = await openLesson({ db, actor: other, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
     expect(theirPage).toMatchObject({ completedCount: 0, percentDone: 0, lesson: { completed: false } });
-    expect((await getMyLearning({ db, actor: other })).inProgress.map((item) => item.completedCount)).toEqual([0]);
-    expect((await getMyLearning({ db, actor: learner })).inProgress.map((item) => item.completedCount)).toEqual([1]);
+    expect((await getMyLearning({ db, actor: other, now: T0 })).inProgress.map((item) => item.completedCount)).toEqual([0]);
+    expect((await getMyLearning({ db, actor: learner, now: T0 })).inProgress.map((item) => item.completedCount)).toEqual([1]);
   });
 
   it("My learning lists started courses, newest activity first, with percent done and where to continue", async () => {
@@ -353,7 +366,7 @@ export function defineProgressTests(getDb: () => Db) {
     await openLesson({ db, actor: learner, courseSlug: second.slug, lessonId: second.videoId, now: T0 + 2 * SECOND });
     await unpublish(db, second.courseId);
 
-    const view = await getMyLearning({ db, actor: learner });
+    const view = await getMyLearning({ db, actor: learner, now: T0 });
     expect(view.finished).toEqual([]);
     expect(view.inProgress).toMatchObject([
       { slug: second.slug, unpublished: true, lessonCount: 3, completedCount: 0, percentDone: 0, continueLessonId: second.videoId },
@@ -362,7 +375,7 @@ export function defineProgressTests(getDb: () => Db) {
 
     // The last lesson removed: "continue" goes to the first lesson not done yet.
     await removeLessonAsAuthor(db, second.videoId);
-    expect((await getMyLearning({ db, actor: learner })).inProgress[0]).toMatchObject({ lessonCount: 2, continueLessonId: second.documentId });
+    expect((await getMyLearning({ db, actor: learner, now: T0 })).inProgress[0]).toMatchObject({ lessonCount: 2, continueLessonId: second.documentId });
   });
 
   it("refuses a visitor on every progress write", async () => {
@@ -370,6 +383,88 @@ export function defineProgressTests(getDb: () => Db) {
     expect(await errorOf(beat({ db, actor: VISITOR, lessonId: course.videoId, at: T0, position: 0 }))).toMatchObject({ code: "UNAUTHENTICATED" });
     expect(await errorOf(completeDocument({ db, actor: VISITOR, lessonId: course.documentId, now: T0 }))).toMatchObject({ code: "UNAUTHENTICATED" });
     expect(await errorOf(carryOver({ db, actor: VISITOR, input: { lessonIds: [course.videoId] }, now: T0 }))).toMatchObject({ code: "UNAUTHENTICATED" });
-    expect(await errorOf(getMyLearning({ db, actor: VISITOR }))).toMatchObject({ code: "UNAUTHENTICATED" });
+    expect(await errorOf(getMyLearning({ db, actor: VISITOR, now: T0 }))).toMatchObject({ code: "UNAUTHENTICATED" });
+  });
+
+  it("verifying pays earlier lessons at their own values (document and video 5, quiz 20), no carryover, no streak; twice pays once", async () => {
+    const { db, course } = await setup();
+    counter += 1;
+    const other = await buildLearnerCourse(db, { slug: `progress-course-${counter}` });
+    const userId = `replay-${counter}`;
+    const unverified = await newLearner(db, userId, false);
+    await carryOver({ db, actor: unverified, input: { lessonIds: [other.videoId] }, now: T0 });
+    await watch({ db, actor: unverified, course, until: 280 });
+    await completeDocument({ db, actor: unverified, lessonId: course.documentId, now: T0 + 400 * SECOND });
+    const answers = await quizAnswers({ db, lessonId: course.quizId });
+    expect(await submitQuiz({ db, actor: unverified, input: { lessonId: course.quizId, answers }, now: T0 + 500 * SECOND })).toMatchObject({ passed: true });
+    expect(await ledgerOf(db, userId)).toEqual([]);
+
+    await db.update(user).set({ emailVerified: true }).where(eq(user.id, userId));
+    const verified = learnerActor(userId);
+    await payLearningBeforeVerification({ db, actor: verified, now: NEXT_DAY });
+    await payLearningBeforeVerification({ db, actor: verified, now: NEXT_DAY + SECOND });
+
+    const ledger = await ledgerOf(db, userId);
+    expect(ledger.map((row) => [row.reason, row.itemKey, row.points]).sort()).toEqual(
+      [
+        ["lesson_done", course.documentId, 5],
+        ["lesson_done", course.videoId, 5],
+        ["quiz_first_pass", course.quizId, 20],
+      ].sort(),
+    );
+    expect((await getMyLearning({ db, actor: verified, now: NEXT_DAY })).points).toMatchObject({
+      emailVerified: true,
+      totalPoints: 30,
+      weekPoints: 30,
+      currentStreak: 0,
+      longestStreak: 0,
+      badges: [{ badge: "first_lesson" }],
+    });
+  });
+
+  it("a replay the verify hook missed is paid on the next My learning read or lesson open, once", async () => {
+    const { db, course } = await setup();
+    const userId = `replay-missed-${counter}`;
+    const unverified = await newLearner(db, userId, false);
+    await completeDocument({ db, actor: unverified, lessonId: course.documentId, now: T0 });
+    // Verified, but the hook at verification never ran (it failed, or the learner verified before M12).
+    await db.update(user).set({ emailVerified: true }).where(eq(user.id, userId));
+    const verified = learnerActor(userId);
+    expect(await ledgerOf(db, userId)).toEqual([]);
+
+    expect((await getMyLearning({ db, actor: verified, now: NEXT_DAY })).points).toMatchObject({ totalPoints: 5 });
+    await getMyLearning({ db, actor: verified, now: NEXT_DAY + SECOND });
+    await openLesson({ db, actor: verified, courseSlug: course.slug, lessonId: course.videoId, now: NEXT_DAY + 2 * SECOND });
+    expect((await ledgerOf(db, userId)).map((row) => [row.reason, row.itemKey])).toEqual([["lesson_done", course.documentId]]);
+
+    // A learner with nothing earned before verifying is marked too, so later reads don't run the replay again.
+    const other = `replay-nothing-${counter}`;
+    await newLearner(db, other, false);
+    await db.update(user).set({ emailVerified: true }).where(eq(user.id, other));
+    await openLesson({ db, actor: learnerActor(other), courseSlug: course.slug, lessonId: course.videoId, now: NEXT_DAY });
+    expect(await isReplayOwed({ db, actor: learnerActor(other) })).toBe(false);
+  });
+
+  it("the author's account and a learner who is still unverified get nothing from the replay", async () => {
+    const { db, course } = await setup();
+    const userId = `replay-unverified-${counter}`;
+    const unverified = await newLearner(db, userId, false);
+    await completeDocument({ db, actor: unverified, lessonId: course.documentId, now: T0 });
+    await payLearningBeforeVerification({ db, actor: unverified, now: T0 });
+    await payLearningBeforeVerification({ db, actor: AUTHOR, now: T0 });
+    expect(await ledgerOf(db, userId)).toEqual([]);
+    expect((await getMyLearning({ db, actor: unverified, now: T0 })).points).toMatchObject({ emailVerified: false, totalPoints: 0 });
+  });
+
+  it(`a lesson finished after the day's ${LESSON_AWARDS_PER_DAY} paid lessons counts as done and is never paid, the next day either`, async () => {
+    const { db, course, learner, userId } = await setup();
+    for (let lesson = 0; lesson < LESSON_AWARDS_PER_DAY; lesson += 1) {
+      await runBatch({ db, steps: pointAwardSteps({ db, actor: learner, reason: "lesson_done", itemKey: `elsewhere-${lesson}`, now: T0 }) });
+    }
+    await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
+    expect(await completeDocument({ db, actor: learner, lessonId: course.documentId, now: T0 + SECOND })).toEqual({ completed: true, saved: true });
+    expect(await completeDocument({ db, actor: learner, lessonId: course.documentId, now: NEXT_DAY })).toEqual({ completed: true, saved: true });
+    expect(await lessonRow(db, userId, course.documentId)).toMatchObject({ completedVia: "document" });
+    expect((await ledgerOf(db, userId)).map((row) => row.itemKey)).not.toContain(course.documentId);
   });
 }

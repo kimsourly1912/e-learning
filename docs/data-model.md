@@ -2,7 +2,7 @@
 
 Copied from the Claude Doc on Dec 11, 2026. This file is now the copy agents read.
 
-The v1 database has 20 app tables on top of Better Auth's 4, all in one D1 database. Course content is owned by the author and is never hard-deleted once learners have used it. Everything a learner owns hangs off their user row and is deleted with it.
+The v1 database has 21 app tables on top of Better Auth's 4, all in one D1 database. Course content is owned by the author and is never hard-deleted once learners have used it. Everything a learner owns hangs off their user row and is deleted with it.
 
 ## At a glance
 
@@ -14,6 +14,7 @@ erDiagram
   user ||--o{ account : "Better Auth"
   user ||--|| profiles : has
   user ||--o| learner_stats : has
+  user ||--o| point_replays : has
 
   categories ||--o{ courses : groups
   courses ||--o{ sections : has
@@ -492,6 +493,15 @@ Keys and indexes: primary key `(user_id, week_start)`; `weekly_points_board_idx`
 
 Index: `learner_stats_board_idx` on `(total_points desc, total_reached_at asc)`.
 
+### `point_replays`
+
+| Column | Type | Rules |
+| --- | --- | --- |
+| `user_id` | `TEXT` | Primary key. Foreign key to `user.id`, **on delete cascade**. |
+| `replayed_at` | `INTEGER NOT NULL` | When the verify replay first ran. |
+
+One row once a learner's verify replay has run (M12 review), written in the replay's batch even when nothing was owed. A verified learner with no row is still owed it (the hook at verification failed, or they verified before M12), so their next My learning read or lesson open runs it. The replay pays each award once whenever it runs.
+
 ### `user_badges`
 
 | Column | Type | Rules |
@@ -566,6 +576,8 @@ As built in M7 ([decision 0024](decisions/0024-point-totals-follow-the-ledger-ro
 | `resolved_at` | `INTEGER` | `CHECK ((status = 'open') = (resolved_at is null))`. |
 
 Keys and indexes: unique `(reporter_user_id, reported_user_id, nickname)` so one learner can't flood one report; `nickname_reports_queue_idx` on `(status, created_at)` for your review list.
+
+As built in M12 (migration `0011_nickname_reports`): also `CHECK (reporter_user_id is null or reporter_user_id <> reported_user_id)` (no self-reports), `CHECK (length(nickname) between 3 and 20)`, and `nickname_reports_reported_idx` on `(reported_user_id, nickname)`, because one decision closes every open report of that learner's nickname (owner's decision, Dec 12). A reset sets the profile's nickname to a new starting one and `nickname_changed_at` to null, only while it still equals the reported nickname.
 
 ### Platform tables
 
@@ -679,6 +691,7 @@ You agreed to these on Dec 11, 2026 (the two M7 items in the M7 build). These ch
 - **Certificate name characters (M10):** Latin letters only for v1: A to Z and the accented Latin letters U+00C0 to U+017F that the certificate font draws (not ×, ÷ or ĸ), plus spaces, hyphens and apostrophes, 1 to 100 characters with at least one letter. Saved normalized (NFC, straight apostrophes, single spaces). Khmer names come later with a Khmer font. Enforced by `certificateNameSchema` on save and by a check on `certificates.full_name`.
 
 - **Certificate name lock (M11):** after the learner's first certificate only the author's typo fix changes the name; the fix also updates the profile name while it still holds the old one, and leaves other certificates as issued. A trigger on `profiles` enforces it.
+- **Leaderboards, reports and the lesson cap (M12, owner's decisions):** at most 20 lessons of any kind a Cambodia day per learner (`lesson_done` and quiz lessons' `quiz_first_pass`, M12 review), checked inside the ledger insert; lessons past it count as done and are never paid ([decision 0033](decisions/0033-daily-lesson-points-cap.md)). The verify replay pays at each award's value with no streak, and any late certificate pays no streak day ([decision 0034](decisions/0034-verify-replay-and-late-certificates-pay-no-streak-day.md)). A nickname reset lets the learner change it at once; one decision closes all open reports of that nickname; visitors see both boards (top 50); reporting needs a verified email, 5 a minute (`RATE_LIMIT_REPORT`). The Monday job runs on the 5-minute cron from Sunday 17:05 UTC (Monday 00:05 Cambodia), once per week by its run key, so a failed run is retried.
 - **Exam answer saves (M11):** `exam.saveAnswer` has its own limit of 60 a minute per learner (`RATE_LIMIT_EXAM`), see [decision 0030](decisions/0030-exam-answer-saves-have-a-per-learner-limit.md).
 
 ## Defaults I picked
