@@ -1,0 +1,142 @@
+// The daily cleanup job's service on SQLite built from the real migrations, with an in-memory file store that lists in
+// small pages (so the sweeps cross page boundaries).
+import { eq } from "drizzle-orm";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { session, verification } from "#server/db/schema/auth";
+import { courses, lessons } from "#server/db/schema/courses";
+import { outboxMessages } from "#server/db/schema/outbox";
+import { issueCertificate, T0 } from "#server/features/certificates/tests/fixtures";
+import { runDailyCleanup } from "#server/features/cleanup";
+import { createTestDb } from "#server/testing/db";
+import { createMemoryFileStore } from "#server/testing/files";
+import { insertTestUser } from "#server/testing/users";
+import type { Db } from "#server/utils/db";
+import { newId } from "#server/utils/ids";
+
+const DAY = 24 * 60 * 60 * 1000;
+const NOW = T0 + 60 * DAY;
+
+let db: Db;
+
+beforeEach(async () => {
+  ({ db } = await createTestDb());
+});
+
+function addSession(id: string, expiresAt: number, absoluteExpiresAt: number) {
+  return db.insert(session).values({
+    id,
+    token: `token-${id}`,
+    userId: "cleanup-user",
+    expiresAt: new Date(expiresAt),
+    absoluteExpiresAt: new Date(absoluteExpiresAt),
+    createdAt: new Date(T0),
+    updatedAt: new Date(T0),
+  });
+}
+
+function addMessage(id: string, values: { status: "pending" | "sent" | "dead"; createdAt: number; sentAt?: number }) {
+  return db.insert(outboxMessages).values({
+    id,
+    kind: "r2_delete",
+    payloadJson: JSON.stringify({ key: "x" }),
+    status: values.status,
+    sentAt: values.sentAt ?? null,
+    nextAttemptAt: values.createdAt,
+    createdAt: values.createdAt,
+  });
+}
+
+async function ids<T extends { id: string }>(rows: Promise<T[]>) {
+  return (await rows).map((row) => row.id).sort();
+}
+
+describe("daily cleanup", () => {
+  it("deletes expired sessions and verification tokens, and keeps live ones", async () => {
+    await insertTestUser({ db, id: "cleanup-user" });
+    await addSession("live", NOW + DAY, NOW + 10 * DAY);
+    await addSession("idle-ended", NOW - 1, NOW + 10 * DAY);
+    await addSession("absolute-ended", NOW + DAY, NOW);
+    const token = { identifier: "x", value: "v", createdAt: new Date(T0), updatedAt: new Date(T0) };
+    await db.insert(verification).values([
+      { ...token, id: "fresh", expiresAt: new Date(NOW + 1) },
+      { ...token, id: "expired", expiresAt: new Date(NOW - 1) },
+    ]);
+
+    await runDailyCleanup({ db, files: createMemoryFileStore().store, now: NOW });
+    expect(await ids(db.select({ id: session.id }).from(session).all())).toEqual(["live"]);
+    expect(await ids(db.select({ id: verification.id }).from(verification).all())).toEqual(["fresh"]);
+  });
+
+  it("deletes sent outbox rows after 7 days and dead ones after 30, and never a pending one", async () => {
+    await addMessage("sent-old", { status: "sent", createdAt: NOW - 8 * DAY, sentAt: NOW - 7 * DAY });
+    await addMessage("sent-recent", { status: "sent", createdAt: NOW - 8 * DAY, sentAt: NOW - 7 * DAY + 1 });
+    await addMessage("dead-old", { status: "dead", createdAt: NOW - 30 * DAY });
+    await addMessage("dead-recent", { status: "dead", createdAt: NOW - 30 * DAY + 1 });
+    await addMessage("pending-old", { status: "pending", createdAt: NOW - 90 * DAY });
+
+    await runDailyCleanup({ db, files: createMemoryFileStore().store, now: NOW });
+    expect(await ids(db.select({ id: outboxMessages.id }).from(outboxMessages).all())).toEqual(["dead-recent", "pending-old", "sent-recent"]);
+  });
+
+  it("deletes cached PDFs of certificates that no longer exist, and keeps live ones and keys it never writes", async () => {
+    const { certificate } = await issueCertificate({ db, slug: "cleanup-pdf", userId: "cleanup-learner" });
+    const { store, files } = createMemoryFileStore({ pageSize: 2 });
+    const pdf = new Uint8Array([1]);
+    const keep = [`certificates/${certificate.id}.pdf`, "certificates/notes.txt"];
+    const stale = ["certificates/AAAAAAAAAAAAAAAAAAAAAA.pdf", "certificates/BBBBBBBBBBBBBBBBBBBBBB.pdf", "certificates/CCCCCCCCCCCCCCCCCCCCCC.pdf"];
+    for (const key of [...keep, ...stale]) await store.put(key, pdf, "application/pdf");
+
+    const result = await runDailyCleanup({ db, files: store, now: NOW });
+    expect(result.stalePdfsDeleted).toBe(3);
+    expect([...files.keys()].sort()).toEqual(keep.sort());
+  });
+
+  it("deletes uploads nothing saved points at once they are 7 days old, and keeps saved ones, removed lessons' and young ones", async () => {
+    const { course } = await issueCertificate({ db, slug: "cleanup-files", userId: "cleanup-author-files" });
+    const cover = `covers/${course.courseId}/${newId()}.png`;
+    const pdf = `lesson-pdfs/${course.documentId}/${newId()}.pdf`;
+    const shown = `lesson-images/${course.documentId}/${newId()}.png`;
+    await db.update(courses).set({ coverKey: cover }).where(eq(courses.id, course.courseId));
+    const body = { type: "doc", content: [{ type: "image", attrs: { src: `/files/${shown}` } }] };
+    await db.update(lessons).set({ pdfKey: pdf, documentBody: JSON.stringify(body) }).where(eq(lessons.id, course.documentId));
+    // Removed after the learner finished it: a removed lesson still owns its files.
+    await db.update(lessons).set({ removedAt: T0 }).where(eq(lessons.id, course.documentId));
+
+    const orphans = [
+      `covers/${course.courseId}/${newId()}.png`,
+      `lesson-pdfs/${course.documentId}/${newId()}.pdf`,
+      `lesson-images/${course.documentId}/${newId()}.webp`,
+      `lesson-images/${newId()}/${newId()}.png`,
+      `covers/${newId()}/${newId()}.jpg`,
+    ];
+    const young = `lesson-images/${course.documentId}/${newId()}.png`;
+    const foreign = "lesson-images/not-a-uuid/file.png";
+    const { store, files } = createMemoryFileStore({ pageSize: 2 });
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW - 7 * DAY);
+    for (const key of [cover, pdf, shown, foreign, ...orphans]) await store.put(key, new Uint8Array([1]), "image/png");
+    vi.setSystemTime(NOW - 7 * DAY + 1);
+    await store.put(young, new Uint8Array([1]), "image/png");
+    vi.useRealTimers();
+
+    const result = await runDailyCleanup({ db, files: store, now: NOW });
+    expect(result.unsavedUploadsDeleted).toBe(orphans.length);
+    expect([...files.keys()].sort()).toEqual([cover, pdf, shown, foreign, young].sort());
+  });
+
+  it("runs the other steps when one fails, then fails so the job retries the day", async () => {
+    await addMessage("sent-old", { status: "sent", createdAt: NOW - 8 * DAY, sentAt: NOW - 8 * DAY });
+    const { store } = createMemoryFileStore();
+    store.list = async () => { throw new Error("R2 is down"); };
+    await expect(runDailyCleanup({ db, files: store, now: NOW })).rejects.toThrow("Cleanup steps failed: certificate-pdfs, uploads");
+    expect(await db.select().from(outboxMessages).all()).toEqual([]);
+  });
+
+  it("is safe to run twice", async () => {
+    const { store } = createMemoryFileStore();
+    await store.put(`covers/${newId()}/${newId()}.png`, new Uint8Array([1]), "image/png");
+    const later = Date.now() + 8 * DAY;
+    expect(await runDailyCleanup({ db, files: store, now: later })).toEqual({ stalePdfsDeleted: 0, unsavedUploadsDeleted: 1 });
+    expect(await runDailyCleanup({ db, files: store, now: later })).toEqual({ stalePdfsDeleted: 0, unsavedUploadsDeleted: 0 });
+  });
+});

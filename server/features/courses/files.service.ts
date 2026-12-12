@@ -1,13 +1,15 @@
 import { outboxMessageStatement } from "#server/features/outbox";
 import type { BatchStep } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
-import type { FileStore } from "#server/utils/file-store";
+import { sweepFiles } from "#server/utils/file-store";
+import type { FileStore, StoredFileInfo } from "#server/utils/file-store";
 import { logError } from "#server/utils/log";
-import { findCourse } from "./courses.repository";
-import { fileTypeNotAllowedError } from "./courses.errors";
-import { FILE_FOLDERS, parseFileName } from "./files.rules";
-import type { FileKind } from "./files.rules";
-import { findLesson } from "./lessons.repository";
+import { findCourse, listCourseCoversByIds } from "./courses.repository";
+import { fileTypeNotAllowedError, imageMissingError } from "./courses.errors";
+import { storedDocumentImageKeys } from "./document.rules";
+import { FILE_FOLDERS, fileUrl, isFileKeySaved, parseFileKey, parseFileName, UNSAVED_UPLOAD_KEEP_MS } from "./files.rules";
+import type { FileKind, FileOwnerRows } from "./files.rules";
+import { findLesson, listLessonFilesByIds } from "./lessons.repository";
 import { playerLessonShowsImage } from "./player.service";
 
 // Uploaded files: storing one with its database change, deleting old ones through the outbox, and deciding
@@ -121,4 +123,65 @@ export async function findStoredFile(options: StoredFileRequest): Promise<Stored
     return { key, kind: parsed.kind, isPublic: false, learnerCourse: course ? { id: course.id, status: course.status } : null };
   }
   return null;
+}
+
+export interface DeleteUnsavedUploadsOptions {
+  db: Db;
+  files: FileStore;
+  now: number;
+}
+
+/**
+ * The daily job's upload sweep (plan M13, deferred from M4): deletes covers, lesson PDFs and lesson images that no
+ * saved course or lesson points at, once they are 7 days old. A lesson image is stored before the author saves the
+ * document, so a younger one may still be in an open editor; covers and PDFs are saved with their row, so theirs are
+ * left over from a failed save or a lost outbox delete. Removed lessons still own their files. Rows are read per page
+ * of files, just before the deletes. Returns how many it deleted.
+ */
+export async function deleteUnsavedUploads(options: DeleteUnsavedUploadsOptions) {
+  const { db, files, now } = options;
+  const uploadedBefore = now - UNSAVED_UPLOAD_KEEP_MS;
+
+  async function pick(page: StoredFileInfo[]) {
+    const candidates = page.flatMap((file) => {
+      const parsed = file.uploadedAt <= uploadedBefore ? parseFileKey(file.key) : null;
+      return parsed ? [{ key: file.key, parsed }] : [];
+    });
+    const courseIds = new Set(candidates.filter((file) => file.parsed.folder === "cover").map((file) => file.parsed.ownerId));
+    const lessonIds = new Set(candidates.filter((file) => file.parsed.folder !== "cover").map((file) => file.parsed.ownerId));
+    const [covers, lessonFiles] = await Promise.all([
+      listCourseCoversByIds({ db, ids: [...courseIds] }),
+      listLessonFilesByIds({ db, ids: [...lessonIds] }),
+    ]);
+    const owners: FileOwnerRows = {
+      covers: new Map(covers.map((row) => [row.id, row.coverKey])),
+      lessons: new Map(lessonFiles.map((row) => [row.id, { pdfKey: row.pdfKey, imageKeys: storedDocumentImageKeys(row.documentBody) }])),
+    };
+    return candidates.filter((file) => !isFileKeySaved(file.key, file.parsed, owners)).map((file) => file.key);
+  }
+
+  let deleted = 0;
+  for (const folder of Object.values(FILE_FOLDERS)) {
+    deleted += await sweepFiles({ files, prefix: `${folder}/`, pick });
+  }
+  return deleted;
+}
+
+export interface RequireStoredImagesOptions {
+  files: FileStore;
+  /** R2 keys of the images a save adds (ones the saved document didn't already show). */
+  keys: string[];
+}
+
+/**
+ * Refuses a document save that adds an image no longer stored (409 IMAGE_MISSING), instead of saving a broken image.
+ * The daily job removes uploads nothing saved points at after 7 days, so an editor left open that long can hold one.
+ * This also narrows decision 0036's race to the moment between this check and the save's commit.
+ */
+export async function requireStoredImages(options: RequireStoredImagesOptions) {
+  const { files, keys } = options;
+  const unique = [...new Set(keys)];
+  const stored = await Promise.all(unique.map((key) => files.exists(key)));
+  const missing = unique.filter((_, index) => !stored[index]);
+  if (missing.length > 0) throw imageMissingError(missing.map((key) => fileUrl(key)));
 }

@@ -5,12 +5,14 @@ import { newId } from "#server/utils/ids";
 import { logError, safeErrorMessage } from "#server/utils/log";
 import {
   claimMessageStatement,
+  deleteEmailsToStatement,
+  deleteOldMessagesStatement,
   insertOutboxStatement,
   listDueMessages,
   markFailedStatement,
   markSentStatement,
 } from "./outbox.repository";
-import { isOutOfAttempts, retryDelayMs } from "./outbox.rules";
+import { isOutOfAttempts, outboxCleanupCutoffs, retryDelayMs } from "./outbox.rules";
 import { emailPayloadSchema, r2DeletePayloadSchema } from "./outbox.types";
 import type { DeliverResult, OutboxMessage, OutboxSenders } from "./outbox.types";
 
@@ -133,4 +135,15 @@ export async function deliverOutbox(options: DeliverOutboxOptions): Promise<Deli
     }
   }
   return result;
+}
+
+/** The statement that drops every email to this address, for the caller's batch (account deletion, M13). */
+export function outboxEmailsToStatement(options: { db: Db; email: string }) {
+  return deleteEmailsToStatement(options);
+}
+
+/** The daily job's outbox step (M13): deletes old sent and dead messages. */
+export async function deleteOldOutboxMessages(options: { db: Db; now: number }) {
+  const { db, now } = options;
+  await runBatch({ db, steps: [{ statement: deleteOldMessagesStatement({ db, ...outboxCleanupCutoffs(now) }) }] });
 }

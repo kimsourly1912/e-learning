@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isOutOfAttempts, OUTBOX_MAX_ATTEMPTS, retryDelayMs } from "#server/features/outbox/outbox.rules";
+import { DEAD_KEEP_MS, isOutOfAttempts, OUTBOX_MAX_ATTEMPTS, outboxCleanupCutoffs, retryDelayMs, SENT_KEEP_MS } from "#server/features/outbox/outbox.rules";
 
 describe("outbox retry rules", () => {
   it("doubles the wait from one minute", () => {
@@ -15,5 +15,14 @@ describe("outbox retry rules", () => {
   it("gives up after the last attempt", () => {
     expect(isOutOfAttempts(OUTBOX_MAX_ATTEMPTS - 1)).toBe(false);
     expect(isOutOfAttempts(OUTBOX_MAX_ATTEMPTS)).toBe(true);
+  });
+});
+
+describe("outbox cleanup cutoffs", () => {
+  it("keeps sent messages 7 days and dead ones 30 (owner's decision, M13)", () => {
+    const day = 24 * 60 * 60 * 1000;
+    expect(SENT_KEEP_MS).toBe(7 * day);
+    expect(DEAD_KEEP_MS).toBe(30 * day);
+    expect(outboxCleanupCutoffs(100 * day)).toEqual({ sentBefore: 93 * day, deadCreatedBefore: 70 * day });
   });
 });

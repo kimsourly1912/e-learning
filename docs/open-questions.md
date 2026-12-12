@@ -9,6 +9,15 @@ None right now.
 
 ## Answered
 
+### Account deletion, cleanup periods and author stats (answered 2026-12-12, M13 part A)
+
+The owner chose all four recommendations: (1) the `account.delete` audit row names no user and no table keeps the id;
+(2) the author can't delete their account, and deletion needs a sign-in within 24 hours (typing DELETE is client only);
+(3) sent outbox rows go after 7 days, dead ones after 30, unsaved uploads after 7, and a deletion drops the learner's
+emails at once; (4) stats are all time, per course plus a total. Recorded in [spec.md](spec.md),
+[data-model.md](data-model.md#decided-dec-12-2026), [security.md](security.md#account-deletion) and
+[decision 0036](decisions/0036-account-deletion-cleanup-and-stats.md).
+
 ### Lesson farming, nickname resets, report groups and leaderboard access (answered 2026-12-12, M12 part A)
 
 The owner chose all four recommendations: (1) lesson points could be farmed (video lessons each keep their own clock,

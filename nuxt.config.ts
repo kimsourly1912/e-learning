@@ -50,6 +50,8 @@ export default defineNuxtConfig({
         "lucide:flag",
         "lucide:flame",
         "lucide:trophy",
+        // Author stats link (M13).
+        "lucide:chart-column",
       ],
     },
   },
@@ -84,8 +86,10 @@ export default defineNuxtConfig({
     "/": { headers: { "cache-control": PUBLIC_PAGE_CACHE } },
     "/courses": { headers: { "cache-control": PUBLIC_PAGE_CACHE } },
     "/courses/**": { headers: { "cache-control": PUBLIC_PAGE_CACHE } },
-    // The verify page shows a learner's full name: kept out of search engines (owner's decision, Dec 12, 2026).
-    "/verify/**": { headers: { "cache-control": PUBLIC_PAGE_CACHE, "x-robots-tag": "noindex" } },
+    // The verify page shows a learner's full name: kept out of search engines (owner's decision, Dec 12, 2026), and
+    // kept a minute by the visitor's own browser only, never by a shared cache, so a deleted account's name and
+    // "Valid" don't linger in a proxy (M13 review).
+    "/verify/**": { headers: { "cache-control": "private, max-age=60", "x-robots-tag": "noindex" } },
     "/sign-in": { ssr: false },
     "/sign-up": { ssr: false },
     "/verify-email": { ssr: false },

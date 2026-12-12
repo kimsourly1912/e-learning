@@ -1,4 +1,5 @@
 // The whole API contract, one entry per feature. Shared by the server router and the app client.
+import { accountContract } from "./account";
 import { catalogContract } from "./catalog";
 import { categoryContract } from "./category";
 import { certificateContract } from "./certificate";
@@ -13,8 +14,10 @@ import { questionContract } from "./question";
 import { quizContract } from "./quiz";
 import { reportContract } from "./report";
 import { sectionContract } from "./section";
+import { statsContract } from "./stats";
 
 export const contract = {
+  account: accountContract,
   catalog: catalogContract,
   category: categoryContract,
   certificate: certificateContract,
@@ -31,6 +34,7 @@ export const contract = {
   quiz: quizContract,
   report: reportContract,
   section: sectionContract,
+  stats: statsContract,
 };
 
 export type { ProcedureMeta } from "./base";

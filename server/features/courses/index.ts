@@ -1,5 +1,5 @@
 // Public door of the courses feature (categories, courses, sections, lessons). Other code imports from here only.
-export { findStoredFile } from "./files.service";
+export { deleteUnsavedUploads, findStoredFile } from "./files.service";
 export type { StoredFile, StoredFileRequest } from "./files.service";
 export {
   findPlayerCourse,
@@ -18,3 +18,4 @@ export type { QuizGrade, SubmittedAnswer } from "./quiz.service";
 export { quizScore } from "./grading.rules";
 export { drawExamQuestions, gradeCopiedAnswers, parseCopiedQuestion } from "./exam.service";
 export type { CopiedAnswer, CopiedQuestion, ExamQuestionCopy } from "./exam.service";
+export { listCourses } from "./courses.service";

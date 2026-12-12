@@ -1,6 +1,6 @@
 # Current state
 
-Rewritten at the end of each milestone. Last update: M12 (2026-12-12). Keep under 12 KB. The full record up to M11
+Rewritten at the end of each milestone. Last update: M13 (2026-12-12). Keep under 12 KB. The full record up to M11
 (every feature in detail, each milestone's owner items, every guard proven by removal) is in
 [history.md](history.md), an archive: grep it only when you need old detail.
 
@@ -60,6 +60,15 @@ Rewritten at the end of each milestone. Last update: M12 (2026-12-12). Keep unde
   author: `points` is null), `/author/reports` (dismiss, or reset after a confirm step; a 409 reloads the list, and so
   does clearing the last shown group, as `report.listOpen` sends at most 100), links in both headers and on `/author`.
   Spec: `test/e2e/leaderboard.spec.ts`.
+- **Account deletion, cleanup and stats (M13):** `server/features/{accounts,cleanup,stats}/`, `app/features/{accounts,stats}/`
+  ([0036](decisions/0036-account-deletion-cleanup-and-stats.md)). `account.delete` (one batch; needs a sign-in within
+  24 h, never the author; ends sessions; reset tokens and emails to the address go too); task `cleanup:daily` (expired
+  sessions and tokens, old outbox rows, orphan PDFs, uploads unsaved for 7 days); `stats.overview` (all time, per course
+  plus totals). Pages: delete section on `/settings` (type DELETE, PDF reminder, "Sign in again" link back to settings
+  on `REAUTH_REQUIRED`, full page load to `/` on success; the author gets the `AUTHOR_ACCOUNT` message), `/author/stats`
+  (table, totals, dash for no pass rate, empty state), and the lesson page keeps the author's edits and names the
+  images ("image 2") on `IMAGE_MISSING`. `/verify/**` is `private, max-age=60` (no shared cache keeps a deleted
+  learner's name). Specs: `test/e2e/account-deletion.spec.ts`, `test/e2e/smoke.spec.ts`.
 - **Tests and CI:** Vitest projects unit, server (SQLite), d1 (local D1), nuxt (components); Playwright on the built
   staging Worker (one spec per milestone "done when"). CI: lint, typecheck, audit, tests, staging build, Worker
   config check, e2e. `deploy-staging.yml` runs after CI on main. Every guard is proven by removing it once.
@@ -76,14 +85,16 @@ Rewritten at the end of each milestone. Last update: M12 (2026-12-12). Keep unde
    [0033](decisions/0033-daily-lesson-points-cap.md) (amended: quizzes share the cap of 20),
    [0034](decisions/0034-verify-replay-and-late-certificates-pay-no-streak-day.md) and
    [0035](decisions/0035-boards-read-visible-learners-through-a-profiles-subquery.md).
-5. Earlier milestones' staging checks and reviews, if not done yet: listed in [history.md](history.md).
+5. M13 on staging after merge: delete a test account that holds a certificate and open its verify link. Review
+   [0036](decisions/0036-account-deletion-cleanup-and-stats.md): older report audit rows lose whom they were about, and a
+   narrow upload race (between a save's image check and its commit) is accepted.
+6. Earlier milestones' staging checks and reviews, if not done yet: listed in [history.md](history.md).
 
 ## Known gaps and notes
 
-For M13 and M14:
+For M14:
 
 - A waiting certificate is issued only on the learner's next exam page read, not by a job (0028).
-- M13: clear or trim sent outbox email payloads; delete uploaded images no saved document points at.
 - M14: create `RATE_LIMIT_EXAM` and `RATE_LIMIT_REPORT` for production; keep `/verify/**` out of any sitemap; mark staging `noindex`; ads
   and their looser CSP on public pages.
 - The catalog is not paginated (fine below about 100 courses).
@@ -109,4 +120,4 @@ Rules and traps:
 
 ## Next
 
-M13 (account deletion, cleanup and author stats). See [plan.md](plan.md).
+M14 (ads, legal pages and launch). See [plan.md](plan.md).

@@ -1,0 +1,84 @@
+// Author stats on SQLite built from the real migrations: real learners' progress and exam tries, made by the features'
+// own services.
+import { beforeEach, describe, expect, it } from "vitest";
+import type { Actor } from "#server/auth/actor";
+import { deleteAccount } from "#server/features/accounts/accounts.service";
+import { startExam, submitExam } from "#server/features/exams/exams.service";
+import { answerTry, finishLessons, setCertificateName } from "#server/features/exams/tests/fixtures";
+import { carryOver } from "#server/features/progress/progress.service";
+import { buildLearnerCourse, newLearner, T0 } from "#server/features/progress/tests/fixtures";
+import type { BuiltCourse } from "#server/features/progress/tests/fixtures";
+import { getStatsOverview } from "#server/features/stats/stats.service";
+import { createTestDb } from "#server/testing/db";
+import type { Db } from "#server/utils/db";
+
+let db: Db;
+
+beforeEach(async () => {
+  ({ db } = await createTestDb());
+});
+
+async function takeTry(actor: Actor, course: BuiltCourse, right: number, now: number) {
+  const started = await startExam({ db, actor, courseSlug: course.slug, now });
+  await answerTry(db, { actor, view: started, right, now: now + 1000 });
+  await submitExam({ db, actor, input: { courseSlug: course.slug, tryId: started.openTry!.id }, now: now + 2000 });
+}
+
+async function readyForExam(actor: Actor & { kind: "user" }, course: BuiltCourse, now: number) {
+  await finishLessons(db, { actor, course, now });
+  await setCertificateName(db, { userId: actor.userId, now });
+}
+
+describe("stats.overview", () => {
+  it("counts learners, done lessons and closed tries per course and in total, each learner once in the totals", async () => {
+    const courseA = await buildLearnerCourse(db, { slug: "stats-a" });
+    const courseB = await buildLearnerCourse(db, { slug: "stats-b" });
+    const draft = await buildLearnerCourse(db, { slug: "stats-draft", publish: false });
+    const passer = (await newLearner(db, "stats-passer")) as Actor & { kind: "user" };
+    const opener = (await newLearner(db, "stats-opener")) as Actor & { kind: "user" };
+    const watcher = (await newLearner(db, "stats-watcher")) as Actor & { kind: "user" };
+
+    // The passer fails course A once, then passes it, and passes course B at the first try.
+    await readyForExam(passer, courseA, T0);
+    await takeTry(passer, courseA, 0, T0 + 10_000);
+    await takeTry(passer, courseA, 10, T0 + 20_000);
+    await finishLessons(db, { actor: passer, course: courseB, now: T0 + 30_000 });
+    await takeTry(passer, courseB, 10, T0 + 40_000);
+    // The opener finishes course A's lessons and leaves a try open (not counted in the rate).
+    await finishLessons(db, { actor: opener, course: courseA, now: T0 });
+    await setCertificateName(db, { userId: opener.userId, now: T0 });
+    await startExam({ db, actor: opener, courseSlug: courseA.slug, now: T0 + 50_000 });
+    // The watcher carried over one video of course A.
+    await carryOver({ db, actor: watcher, input: { lessonIds: [courseA.videoId] }, now: T0 });
+
+    const stats = await getStatsOverview({ db });
+    const row = (courseId: string) => stats.courses.find((course) => course.courseId === courseId);
+    expect(row(courseA.courseId)).toMatchObject({ status: "published", learners: 3, lessonCompletions: 7, passedTries: 1, closedTries: 2, passRatePercent: 50, passedLearners: 1 });
+    expect(row(courseB.courseId)).toMatchObject({ learners: 1, lessonCompletions: 3, passedTries: 1, closedTries: 1, passRatePercent: 100, passedLearners: 1 });
+    expect(row(draft.courseId)).toMatchObject({ status: "draft", learners: 0, lessonCompletions: 0, closedTries: 0, passRatePercent: null, passedLearners: 0 });
+    expect(stats.totals).toEqual({ learners: 3, lessonCompletions: 10, passedTries: 2, closedTries: 3, passRatePercent: 67, passedLearners: 1 });
+    // Counts only: no learner id anywhere in the payload.
+    expect(JSON.stringify(stats)).not.toMatch(/stats-(passer|opener|watcher)/);
+  });
+
+  it("a deleted learner drops out of every number", async () => {
+    const course = await buildLearnerCourse(db, { slug: "stats-delete" });
+    const stayer = (await newLearner(db, "stats-stayer")) as Actor & { kind: "user" };
+    const leaver = (await newLearner(db, "stats-leaver")) as Actor & { kind: "user" };
+    await readyForExam(stayer, course, T0);
+    await takeTry(stayer, course, 0, T0 + 10_000);
+    await readyForExam(leaver, course, T0);
+    await takeTry(leaver, course, 10, T0 + 10_000);
+    expect((await getStatsOverview({ db })).totals).toMatchObject({ learners: 2, lessonCompletions: 6, closedTries: 2, passRatePercent: 50, passedLearners: 1 });
+
+    await deleteAccount({ db, actor: { ...leaver, signedInAt: T0 }, requestId: null, now: T0 + 60_000, afterCommit: () => {} });
+    expect((await getStatsOverview({ db })).totals).toEqual({ learners: 1, lessonCompletions: 3, passedTries: 0, closedTries: 1, passRatePercent: 0, passedLearners: 0 });
+  });
+
+  it("is all zeros with no courses", async () => {
+    expect(await getStatsOverview({ db })).toEqual({
+      courses: [],
+      totals: { learners: 0, lessonCompletions: 0, passedTries: 0, closedTries: 0, passRatePercent: null, passedLearners: 0 },
+    });
+  });
+});

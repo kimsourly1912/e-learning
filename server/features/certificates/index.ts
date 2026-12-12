@@ -1,6 +1,8 @@
 // Public door of the certificates feature. Other code imports from here only.
 export {
   certificateIssueSteps,
+  certificatePdfKeysOfUser,
+  deleteStaleCertificatePdfs,
   downloadCertificate,
   findMyCertificate,
   fixCertificateName,

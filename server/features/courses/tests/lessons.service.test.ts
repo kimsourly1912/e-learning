@@ -23,6 +23,8 @@ import { authorContext, buildCourse, errorOf, fileOf, PDF_BYTES, PNG_BYTES } fro
 
 let db: Db;
 let client: Client;
+/** For saves that add no image. */
+const noFiles = createMemoryFileStore().store;
 
 beforeEach(async () => {
   ({ db, client } = await createTestDb());
@@ -57,6 +59,7 @@ describe("editing lessons", () => {
     const { videoId } = await buildCourse(db);
     const saved = await updateLesson({
       ...authorContext(db),
+      files: noFiles,
       input: { id: videoId, expectedVersion: 1, title: "Welcome!", durationSeconds: 320, video: { source: "vimeo", ref: "76979871" } },
     });
     expect(saved).toMatchObject({ id: videoId, title: "Welcome!", durationSeconds: 320, video: { source: "vimeo", ref: "76979871" }, version: 2 });
@@ -65,17 +68,17 @@ describe("editing lessons", () => {
   it("a stale version gets 409 VERSION_CONFLICT", async () => {
     const context = authorContext(db);
     const { videoId } = await buildCourse(db);
-    await updateLesson({ ...context, input: { id: videoId, expectedVersion: 1, title: "A", durationSeconds: 300 } });
-    const error = await errorOf(updateLesson({ ...context, input: { id: videoId, expectedVersion: 1, title: "B", durationSeconds: 300 } }));
+    await updateLesson({ ...context, files: noFiles, input: { id: videoId, expectedVersion: 1, title: "A", durationSeconds: 300 } });
+    const error = await errorOf(updateLesson({ ...context, files: noFiles, input: { id: videoId, expectedVersion: 1, title: "B", durationSeconds: 300 } }));
     expect(error).toMatchObject({ code: "VERSION_CONFLICT", status: 409, data: { currentVersion: 2 } });
   });
 
   it("refuses fields of another lesson type", async () => {
     const context = authorContext(db);
     const { videoId, documentId } = await buildCourse(db);
-    const body = await errorOf(updateLesson({ ...context, input: { id: videoId, expectedVersion: 1, title: "A", durationSeconds: 1, documentBody: { type: "doc" } } }));
+    const body = await errorOf(updateLesson({ ...context, files: noFiles, input: { id: videoId, expectedVersion: 1, title: "A", durationSeconds: 1, documentBody: { type: "doc" } } }));
     expect(body).toMatchObject({ code: "LESSON_FIELDS_DONT_FIT", status: 400 });
-    const video = await errorOf(updateLesson({ ...context, input: { id: documentId, expectedVersion: 1, title: "A", durationSeconds: 1, video: { source: "youtube", ref: "dQw4w9WgXcQ" } } }));
+    const video = await errorOf(updateLesson({ ...context, files: noFiles, input: { id: documentId, expectedVersion: 1, title: "A", durationSeconds: 1, video: { source: "youtube", ref: "dQw4w9WgXcQ" } } }));
     expect(video).toMatchObject({ code: "LESSON_FIELDS_DONT_FIT" });
   });
 
@@ -89,7 +92,7 @@ describe("editing lessons", () => {
         { type: "paragraph", attrs: { onclick: "alert(1)" }, content: [{ type: "text", text: "<script>x</script>", marks: [{ type: "link", attrs: { href: "javascript:alert(1)" } }] }] },
       ],
     };
-    const saved = await updateLesson({ ...authorContext(db), input: { id: documentId, expectedVersion: 1, title: "Reading", durationSeconds: 600, documentBody } });
+    const saved = await updateLesson({ ...authorContext(db), files: noFiles, input: { id: documentId, expectedVersion: 1, title: "Reading", durationSeconds: 600, documentBody } });
     expect(saved.documentBody).toEqual({
       type: "doc",
       content: [
@@ -202,7 +205,7 @@ describe("lesson files", () => {
         { type: "image", attrs: { src: src.replace(documentId, videoId) } },
       ],
     };
-    const saved = await updateLesson({ ...context, input: { id: documentId, expectedVersion: 1, title: "Reading", durationSeconds: 600, documentBody } });
+    const saved = await updateLesson({ ...context, files: store, input: { id: documentId, expectedVersion: 1, title: "Reading", durationSeconds: 600, documentBody } });
     expect(saved.documentBody).toEqual({ type: "doc", content: [{ type: "image", attrs: { src, alt: "Diagram", title: null } }] });
     expect(await errorOf(uploadLessonImage({ ...context, files: store, input: { id: videoId, file: fileOf(PNG_BYTES, "a.png", "image/png") } }))).toMatchObject({ code: "LESSON_FIELDS_DONT_FIT" });
   });
@@ -215,7 +218,7 @@ describe("lesson files", () => {
     const second = await uploadLessonImage({ ...context, files: store, input: { id: documentId, file: fileOf(PNG_BYTES, "b.png", "image/png") } });
     const image = (src: string) => ({ type: "image", attrs: { src } });
     const save = (expectedVersion: number, content: unknown[]) =>
-      updateLesson({ ...context, input: { id: documentId, expectedVersion, title: "Reading", durationSeconds: 600, documentBody: { type: "doc", content } } });
+      updateLesson({ ...context, files: store, input: { id: documentId, expectedVersion, title: "Reading", durationSeconds: 600, documentBody: { type: "doc", content } } });
 
     await save(1, [image(first.src), image(second.src)]);
     expect(await db.select().from(outboxMessages).all()).toHaveLength(0);
@@ -224,7 +227,28 @@ describe("lesson files", () => {
     const queued = await db.select().from(outboxMessages).all();
     expect(queued.map((row) => JSON.parse(row.payloadJson))).toEqual([{ key: first.src.replace(/^\/files\//, "") }]);
 
-    await updateLesson({ ...context, input: { id: documentId, expectedVersion: 3, title: "Renamed", durationSeconds: 600 } });
+    await updateLesson({ ...context, files: store, input: { id: documentId, expectedVersion: 3, title: "Renamed", durationSeconds: 600 } });
     expect(await db.select().from(outboxMessages).all()).toHaveLength(1);
+  });
+
+  it("refuses a save that adds an image no longer stored (409 IMAGE_MISSING), and checks only the images it adds", async () => {
+    const context = authorContext(db);
+    const { documentId } = await buildCourse(db);
+    const { store, files } = createMemoryFileStore();
+    const kept = await uploadLessonImage({ ...context, files: store, input: { id: documentId, file: fileOf(PNG_BYTES, "a.png", "image/png") } });
+    const swept = await uploadLessonImage({ ...context, files: store, input: { id: documentId, file: fileOf(PNG_BYTES, "b.png", "image/png") } });
+    const image = (src: string) => ({ type: "image", attrs: { src } });
+    const save = (expectedVersion: number, content: unknown[]) =>
+      updateLesson({ ...context, files: store, input: { id: documentId, expectedVersion, title: "Reading", durationSeconds: 600, documentBody: { type: "doc", content } } });
+
+    await save(1, [image(kept.src)]);
+    // The daily job removed the unsaved image while the editor stayed open (M13).
+    files.delete(swept.src.replace(/^\/files\//, ""));
+    expect(await errorOf(save(2, [image(kept.src), image(swept.src)]))).toMatchObject({ code: "IMAGE_MISSING", status: 409, data: { srcs: [swept.src] } });
+    expect((await getLesson({ db, id: documentId })).version).toBe(2);
+
+    // An image the saved document already shows isn't checked again: a text edit still saves.
+    files.delete(kept.src.replace(/^\/files\//, ""));
+    expect((await save(2, [image(kept.src), { type: "paragraph", content: [{ type: "text", text: "More" }] }])).version).toBe(3);
   });
 });

@@ -117,3 +117,12 @@ export function invalidCourseStateError(message: string) {
 export function slugLockedError() {
   return appError("SLUG_LOCKED", { status: 409, message: "The slug can't change after the course was first published" });
 }
+
+/**
+ * The saved document adds an image that is no longer stored: an upload nothing saved for 7 days is removed by the
+ * daily cleanup (M13, decision 0036). Saving it would leave a broken image, so the author uploads it again. `srcs`
+ * are the image addresses as the editor shows them.
+ */
+export function imageMissingError(srcs: string[]) {
+  return appError("IMAGE_MISSING", { status: 409, message: "An image in this document is no longer stored", data: { srcs } });
+}

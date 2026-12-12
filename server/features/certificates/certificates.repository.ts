@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { certificates } from "#server/db/schema/certificates";
 import type { Db } from "#server/utils/db";
 
@@ -60,6 +60,14 @@ export function findCertificateOfUser(options: { db: Db; userId: string; id: str
     .from(certificates)
     .where(and(eq(certificates.id, id), eq(certificates.userId, userId)))
     .get();
+}
+
+/** Which of these certificate ids still have a row (the daily job's stale PDF cache check). */
+export async function listExistingCertificateIds(options: { db: Db; ids: string[] }) {
+  const { db, ids } = options;
+  if (ids.length === 0) return new Set<string>();
+  const rows = await db.select({ id: certificates.id }).from(certificates).where(inArray(certificates.id, ids)).all();
+  return new Set(rows.map((row) => row.id));
 }
 
 /** The learner's certificates, newest first (certificates_mine_idx). */

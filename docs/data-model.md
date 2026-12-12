@@ -617,12 +617,15 @@ same batch as the change, delivered after commit, at least once.
 | `created_at` | `INTEGER NOT NULL` |  |
 | `sent_at` | `INTEGER` | `CHECK ((status = 'sent') = (sent_at is not null))`. |
 
-Index: `outbox_messages_due_idx` on `(status, next_attempt_at)`. Old sent and dead rows are removed by the daily
-cleanup job (M13).
+Index: `outbox_messages_due_idx` on `(status, next_attempt_at)`. The daily cleanup job (M13) deletes sent rows 7 days
+after `sent_at` and dead rows 30 days after `created_at`; an account deletion deletes every email row to that address
+(owner's decisions, Dec 12).
 
 #### `audit_events`
 
-Your author actions (publish, unpublish, remove, certificate name fix) and account deletions.
+Your author actions (publish, unpublish, remove, certificate name fix) and account deletions. An `account.delete` row
+names no user (actor null, target a fresh random id, metadata counts only), and the deletion replaces the user's id in
+older rows with `deleted-user` (actor: null), so no table keeps it (owner's decision, Dec 12, M13).
 
 | Column | Type | Rules |
 | --- | --- | --- |
@@ -650,7 +653,7 @@ Two rules cover almost every relation: a deleted user takes all their rows with 
 
 | Parent → child | On delete | Why | API | UI |
 | --- | --- | --- | --- | --- |
-| `user` → every learner table (profiles, progress, attempts, tries, certificates, points, stats, badges, reports about them) | cascade | Agreed account deletion | Account delete returns 204. Later verify links return 404. | Warning first, with a reminder to download certificate PDFs. Verify page: "Certificate not found". |
+| `user` → every learner table (profiles, progress, attempts, tries, certificates, points, stats, badges, replays, reports about them) | cascade | Agreed account deletion | `account.delete` returns `{ deleted: true }` (M13). Later verify links return 404. | Warning first, with a reminder to download certificate PDFs. Verify page: "Certificate not found". |
 | `user` → `nickname_reports.reporter_user_id` | set null | The report is still useful to you | n/a | Report shows "reporter deleted" |
 | `user` → `session`, `account` | cascade (Better Auth) | Ends every sign-in at once | n/a | Signed out |
 | `categories` → `courses` | restrict | A course always has a category once published | 409 `CATEGORY_IN_USE` | "Move its courses to another category first" |
@@ -692,6 +695,7 @@ You agreed to these on Dec 11, 2026 (the two M7 items in the M7 build). These ch
 
 - **Certificate name lock (M11):** after the learner's first certificate only the author's typo fix changes the name; the fix also updates the profile name while it still holds the old one, and leaves other certificates as issued. A trigger on `profiles` enforces it.
 - **Leaderboards, reports and the lesson cap (M12, owner's decisions):** at most 20 lessons of any kind a Cambodia day per learner (`lesson_done` and quiz lessons' `quiz_first_pass`, M12 review), checked inside the ledger insert; lessons past it count as done and are never paid ([decision 0033](decisions/0033-daily-lesson-points-cap.md)). The verify replay pays at each award's value with no streak, and any late certificate pays no streak day ([decision 0034](decisions/0034-verify-replay-and-late-certificates-pay-no-streak-day.md)). A nickname reset lets the learner change it at once; one decision closes all open reports of that nickname; visitors see both boards (top 50); reporting needs a verified email, 5 a minute (`RATE_LIMIT_REPORT`). The Monday job runs on the 5-minute cron from Sunday 17:05 UTC (Monday 00:05 Cambodia), once per week by its run key, so a failed run is retried.
+- **Account deletion, cleanup and stats (M13, owner's decisions):** see [decision 0036](decisions/0036-account-deletion-cleanup-and-stats.md): deletion needs a sign-in within 24 hours and refuses the author; no table keeps the user's id (audit rows included); cleanup keeps sent outbox rows 7 days, dead ones 30, unsaved uploads 7; stats count per course and in total, all time.
 - **Exam answer saves (M11):** `exam.saveAnswer` has its own limit of 60 a minute per learner (`RATE_LIMIT_EXAM`), see [decision 0030](decisions/0030-exam-answer-saves-have-a-per-learner-limit.md).
 
 ## Defaults I picked

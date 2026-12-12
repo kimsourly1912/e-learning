@@ -27,7 +27,7 @@ import { getCourseView } from "./courses.service";
 import type { AuthorContext } from "./courses.types";
 import { EMPTY_DOCUMENT, sanitizeDocument, storedDocumentImageKeys } from "./document.rules";
 import { fileKey, fileUrl, sniffImage, sniffPdf } from "./files.rules";
-import { r2DeleteSteps, readUpload, withStoredFile } from "./files.service";
+import { r2DeleteSteps, readUpload, requireStoredImages, withStoredFile } from "./files.service";
 import {
   deleteLessonStatement,
   findLesson,
@@ -145,6 +145,8 @@ async function saveLessonChanges(options: SaveLessonOptions) {
 }
 
 export interface UpdateLessonOptions extends AuthorContext {
+  /** Checks that images a document save adds are still stored (M13: the daily job removes unsaved ones). */
+  files: FileStore;
   input: LessonUpdateInput;
 }
 
@@ -153,9 +155,10 @@ export interface UpdateLessonOptions extends AuthorContext {
  * (sanitized here before it is saved, decision 0017). Fields of another type are refused. Progress points at the
  * lesson id, so fixing text or swapping a video keeps every learner's progress (spec). Images that the old body
  * showed and the new one doesn't are queued for deletion from R2 in the same batch, so they stop being served.
+ * Images it adds must still be stored (409 IMAGE_MISSING otherwise; the daily job removes uploads unsaved for 7 days).
  */
 export async function updateLesson(options: UpdateLessonOptions) {
-  const { input, ...context } = options;
+  const { input, files, ...context } = options;
   const { db, now, afterCommit } = context;
   const lesson = await requireLiveLesson(db, input.id);
   if (lesson.version !== input.expectedVersion) throw versionConflictError(lesson.version);
@@ -170,8 +173,12 @@ export async function updateLesson(options: UpdateLessonOptions) {
   let removedImages: string[] = [];
   if (input.documentBody !== undefined) {
     changes.documentBody = JSON.stringify(sanitizeDocument({ input: input.documentBody, lessonId: lesson.id }));
-    const kept = new Set(storedDocumentImageKeys(changes.documentBody));
-    removedImages = storedDocumentImageKeys(lesson.documentBody).filter((key) => !kept.has(key));
+    const savedKeys = storedDocumentImageKeys(changes.documentBody);
+    const oldKeys = storedDocumentImageKeys(lesson.documentBody);
+    const kept = new Set(savedKeys);
+    removedImages = oldKeys.filter((key) => !kept.has(key));
+    const shown = new Set(oldKeys);
+    await requireStoredImages({ files, keys: savedKeys.filter((key) => !shown.has(key)) });
   }
 
   const r2 = r2DeleteSteps({ db, keys: removedImages, now });

@@ -33,6 +33,9 @@ export const POLICIES = {
   "health.check": anyone,
   "profile.get": signedIn,
   "profile.update": signedIn,
+  // Account deletion (M13): the caller's own account only. The service refuses the author and a session that signed in
+  // more than 24 hours ago (owner's decision, M13).
+  "account.delete": signedIn,
   // Public catalog and course pages (M6): published courses only, no question data.
   "catalog.list": anyone,
   "course.getPublic": anyone,
@@ -68,6 +71,8 @@ export const POLICIES = {
   "report.create": verifiedLearner,
   "report.listOpen": author,
   "report.resolve": author,
+  // Author stats (M13): counts only, no learner ids.
+  "stats.overview": author,
   // Course authoring (M4): the author only.
   "category.list": author,
   "category.create": author,

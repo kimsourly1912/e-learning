@@ -1,3 +1,4 @@
+import { accountProcedures } from "#server/features/accounts/accounts.procedures";
 import {
   catalogProcedures,
   categoryProcedures,
@@ -14,10 +15,12 @@ import { profileProcedures } from "#server/features/profiles/profiles.procedures
 import { documentProcedures, learnProcedures, progressProcedures } from "#server/features/progress/progress.procedures";
 import { quizProcedures } from "#server/features/progress/quiz.procedures";
 import { reportProcedures } from "#server/features/reports/reports.procedures";
+import { statsProcedures } from "#server/features/stats/stats.procedures";
 import { os } from "./base";
 
 /** Every procedure, one entry per feature. The type check fails if a contract procedure is missing. */
 export const router = os.router({
+  account: accountProcedures,
   catalog: catalogProcedures,
   category: categoryProcedures,
   certificate: certificateProcedures,
@@ -34,4 +37,5 @@ export const router = os.router({
   quiz: quizProcedures,
   report: reportProcedures,
   section: sectionProcedures,
+  stats: statsProcedures,
 });

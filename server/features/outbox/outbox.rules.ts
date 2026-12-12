@@ -13,3 +13,14 @@ export function retryDelayMs(attempts: number) {
 export function isOutOfAttempts(attempts: number) {
   return attempts >= OUTBOX_MAX_ATTEMPTS;
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** A sent message is deleted this long after it was sent: emails hold one-time links (owner's decision, M13). */
+export const SENT_KEEP_MS = 7 * DAY_MS;
+/** A dead message is deleted this long after it was made, leaving time to look at the failure (owner's decision, M13). */
+export const DEAD_KEEP_MS = 30 * DAY_MS;
+
+/** The times before which sent and dead messages are old enough to delete. */
+export function outboxCleanupCutoffs(now: number) {
+  return { sentBefore: now - SENT_KEEP_MS, deadCreatedBefore: now - DEAD_KEEP_MS };
+}

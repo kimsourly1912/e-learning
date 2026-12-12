@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, lte, or } from "drizzle-orm";
+import { and, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { outboxMessages } from "#server/db/schema/outbox";
 import type { Db } from "#server/utils/db";
 
@@ -105,4 +105,35 @@ export function markFailedStatement(options: MarkFailedOptions) {
 export function getOutboxMessage(options: { db: Db; id: string }) {
   const { db, id } = options;
   return db.select().from(outboxMessages).where(eq(outboxMessages.id, id)).get();
+}
+
+export interface DeleteEmailsToOptions {
+  db: Db;
+  email: string;
+}
+
+/**
+ * Every email message to this address, sent or not (account deletion, M13): an unsent one is never sent, and no row
+ * keeps the address. Emails are compared without case.
+ */
+export function deleteEmailsToStatement(options: DeleteEmailsToOptions) {
+  const { db, email } = options;
+  return db
+    .delete(outboxMessages)
+    .where(and(eq(outboxMessages.kind, "email"), sql`lower(json_extract(${outboxMessages.payloadJson}, '$.to')) = ${email.toLowerCase()}`));
+}
+
+export interface DeleteOldMessagesOptions {
+  db: Db;
+  sentBefore: number;
+  deadCreatedBefore: number;
+}
+
+/** Sent messages sent before `sentBefore`, and dead ones made before `deadCreatedBefore`. Pending ones always stay. */
+export function deleteOldMessagesStatement(options: DeleteOldMessagesOptions) {
+  const { db, sentBefore, deadCreatedBefore } = options;
+  return db.delete(outboxMessages).where(or(
+    and(eq(outboxMessages.status, "sent"), lte(outboxMessages.sentAt, sentBefore)),
+    and(eq(outboxMessages.status, "dead"), lte(outboxMessages.createdAt, deadCreatedBefore)),
+  ));
 }

@@ -9,7 +9,8 @@ import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
 import { isUniqueViolation } from "#server/utils/db-errors";
 import { sharedError } from "#server/utils/errors";
-import type { FileStore } from "#server/utils/file-store";
+import { sweepFiles } from "#server/utils/file-store";
+import type { FileStore, StoredFileInfo } from "#server/utils/file-store";
 import { newCertificateId } from "#server/utils/ids";
 import { buildCertificatePdf } from "./certificate-pdf";
 import type { CertificateFonts } from "./certificate-pdf";
@@ -22,8 +23,9 @@ import {
   fixNameStatement,
   insertCertificateStatement,
   listCertificatesOfUser,
+  listExistingCertificateIds,
 } from "./certificates.repository";
-import { issuedOnLabel, pdfCacheKey, pdfFileName } from "./certificates.rules";
+import { certificateIdFromCacheKey, issuedOnLabel, PDF_CACHE_PREFIX, pdfCacheKey, pdfFileName } from "./certificates.rules";
 
 // Certificates. M10 issues them (exams feature); M11 adds the verify page's read, the PDF and the author's typo fix.
 // A certificate is written once and never changes (agreed), except that fix. The caller of certificateIssueSteps (the
@@ -183,4 +185,32 @@ export async function fixCertificateName(options: FixCertificateNameOptions) {
   const saved = await findCertificateById({ db, id: certificateId });
   if (!saved) throw certificateNotFoundError();
   return toFixNameResult(saved);
+}
+
+/**
+ * The R2 keys of the learner's cached PDFs, for account deletion (plan M13): the caller queues their deletes through
+ * the outbox in its batch. A key with no cached file is harmless (an R2 delete of a missing key succeeds).
+ */
+export async function certificatePdfKeysOfUser(options: { db: Db; userId: string }) {
+  const { db, userId } = options;
+  const rows = await listCertificatesOfUser({ db, userId });
+  return rows.map((row) => pdfCacheKey(row.id));
+}
+
+/**
+ * The daily job's stale cache sweep (plan M13): deletes every cached PDF whose certificate no longer exists, for
+ * example one a download wrote while its owner was deleting the account, or one whose outbox delete died. A cached PDF
+ * of a live certificate is never stale: the typo fix deletes the old copy itself. Returns how many it deleted.
+ */
+export async function deleteStaleCertificatePdfs(options: { db: Db; files: FileStore }) {
+  const { db, files } = options;
+  async function pick(page: StoredFileInfo[]) {
+    const named = page.flatMap((file) => {
+      const id = certificateIdFromCacheKey(file.key);
+      return id ? [{ key: file.key, id }] : [];
+    });
+    const existing = await listExistingCertificateIds({ db, ids: named.map((file) => file.id) });
+    return named.filter((file) => !existing.has(file.id)).map((file) => file.key);
+  }
+  return sweepFiles({ files, prefix: PDF_CACHE_PREFIX, pick });
 }

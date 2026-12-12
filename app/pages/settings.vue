@@ -3,6 +3,7 @@ import * as v from "valibot";
 import type { ProfileView } from "#shared/contracts/profile";
 import { nicknameSchema } from "#shared/profiles";
 import type { AvatarId } from "#shared/profiles";
+import { DeleteAccount } from "~/features/accounts";
 import { authClient, authErrorMessage, useTurnstile } from "~/features/auth";
 import { AvatarPicker, profileErrorMessage } from "~/features/profiles";
 import { rpcErrorCode, rpcRequestId, useRpc } from "~/utils/rpc";
@@ -238,5 +239,10 @@ onMounted(load);
     >
       Sign out
     </UButton>
+
+    <DeleteAccount
+      v-if="session.data?.user"
+      class="mt-10"
+    />
   </UContainer>
 </template>

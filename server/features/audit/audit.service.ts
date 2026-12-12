@@ -1,6 +1,6 @@
 import type { Db } from "#server/utils/db";
 import { newId } from "#server/utils/ids";
-import { insertAuditEventStatement } from "./audit.repository";
+import { forgetUserStatement, insertAuditEventStatement } from "./audit.repository";
 
 /**
  * Ids, codes, counts and flags only. Never names, emails or free text a person typed:
@@ -35,4 +35,9 @@ export function auditEventStatement(options: AuditEventOptions) {
     requestId,
     now,
   });
+}
+
+/** The statement that takes a deleted user's id out of older audit rows. Put it in the deletion's batch. */
+export function forgetUserInAuditStatement(options: { db: Db; userId: string }) {
+  return forgetUserStatement(options);
 }

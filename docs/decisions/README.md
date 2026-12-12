@@ -39,3 +39,4 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0033](0033-daily-lesson-points-cap.md) | At most 20 lessons a day pay points | Accepted |
 | [0034](0034-verify-replay-and-late-certificates-pay-no-streak-day.md) | The verify replay and late certificates pay no streak day | Accepted (for review) |
 | [0035](0035-boards-read-visible-learners-through-a-profiles-subquery.md) | The boards read who is visible through a subquery from the profiles feature | Accepted (for review) |
+| [0036](0036-account-deletion-cleanup-and-stats.md) | Account deletion, the daily cleanup job and author stats | Accepted |
