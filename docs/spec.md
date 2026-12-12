@@ -154,6 +154,8 @@ All questions are graded on the server, because one person cannot grade 5,000 le
 - **Name characters (decided Dec 12):** Latin letters only for v1 (A to Z, accents allowed), plus spaces, hyphens and apostrophes, 1 to 100 characters. The page says so when a name has other characters. Khmer names come later, with a Khmer font.
 - **Name lock (decided Dec 12):** once a learner's first certificate is issued, they can't change their certificate name any more. Only your typo fix can. It corrects that certificate and, if the learner's saved name still holds the typo, the saved name too, so their next certificate is right. Their other certificates stay as issued. The learner sees "Ask the author to fix a typo" ([decision 0029](decisions/0029-certificate-name-locks-at-first-certificate.md)).
 - **Verify page link (decided Dec 12):** "Earn your own certificate" links to the course while it is published, and to the catalog after you unpublish it. The certificate stays valid either way.
+- **Verify page indexing (decided Dec 12):** the verify page asks search engines not to index it, because it shows the learner's full name. Learners can still share the link ([decision 0031](decisions/0031-verify-page-is-noindex.md)).
+- **Finding a certificate to fix (decided Dec 12):** your fix form takes the learner's verify link, or the bare certificate id, and reads the id from it. There is no separate lookup page in v1 ([decision 0032](decisions/0032-author-fixes-a-certificate-name-from-the-verify-link.md)).
 - **Format (agreed Dec 11):** the verify web page, plus a PDF to download. The PDF carries the QR code that links back to the verify page.
 
 ### Points, streaks and badges

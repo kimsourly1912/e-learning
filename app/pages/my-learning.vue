@@ -2,11 +2,12 @@
 import type { MyLearningCourse } from "#shared/contracts/progress";
 import { useSignedIn } from "~/features/auth";
 import { lessonPath, signInPath } from "~/features/catalog";
+import { MyCertificates } from "~/features/certificates";
 import { carryOverWatchedVideos } from "~/features/learn";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
 // My learning (plan M8): the learner's courses in progress, most recent first, and finished ones (final exam
-// passed, from M10). Percent done is worked out on the server on each read. Links into a lesson are full page loads:
+// passed, from M10) and certificates (M11). Percent done is worked out on the server on each read. Links into a lesson are full page loads:
 // the player pages have their own CSP (YouTube and Vimeo).
 
 definePageMeta({ layout: "learn" });
@@ -17,7 +18,8 @@ const signedIn = useSignedIn();
 
 const { data, error, refresh } = await useAsyncData("my-learning", async () => {
   try {
-    return await rpc.learn.myLearning();
+    const [learning, certificates] = await Promise.all([rpc.learn.myLearning(), rpc.certificate.listMine()]);
+    return { ...learning, certificates: certificates.certificates };
   } catch (caught) {
     if (rpcErrorCode(caught) === "UNAUTHENTICATED") return null;
     throw caught;
@@ -148,6 +150,13 @@ function continuePath(course: MyLearningCourse) {
             />
           </li>
         </ul>
+      </section>
+
+      <section class="mt-10">
+        <h2 class="text-lg font-semibold">
+          Certificates
+        </h2>
+        <MyCertificates :certificates="data.certificates" />
       </section>
     </template>
   </UContainer>

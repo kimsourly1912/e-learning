@@ -2,6 +2,7 @@
 import type { ExamView } from "#shared/contracts/exam";
 import { useSignedIn } from "~/features/auth";
 import { signInPath } from "~/features/catalog";
+import { CertificateDownloadButton, verifyPath } from "~/features/certificates";
 import { CertificateNameForm, ExamTry, ExamTryResult } from "~/features/learn";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
@@ -22,6 +23,8 @@ const view = ref<ExamView | null>(null);
 const loadFailed = ref(false);
 const starting = ref(false);
 const editingName = ref(false);
+/** The learner has a certificate, so the server won't change their name (decision 0029). */
+const nameLocked = ref(false);
 
 const NOT_FOUND_CODES = ["COURSE_NOT_FOUND", "VALIDATION_FAILED"];
 
@@ -30,6 +33,7 @@ async function load() {
   try {
     view.value = await rpc.exam.get({ courseSlug: courseSlug.value });
     signedIn.value = true;
+    await loadNameLock();
   } catch (caught) {
     const code = rpcErrorCode(caught);
     if (code === "UNAUTHENTICATED") {
@@ -41,6 +45,16 @@ async function load() {
       return;
     }
     loadFailed.value = true;
+  }
+}
+
+/** Whether the name is locked, to hide the edit. Only a hint: the server refuses the edit either way. */
+async function loadNameLock() {
+  if (view.value?.status !== "ready" || view.value.certificateName === null) return;
+  try {
+    nameLocked.value = (await rpc.certificate.listMine()).certificates.length > 0;
+  } catch {
+    nameLocked.value = false;
   }
 }
 
@@ -179,6 +193,16 @@ const needsName = computed(() => view.value?.status === "ready" && (view.value.c
               <p class="mt-3 text-sm text-muted">
                 Certificate ID: <span class="font-mono">{{ view.certificate.id }}</span>
               </p>
+              <div class="mt-4 flex flex-wrap items-center gap-3">
+                <CertificateDownloadButton :certificate-id="view.certificate.id" />
+                <NuxtLink
+                  :to="verifyPath(view.certificate.id)"
+                  class="text-sm text-primary hover:underline"
+                  data-testid="certificate-verify-link"
+                >
+                  Verify link
+                </NuxtLink>
+              </div>
             </div>
             <UAlert
               v-else-if="view.certificatePending === 'verify_email'"
@@ -232,6 +256,7 @@ const needsName = computed(() => view.value?.status === "ready" && (view.value.c
               :current="view.certificateName"
               @saved="onNameSaved"
               @cancel="editingName = false"
+              @locked="nameLocked = true; editingName = false"
             />
             <template v-else>
               <p
@@ -240,6 +265,7 @@ const needsName = computed(() => view.value?.status === "ready" && (view.value.c
               >
                 Name on the certificate: <span class="font-medium">{{ view.certificateName }}</span>
                 <UButton
+                  v-if="!nameLocked"
                   class="ml-2"
                   size="xs"
                   color="neutral"
@@ -247,6 +273,13 @@ const needsName = computed(() => view.value?.status === "ready" && (view.value.c
                   label="Change"
                   @click="editingName = true"
                 />
+              </p>
+              <p
+                v-if="nameLocked"
+                class="text-sm text-muted"
+                data-testid="exam-name-locked"
+              >
+                Your name is locked because you already have a certificate. Ask the author to fix a typo.
               </p>
               <UButton
                 icon="i-lucide-play"

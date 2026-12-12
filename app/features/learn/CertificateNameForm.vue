@@ -9,7 +9,7 @@ import { rpcErrorCode, useRpc } from "~/utils/rpc";
 // one). An issued certificate keeps the name it was issued with.
 
 const props = defineProps<{ current: string | null }>();
-const emit = defineEmits<{ saved: [name: string]; cancel: [] }>();
+const emit = defineEmits<{ saved: [name: string]; cancel: []; locked: [] }>();
 
 const rpc = useRpc();
 const name = ref(props.current ?? "");
@@ -46,6 +46,8 @@ async function save() {
     const code = rpcErrorCode(caught);
     error.value = profileErrorMessage(code);
     if (code === "VERSION_CONFLICT") await loadVersion();
+    // The server locked the name (a certificate exists): the page stops offering the edit.
+    if (code === "CERTIFICATE_NAME_LOCKED") emit("locked");
   } finally {
     saving.value = false;
   }

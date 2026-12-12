@@ -1,0 +1,138 @@
+import { mountSuspended } from "@nuxt/test-utils/runtime";
+import { flushPromises } from "@vue/test-utils";
+import { ORPCError } from "@orpc/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import FixCertificateName from "~/features/certificates/FixCertificateName.vue";
+import MyCertificates from "~/features/certificates/MyCertificates.vue";
+import VerifiedCertificate from "~/features/certificates/VerifiedCertificate.vue";
+import { formatIssuedOn } from "~/features/certificates/format";
+
+const rpc = vi.hoisted(() => ({
+  certificate: { verify: vi.fn(), fixName: vi.fn(), download: vi.fn(), listMine: vi.fn() },
+}));
+vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));
+
+const ID = "7GqLx2VbN9pRtY4kWm3sZa";
+// 31 Dec 2026, 20:00 UTC is already 1 January 2027 in Cambodia (UTC+7).
+const NEW_YEAR_IN_CAMBODIA = Date.UTC(2026, 11, 31, 20, 0, 0);
+
+describe("formatIssuedOn", () => {
+  it("prints the date in Cambodia time, like the PDF", () => {
+    expect(formatIssuedOn(NEW_YEAR_IN_CAMBODIA)).toBe("1 January 2027");
+    expect(formatIssuedOn(Date.UTC(2026, 11, 11, 3, 0, 0))).toBe("11 December 2026");
+  });
+});
+
+describe("VerifiedCertificate", () => {
+  const certificate = { status: "valid" as const, fullName: "Sok Dara", courseTitle: "SQL basics", issuedAt: NEW_YEAR_IN_CAMBODIA };
+
+  it("shows the status, name, course and date, and links to the course while it is published", async () => {
+    const wrapper = await mountSuspended(VerifiedCertificate, { props: { certificate: { ...certificate, courseSlug: "sql-basics" } } });
+    expect(wrapper.get("[data-testid=verify-status]").text()).toBe("Valid");
+    expect(wrapper.get("[data-testid=verify-name]").text()).toBe("Sok Dara");
+    expect(wrapper.get("[data-testid=verify-course]").text()).toBe("SQL basics");
+    expect(wrapper.get("[data-testid=verify-date]").text()).toBe("Issued on 1 January 2027");
+    expect(wrapper.get("[data-testid=verify-earn]").attributes("href")).toBe("/courses/sql-basics");
+  });
+
+  it("links to the catalog when the course is no longer published", async () => {
+    const wrapper = await mountSuspended(VerifiedCertificate, { props: { certificate: { ...certificate, courseSlug: null } } });
+    expect(wrapper.get("[data-testid=verify-earn]").attributes("href")).toBe("/courses");
+  });
+});
+
+describe("MyCertificates", () => {
+  it("lists each certificate with its download and its verify link, and explains an empty list", async () => {
+    const wrapper = await mountSuspended(MyCertificates, {
+      props: { certificates: [{ id: ID, fullName: "Sok Dara", courseTitle: "SQL basics", issuedAt: NEW_YEAR_IN_CAMBODIA }] },
+    });
+    const item = wrapper.get(`[data-testid=my-certificate-${ID}]`);
+    expect(item.text()).toContain("SQL basics");
+    expect(item.get("[data-testid=certificate-download]").text()).toContain("Download PDF");
+    expect(item.get("[data-testid=certificate-verify-link]").attributes("href")).toBe(`/verify/${ID}`);
+
+    const empty = await mountSuspended(MyCertificates, { props: { certificates: [] } });
+    expect(empty.text()).toContain("Pass a course's final exam");
+    expect(empty.find("[data-testid=my-certificates]").exists()).toBe(false);
+  });
+});
+
+function conflict(currentVersion: number) {
+  return new ORPCError("VERSION_CONFLICT", { status: 409, data: { currentVersion } });
+}
+
+describe("FixCertificateName", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    rpc.certificate.verify.mockResolvedValue({ status: "valid", fullName: "Sok Dra", courseTitle: "SQL basics", issuedAt: NEW_YEAR_IN_CAMBODIA, courseSlug: null });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.clearAllMocks();
+  });
+
+  async function fill(wrapper: Awaited<ReturnType<typeof mountSuspended>>, link: string, name: string) {
+    await wrapper.get("[data-testid=fix-link]").setValue(link);
+    await wrapper.get("[data-testid=fix-name]").setValue(name);
+    await vi.advanceTimersByTimeAsync(500);
+    await flushPromises();
+  }
+
+  it("reads the id from the pasted verify link, shows the certificate it found and sends the fix with version 1", async () => {
+    rpc.certificate.fixName.mockResolvedValue({ id: ID, fullName: "Sok Dara", nameCorrectedAt: 1, version: 2 });
+    const wrapper = await mountSuspended(FixCertificateName);
+    await fill(wrapper, `https://learn.angder.app/verify/${ID}`, "Sok Dara");
+    expect(rpc.certificate.verify).toHaveBeenCalledWith({ certificateId: ID });
+    expect(wrapper.get("[data-testid=fix-current-name]").text()).toBe("Sok Dra");
+
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(rpc.certificate.fixName).toHaveBeenCalledWith({ certificateId: ID, expectedVersion: 1, fullName: "Sok Dara" });
+  });
+
+  it("takes a bare id too, and sends the version of the fix it just made next time", async () => {
+    rpc.certificate.fixName.mockResolvedValue({ id: ID, fullName: "Sok Dara", nameCorrectedAt: 1, version: 2 });
+    const wrapper = await mountSuspended(FixCertificateName);
+    await fill(wrapper, ID, "Sok Dara");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    await wrapper.get("[data-testid=fix-name]").setValue("Sok Dara Chan");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(rpc.certificate.fixName).toHaveBeenLastCalledWith({ certificateId: ID, expectedVersion: 2, fullName: "Sok Dara Chan" });
+  });
+
+  it("doesn't send while the link isn't an id or the name isn't Latin", async () => {
+    const wrapper = await mountSuspended(FixCertificateName);
+    await fill(wrapper, "https://learn.angder.app/courses/sql", "សុខ ដារ៉ា");
+    expect(wrapper.get("[data-testid=fix-submit]").attributes("disabled")).toBeDefined();
+    await wrapper.get("form").trigger("submit");
+    expect(rpc.certificate.fixName).not.toHaveBeenCalled();
+    expect(rpc.certificate.verify).not.toHaveBeenCalled();
+  });
+
+  it("on a stale version reloads the certificate and waits for another press, which sends the server's version", async () => {
+    rpc.certificate.fixName.mockRejectedValueOnce(conflict(3)).mockResolvedValue({ id: ID, fullName: "Sok Dara", nameCorrectedAt: 1, version: 4 });
+    const wrapper = await mountSuspended(FixCertificateName);
+    await fill(wrapper, ID, "Sok Dara");
+    rpc.certificate.verify.mockClear();
+
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(wrapper.get("[data-testid=fix-error]").text()).toContain("fixed since you opened it");
+    expect(rpc.certificate.verify).toHaveBeenCalledTimes(1);
+    expect(rpc.certificate.fixName).toHaveBeenCalledTimes(1);
+
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(rpc.certificate.fixName).toHaveBeenLastCalledWith({ certificateId: ID, expectedVersion: 3, fullName: "Sok Dara" });
+  });
+
+  it("says so when no certificate has that id", async () => {
+    rpc.certificate.verify.mockRejectedValue(new ORPCError("CERTIFICATE_NOT_FOUND", { status: 404 }));
+    const wrapper = await mountSuspended(FixCertificateName);
+    await fill(wrapper, ID, "Sok Dara");
+    expect(wrapper.find("[data-testid=fix-missing]").exists()).toBe(true);
+    expect(wrapper.get("[data-testid=fix-submit]").attributes("disabled")).toBeDefined();
+  });
+});

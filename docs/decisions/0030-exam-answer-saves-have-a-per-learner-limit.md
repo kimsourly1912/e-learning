@@ -30,6 +30,8 @@ a timed try, as `quiz.submit` has ([0027](0027-lesson-quiz-grading-beside-the-an
 ## Consequences
 
 - Learners behind one IP never share this limit: the key holds the user id and no IP (tested).
-- A client that retries a refused save in a loop gets 429 `RATE_LIMITED` with `retry-after: 60`. The exam page (part
-  B) should keep the answer on the page and retry after a pause, and a learner can still submit.
+- A client that retries a refused save in a loop gets 429 `RATE_LIMITED` with `retry-after: 60`. The exam page keeps
+  the answer on the page and retries failed saves in the background (every 5 seconds, and after 60 seconds when the
+  error is `RATE_LIMITED`, so a limited learner isn't kept limited); the owner decided that on Dec 12. A learner can
+  still submit: the send waits for the saves first.
 - One more binding to create per environment before the production deploy (M14).

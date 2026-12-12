@@ -9,6 +9,14 @@ None right now.
 
 ## Answered
 
+### Verify page indexing and finding a certificate to fix (answered 2026-12-12, M11 part B)
+
+The owner decided both: (1) `/verify/<id>` sends `noindex` (meta robots and `X-Robots-Tag`) because it shows a
+learner's full name; learners can still share the link ([decision 0031](decisions/0031-verify-page-is-noindex.md));
+(2) the author's fix form takes the learner's verify link or the bare certificate id and reads the id from it, with no
+separate lookup page in v1 ([decision 0032](decisions/0032-author-fixes-a-certificate-name-from-the-verify-link.md)).
+Recorded in [spec.md](spec.md#certificates).
+
 ### Certificate typo fix, name lock and verify link (answered 2026-12-12, M11)
 
 The owner agreed to a per-learner exam save limit and to locking the certificate name at the first certificate (only

@@ -34,3 +34,5 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0028](0028-exam-tries-copy-questions-and-certificates-latin-names.md) | Exam tries copy their questions; a pass issues the certificate in the same batch; certificate names are Latin only | Accepted (for review) |
 | [0029](0029-certificate-name-locks-at-first-certificate.md) | The certificate name locks at the first certificate; only the author's typo fix changes it | Accepted |
 | [0030](0030-exam-answer-saves-have-a-per-learner-limit.md) | Exam answer saves have their own per-learner rate limit | Accepted |
+| [0031](0031-verify-page-is-noindex.md) | The verify page is kept out of search engines | Accepted |
+| [0032](0032-author-fixes-a-certificate-name-from-the-verify-link.md) | The author fixes a certificate name from the learner's verify link | Accepted |

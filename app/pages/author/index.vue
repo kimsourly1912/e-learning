@@ -3,6 +3,7 @@ import * as v from "valibot";
 import type { CourseSummaryView } from "#shared/contracts/course";
 import { courseTitleSchema, slugFromTitle, slugSchema } from "#shared/courses";
 import { CategoryManager, useAuthorErrors } from "~/features/authoring";
+import { FixCertificateName } from "~/features/certificates";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
 // The author area's home: every course (drafts too), a new-course form and the categories.
@@ -158,6 +159,16 @@ onMounted(load);
           Categories
         </h2>
         <CategoryManager class="mt-3" />
+      </section>
+
+      <section class="mt-12">
+        <h2 class="text-lg font-semibold">
+          Fix a certificate name
+        </h2>
+        <p class="mt-1 text-sm text-muted">
+          For a typo a learner reported. It fixes that certificate, and the learner's saved name if it still has the typo.
+        </p>
+        <FixCertificateName class="mt-4" />
       </section>
     </template>
   </UContainer>

@@ -201,6 +201,7 @@ Goal: anyone can verify a certificate, and the learner can download its PDF.
 - **Scope (decided Dec 12):** the learner's certificate name locks once their first certificate is issued; only your typo fix changes it, and it also fixes the learner's saved name when that still holds the old one ([decision 0029](decisions/0029-certificate-name-locks-at-first-certificate.md)). Exam answer saves get their own per-learner limit ([decision 0030](decisions/0030-exam-answer-saves-have-a-per-learner-limit.md)). "Earn your own certificate" links to the course while it is published, else to the catalog.
 - **Tables:** certificates (read and name fix); a trigger on profiles for the name lock.
 - **Endpoints and pages:** /verify/:id; certificate.verify (public GET), certificate.listMine, certificate.download, certificate.fixName.
+- **Part B (decided Dec 12):** the verify page sends `noindex` ([0031](decisions/0031-verify-page-is-noindex.md)); your typo fix form takes the verify link or the certificate id ([0032](decisions/0032-author-fixes-a-certificate-name-from-the-verify-link.md)); failed exam answer saves retry in the background.
 - **Build in two parts:** part A the server (procedures, PDF, lock, limit), part B the pages and e2e.
 - **Tests:** an unknown id gives the not found page; another learner can't download your PDF; a name fix clears the cache.
 - **Done when:** you scan the PDF's QR with your phone and land on a valid verify page.

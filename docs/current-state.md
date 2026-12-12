@@ -1,6 +1,6 @@
 # Current state
 
-Rewritten at the end of each milestone. Last update: M10 (2026-12-12).
+Rewritten at the end of each milestone. Last update: M11 (2026-12-12).
 
 ## Built
 
@@ -13,8 +13,8 @@ Rewritten at the end of each milestone. Last update: M10 (2026-12-12).
   `category.*`, `course.*`, `section.*`, `lesson.*` (M4), `question.*` and `course.publish`/`course.unpublish`
   (M5), the public `catalog.list` and `course.getPublic` (M6), the player's `learn.*`, `progress.*` and
   `document.download` (M8), `quiz.get` and `quiz.submit` (M9), and `exam.get`, `exam.start`, `exam.saveAnswer` and
-  `exam.submit` (M10). File uploads go as multipart through oRPC.
-  The two public reads are the only GET procedures; oRPC refuses GET for every other one, and the app client
+  `exam.submit` (M10), and `certificate.verify`, `listMine`, `download` and `fixName` (M11). File uploads go as multipart through oRPC.
+  The public reads (catalog, course page, `certificate.verify`) are the only GET procedures; oRPC refuses GET for every other one, and the app client
   picks the method from the contract ([decision 0023](decisions/0023-public-pages-read-through-get-procedures.md)).
 - **Auth (M3):** Better Auth 1.7 used directly at `/api/auth/*` (`server/auth/auth.ts`, `server/auth/instance.ts`;
   [decision 0013](decisions/0013-better-auth-direct-with-absolute-session-limit.md)). Google and email/password,
@@ -277,6 +277,11 @@ For M10:
 3. On staging after merge: fail a try and see section scores, then pass and see the certificate (plan M10 "done
    when"; passed locally on the built Worker, `exam.spec.ts`).
 
+For M11: after merge, on staging, pass an exam, download the PDF and scan its QR with your phone (plan M11 "done
+when"; passed locally with the QR decoded from the rendered PDF, `certificate.spec.ts`). Review decisions
+[0029](decisions/0029-certificate-name-locks-at-first-certificate.md) to
+[0032](decisions/0032-author-fixes-a-certificate-name-from-the-verify-link.md).
+
 ## Known gaps and notes
 
 - The Google sign-in and the real email send were not run end to end (no keys in the build container). The
@@ -307,6 +312,15 @@ For M10:
   413 `PAYLOAD_TOO_LARGE`). See `server/utils/request-body.ts`.
 - Editing a question regenerates its choice and item ids (decision 0021). Lesson quizzes refuse a stale submit
   (409 `QUIZ_CHANGED`, decision 0027); exam tries copy what they show, so edits never reach an open try.
+- **Certificates (M11):** `server/features/certificates/` (verify, PDF with QR cached in R2, `fixName`, name lock trigger
+  `profiles_certificate_name_locked`, migration `0010`; decisions 0029, 0030). App: `app/features/certificates/`.
+  `/verify/<id>` is SSR (cached 60 s, 404 status and "Certificate not found" for an unknown id) and sends `noindex`
+  as meta and `X-Robots-Tag` ([0031](decisions/0031-verify-page-is-noindex.md)). My learning lists certificates
+  (Download PDF, verify link); the exam page's passed state has the same. The exam page hides "Change" for a learner
+  with a certificate, and `CertificateNameForm` handles 409 `CERTIFICATE_NAME_LOCKED`. The author's "Fix a
+  certificate name" form on `/author` takes the verify link or the id ([0032](decisions/0032-author-fixes-a-certificate-name-from-the-verify-link.md)).
+  Failed exam answer saves retry in the background every 5 s (60 s after a 429) and stop on unmount. `certificate.spec.ts`
+  is M11's "done when": PDF, QR decoded with `pdftoppm` and `jsqr`, valid page, 404, lock, author fix.
 - Any new file that reads answer keys must be added to `test/unit/answer-keys.test.ts` with its reason (M10 added
   `courses/exam-pool.repository.ts` and `exams/exam-keys.repository.ts`).
 - The certificate of a pass that couldn't be issued at once (unverified email, a lesson added mid-try, a sweep
@@ -314,10 +328,10 @@ For M10:
 - `profiles.certificate_name` keeps its length check only (the Latin rule is in the input schema); the printed copy,
   `certificates.full_name`, has the full rule as a check. Tightening the profile check needs a table rebuild.
 - The certificate name is typed and changed on the exam page (before a try); Settings doesn't show it yet. Once a
-  certificate is issued it keeps its copy; typo fixes come in M11.
-- The exam page has no verify link or PDF yet (M11), and My learning doesn't list certificates yet (M11).
-- `exam.saveAnswer` has only the general limit (300 a minute per user); each saved answer replaces the last, so
-  rows don't grow.
+  certificate is issued it keeps its copy; only the author's fix changes it (M11). Settings doesn't show it.
+- The author's fix form sends version 1 first and, on a 409, shows the current name and sends the server's version
+  on the next press (decision 0032). A PDF built during a fix isn't cached; the owner can re-run the fix.
+- `RATE_LIMIT_EXAM` must be created for production before M14. M14 also keeps `/verify/**` out of any sitemap.
 - `test/e2e/author-helpers.ts` retries `wrangler d1 execute` on `SQLITE_BUSY`: the running Worker holds the same
   local SQLite file, and two Playwright workers write at once.
 - A double submit of a quiz saves two tries (and pays once). The quiz count limit (100) is checked by the service
@@ -358,5 +372,4 @@ For M10:
 
 ## Next
 
-M11 (certificate verify page and PDF): server-rendered `/verify/<id>`, the PDF with a QR code cached in R2,
-certificates on My learning and the owner's typo fix. See [plan.md](plan.md).
+M12 (leaderboards, badges and reports). See [plan.md](plan.md).

@@ -65,6 +65,10 @@ jobs:
       - name: Enable pnpm
         run: corepack enable
 
+      # The certificate e2e renders the PDF with pdftoppm to read its QR code. The runner image has it; this keeps the job from breaking if that changes.
+      - name: PDF tools
+        run: command -v pdftoppm || (sudo apt-get update && sudo apt-get install -y poppler-utils)
+
       - name: Install
         run: pnpm install --frozen-lockfile
 

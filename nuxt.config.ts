@@ -80,6 +80,8 @@ export default defineNuxtConfig({
     "/": { headers: { "cache-control": PUBLIC_PAGE_CACHE } },
     "/courses": { headers: { "cache-control": PUBLIC_PAGE_CACHE } },
     "/courses/**": { headers: { "cache-control": PUBLIC_PAGE_CACHE } },
+    // The verify page shows a learner's full name: kept out of search engines (owner's decision, Dec 12, 2026).
+    "/verify/**": { headers: { "cache-control": PUBLIC_PAGE_CACHE, "x-robots-tag": "noindex" } },
     "/sign-in": { ssr: false },
     "/sign-up": { ssr: false },
     "/verify-email": { ssr: false },
