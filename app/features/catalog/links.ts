@@ -26,3 +26,8 @@ export function catalogPath(options: { category?: string; q?: string }) {
   const query = params.toString();
   return query ? `/courses?${query}` : "/courses";
 }
+
+/** The course's final exam page (M10: /learn/<course slug>/exam). Lesson ids are UUIDs, so never "exam". */
+export function examPath(courseSlug: string) {
+  return `/learn/${courseSlug}/exam`;
+}

@@ -34,11 +34,24 @@ async function seedUser(options: SeedUserOptions) {
     `insert into user (id, name, email, email_verified, is_author, created_at, updated_at) values ('${userId}', 'Seeded', '${email}', 1, ${isAuthor ? 1 : 0}, ${now}, ${now});`,
     `insert into account (id, account_id, provider_id, user_id, password, created_at, updated_at) values ('${crypto.randomUUID()}', '${userId}', 'credential', '${userId}', '${hash}', ${now}, ${now});`,
   ].join(" ");
-  execFileSync(
-    "pnpm",
-    ["exec", "wrangler", "d1", "execute", "DB", "--local", "--env", "staging", "--config", "wrangler.jsonc", "--persist-to", ".wrangler/e2e-state", "--command", sql],
-    { stdio: "pipe", env: { ...process.env, WRANGLER_SEND_METRICS: "false" } },
-  );
+  runLocalD1(["--command", sql]);
+}
+
+/**
+ * Runs `wrangler d1 execute` on the e2e Worker's local D1. The running Worker holds the same SQLite file, so a
+ * write from here can meet SQLITE_BUSY while a test in the other worker writes: wait a moment and run it again.
+ */
+function runLocalD1(args: string[]) {
+  const command = ["exec", "wrangler", "d1", "execute", "DB", "--local", "--env", "staging", "--config", "wrangler.jsonc", "--persist-to", ".wrangler/e2e-state", ...args];
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return execFileSync("pnpm", command, { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, WRANGLER_SEND_METRICS: "false" } }).toString();
+    } catch (error) {
+      const output = String((error as { stderr?: Buffer; stdout?: Buffer }).stderr ?? "") + String((error as { stdout?: Buffer }).stdout ?? "");
+      if (attempt >= 5 || !output.includes("SQLITE_BUSY")) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250 * attempt);
+    }
+  }
 }
 
 /**
@@ -58,4 +71,11 @@ export function rpcAs(page: Page, origin: string) {
     },
   });
   return createORPCClient<ContractRouterClient<typeof contract>>(link);
+}
+
+/** Rows from the e2e Worker's local D1, for checks the UI can't show (for example: exactly one certificate row). */
+export function queryLocalDb<T>(sql: string): T[] {
+  const output = runLocalD1(["--json", "--command", sql]);
+  const parsed = JSON.parse(output.slice(output.indexOf("["))) as { results: T[] }[];
+  return parsed[0]?.results ?? [];
 }

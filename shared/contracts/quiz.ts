@@ -18,17 +18,25 @@ const questionBase = {
   prompt: v.string(),
 };
 
+/**
+ * A question as a learner sees it, for each of the six types, with `base`'s fields added: what a lesson quiz or an exam
+ * try sends. Only texts and server-made ids, never an answer.
+ */
+export function learnerQuestionSchema<TBase extends v.ObjectEntries>(base: TBase) {
+  return v.variant("type", [
+    v.object({ type: v.literal("single"), ...base, choices: v.array(itemSchema) }),
+    v.object({ type: v.literal("multi"), ...base, choices: v.array(itemSchema) }),
+    v.object({ type: v.literal("true_false"), ...base }),
+    v.object({ type: v.literal("fill_blank"), ...base }),
+    /** Pair each left item with one right item. */
+    v.object({ type: v.literal("matching"), ...base, left: v.array(itemSchema), right: v.array(itemSchema) }),
+    /** Put the items in the right order. */
+    v.object({ type: v.literal("ordering"), ...base, items: v.array(itemSchema) }),
+  ]);
+}
+
 /** One quiz question as a learner sees it. */
-export const quizQuestionSchema = v.variant("type", [
-  v.object({ type: v.literal("single"), ...questionBase, choices: v.array(itemSchema) }),
-  v.object({ type: v.literal("multi"), ...questionBase, choices: v.array(itemSchema) }),
-  v.object({ type: v.literal("true_false"), ...questionBase }),
-  v.object({ type: v.literal("fill_blank"), ...questionBase }),
-  /** Pair each left item with one right item. */
-  v.object({ type: v.literal("matching"), ...questionBase, left: v.array(itemSchema), right: v.array(itemSchema) }),
-  /** Put the items in the right order. */
-  v.object({ type: v.literal("ordering"), ...questionBase, items: v.array(itemSchema) }),
-]);
+export const quizQuestionSchema = learnerQuestionSchema(questionBase);
 
 export const quizViewSchema = v.object({
   lessonId: v.string(),

@@ -101,11 +101,15 @@ function planChanges(options: PlanChangesOptions): ProfileChanges {
   if (input.hideFromLeaderboard !== undefined && input.hideFromLeaderboard !== current.hideFromLeaderboard) {
     changes.hideFromLeaderboard = input.hideFromLeaderboard;
   }
+  // Already normalized and checked by the contract's schema (Latin letters only, owner's decision Dec 12, 2026).
+  if (input.certificateName !== undefined && input.certificateName !== current.certificateName) {
+    changes.certificateName = input.certificateName;
+  }
   return changes;
 }
 
 /**
- * Saves the learner's own nickname, avatar and leaderboard choice. Sends the version it loaded: a stale
+ * Saves the learner's own nickname, avatar, leaderboard choice and certificate name. Sends the version it loaded: a stale
  * version gets 409 VERSION_CONFLICT. A nickname someone else holds gets 409 NICKNAME_TAKEN from the
  * unique index, so two racing saves of one nickname can't both win.
  */
@@ -137,4 +141,13 @@ export async function updateMyProfile(options: UpdateMyProfileOptions) {
   const saved = await findProfile({ db, userId });
   if (!saved) throw new Error("Profile missing right after update");
   return toProfileView(saved, now);
+}
+
+/**
+ * The learner's certificate name, or null until they type one. Read by the exam (M10): a try can't start without
+ * it, and a pass copies it into the certificate.
+ */
+export async function getCertificateName(options: { db: Db; userId: string; now: number }) {
+  const row = await ensureProfile(options);
+  return row.certificateName;
 }

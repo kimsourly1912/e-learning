@@ -41,6 +41,7 @@ export interface ProfileChanges {
   nicknameChangedAt?: number;
   avatarId?: string;
   hideFromLeaderboard?: boolean;
+  certificateName?: string;
 }
 
 export interface UpdateProfileOptions {

@@ -15,6 +15,7 @@ const playerCourseColumns = {
   title: courses.title,
   status: courses.status,
   coverKey: courses.coverKey,
+  examQuestionsPerTry: courses.examQuestionsPerTry,
 };
 
 export function findPlayerCourseBySlug(options: { db: Db; slug: string }) {
@@ -91,3 +92,14 @@ export function findVisibleLessonContent(options: { db: Db; courseId: string; le
 }
 
 export type VisibleLessonContentRow = NonNullable<Awaited<ReturnType<typeof findVisibleLessonContent>>>;
+
+/** Section titles by id, removed sections too: an old exam try's section scores still name them (M10). */
+export function listSectionTitlesByIds(options: { db: Db; ids: string[] }) {
+  const { db, ids } = options;
+  if (ids.length === 0) return Promise.resolve([]);
+  return db
+    .select({ id: sections.id, title: sections.title, sortOrder: sections.sortOrder })
+    .from(sections)
+    .where(inArray(sections.id, ids))
+    .all();
+}

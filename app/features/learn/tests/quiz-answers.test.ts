@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { QuizQuestion } from "#shared/contracts/quiz";
-import { emptyQuizDraft, toSubmitAnswers, unansweredCount } from "~/features/learn/quiz-answers";
+import { draftFromAnswer, emptyQuizDraft, toAnswer, toSubmitAnswers, unansweredCount } from "~/features/learn/quiz-answers";
 
 const QUESTIONS: QuizQuestion[] = [
   { type: "single", id: "q1", version: 1, prompt: "One?", choices: [{ id: "ca", text: "A" }, { id: "cb", text: "B" }] },
@@ -41,6 +41,33 @@ describe("quiz form answers", () => {
       { type: "true_false", value: false },
       null,
       { type: "matching", pairs: [["l1", "r2"]] },
+      { type: "ordering", itemIds: ["i2", "i1"] },
+    ]);
+  });
+});
+
+describe("exam form answers", () => {
+  it("rebuilds the form from saved answers, and sends them back unchanged", () => {
+    const saved = [
+      { type: "single" as const, choiceId: "cb" },
+      { type: "multi" as const, choiceIds: ["cc", "cd"] },
+      { type: "true_false" as const, value: false },
+      { type: "fill_blank" as const, text: "primary" },
+      { type: "matching" as const, pairs: [["l1", "r2"], ["l2", "r1"]] as [string, string][] },
+      { type: "ordering" as const, itemIds: ["i1", "i2"] },
+    ];
+    QUESTIONS.forEach((question, index) => {
+      expect(toAnswer(question, draftFromAnswer(question, saved[index]!))).toEqual(saved[index]);
+    });
+  });
+
+  it("an unanswered question starts blank, and an ordering list in the order sent", () => {
+    expect(QUESTIONS.map((question) => draftFromAnswer(question, null))).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
       { type: "ordering", itemIds: ["i2", "i1"] },
     ]);
   });

@@ -1,6 +1,6 @@
 # Current state
 
-Rewritten at the end of each milestone. Last update: M9 (2026-12-11).
+Rewritten at the end of each milestone. Last update: M10 (2026-12-12).
 
 ## Built
 
@@ -12,7 +12,8 @@ Rewritten at the end of each milestone. Last update: M9 (2026-12-11).
   oRPC reads them (`server/utils/request-body.ts`). Procedures: `health.check`, `profile.*`, the author-only
   `category.*`, `course.*`, `section.*`, `lesson.*` (M4), `question.*` and `course.publish`/`course.unpublish`
   (M5), the public `catalog.list` and `course.getPublic` (M6), the player's `learn.*`, `progress.*` and
-  `document.download` (M8), and `quiz.get` and `quiz.submit` (M9). File uploads go as multipart through oRPC.
+  `document.download` (M8), `quiz.get` and `quiz.submit` (M9), and `exam.get`, `exam.start`, `exam.saveAnswer` and
+  `exam.submit` (M10). File uploads go as multipart through oRPC.
   The two public reads are the only GET procedures; oRPC refuses GET for every other one, and the app client
   picks the method from the contract ([decision 0023](decisions/0023-public-pages-read-through-get-procedures.md)).
 - **Auth (M3):** Better Auth 1.7 used directly at `/api/auth/*` (`server/auth/auth.ts`, `server/auth/instance.ts`;
@@ -25,7 +26,9 @@ Rewritten at the end of each milestone. Last update: M9 (2026-12-11).
 - **Profiles (M3):** `server/features/profiles/` with the full chain. Row made by Better Auth's user-created hook,
   re-made on read (`ensureProfile`). Nickname rules (3 to 20 letters, numbers, underscores; unique ignoring case
   by index; banned words; 30-day wait after the first change; starting name like `Learner4821`), 8 preset
-  avatars (`shared/profiles.ts`, `public/avatars/`). `profile.update` takes `expectedVersion`; stale = 409.
+  avatars (`shared/profiles.ts`, `public/avatars/`). `profile.update` takes `expectedVersion`; stale = 409. It also
+  sets the certificate name (M10): Latin letters only for v1 (owner's decision, Dec 12), saved normalized, never
+  cleared (`certificateNameSchema`).
 - **Email (M3):** Cloudflare Email Sending through the `EMAIL` binding
   ([decision 0014](decisions/0014-cloudflare-email-sending.md)). Better Auth's emails go through the outbox and
   are sent after the response (`server/auth/request-scope.ts`).
@@ -82,7 +85,7 @@ Rewritten at the end of each milestone. Last update: M9 (2026-12-11).
   with its condition in the statement. Times only move forward (`max`). The user id and verified flag come from the
   session actor; an unverified learner or a visitor gets `[]`, so nothing is written
   ([decision 0024](decisions/0024-point-totals-follow-the-ledger-row.md)). M8's lesson completions and M9's first quiz
-  passes add its steps to their batches; M10 follows. An author account is paid nothing (M8). `weekly_top_10` comes with M12's Monday job.
+  passes add its steps to their batches, and M10's exam passes (`course_done`). An author account is paid nothing (M8). `weekly_top_10` comes with M12's Monday job.
 - **Lesson player and progress (M8):** tables `course_progress` and `lesson_progress` (migration `0007_progress`).
   `server/features/progress/` (rules, repository, service, mappers, procedures) and the player reads in
   `server/features/courses/player.*`. Procedures: `learn.openLesson` (`anyone`), `learn.myLearning`,
@@ -119,6 +122,32 @@ Rewritten at the end of each milestone. Last update: M9 (2026-12-11).
   checkboxes, true or false, text, a select per matching item, up and down buttons for ordering), the
   unanswered-questions check, the score with right or wrong and explanations per question, "Try again" (reads the
   quiz again, newly shuffled), and the tick in the outline after a pass. Form state in `quiz-answers.ts` (tested).
+- **Final exam and certificates (M10):** tables `exam_tries`, `exam_try_questions`, `certificates` (migration
+  `0009_exams_certificates`). `server/features/exams/` (rules, repository, service, mappers, errors, procedures),
+  `server/features/certificates/` (issue steps and reads), the draw and copied-key grading in
+  `server/features/courses/exam.service.ts`, and the course standing (lessons left, completion steps) in
+  `server/features/progress/exam-standing.service.ts`. The exam opens when every visible lesson is done (carried-over
+  videos count). The first start needs a certificate name (409 `CERTIFICATE_NAME_REQUIRED`). A start draws the
+  course's questions per try from the live pool, shuffles each question's lists and copies content and key into
+  `exam_try_questions`; one open try (a second start returns it, a racing start loses on the unique index); deadline
+  = 60 s per question from the server clock. Answers save one at a time until deadline + 30 s (SQL guard; then 409
+  `EXAM_TRY_CLOSED`). Submit, the next read after the grace, and the 5-minute sweep (`exams:close-expired`) close a
+  try and grade the saved answers; a deadline close stores `closed_at = deadline_at`. 3 tries, then 24 hours (409
+  `EXAM_WAIT` with `retryAt`); no retake after a pass (409 `EXAM_ALREADY_PASSED`). A pass, in one batch: try passed,
+  `course_progress.completed_at`, the certificate (random 22-character id, copies of name and course title) and
+  `course_done` with badges. An unverified learner keeps the pass and gets the certificate (and points) on the next
+  exam page read after verifying; the same for a lesson added mid-try and a pass closed by the sweep. A pass with
+  every visible lesson done sets `course_progress.completed_at` in its closing batch even when the certificate waits,
+  so a lesson added after the pass is never required for it (M10 review). A failed try
+  shows the score and per-section scores, never answers. The author gets a preview and 403 `EXAM_PREVIEW`
+  ([decision 0028](decisions/0028-exam-tries-copy-questions-and-certificates-latin-names.md)).
+- **Exam page (M10):** `/learn/<slug>/exam` (SPA, layout `learn`, no ads) and a "Final exam" link in the lesson
+  outline for signed-in users. Name form (same schema as the server, sends the profile version), rules, start, a
+  countdown on the server's clock (`exam-clock.ts`), autosave per answer (typed answers after a pause;
+  `exam-saves.ts` counts failed saves and sends them again before the try is sent, which waits until the server holds
+  every answer, except at time up), "Send the exam" with the unanswered check, auto-send at 0, result with section scores, the 24-hour wait, pending messages
+  and the issued certificate (name, date, id). The quiz and exam share `QuestionField.vue` and the draft helpers in
+  `quiz-answers.ts` (`draftFromAnswer` rebuilds saved answers).
 - **Point rebuild (M7):** `scripts/rebuild-point-totals.sql` rebuilds `weekly_points` and `learner_stats` (totals,
   tie-break times and streaks) from `point_events`; run by hand with `pnpm wrangler d1 execute DB --env <env>
   --remote --file scripts/rebuild-point-totals.sql`. Safe to run twice and while awards come in. Badges untouched.
@@ -157,7 +186,8 @@ Rewritten at the end of each milestone. Last update: M9 (2026-12-11).
   `sections`, `lessons` (M4, migration `0003_course_content`); `questions` and the slug trigger (M5, migrations
   `0004_questions`, `0005_course_slug_lock`); `point_events`, `weekly_points`, `learner_stats`, `user_badges` (M7,
   migration `0006_points`); `course_progress`, `lesson_progress` (M8, migration `0007_progress`); `quiz_attempts`
-  (M9, migration `0008_quiz_attempts`).
+  (M9, migration `0008_quiz_attempts`); `exam_tries`, `exam_try_questions`, `certificates` (M10, migration
+  `0009_exams_certificates`).
 - **Jobs and outbox (M2):** `runJob` with lock and run key; result writes are fenced by the claimed lock. Outbox
   written in the batch, sent after commit, retried every 5 minutes.
 - **Tests:** server tests on SQLite from migrations, local D1 for batches and the nickname index, Better Auth on
@@ -166,8 +196,9 @@ Rewritten at the end of each milestone. Last update: M9 (2026-12-11).
   Playwright on the built staging Worker (CSP, headers, auth pages, the author flow, stale-chunk reload;
   account flow with `E2E_NETWORK=1`; publish and unpublish a real course, `publish.spec.ts`; a visitor finds a
   published course by category and title, never a draft, `catalog.spec.ts`; M9's "done when": fail, then pass a
-  quiz with all six types and the lesson ticks, and the quiz payload holds no answers, `quiz.spec.ts`). The quiz
-  tests run on SQLite and on local D1 (`quiz.d1.test.ts`). Every guard was removed once and a
+  quiz with all six types and the lesson ticks, and the quiz payload holds no answers, `quiz.spec.ts`; M10's "done
+  when": fail an exam try and see section scores, then pass and find exactly one certificate row, `exam.spec.ts`).
+  The quiz and exam tests run on SQLite and on local D1 (`quiz.d1.test.ts`, `exams.d1.test.ts`). Every guard was removed once and a
   test failed (M4: 15 server and schema guards, and the chunk plugin; M5: every publish, pool, question and slug
   guard; M6: the published filter in all three reads, the removed lesson, removed section and empty quiz
   conditions, the search and category filters, the 40-character limit, the public field list and the cover's
@@ -176,7 +207,12 @@ Rewritten at the end of each milestone. Last update: M9 (2026-12-11).
   script; M8: every progress statement guard, the credit cap, the 90% rule, the access rules, the preview no-ops,
   the visitor lock, the image check and the visible-lesson and same-course conditions; M9: the quiz type and access
   checks, the version and coverage check, the first-pass condition, course activity, the preview no-op, the quiz
-  size cap, each grading condition and every `quiz_attempts` check). The points tests run on SQLite and on local D1 (`points.d1.test.ts`). Three M5 service pre-checks (publish and unpublish state, slug) survive removal by
+  size cap, each grading condition and every `quiz_attempts` check; M10: every `exam_tries`, `exam_try_questions`
+  and `certificates` check including the name `GLOB`, each condition of the save-answer guard (owner, open,
+  deadline + grace), the close guard and its `expectRows`, the racing-start catch, the lock, name, wait and
+  already-passed checks, the late-close check, the verified-email and author checks, the access check, the
+  same-course try check, `closed_at = deadline_at`, the lazy certificate issue, the grace rule, the answer-shape
+  check in grading and the choice shuffle). The points tests run on SQLite and on local D1 (`points.d1.test.ts`). Three M5 service pre-checks (publish and unpublish state, slug) survive removal by
   design: the SQL guard or trigger behind them returns the same error.
 - **CI and deploy:** lint, typecheck, audit, all Vitest tests; staging build, built Worker config check
   (`scripts/check-worker-config.ts`), Playwright. `deploy-staging.yml` runs after CI on main, only for runs from
@@ -230,8 +266,16 @@ For M9:
 3. On staging after merge: fail and then pass a quiz with all six question types and see the lesson tick (plan M9
    "done when"; passed locally on the built Worker, `quiz.spec.ts`).
 
-Still open: certificate names outside the Latin alphabet ([open-questions.md](open-questions.md)), needed by M10.
-`profile.update` doesn't set the certificate name yet; M10 adds it with that rule.
+For M10:
+
+1. Answered on Dec 12: certificate names allow Latin letters only for v1 ([open-questions.md](open-questions.md),
+   [data-model.md](data-model.md#decided-dec-12-2026)).
+2. Review [decision 0028](decisions/0028-exam-tries-copy-questions-and-certificates-latin-names.md), especially the
+   choices made in the build: unverified learners may take the exam and get the certificate after verifying;
+   certificates of sweep-closed passes appear on the next exam page read; deadline closes count from the deadline;
+   the author can't take the exam; failed tries show overall and section scores.
+3. On staging after merge: fail a try and see section scores, then pass and see the certificate (plan M10 "done
+   when"; passed locally on the built Worker, `exam.spec.ts`).
 
 ## Known gaps and notes
 
@@ -262,9 +306,20 @@ Still open: certificate names outside the Latin alphabet ([open-questions.md](op
   non-authors are refused before their body is read, and every body is capped (JSON 2 MiB, uploads 10.5 MiB;
   413 `PAYLOAD_TOO_LARGE`). See `server/utils/request-body.ts`.
 - Editing a question regenerates its choice and item ids (decision 0021). Lesson quizzes refuse a stale submit
-  (409 `QUIZ_CHANGED`, decision 0027); exam tries (M10) must copy what they show, as planned.
-- M10's exam grading reuses `isAnswerCorrect` and `quizScore` (`grading.rules.ts`) on its copied keys. Any new file
-  that reads answer keys must be added to `test/unit/answer-keys.test.ts` with its reason.
+  (409 `QUIZ_CHANGED`, decision 0027); exam tries copy what they show, so edits never reach an open try.
+- Any new file that reads answer keys must be added to `test/unit/answer-keys.test.ts` with its reason (M10 added
+  `courses/exam-pool.repository.ts` and `exams/exam-keys.repository.ts`).
+- The certificate of a pass that couldn't be issued at once (unverified email, a lesson added mid-try, a sweep
+  close) is issued on the learner's next exam page read, not by a background job (decision 0028).
+- `profiles.certificate_name` keeps its length check only (the Latin rule is in the input schema); the printed copy,
+  `certificates.full_name`, has the full rule as a check. Tightening the profile check needs a table rebuild.
+- The certificate name is typed and changed on the exam page (before a try); Settings doesn't show it yet. Once a
+  certificate is issued it keeps its copy; typo fixes come in M11.
+- The exam page has no verify link or PDF yet (M11), and My learning doesn't list certificates yet (M11).
+- `exam.saveAnswer` has only the general limit (300 a minute per user); each saved answer replaces the last, so
+  rows don't grow.
+- `test/e2e/author-helpers.ts` retries `wrangler d1 execute` on `SQLITE_BUSY`: the running Worker holds the same
+  local SQLite file, and two Playwright workers write at once.
 - A double submit of a quiz saves two tries (and pays once). The quiz count limit (100) is checked by the service
   only; two author tabs racing at the limit could pass it, and learners then get a validation error on submit.
 - Matching left items carry ids by the author's order (`l1`...); that order is the list of prompts, not an answer
@@ -303,7 +358,5 @@ Still open: certificate names outside the Latin alphabet ([open-questions.md](op
 
 ## Next
 
-M10 (final exam and certificate issue): the exam opens after every live lesson is done; tries copy their questions
-and keys, with a deadline, 3 tries then a 24-hour wait; a pass issues the certificate in the same batch. Waiting on
-the owner first: certificate names outside the Latin alphabet ([open-questions.md](open-questions.md)).
-See [plan.md](plan.md).
+M11 (certificate verify page and PDF): server-rendered `/verify/<id>`, the PDF with a QR code cached in R2,
+certificates on My learning and the owner's typo fix. See [plan.md](plan.md).

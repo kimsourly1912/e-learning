@@ -71,10 +71,20 @@ There is no "become author" screen. The client never sends a role.
   [decision 0027](decisions/0027-lesson-quiz-grading-beside-the-answer-key.md)). The score and pass are decided by
   the server and checked by the table.
 
+- **Final exam (M10):** `exam.get`, `exam.start`, `exam.saveAnswer` and `exam.submit` use `signedIn` and the same
+  access rule; the author gets a preview and 403 `EXAM_PREVIEW` on start. The browser sends only the course, the try
+  id, a position and an answer. The server picks and copies the questions, sets the deadline from its own clock,
+  accepts answers until deadline + 30 seconds in the SQL guard (the try must be the session user's and open), grades
+  the copied keys and issues the certificate only for a verified email with every visible lesson done
+  ([decision 0028](decisions/0028-exam-tries-copy-questions-and-certificates-latin-names.md)). Another learner's
+  try id saves nothing (409) and can't be submitted (404).
+
 ## Data the client must never get
 
-- Correct answers (`answer_key_json`) before a quiz or exam is submitted; for lesson quizzes, never (M9). Learner-side repository functions
-  never select that column, and mappers build every learner payload.
+- Correct answers (`answer_key_json`) before a quiz or exam is submitted; for lesson quizzes and exam tries, never
+  (M9, M10: a failed try shows section scores only). Learner-side repository functions never select that column,
+  except the files on the allow list in `test/unit/answer-keys.test.ts`, and mappers build every learner payload.
+  Exam questions are named by their position in the try; no question id reaches the browser.
 - Another learner's email, real name or progress. The leaderboard shows nickname and avatar only.
 - Details of a 5xx error. The response carries only the request id; the cause goes to the log.
 - On public pages: anything about drafts or unpublished courses (they are 404), questions or the exam, versions or

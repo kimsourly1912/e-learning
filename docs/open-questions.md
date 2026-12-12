@@ -5,17 +5,16 @@ When the owner answers, move the answer into the right doc (spec, data model or 
 
 ## Waiting on the owner
 
-### Certificate names outside the Latin alphabet (needed by M10)
-
-The certificate PDF font (Lora) covers Latin letters only. A learner could type their full name in Khmer script.
-Options: (a) the certificate name allows Latin letters, spaces, hyphens and apostrophes only, with a clear message;
-(b) bundle a Khmer font too (a larger Worker bundle). The spec says v1 is English-only but doesn't say what a
-certificate name may contain. Recommendation: (a) for v1.
-
-Whatever is decided must be enforced when the certificate name is saved (M3/M10), not when the PDF is built:
-with a custom font, pdf-lib draws blank boxes for missing glyphs instead of throwing (PR #2 review).
+None right now.
 
 ## Answered
+
+### Certificate names outside the Latin alphabet (answered 2026-12-12, M10)
+
+The owner chose option (a) on Dec 12: the certificate full name allows Latin letters only for v1 (accents allowed,
+plus spaces, hyphens and apostrophes); Khmer names come later with a Khmer font. Enforced when the name is saved and
+by a check on `certificates.full_name`. Recorded in [spec.md](spec.md#certificates),
+[data-model.md](data-model.md#decided-dec-12-2026) and [decision 0028](decisions/0028-exam-tries-copy-questions-and-certificates-latin-names.md).
 
 ### Lesson quiz grading and results (answered 2026-12-11, M9)
 

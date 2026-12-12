@@ -151,6 +151,7 @@ All questions are graded on the server, because one person cannot grade 5,000 le
 - **Earned when:** the learner is signed in, has completed all lessons, and has passed the final exam (graded on the server).
 - **Verify:** each certificate has a public verify link and a QR code. The verify page shows the course, the learner's name, the date issued, and whether the certificate is valid.
 - **Name (agreed Dec 11):** learners type their full name the first time they earn a certificate. It is kept apart from the nickname and shows only on certificates. Issued certificates keep that name. You fix typos on request.
+- **Name characters (decided Dec 12):** Latin letters only for v1 (A to Z, accents allowed), plus spaces, hyphens and apostrophes, 1 to 100 characters. The page says so when a name has other characters. Khmer names come later, with a Khmer font.
 - **Format (agreed Dec 11):** the verify web page, plus a PDF to download. The PDF carries the QR code that links back to the verify page.
 
 ### Points, streaks and badges

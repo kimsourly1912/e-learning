@@ -1,0 +1,145 @@
+import { and, asc, eq, lt, sql } from "drizzle-orm";
+import { examTries, examTryQuestions } from "#server/db/schema/exams";
+import type { Db } from "#server/utils/db";
+
+// Final exam tries (plan M10). Reads run; writes return statements for the service's one batch. Every learner query is
+// scoped by the session's user id. Never the answer key: that is exam-keys.repository.ts alone
+// (test/unit/answer-keys.test.ts).
+
+const tryColumns = {
+  id: examTries.id,
+  userId: examTries.userId,
+  courseId: examTries.courseId,
+  tryNumber: examTries.tryNumber,
+  status: examTries.status,
+  questionCount: examTries.questionCount,
+  passPercent: examTries.passPercent,
+  startedAt: examTries.startedAt,
+  deadlineAt: examTries.deadlineAt,
+  closedAt: examTries.closedAt,
+  closedBy: examTries.closedBy,
+  correctCount: examTries.correctCount,
+  scorePercent: examTries.scorePercent,
+  sectionScoresJson: examTries.sectionScoresJson,
+};
+
+/** The learner's tries of one course, first try first. */
+export function listMyTries(options: { db: Db; userId: string; courseId: string }) {
+  const { db, userId, courseId } = options;
+  return db
+    .select(tryColumns)
+    .from(examTries)
+    .where(and(eq(examTries.userId, userId), eq(examTries.courseId, courseId)))
+    .orderBy(asc(examTries.tryNumber))
+    .all();
+}
+
+export type ExamTryRow = Awaited<ReturnType<typeof listMyTries>>[number];
+
+/** One of the learner's tries, or undefined (another learner's try reads as missing). */
+export function findMyTry(options: { db: Db; userId: string; tryId: string }) {
+  const { db, userId, tryId } = options;
+  return db.select(tryColumns).from(examTries).where(and(eq(examTries.id, tryId), eq(examTries.userId, userId))).get();
+}
+
+/** Open tries whose answers stopped counting before `acceptedBefore` (deadline + grace), oldest deadline first. */
+export function listExpiredOpenTries(options: { db: Db; deadlineBefore: number; limit: number }) {
+  const { db, deadlineBefore, limit } = options;
+  return db
+    .select(tryColumns)
+    .from(examTries)
+    .where(and(eq(examTries.status, "open"), lt(examTries.deadlineAt, deadlineBefore)))
+    .orderBy(asc(examTries.deadlineAt))
+    .limit(limit)
+    .all();
+}
+
+/** A try's questions as the learner sees them: the copied content and the saved answer, by position. */
+export function listTryQuestionsForLearner(options: { db: Db; tryId: string }) {
+  const { db, tryId } = options;
+  return db
+    .select({ position: examTryQuestions.position, contentJson: examTryQuestions.contentJson, answerJson: examTryQuestions.answerJson })
+    .from(examTryQuestions)
+    .where(eq(examTryQuestions.tryId, tryId))
+    .orderBy(asc(examTryQuestions.position))
+    .all();
+}
+
+export interface NewTryValues {
+  id: string;
+  userId: string;
+  courseId: string;
+  tryNumber: number;
+  questionCount: number;
+  passPercent: number;
+  startedAt: number;
+  deadlineAt: number;
+}
+
+/**
+ * A new open try. The unique indexes refuse a second open try and a second try with the same number, so of two racing
+ * starts one fails and returns the other's try.
+ */
+export function insertTryStatement(options: NewTryValues & { db: Db }) {
+  const { db, ...values } = options;
+  return db.insert(examTries).values({ ...values, status: "open" });
+}
+
+export interface SaveAnswerOptions {
+  db: Db;
+  userId: string;
+  tryId: string;
+  position: number;
+  /** The answer as JSON, or null to clear it. */
+  answerJson: string | null;
+  /** The latest time an answer still counts: the deadline plus the grace. */
+  graceMs: number;
+  now: number;
+}
+
+/**
+ * Saves one answer, only while the try is the caller's, still open, and `now` is at most deadline + grace (agreed).
+ * Zero rows changed means it is closed (or not theirs); the service's guard turns that into 409 EXAM_TRY_CLOSED.
+ */
+export function saveAnswerStatement(options: SaveAnswerOptions) {
+  const { db, userId, tryId, position, answerJson, graceMs, now } = options;
+  return db
+    .update(examTryQuestions)
+    .set({ answerJson, answeredAt: answerJson === null ? null : now })
+    .where(
+      and(
+        eq(examTryQuestions.tryId, tryId),
+        eq(examTryQuestions.position, position),
+        sql`exists (select 1 from ${examTries} where ${examTries.id} = ${tryId} and ${examTries.userId} = ${userId} and ${examTries.status} = 'open' and ${examTries.deadlineAt} + ${graceMs} >= ${now})`,
+      ),
+    );
+}
+
+export interface CloseTryOptions {
+  db: Db;
+  tryId: string;
+  status: "passed" | "failed";
+  closedBy: "submit" | "deadline";
+  closedAt: number;
+  correctCount: number;
+  scorePercent: number;
+  sectionScoresJson: string;
+}
+
+/**
+ * Closes an open try with its grade, once: a closed try never reopens or changes. Zero rows changed means another
+ * request closed it first (a double submit, or a read racing the sweep); the service's guard rolls the batch back.
+ */
+export function closeTryStatement(options: CloseTryOptions) {
+  const { db, tryId, ...values } = options;
+  return db.update(examTries).set(values).where(and(eq(examTries.id, tryId), eq(examTries.status, "open")));
+}
+
+/** Marks each question of a closed try right or wrong. `correctPositions` go in as one JSON parameter (D1's 100 limit). */
+export function markCorrectStatement(options: { db: Db; tryId: string; correctPositions: number[] }) {
+  const { db, tryId, correctPositions } = options;
+  return db
+    .update(examTryQuestions)
+    .set({ isCorrect: sql`${examTryQuestions.position} in (select value from json_each(${JSON.stringify(correctPositions)}))` })
+    .where(eq(examTryQuestions.tryId, tryId));
+}

@@ -9,7 +9,7 @@ function toAvatarId(value: string): AvatarId {
   return (AVATAR_IDS as readonly string[]).includes(value) ? (value as AvatarId) : DEFAULT_AVATAR_ID;
 }
 
-/** What the learner sees of their own profile. The certificate name is left out until M10 needs it. */
+/** What the learner sees of their own profile. */
 export function toProfileView(row: ProfileRow, now: number): ProfileView {
   return {
     nickname: row.nickname,
@@ -18,5 +18,6 @@ export function toProfileView(row: ProfileRow, now: number): ProfileView {
     version: row.version,
     nicknameChangedAt: row.nicknameChangedAt,
     nextNicknameChangeAt: nextNicknameChangeAt({ changedAt: row.nicknameChangedAt, now }),
+    certificateName: row.certificateName,
   };
 }

@@ -8,6 +8,7 @@ import {
   findPlayerCourseBySlug,
   findVisibleLessonContent,
   listPlayerCoursesByIds,
+  listSectionTitlesByIds,
   listVisibleLessonIdsOfCourses,
   listVisiblePlayerLessonsByIds,
 } from "./player.repository";
@@ -32,10 +33,19 @@ export interface PlayerCourse {
   title: string;
   status: PlayerCourseRow["status"];
   coverUrl: string | null;
+  /** Questions in each final exam try (M10). */
+  examQuestionsPerTry: number;
 }
 
 function toPlayerCourse(row: PlayerCourseRow): PlayerCourse {
-  return { id: row.id, slug: row.slug, title: row.title, status: row.status, coverUrl: row.coverKey ? fileUrl(row.coverKey) : null };
+  return {
+    id: row.id,
+    slug: row.slug,
+    title: row.title,
+    status: row.status,
+    coverUrl: row.coverKey ? fileUrl(row.coverKey) : null,
+    examQuestionsPerTry: row.examQuestionsPerTry,
+  };
 }
 
 /** A course by slug in any status, or undefined. */
@@ -110,4 +120,11 @@ export async function playerLessonShowsImage(options: { db: Db; courseId: string
   const row = await findVisibleLessonContent(rest);
   if (row?.type !== "document" || row.documentBody === null) return false;
   return documentImageKeys(JSON.parse(row.documentBody) as DocNode).includes(key);
+}
+
+/** Section titles by id, in outline order, removed sections too (exam section scores, M10). */
+export async function listSectionTitles(options: { db: Db; ids: string[] }) {
+  const { db, ids } = options;
+  const pieces = await Promise.all(inPieces([...new Set(ids)]).map((piece) => listSectionTitlesByIds({ db, ids: piece })));
+  return pieces.flat().sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id)).map(({ id, title }) => ({ id, title }));
 }
