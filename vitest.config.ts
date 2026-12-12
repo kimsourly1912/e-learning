@@ -50,13 +50,6 @@ export default defineConfig({
           environmentOptions: { nuxt: { domEnvironment: "happy-dom" } },
         },
       }),
-      {
-        test: {
-          name: "spike",
-          environment: "node",
-          include: ["spikes/*/test/**/*.test.ts"],
-        },
-      },
     ],
   },
 });

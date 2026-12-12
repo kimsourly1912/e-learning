@@ -1,12 +1,34 @@
+import type { Actor } from "#server/auth/actor";
+import { requireUserId } from "#server/auth/actor";
+import { auditEventStatement } from "#server/features/audit";
+import { listPlayerCourses } from "#server/features/courses";
+import { outboxMessageStatement } from "#server/features/outbox";
+import { certificateNameFixStatement } from "#server/features/profiles";
 import type { BatchStep } from "#server/utils/batch";
+import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
 import { isUniqueViolation } from "#server/utils/db-errors";
+import { sharedError } from "#server/utils/errors";
+import type { FileStore } from "#server/utils/file-store";
 import { newCertificateId } from "#server/utils/ids";
-import { findCertificateOfCourse, insertCertificateStatement } from "./certificates.repository";
+import { buildCertificatePdf } from "./certificate-pdf";
+import type { CertificateFonts } from "./certificate-pdf";
+import { certificateNotFoundError } from "./certificates.errors";
+import { toFixNameResult, toMyCertificate, toVerifyView } from "./certificates.mappers";
+import {
+  findCertificateById,
+  findCertificateOfCourse,
+  findCertificateOfUser,
+  fixNameStatement,
+  insertCertificateStatement,
+  listCertificatesOfUser,
+} from "./certificates.repository";
+import { issuedOnLabel, pdfCacheKey, pdfFileName } from "./certificates.rules";
 
-// Certificates (plan M10 issues them; M11 adds the verify page, the PDF and the name fix). A certificate is written
-// once and never changes (agreed), except the author's typo fix in M11. The caller (the exams feature) decides when
-// the rules hold: signed in, verified email, every visible lesson done and the exam passed.
+// Certificates. M10 issues them (exams feature); M11 adds the verify page's read, the PDF and the author's typo fix.
+// A certificate is written once and never changes (agreed), except that fix. The caller of certificateIssueSteps (the
+// exams feature) decides when the rules hold: signed in, verified email, every visible lesson done and the exam
+// passed.
 
 export interface CertificateIssueOptions {
   db: Db;
@@ -36,4 +58,129 @@ export async function findMyCertificate(options: { db: Db; userId: string; cours
 /** True when a batch failed because this learner already has the certificate (a double submit or a racing read). */
 export function isCertificateAlreadyIssued(error: unknown) {
   return isUniqueViolation(error, "certificates.");
+}
+
+/**
+ * What anyone with the link sees (spec "Certificates"). 404 CERTIFICATE_NOT_FOUND for an unknown id, which also covers
+ * a deleted account (its certificates cascade away). The course's slug comes back only while the course is published,
+ * for "Earn your own certificate" (owner's decision, Dec 12, 2026): an unpublished course page is a 404.
+ */
+export async function verifyCertificate(options: { db: Db; id: string }) {
+  const { db, id } = options;
+  const row = await findCertificateById({ db, id });
+  if (!row) throw certificateNotFoundError();
+  const [course] = await listPlayerCourses({ db, ids: [row.courseId] });
+  return toVerifyView({ row, courseSlug: course?.status === "published" ? course.slug : null });
+}
+
+/** The signed-in learner's certificates, newest first, for My learning. */
+export async function listMyCertificates(options: { db: Db; actor: Actor }) {
+  const { db, actor } = options;
+  const userId = requireUserId(actor);
+  const rows = await listCertificatesOfUser({ db, userId });
+  return { certificates: rows.map(toMyCertificate) };
+}
+
+export interface DownloadCertificateOptions {
+  db: Db;
+  actor: Actor;
+  files: FileStore;
+  /** Loads the PDF fonts. Called only when the PDF has to be built. */
+  loadFonts: () => Promise<CertificateFonts>;
+  /** The public site's origin, for the QR code. */
+  siteOrigin: string;
+  id: string;
+}
+
+/**
+ * The caller's own certificate as a PDF. The row is found by (id, session user id), so someone else's id gives the same
+ * 404 as an unknown one. The PDF comes from the R2 cache (certificates/<id>.pdf); on a miss it is built from the row and
+ * cached. A fix of the name that lands while it is being built leaves it uncached, so the cache never keeps the old name:
+ * the version is read again after the put, and a changed version deletes what was just stored. The fix's own R2 delete
+ * (outbox, after its commit) covers the other order, so every ordering ends with no stale PDF in R2.
+ */
+export async function downloadCertificate(options: DownloadCertificateOptions) {
+  const { db, actor, files, loadFonts, siteOrigin, id } = options;
+  const userId = requireUserId(actor);
+  const row = await findCertificateOfUser({ db, userId, id });
+  if (!row) throw certificateNotFoundError();
+
+  const key = pdfCacheKey(row.id);
+  const cached = await files.get(key);
+  if (cached) return new File([cached], pdfFileName(row.id), { type: "application/pdf" });
+
+  const bytes = await buildCertificatePdf({
+    data: { certificateId: row.id, fullName: row.fullName, courseTitle: row.courseTitle, issuedOn: issuedOnLabel(row.issuedAt) },
+    fonts: await loadFonts(),
+    siteOrigin,
+  });
+  await files.put(key, bytes, "application/pdf");
+  const latest = await findCertificateOfUser({ db, userId, id });
+  if (!latest || latest.version !== row.version) await files.delete(key);
+  return new File([new Uint8Array(bytes)], pdfFileName(row.id), { type: "application/pdf" });
+}
+
+export interface FixCertificateNameOptions {
+  db: Db;
+  /** The author, from the session. */
+  actorId: string;
+  requestId: string;
+  now: number;
+  /** Delivers the outbox messages the batch queued, once it has committed. */
+  afterCommit: (outboxIds: string[]) => void;
+  input: { certificateId: string; expectedVersion: number; fullName: string };
+}
+
+function versionConflict(currentVersion: number) {
+  return sharedError("VERSION_CONFLICT", { data: { currentVersion } });
+}
+
+/**
+ * The author's typo fix, on request (spec "Certificates"). One batch: the certificate's new name and version (guarded by
+ * expectedVersion), the learner's profile name when it still holds the old one (so the next certificate doesn't repeat
+ * the typo; owner's decision, Dec 12, 2026), the R2 delete of the cached PDF through the outbox, and an audit event
+ * (ids only, never a name). Other certificates of the learner stay as issued. The new name is already normalized and
+ * checked by the contract's schema. The same name again changes nothing.
+ */
+export async function fixCertificateName(options: FixCertificateNameOptions) {
+  const { db, actorId, requestId, now, afterCommit, input } = options;
+  const { certificateId, expectedVersion, fullName } = input;
+  const current = await findCertificateById({ db, id: certificateId });
+  if (!current) throw certificateNotFoundError();
+  if (current.version !== expectedVersion) throw versionConflict(current.version);
+  if (current.fullName === fullName) return toFixNameResult(current);
+
+  const cacheDelete = outboxMessageStatement({ db, message: { kind: "r2_delete", payload: { key: pdfCacheKey(current.id) } }, now });
+  try {
+    await runBatch({
+      db,
+      steps: [
+        { statement: fixNameStatement({ db, id: current.id, expectedVersion, fullName, now }), expectRows: 1 },
+        { statement: certificateNameFixStatement({ db, userId: current.userId, from: current.fullName, to: fullName, now }) },
+        { statement: cacheDelete.statement },
+        {
+          statement: auditEventStatement({
+            db,
+            actorId,
+            action: "certificate.fixName",
+            targetType: "certificate",
+            targetId: current.id,
+            metadata: { expectedVersion },
+            requestId,
+            now,
+          }),
+        },
+      ],
+    });
+  } catch (error) {
+    if (!isBatchGuardError(error)) throw error;
+    const latest = await findCertificateById({ db, id: certificateId });
+    if (!latest) throw certificateNotFoundError();
+    throw versionConflict(latest.version);
+  }
+  afterCommit([cacheDelete.id]);
+
+  const saved = await findCertificateById({ db, id: certificateId });
+  if (!saved) throw certificateNotFoundError();
+  return toFixNameResult(saved);
 }

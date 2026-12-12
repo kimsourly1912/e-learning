@@ -1,9 +1,11 @@
 // Server tests only: call an RPC handler the way the app's client does (RPC protocol over fetch).
 import type { Actor } from "#server/auth/actor";
+import type { CertificateFonts } from "#server/features/certificates";
 import type { OutboxSenders } from "#server/features/outbox";
 import type { RpcContext } from "#server/orpc/context";
 import type { createRpcHandler } from "#server/orpc/handler";
 import { createMemoryFileStore } from "#server/testing/files";
+import { loadTestFonts } from "#server/testing/fonts";
 import type { Db } from "#server/utils/db";
 import type { FileStore } from "#server/utils/file-store";
 
@@ -12,6 +14,8 @@ export interface TestContextOptions {
   actor?: Actor;
   outboxSenders?: OutboxSenders;
   files?: FileStore;
+  loadCertificateFonts?: () => Promise<CertificateFonts>;
+  siteOrigin?: string;
   waitUntil?: (promise: Promise<unknown>) => void;
 }
 
@@ -19,7 +23,8 @@ export function testContext(options: TestContextOptions): RpcContext {
   const { db, actor = { kind: "visitor" }, waitUntil = () => {} } = options;
   const outboxSenders = options.outboxSenders ?? { email: async () => {}, r2Delete: async () => {} };
   const files = options.files ?? createMemoryFileStore().store;
-  return { requestId: "test-request-id", actor, db, outboxSenders, files, waitUntil };
+  const { loadCertificateFonts = loadTestFonts, siteOrigin = "https://test.example" } = options;
+  return { requestId: "test-request-id", actor, db, outboxSenders, files, loadCertificateFonts, siteOrigin, waitUntil };
 }
 
 export interface CallRpcOptions {

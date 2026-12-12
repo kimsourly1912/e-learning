@@ -55,7 +55,13 @@ export const STRICT_AUTH_PATHS = new Set([
 /** A lesson quiz submit: every try is saved, so it has its own, tighter limit per learner (M9). */
 export const QUIZ_SUBMIT_PATH = "/rpc/quiz/submit";
 
-export type RateLimitBindingName = "RATE_LIMIT_RPC" | "RATE_LIMIT_QUIZ" | "RATE_LIMIT_AUTH";
+/**
+ * An exam answer save: the call a learner repeats most during a timed try. Counted per learner (never per IP, so a
+ * classroom behind one address shares nothing) on top of the general limit, with a cap well under it (decision 0030).
+ */
+export const EXAM_SAVE_ANSWER_PATH = "/rpc/exam/saveAnswer";
+
+export type RateLimitBindingName = "RATE_LIMIT_RPC" | "RATE_LIMIT_QUIZ" | "RATE_LIMIT_EXAM" | "RATE_LIMIT_AUTH";
 
 export interface RateLimitRule {
   binding: RateLimitBindingName;
@@ -78,6 +84,7 @@ export interface RateLimitRulesOptions {
  * - quiz.submit, signed in: also RATE_LIMIT_QUIZ by user. Each try stores the learner's answers, so without it one
  *   account could fill the database at the general API's rate. A visitor is refused by the procedure (401). Fails
  *   open like the general limit; CI checks the binding is in the built Worker.
+ * - exam.saveAnswer, signed in: also RATE_LIMIT_EXAM by user (60 a minute). Fails open like the general limit.
  * - Password and email auth endpoints: RATE_LIMIT_AUTH by client IP. Fails closed.
  */
 export function rateLimitRules(options: RateLimitRulesOptions): RateLimitRule[] {
@@ -88,6 +95,7 @@ export function rateLimitRules(options: RateLimitRulesOptions): RateLimitRule[] 
       { binding: "RATE_LIMIT_RPC", key: userId ? `rpc:user:${userId}` : `rpc:ip:${ip}`, failClosed: false },
     ];
     if (clean === QUIZ_SUBMIT_PATH && userId) rules.push({ binding: "RATE_LIMIT_QUIZ", key: `quiz:user:${userId}`, failClosed: false });
+    if (clean === EXAM_SAVE_ANSWER_PATH && userId) rules.push({ binding: "RATE_LIMIT_EXAM", key: `exam:user:${userId}`, failClosed: false });
     return rules;
   }
   if (method === "POST" && STRICT_AUTH_PATHS.has(clean)) {

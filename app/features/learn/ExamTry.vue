@@ -9,7 +9,7 @@ import type { QuizDraft, QuizDraftEntry } from "./quiz-answers";
 
 // An open exam try (plan M10). Every change is saved at once (typed answers after a short pause), so a reload or a
 // lost connection keeps them; the server takes answers until deadline + 30 seconds and grades only what it saved.
-// A save that fails is sent again before the try is sent; the learner sends only once the server holds every answer
+// A save that fails is sent again every few seconds in the background and before the try is sent; the learner sends only once the server holds every answer
 // (exam-saves.ts), except when time is up.
 // The countdown runs on the server's clock. At 0 the page sends the try; if the page is closed instead, the server
 // closes it at the deadline with the saved answers.
@@ -55,6 +55,7 @@ const saver = createExamSaver({
   saved: props.openTry.questions.map((question) => ({ position: question.position, answer: question.answer })),
   send: ({ position, answer }) => rpc.exam.saveAnswer({ tryId: props.openTry.id, position, answer }),
   isClosedError: (error) => rpcErrorCode(error) === "EXAM_TRY_CLOSED",
+  isRateLimitError: (error) => rpcErrorCode(error) === "RATE_LIMITED",
   onClosed: reportClosed,
 });
 const { savingCount, failedCount } = saver;
@@ -135,6 +136,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  saver.stop();
   if (ticker) clearInterval(ticker);
   for (const timer of timers.values()) clearTimeout(timer);
 });
@@ -169,7 +171,7 @@ const lowTime = computed(() => left.value <= 60);
       color="warning"
       variant="subtle"
       title="Some answers aren't saved yet"
-      description="Check your connection. Sending the exam tries them again first."
+      description="We keep trying in the background. Check your connection. Sending the exam tries them again first."
       data-testid="exam-save-failed"
     />
 

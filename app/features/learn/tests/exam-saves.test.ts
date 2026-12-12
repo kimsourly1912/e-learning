@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { QuizAnswer } from "#shared/contracts/quiz";
 import { createExamSaver } from "~/features/learn/exam-saves";
 import type { PositionAnswer } from "~/features/learn/exam-saves";
@@ -18,11 +18,27 @@ function fakeServer() {
   return { held, send, goOffline: () => (offline = true), goOnline: () => (offline = false) };
 }
 
+const RATE_LIMITED = new Error("RATE_LIMITED");
+const savers: { stop: () => void }[] = [];
+
 function saverFor(server: ReturnType<typeof fakeServer>, saved: PositionAnswer[] = [{ position: 1, answer: null }, { position: 2, answer: null }]) {
   const onClosed = vi.fn();
-  const saver = createExamSaver({ saved, send: server.send, isClosedError: (error) => error === CLOSED, onClosed });
+  const saver = createExamSaver({
+    saved,
+    send: server.send,
+    isClosedError: (error) => error === CLOSED,
+    isRateLimitError: (error) => error === RATE_LIMITED,
+    onClosed,
+  });
+  savers.push(saver);
   return { saver, onClosed };
 }
+
+// A failed save leaves a retry timer: stop them so no test leaks one into the next.
+afterEach(() => {
+  for (const saver of savers.splice(0)) saver.stop();
+  vi.useRealTimers();
+});
 
 describe("exam answer saves", () => {
   it("a failed save is counted and sent again by flush, so the server holds it before the try is sent", async () => {
@@ -78,5 +94,83 @@ describe("exam answer saves", () => {
     expect(result.closed).toBe(true);
     expect(onClosed).toHaveBeenCalledTimes(1);
     expect(saver.failedCount.value).toBe(0);
+  });
+});
+
+describe("background retries of failed saves (owner's decision, Dec 12)", () => {
+  it("a failed save is sent again every few seconds on its own, without a change or a submit", async () => {
+    vi.useFakeTimers();
+    const server = fakeServer();
+    const { saver } = saverFor(server);
+    server.goOffline();
+    await saver.save({ position: 1, answer: A });
+    expect(saver.failedCount.value).toBe(1);
+
+    // Still offline: it keeps trying and stays failed.
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(server.send).toHaveBeenCalledTimes(2);
+    expect(saver.failedCount.value).toBe(1);
+
+    server.goOnline();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(server.held.get(1)).toEqual(A);
+    expect(saver.failedCount.value).toBe(0);
+
+    // Nothing is left to retry.
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(server.send).toHaveBeenCalledTimes(3);
+  });
+
+  it("retries the answer the learner has now, not the one that failed", async () => {
+    vi.useFakeTimers();
+    const server = fakeServer();
+    const { saver } = saverFor(server);
+    server.goOffline();
+    await saver.save({ position: 1, answer: A });
+    server.goOnline();
+    // The learner changes it; that save succeeds at once and the old failure has nothing left to send.
+    await saver.save({ position: 1, answer: B });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(server.held.get(1)).toEqual(B);
+    expect(server.send).toHaveBeenCalledTimes(2);
+  });
+
+  it("waits a minute after the server's rate limit, so a limited learner isn't kept limited", async () => {
+    vi.useFakeTimers();
+    const server = fakeServer();
+    const { saver } = saverFor(server);
+    server.send.mockRejectedValueOnce(RATE_LIMITED);
+    await saver.save({ position: 1, answer: A });
+    expect(saver.failedCount.value).toBe(1);
+
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(server.send).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(server.held.get(1)).toEqual(A);
+    expect(saver.failedCount.value).toBe(0);
+  });
+
+  it("stop() ends the retries (the page is leaving)", async () => {
+    vi.useFakeTimers();
+    const server = fakeServer();
+    const { saver } = saverFor(server);
+    server.goOffline();
+    await saver.save({ position: 1, answer: A });
+    saver.stop();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(server.send).toHaveBeenCalledTimes(1);
+  });
+
+  it("a closed try ends the retries too", async () => {
+    vi.useFakeTimers();
+    const server = fakeServer();
+    const { saver, onClosed } = saverFor(server);
+    server.goOffline();
+    await saver.save({ position: 1, answer: A });
+    server.send.mockRejectedValueOnce(CLOSED);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(onClosed).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(server.send).toHaveBeenCalledTimes(2);
   });
 });

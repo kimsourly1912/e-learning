@@ -85,3 +85,10 @@ export function rpcRequestId(error: unknown) {
   const data = error.data as { requestId?: unknown } | undefined;
   return typeof data?.requestId === "string" ? data.requestId : undefined;
 }
+
+/** The version the server holds, sent with a 409 VERSION_CONFLICT, or undefined for any other error. */
+export function rpcCurrentVersion(error: unknown) {
+  if (!(error instanceof ORPCError)) return undefined;
+  const data = error.data as { currentVersion?: unknown } | undefined;
+  return typeof data?.currentVersion === "number" ? data.currentVersion : undefined;
+}

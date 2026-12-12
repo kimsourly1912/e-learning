@@ -1,4 +1,5 @@
 import type { Actor } from "#server/auth/actor";
+import type { CertificateFonts } from "#server/features/certificates";
 import type { OutboxSenders } from "#server/features/outbox";
 import type { Db } from "#server/utils/db";
 import type { FileStore } from "#server/utils/file-store";
@@ -12,6 +13,10 @@ export interface RpcContext {
   outboxSenders: OutboxSenders;
   /** Uploaded files (R2). */
   files: FileStore;
+  /** The certificate PDF fonts, loaded when a PDF has to be built (Worker: bundled assets; tests: files). */
+  loadCertificateFonts: () => Promise<CertificateFonts>;
+  /** The public site's origin ("https://learn.angder.app", no trailing slash): the QR code links to it. */
+  siteOrigin: string;
   /** Keeps the Worker alive for work after the response (outbox delivery). */
   waitUntil: (promise: Promise<unknown>) => void;
 }

@@ -5,7 +5,7 @@
 | Command | What it runs |
 | --- | --- |
 | `pnpm lint` | ESLint over the whole repo (Nuxt flat config) |
-| `pnpm typecheck` | `nuxt typecheck` (vue-tsc) for the app, then `tsc` for the spike Worker |
+| `pnpm typecheck` | `nuxt typecheck` (vue-tsc) for the app |
 | `pnpm check` | `pnpm lint`, `pnpm typecheck` and `pnpm test`: the full local check before a pull request |
 | `pnpm test` | All Vitest projects, local D1 included |
 | `pnpm test:fast` | Every project but `d1` (about 20 s instead of about 60 s): the default while working |
@@ -13,9 +13,8 @@
 | `pnpm test:unit` | The `unit` project: `test/unit/**` and `shared/**/tests/**` (docs, architecture, shared helpers) |
 | `pnpm test:server` | The `server` project: `server/**/tests/**` except `*.d1.test.ts` (rules, services, oRPC, auth, batches on SQLite; `batch.test.ts` also on local D1) |
 | `pnpm test:nuxt` | The `nuxt` project: `app/**/tests/**` (Vue components with `@nuxt/test-utils` in happy-dom) |
-| `pnpm test:spike` | The `spike` project: `spikes/*/test/**` |
 | `pnpm test:e2e` | Playwright with Nuxt's fixtures (`@nuxt/test-utils/playwright`, `nuxt.host` set to the Worker) against the built staging Worker under `wrangler dev` (local). Build first: `CLOUDFLARE_ENV=staging pnpm build` |
-| `node scripts/check-worker-config.ts staging` | The built `.output/server/wrangler.json` still has `DB`, both rate limiters, `EMAIL` and the crons |
+| `node scripts/check-worker-config.ts staging` | The built `.output/server/wrangler.json` still has `DB`, every rate limiter, `EMAIL` and the crons |
 | `pnpm audit --audit-level high` | Known vulnerabilities at high or critical |
 | `pnpm wrangler d1 execute DB --env staging --remote --file scripts/rebuild-point-totals.sql` | By hand only: rebuilds point totals and streaks from the ledger (decision 0024) |
 
@@ -23,7 +22,7 @@ CI runs lint, typecheck, audit and `pnpm test` in one job, and the staging build
 on every pull request (`.github/workflows/ci.yml`), with the built Worker config check between build and e2e. The
 e2e job installs only Chromium's headless shell (what headless tests use) and caches it by Playwright version.
 On a machine whose preinstalled Chromium differs from the Playwright version, set `PLAYWRIGHT_CHROMIUM_PATH` to
-that browser. The account flow test (`test/e2e/account.spec.ts`) needs Turnstile's siteverify over the network,
+that browser. The certificate test (`test/e2e/certificate.spec.ts`) renders the PDF with `pdftoppm` (poppler-utils) and reads its QR with `jsqr`; CI checks for it and installs it if the runner image lacks it. The account flow test (`test/e2e/account.spec.ts`) needs Turnstile's siteverify over the network,
 so it runs only with `E2E_NETWORK=1` (set in CI), as does the lesson player's sign-up test.
 
 The lesson player e2e tests (`test/e2e/learn.spec.ts`) play videos through a stand-in for the YouTube IFrame API that
@@ -54,7 +53,7 @@ loses nothing.
 | Docs | `test/unit/docs.test.ts` | Markdown links and anchors resolve, decision files are named and listed, AGENTS.md files stay small | M1 |
 | Architecture | `test/unit/architecture.test.ts` | Repositories import only their own feature's schema file (decision 0010) | M1 |
 | Answer keys | `test/unit/answer-keys.test.ts` | No repository but the author-only `questions.repository.ts` names `answer_key_json` or selects whole question rows (decision 0021) | M5 |
-| Spike | `spikes/certificate-pdf/test/` | The certificate builder returns a PDF | M1 |
+| Certificate PDF | `server/features/certificates/tests/certificate-pdf.test.ts`, `name-glyphs.test.ts` | The builder returns a PDF with a QR code; every allowed name letter has a glyph in the font | M1, M11 |
 | Public payloads | `server/features/courses/tests/catalog.service.test.ts` | Public catalog and course payloads hold only their schema's fields and no question, answer or author data | M6 |
 | Rules | `server/features/<f>/tests/*.rules.test.ts` | Pure functions, no database | M2 |
 | Server | `server/features/<f>/tests/*.service.test.ts` | Services on SQLite built from the real migrations (`createTestDb` in `server/testing/db.ts`) | M2 |
@@ -64,7 +63,7 @@ loses nothing.
 | Config | `server/tests/scheduled-tasks.test.ts` | `SCHEDULED_TASKS` crons match `wrangler.jsonc` for every environment | M2 |
 | Auth | `server/auth/tests/auth.test.ts` | Better Auth on SQLite: sign-up, `is_author` can't be set, absolute session limit, Turnstile, profile hook | M3 |
 | Components | `app/**/tests/*.test.ts` | Vue components mounted in the Nuxt environment (`mountSuspended`) | M3 |
-| End to end | `test/e2e/` | Playwright on the built Worker: no CSP violations, headers, API, origin check, auth pages, account flow, the author flow with a stale-tab 409 (`author.spec.ts`), files route sign-in, reload after a stale chunk (`chunk-reload.spec.ts`), build and publish a course with quiz and exam questions, then unpublish it (`publish.spec.ts`), a visitor finds a published course by category and title and never a draft (`catalog.spec.ts`), the lesson player: a learner's video completes from heartbeats, a visitor's prompts and carryover after sign-in, the player CSP (`learn.spec.ts`), a quiz failed then passed (`quiz.spec.ts`), an exam try failed with section scores then passed with exactly one certificate row (`exam.spec.ts`) | M2 |
+| End to end | `test/e2e/` | Playwright on the built Worker: no CSP violations, headers, API, origin check, auth pages, account flow, the author flow with a stale-tab 409 (`author.spec.ts`), files route sign-in, reload after a stale chunk (`chunk-reload.spec.ts`), build and publish a course with quiz and exam questions, then unpublish it (`publish.spec.ts`), a visitor finds a published course by category and title and never a draft (`catalog.spec.ts`), the lesson player: a learner's video completes from heartbeats, a visitor's prompts and carryover after sign-in, the player CSP (`learn.spec.ts`), a quiz failed then passed (`quiz.spec.ts`), an exam try failed with section scores then passed with exactly one certificate row (`exam.spec.ts`), a learner passes, downloads the PDF, the QR in it opens a valid verify page with `noindex`, an unknown id is a 404, another learner can't download, the name is locked, and the author fixes a typo from the verify link (`certificate.spec.ts`) | M2 |
 
 ## Proving a guard
 

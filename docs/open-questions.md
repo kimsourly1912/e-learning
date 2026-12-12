@@ -9,6 +9,24 @@ None right now.
 
 ## Answered
 
+### Verify page indexing and finding a certificate to fix (answered 2026-12-12, M11 part B)
+
+The owner decided both: (1) `/verify/<id>` sends `noindex` (meta robots and `X-Robots-Tag`) because it shows a
+learner's full name; learners can still share the link ([decision 0031](decisions/0031-verify-page-is-noindex.md));
+(2) the author's fix form takes the learner's verify link or the bare certificate id and reads the id from it, with no
+separate lookup page in v1 ([decision 0032](decisions/0032-author-fixes-a-certificate-name-from-the-verify-link.md)).
+Recorded in [spec.md](spec.md#certificates).
+
+### Certificate typo fix, name lock and verify link (answered 2026-12-12, M11)
+
+The owner agreed to a per-learner exam save limit and to locking the certificate name at the first certificate (only
+the author's typo fix changes it), and chose the recommendation for both M11 questions: (1) `certificate.fixName`
+fixes that certificate and the learner's profile name if it still holds the old name; their other certificates stay as
+issued; (2) "Earn your own certificate" links to the course while it is published, else to the catalog. Recorded in
+[spec.md](spec.md#certificates), [data-model.md](data-model.md#certificates),
+[decision 0029](decisions/0029-certificate-name-locks-at-first-certificate.md) and
+[decision 0030](decisions/0030-exam-answer-saves-have-a-per-learner-limit.md).
+
 ### Certificate names outside the Latin alphabet (answered 2026-12-12, M10)
 
 The owner chose option (a) on Dec 12: the certificate full name allows Latin letters only for v1 (accents allowed,

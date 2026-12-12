@@ -1,79 +1,9 @@
-import type { Page } from "@playwright/test";
 import { expect, test } from "@nuxt/test-utils/playwright";
-import { queryLocalDb, rpcAs, seedAuthor, seedLearner } from "./author-helpers";
+import { queryLocalDb, rpcAs, seedLearner } from "./author-helpers";
+import { answerAll, collectProblems, HOST, publishExamCourse, signIn } from "./exam-helpers";
 
 // M10's "done when" on the built Worker: a learner fails a try and sees section scores, then passes and sees the
 // certificate, and the database holds exactly one certificate row. The exam payload holds no answers.
-
-const HOST = "http://127.0.0.1:8787";
-
-function collectProblems(page: Page) {
-  const problems: string[] = [];
-  page.on("console", (message) => {
-    if (message.type() === "error") problems.push(message.text());
-  });
-  page.on("pageerror", (error) => problems.push(error.message));
-  return problems;
-}
-
-async function signIn(page: Page, email: string, password: string) {
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-}
-
-/**
- * A published course with two sections, one reading each, and 10 true/false exam questions per section at 10 per try:
- * "Claim n" is true when n is even, so the test can answer right or wrong on purpose.
- */
-async function publishExamCourse(page: Page, goto: (url: string, options: { waitUntil: "hydration" }) => Promise<unknown>, suffix: string) {
-  const email = `exam-author-${suffix}@example.com`;
-  const password = "author password long enough";
-  await seedAuthor(email, password);
-  await goto("/sign-in?returnTo=/author", { waitUntil: "hydration" });
-  await signIn(page, email, password);
-  await page.waitForURL((url) => url.pathname === "/author");
-  const rpc = rpcAs(page, HOST);
-
-  const category = await rpc.category.create({ name: `Exams ${suffix}`, slug: `exams-${suffix}` });
-  const title = `Exam course ${suffix}`;
-  const slug = `exam-course-${suffix}`;
-  let course = await rpc.course.create({ title, slug });
-  course = await rpc.section.create({ courseId: course.id, title: "Basics" });
-  course = await rpc.section.create({ courseId: course.id, title: "Joins" });
-  const lessonIds: string[] = [];
-  for (const [index, section] of course.sections.entries()) {
-    const lesson = await rpc.lesson.create({ type: "document", sectionId: section.id, title: `Read ${index + 1}`, durationSeconds: 60 });
-    await rpc.lesson.update({
-      id: lesson.id,
-      expectedVersion: lesson.version,
-      title: `Read ${index + 1}`,
-      durationSeconds: 60,
-      documentBody: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Reading." }] }] },
-    });
-    lessonIds.push(lesson.id);
-    for (let n = index * 10 + 1; n <= index * 10 + 10; n += 1) {
-      await rpc.question.create({ pool: "exam", sectionId: section.id, question: { type: "true_false", prompt: `Claim ${n}`, explanation: null, correct: n % 2 === 0 } });
-    }
-  }
-  course = await rpc.course.get({ id: course.id });
-  course = await rpc.course.update({ id: course.id, expectedVersion: course.version, title, slug, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10 });
-  await rpc.course.publish({ id: course.id, expectedVersion: course.version });
-  return { slug, lessonIds };
-}
-
-/** Answers every question of the open try: right when `right` says so for that question, else wrong. */
-async function answerAll(page: Page, right: (position: number) => boolean) {
-  for (let position = 1; position <= 10; position += 1) {
-    const question = page.getByTestId(`exam-question-${position}`);
-    const prompt = await question.locator("p").first().innerText();
-    const claim = Number(/Claim (\d+)/.exec(prompt)?.[1]);
-    const isTrue = claim % 2 === 0;
-    const pick = right(position) === isTrue ? "True" : "False";
-    await question.getByRole("radio", { name: pick }).click();
-  }
-  await expect(page.getByTestId("exam-save-state")).toHaveText("All answers saved");
-}
 
 test("done when: a learner fails a try and sees section scores, then passes and gets exactly one certificate", async ({ page, goto, browser }) => {
   test.setTimeout(150_000);

@@ -2,16 +2,18 @@ import { DEFAULT_AVATAR_ID } from "#shared/profiles";
 import type { ProfileUpdateInput } from "#shared/contracts/profile";
 import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
-import { isUniqueViolation } from "#server/utils/db-errors";
+import { isTriggerAbort, isUniqueViolation } from "#server/utils/db-errors";
 import { sharedError } from "#server/utils/errors";
-import { nicknameChangeTooSoonError, nicknameNotAllowedError, nicknameTakenError } from "./profiles.errors";
+import { certificateNameLockedError, nicknameChangeTooSoonError, nicknameNotAllowedError, nicknameTakenError } from "./profiles.errors";
 import { toProfileView } from "./profiles.mappers";
-import { findProfile, insertProfileStatement, updateProfileStatement } from "./profiles.repository";
-import type { ProfileChanges, ProfileRow } from "./profiles.repository";
+import { findProfile, fixCertificateNameStatement, insertProfileStatement, updateProfileStatement } from "./profiles.repository";
+import type { FixCertificateNameOptions, ProfileChanges, ProfileRow } from "./profiles.repository";
 import { isNicknameBanned, nextNicknameChangeAt, startingNickname } from "./profiles.rules";
 import type { StartingNicknameOptions } from "./profiles.rules";
 
 const NICKNAME_INDEX = "profiles_nickname_unique";
+/** The trigger that locks the name after the first certificate (migration 0010). */
+const NAME_LOCK_TRIGGER = "CERTIFICATE_NAME_LOCKED";
 /** Tries per digit count before moving to longer starting nicknames ("Learner4821", then 6, then 8 digits). */
 const TRIES_PER_LENGTH = 4;
 const STARTING_DIGITS = [4, 6, 8];
@@ -111,7 +113,9 @@ function planChanges(options: PlanChangesOptions): ProfileChanges {
 /**
  * Saves the learner's own nickname, avatar, leaderboard choice and certificate name. Sends the version it loaded: a stale
  * version gets 409 VERSION_CONFLICT. A nickname someone else holds gets 409 NICKNAME_TAKEN from the
- * unique index, so two racing saves of one nickname can't both win.
+ * unique index, so two racing saves of one nickname can't both win. Once the learner has a certificate, a different
+ * certificate name gets 409 CERTIFICATE_NAME_LOCKED from the profiles_certificate_name_locked trigger (owner's
+ * decision, Dec 12, 2026), and nothing else in that save is kept either; only the author's fix changes it.
  */
 export async function updateMyProfile(options: UpdateMyProfileOptions) {
   const { db, userId, input, now } = options;
@@ -131,6 +135,7 @@ export async function updateMyProfile(options: UpdateMyProfileOptions) {
     });
   } catch (error) {
     if (isUniqueViolation(error, NICKNAME_INDEX)) throw nicknameTakenError();
+    if (isTriggerAbort(error, NAME_LOCK_TRIGGER)) throw certificateNameLockedError();
     if (isBatchGuardError(error)) {
       const latest = await findProfile({ db, userId });
       throw versionConflict(latest?.version);
@@ -150,4 +155,12 @@ export async function updateMyProfile(options: UpdateMyProfileOptions) {
 export async function getCertificateName(options: { db: Db; userId: string; now: number }) {
   const row = await ensureProfile(options);
   return row.certificateName;
+}
+
+/**
+ * The statement for the author's typo fix (certificate.fixName) to put in its batch, after the certificate's own
+ * update: the learner's profile name follows the correction, but only while it still holds the old name.
+ */
+export function certificateNameFixStatement(options: FixCertificateNameOptions) {
+  return fixCertificateNameStatement(options);
 }

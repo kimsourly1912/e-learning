@@ -46,7 +46,7 @@ jobs:
       - name: Audit
         run: pnpm audit --audit-level high
 
-      # Unit, server (SQLite and local D1 through wrangler) and spike tests.
+      # Unit, server (SQLite and local D1 through wrangler) and component tests.
       - name: Test
         run: pnpm test
 
@@ -65,6 +65,10 @@ jobs:
       - name: Enable pnpm
         run: corepack enable
 
+      # The certificate e2e renders the PDF with pdftoppm to read its QR code. The runner image has it; this keeps the job from breaking if that changes.
+      - name: PDF tools
+        run: command -v pdftoppm || (sudo apt-get update && sudo apt-get install -y poppler-utils)
+
       - name: Install
         run: pnpm install --frozen-lockfile
 
@@ -74,7 +78,7 @@ jobs:
         env:
           CLOUDFLARE_ENV: staging
 
-      # The build must keep every binding and cron: D1, both rate limiters, EMAIL and the crons.
+      # The build must keep every binding and cron: D1, every rate limiter, EMAIL and the crons.
       - name: Check built Worker config
         run: node scripts/check-worker-config.ts staging
 
