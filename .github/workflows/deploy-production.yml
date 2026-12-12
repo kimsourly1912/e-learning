@@ -4,7 +4,9 @@ name: Deploy production
 # production: the app Worker and the nightly backup Worker.
 # The approval is the GitHub environment "production" with the owner as its required reviewer (docs/launch.md).
 # Needs that environment's secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
-# Approve only the newest waiting run: an older one would deploy an older commit. To undo a deploy, see server/AGENTS.md.
+# Only one run waits for approval at a time; newer runs queue behind it, and GitHub keeps only the newest queued one.
+# A waiting run deploys the commit it was started for, which may be older than main: to deploy the newest commit,
+# reject the waiting run, then approve the next one. To undo a deploy, see server/AGENTS.md.
 on:
   workflow_run:
     workflows: [Deploy staging]
@@ -14,7 +16,7 @@ on:
 permissions:
   contents: read
 
-# One deploy at a time, never cancelled halfway. A newer run waits behind one that is waiting for approval.
+# One deploy at a time, never cancelled halfway. A newer run queues behind the one waiting for approval.
 concurrency:
   group: deploy-production
   cancel-in-progress: false

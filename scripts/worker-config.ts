@@ -2,6 +2,7 @@
 // and by test/unit/worker-config.test.ts. Pure: they take parsed configs and return the problems found.
 import { readFileSync } from "node:fs";
 import ts from "typescript";
+import { importPublicKey } from "../server/backup/backup-crypto.ts";
 
 export interface WorkerConfig {
   name?: string;
@@ -97,4 +98,18 @@ export function checkBackupConfig(backup: WorkerConfig | undefined, app: WorkerC
     problems.push("BACKUP_PUBLIC_KEY is not set to an RSA public key");
   }
   return problems;
+}
+
+/**
+ * The backup Worker's BACKUP_PUBLIC_KEY loads the way the Worker loads it: an RSA-OAEP public key of at least 3072 bits.
+ * checkBackupConfig only looks at the text, so a wrong or cut-off key would pass it, then every nightly backup would fail
+ * while the 30-day clean-up keeps deleting the old ones (decision 0038), and after 30 days none would be left.
+ */
+export async function checkBackupKey(backup: WorkerConfig | undefined) {
+  try {
+    await importPublicKey(backup?.vars?.BACKUP_PUBLIC_KEY ?? "");
+    return [];
+  } catch (error) {
+    return [`BACKUP_PUBLIC_KEY can't be used: ${error instanceof Error ? error.message : String(error)}`];
+  }
 }

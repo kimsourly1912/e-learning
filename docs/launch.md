@@ -39,8 +39,10 @@ placeholder is left (`node scripts/check-worker-config.ts production --deploy`).
 11. **GitHub environment `production`:** you as its required reviewer, deployment branches limited to `main`, and its
     secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
 
-Then every staging deploy of `main` starts **Deploy production**, which waits for your approval. Approve only the newest
-waiting run. The first deploy creates the `learn.angder.app` custom domain.
+Then every staging deploy of `main` starts **Deploy production**, which waits for your approval. Only one run waits at
+a time: newer ones queue behind it, and GitHub keeps only the newest queued one. The waiting run deploys the commit it
+was started for, which may be older than `main`. To deploy the newest commit, reject the waiting run, then approve the
+next one when it starts waiting. The first deploy creates the `learn.angder.app` custom domain.
 
 ## Ads and legal pages
 

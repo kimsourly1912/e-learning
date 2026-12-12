@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { checkBackupConfig, checkDeployValues, readJsonc } from "../../scripts/worker-config.ts";
+import { checkBackupConfig, checkBackupKey, checkDeployValues, readJsonc } from "../../scripts/worker-config.ts";
+import { createBackupKeyPair } from "../../server/backup/tests/keys.ts";
 import type { WorkerConfig } from "../../scripts/worker-config.ts";
 
 const ROOT = resolve(import.meta.dirname, "../..");
@@ -97,5 +98,23 @@ describe("the real configs", () => {
     expect(new Set(namespaces).size).toBe(namespaces.length);
     expect(production.triggers).toEqual(staging.triggers);
     expect(production.routes).toEqual([{ pattern: "learn.angder.app", custom_domain: true }]);
+  });
+});
+
+describe("checkBackupKey", () => {
+  it("passes an RSA public key of 3072 bits, as PEM or as its one-line body", async () => {
+    const { publicKeyPem } = await createBackupKeyPair(3072);
+    const body = publicKeyPem.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
+    expect(await checkBackupKey({ vars: { BACKUP_PUBLIC_KEY: publicKeyPem } })).toEqual([]);
+    expect(await checkBackupKey({ vars: { BACKUP_PUBLIC_KEY: body } })).toEqual([]);
+  });
+
+  it("stops a key that the Worker couldn't use: text that only looks like one, a short key, the placeholder", async () => {
+    const { publicKeyPem: shortKey } = await createBackupKeyPair(2048);
+    for (const key of [FAKE_KEY, shortKey, "REPLACE_WITH_BACKUP_PUBLIC_KEY_PEM", ""]) {
+      const problems = await checkBackupKey({ vars: { BACKUP_PUBLIC_KEY: key } });
+      expect(problems, key.slice(0, 20)).toHaveLength(1);
+      expect(problems[0]).toMatch(/^BACKUP_PUBLIC_KEY can't be used: /);
+    }
   });
 });

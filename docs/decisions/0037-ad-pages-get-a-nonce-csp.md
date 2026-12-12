@@ -14,8 +14,9 @@ the AdSense loader), and `'strict-dynamic'` turns off `'self'`, so the two can't
 
 - `shared/utils/ad-pages.ts` lists the ad pages: `/`, `/courses` and `/courses/<slug>`.
 - While `NUXT_PUBLIC_ADSENSE_CLIENT` holds a publisher id, `server/plugins/csp.ts` gives each ad page response a new
-  nonce. It puts the nonce on every `<script>` and `<link rel="modulepreload">` in Nuxt's own regions (the head and
-  after the app, never the app HTML or the body teleports, where content renders), and sends `adPageCsp`:
+  nonce. It puts the nonce on every `<script>` and `<link rel="modulepreload">` in Nuxt's own regions (the head, before
+  and after the app: the regions the hash CSP covers; never the app HTML or the body teleports, where content renders),
+  sends `cache-control: private, max-age=60`, and sends `adPageCsp`:
   `script-src 'nonce-…' 'strict-dynamic' 'unsafe-eval'`, with `'unsafe-inline'` and `https:` as fallbacks that browsers
   supporting nonces and `'strict-dynamic'` ignore. Frames, images and requests allow any `https:` origin, because ads load from
   many Google hosts. `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` and `form-action 'self'` stay.
@@ -36,10 +37,13 @@ the AdSense loader), and `'strict-dynamic'` turns off `'self'`, so the two can't
 
 - Ad pages allow `eval` and outside frames, images and requests. They hold no learner secrets: the session cookie is
   `HttpOnly`, and lesson, quiz and exam pages stay on the strict CSP.
-- 0011 rejected nonces because a cached page reuses its nonce. Cloudflare doesn't cache Worker HTML, and browsers keep
-  ad pages for 60 seconds at most. A copy cached with its nonce is the same HTML, so the nonce lets nothing new run.
+- 0011 rejected nonces because a cached page reuses its nonce. Cloudflare doesn't cache Worker HTML, and ad pages are
+  `private, max-age=60`: only the visitor's own browser keeps one, for a minute, never a shared proxy that would give one
+  nonce to many people. A copy cached with its nonce is the same HTML, so the nonce lets nothing new run.
 - A page keeps the CSP it loaded with, and a loaded ad script keeps running across client-side navigation. So every
-  move between an ad page and any other page must be a full page load (`crossesAdBoundary`), in both directions.
+  move between an ad page and any other page must be a full page load, in both directions: while ads are on,
+  `app/plugins/ad-boundary.client.ts` loads a new document for such a move (`needsFullLoad`), so a lesson, exam or
+  signed-in page never keeps the ad page CSP or a running ad script.
 - AdSense code must add no inline script: the `adsbygoogle.push({})` call runs from component code, and the loader is
   added with `useHead` so that it lands in the head and gets the nonce.
 - e2e runs with a test publisher id, so the smoke test checks that Nuxt hydrates under the nonce CSP.

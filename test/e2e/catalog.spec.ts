@@ -70,7 +70,8 @@ test("a visitor finds a published course by category and by title, and never a d
 
   // By category.
   const catalogResponse = await visitor.goto(`${HOST}/courses`);
-  expect(catalogResponse?.headers()["cache-control"]).toBe("public, max-age=60");
+  // e2e runs with a test AdSense id, so the catalog is an ad page: its own nonce, so the browser's cache only (0037).
+  expect(catalogResponse?.headers()["cache-control"]).toBe("private, max-age=60");
   await visitor.getByRole("navigation", { name: "Categories" }).getByRole("link", { name: category.name }).click();
   await visitor.waitForURL(`**/courses?category=${category.slug}`);
   const card = visitor.getByTestId("course-card").filter({ hasText: title });

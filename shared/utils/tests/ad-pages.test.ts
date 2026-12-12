@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { crossesAdBoundary, isAdPage } from "#shared/utils/ad-pages";
+import { crossesAdBoundary, isAdPage, needsFullLoad } from "#shared/utils/ad-pages";
 
 describe("ad pages", () => {
   it("are home, the catalog and a course page only", () => {
@@ -36,5 +36,16 @@ describe("ad pages", () => {
     expect(crossesAdBoundary("/leaderboard", "/")).toBe(true);
     expect(crossesAdBoundary("/", "/courses/a")).toBe(false);
     expect(crossesAdBoundary("/my-learning", "/leaderboard")).toBe(false);
+  });
+
+  it("load a new document when ads are on and the move crosses the boundary, never on the first load", () => {
+    const adsOn = "ca-pub-1234567890123456";
+    expect(needsFullLoad({ from: "/", to: "/learn/intro-sql/exam", firstLoad: false, adsenseClient: adsOn })).toBe(true);
+    expect(needsFullLoad({ from: "/settings", to: "/courses/intro-sql", firstLoad: false, adsenseClient: adsOn })).toBe(true);
+    expect(needsFullLoad({ from: "/courses", to: "/courses/intro-sql", firstLoad: false, adsenseClient: adsOn })).toBe(false);
+    expect(needsFullLoad({ from: "/", to: "/learn/intro-sql/exam", firstLoad: true, adsenseClient: adsOn })).toBe(false);
+    for (const off of ["", undefined, "ca-pub-123"]) {
+      expect(needsFullLoad({ from: "/", to: "/my-learning", firstLoad: false, adsenseClient: off }), String(off)).toBe(false);
+    }
   });
 });

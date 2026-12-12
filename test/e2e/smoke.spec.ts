@@ -56,6 +56,28 @@ test("only home, the catalog and course pages get the ad page CSP; learning and 
   }
 });
 
+test("moving between an ad page and any other page loads a new document with that page's own CSP", async ({ page, goto }) => {
+  // A browser keeps the CSP of the document it loaded, so a client-side move would carry the ad page CSP (and any ad
+  // script) into a page without ads. app/plugins/ad-boundary.client.ts makes these moves full page loads (decision 0037).
+  function documentResponse(pathname: string) {
+    return page.waitForResponse(
+      (response) => response.request().resourceType() === "document" && new URL(response.url()).pathname === pathname,
+    );
+  }
+
+  await goto("/", { waitUntil: "hydration" });
+  const leaderboard = documentResponse("/leaderboard");
+  await page.locator("header").getByRole("link", { name: "Leaderboard", exact: true }).click();
+  const leaderboardCsp = (await leaderboard).headers()["content-security-policy"] ?? "";
+  expect(leaderboardCsp).toContain("script-src 'self' ");
+  expect(leaderboardCsp).not.toContain("nonce-");
+
+  await goto("/leaderboard", { waitUntil: "hydration" });
+  const catalog = documentResponse("/courses");
+  await page.locator("header").getByRole("link", { name: "Courses", exact: true }).click();
+  expect((await catalog).headers()["content-security-policy"]).toContain("'strict-dynamic'");
+});
+
 test("staging asks search engines to skip every response, and /ads.txt names the publisher", async ({ request }) => {
   for (const path of ["/", "/courses", "/sign-in", "/rpc/health/check", "/no-such-page"]) {
     expect((await request.get(path)).headers()["x-robots-tag"], path).toBe("noindex");

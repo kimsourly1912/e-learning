@@ -6,12 +6,8 @@ export function searchIndexingAllowed(value: unknown) {
   return value === true || value === "true";
 }
 
-const ADSENSE_CLIENT_RE = /^ca-pub-\d{16}$/;
-
-/** The AdSense publisher id ("ca-pub-" and 16 digits), or undefined when ads are off or the value is malformed. */
-export function adsenseClient(value: unknown) {
-  return typeof value === "string" && ADSENSE_CLIENT_RE.test(value) ? value : undefined;
-}
+// The publisher id check is shared with the app, so the server and the browser agree on "ads on".
+export { adsenseClient } from "#shared/utils/ad-pages";
 
 /**
  * The /ads.txt line that names Google as an authorised seller for this publisher. f08c47fec0942fa0 is Google's
