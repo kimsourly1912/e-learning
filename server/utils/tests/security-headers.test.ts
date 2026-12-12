@@ -1,6 +1,16 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { baseSecurityHeaders, htmlCsp, inlineScripts, nuxtScriptRegion, scriptHash, TURNSTILE_PAGES } from "#server/utils/security-headers";
+import {
+  addNonce,
+  adPageCsp,
+  baseSecurityHeaders,
+  createNonce,
+  htmlCsp,
+  inlineScripts,
+  nuxtScriptRegion,
+  scriptHash,
+  TURNSTILE_PAGES,
+} from "#server/utils/security-headers";
 
 describe("inlineScripts", () => {
   it("finds inline scripts and skips external scripts and data blocks", () => {
@@ -51,12 +61,17 @@ describe("htmlCsp", () => {
 
 describe("baseSecurityHeaders", () => {
   it("sends HSTS outside dev only", () => {
-    expect(baseSecurityHeaders({ dev: false })["strict-transport-security"]).toContain("max-age=");
-    expect(baseSecurityHeaders({ dev: true })["strict-transport-security"]).toBeUndefined();
+    expect(baseSecurityHeaders({ dev: false, searchIndexing: true })["strict-transport-security"]).toContain("max-age=");
+    expect(baseSecurityHeaders({ dev: true, searchIndexing: true })["strict-transport-security"]).toBeUndefined();
   });
 
   it("denies everything to non-HTML responses", () => {
-    expect(baseSecurityHeaders({ dev: false })["content-security-policy"]).toContain("default-src 'none'");
+    expect(baseSecurityHeaders({ dev: false, searchIndexing: true })["content-security-policy"]).toContain("default-src 'none'");
+  });
+
+  it("asks search engines to skip every response unless indexing is allowed (staging stays out of search)", () => {
+    expect(baseSecurityHeaders({ dev: false, searchIndexing: false })["x-robots-tag"]).toBe("noindex");
+    expect(baseSecurityHeaders({ dev: false, searchIndexing: true })["x-robots-tag"]).toBeUndefined();
   });
 });
 
@@ -94,5 +109,54 @@ describe("htmlCsp on lesson player pages", () => {
     const csp = htmlCsp({ scriptHashes: [] });
     expect(csp).not.toContain("youtube");
     expect(csp).not.toContain("vimeo");
+  });
+});
+
+describe("adPageCsp", () => {
+  it("runs scripts only by this response's nonce and what they load, as AdSense requires", () => {
+    const csp = adPageCsp({ nonce: "abc123" });
+    expect(csp).toContain("script-src 'nonce-abc123' 'strict-dynamic' 'unsafe-eval'");
+    expect(csp).not.toMatch(/script-src[^;]*'self'/);
+    expect(csp).not.toMatch(/script-src[^;]*sha256/);
+    expect(csp).toContain("frame-src https:");
+    expect(csp).toContain("object-src 'none'");
+    expect(csp).toContain("base-uri 'none'");
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect(csp).toContain("form-action 'self'");
+  });
+});
+
+describe("createNonce", () => {
+  it("is 16 random bytes in base64, new every time", () => {
+    const nonces = new Set(Array.from({ length: 50 }, () => createNonce()));
+    expect(nonces.size).toBe(50);
+    for (const nonce of nonces) {
+      expect(nonce).toMatch(/^[A-Za-z0-9+/]{22}==$/);
+    }
+  });
+});
+
+describe("addNonce", () => {
+  it("puts the nonce on every script and module preload in Nuxt's regions", () => {
+    const head = [
+      '<script type="importmap">{"imports":{}}</script>',
+      '<link rel="modulepreload" crossorigin href="/_nuxt/a.js">',
+      '<link rel="stylesheet" href="/_nuxt/a.css">',
+      '<script type="module" src="/_nuxt/entry.js" crossorigin></script>',
+      '<SCRIPT async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"></SCRIPT>',
+    ].join("");
+    expect(addNonce(head, "n1")).toBe(
+      [
+        '<script nonce="n1" type="importmap">{"imports":{}}</script>',
+        '<link nonce="n1" rel="modulepreload" crossorigin href="/_nuxt/a.js">',
+        '<link rel="stylesheet" href="/_nuxt/a.css">',
+        '<script nonce="n1" type="module" src="/_nuxt/entry.js" crossorigin></script>',
+        '<script nonce="n1" async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"></SCRIPT>',
+      ].join(""),
+    );
+  });
+
+  it("leaves a tag that already has a nonce alone", () => {
+    expect(addNonce('<script nonce="old">x()</script>', "n1")).toBe('<script nonce="old">x()</script>');
   });
 });

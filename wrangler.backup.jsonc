@@ -1,0 +1,53 @@
+// Cloudflare config for the backup Worker (server/backup/worker.ts, decision 0038). Separate from the app Worker
+// (wrangler.jsonc) so the app can't reach the backup bucket. Deploy one environment:
+//   pnpm exec wrangler deploy --config wrangler.backup.jsonc --env production
+// Each environment's D1 must be the same database as that environment in wrangler.jsonc
+// (checked by scripts/check-worker-config.ts). BACKUP_PUBLIC_KEY is the owner's RSA public key (PEM, at least 3072
+// bits): public, so it lives here; the private key stays offline with the owner (docs/backups.md).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "elearning-backup",
+  "main": "server/backup/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  // No routes and no workers.dev URL: the Worker answers no requests, it only runs on its cron.
+  "workers_dev": false,
+  "preview_urls": false,
+  "env": {
+    "staging": {
+      "name": "elearning-backup-staging",
+      "workers_dev": false,
+      "preview_urls": false,
+      // 20:00 UTC is 03:00 in Cambodia, the quietest hour.
+      "triggers": { "crons": ["0 20 * * *"] },
+      "vars": {
+        "BACKUP_PUBLIC_KEY": "REPLACE_WITH_BACKUP_PUBLIC_KEY_PEM"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "elearning-staging",
+          "database_id": "559f1cb2-6f44-44a6-8925-ecaa420b1063"
+        }
+      ],
+      "r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "elearning-staging-backups" }]
+    },
+    "production": {
+      "name": "elearning-backup-production",
+      "workers_dev": false,
+      "preview_urls": false,
+      "triggers": { "crons": ["0 20 * * *"] },
+      "vars": {
+        "BACKUP_PUBLIC_KEY": "REPLACE_WITH_BACKUP_PUBLIC_KEY_PEM"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "elearning-production",
+          "database_id": "00000000-0000-0000-0000-000000000000"
+        }
+      ],
+      "r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "elearning-production-backups" }]
+    }
+  }
+}

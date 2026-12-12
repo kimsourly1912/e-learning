@@ -4,7 +4,9 @@ import { expect, test } from "@nuxt/test-utils/playwright";
 // "Failed to fetch dynamically imported module" page (app/plugins/chunk-error-reload.client.ts, decision 0018).
 
 test("a chunk that is gone when navigating reloads the target page once", async ({ page, goto }) => {
-  await goto("/", { waitUntil: "hydration" });
+  // Starts on a page without ads: e2e runs with ads on, and a move from an ad page (home) to /sign-in is always a full
+  // page load (app/plugins/ad-boundary.client.ts), so it would never load a chunk.
+  await goto("/leaderboard", { waitUntil: "hydration" });
 
   // As after a deploy: every JS chunk the open tab asks for is gone, until the page reloads and gets the new build.
   const documents: string[] = [];

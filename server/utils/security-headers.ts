@@ -3,11 +3,16 @@
 export interface SecurityHeadersOptions {
   /** HSTS is left out under `nuxt dev` (plain http on localhost). */
   dev: boolean;
+  /**
+   * Search engines may index this deployment (NUXT_SEARCH_INDEXING=true, production only). Otherwise every response
+   * says `noindex`, so staging and any other copy never shows up in search results.
+   */
+  searchIndexing: boolean;
 }
 
-/** Sent on every response. HTML pages then replace content-security-policy with htmlCsp(). */
+/** Sent on every response. HTML pages then replace content-security-policy with htmlCsp() or adPageCsp(). */
 export function baseSecurityHeaders(options: SecurityHeadersOptions): Record<string, string> {
-  const { dev } = options;
+  const { dev, searchIndexing } = options;
   const headers: Record<string, string> = {
     "x-content-type-options": "nosniff",
     "referrer-policy": "strict-origin-when-cross-origin",
@@ -18,6 +23,7 @@ export function baseSecurityHeaders(options: SecurityHeadersOptions): Record<str
     "content-security-policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
   };
   if (!dev) headers["strict-transport-security"] = "max-age=31536000; includeSubDomains";
+  if (!searchIndexing) headers["x-robots-tag"] = "noindex";
   return headers;
 }
 
@@ -43,8 +49,8 @@ export { TURNSTILE_PAGES } from "#shared/utils/turnstile-pages";
 /**
  * The strict default CSP for pages (decision 0011). Inline scripts are allowed only by their exact
  * hash, so an injected script never runs. Inline styles are allowed: Nuxt UI sets them, and styles
- * cannot run code. Lesson player pages (M8) also allow the YouTube and Vimeo players; M14 adds AdSense for
- * public pages. No upgrade-insecure-requests: HSTS covers https, and it would break local http.
+ * cannot run code. Lesson player pages (M8) also allow the YouTube and Vimeo players. Ad pages use adPageCsp()
+ * instead (decision 0037). No upgrade-insecure-requests: HSTS covers https, and it would break local http.
  */
 export function htmlCsp(options: HtmlCspOptions) {
   const { scriptHashes, turnstile = false, player = false } = options;
@@ -64,6 +70,55 @@ export function htmlCsp(options: HtmlCspOptions) {
     "form-action 'self'",
     "frame-ancestors 'none'",
   ].join("; ");
+}
+
+export interface AdPageCspOptions {
+  /** This response's nonce (createNonce()); addNonce() puts it on Nuxt's script tags. */
+  nonce: string;
+}
+
+/**
+ * The CSP for ad pages (home, catalog, course page) when AdSense is on (decision 0037, amends 0011). AdSense supports
+ * only a strict nonce CSP: its domains change, so it can't be allowed by host. Scripts run only with this response's
+ * nonce, and 'strict-dynamic' trusts what those scripts load (Nuxt's chunks, the AdSense code). 'unsafe-eval' is
+ * Google's requirement. 'unsafe-inline' and https: are fallbacks for old browsers only: a browser that knows nonces
+ * ignores 'unsafe-inline', and one that knows 'strict-dynamic' ignores https:. Ads load frames, images and requests from
+ * many Google hosts, so those allow any https: origin. Plugins, <base>, framing and form posts stay locked.
+ */
+export function adPageCsp(options: AdPageCspOptions) {
+  const { nonce } = options;
+  return [
+    "default-src 'self'",
+    `script-src 'nonce-${nonce}' 'strict-dynamic' 'unsafe-eval' 'unsafe-inline' https:`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: https:",
+    "font-src 'self'",
+    "connect-src 'self' https:",
+    "frame-src https:",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join("; ");
+}
+
+/** A fresh CSP nonce: 16 random bytes, base64. One per response, never reused. */
+export function createNonce() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
+const SCRIPT_OPEN_RE = /<script\b(?![^>]*\snonce\s*=)/gi;
+const MODULEPRELOAD_OPEN_RE = /<link\b(?=[^>]*\brel\s*=\s*["']?modulepreload\b)(?![^>]*\snonce\s*=)/gi;
+
+/**
+ * Puts the nonce on every script tag and module preload in `fragment`. Call it only on Nuxt's own regions (head and
+ * after the app, never the app HTML where content renders), so a script that got into content stays blocked.
+ */
+export function addNonce(fragment: string, nonce: string) {
+  return fragment.replace(SCRIPT_OPEN_RE, `<script nonce="${nonce}"`).replace(MODULEPRELOAD_OPEN_RE, `<link nonce="${nonce}"`);
 }
 
 const SCRIPT_RE = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;

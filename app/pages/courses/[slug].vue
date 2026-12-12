@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { formatEstimatedTime } from "#shared/catalog";
+import { AdUnit, useAdSense } from "~/features/ads";
 import { useSignedIn } from "~/features/auth";
 import { AccountBenefits, catalogPath, lessonPath, PublicOutline } from "~/features/catalog";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
@@ -9,6 +10,7 @@ import { rpcErrorCode, useRpc } from "~/utils/rpc";
 // unpublished courses are a 404.
 
 definePageMeta({ layout: "public" });
+useAdSense();
 
 const route = useRoute();
 const siteUrl = useRuntimeConfig().public.siteUrl;
@@ -145,5 +147,6 @@ useHead({ link: [{ rel: "canonical", href: () => pageUrl.value }] });
         <AccountBenefits />
       </aside>
     </div>
+    <AdUnit />
   </UContainer>
 </template>

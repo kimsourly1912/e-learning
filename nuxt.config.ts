@@ -11,6 +11,9 @@ export default defineNuxtConfig({
 
   css: ["~/assets/css/main.css"],
 
+  // The owner's legal texts are written in docs/legal and shown by the /privacy and /terms pages.
+  alias: { "#legal": "./docs/legal" },
+
   // Icons are bundled into the client: no runtime fetch from the Iconify API (an outside service the CSP
   // would block anyway). Nuxt UI's own icons are listed because the scan only sees our source.
   icon: {
@@ -71,11 +74,21 @@ export default defineNuxtConfig({
     googleClientSecret: "", // NUXT_GOOGLE_CLIENT_SECRET (secret)
     turnstileSecretKey: "", // NUXT_TURNSTILE_SECRET_KEY (secret)
     emailFrom: "", // NUXT_EMAIL_FROM: the sender address on the domain onboarded to Email Sending
+    // NUXT_SEARCH_INDEXING=true lets search engines index this deployment (production only). Unset, every response
+    // sends `X-Robots-Tag: noindex`, so staging and local copies stay out of search results.
+    searchIndexing: false,
     public: {
       // Public site URL, for absolute links (verify URLs, email links). NUXT_PUBLIC_SITE_URL.
       siteUrl: "http://localhost:3000",
       // NUXT_PUBLIC_TURNSTILE_SITE_KEY. Default: Cloudflare's published always-pass test key, for `nuxt dev`.
       turnstileSiteKey: "1x00000000000000000000AA",
+      // NUXT_PUBLIC_ADSENSE_CLIENT: the AdSense publisher id ("ca-pub-" and 16 digits). Empty: no ads, every page keeps
+      // the strict hash CSP. Set: ad pages (shared/utils/ad-pages.ts) get the nonce CSP AdSense needs (decision 0037),
+      // and /ads.txt names the publisher.
+      adsenseClient: "",
+      // NUXT_PUBLIC_ADSENSE_SLOT: the id (10 digits) of the one responsive display ad unit made in AdSense, used for every
+      // ad box. Empty: the ad pages load AdSense (and its consent message) but show no ad boxes.
+      adsenseSlot: "",
     },
   },
 
@@ -89,6 +102,9 @@ export default defineNuxtConfig({
     // The verify page shows a learner's full name: kept out of search engines (owner's decision, Dec 12, 2026), and
     // kept a minute by the visitor's own browser only, never by a shared cache, so a deleted account's name and
     // "Valid" don't linger in a proxy (M13 review).
+    // The legal pages (M14): the owner's text, the same for everyone, strict CSP and no ads.
+    "/privacy": { headers: { "cache-control": PUBLIC_PAGE_CACHE } },
+    "/terms": { headers: { "cache-control": PUBLIC_PAGE_CACHE } },
     "/verify/**": { headers: { "cache-control": "private, max-age=60", "x-robots-tag": "noindex" } },
     "/sign-in": { ssr: false },
     "/sign-up": { ssr: false },

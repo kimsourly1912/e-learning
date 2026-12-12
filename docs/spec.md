@@ -199,10 +199,10 @@ Lessons pay the least, because their progress is easiest to fake.
 
 ### Ads
 
-- Display ads (Google AdSense or similar) on catalog and course pages.
+- Display ads (Google AdSense or similar) on the home page, catalog and course pages. **Decided (Dec 12, M14):** not on the verify page or the legal pages ([decision 0037](decisions/0037-ad-pages-get-a-nonce-csp.md)).
 - No ads in the lesson player, quizzes or exams.
 
-**Legal pages (agreed Dec 11):** a privacy policy and terms of use, written before applying for AdSense. A consent message for visitors from Europe, the UK and Switzerland, if Google's current rules require it (check before launch).
+**Legal pages (agreed Dec 11):** a privacy policy and terms of use, written before applying for AdSense. A consent message for visitors from Europe, the UK and Switzerland, if Google's current rules require it (check before launch). **Checked (Dec 12, M14):** Google requires a Google-certified consent tool that uses IAB TCF for personalized ads there (EEA and UK since 16 Jan 2024, Switzerland since 31 Jul 2024). The owner chose Google's own European regulations message (AdSense > Privacy & messaging); the site adds only a link to reopen the choices.
 
 ### Author tools
 
@@ -315,7 +315,9 @@ These show whether v1 meets its goals. Targets are not set yet; set them after t
 
 All product questions for v1 are decided (Dec 11). These checks are left:
 
-- [ ] Check Google's current consent rules for visitors from Europe, the UK and Switzerland before applying for AdSense.
+- [x] Check Google's current consent rules for visitors from Europe, the UK and Switzerland before applying for AdSense.
+
+  Done Dec 12: see [Legal pages](#ads) above.
 - [x] Choose the tech stack.
 
   Done Dec 11: see [E-learning web app: tech stack and architecture](https://claude.ai/artifact/L8ESULczjM1yLUV28ExNSt).

@@ -2,8 +2,9 @@
 // Build for one environment with CLOUDFLARE_ENV=staging or CLOUDFLARE_ENV=production;
 // NuxtHub then keeps only that environment's bindings in .output/server/wrangler.json.
 // The top level has no bindings on purpose: a build without CLOUDFLARE_ENV can't reach real data.
-// Staging resources exist (D1 elearning-staging, R2 elearning-staging-files). Production resources are
-// created before launch (M14), then their ids go here. See docs/current-state.md.
+// Staging resources exist (D1 elearning-staging, R2 elearning-staging-files). Production resources are created by the
+// owner before launch, then their ids go here (docs/launch.md); the production deploy refuses to run while a placeholder
+// is left (scripts/check-worker-config.ts --deploy). The nightly backup Worker has its own config: wrangler.backup.jsonc.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "elearning",
@@ -24,7 +25,11 @@
         // staging.learn.angder.app). Its secret key is the Worker secret NUXT_TURNSTILE_SECRET_KEY.
         "NUXT_PUBLIC_TURNSTILE_SITE_KEY": "0x4AAAAAAGqcDD04CT3qsF_d",
         // Must be on a domain onboarded to Cloudflare Email Sending.
-        "NUXT_EMAIL_FROM": "no-reply@angder.app"
+        "NUXT_EMAIL_FROM": "no-reply@angder.app",
+        // Empty: no ads, strict CSP on every page. Set it to the AdSense publisher id to try ads and their CSP here.
+        // NUXT_SEARCH_INDEXING is left out on purpose: staging sends noindex on every response.
+        "NUXT_PUBLIC_ADSENSE_CLIENT": "",
+        "NUXT_PUBLIC_ADSENSE_SLOT": ""
       },
       // Must match server/scheduled-tasks.ts (checked by server/tests/scheduled-tasks.test.ts).
       "triggers": { "crons": ["*/5 * * * *"] },
@@ -78,17 +83,26 @@
     },
     "production": {
       "name": "elearning-production",
-      // The learn.angder.app custom domain is added at launch (M14), with the production deploy.
+      // A Workers Custom Domain: the first production deploy creates the DNS record and certificate.
+      "routes": [{ "pattern": "learn.angder.app", "custom_domain": true }],
+      // Public values only. Secrets as on staging: wrangler secret put ... --env production (docs/launch.md).
       "vars": {
         "NUXT_PUBLIC_SITE_URL": "https://learn.angder.app",
+        // The production Turnstile widget's site key (owner fills in; the deploy refuses an empty one).
         "NUXT_PUBLIC_TURNSTILE_SITE_KEY": "",
-        "NUXT_EMAIL_FROM": "no-reply@angder.app"
+        "NUXT_EMAIL_FROM": "no-reply@angder.app",
+        // Only production is open to search engines; /verify/** still sends noindex (decision 0031).
+        "NUXT_SEARCH_INDEXING": "true",
+        // The AdSense publisher id (ca-pub-...), once AdSense approves the site. Empty: no ads, strict CSP everywhere.
+        "NUXT_PUBLIC_ADSENSE_CLIENT": "",
+        "NUXT_PUBLIC_ADSENSE_SLOT": ""
       },
       "triggers": { "crons": ["*/5 * * * *"] },
       "d1_databases": [
         {
           "binding": "DB",
           "database_name": "elearning-production",
+          // Placeholder: the owner puts the real id here after `wrangler d1 create elearning-production`.
           "database_id": "00000000-0000-0000-0000-000000000000",
           "migrations_dir": "server/db/migrations/sqlite",
           "migrations_table": "_hub_migrations"
@@ -100,6 +114,7 @@
           "bucket_name": "elearning-production-files"
         }
       ],
+      // Same limits as staging, own namespaces (2xxx), so the two environments never share counters.
       "ratelimits": [
         {
           "name": "RATE_LIMIT_RPC",

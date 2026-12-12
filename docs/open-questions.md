@@ -5,9 +5,29 @@ When the owner answers, move the answer into the right doc (spec, data model or 
 
 ## Waiting on the owner
 
-None right now.
+### Ad boxes and the consent link (M14 part B)
+
+I built the smallest version; say if you want it different.
+
+1. **One ad box at the bottom** of home, the catalog (when it lists courses) and each course page, all from one
+   responsive AdSense display unit. You make that unit in AdSense and put its 10-digit id in `NUXT_PUBLIC_ADSENSE_SLOT`.
+   Until then the pages load AdSense (and its consent message) but show no box. Recommendation: keep one box until you
+   have a month of AdSense data, then decide whether more boxes are worth the clutter.
+2. **"Privacy and cookie settings"** is in the footer on the three ad pages only, because Google's consent message is
+   loaded by the AdSense code, which only those pages load. On other pages there is no such link; your privacy policy
+   should say how to change the choice (open the home page, use the footer link). Recommendation: keep it so, to stay
+   inside decision 0037's "no ad code on any other page".
 
 ## Answered
+
+### Ad pages, ad CSP, consent and backup retention (answered 2026-12-12, M14 part A)
+
+The owner chose all four recommendations: (1) ads on home, catalog and course pages only, not the verify or legal pages;
+(2) ad pages get a nonce CSP with `'strict-dynamic'` and `'unsafe-eval'`, every other page keeps the hash CSP;
+(3) Google's own European regulations message for consent, nothing built for it in part A; (4) backups older than 30
+days are deleted even while backups fail, and the failure is logged loudly. Recorded in [spec.md](spec.md#ads),
+[security.md](security.md#content-security-policy), [decision 0037](decisions/0037-ad-pages-get-a-nonce-csp.md) and
+[decision 0038](decisions/0038-nightly-encrypted-backup-worker.md).
 
 ### Account deletion, cleanup periods and author stats (answered 2026-12-12, M13 part A)
 

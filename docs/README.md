@@ -16,6 +16,8 @@ Read only what the task needs. [AGENTS.md](../AGENTS.md) has the routing table.
 | [feature-standard.md](feature-standard.md) | Planning and building a new feature |
 | [verification.md](verification.md) | Running or writing tests; proving a guard works |
 | [decisions/](decisions/README.md) | You want to know why something was chosen |
+| [launch.md](launch.md) | Production setup the owner does, the production deploy, restoring a backup |
+| [legal/](legal/privacy-policy.md) | The owner's privacy policy and terms (placeholders until the owner writes them) |
 | [open-questions.md](open-questions.md) | Questions waiting on the owner; add yours here, never guess |
 
 spec.md, data-model.md, tech-stack.md and plan.md were copied from the owner's Claude Docs on Dec 11, 2026.

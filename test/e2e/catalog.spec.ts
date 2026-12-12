@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "@nuxt/test-utils/playwright";
+import { blockGoogleAds, withoutBlockedRequests } from "./ads-helpers";
 import { rpcAs, seedAuthor } from "./author-helpers";
 
 // M6's "done when" on the built Worker: a visitor finds a published course by category and by title, opens its
@@ -67,10 +68,12 @@ test("a visitor finds a published course by category and by title, and never a d
   const visitorContext = await browser.newContext();
   const visitor = await visitorContext.newPage();
   const problems = collectProblems(visitor);
+  await blockGoogleAds(visitor);
 
   // By category.
   const catalogResponse = await visitor.goto(`${HOST}/courses`);
-  expect(catalogResponse?.headers()["cache-control"]).toBe("public, max-age=60");
+  // e2e runs with a test AdSense id, so the catalog is an ad page: its own nonce, so the browser's cache only (0037).
+  expect(catalogResponse?.headers()["cache-control"]).toBe("private, max-age=60");
   await visitor.getByRole("navigation", { name: "Categories" }).getByRole("link", { name: category.name }).click();
   await visitor.waitForURL(`**/courses?category=${category.slug}`);
   const card = visitor.getByTestId("course-card").filter({ hasText: title });
@@ -118,7 +121,7 @@ test("a visitor finds a published course by category and by title, and never a d
   expect(cover.status()).toBe(200);
   expect(cover.headers()["cache-control"]).toBe("public, max-age=3600");
   expect((await visitorContext.request.get(`${HOST}/courses/${draft.slug}`)).status()).toBe(404);
-  expect(problems).toEqual([]);
+  expect(withoutBlockedRequests(problems)).toEqual([]);
   await visitorContext.close();
 
   // Signed in, the same page drops the locks and the visitor prompts once it runs in the browser.

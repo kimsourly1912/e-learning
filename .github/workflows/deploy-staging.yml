@@ -1,6 +1,7 @@
 name: Deploy staging
 
-# Merging to main deploys staging, once CI has passed on that commit.
+# Merging to main deploys staging (the app Worker and the nightly backup Worker), once CI has passed on that commit.
+# A successful run then starts "Deploy production", which waits for the owner's approval.
 # Needs the GitHub environment "staging" with secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
 on:
   workflow_run:
@@ -53,8 +54,9 @@ jobs:
         env:
           CLOUDFLARE_ENV: staging
 
-      - name: Check built Worker config
-        run: node scripts/check-worker-config.ts staging
+      # Also checks the backup Worker's config (wrangler.backup.jsonc) and that no placeholder is left.
+      - name: Check Worker configs
+        run: node scripts/check-worker-config.ts staging --deploy
 
       # Migrations go first, so each one must work with the code that is still live (server/AGENTS.md).
       # --config wrangler.jsonc: the root config, where migrations_dir points at server/db/migrations/sqlite
@@ -68,6 +70,12 @@ jobs:
       # Deploys .output/server/wrangler.json (the build's staging config, through .wrangler/deploy).
       - name: Deploy Worker
         run: pnpm exec wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Deploy backup Worker
+        run: pnpm exec wrangler deploy --config wrangler.backup.jsonc --env staging
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

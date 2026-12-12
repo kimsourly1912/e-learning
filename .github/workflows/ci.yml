@@ -50,6 +50,12 @@ jobs:
       - name: Test
         run: pnpm test
 
+      # The backup Worker bundles for both environments. Needs no Cloudflare credentials; nothing is deployed.
+      - name: Bundle backup Worker
+        run: |
+          pnpm exec wrangler deploy --config wrangler.backup.jsonc --env staging --dry-run --outdir "$RUNNER_TEMP/backup-staging"
+          pnpm exec wrangler deploy --config wrangler.backup.jsonc --env production --dry-run --outdir "$RUNNER_TEMP/backup-production"
+
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 20

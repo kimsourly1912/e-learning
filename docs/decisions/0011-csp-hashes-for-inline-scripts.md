@@ -1,6 +1,6 @@
 # 0011: Strict CSP allows inline scripts by hash, not by nonce
 
-Status: accepted (2026-12-11, M2).
+Status: accepted (2026-12-11, M2). Amended by [0037](0037-ad-pages-get-a-nonce-csp.md): ad pages use a nonce CSP.
 
 ## Context
 
@@ -33,5 +33,5 @@ Nuxt UI sets them, and styles cannot run code. Non-HTML responses get `default-s
 - Works only because pages render whole. If a route turns on Nuxt's HTML streaming, its later chunks are not
   hashed; revisit this decision first. The Playwright smoke test fails on any CSP violation.
 - The CSP is off under `nuxt dev` (Vite's scripts change on every edit); the e2e test checks the built Worker.
-- M8 adds the YouTube and Vimeo players for lesson pages; M14 adds AdSense for public pages, both in
-  `server/utils/security-headers.ts`.
+- M8 adds the YouTube and Vimeo players for lesson pages in `server/utils/security-headers.ts`. AdSense pages use a
+  nonce instead ([0037](0037-ad-pages-get-a-nonce-csp.md)).
