@@ -89,6 +89,7 @@ test("done when: pass the exam, download the PDF, scan its QR and land on a vali
   const missing = await visitor.goto(`${HOST}/verify/not-a-real-certificate-id`);
   expect(missing?.status()).toBe(404);
   expect(missing?.headers()["x-robots-tag"]).toBe("noindex");
+  expect(missing?.headers()["cache-control"]).toBe("no-store");
   await expect(visitor.getByRole("heading", { name: "Certificate not found" })).toBeVisible();
   expect(visitorProblems.filter((problem) => !problem.includes("404"))).toEqual([]);
 

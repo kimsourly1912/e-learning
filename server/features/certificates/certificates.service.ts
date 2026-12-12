@@ -95,7 +95,9 @@ export interface DownloadCertificateOptions {
 /**
  * The caller's own certificate as a PDF. The row is found by (id, session user id), so someone else's id gives the same
  * 404 as an unknown one. The PDF comes from the R2 cache (certificates/<id>.pdf); on a miss it is built from the row and
- * cached. A fix of the name that lands while it is being built leaves it uncached, so the cache never keeps the old name.
+ * cached. A fix of the name that lands while it is being built leaves it uncached, so the cache never keeps the old name:
+ * the version is read again after the put, and a changed version deletes what was just stored. The fix's own R2 delete
+ * (outbox, after its commit) covers the other order, so every ordering ends with no stale PDF in R2.
  */
 export async function downloadCertificate(options: DownloadCertificateOptions) {
   const { db, actor, files, loadFonts, siteOrigin, id } = options;
@@ -112,8 +114,9 @@ export async function downloadCertificate(options: DownloadCertificateOptions) {
     fonts: await loadFonts(),
     siteOrigin,
   });
+  await files.put(key, bytes, "application/pdf");
   const latest = await findCertificateOfUser({ db, userId, id });
-  if (latest && latest.version === row.version) await files.put(key, bytes, "application/pdf");
+  if (!latest || latest.version !== row.version) await files.delete(key);
   return new File([new Uint8Array(bytes)], pdfFileName(row.id), { type: "application/pdf" });
 }
 

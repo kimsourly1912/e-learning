@@ -5,6 +5,7 @@ Read only what the task needs. [AGENTS.md](../AGENTS.md) has the routing table.
 | Doc | Read it when |
 | --- | --- |
 | [current-state.md](current-state.md) | Starting any task: what is built, what is next, known gaps |
+| [history.md](history.md) | Archive: the detailed record up to M11. Grep it only for old detail |
 | [plan.md](plan.md) | Building a milestone: scope, tests and done checks per milestone |
 | [milestone-sessions.md](milestone-sessions.md) | Starting a milestone: the prompts for a two-part (server, then UI) or single session, and which model |
 | [spec.md](spec.md) | You need a product rule (what v1 does) |

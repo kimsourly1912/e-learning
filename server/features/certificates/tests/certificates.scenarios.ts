@@ -149,6 +149,23 @@ export function defineCertificateTests(getDb: () => Db) {
     expect(files.size).toBe(0);
   });
 
+  it("a name fix whose cache delete runs just before the PDF is stored still leaves no stale PDF in R2", async () => {
+    const { db, learner, certificate } = await issued();
+    const { store, files } = createMemoryFileStore();
+    // The worst order: the fix commits and its outbox delete runs (finding nothing) right before the old PDF is stored.
+    const racingStore = {
+      ...store,
+      async put(key: string, body: Uint8Array, contentType: string) {
+        let ids: string[] = [];
+        await fixCertificateName(fixOptions(db, { certificateId: certificate.id, expectedVersion: 1, fullName: "John Smith" }, (queued) => { ids = queued; }));
+        await deliverOutbox({ db, senders: { email: async () => {}, r2Delete: async ({ key: deleted }) => store.delete(deleted) }, now: T0 + 6 * HOUR, ids });
+        await store.put(key, body, contentType);
+      },
+    };
+    await downloadCertificate(downloadOptions(db, { actor: learner, id: certificate.id, files: racingStore }));
+    expect(files.size).toBe(0);
+  });
+
   // the author's typo fix
 
   it("fixName: the certificate, the profile name, the PDF cache delete and the audit event land together", async () => {

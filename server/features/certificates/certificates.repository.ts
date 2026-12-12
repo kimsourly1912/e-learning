@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { certificates } from "#server/db/schema/certificates";
 import type { Db } from "#server/utils/db";
 
@@ -90,11 +90,3 @@ export function fixNameStatement(options: FixNameValues) {
     .where(and(eq(certificates.id, id), eq(certificates.version, expectedVersion)));
 }
 
-/**
- * A condition for another feature's update: true while this learner has no certificate. The profiles feature adds it
- * to the statement that saves a certificate name, so the lock holds even when a certificate is issued between its
- * check and its write (owner's decision, Dec 12, 2026).
- */
-export function hasNoCertificate(userId: string) {
-  return sql`not exists (select 1 from ${certificates} where ${certificates.userId} = ${userId})`;
-}

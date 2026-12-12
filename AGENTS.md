@@ -52,6 +52,6 @@ Every call re-sends the whole conversation, so what you read stays in each later
 
 - Update [docs/current-state.md](docs/current-state.md) in place: change only the lines that changed, never append
   history. Keep it under 12 KB: a line or two per milestone under Built; details live in the code, the decisions
-  and docs/verification.md.
+  and docs/verification.md. docs/history.md is an archive of the record up to M11: don't read it whole or add to it.
 - New decision: add `docs/decisions/NNNN-title.md` and list it in [docs/decisions/README.md](docs/decisions/README.md).
 - One milestone per branch and pull request. Never merge, never push to main.

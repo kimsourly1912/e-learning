@@ -1,7 +1,7 @@
 -- A learner's certificate name is locked once their first certificate is issued (owner's decision, Dec 12, 2026;
--- spec "Certificates": issued certificates keep their name, the author fixes typos). The profiles service refuses
--- first with 409 CERTIFICATE_NAME_LOCKED; this trigger is the final guard, so a name saved while the certificate is
--- being issued can't slip past a check made a moment earlier. A CHECK can't compare the old and new row, or look at
+-- spec "Certificates": issued certificates keep their name, the author fixes typos). This trigger is the guard; the
+-- profiles service turns its abort into 409 CERTIFICATE_NAME_LOCKED. Being in the database, it holds even for a name
+-- saved while the certificate is being issued. A CHECK can't compare the old and new row, or look at
 -- another table, so it is a trigger (as in decision 0020).
 -- The one way through is the author's typo fix (certificate.fixName): it corrects the certificate row first, then
 -- sets the profile name to that corrected name. So a profile may take the name of one of the learner's corrected

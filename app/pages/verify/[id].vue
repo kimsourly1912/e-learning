@@ -25,8 +25,13 @@ const { data: certificate, error } = await useAsyncData(
   },
 );
 if (error.value) throw createError({ statusCode: 500, statusMessage: "Something went wrong", fatal: import.meta.client });
-// Nuxt's own composable (Nuxt 4 runs on h3 v2), set while rendering on the server.
-if (!certificate.value) setResponseStatus(404, "Certificate not found");
+// Nuxt's own composables (Nuxt 4 runs on h3 v2), set while rendering on the server. The 404 is not cached: the route
+// rule's one-minute cache is for the valid page only.
+const cacheControl = useResponseHeader("cache-control");
+if (!certificate.value) {
+  setResponseStatus(404, "Certificate not found");
+  cacheControl.value = "no-store";
+}
 
 useSeoMeta({
   title: () => (certificate.value ? "Certificate · E-learning" : "Certificate not found · E-learning"),
