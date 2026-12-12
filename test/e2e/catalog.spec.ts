@@ -83,6 +83,9 @@ test("a visitor finds a published course by category and by title, and never a d
 
   // By title, typed into the search box (part of the title, other case).
   await visitor.goto(`${HOST}/courses`);
+  // Typed only once the page is hydrated: Vue sets a v-model input from its state when it hydrates, so text typed into
+  // the server's HTML before that is cleared, and Search then goes nowhere.
+  await visitor.waitForFunction(() => (window as unknown as { useNuxtApp?: () => { isHydrating: boolean } }).useNuxtApp?.().isHydrating === false);
   await visitor.getByRole("searchbox", { name: "Search course titles" }).fill(`sql ${suffix}`.toUpperCase());
   await visitor.getByRole("button", { name: "Search" }).click();
   await visitor.waitForURL(/\/courses\?q=/);
