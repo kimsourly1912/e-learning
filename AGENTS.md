@@ -21,7 +21,7 @@ Shared rules for Claude Code and Codex. Folder rules in [app/AGENTS.md](app/AGEN
 
 | Task | Read |
 | --- | --- |
-| Where things are, what is built | [docs/current-state.md](docs/current-state.md), [docs/README.md](docs/README.md) |
+| Where things are, what is built | [docs/current-state.md](docs/current-state.md) (its Next and Waiting sections first; grep the rest), [docs/README.md](docs/README.md) |
 | New feature | [docs/feature-standard.md](docs/feature-standard.md), [docs/architecture.md](docs/architecture.md) |
 | A milestone | that milestone's section in [docs/plan.md](docs/plan.md) |
 | Product rules | [docs/spec.md](docs/spec.md) |
@@ -33,14 +33,26 @@ Shared rules for Claude Code and Codex. Folder rules in [app/AGENTS.md](app/AGEN
 
 ## Verify
 
-```sh
-pnpm lint && pnpm typecheck && pnpm test
-```
+While working, run only what you touched: `pnpm vitest run <file or folder>`, `pnpm test:fast` (everything but the
+slow local D1 files, about 20 s) and one e2e spec (`pnpm test:e2e <spec>`). Once, before the pull request:
+`pnpm check` (lint, typecheck, every test) and the staging build plus the full `pnpm test:e2e`. On a failure, rerun
+only the failing file. Details: [docs/verification.md](docs/verification.md).
 
 A guard is proven only when removing it makes a test fail.
 
+## Keep the session lean
+
+Every call re-sends the whole conversation, so what you read stays in each later call's cost.
+
+- Read long docs by section: `grep -n '^#' <doc>`, then `sed -n` the part you need. Never read data-model.md,
+  tech-stack.md, plan.md or current-state.md whole.
+- Put independent reads and commands in one call. Don't re-read a file you just wrote or a doc you already read.
+- Keep output short: `2>&1 | tail -n 30`; send build and e2e logs to a file and grep it.
+
 ## When done
 
-- Rewrite [docs/current-state.md](docs/current-state.md) (rewrite, don't append).
+- Update [docs/current-state.md](docs/current-state.md) in place: change only the lines that changed, never append
+  history. Keep it under 12 KB: a line or two per milestone under Built; details live in the code, the decisions
+  and docs/verification.md.
 - New decision: add `docs/decisions/NNNN-title.md` and list it in [docs/decisions/README.md](docs/decisions/README.md).
 - One milestone per branch and pull request. Never merge, never push to main.

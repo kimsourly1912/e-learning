@@ -78,8 +78,26 @@ jobs:
       - name: Check built Worker config
         run: node scripts/check-worker-config.ts staging
 
+      # Headless tests use Chromium's headless shell, so the full browser is not downloaded. The browser is cached
+      # by Playwright version; on a cache hit only the system packages are installed.
+      - name: Playwright version
+        id: playwright
+        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browser
+        id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-headless-shell
+
       - name: Install Playwright browser
-        run: pnpm exec playwright install --with-deps chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install --with-deps --only-shell chromium
+
+      - name: Install Playwright system packages
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: pnpm exec playwright install-deps chromium-headless-shell
 
       # Runs the built Worker under `wrangler dev` in local mode (local D1, no Cloudflare login).
       # E2E_NETWORK: the account flow calls Turnstile's siteverify with Cloudflare's public test secret.
