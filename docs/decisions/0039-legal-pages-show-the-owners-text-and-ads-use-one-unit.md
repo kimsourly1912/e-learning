@@ -18,7 +18,12 @@ can create.
 - Ads: one responsive display unit (`NUXT_PUBLIC_ADSENSE_SLOT`) used by every ad box, one box at the bottom of home, the
   catalog and the course page. No Auto ads. The loader tag is written by the server only (`useAdSense`), because the
   browser hides a script's nonce and Nuxt's head code would add a second loader.
-- The footer's "Privacy and cookie settings" button (queues Google's revocation message) shows on ad pages only.
+- The footer's "Privacy and cookie settings" button (queues Google's revocation message) shows on ad pages only, and
+  only once Google's consent script says its EU regulations message applies to the visitor (`__tcfapi`
+  `gdprApplies`, as in Google's Privacy & Messaging JavaScript API example). Elsewhere it would do nothing. Amended
+  after the M14 part B review.
+- A course page that doesn't exist (404) gets no AdSense loader: `useAdSense` runs after the "not found" check.
+- Auto ads stay off in AdSense (owner step in docs/launch.md); the code can't turn them off.
 
 ## Alternatives
 
@@ -30,5 +35,6 @@ can create.
 
 - The whole file, notes included, is in the page's JavaScript bundle. The notes hold no secrets; move them elsewhere if
   that ever changes.
-- The consent API name (`googlefc.showRevocationMessage`) couldn't be checked against Google's help pages from the build
-  container: the owner checks it once when ads go live (docs/launch.md).
+- The consent API (`googlefc.callbackQueue`, `showRevocationMessage`, `__tcfapi`) was checked against Google's Privacy
+  & Messaging JavaScript API docs in the M14 part B review; the owner still checks the link once from the EEA or the UK
+  when ads go live (docs/launch.md).

@@ -15,6 +15,15 @@ export function collectProblems(page: Page) {
   return problems;
 }
 
+/**
+ * Problems without the line the browser logs for a 409 answer the page handled itself (a stale version or a step that
+ * isn't allowed yet, each shown as a message): "Failed to load resource: the server responded with a status of 409".
+ * Any other problem stays, a page error that mentions 409 included.
+ */
+export function withoutHandledConflicts(problems: string[]) {
+  return problems.filter((problem) => !/^Failed to load resource: the server responded with a status of 409\b/.test(problem));
+}
+
 export async function signIn(page: Page, email: string, password: string) {
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);

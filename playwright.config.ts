@@ -10,6 +10,18 @@ import type { ConfigOptions } from "@nuxt/test-utils/playwright";
 const PORT = 8787;
 const HOST = `http://127.0.0.1:${PORT}`;
 
+// e2e:serve sets a test AdSense publisher id, so every ad page asks Google for its ad code. The browser never reaches
+// Google's ad and consent hosts, in any spec or browser context: their names don't resolve. A spec that checks what the
+// page asked for also aborts those requests itself (test/e2e/ads-helpers.ts).
+const GOOGLE_AD_HOSTS = [
+  "*.googlesyndication.com",
+  "*.doubleclick.net",
+  "*.googleadservices.com",
+  "adservice.google.com",
+  "fundingchoicesmessages.google.com",
+];
+const NO_GOOGLE_ADS = `--host-resolver-rules=${GOOGLE_AD_HOSTS.map((host) => `MAP ${host} ~NOTFOUND`).join(", ")}`;
+
 export default defineConfig<ConfigOptions>({
   testDir: "test/e2e",
   forbidOnly: !!process.env.CI,
@@ -28,8 +40,11 @@ export default defineConfig<ConfigOptions>({
       name: "chromium",
       use: {
         ...devices["Desktop Chrome"],
-        // Only for machines with a preinstalled Chromium that differs from this Playwright version.
-        launchOptions: process.env.PLAYWRIGHT_CHROMIUM_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH } : {},
+        launchOptions: {
+          args: [NO_GOOGLE_ADS],
+          // Only for machines with a preinstalled Chromium that differs from this Playwright version.
+          ...(process.env.PLAYWRIGHT_CHROMIUM_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH } : {}),
+        },
       },
     },
   ],

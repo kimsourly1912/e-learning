@@ -16,7 +16,8 @@ I built the smallest version; say if you want it different.
 2. **"Privacy and cookie settings"** is in the footer on the three ad pages only, because Google's consent message is
    loaded by the AdSense code, which only those pages load. On other pages there is no such link; your privacy policy
    should say how to change the choice (open the home page, use the footer link). Recommendation: keep it so, to stay
-   inside decision 0037's "no ad code on any other page".
+   inside decision 0037's "no ad code on any other page". Since the part B review it also shows only to visitors
+   Google's message applies to (the EEA, the UK, Switzerland), so nobody else sees a link that does nothing.
 
 ## Answered
 

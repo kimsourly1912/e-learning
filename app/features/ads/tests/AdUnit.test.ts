@@ -1,18 +1,26 @@
 import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { afterEach, describe, expect, it } from "vitest";
 import AdUnit from "~/features/ads/AdUnit.vue";
-import { openConsentChoices } from "~/features/ads/consent";
+import { openConsentChoices, watchConsentApplies } from "~/features/ads/consent";
 
 // The app's own runtime config, set the way the Worker's vars set it.
 function setAds(values: { adsenseClient: string; adsenseSlot: string }) {
   Object.assign(useRuntimeConfig().public, values);
 }
 
-const adWindow = window as unknown as { adsbygoogle?: unknown[]; googlefc?: { callbackQueue?: Array<() => void>; showRevocationMessage?: () => void } };
+type QueueItem = (() => void) | { CONSENT_API_READY?: () => void };
+type TcfListener = (data: { gdprApplies?: boolean } | null, success: boolean) => void;
+
+const adWindow = window as unknown as {
+  adsbygoogle?: unknown[];
+  googlefc?: { callbackQueue?: QueueItem[]; showRevocationMessage?: () => void };
+  __tcfapi?: (command: string, version: number, listener: TcfListener) => void;
+};
 
 afterEach(() => {
   delete adWindow.adsbygoogle;
   delete adWindow.googlefc;
+  delete adWindow.__tcfapi;
 });
 
 describe("AdUnit", () => {
@@ -48,12 +56,66 @@ describe("openConsentChoices", () => {
     adWindow.googlefc!.showRevocationMessage = () => {
       opened += 1;
     };
-    adWindow.googlefc!.callbackQueue![0]!();
+    const queued = adWindow.googlefc!.callbackQueue![0]!;
+    if (typeof queued !== "function") throw new Error("expected a function on Google's queue");
+    queued();
     expect(opened).toBe(1);
   });
 
   it("does nothing when Google's script never loaded (an ad blocker)", () => {
     openConsentChoices();
-    expect(() => adWindow.googlefc!.callbackQueue![0]!()).not.toThrow();
+    const queued = adWindow.googlefc!.callbackQueue![0]!;
+    if (typeof queued !== "function") throw new Error("expected a function on Google's queue");
+    expect(queued).not.toThrow();
+  });
+});
+
+describe("watchConsentApplies", () => {
+  /** Runs what waits on Google's queue the way its script does once `__tcfapi` is defined. */
+  function googleReady(answer: { data: { gdprApplies?: boolean } | null; success: boolean }) {
+    const calls: Array<{ command: string; version: number }> = [];
+    adWindow.__tcfapi = (command, version, listener) => {
+      calls.push({ command, version });
+      listener(answer.data, answer.success);
+    };
+    for (const item of adWindow.googlefc?.callbackQueue ?? []) {
+      if (typeof item !== "function") item.CONSENT_API_READY?.();
+    }
+    return calls;
+  }
+
+  it("says yes once Google's message applies to the visitor (the EU regulations)", () => {
+    const answers: boolean[] = [];
+    watchConsentApplies({ onChange: (applies) => answers.push(applies) });
+    expect(answers).toEqual([]);
+    expect(googleReady({ data: { gdprApplies: true }, success: true })).toEqual([{ command: "addEventListener", version: 0 }]);
+    expect(answers).toEqual([true]);
+  });
+
+  it("says no outside the regulated regions, or when Google's answer failed", () => {
+    for (const answer of [
+      { data: { gdprApplies: false }, success: true },
+      { data: {}, success: true },
+      { data: { gdprApplies: true }, success: false },
+      { data: null, success: true },
+    ]) {
+      delete adWindow.googlefc;
+      const answers: boolean[] = [];
+      watchConsentApplies({ onChange: (applies) => answers.push(applies) });
+      googleReady(answer);
+      expect(answers, JSON.stringify(answer)).toEqual([false]);
+    }
+  });
+
+  it("says nothing while Google's script never loads (an ad blocker)", () => {
+    const answers: boolean[] = [];
+    watchConsentApplies({ onChange: (applies) => answers.push(applies) });
+    // Google never defines `__tcfapi`: even if something ran the queue, there is nothing to ask.
+    expect(() => {
+      for (const item of adWindow.googlefc?.callbackQueue ?? []) {
+        if (typeof item !== "function") item.CONSENT_API_READY?.();
+      }
+    }).not.toThrow();
+    expect(answers).toEqual([]);
   });
 });

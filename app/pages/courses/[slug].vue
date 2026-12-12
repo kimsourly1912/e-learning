@@ -10,7 +10,6 @@ import { rpcErrorCode, useRpc } from "~/utils/rpc";
 // unpublished courses are a 404.
 
 definePageMeta({ layout: "public" });
-useAdSense();
 
 const route = useRoute();
 const siteUrl = useRuntimeConfig().public.siteUrl;
@@ -33,6 +32,9 @@ const { data: course, error } = await useAsyncData(
 );
 if (error.value) throw createError({ statusCode: 500, statusMessage: "Something went wrong", fatal: import.meta.client });
 if (!course.value) throw createError({ statusCode: 404, statusMessage: "Course not found", fatal: import.meta.client });
+// Only a course that exists gets the AdSense loader: a "not found" page carries no ads (AdSense keeps ads off error
+// pages), and a tag added before the throw would stay in the error page's head.
+useAdSense();
 
 const facts = computed(() => {
   if (!course.value || course.value.lessonCount === 0) return "No lessons yet";
