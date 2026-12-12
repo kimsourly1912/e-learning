@@ -9,7 +9,7 @@ import { pointEvents } from "#server/db/schema/points";
 import { courseProgress, lessonProgress } from "#server/db/schema/progress";
 import { carryoverStatement } from "#server/features/progress/progress.repository";
 import { user } from "#server/db/schema/auth";
-import { LESSON_AWARDS_PER_DAY, pointAwardSteps } from "#server/features/points";
+import { isReplayOwed, LESSON_AWARDS_PER_DAY, pointAwardSteps } from "#server/features/points";
 import {
   carryOver,
   completeDocument,
@@ -420,6 +420,29 @@ export function defineProgressTests(getDb: () => Db) {
       longestStreak: 0,
       badges: [{ badge: "first_lesson" }],
     });
+  });
+
+  it("a replay the verify hook missed is paid on the next My learning read or lesson open, once", async () => {
+    const { db, course } = await setup();
+    const userId = `replay-missed-${counter}`;
+    const unverified = await newLearner(db, userId, false);
+    await completeDocument({ db, actor: unverified, lessonId: course.documentId, now: T0 });
+    // Verified, but the hook at verification never ran (it failed, or the learner verified before M12).
+    await db.update(user).set({ emailVerified: true }).where(eq(user.id, userId));
+    const verified = learnerActor(userId);
+    expect(await ledgerOf(db, userId)).toEqual([]);
+
+    expect((await getMyLearning({ db, actor: verified, now: NEXT_DAY })).points).toMatchObject({ totalPoints: 5 });
+    await getMyLearning({ db, actor: verified, now: NEXT_DAY + SECOND });
+    await openLesson({ db, actor: verified, courseSlug: course.slug, lessonId: course.videoId, now: NEXT_DAY + 2 * SECOND });
+    expect((await ledgerOf(db, userId)).map((row) => [row.reason, row.itemKey])).toEqual([["lesson_done", course.documentId]]);
+
+    // A learner with nothing earned before verifying is marked too, so later reads don't run the replay again.
+    const other = `replay-nothing-${counter}`;
+    await newLearner(db, other, false);
+    await db.update(user).set({ emailVerified: true }).where(eq(user.id, other));
+    await openLesson({ db, actor: learnerActor(other), courseSlug: course.slug, lessonId: course.videoId, now: NEXT_DAY });
+    expect(await isReplayOwed({ db, actor: learnerActor(other) })).toBe(false);
   });
 
   it("the author's account and a learner who is still unverified get nothing from the replay", async () => {

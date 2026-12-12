@@ -27,7 +27,7 @@
         "NUXT_EMAIL_FROM": "no-reply@angder.app"
       },
       // Must match server/scheduled-tasks.ts (checked by server/tests/scheduled-tasks.test.ts).
-      "triggers": { "crons": ["*/5 * * * *", "5 17 * * 0"] },
+      "triggers": { "crons": ["*/5 * * * *"] },
       "d1_databases": [
         {
           "binding": "DB",
@@ -84,7 +84,7 @@
         "NUXT_PUBLIC_TURNSTILE_SITE_KEY": "",
         "NUXT_EMAIL_FROM": "no-reply@angder.app"
       },
-      "triggers": { "crons": ["*/5 * * * *", "5 17 * * 0"] },
+      "triggers": { "crons": ["*/5 * * * *"] },
       "d1_databases": [
         {
           "binding": "DB",

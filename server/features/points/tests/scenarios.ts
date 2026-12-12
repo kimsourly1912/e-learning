@@ -20,6 +20,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** Friday 11 Dec 2026, 10:00 in Cambodia. */
 export const DAY_1 = Date.parse("2026-12-11T03:00:00Z");
 
+/** How many of the capped lessons in the cap test are quiz lessons. */
+const QUIZZES_IN_CAP = 5;
+
 const REBUILD_SQL = readFileSync(resolve(import.meta.dirname, "../../../../scripts/rebuild-point-totals.sql"), "utf8");
 
 function learner(userId: string, emailVerified = true, isAuthor = false): Actor {
@@ -289,31 +292,37 @@ export function definePointsTests(getDb: () => Db) {
     expect((await pointsOf(db, second)).stats).toMatchObject({ totalPoints: 10 });
   });
 
-  it(`pays at most ${LESSON_AWARDS_PER_DAY} lessons a Cambodia day; quizzes and courses aren't capped; the next day pays again`, async () => {
+  it(`pays at most ${LESSON_AWARDS_PER_DAY} lessons of any kind a Cambodia day; courses aren't capped; the next day pays again`, async () => {
     const db = getDb();
     const userId = await newLearner("lesson-cap");
+    // Quiz lessons count toward the same cap (M12 review): 15 video or document lessons and 5 quiz lessons fill it.
     for (let lesson = 0; lesson < LESSON_AWARDS_PER_DAY; lesson += 1) {
-      await award({ db, userId, itemKey: `cap-${lesson}`, now: DAY_1 + lesson });
+      const reason = lesson < QUIZZES_IN_CAP ? "quiz_first_pass" : "lesson_done";
+      await award({ db, userId, reason, itemKey: `cap-${lesson}`, now: DAY_1 + lesson });
     }
-    // Two tabs racing for the 21st place, and a later lesson: none pays.
+    // Two tabs racing for the 21st place, a later lesson and a later quiz: none pays.
     await Promise.all([
       award({ db, userId, itemKey: "over-a", now: DAY_1 + 100 }),
       award({ db, userId, itemKey: "over-b", now: DAY_1 + 100 }),
     ]);
     await award({ db, userId, itemKey: "over-c", now: DAY_1 + 200 });
-    await award({ db, userId, reason: "quiz_first_pass", itemKey: "quiz-1", now: DAY_1 + 300 });
+    await award({ db, userId, reason: "quiz_first_pass", itemKey: "quiz-over", now: DAY_1 + 300 });
     await award({ db, userId, reason: "course_done", itemKey: "course-1", now: DAY_1 + 400 });
 
     const day1 = await pointsOf(db, userId);
-    expect(day1.events.filter((event) => event.reason === "lesson_done")).toHaveLength(LESSON_AWARDS_PER_DAY);
-    expect(day1.stats?.totalPoints).toBe(LESSON_AWARDS_PER_DAY * 5 + 5 + 20 + 100);
+    const capped = day1.events.filter((event) => event.reason !== "course_done" && event.reason !== "streak_day");
+    expect(capped).toHaveLength(LESSON_AWARDS_PER_DAY);
+    expect(capped.map((event) => event.itemKey)).not.toContain("quiz-over");
+    const lessonPoints = (LESSON_AWARDS_PER_DAY - QUIZZES_IN_CAP) * 5 + QUIZZES_IN_CAP * 20;
+    expect(day1.stats?.totalPoints).toBe(lessonPoints + 5 + 100);
 
-    // The next day pays again. (A lesson past the cap is never paid later: it completed once, and completion is what
-    // asks for the award; progress.service.test.ts checks that.)
+    // The next day pays again, a quiz too. (A lesson past the cap is never paid later: it completed once, and
+    // completion is what asks for the award; progress.service.test.ts checks that.)
     await award({ db, userId, itemKey: "next-day", now: DAY_1 + DAY_MS + 1 });
+    await award({ db, userId, reason: "quiz_first_pass", itemKey: "next-day-quiz", now: DAY_1 + DAY_MS + 2 });
     const day2 = await pointsOf(db, userId);
-    expect(day2.events.filter((event) => event.reason === "lesson_done").at(-1)?.itemKey).toBe("next-day");
-    expect(day2.stats).toMatchObject({ totalPoints: day1.stats!.totalPoints + 5 + 5, currentStreak: 2 });
+    expect(day2.events.slice(-3).map((event) => event.itemKey)).toEqual(expect.arrayContaining(["next-day", "next-day-quiz"]));
+    expect(day2.stats).toMatchObject({ totalPoints: day1.stats!.totalPoints + 5 + 20 + 5, currentStreak: 2 });
   });
 
   it("an award with payStreak false moves no streak and pays no streak day or streak badge", async () => {
@@ -353,11 +362,12 @@ export function definePointsTests(getDb: () => Db) {
     expect((await pointsOf(db, userId)).stats).toMatchObject({ totalPoints: 40, currentStreak: 1 });
   });
 
-  it(`the replay pays the first ${LESSON_AWARDS_PER_DAY} lessons by when they were done, and a later rerun pays no others`, async () => {
+  it(`the replay pays the first ${LESSON_AWARDS_PER_DAY} lessons of any kind by when they were done, and a later rerun pays no others`, async () => {
     const db = getDb();
     const userId = await newLearner("replay-cap");
     const lessons: ReplayAward[] = Array.from({ length: LESSON_AWARDS_PER_DAY + 5 }, (_, index) => ({
-      reason: "lesson_done",
+      // Every third one is a quiz lesson: quizzes share the cap (M12 review).
+      reason: index % 3 === 0 ? "quiz_first_pass" : "lesson_done",
       itemKey: `lesson-${String(index).padStart(2, "0")}`,
       // Done newest first in the list, so the order must come from doneAt.
       doneAt: DAY_1 - (index + 1) * 60_000,
@@ -365,11 +375,14 @@ export function definePointsTests(getDb: () => Db) {
     await replay({ db, userId, awards: lessons, now: DAY_1 });
     await replay({ db, userId, awards: lessons, now: DAY_1 + 2 * DAY_MS });
 
+    const expected = lessons.slice(5);
     const paid = (await pointsOf(db, userId)).events.map((event) => event.itemKey).sort();
-    expect(paid).toEqual(lessons.slice(5).map((lesson) => lesson.itemKey).sort());
-    // They fill the verify day's cap: a live lesson that day pays nothing.
+    expect(paid).toEqual(expected.map((lesson) => lesson.itemKey).sort());
+    const expectedPoints = expected.reduce((sum, lesson) => sum + (lesson.reason === "quiz_first_pass" ? 20 : 5), 0);
+    // They fill the verify day's cap: a live lesson or quiz that day pays nothing.
     await award({ db, userId, itemKey: "live-same-day", now: DAY_1 + 1 });
-    expect((await pointsOf(db, userId)).stats?.totalPoints).toBe(LESSON_AWARDS_PER_DAY * 5);
+    await award({ db, userId, reason: "quiz_first_pass", itemKey: "live-quiz-same-day", now: DAY_1 + 2 });
+    expect((await pointsOf(db, userId)).stats?.totalPoints).toBe(expectedPoints);
   });
 
   it("the replay pays the author's account and an unverified learner nothing", async () => {

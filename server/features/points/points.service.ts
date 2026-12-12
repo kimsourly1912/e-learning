@@ -10,9 +10,11 @@ import {
   countAllTimeAbove,
   countWeeklyAbove,
   findLearnerStats,
+  findReplayDone,
   findWeeklyRow,
   insertLedgerBadgeStatement,
   insertPointEventStatement,
+  insertReplayDoneStatement,
   insertStreakBadgeStatement,
   insertStreakDayStatement,
   insertWeeklyTopBadgesStatement,
@@ -27,6 +29,8 @@ import {
   awardDates,
   boardWeeks,
   COURSES_FOR_BADGE,
+  DAILY_CAPPED_REASONS,
+  isDailyCapped,
   LESSON_AWARDS_PER_DAY,
   POINT_VALUES,
   replayAwards,
@@ -81,7 +85,7 @@ function actionSteps(options: ActionStepsOptions) {
       localDate: today,
       weekStart,
       now,
-      maxPerDay: reason === "lesson_done" ? LESSON_AWARDS_PER_DAY : undefined,
+      dailyCap: isDailyCapped(reason) ? { reasons: DAILY_CAPPED_REASONS, perDay: LESSON_AWARDS_PER_DAY } : undefined,
     }),
     addEventToWeeklyStatement({ db, eventId }),
     addEventToStatsStatement({ db, eventId }),
@@ -123,7 +127,8 @@ function ledgerBadgeSteps(options: { db: Db; userId: string; now: number }) {
  * The author account is paid nothing either: everything the author does in the lesson player is a preview, which
  * must never earn points, a streak, a badge or a leaderboard place (M7 review; owner's decision, Dec 11, M8).
  *
- * A lesson is paid only while the learner has fewer than LESSON_AWARDS_PER_DAY lessons paid today (M12).
+ * A lesson (video, document or quiz) is paid only while the learner has fewer than LESSON_AWARDS_PER_DAY lessons paid
+ * today (M12, decision 0033).
  *
  * Safe to run twice: a repeat of the same (learner, reason, item) hits the ledger key, and every later statement
  * is guarded by that ledger row's id, so totals, streak and streak day move once.
@@ -175,18 +180,32 @@ export interface PointReplayOptions {
  * award at its own value (a quiz first pass 20, a lesson 5), in the week they verify, with no streak and no streak day
  * (agreed: no streak back-pay). Lessons count toward the day's lesson cap like any other (replayAwards).
  *
+ * Always ends with the learner's replay mark, also when nothing is owed, so isReplayOwed knows it ran.
+ *
  * Safe to run twice: the same awards hit the ledger key, and every total is guarded by its own ledger row's id.
  */
 export function pointReplaySteps(options: PointReplayOptions): BatchStep[] {
   const { db, actor, awards, now } = options;
   const userId = paidLearnerId(actor);
+  if (userId === null) return [];
   const paid = replayAwards(awards);
-  if (userId === null || paid.length === 0) return [];
   const statements = [
     ...paid.flatMap((award) => actionSteps({ db, userId, eventId: newId(), reason: award.reason, itemKey: award.itemKey, now })),
-    ...ledgerBadgeSteps({ db, userId, now }),
+    ...(paid.length > 0 ? ledgerBadgeSteps({ db, userId, now }) : []),
+    insertReplayDoneStatement({ db, userId, now }),
   ];
   return statements.map((statement) => ({ statement }));
+}
+
+/**
+ * True when a verified learner's verify replay hasn't run yet: the hook at verification failed (it only logs), or they
+ * verified before M12. The caller then runs it again; it pays each award once whenever it runs.
+ */
+export async function isReplayOwed(options: { db: Db; actor: Actor }) {
+  const { db, actor } = options;
+  const userId = paidLearnerId(actor);
+  if (userId === null) return false;
+  return (await findReplayDone({ db, userId })) === undefined;
 }
 
 export interface PointsSummary {

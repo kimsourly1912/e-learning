@@ -85,8 +85,8 @@ There is no "become author" screen. The client never sends a role.
   feature). `report.create` uses `verifiedLearner` and takes only a nickname; the server finds the learner, refuses a
   self-report (service and a table check) and a second report of the same nickname by the same learner (unique key).
   `report.listOpen` and `report.resolve` use `author`; the queue shows no user ids and no reporters, and a reset is a
-  compare-and-set on the reported nickname. Lesson points are capped at 20 lessons a day
-  ([decision 0033](decisions/0033-daily-lesson-points-cap.md)).
+  compare-and-set on the reported nickname. Lesson points are capped at 20 lessons a day,
+  quiz lessons included ([decision 0033](decisions/0033-daily-lesson-points-cap.md)).
 
 ## Data the client must never get
 

@@ -13,12 +13,13 @@ import {
   listVisibleLessonIds,
 } from "#server/features/courses";
 import type { PlayerLesson } from "#server/features/courses";
-import { getPointsSummary, pointAwardSteps, pointReplaySteps } from "#server/features/points";
+import { getPointsSummary, isReplayOwed, pointAwardSteps, pointReplaySteps } from "#server/features/points";
 import type { ReplayAward } from "#server/features/points";
 import type { BatchStep } from "#server/utils/batch";
 import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
 import type { FileStore } from "#server/utils/file-store";
+import { logError } from "#server/utils/log";
 import { pdfNotFoundError, progressChangedError } from "./progress.errors";
 import { toLessonPageView, toMyLearningCourse, toMyPoints } from "./progress.mappers";
 import {
@@ -84,6 +85,7 @@ export async function openLesson(options: OpenLessonOptions) {
   let completedIds = new Set<string>();
   let positionSeconds = 0;
   if (mode === "learner" && learnerId) {
+    await payOwedReplay({ db, actor, now });
     const [completed, lessonRow] = await Promise.all([
       listCompletedLessons({ db, userId: learnerId, courseId: course.id }),
       findLessonProgress({ db, userId: learnerId, lessonId }),
@@ -253,6 +255,7 @@ export async function carryOver(options: CarryOverOptions) {
 export async function getMyLearning(options: { db: Db; actor: Actor; now: number }) {
   const { db, actor, now } = options;
   const userId = requireUserId(actor);
+  await payOwedReplay({ db, actor, now });
   const progressRows = await listMyCourseProgress({ db, userId });
   const courseIds = progressRows.map((row) => row.courseId);
   const [courses, lessonIdsByCourse, completedRows, summary] = await Promise.all([
@@ -350,4 +353,17 @@ export async function payLearningBeforeVerification(options: PayLearningBeforeVe
   const steps = pointReplaySteps({ db, actor, awards, now });
   if (steps.length > 0) await runBatch({ db, steps });
   return { paid: awards.length };
+}
+
+/**
+ * Runs the verify replay again when it is still owed (M12 review): the hook at verification only logs a failure, so
+ * the learner's next My learning read or lesson open pays it. A failure here is logged too and never blocks the page.
+ */
+async function payOwedReplay(options: PayLearningBeforeVerificationOptions) {
+  const { db, actor, now } = options;
+  try {
+    if (await isReplayOwed({ db, actor })) await payLearningBeforeVerification({ db, actor, now });
+  } catch (error) {
+    logError("points before verification not paid on a later visit", error, { userId: actor.kind === "user" ? actor.userId : null });
+  }
 }

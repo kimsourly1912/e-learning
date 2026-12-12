@@ -35,5 +35,6 @@ the day of the read. The spec says a streak day needs a real learning action tha
 ## Consequences
 
 - A verified learner whose pass is closed by the 5-minute sweep gets the 100 points but no streak day for that pass.
-- If the hook fails (logged), lesson and quiz points earned before verifying stay unpaid until someone reruns it;
-  waiting certificates still come with the next exam page read.
+- If the hook fails (logged), lesson and quiz points earned before verifying are paid on the learner's next My
+  learning read or lesson open (M12 review: a `point_replays` row marks a replay that ran, the "marker" alternative
+  above, added next to the hook); waiting certificates still come with the next exam page read.

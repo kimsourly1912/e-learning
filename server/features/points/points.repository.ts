@@ -1,7 +1,7 @@
 import { and, asc, count, desc, eq, exists, gt, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { SQLWrapper } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
-import { learnerStats, pointEvents, userBadges, weeklyPoints } from "#server/db/schema/points";
+import { learnerStats, pointEvents, pointReplays, userBadges, weeklyPoints } from "#server/db/schema/points";
 import type { Db } from "#server/utils/db";
 
 // Reads run; writes return statements for runBatch (data-model.md "How an award is written").
@@ -24,19 +24,19 @@ export interface InsertPointEventOptions {
   localDate: string;
   weekStart: string;
   now: number;
-  /** Write the row only while the learner has fewer rows of this reason on `localDate`. */
-  maxPerDay?: number;
+  /** Write the row only while the learner has fewer than `perDay` rows of these reasons on `localDate`. */
+  dailyCap?: { reasons: readonly PointReason[]; perDay: number };
 }
 
 /**
- * The ledger row. A repeat of (user, reason, item) changes nothing. With `maxPerDay`, the row is written only while the
- * learner has fewer than that many rows of this reason on this Cambodia day (the daily lesson cap, M12): the count and
+ * The ledger row. A repeat of (user, reason, item) changes nothing. With `dailyCap`, the row is written only while the
+ * learner has fewer than `perDay` rows of the capped reasons on this Cambodia day (the daily lesson cap, M12): the count and
  * the insert are one statement, and D1 runs one write at a time, so two tabs can't both take the last place.
  */
 export function insertPointEventStatement(options: InsertPointEventOptions) {
-  const { db, id, userId, reason, itemKey, points, localDate, weekStart, now, maxPerDay } = options;
+  const { db, id, userId, reason, itemKey, points, localDate, weekStart, now, dailyCap } = options;
   const target = { target: [pointEvents.userId, pointEvents.reason, pointEvents.itemKey] };
-  if (maxPerDay === undefined) {
+  if (dailyCap === undefined) {
     return db
       .insert(pointEvents)
       .values({ id, userId, reason, itemKey, points, localDate, weekStart, createdAt: now })
@@ -45,7 +45,7 @@ export function insertPointEventStatement(options: InsertPointEventOptions) {
   const paidToday = db
     .select({ count: count() })
     .from(pointEvents)
-    .where(and(eq(pointEvents.userId, userId), eq(pointEvents.reason, reason), eq(pointEvents.localDate, localDate)));
+    .where(and(eq(pointEvents.userId, userId), inArray(pointEvents.reason, [...dailyCap.reasons]), eq(pointEvents.localDate, localDate)));
   return db
     .insert(pointEvents)
     .select(
@@ -61,7 +61,7 @@ export function insertPointEventStatement(options: InsertPointEventOptions) {
           createdAt: sql<number>`${now}`.as("created_at"),
         })
         .from(sql`(select 1)`)
-        .where(sql`(${paidToday}) < ${maxPerDay}`),
+        .where(sql`(${paidToday}) < ${dailyCap.perDay}`),
     )
     .onConflictDoNothing(target);
 }
@@ -398,4 +398,16 @@ export function listBadges(options: { db: Db; userId: string }) {
     .where(eq(userBadges.userId, userId))
     .orderBy(asc(userBadges.awardedAt), asc(userBadges.badge))
     .all();
+}
+
+/** Marks the learner's verify replay as run. A repeat changes nothing (the first time stays). */
+export function insertReplayDoneStatement(options: { db: Db; userId: string; now: number }) {
+  const { db, userId, now } = options;
+  return db.insert(pointReplays).values({ userId, replayedAt: now }).onConflictDoNothing({ target: pointReplays.userId });
+}
+
+/** The learner's replay mark, if the verify replay has run. */
+export function findReplayDone(options: { db: Db; userId: string }) {
+  const { db, userId } = options;
+  return db.select({ replayedAt: pointReplays.replayedAt }).from(pointReplays).where(eq(pointReplays.userId, userId)).get();
 }

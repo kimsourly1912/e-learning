@@ -77,6 +77,15 @@ export const learnerStats = sqliteTable(
   ],
 );
 
+// One row per learner whose verify replay has run (M12 review). No row for a verified learner means the replay is
+// still owed (the verify hook failed, or they verified before M12), so the next My learning read or lesson open runs it.
+export const pointReplays = sqliteTable("point_replays", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  replayedAt: integer("replayed_at").notNull(),
+});
+
 export const userBadges = sqliteTable(
   "user_badges",
   {

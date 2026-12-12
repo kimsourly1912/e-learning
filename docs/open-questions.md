@@ -12,7 +12,7 @@ None right now.
 ### Lesson farming, nickname resets, report groups and leaderboard access (answered 2026-12-12, M12 part A)
 
 The owner chose all four recommendations: (1) lesson points could be farmed (video lessons each keep their own clock,
-documents complete on a click), so at most 20 `lesson_done` awards a Cambodia day are paid
+documents complete on a click), so at most 20 lessons a Cambodia day are paid (quiz lessons included since the M12 review)
 ([decision 0033](decisions/0033-daily-lesson-points-cap.md)); (2) after a reset the learner may change the nickname at
 once; (3) one decision closes every open report of that learner's nickname; (4) visitors see both boards (top 50),
 reporting needs a verified email, 5 a minute, never your own. Recorded in [spec.md](spec.md#leaderboard),
