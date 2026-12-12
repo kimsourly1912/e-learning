@@ -57,6 +57,13 @@
       "when": 1796993249237,
       "tag": "0007_progress",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1796996536519,
+      "tag": "0008_quiz_attempts",
+      "breakpoints": true
     }
   ]
 }

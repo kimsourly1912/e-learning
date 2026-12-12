@@ -4,7 +4,7 @@ import { pointEvents } from "#server/db/schema/points";
 import { lessonProgress } from "#server/db/schema/progress";
 import { pointAwardSteps } from "#server/features/points";
 import {
-  completeDocumentStatement,
+  completeLessonStatement,
   courseActivityStatement,
   insertFirstBeatStatement,
   updateBeatStatement,
@@ -89,8 +89,8 @@ describe("heartbeat statements", () => {
 
 describe("document statement", () => {
   it("changes nothing for a lesson already complete, and its points roll back with it", async () => {
-    await completeDocumentStatement({ db, userId, courseId: course.courseId, lessonId: course.documentId, now: T0 }).run();
-    const again = completeDocumentStatement({ db, userId, courseId: course.courseId, lessonId: course.documentId, now: T0 + 1 });
+    await completeLessonStatement({ db, userId, courseId: course.courseId, lessonId: course.documentId, via: "document", now: T0 }).run();
+    const again = completeLessonStatement({ db, userId, courseId: course.courseId, lessonId: course.documentId, via: "document", now: T0 + 1 });
     expect(await refusedWithPoints({ statement: again, expectRows: 1 }, course.documentId)).toBe(true);
     expect(await rowOf(course.documentId)).toMatchObject({ completedAt: T0, completedVia: "document" });
     expect(await ledgerSize()).toBe(0);

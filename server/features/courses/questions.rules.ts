@@ -114,6 +114,58 @@ const matchingKey = v.object({ pairs: v.array(v.tuple([v.string(), v.string()]))
 const orderingContent = v.object({ items: v.array(idText) });
 const orderingKey = v.object({ order: v.array(v.string()) });
 
+/** A stored question's content_json as a learner may see it: texts with server-made ids, never an answer. */
+export type QuestionContent =
+  | { type: "single" | "multi"; choices: { id: string; text: string }[] }
+  | { type: "true_false" | "fill_blank" }
+  | { type: "matching"; left: { id: string; text: string }[]; right: { id: string; text: string }[] }
+  | { type: "ordering"; items: { id: string; text: string }[] };
+
+/** Reads content_json. A row that doesn't match its type is a server bug: it throws (500). */
+export function parseQuestionContent(type: QuestionType, contentJson: string): QuestionContent {
+  const content: unknown = JSON.parse(contentJson);
+  switch (type) {
+    case "single":
+    case "multi":
+      return { type, choices: v.parse(choiceContent, content).choices };
+    case "true_false":
+    case "fill_blank":
+      return { type };
+    case "matching": {
+      const { left, right } = v.parse(matchingContent, content);
+      return { type, left, right };
+    }
+    case "ordering":
+      return { type, items: v.parse(orderingContent, content).items };
+  }
+}
+
+/** A stored question's answer_key_json. Only for grading on the server and the author's editor. */
+export type AnswerKey =
+  | { type: "single" | "multi"; correct: string[] }
+  | { type: "true_false"; correct: boolean }
+  | { type: "fill_blank"; accepted: string[] }
+  | { type: "matching"; pairs: [string, string][] }
+  | { type: "ordering"; order: string[] };
+
+/** Reads answer_key_json. A row that doesn't match its type is a server bug: it throws (500). */
+export function parseAnswerKey(type: QuestionType, answerKeyJson: string): AnswerKey {
+  const key: unknown = JSON.parse(answerKeyJson);
+  switch (type) {
+    case "single":
+    case "multi":
+      return { type, correct: v.parse(choiceKey, key).correct };
+    case "true_false":
+      return { type, correct: v.parse(trueFalseKey, key).correct };
+    case "fill_blank":
+      return { type, accepted: v.parse(fillBlankKey, key).accepted };
+    case "matching":
+      return { type, pairs: v.parse(matchingKey, key).pairs };
+    case "ordering":
+      return { type, order: v.parse(orderingKey, key).order };
+  }
+}
+
 export interface StoredQuestion {
   type: QuestionType;
   prompt: string;

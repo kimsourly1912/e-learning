@@ -21,6 +21,7 @@ const MESSAGES: Record<string, string> = {
   QUESTION_NOT_FOUND: "That question no longer exists. The list was reloaded.",
   QUESTION_FIELDS_DONT_FIT: "That doesn't fit this question. Exam questions have no explanation.",
   LESSON_NOT_QUIZ: "Questions can only be added to a quiz lesson.",
+  QUIZ_FULL: "A quiz holds at most 100 questions. Split it into two quiz lessons.",
   EXAM_POOL_TOO_SMALL: "The course is live, so its exam pool can't hold fewer than twice the questions per try. Add questions first.",
   COURSE_NOT_READY: "The course isn't ready to publish yet. See the list under Publishing.",
   SLUG_LOCKED: "The slug can't change after the course was first published, so old links keep working.",

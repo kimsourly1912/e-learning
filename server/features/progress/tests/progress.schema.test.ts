@@ -97,3 +97,46 @@ describe("lesson_progress", () => {
     expect(await count("lesson_progress")).toBe(0);
   });
 });
+
+describe("quiz_attempts", () => {
+  const columns = "id, user_id, course_id, lesson_id, answers_json, correct_count, question_count, score_percent, passed, created_at";
+  function insertAttempt(values: Partial<Record<string, string | number>> = {}) {
+    const row = { id: "'a1'", user_id: "'u1'", course_id: "'c1'", lesson_id: "'l1'", answers_json: "'[]'", correct_count: 7, question_count: 10, score_percent: 70, passed: 1, created_at: NOW, ...values };
+    return run(`insert into quiz_attempts (${columns}) values (${columns.split(", ").map((column) => row[column as keyof typeof row]).join(", ")})`);
+  }
+
+  it("takes a consistent try", async () => {
+    await expect(insertAttempt()).resolves.toBeDefined();
+    await expect(insertAttempt({ id: "'a2'", correct_count: 2, question_count: 3, score_percent: 66, passed: 0 })).resolves.toBeDefined();
+  });
+
+  it("refuses an unknown user, or a lesson of another course", async () => {
+    await expect(insertAttempt({ user_id: "'nobody'" })).rejects.toThrow(/FOREIGN KEY/);
+    await expect(insertAttempt({ course_id: "'c2'" })).rejects.toThrow(/FOREIGN KEY/);
+  });
+
+  it("refuses counts out of range and JSON that isn't valid", async () => {
+    await expect(insertAttempt({ question_count: 0, correct_count: 0, score_percent: 0, passed: 0 })).rejects.toThrow(/CHECK/);
+    await expect(insertAttempt({ correct_count: 11, score_percent: 110 })).rejects.toThrow(/CHECK/);
+    await expect(insertAttempt({ correct_count: -1, score_percent: -10, passed: 0 })).rejects.toThrow(/CHECK/);
+    await expect(insertAttempt({ answers_json: "'not json'" })).rejects.toThrow(/CHECK/);
+  });
+
+  it("refuses a score or a pass the counts don't give", async () => {
+    await expect(insertAttempt({ score_percent: 71 })).rejects.toThrow(/CHECK/);
+    // 6 of 10 is a fail; 7 of 10 is a pass.
+    await expect(insertAttempt({ correct_count: 6, score_percent: 60, passed: 1 })).rejects.toThrow(/CHECK/);
+    await expect(insertAttempt({ passed: 0 })).rejects.toThrow(/CHECK/);
+    // 69 of 99 is 69.69%: the score is rounded down and it is no pass.
+    await expect(insertAttempt({ correct_count: 69, question_count: 99, score_percent: 70, passed: 1 })).rejects.toThrow(/CHECK/);
+    await expect(insertAttempt({ correct_count: 69, question_count: 99, score_percent: 69, passed: 0 })).resolves.toBeDefined();
+  });
+
+  it("restricts deleting a lesson with tries, and goes with its user", async () => {
+    await insertAttempt();
+    await expect(run(`delete from lessons where id = 'l1'`)).rejects.toThrow(/FOREIGN KEY/);
+    await run(`delete from course_progress where user_id = 'u1'`);
+    await run(`delete from user where id = 'u1'`);
+    expect(await count("quiz_attempts")).toBe(0);
+  });
+});

@@ -23,7 +23,7 @@ import { toLessonPageView, toMyLearningCourse } from "./progress.mappers";
 import {
   CARRYOVER_ROWS_PER_STATEMENT,
   carryoverStatement,
-  completeDocumentStatement,
+  completeLessonStatement,
   courseActivityStatement,
   ensureCourseStartedStatement,
   findCourseProgress,
@@ -41,7 +41,7 @@ import type { CourseStatus } from "./progress.rules";
 // no blocked draft delete, and no points (the points engine also refuses the author on its own).
 
 /** The signed-in learner whose progress is saved, or null for a visitor or the author's preview. */
-function savingLearnerId(actor: Actor) {
+export function savingLearnerId(actor: Actor) {
   return actor.kind === "user" && !actor.isAuthor ? actor.userId : null;
 }
 
@@ -192,7 +192,7 @@ export async function completeDocument(options: CompleteDocumentOptions) {
       db,
       steps: [
         { statement: courseActivityStatement({ db, userId, courseId: lesson.courseId, lessonId, now }) },
-        { statement: completeDocumentStatement({ db, userId, courseId: lesson.courseId, lessonId, now }), expectRows: 1 },
+        { statement: completeLessonStatement({ db, userId, courseId: lesson.courseId, lessonId, via: "document", now }), expectRows: 1 },
         ...pointAwardSteps({ db, actor, reason: "lesson_done", itemKey: lessonId, now }),
       ],
     });

@@ -170,6 +170,7 @@ Goal: learners study video and document lessons, and visitors can watch videos.
 Goal: learners take lesson quizzes graded on the server.
 
 - **Scope:** quiz page; questions sent from content\_json only; grading as pure functions for the 6 types; 70% to pass; explanations after each try; unlimited tries; the first pass completes the lesson and pays 20 points.
+- **Scope (decided by the owner, 2026-12-11, M9 build):** each question is all or nothing; after a try the learner sees right or wrong per question and the explanations, never the correct answers; a learner may submit with blanks, which count as wrong, after a "Submit anyway?" check.
 - **Tables:** quiz\_attempts.
 - **Endpoints and pages:** quiz.get, quiz.submit.
 - **Tests:** grading for each type, including partly right multi-select and ordering; the quiz payload has no answer fields; a second pass pays nothing; a double submit pays once.

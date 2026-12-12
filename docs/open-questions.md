@@ -17,6 +17,14 @@ with a custom font, pdf-lib draws blank boxes for missing glyphs instead of thro
 
 ## Answered
 
+### Lesson quiz grading and results (answered 2026-12-11, M9)
+
+The owner chose all three recommendations: (1) each question is all or nothing, so a partly right multi-select,
+matching or ordering question is wrong and 70% means 70% of the questions; (2) after a try the learner sees right or
+wrong per question and its explanation, never the correct answer; (3) a learner may submit with blanks, a blank
+counts as wrong, and the page asks "N questions are unanswered. Submit anyway?" first. Recorded in
+[spec.md](spec.md#quizzes) and the [plan's M9 section](plan.md#m9-lesson-quizzes).
+
 ### Lesson player questions (answered 2026-12-11, M8)
 
 The owner chose all five recommendations: (1) the author's preview opens any of their courses, drafts too, and saves

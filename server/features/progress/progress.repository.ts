@@ -161,18 +161,20 @@ export interface CompleteLessonOptions {
   userId: string;
   courseId: string;
   lessonId: string;
+  /** How it was done: "Mark as complete" on a document, or the first pass of a quiz. */
+  via: "document" | "quiz";
   now: number;
 }
 
 /**
- * Marks a document lesson complete. Changes one row when it wasn't complete yet, and none when it already was
- * (the service guards on that, so its points are in the batch only when this really completed it).
+ * Marks a document or quiz lesson complete. Changes one row when it wasn't complete yet, and none when it already
+ * was, so a lesson keeps when and how it was first done.
  */
-export function completeDocumentStatement(options: CompleteLessonOptions) {
-  const { db, userId, courseId, lessonId, now } = options;
+export function completeLessonStatement(options: CompleteLessonOptions) {
+  const { db, userId, courseId, lessonId, via, now } = options;
   return db
     .insert(lessonProgress)
-    .values({ userId, courseId, lessonId, completedAt: now, completedVia: "document", createdAt: now, updatedAt: now })
+    .values({ userId, courseId, lessonId, completedAt: now, completedVia: via, createdAt: now, updatedAt: now })
     .onConflictDoUpdate({
       target: [lessonProgress.userId, lessonProgress.lessonId],
       set: { completedAt: sql`excluded.completed_at`, completedVia: sql`excluded.completed_via`, updatedAt: sql`excluded.updated_at` },
