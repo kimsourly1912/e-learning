@@ -343,10 +343,54 @@ export function defineExamTests(getDb: () => Db) {
     const passed = await submitExam({ db, actor: learner, input: { courseSlug: slug, tryId: view.openTry!.id }, now: T0 + 2 * SECOND });
     expect(passed).toMatchObject({ status: "passed", certificate: null, certificatePending: "finish_lessons", lessonsLeft: 1 });
     expect(await certificatesOf(db, userId)).toEqual([]);
+    const unfinished = await db.select().from(courseProgress).where(and(eq(courseProgress.userId, userId), eq(courseProgress.courseId, course.courseId))).get();
+    expect(unfinished?.completedAt).toBeNull();
 
     await carryOver({ db, actor: learner, input: { lessonIds: [added.id] }, now: T0 + HOUR });
     const later = await getExam({ db, actor: learner, courseSlug: slug, now: T0 + HOUR });
     expect(later).toMatchObject({ certificatePending: null, certificate: { issuedAt: T0 + HOUR } });
+  });
+
+  it("an unverified pass finishes the course at once; a lesson added before the email is verified isn't required", async () => {
+    const { db, course, learner, userId, slug } = await ready({ emailVerified: false });
+    const view = await startExam({ db, actor: learner, courseSlug: slug, now: T0 });
+    await answerTry(db, { actor: learner, view, right: 10, now: T0 + SECOND });
+    await submitExam({ db, actor: learner, input: { courseSlug: slug, tryId: view.openTry!.id }, now: T0 + 2 * SECOND });
+    const progress = await db.select().from(courseProgress).where(and(eq(courseProgress.userId, userId), eq(courseProgress.courseId, course.courseId))).get();
+    expect(progress?.completedAt).toBe(T0 + 2 * SECOND);
+    expect(await courseDonePoints(db, userId)).toEqual([]);
+
+    await createLesson({ ...authorContext(db), input: { type: "video", sectionId: course.sectionId, title: "New", durationSeconds: 60, video: { source: "youtube", ref: "dQw4w9WgXcQ" } } });
+    const verified = learnerActor(userId, true);
+    const later = await getExam({ db, actor: verified, courseSlug: slug, now: T0 + HOUR });
+    expect(later).toMatchObject({ status: "passed", lessonsLeft: 1, certificatePending: null, certificate: { issuedAt: T0 + HOUR } });
+    expect(await certificatesOf(db, userId)).toHaveLength(1);
+    expect(await courseDonePoints(db, userId)).toHaveLength(1);
+  });
+
+  it("a pass closed by the sweep finishes the course at its deadline; a lesson added after it isn't required", async () => {
+    const { db, course, learner, userId, slug } = await ready();
+    const view = await startExam({ db, actor: learner, courseSlug: slug, now: T0 });
+    const deadline = view.openTry!.deadlineAt;
+    await answerTry(db, { actor: learner, view, right: 8, now: T0 + SECOND });
+    await closeExpiredTries({ db, now: deadline + HOUR });
+    const progress = await db.select().from(courseProgress).where(and(eq(courseProgress.userId, userId), eq(courseProgress.courseId, course.courseId))).get();
+    expect(progress?.completedAt).toBe(deadline);
+    expect(await certificatesOf(db, userId)).toEqual([]);
+
+    await createLesson({ ...authorContext(db), input: { type: "video", sectionId: course.sectionId, title: "New", durationSeconds: 60, video: { source: "youtube", ref: "dQw4w9WgXcQ" } } });
+    const read = await getExam({ db, actor: learner, courseSlug: slug, now: deadline + 2 * HOUR });
+    expect(read).toMatchObject({ status: "passed", certificatePending: null, certificate: { issuedAt: deadline + 2 * HOUR } });
+    expect(await certificatesOf(db, userId)).toHaveLength(1);
+  });
+
+  it("a failed try leaves the course unfinished", async () => {
+    const { db, course, learner, userId, slug } = await ready();
+    const view = await startExam({ db, actor: learner, courseSlug: slug, now: T0 });
+    await answerTry(db, { actor: learner, view, right: 3, now: T0 + SECOND });
+    await closeExpiredTries({ db, now: view.openTry!.deadlineAt + HOUR });
+    const progress = await db.select().from(courseProgress).where(and(eq(courseProgress.userId, userId), eq(courseProgress.courseId, course.courseId))).get();
+    expect(progress?.completedAt).toBeNull();
   });
 
   it("the certificate keeps the course title and name of its day", async () => {

@@ -2,12 +2,15 @@
 import type { ExamOpenTry, ExamQuestion, ExamView } from "#shared/contracts/exam";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 import { clockOffset, formatClock, secondsLeft } from "./exam-clock";
+import { createExamSaver } from "./exam-saves";
 import QuestionField from "./QuestionField.vue";
 import { draftFromAnswer, toAnswer } from "./quiz-answers";
 import type { QuizDraft, QuizDraftEntry } from "./quiz-answers";
 
 // An open exam try (plan M10). Every change is saved at once (typed answers after a short pause), so a reload or a
 // lost connection keeps them; the server takes answers until deadline + 30 seconds and grades only what it saved.
+// A save that fails is sent again before the try is sent; the learner sends only once the server holds every answer
+// (exam-saves.ts), except when time is up.
 // The countdown runs on the server's clock. At 0 the page sends the try; if the page is closed instead, the server
 // closes it at the deadline with the saved answers.
 
@@ -29,19 +32,13 @@ const toast = useToast();
 const TYPING_PAUSE_MS = 800;
 
 const draft = ref<QuizDraft>({});
-/** The answer the server holds per position, as JSON, so an unchanged answer isn't sent again. */
-const savedJson = new Map<number, string>();
 const timers = new Map<number, ReturnType<typeof setTimeout>>();
-const sending = new Map<number, Promise<void>>();
-const saveFailed = ref(false);
-const savingCount = ref(0);
 const submitting = ref(false);
 const confirmOpen = ref(false);
 let closedReported = false;
 
 for (const question of props.openTry.questions) {
   draft.value[String(question.position)] = draftFromAnswer(question, question.answer);
-  savedJson.set(question.position, JSON.stringify(question.answer));
 }
 
 function answerOf(question: ExamQuestion) {
@@ -54,33 +51,13 @@ function reportClosed() {
   emit("closed");
 }
 
-async function send(question: ExamQuestion) {
-  const answer = answerOf(question);
-  const json = JSON.stringify(answer);
-  if (savedJson.get(question.position) === json) return;
-  savingCount.value += 1;
-  try {
-    await rpc.exam.saveAnswer({ tryId: props.openTry.id, position: question.position, answer });
-    savedJson.set(question.position, json);
-    saveFailed.value = false;
-  } catch (error) {
-    if (rpcErrorCode(error) === "EXAM_TRY_CLOSED") {
-      reportClosed();
-      return;
-    }
-    saveFailed.value = true;
-  } finally {
-    savingCount.value -= 1;
-  }
-}
-
-/** Saves one question's answer after any earlier save of it, so the last change wins. */
-function queueSave(question: ExamQuestion) {
-  const before = sending.get(question.position) ?? Promise.resolve();
-  const next = before.then(() => send(question));
-  sending.set(question.position, next);
-  return next;
-}
+const saver = createExamSaver({
+  saved: props.openTry.questions.map((question) => ({ position: question.position, answer: question.answer })),
+  send: ({ position, answer }) => rpc.exam.saveAnswer({ tryId: props.openTry.id, position, answer }),
+  isClosedError: (error) => rpcErrorCode(error) === "EXAM_TRY_CLOSED",
+  onClosed: reportClosed,
+});
+const { savingCount, failedCount } = saver;
 
 function onChange(question: ExamQuestion, entry: QuizDraftEntry) {
   draft.value[String(question.position)] = entry;
@@ -90,22 +67,18 @@ function onChange(question: ExamQuestion, entry: QuizDraftEntry) {
   if (entry.type === "fill_blank") {
     timers.set(question.position, setTimeout(() => {
       timers.delete(question.position);
-      void queueSave(question);
+      void saver.save({ position: question.position, answer: answerOf(question) });
     }, TYPING_PAUSE_MS));
   } else {
-    void queueSave(question);
+    void saver.save({ position: question.position, answer: answerOf(question) });
   }
 }
 
-/** Sends every waiting change now and waits for all saves. */
-async function flush() {
-  for (const [position, timer] of timers) {
-    clearTimeout(timer);
-    const question = props.openTry.questions.find((item) => item.position === position);
-    if (question) void queueSave(question);
-  }
+/** Sends every answer the server doesn't hold yet, waiting typed ones and failed saves included, and waits. */
+function flush() {
+  for (const timer of timers.values()) clearTimeout(timer);
   timers.clear();
-  await Promise.all([...sending.values()]);
+  return saver.flush(props.openTry.questions.map((question) => ({ position: question.position, answer: answerOf(question) })));
 }
 
 const unanswered = computed(() => props.openTry.questions.filter((question) => answerOf(question) === null).length);
@@ -115,19 +88,33 @@ function requestSubmit() {
   else void submit();
 }
 
-async function submit() {
+/** Sends the try. `timeUp`: the countdown reached 0, so it goes even with answers the server doesn't hold. */
+async function submit(options: { timeUp?: boolean } = {}) {
   if (submitting.value) return;
   confirmOpen.value = false;
   submitting.value = true;
   try {
-    await flush();
+    const { unsaved, closed } = await flush();
+    if (closed) {
+      submitting.value = false;
+      return;
+    }
+    if (unsaved > 0 && !options.timeUp) {
+      toast.add({
+        color: "warning",
+        title: `${unsaved} ${unsaved === 1 ? "answer isn't" : "answers aren't"} saved`,
+        description: "Check your connection, then send the exam again. Nothing was sent.",
+      });
+      submitting.value = false;
+      return;
+    }
     const view = await rpc.exam.submit({ courseSlug: props.courseSlug, tryId: props.openTry.id });
     window.scrollTo({ top: 0, behavior: "smooth" });
     emit("finished", view);
   } catch (error) {
     const code = rpcErrorCode(error);
     if (code === "EXAM_TRY_NOT_FOUND" || code === "EXAM_TRY_CLOSED") reportClosed();
-    else toast.add({ color: "error", title: "Couldn't send the exam", description: `Your answers are saved. Please try again (${code}).` });
+    else toast.add({ color: "error", title: "Couldn't send the exam", description: `Your saved answers are kept. Please try again (${code}).` });
     submitting.value = false;
   }
 }
@@ -142,7 +129,7 @@ onMounted(() => {
     left.value = secondsLeft({ deadlineAt: props.openTry.deadlineAt, offset, deviceNow: Date.now() });
     if (left.value === 0 && !submitting.value) {
       if (ticker) clearInterval(ticker);
-      void submit();
+      void submit({ timeUp: true });
     }
   }, 1000);
 });
@@ -177,12 +164,12 @@ const lowTime = computed(() => left.value <= 60);
     </div>
 
     <UAlert
-      v-if="saveFailed"
+      v-if="failedCount > 0"
       class="mb-4"
       color="warning"
       variant="subtle"
       title="Some answers aren't saved yet"
-      description="Check your connection. Change the answer again, or send the exam, to retry."
+      description="Check your connection. Sending the exam tries them again first."
       data-testid="exam-save-failed"
     />
 
@@ -219,7 +206,7 @@ const lowTime = computed(() => left.value <= 60);
         class="text-sm text-muted"
         data-testid="exam-save-state"
       >
-        {{ savingCount > 0 ? "Saving…" : saveFailed ? "Not saved" : "All answers saved" }}
+        {{ savingCount > 0 ? "Saving…" : failedCount > 0 ? `${failedCount} not saved` : "All answers saved" }}
       </p>
     </div>
 
@@ -244,7 +231,7 @@ const lowTime = computed(() => left.value <= 60);
           <UButton
             label="Send anyway"
             data-testid="exam-submit-anyway"
-            @click="submit"
+            @click="submit()"
           />
         </div>
       </template>

@@ -430,7 +430,7 @@ A certificate is written once, in the same batch that closes the passed exam try
 
 Keys and indexes: unique `(user_id, course_id)` (one certificate per course); unique `exam_try_id`; `certificates_mine_idx` on `(user_id, issued_at desc)` for My learning.
 
-The batch that issues it only runs when the try passed, the learner's email is verified and every visible lesson is done; the unique keys stop a double issue if two requests race. A pass whose rules don't hold yet (unverified email, a lesson added during the try, or a try closed by the sweep) is kept, and the learner's next exam page read issues the certificate once they hold ([decision 0028](decisions/0028-exam-tries-copy-questions-and-certificates-latin-names.md)). The same batch sets `course_progress.completed_at` and pays `course_done`.
+The batch that issues it only runs when the try passed, the learner's email is verified and every visible lesson is done; the unique keys stop a double issue if two requests race. A pass whose rules don't hold yet (unverified email, a lesson added during the try, or a try closed by the sweep) is kept, and the learner's next exam page read issues the certificate once they hold ([decision 0028](decisions/0028-exam-tries-copy-questions-and-certificates-latin-names.md)). The same batch sets `course_progress.completed_at` and pays `course_done`. When the certificate waits, a pass with every visible lesson done still sets `course_progress.completed_at` in the batch that closes the try (the sweep's too), and a later issue counts that finish as "every lesson done", so a lesson added after the pass is never required.
 
 Verify page: a lookup by `id`. A missing row returns 404, and the page says "Certificate not found". That covers a deleted account (agreed).
 

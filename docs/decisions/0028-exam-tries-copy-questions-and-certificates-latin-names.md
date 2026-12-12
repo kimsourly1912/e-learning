@@ -41,11 +41,14 @@ must hold when the name is saved, not when the PDF is built.
   and, on a pass whose rules hold, the course completion (`course_progress.completed_at`), the certificate row and
   `course_done` points with badges. A double submit loses on the guard and changes nothing. The unique keys
   (one open try, one pass, one certificate per course and per try) stop every race the guard misses.
-- **A pass whose certificate rules don't hold yet keeps the pass.** An unverified learner may take the exam (the
+- **A pass whose certificate rules don't hold yet keeps the pass, and finishes the course if every lesson is done.** An unverified learner may take the exam (the
   spec pays exam points on verifying), and a lesson can be added while a try is open. The pass is saved, the page
   says what is missing (`certificatePending`: verify your email, or finish the new lessons), and the next exam page
   read issues the certificate in one batch once the rules hold. A pass closed by the sweep (no session there) gets
-  its certificate the same way.
+  its certificate the same way. When every visible lesson is done at the pass, the closing batch (the sweep's too)
+  still sets `course_progress.completed_at`, and issuing later counts that finish as "every lesson done": a lesson
+  the author adds after the pass is never required (spec: new lessons count for learners in progress only; M10
+  review, owner's "Fix both", Dec 12, 2026). A lesson added during the try is still required.
 - **A failed try shows overall and section scores** (correct of total per section, in outline order), never answers.
 - **The author previews the page** (`status: "preview"`) and can't start a try (403 `EXAM_PREVIEW`).
 - **Exam procedures need a signed-in user, not a verified one.** The certificate rules are checked when issuing.

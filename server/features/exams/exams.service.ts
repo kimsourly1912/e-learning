@@ -14,7 +14,7 @@ import {
 import type { PlayerCourse } from "#server/features/courses";
 import { pointAwardSteps } from "#server/features/points";
 import { getCertificateName } from "#server/features/profiles";
-import { courseCompletionSteps, getCourseStanding } from "#server/features/progress";
+import { courseCompletionSteps, courseLessonsDone, getCourseStanding } from "#server/features/progress";
 import type { CourseStanding } from "#server/features/progress";
 import type { BatchStep } from "#server/utils/batch";
 import { isBatchGuardError, runBatch } from "#server/utils/batch";
@@ -55,6 +55,8 @@ import { acceptsAnswers, certificatePlan, examDeadline, GRACE_MS, nextTry, secti
 // course badges (pointAwardSteps). When the certificate's rule doesn't hold yet at that moment (the email isn't
 // verified, or the author added a lesson during the try), or the sweep closed the try (it has no session), the pass
 // is kept and the certificate is issued by the learner's next exam page read once the rule holds (decision 0028).
+// A pass with every visible lesson done finishes the course in the closing batch even then, so a lesson the author
+// adds after the pass is never required for its certificate (spec: new lessons count for learners in progress only).
 
 interface LearnerExam {
   course: PlayerCourse;
@@ -85,6 +87,14 @@ async function requireLearnerExam(options: { db: Db; actor: Actor; courseSlug: s
   return access;
 }
 
+/**
+ * Whether the lesson part of the certificate rule holds: the course was finished at a pass with every lesson done,
+ * or every visible lesson is done now (a lesson added during the try, done since).
+ */
+function lessonsDoneForCertificate(standing: CourseStanding) {
+  return standing.completedAt !== null || standing.examUnlocked;
+}
+
 interface FinishOptions {
   db: Db;
   actor: Actor;
@@ -100,7 +110,7 @@ interface FinishOptions {
 async function finishSteps(options: FinishOptions): Promise<BatchStep[]> {
   const { db, actor, exam, tryId, now } = options;
   const emailVerified = actor.kind === "user" && actor.emailVerified;
-  if (certificatePlan({ emailVerified, lessonsDone: exam.standing.examUnlocked }) !== "issue") return [];
+  if (certificatePlan({ emailVerified, lessonsDone: lessonsDoneForCertificate(exam.standing) }) !== "issue") return [];
   const fullName = await getCertificateName({ db, userId: exam.userId, now });
   // A try can't start without a name, and a saved name can't be cleared.
   if (fullName === null) throw new Error("a passed exam try without a certificate name");
@@ -110,6 +120,31 @@ async function finishSteps(options: FinishOptions): Promise<BatchStep[]> {
     ...certificateIssueSteps({ db, userId, courseId: course.id, examTryId: tryId, fullName, courseTitle: course.title, now }),
     ...pointAwardSteps({ db, actor, reason: "course_done", itemKey: course.id, now }),
   ];
+}
+
+interface PassStepsOptions {
+  db: Db;
+  tryRow: ExamTryRow;
+  /** When the try closed: its deadline for a deadline close. */
+  closedAt: number;
+  now: number;
+  finish?: { actor: Actor; exam: LearnerExam };
+}
+
+/**
+ * The statements a pass adds to its closing batch: the whole finish when the certificate's rule holds now (session
+ * only); else the course's finish alone when every visible lesson is done at the pass, so the certificate waits only
+ * for the email (or the learner's next read, after the sweep); else nothing (a lesson added during the try).
+ */
+async function passSteps(options: PassStepsOptions): Promise<BatchStep[]> {
+  const { db, tryRow, closedAt, now, finish } = options;
+  if (finish) {
+    const issue = await finishSteps({ db, ...finish, tryId: tryRow.id, now });
+    if (issue.length > 0) return issue;
+  }
+  const { userId, courseId } = tryRow;
+  const lessonsDone = finish ? finish.exam.standing.examUnlocked : await courseLessonsDone({ db, userId, courseId });
+  return lessonsDone ? courseCompletionSteps({ db, userId, courseId, now: closedAt }) : [];
 }
 
 interface CloseTryOptions {
@@ -123,7 +158,7 @@ interface CloseTryOptions {
 
 /**
  * Grades an open try from its copied keys and saved answers, and closes it in one batch: the try, each question's
- * right or wrong, and on a pass (with a session) the course's finish. A try closed by its deadline closes at the
+ * right or wrong, and on a pass the course's finish (passSteps). A try closed by its deadline closes at the
  * deadline (it ended then, agreed), so the 24-hour wait counts from there whenever it is noticed. Returns false when
  * another request closed it first (its guard rolled this batch back).
  */
@@ -135,6 +170,7 @@ async function closeTry(options: CloseTryOptions) {
   const { scorePercent, passed } = quizScore({ correctCount, questionCount: tryRow.questionCount, passPercent: tryRow.passPercent });
   const scores = sectionScores(rows.map((row, index) => ({ sectionId: row.sectionId, correct: results[index] === true })));
 
+  const closedAt = closedBy === "deadline" ? tryRow.deadlineAt : now;
   const steps: BatchStep[] = [
     {
       statement: closeTryStatement({
@@ -142,7 +178,7 @@ async function closeTry(options: CloseTryOptions) {
         tryId: tryRow.id,
         status: passed ? "passed" : "failed",
         closedBy,
-        closedAt: closedBy === "deadline" ? tryRow.deadlineAt : now,
+        closedAt,
         correctCount,
         scorePercent,
         sectionScoresJson: JSON.stringify(scores),
@@ -151,7 +187,7 @@ async function closeTry(options: CloseTryOptions) {
     },
     { statement: markCorrectStatement({ db, tryId: tryRow.id, correctPositions: rows.filter((_, index) => results[index]).map((row) => row.position) }) },
   ];
-  if (passed && finish) steps.push(...(await finishSteps({ db, ...finish, tryId: tryRow.id, now })));
+  if (passed) steps.push(...(await passSteps({ db, tryRow, closedAt, now, finish })));
   try {
     await runBatch({ db, steps });
     return true;
@@ -216,7 +252,7 @@ async function learnerView(options: { db: Db; actor: Actor; exam: LearnerExam; n
   else status = "ready";
 
   const emailVerified = actor.kind === "user" && actor.emailVerified;
-  const pending = passedTry && !certificate ? certificatePlan({ emailVerified, lessonsDone: standing.examUnlocked }) : null;
+  const pending = passedTry && !certificate ? certificatePlan({ emailVerified, lessonsDone: lessonsDoneForCertificate(standing) }) : null;
   const questionsPerTry = open?.questionCount ?? course.examQuestionsPerTry;
   return {
     course: { slug: course.slug, title: course.title },

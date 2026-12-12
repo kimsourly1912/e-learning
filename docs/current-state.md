@@ -136,13 +136,16 @@ Rewritten at the end of each milestone. Last update: M10 (2026-12-12).
   `EXAM_WAIT` with `retryAt`); no retake after a pass (409 `EXAM_ALREADY_PASSED`). A pass, in one batch: try passed,
   `course_progress.completed_at`, the certificate (random 22-character id, copies of name and course title) and
   `course_done` with badges. An unverified learner keeps the pass and gets the certificate (and points) on the next
-  exam page read after verifying; the same for a lesson added mid-try and a pass closed by the sweep. A failed try
+  exam page read after verifying; the same for a lesson added mid-try and a pass closed by the sweep. A pass with
+  every visible lesson done sets `course_progress.completed_at` in its closing batch even when the certificate waits,
+  so a lesson added after the pass is never required for it (M10 review). A failed try
   shows the score and per-section scores, never answers. The author gets a preview and 403 `EXAM_PREVIEW`
   ([decision 0028](decisions/0028-exam-tries-copy-questions-and-certificates-latin-names.md)).
 - **Exam page (M10):** `/learn/<slug>/exam` (SPA, layout `learn`, no ads) and a "Final exam" link in the lesson
   outline for signed-in users. Name form (same schema as the server, sends the profile version), rules, start, a
-  countdown on the server's clock (`exam-clock.ts`), autosave per answer (typed answers after a pause), "Send the
-  exam" with the unanswered check, auto-send at 0, result with section scores, the 24-hour wait, pending messages
+  countdown on the server's clock (`exam-clock.ts`), autosave per answer (typed answers after a pause;
+  `exam-saves.ts` counts failed saves and sends them again before the try is sent, which waits until the server holds
+  every answer, except at time up), "Send the exam" with the unanswered check, auto-send at 0, result with section scores, the 24-hour wait, pending messages
   and the issued certificate (name, date, id). The quiz and exam share `QuestionField.vue` and the draft helpers in
   `quiz-answers.ts` (`draftFromAnswer` rebuilds saved answers).
 - **Point rebuild (M7):** `scripts/rebuild-point-totals.sql` rebuilds `weekly_points` and `learner_stats` (totals,

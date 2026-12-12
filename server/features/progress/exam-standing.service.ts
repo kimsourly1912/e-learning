@@ -45,7 +45,25 @@ export async function getCourseStanding(options: { db: Db; userId: string; cours
   };
 }
 
-/** The statement that finishes the course, for the batch that issues the certificate. Keeps an earlier finish. */
+/**
+ * Whether every visible lesson of the course is done (and there is at least one), for a learner given by id. The
+ * exam sweep uses it to finish the course of a pass it closes: it has no session and needs no course status.
+ */
+export async function courseLessonsDone(options: { db: Db; userId: string; courseId: string }) {
+  const { db, userId, courseId } = options;
+  const [lessonIdsByCourse, completedRows] = await Promise.all([
+    listVisibleLessonIds({ db, courseIds: [courseId] }),
+    listCompletedLessons({ db, userId, courseId }),
+  ]);
+  const lessonIds = lessonIdsByCourse.get(courseId) ?? [];
+  const done = new Set(completedRows.map((row) => row.lessonId));
+  return lessonIds.length > 0 && lessonIds.every((id) => done.has(id));
+}
+
+/**
+ * The statement that finishes the course, for the batch that closes a passed try with every visible lesson done, or
+ * the later batch that issues its certificate. Keeps an earlier finish.
+ */
 export function courseCompletionSteps(options: { db: Db; userId: string; courseId: string; now: number }): BatchStep[] {
   return [{ statement: completeCourseStatement(options) }];
 }
