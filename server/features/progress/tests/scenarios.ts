@@ -323,7 +323,7 @@ export function defineProgressTests(getDb: () => Db) {
     expect(await completeDocument({ db, actor: AUTHOR, lessonId: course.documentId, now: T0 })).toEqual({ completed: false, saved: false });
     expect(await carryOver({ db, actor: AUTHOR, input: { lessonIds: [course.videoId] }, now: T0 })).toEqual({ carriedOver: 0 });
     expect(await progressRowsOf(db, AUTHOR.kind === "user" ? AUTHOR.userId : "")).toEqual({ courses: [], lessons: [] });
-    expect(await getMyLearning({ db, actor: AUTHOR, now: T0 })).toMatchObject({ inProgress: [], finished: [], points: { emailVerified: true, totalPoints: 0, badges: [] } });
+    expect(await getMyLearning({ db, actor: AUTHOR, now: T0 })).toMatchObject({ inProgress: [], finished: [], points: null });
   });
 
   it("the author's preview of a published course saves nothing, carryover included", async () => {

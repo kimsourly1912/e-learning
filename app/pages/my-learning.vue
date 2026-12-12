@@ -52,14 +52,18 @@ function continuePath(course: MyLearningCourse) {
       title="Your courses didn't load. Reload the page to try again."
     />
     <template v-else-if="data">
-      <section class="mt-8">
+      <!-- Null for the author's account, which never earns points. -->
+      <section
+        v-if="data.points"
+        class="mt-8"
+      >
         <h2 class="text-lg font-semibold">
           Points and badges
         </h2>
         <MyPoints :points="data.points" />
       </section>
 
-      <section class="mt-10">
+      <section :class="data.points ? 'mt-10' : 'mt-8'">
         <h2 class="text-lg font-semibold">
           In progress
         </h2>

@@ -21,10 +21,11 @@ const TABS = [
   { label: "All-time", value: "allTime" },
 ];
 
-const { data, error } = await useAsyncData("leaderboard", async () => {
+// Lazy, so the page shows "Loading…" while the boards load instead of a blank screen.
+const { data, error, status, refresh } = useAsyncData("leaderboard", async () => {
   const [weekly, allTime] = await Promise.all([rpc.leaderboard.weekly(), rpc.leaderboard.allTime()]);
   return { weekly, allTime };
-});
+}, { lazy: true });
 
 const board = computed(() => (tab.value === "weekly" ? data.value?.weekly : data.value?.allTime));
 const me = computed(() => board.value?.me ?? null);
@@ -65,8 +66,29 @@ function onSent() {
       class="mt-6"
       color="error"
       variant="subtle"
-      title="The leaderboard didn't load. Reload the page to try again."
-    />
+      title="The leaderboard didn't load."
+      data-testid="board-error"
+    >
+      <template #actions>
+        <UButton
+          size="xs"
+          color="error"
+          variant="outline"
+          label="Try again"
+          :loading="status === 'pending'"
+          data-testid="board-retry"
+          @click="refresh()"
+        />
+      </template>
+    </UAlert>
+    <p
+      v-else-if="!data"
+      class="mt-6 text-muted"
+      role="status"
+      data-testid="board-loading"
+    >
+      Loading the leaderboard…
+    </p>
     <template v-else-if="data">
       <UTabs
         v-model="tab"

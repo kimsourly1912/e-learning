@@ -7,7 +7,9 @@ import { reportErrorMessage } from "./messages";
 // The author's review queue (plan M12; spec "Leaderboard"): open reports grouped by nickname, oldest first. Dismiss says
 // the nickname is fine; Reset replaces it with a starting nickname. One decision closes every open report of that
 // learner's nickname. The server decides who may review (403 to anyone else) and whether a decision still stands:
-// a 409 means someone else got there first, so the list is read again.
+// a 409 means someone else got there first, so the list is read again. A reset can't be undone (the old nickname is
+// freed), so it asks first, naming the nickname. The server sends at most 100 groups: when the list empties after
+// decisions, it is read again, so more waiting reports show without a reload.
 
 const rpc = useRpc();
 const route = useRoute();
@@ -19,7 +21,22 @@ const decisions = ref<Decision[]>([]);
 const loading = ref(true);
 const blocked = ref<string | null>(null);
 const busyId = ref<string | null>(null);
+const busyAction = ref<"dismiss" | "reset" | null>(null);
 const problem = ref<string | null>(null);
+const resetTarget = ref<OpenReport | null>(null);
+
+const confirmOpen = computed({
+  get: () => resetTarget.value !== null,
+  set: (value) => {
+    if (!value) resetTarget.value = null;
+  },
+});
+
+async function confirmReset() {
+  const report = resetTarget.value;
+  resetTarget.value = null;
+  if (report) await decide(report, "reset");
+}
 
 async function load() {
   try {
@@ -37,6 +54,7 @@ async function load() {
 async function decide(report: OpenReport, action: "dismiss" | "reset") {
   if (busyId.value) return;
   busyId.value = report.reportId;
+  busyAction.value = action;
   problem.value = null;
   try {
     const result = await rpc.report.resolve({ reportId: report.reportId, action });
@@ -47,6 +65,7 @@ async function decide(report: OpenReport, action: "dismiss" | "reset") {
       text: result.newNickname ? `Reset: ${report.nickname} is now ${result.newNickname}. ${closed}.` : `Dismissed: ${report.nickname} stays. ${closed}.`,
     });
     reports.value = reports.value.filter((item) => item.reportId !== report.reportId);
+    if (reports.value.length === 0) await load();
   } catch (caught) {
     const code = rpcErrorCode(caught);
     problem.value = reportErrorMessage(code);
@@ -55,6 +74,7 @@ async function decide(report: OpenReport, action: "dismiss" | "reset") {
     else if (["REPORT_RESOLVED", "REPORT_NOT_FOUND", "NICKNAME_CHANGED"].includes(code)) await load();
   } finally {
     busyId.value = null;
+    busyAction.value = null;
   }
 }
 
@@ -135,7 +155,7 @@ onMounted(load);
             variant="outline"
             label="Dismiss"
             :disabled="busyId !== null"
-            :loading="busyId === report.reportId"
+            :loading="busyId === report.reportId && busyAction === 'dismiss'"
             data-testid="report-dismiss"
             @click="decide(report, 'dismiss')"
           />
@@ -143,11 +163,40 @@ onMounted(load);
             color="error"
             label="Reset nickname"
             :disabled="busyId !== null || !report.stillInUse"
+            :loading="busyId === report.reportId && busyAction === 'reset'"
             data-testid="report-reset"
-            @click="decide(report, 'reset')"
+            @click="resetTarget = report"
           />
         </li>
       </ul>
     </template>
+
+    <UModal
+      v-model:open="confirmOpen"
+      title="Reset this nickname?"
+      description="The learner gets a new starting nickname and may choose another one at once. You can't undo this."
+    >
+      <template #body>
+        <p class="text-sm">
+          Nickname:
+          <strong data-testid="reset-nickname">{{ resetTarget?.nickname }}</strong>
+        </p>
+      </template>
+      <template #footer>
+        <UButton
+          color="neutral"
+          variant="outline"
+          label="Cancel"
+          data-testid="reset-cancel"
+          @click="resetTarget = null"
+        />
+        <UButton
+          color="error"
+          label="Reset nickname"
+          data-testid="reset-confirm"
+          @click="confirmReset"
+        />
+      </template>
+    </UModal>
   </div>
 </template>

@@ -86,12 +86,30 @@ describe("ReportQueue", () => {
     expect(gone.get("[data-testid=report-dismiss]").attributes("disabled")).toBeUndefined();
   });
 
-  it("shows the new nickname after a reset and removes the row", async () => {
+  const resetButton = (testId: string) => document.body.querySelector<HTMLButtonElement>(`[data-testid=${testId}]`);
+
+  it("asks before a reset, naming the nickname, and Cancel resets nothing", async () => {
     rpc.report.listOpen.mockResolvedValue({ reports: [group] });
-    rpc.report.resolve.mockResolvedValue({ status: "actioned", resolvedCount: 3, newNickname: "Learner4821" });
-    const wrapper = await mountSuspended(ReportQueue);
+    const wrapper = await mountSuspended(ReportQueue, { attachTo: document.body });
     await flushPromises();
     await wrapper.get("[data-testid=report-reset]").trigger("click");
+    await flushPromises();
+    expect(document.body.querySelector("[data-testid=reset-nickname]")?.textContent).toBe("Rude_Name");
+    expect(rpc.report.resolve).not.toHaveBeenCalled();
+    resetButton("reset-cancel")!.click();
+    await flushPromises();
+    expect(rpc.report.resolve).not.toHaveBeenCalled();
+    expect(wrapper.find("[data-testid=report-Rude_Name]").exists()).toBe(true);
+  });
+
+  it("shows the new nickname after a confirmed reset and removes the row", async () => {
+    rpc.report.listOpen.mockResolvedValueOnce({ reports: [group] }).mockResolvedValueOnce({ reports: [] });
+    rpc.report.resolve.mockResolvedValue({ status: "actioned", resolvedCount: 3, newNickname: "Learner4821" });
+    const wrapper = await mountSuspended(ReportQueue, { attachTo: document.body });
+    await flushPromises();
+    await wrapper.get("[data-testid=report-reset]").trigger("click");
+    await flushPromises();
+    resetButton("reset-confirm")!.click();
     await flushPromises();
     expect(rpc.report.resolve).toHaveBeenCalledWith({ reportId: group.reportId, action: "reset" });
     expect(wrapper.get("[data-testid=report-decisions]").text()).toContain("Rude_Name is now Learner4821");
@@ -99,8 +117,21 @@ describe("ReportQueue", () => {
     expect(wrapper.find("[data-testid=reports-empty]").exists()).toBe(true);
   });
 
+  it("reads the list again when the last shown report is closed, so more waiting reports show", async () => {
+    const next = { ...group, reportId: "33333333-3333-4333-8333-333333333333", nickname: "Next_Name" };
+    rpc.report.listOpen.mockResolvedValueOnce({ reports: [group] }).mockResolvedValueOnce({ reports: [next] });
+    rpc.report.resolve.mockResolvedValue({ status: "dismissed", resolvedCount: 1, newNickname: null });
+    const wrapper = await mountSuspended(ReportQueue);
+    await flushPromises();
+    await wrapper.get("[data-testid=report-dismiss]").trigger("click");
+    await flushPromises();
+    expect(rpc.report.listOpen).toHaveBeenCalledTimes(2);
+    expect(wrapper.find("[data-testid=report-Next_Name]").exists()).toBe(true);
+    expect(wrapper.find("[data-testid=reports-empty]").exists()).toBe(false);
+  });
+
   it("dismisses without a new nickname", async () => {
-    rpc.report.listOpen.mockResolvedValue({ reports: [group] });
+    rpc.report.listOpen.mockResolvedValueOnce({ reports: [group] }).mockResolvedValueOnce({ reports: [] });
     rpc.report.resolve.mockResolvedValue({ status: "dismissed", resolvedCount: 1, newNickname: null });
     const wrapper = await mountSuspended(ReportQueue);
     await flushPromises();

@@ -276,7 +276,8 @@ export async function getMyLearning(options: { db: Db; actor: Actor; now: number
   return {
     inProgress: views.filter((view) => view.completedAt === null),
     finished: views.filter((view) => view.completedAt !== null),
-    points: toMyPoints({ summary, emailVerified: actor.kind === "user" && actor.emailVerified }),
+    // The author never earns points, so My learning shows no points card for them.
+    points: actor.kind === "user" && actor.isAuthor ? null : toMyPoints({ summary, emailVerified: actor.kind === "user" && actor.emailVerified }),
   };
 }
 

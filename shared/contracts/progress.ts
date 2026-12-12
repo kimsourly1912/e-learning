@@ -93,7 +93,8 @@ export const myPointsSchema = v.object({
 export const myLearningViewSchema = v.object({
   inProgress: v.array(myLearningCourseSchema),
   finished: v.array(myLearningCourseSchema),
-  points: myPointsSchema,
+  /** Null for the author's account, which never earns points (spec "Points and fair play"). */
+  points: v.nullable(myPointsSchema),
 });
 
 export const heartbeatInputSchema = v.strictObject({

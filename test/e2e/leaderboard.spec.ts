@@ -8,7 +8,9 @@ import { collectProblems, HOST, publishExamCourse, signIn } from "./exam-helpers
 // resets it on /author/reports and the board shows the new Learner#### nickname; a visitor sees the weekly board with
 // "Join this week" and no place card; My learning shows points, the streak and the first lesson badge.
 // A finished lesson pays 5 and the first streak day 5 more, so each learner has 10 points.
-// The e2e database is shared by every spec, so the checks compare the places of these learners, not exact ranks.
+// The e2e database is shared by every spec, so the checks compare the places of these learners, not exact ranks. The
+// tie order is read from each learner's own rank (not capped at 50); the board checks need these learners in the top
+// 50, so that is checked first with a message that says why, should the suite one day add enough scoring learners.
 
 const PASSWORD = "learner password long enough";
 
@@ -30,6 +32,15 @@ async function boardOrder(page: Page, testId: string) {
   return rows.map((text) => /Learner\d{4}/.exec(text)?.[0] ?? text);
 }
 
+/** Each learner's own rank on both boards, from the server (null when not ranked). */
+async function ranks(page: Page) {
+  const rpc = rpcAs(page, HOST);
+  const [weekly, allTime] = await Promise.all([rpc.leaderboard.weekly(), rpc.leaderboard.allTime()]);
+  return { weekly: weekly.me?.rank ?? null, allTime: allTime.me?.rank ?? null };
+}
+
+const TOP_50 = "this spec needs its learners in the weekly top 50, and the shared e2e database now has too many learners with points this week";
+
 async function openAllTime(page: Page) {
   await page.getByRole("tab", { name: "All-time" }).click();
 }
@@ -49,6 +60,13 @@ test("done when: the boards order two learners (a tie goes to the first), a hidd
     await rpcAs(first.page, HOST).progress.completeDocument({ lessonId: firstLesson });
     await rpcAs(second.page, HOST).progress.completeDocument({ lessonId: firstLesson });
     await rpcAs(third.page, HOST).progress.completeDocument({ lessonId: firstLesson });
+
+    const [firstRanks, secondRanks, thirdRanks] = await Promise.all([ranks(first.page), ranks(second.page), ranks(third.page)]);
+    expect(firstRanks.weekly).not.toBeNull();
+    expect(firstRanks.allTime).not.toBeNull();
+    expect(firstRanks.weekly!).toBeLessThan(secondRanks.weekly!);
+    expect(firstRanks.allTime!).toBeLessThan(secondRanks.allTime!);
+    expect(thirdRanks.weekly ?? Infinity, TOP_50).toBeLessThanOrEqual(50);
 
     await first.page.goto(`${HOST}/leaderboard`);
     const weekly = await boardOrder(first.page, "board-weekly");
@@ -112,6 +130,9 @@ test("done when: the boards order two learners (a tie goes to the first), a hidd
     const queued = page.getByTestId(`report-${third.nickname}`);
     await expect(queued).toContainText("2 reports");
     await queued.getByTestId("report-reset").click();
+    // A reset can't be undone, so the page asks first, naming the nickname.
+    await expect(page.getByTestId("reset-nickname")).toHaveText(third.nickname);
+    await page.getByTestId("reset-confirm").click();
     const decision = page.getByTestId("report-decisions");
     await expect(decision).toContainText(`Reset: ${third.nickname} is now Learner`);
     await expect(decision).toContainText("2 reports closed");

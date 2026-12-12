@@ -56,12 +56,14 @@ Rewritten at the end of each milestone. Last update: M12 (2026-12-12). Keep unde
   retried). One daily cap of 20 lessons, quizzes included (0033). Points earned before verifying are paid once on
   verify, or on the next My learning or lesson visit if the hook failed; late certificates pay no streak day (0034).
   Pages: `/leaderboard` (SPA, no shared cache; tabs, place card, visitor "Join this week", report dialog with one
-  message per error code), points, streak and badges on `/my-learning`, `/author/reports` (dismiss or reset; a 409
-  reloads the list), links in both headers and on `/author`. Spec: `test/e2e/leaderboard.spec.ts`.
+  message per error code, "Try again" on a load error), points, streak and badges on `/my-learning` (no card for the
+  author: `points` is null), `/author/reports` (dismiss, or reset after a confirm step; a 409 reloads the list, and so
+  does clearing the last shown group, as `report.listOpen` sends at most 100), links in both headers and on `/author`.
+  Spec: `test/e2e/leaderboard.spec.ts`.
 - **Tests and CI:** Vitest projects unit, server (SQLite), d1 (local D1), nuxt (components); Playwright on the built
   staging Worker (one spec per milestone "done when"). CI: lint, typecheck, audit, tests, staging build, Worker
   config check, e2e. `deploy-staging.yml` runs after CI on main. Every guard is proven by removing it once.
-- **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0011` in `server/db/migrations/sqlite/`.
+- **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0012` in `server/db/migrations/sqlite/`.
 
 ## Waiting on the owner
 
@@ -71,6 +73,7 @@ Rewritten at the end of each milestone. Last update: M12 (2026-12-12). Keep unde
    [0029](decisions/0029-certificate-name-locks-at-first-certificate.md) to
    [0032](decisions/0032-author-fixes-a-certificate-name-from-the-verify-link.md).
 4. M12 on staging after merge: two accounts on both boards, report and reset a nickname. Review decisions
+   [0033](decisions/0033-daily-lesson-points-cap.md) (amended: quizzes share the cap of 20),
    [0034](decisions/0034-verify-replay-and-late-certificates-pay-no-streak-day.md) and
    [0035](decisions/0035-boards-read-visible-learners-through-a-profiles-subquery.md).
 5. Earlier milestones' staging checks and reviews, if not done yet: listed in [history.md](history.md).
