@@ -72,9 +72,13 @@ test("moving between an ad page and any other page loads a new document with tha
   expect(leaderboardCsp).toContain("script-src 'self' ");
   expect(leaderboardCsp).not.toContain("nonce-");
 
+  // The leaderboard has no header links, so the move back is a router push, as a link would make.
   await goto("/leaderboard", { waitUntil: "hydration" });
   const catalog = documentResponse("/courses");
-  await page.locator("header").getByRole("link", { name: "Courses", exact: true }).click();
+  await page.evaluate(() => {
+    const app = (window as unknown as { useNuxtApp: () => { $router: { push: (path: string) => Promise<unknown> } } }).useNuxtApp();
+    void app.$router.push("/courses");
+  });
   expect((await catalog).headers()["content-security-policy"]).toContain("'strict-dynamic'");
 });
 
