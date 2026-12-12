@@ -5,7 +5,23 @@ When the owner answers, move the answer into the right doc (spec, data model or 
 
 ## Waiting on the owner
 
-None right now.
+### M14 part A: ad pages, ad CSP, consent and backup retention (asked 2026-12-12)
+
+1. **Which pages show ads?** plan.md says home, catalog and course pages; spec.md says catalog and course pages;
+   security.md also lists the verify page. Recommendation: home, catalog and course pages only. Not the verify page
+   (a learner's full name, `noindex`) and not the legal pages.
+2. **CSP on ad pages.** Google supports only a strict CSP for AdSense: a per-response nonce on every script plus
+   `'strict-dynamic'`; it does not support a domain allowlist (its domains change). Our pages use hashes, not nonces
+   (decision 0011), and hashes can't trust Nuxt's or AdSense's external script tags. Recommendation: ad pages only get
+   a nonce CSP (`script-src 'nonce-…' 'strict-dynamic'` with Google's `'unsafe-eval'`); every other page keeps the
+   hash CSP. The nonce is safe because Cloudflare doesn't cache Worker HTML; a new decision amends 0011.
+3. **Consent for Europe, the UK and Switzerland.** Google requires a Google-certified CMP that uses IAB TCF to show
+   personalized ads there (EEA and UK from 16 Jan 2024, Switzerland from 31 Jul 2024); without one, only limited or
+   non-personalized ads may serve. Recommendation: Google's own European regulations message (AdSense > Privacy &
+   messaging), which Google says is certified and which the AdSense code loads itself. Nothing is built for it in part A.
+4. **A failed backup and the 30 days.** If backups keep failing, should old ones still be deleted at 30 days (keeps the
+   privacy policy's promise, but can leave no backup) or kept until a new one succeeds? Recommendation: always delete
+   at 30 days and log the failure loudly.
 
 ## Answered
 
