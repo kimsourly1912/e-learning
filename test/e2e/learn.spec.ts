@@ -1,5 +1,6 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import { expect, test } from "@nuxt/test-utils/playwright";
+import { blockGoogleAds, withoutBlockedRequests } from "./ads-helpers";
 import { rpcAs, seedAuthor, seedLearner } from "./author-helpers";
 
 // M8's "done when" on the built Worker: as a visitor you watch a video and see the prompt, sign up (or sign in), and
@@ -175,6 +176,7 @@ test("a visitor watches a video, gets the prompts, signs in and lands back on th
   await useYouTubeStandIn(context);
   const visitor = await context.newPage();
   const problems = collectProblems(visitor);
+  await blockGoogleAds(visitor);
   const lessonPath = `/learn/${course.slug}/${course.videoId}`;
 
   // From the public course page, "Start learning free" opens the first lesson as a full page.
@@ -211,7 +213,7 @@ test("a visitor watches a video, gets the prompts, signs in and lands back on th
   await expect(outlineLesson(visitor, course.videoId)).toHaveAttribute("data-completed", "true");
   await expect(visitor.getByTestId("course-percent")).toContainText("1 of 2 done");
   expect(await visitor.evaluate(() => localStorage.getItem("elearning:watched-videos:v1"))).toBeNull();
-  expect(problems).toEqual([]);
+  expect(withoutBlockedRequests(problems)).toEqual([]);
   await context.close();
 });
 

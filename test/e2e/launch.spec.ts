@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "@nuxt/test-utils/playwright";
-import { rpcAs, seedAuthor, seedLearner } from "./author-helpers";
+import { rpcAs, seedAuthor, seedLearner, verifyEmailLocally } from "./author-helpers";
 import { blockGoogleAds, withoutBlockedRequests } from "./ads-helpers";
 import { answerAll, collectProblems, HOST, signIn } from "./exam-helpers";
 
@@ -167,6 +167,8 @@ test("done when: sign up, study, pass a quiz, pass the exam and open the verify 
       data: { email, password, name: "Launch Learner" },
     });
     expect(signUp.status()).toBe(200);
+    // The verification email isn't sent here: certificates wait for a verified email, so verify it the way a click would.
+    verifyEmailLocally(email);
   } else {
     await seedLearner(email, password);
   }
