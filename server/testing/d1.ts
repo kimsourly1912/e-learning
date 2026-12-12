@@ -14,7 +14,10 @@ interface D1Env {
   DB: Parameters<typeof drizzle>[0];
 }
 
-/** A fresh in-memory local D1 with every migration applied. Call dispose() when done. */
+/**
+ * A fresh in-memory local D1 with every migration applied. Call dispose() when done. `d1` is the raw binding, for code
+ * that takes the D1 API itself (the backup Worker).
+ */
 export async function createLocalD1Db() {
   const dir = mkdtempSync(join(tmpdir(), "elearning-d1-"));
   const configPath = join(dir, "wrangler.json");
@@ -35,5 +38,5 @@ export async function createLocalD1Db() {
     for (const statement of statements) await env.DB.prepare(statement).run();
   }
   const db: Db = drizzle(env.DB, { schema });
-  return { db, dispose };
+  return { db, d1: env.DB, dispose };
 }

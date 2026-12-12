@@ -2,6 +2,7 @@
 import * as v from "valibot";
 import { CATALOG_SEARCH_MAX, catalogSearchSchema } from "#shared/catalog";
 import { slugSchema } from "#shared/courses";
+import { AdUnit, useAdSense } from "~/features/ads";
 import { catalogPath, CourseCard } from "~/features/catalog";
 import { useRpc } from "~/utils/rpc";
 
@@ -10,6 +11,7 @@ import { useRpc } from "~/utils/rpc";
 // JavaScript too. The server checks the same limits; this page only explains them early.
 
 definePageMeta({ layout: "public" });
+useAdSense();
 
 const route = useRoute();
 const siteUrl = useRuntimeConfig().public.siteUrl;
@@ -170,5 +172,6 @@ useHead({ link: [{ rel: "canonical", href: () => `${siteUrl}${catalogPath({ cate
         :course="course"
       />
     </div>
+    <AdUnit v-if="courses.length > 0" />
   </UContainer>
 </template>

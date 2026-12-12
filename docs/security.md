@@ -144,10 +144,15 @@ Worker middleware runs in file order (`server/middleware/`):
 | Sign-up, reset password, verify email, settings | Strict, plus `https://challenges.cloudflare.com` in `script-src` and `frame-src` for Turnstile. Links to these pages are full page loads, because a page keeps the CSP it was loaded with |
 | Lesson player (`/learn/**`, M8) | Strict, plus `https://www.youtube.com` in `script-src` (the IFrame API) and `frame-src https://www.youtube-nocookie.com https://player.vimeo.com`. The Vimeo SDK gets an iframe the app made, so it needs no `connect-src`. Links into `/learn/**` are full page loads. No ads |
 | Quiz, exam, settings, author area | Strict. No ads |
-| Home, catalog, course page, verify page | Looser, to allow AdSense (M14) |
+| Home, catalog, course page (ad pages), while `NUXT_PUBLIC_ADSENSE_CLIENT` is set | Nonce CSP for AdSense: `script-src 'nonce-…' 'strict-dynamic' 'unsafe-eval'` (with fallbacks old browsers only), frames, images and requests from any `https:` origin; `object-src`, `base-uri`, `frame-ancestors` and `form-action` stay locked. Moving between an ad page and any other page is a full page load ([decision 0037](decisions/0037-ad-pages-get-a-nonce-csp.md)) |
+| Verify page, legal pages | Strict. No ads |
 | API and other non-HTML responses | `default-src 'none'; frame-ancestors 'none'; base-uri 'none'` |
 
 The CSP is off under `nuxt dev`. The Playwright smoke test runs the built Worker and fails on any CSP violation.
+
+Search engines: every response sends `X-Robots-Tag: noindex` unless the Worker has `NUXT_SEARCH_INDEXING=true`, which
+only production sets (`scripts/check-worker-config.ts --deploy` enforces it). `/verify/**` sends `noindex` in production
+too ([decision 0031](decisions/0031-verify-page-is-noindex.md)), and no sitemap may list it.
 
 ## Files
 
@@ -192,7 +197,9 @@ guard in the delete statement). The same batch drops every outbox email to the a
 audit rows; the sessions end with the user row (no cookie cache). The daily cleanup job deletes expired sessions and
 verification tokens, old outbox rows, cached PDFs whose certificate is gone and uploads no saved row points at after 7
 days ([decision 0036](decisions/0036-account-deletion-cleanup-and-stats.md)). Nightly backups are kept 30 days, so a deleted account is gone from backups
-within 30 days ([decision 0008](decisions/0008-backups-kept-30-days.md)).
+within 30 days ([decision 0008](decisions/0008-backups-kept-30-days.md)), even while backups are failing. Backups are
+encrypted for the owner's offline key, in a bucket only the backup Worker can reach
+([decision 0038](decisions/0038-nightly-encrypted-backup-worker.md)).
 
 ## Secrets
 

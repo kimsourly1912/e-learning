@@ -1,5 +1,6 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import { expect, test } from "@nuxt/test-utils/playwright";
+import { blockGoogleAds, withoutBlockedRequests } from "./ads-helpers";
 import { rpcAs, seedAuthor, seedLearner } from "./author-helpers";
 
 // M8's "done when" on the built Worker: as a visitor you watch a video and see the prompt, sign up (or sign in), and
@@ -122,7 +123,8 @@ test("the lesson pages carry a CSP that allows only the YouTube and Vimeo player
   const csp = response.headers()["content-security-policy"] ?? "";
   expect(csp).toContain("frame-src https://www.youtube-nocookie.com https://player.vimeo.com");
   expect(csp).toMatch(/script-src 'self' https:\/\/www\.youtube\.com/);
-  const other = (await request.get("/courses")).headers()["content-security-policy"] ?? "";
+  // A page without players or ads (the catalog has the ad page CSP, decision 0037).
+  const other = (await request.get("/my-learning")).headers()["content-security-policy"] ?? "";
   expect(other).toContain("frame-src 'none'");
 });
 
@@ -174,6 +176,7 @@ test("a visitor watches a video, gets the prompts, signs in and lands back on th
   await useYouTubeStandIn(context);
   const visitor = await context.newPage();
   const problems = collectProblems(visitor);
+  await blockGoogleAds(visitor);
   const lessonPath = `/learn/${course.slug}/${course.videoId}`;
 
   // From the public course page, "Start learning free" opens the first lesson as a full page.
@@ -210,7 +213,7 @@ test("a visitor watches a video, gets the prompts, signs in and lands back on th
   await expect(outlineLesson(visitor, course.videoId)).toHaveAttribute("data-completed", "true");
   await expect(visitor.getByTestId("course-percent")).toContainText("1 of 2 done");
   expect(await visitor.evaluate(() => localStorage.getItem("elearning:watched-videos:v1"))).toBeNull();
-  expect(problems).toEqual([]);
+  expect(withoutBlockedRequests(problems)).toEqual([]);
   await context.close();
 });
 

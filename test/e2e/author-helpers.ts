@@ -19,6 +19,11 @@ export async function seedLearner(email: string, password: string) {
   await seedUser({ email, password, isAuthor: false });
 }
 
+/** Marks an account's email as verified (a real sign-up leaves it unverified, and certificates wait for a verified email). */
+export function verifyEmailLocally(email: string) {
+  runLocalD1(["--command", `update user set email_verified = 1 where email = '${email}';`]);
+}
+
 interface SeedUserOptions {
   email: string;
   password: string;

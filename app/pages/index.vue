@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { AdUnit, useAdSense } from "~/features/ads";
 import { CourseCard } from "~/features/catalog";
 import { useRpc } from "~/utils/rpc";
 
 // Home (server-rendered, cached briefly): what the site is and the newest courses.
 
 definePageMeta({ layout: "public" });
+useAdSense();
 
 const NEWEST = 6;
 const siteUrl = useRuntimeConfig().public.siteUrl;
@@ -68,5 +70,6 @@ useHead({ link: [{ rel: "canonical", href: `${siteUrl}/` }] });
         />
       </div>
     </section>
+    <AdUnit v-if="newest.length > 0" />
   </UContainer>
 </template>
