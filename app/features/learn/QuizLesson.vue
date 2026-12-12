@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import type { QuizAnswer, QuizQuestion, QuizResult, QuizView } from "#shared/contracts/quiz";
-import { QUIZ_PASS_PERCENT, QUIZ_TYPED_ANSWER_MAX } from "#shared/quizzes";
+import type { QuizResult, QuizView } from "#shared/contracts/quiz";
+import { QUIZ_PASS_PERCENT } from "#shared/quizzes";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
+import QuestionField from "./QuestionField.vue";
 import { emptyQuizDraft, toSubmitAnswers, unansweredCount } from "./quiz-answers";
 import type { QuizDraft } from "./quiz-answers";
 
@@ -78,32 +79,6 @@ async function submit() {
 }
 
 const resultsById = computed(() => new Map((result.value?.results ?? []).map((item) => [item.questionId, item])));
-
-function choiceItems(question: Extract<QuizQuestion, { choices: unknown }>) {
-  return question.choices.map((choice) => ({ label: choice.text, value: choice.id }));
-}
-
-const TRUE_FALSE_ITEMS = [{ label: "True", value: "true" }, { label: "False", value: "false" }];
-
-function move(questionId: string, index: number, by: -1 | 1) {
-  const entry = draft.value[questionId];
-  if (entry?.type !== "ordering") return;
-  const items = [...entry.itemIds];
-  const target = index + by;
-  if (target < 0 || target >= items.length) return;
-  [items[index], items[target]] = [items[target]!, items[index]!];
-  draft.value[questionId] = { type: "ordering", itemIds: items };
-}
-
-function itemText(question: Extract<QuizQuestion, { type: "ordering" }>, id: string) {
-  return question.items.find((item) => item.id === id)?.text ?? "";
-}
-
-// v-model helpers per type. The draft keeps the learner's raw input; toSubmitAnswers turns it into answers.
-function draftOf<T extends QuizAnswer["type"]>(questionId: string, type: T) {
-  const entry = draft.value[questionId];
-  return entry?.type === type ? (entry as Extract<QuizDraft[string], { type: T }>) : undefined;
-}
 </script>
 
 <template>
@@ -178,93 +153,13 @@ function draftOf<T extends QuizAnswer["type"]>(questionId: string, type: T) {
             {{ index + 1 }}. {{ question.prompt }}
           </p>
 
-          <fieldset
+          <QuestionField
             class="mt-3"
+            :question="question"
+            :entry="draft[question.id]"
             :disabled="!!result"
-          >
-            <URadioGroup
-              v-if="question.type === 'single'"
-              :model-value="draftOf(question.id, 'single')?.choiceId"
-              :items="choiceItems(question)"
-              @update:model-value="(value) => (draft[question.id] = { type: 'single', choiceId: String(value) })"
-            />
-            <UCheckboxGroup
-              v-else-if="question.type === 'multi'"
-              :model-value="draftOf(question.id, 'multi')?.choiceIds ?? []"
-              :items="choiceItems(question)"
-              @update:model-value="(value) => (draft[question.id] = { type: 'multi', choiceIds: (value as string[]).map(String) })"
-            />
-            <URadioGroup
-              v-else-if="question.type === 'true_false'"
-              :model-value="draftOf(question.id, 'true_false')?.value"
-              :items="TRUE_FALSE_ITEMS"
-              orientation="horizontal"
-              @update:model-value="(value) => (draft[question.id] = { type: 'true_false', value: String(value) as 'true' | 'false' })"
-            />
-            <UInput
-              v-else-if="question.type === 'fill_blank'"
-              :model-value="draftOf(question.id, 'fill_blank')?.text ?? ''"
-              :maxlength="QUIZ_TYPED_ANSWER_MAX"
-              placeholder="Your answer"
-              aria-label="Your answer"
-              class="w-full max-w-sm"
-              @update:model-value="(value) => (draft[question.id] = { type: 'fill_blank', text: String(value) })"
-            />
-            <div
-              v-else-if="question.type === 'matching'"
-              class="space-y-2"
-            >
-              <div
-                v-for="left in question.left"
-                :key="left.id"
-                class="grid items-center gap-2 sm:grid-cols-[1fr_16rem]"
-              >
-                <span>{{ left.text }}</span>
-                <USelect
-                  :model-value="draftOf(question.id, 'matching')?.pairs[left.id]"
-                  :items="question.right.map((right) => ({ label: right.text, value: right.id }))"
-                  placeholder="Choose a match"
-                  :aria-label="`Match for ${left.text}`"
-                  @update:model-value="(value) => {
-                    const entry = draftOf(question.id, 'matching');
-                    draft[question.id] = { type: 'matching', pairs: { ...(entry?.pairs ?? {}), [left.id]: String(value) } };
-                  }"
-                />
-              </div>
-            </div>
-            <ol
-              v-else-if="question.type === 'ordering'"
-              class="space-y-2"
-            >
-              <li
-                v-for="(itemId, position) in draftOf(question.id, 'ordering')?.itemIds ?? []"
-                :key="itemId"
-                class="flex items-center gap-2 rounded border border-default px-3 py-2"
-                data-testid="ordering-item"
-              >
-                <span class="w-6 text-sm text-muted">{{ position + 1 }}.</span>
-                <span class="flex-1">{{ itemText(question, itemId) }}</span>
-                <UButton
-                  icon="i-lucide-arrow-up"
-                  color="neutral"
-                  variant="ghost"
-                  size="sm"
-                  :disabled="!!result || position === 0"
-                  :aria-label="`Move ${itemText(question, itemId)} up`"
-                  @click="move(question.id, position, -1)"
-                />
-                <UButton
-                  icon="i-lucide-arrow-down"
-                  color="neutral"
-                  variant="ghost"
-                  size="sm"
-                  :disabled="!!result || position === question.items.length - 1"
-                  :aria-label="`Move ${itemText(question, itemId)} down`"
-                  @click="move(question.id, position, 1)"
-                />
-              </li>
-            </ol>
-          </fieldset>
+            @update:entry="(entry) => (draft[question.id] = entry)"
+          />
 
           <div
             v-if="resultsById.get(question.id)"

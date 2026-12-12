@@ -48,6 +48,12 @@ export const POLICIES = {
   // Lesson quizzes (M9): graded on the server; same access as the lesson page. The author's preview saves nothing.
   "quiz.get": signedIn,
   "quiz.submit": signedIn,
+  // Final exam (M10): signed in, the same course access as the player. An unverified learner may take it; the
+  // certificate waits for a verified email (spec "Accounts and profile"). The author's preview takes no tries.
+  "exam.get": signedIn,
+  "exam.start": signedIn,
+  "exam.saveAnswer": signedIn,
+  "exam.submit": signedIn,
   // Course authoring (M4): the author only.
   "category.list": author,
   "category.create": author,

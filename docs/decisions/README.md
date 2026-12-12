@@ -31,3 +31,4 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0025](0025-heartbeat-credit-compare-and-set.md) | A heartbeat is credited real time with a compare-and-set on the last beat | Accepted |
 | [0026](0026-learner-files-through-the-worker.md) | Learners get lesson PDFs through `document.download`, and lesson images through /files | Accepted |
 | [0027](0027-lesson-quiz-grading-beside-the-answer-key.md) | Lesson quizzes are graded beside the answer key, against the question versions the learner read | Accepted |
+| [0028](0028-exam-tries-copy-questions-and-certificates-latin-names.md) | Exam tries copy their questions; a pass issues the certificate in the same batch; certificate names are Latin only | Accepted (for review) |

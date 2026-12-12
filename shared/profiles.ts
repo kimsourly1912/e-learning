@@ -22,3 +22,38 @@ export const nicknameSchema = v.pipe(
 );
 
 export const avatarIdSchema = v.picklist(AVATAR_IDS, "Pick one of the avatars");
+
+// The full name on certificates (spec "Certificates": typed at the first certificate, kept apart from the nickname,
+// never on the leaderboard). Latin letters only for v1: the certificate font (Lora) has no Khmer glyphs, and pdf-lib
+// draws blank boxes for a missing glyph instead of failing, so the rule is enforced when the name is saved (owner's
+// decision, Dec 12, 2026; decision 0028). Khmer names come later, with a Khmer font.
+
+export const CERTIFICATE_NAME_MAX = 100;
+
+/**
+ * Letters the certificate font draws: A to Z, and the accented Latin letters of Latin-1 and Latin Extended-A
+ * (U+00C0 to U+017F without the signs × and ÷ and the obsolete letter ĸ, which Lora lacks). Kept as one string so the
+ * server, the form, the database check and the font test (spikes/certificate-pdf) read the same list.
+ */
+export const CERTIFICATE_NAME_LETTERS = "A-Za-zÀ-ÖØ-öø-ķĹ-ſ";
+
+/** Letters plus spaces, hyphens and apostrophes. */
+export const CERTIFICATE_NAME_PATTERN = new RegExp(`^[${CERTIFICATE_NAME_LETTERS}' -]+$`);
+const HAS_LETTER = new RegExp(`[${CERTIFICATE_NAME_LETTERS}]`);
+
+/**
+ * Puts a typed name in its saved form: composed accents (NFC, so "é" typed as e + accent is one letter), a phone's
+ * curly apostrophe as a plain one, and single spaces with none at the ends.
+ */
+export function normalizeCertificateName(value: string) {
+  return value.normalize("NFC").replace(/[‘’ʼ]/g, "'").replace(/\s+/g, " ").trim();
+}
+
+export const certificateNameSchema = v.pipe(
+  v.string(),
+  v.transform(normalizeCertificateName),
+  v.minLength(1, "Enter your full name"),
+  v.maxLength(CERTIFICATE_NAME_MAX, `A name has at most ${CERTIFICATE_NAME_MAX} characters`),
+  v.regex(CERTIFICATE_NAME_PATTERN, "Use Latin letters (A to Z, accents allowed), spaces, hyphens and apostrophes only"),
+  v.regex(HAS_LETTER, "Enter your full name"),
+);

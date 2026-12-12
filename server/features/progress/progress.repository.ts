@@ -217,3 +217,15 @@ export function carryoverStatement(options: CarryoverOptions) {
 }
 
 export const CARRYOVER_ROWS_PER_STATEMENT = 10;
+
+/**
+ * Marks the course finished (the exam passed with every visible lesson done, M10). Changes no row when it was
+ * finished already, so a course keeps when it was first finished.
+ */
+export function completeCourseStatement(options: { db: Db; userId: string; courseId: string; now: number }) {
+  const { db, userId, courseId, now } = options;
+  return db
+    .update(courseProgress)
+    .set({ completedAt: now, lastActivityAt: sql`max(${courseProgress.lastActivityAt}, ${now})` })
+    .where(and(eq(courseProgress.userId, userId), eq(courseProgress.courseId, courseId), sql`${courseProgress.completedAt} is null`));
+}

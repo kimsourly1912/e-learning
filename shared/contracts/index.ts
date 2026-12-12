@@ -2,6 +2,7 @@
 import { catalogContract } from "./catalog";
 import { categoryContract } from "./category";
 import { courseContract } from "./course";
+import { examContract } from "./exam";
 import { healthContract } from "./health";
 import { lessonContract } from "./lesson";
 import { profileContract } from "./profile";
@@ -15,6 +16,7 @@ export const contract = {
   category: categoryContract,
   course: courseContract,
   document: documentContract,
+  exam: examContract,
   health: healthContract,
   learn: learnContract,
   lesson: lessonContract,

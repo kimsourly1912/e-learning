@@ -157,7 +157,7 @@ One row per user, made right after sign-up (Better Auth's user-created hook). An
 | `nickname` | `TEXT NOT NULL` | `CHECK (length(nickname) between 3 and 20 and nickname not glob '*[^A-Za-z0-9_]*')`. Banned words are checked in code. |
 | `nickname_changed_at` | `INTEGER` | Null while the starting nickname (like `Learner4821`) is unchanged. The 30-day wait counts from here. |
 | `avatar_id` | `TEXT NOT NULL` | One of the preset avatar ids, listed in code. Default is the first preset. |
-| `certificate_name` | `TEXT` | Full name, typed at the first certificate. `CHECK (certificate_name is null or length(trim(certificate_name)) between 1 and 100)`. Never shown on the leaderboard. |
+| `certificate_name` | `TEXT` | Full name, typed on the exam page before the first try (or in `profile.update`). `CHECK (certificate_name is null or length(trim(certificate_name)) between 1 and 100)`. Latin letters only for v1 ([decided Dec 12](#decided-dec-12-2026)), checked by the input schema; the printed copy, `certificates.full_name`, also has it as a check. Never shown on the leaderboard. |
 | `hide_from_leaderboard` | `INTEGER NOT NULL DEFAULT 0` | 0 or 1. Hidden learners still earn points. |
 | `version` | `INTEGER NOT NULL DEFAULT 1` | Settings edits send `expectedVersion`. |
 | `created_at`, `updated_at` | `INTEGER NOT NULL` |  |
@@ -365,7 +365,7 @@ The first pass sets `lesson_progress.completed_at` and pays 20 points. Later pas
 | `pass_percent` | `INTEGER NOT NULL` | 70, copied at start so history stays true if the rule ever changes. |
 | `started_at` | `INTEGER NOT NULL` | Server time. |
 | `deadline_at` | `INTEGER NOT NULL` | `started_at + question_count × 60 s`. `CHECK (deadline_at > started_at)`. |
-| `closed_at` | `INTEGER` |  |
+| `closed_at` | `INTEGER` | The submit time, or `deadline_at` for a try closed by the deadline (M10), so the 24-hour wait counts from the deadline. |
 | `closed_by` | `TEXT` | `CHECK (closed_by in ('submit', 'deadline'))`. `deadline` = closed by a later read or the 5-minute sweep (agreed: counts as a try). |
 | `correct_count` | `INTEGER` |  |
 | `score_percent` | `INTEGER` | `CHECK (score_percent between 0 and 100)`. |
@@ -375,7 +375,8 @@ Table checks:
 
 - `CHECK ((status = 'open') = (closed_at is null))`
 - `CHECK (status = 'open' or (closed_by is not null and correct_count is not null and score_percent is not null))`
-- `CHECK (status <> 'passed' or score_percent >= pass_percent)`
+- `CHECK (score_percent is null or score_percent = correct_count * 100 / question_count)` and `CHECK (status = 'open' or (status = 'passed') = (correct_count * 100 >= question_count * pass_percent))` (M10, as for quiz attempts): no row can claim a pass its counts don't give.
+- `question_count` and `pass_percent` between 1 and 100, `correct_count` between 0 and `question_count`, `section_scores_json` valid JSON and set on every closed try.
 
 Indexes:
 
@@ -385,6 +386,7 @@ Indexes:
 | `exam_tries_one_open` | unique `(user_id, course_id)` where `status = 'open'` | One open try at a time (agreed). A second start returns the open try. |
 | `exam_tries_one_pass` | unique `(user_id, course_id)` where `status = 'passed'` | No retake after a pass (agreed). |
 | `exam_tries_sweep_idx` | `(deadline_at)` where `status = 'open'` | The 5-minute job finds expired tries fast. |
+| `exam_tries_owner_unique` | unique `(id, user_id, course_id)` | Target of the certificate's composite foreign key (M10). |
 
 The 24-hour wait is worked out from rows, not stored: try `n` with `n > 1` and `(n - 1) % 3 = 0` may start only 24 hours after try `n - 1` closed. Tries 1 to 3 run freely, try 4 waits for 24 hours after try 3, and so on (agreed: 3 tries, then 24 hours).
 
@@ -398,13 +400,13 @@ The 20 questions fixed at the start of a try (agreed), each a copy.
 | `position` | `INTEGER NOT NULL` | 1 to `question_count`. |
 | `question_id` | `TEXT NOT NULL` | Foreign key to `questions.id`, **on delete restrict** (questions are removed, not deleted). |
 | `section_id` | `TEXT NOT NULL` | Copied from the question, for section scores. Foreign key to `sections.id`, **on delete restrict**. |
-| `content_json` | `TEXT NOT NULL` | Copy of the question's content, choices already shuffled (agreed). |
+| `content_json` | `TEXT NOT NULL` | Copy of the question's prompt, type and lists, every list already shuffled (agreed). Never a key. |
 | `answer_key_json` | `TEXT NOT NULL` | Copy of the answer key, so an edit mid-try can't change grading. |
 | `answer_json` | `TEXT` | Latest saved answer. |
 | `answered_at` | `INTEGER` |  |
 | `is_correct` | `INTEGER` | Set at grading. |
 
-Keys: primary key `(try_id, position)`; unique `(try_id, question_id)`.
+Keys: primary key `(try_id, position)`; unique `(try_id, question_id)`; indexes on `question_id` and `section_id` for the restrict checks. Checks: position 1 to 100, JSON columns valid, `answer_json` and `answered_at` set together, `is_correct` 0 or 1.
 
 Saving an answer is one guarded update: it changes the row only if the try belongs to the session's user, is open, and `now <= deadline_at + 30 s` (agreed grace). Zero rows changed returns 409 `EXAM_TRY_CLOSED`, and the UI shows the result screen.
 
@@ -416,19 +418,19 @@ A certificate is written once, in the same batch that closes the passed exam try
 
 | Column | Type | Rules |
 | --- | --- | --- |
-| `id` | `TEXT` | Primary key. 128 random bits, base62. Used in `/verify/<id>` and the QR code. |
+| `id` | `TEXT` | Primary key. 128 random bits, base62 (22 characters, by `CHECK`). Used in `/verify/<id>` and the QR code. |
 | `user_id` | `TEXT NOT NULL` | Foreign key to `user.id`, **on delete cascade** (agreed: deleting the account deletes its certificates). |
 | `course_id` | `TEXT NOT NULL` | Foreign key to `courses.id`, **on delete restrict**. |
-| `exam_try_id` | `TEXT NOT NULL` | Unique. Foreign key to `exam_tries.id`, **on delete cascade**. The proof it came from a server-graded pass. |
-| `full_name` | `TEXT NOT NULL` | Copied from `profiles.certificate_name` at issue. `CHECK (length(trim(full_name)) between 1 and 100)`. |
-| `course_title` | `TEXT NOT NULL` | Copied from the course at issue. |
+| `exam_try_id` | `TEXT NOT NULL` | Unique. Composite foreign key `(exam_try_id, user_id, course_id)` to `exam_tries (id, user_id, course_id)`, **on delete cascade** (M10), so it can only name this learner's try of this course. The proof it came from a server-graded pass. |
+| `full_name` | `TEXT NOT NULL` | Copied from `profiles.certificate_name` at issue. `CHECK (length(trim(full_name)) between 1 and 100)` and a `GLOB` check allowing only the Latin letters, spaces, hyphens and apostrophes of [the Dec 12 rule](#decided-dec-12-2026). |
+| `course_title` | `TEXT NOT NULL` | Copied from the course at issue. `CHECK (length(trim(course_title)) between 1 and 120)`. |
 | `issued_at` | `INTEGER NOT NULL` |  |
 | `name_corrected_at` | `INTEGER` | Set when you fix a typo (agreed: you fix typos on request). |
 | `version` | `INTEGER NOT NULL DEFAULT 1` | Your typo fix sends `expectedVersion`. |
 
 Keys and indexes: unique `(user_id, course_id)` (one certificate per course); unique `exam_try_id`; `certificates_mine_idx` on `(user_id, issued_at desc)` for My learning.
 
-The batch that issues it only runs when the try's status is `passed` and every live lesson is done; the unique keys stop a double issue if two requests race.
+The batch that issues it only runs when the try passed, the learner's email is verified and every visible lesson is done; the unique keys stop a double issue if two requests race. A pass whose rules don't hold yet (unverified email, a lesson added during the try, or a try closed by the sweep) is kept, and the learner's next exam page read issues the certificate once they hold ([decision 0028](decisions/0028-exam-tries-copy-questions-and-certificates-latin-names.md)). The same batch sets `course_progress.completed_at` and pays `course_done`.
 
 Verify page: a lookup by `id`. A missing row returns 404, and the page says "Certificate not found". That covers a deleted account (agreed).
 
@@ -669,6 +671,10 @@ You agreed to these on Dec 11, 2026 (the two M7 items in the M7 build). These ch
 - **Author preview (M8):** the author's preview saves no `course_progress` or `lesson_progress`, and `pointAwardSteps` writes nothing for an author account.
 - **Starting a course (M8):** opening any visible lesson of a published course while signed in makes the `course_progress` row, not only the first lesson.
 - **Deleted accounts in backups:** nightly backups are kept 30 days, so a deleted account is gone from backups within 30 days. The privacy policy says so.
+
+## Decided (Dec 12, 2026)
+
+- **Certificate name characters (M10):** Latin letters only for v1: A to Z and the accented Latin letters U+00C0 to U+017F that the certificate font draws (not ×, ÷ or ĸ), plus spaces, hyphens and apostrophes, 1 to 100 characters with at least one letter. Saved normalized (NFC, straight apostrophes, single spaces). Khmer names come later with a Khmer font. Enforced by `certificateNameSchema` on save and by a check on `certificates.full_name`.
 
 ## Defaults I picked
 

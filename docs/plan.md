@@ -181,7 +181,7 @@ Goal: learners take lesson quizzes graded on the server.
 
 Goal: learners take the timed final exam, and a pass issues the certificate in the same write.
 
-- **Scope:** the exam opens after all live lessons are done. If the learner has no certificate name yet, the exam page asks for it before the first try.
+- **Scope:** the exam opens after all live lessons are done. If the learner has no certificate name yet, the exam page asks for it before the first try. The name allows Latin letters only for v1 (owner's decision, Dec 12, 2026; [decision 0028](decisions/0028-exam-tries-copy-questions-and-certificates-latin-names.md)).
 - **Scope:** starting a try picks random live pool questions, shuffles choices, copies content and answer keys, and sets the deadline. One open try at a time; starting again returns it.
 - **Scope:** each saved answer is accepted only before deadline + 30 seconds. Submit grades saved answers. Any read after the deadline closes the try, and a cron sweep every 5 minutes closes the rest. 3 tries, then a 24-hour wait. A failed try shows section scores only.
 - **Scope:** a pass, in one batch: try passed, course completed, certificate row with a random id, 100 points and course badges. No retake after a pass.

@@ -2,4 +2,4 @@
 export { default as AccountBenefits } from "./AccountBenefits.vue";
 export { default as CourseCard } from "./CourseCard.vue";
 export { default as PublicOutline } from "./PublicOutline.vue";
-export { catalogPath, lessonPath, signInPath, signUpPath } from "./links";
+export { catalogPath, examPath, lessonPath, signInPath, signUpPath } from "./links";

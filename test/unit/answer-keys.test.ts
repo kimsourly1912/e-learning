@@ -15,6 +15,10 @@ const ALLOWED: Record<string, string> = {
   "server/features/courses/questions.repository.ts": "author only: the question editor shows and saves the answers",
   "server/features/courses/quiz-grading.repository.ts":
     "grades lesson quizzes on the server (M9): its only caller, gradeQuizAnswers, returns right or wrong, never a key",
+  "server/features/courses/exam-pool.repository.ts":
+    "copies the exam pool's keys into a new try (M10): its only caller, drawExamQuestions, hands the copies to the exams feature for storage",
+  "server/features/exams/exam-keys.repository.ts":
+    "stores and reads a try's copied keys for grading on the server (M10): only right or wrong and section scores leave",
 };
 
 // Naming the column, or selecting whole question rows (`select()` with no columns, or `select *` in raw SQL,
@@ -64,7 +68,12 @@ const ANSWER_KEY_FUNCTIONS: Record<string, readonly string[]> = {
   toQuestionView: ["server/features/courses/questions.service.ts"],
   decodeQuestion: ["server/features/courses/courses.mappers.ts"],
   listQuizAnswerKeys: ["server/features/courses/quiz.service.ts"],
-  parseAnswerKey: ["server/features/courses/quiz.service.ts"],
+  parseAnswerKey: ["server/features/courses/quiz.service.ts", "server/features/courses/exam.service.ts"],
+  // M10: the exam's draw returns copies with keys; only the exams service stores them, and only it reads them back.
+  listExamPoolForDraw: ["server/features/courses/exam.service.ts"],
+  drawExamQuestions: ["server/features/courses/index.ts", "server/features/exams/exams.service.ts"],
+  insertTryQuestionsStatements: ["server/features/exams/exams.service.ts"],
+  listTryAnswerKeys: ["server/features/exams/exams.service.ts"],
 };
 
 /** Only the author's procedures may call the question service: every function in it returns the answers. */

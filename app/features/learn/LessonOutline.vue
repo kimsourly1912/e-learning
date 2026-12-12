@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import type { PlayerMode, PlayerSection } from "#shared/contracts/progress";
 import { formatDuration } from "#shared/courses";
-import { lessonPath } from "~/features/catalog";
+import { examPath, lessonPath } from "~/features/catalog";
 
 // The course outline beside a lesson: ticks for done lessons and percent done (worked out on the server on each
-// read), the current lesson marked, and a lock on documents and quizzes for visitors (sign-up prompt 1). Moving
-// between lessons stays inside the player pages, so it is client-side navigation.
+// read), the current lesson marked, a lock on documents and quizzes for visitors (sign-up prompt 1), and the final
+// exam for signed-in users. Moving between lessons stays inside the player pages, so it is client-side navigation.
 
 const props = defineProps<{
   courseSlug: string;
@@ -78,5 +78,18 @@ function iconOf(lesson: PlayerSection["lessons"][number]) {
         </li>
       </ul>
     </section>
+    <!-- The final exam (M10). Its page says whether it is open; the server decides. -->
+    <NuxtLink
+      v-if="mode !== 'visitor'"
+      :to="examPath(courseSlug)"
+      class="flex items-center gap-2 rounded-md px-2 py-2 text-sm font-medium hover:bg-elevated"
+      data-testid="outline-exam"
+    >
+      <UIcon
+        name="i-lucide-graduation-cap"
+        class="size-4 shrink-0 text-muted"
+      />
+      <span class="min-w-0 flex-1 truncate">Final exam</span>
+    </NuxtLink>
   </nav>
 </template>

@@ -9,3 +9,5 @@ export * from "./outbox";
 export * from "./points";
 export * from "./profiles";
 export * from "./progress";
+export * from "./exams";
+export * from "./certificates";
