@@ -124,6 +124,17 @@ test("a visitor calling profile.get is told to sign in (Better Auth reads the se
   expect(await response.json()).toMatchObject({ json: { code: "UNAUTHENTICATED", data: { requestId: expect.any(String) } } });
 });
 
+test("a visitor calling account.delete or stats.overview is told to sign in", async ({ request, baseURL }) => {
+  for (const procedure of ["account/delete", "stats/overview"]) {
+    const response = await request.post(`/rpc/${procedure}`, {
+      headers: { origin: new URL(baseURL!).origin, "content-type": "application/json" },
+      data: { json: null },
+    });
+    expect(response.status(), procedure).toBe(401);
+    expect(await response.json()).toMatchObject({ json: { code: "UNAUTHENTICATED", data: { requestId: expect.any(String) } } });
+  }
+});
+
 test("sign-up without a Turnstile token is refused", async ({ request, baseURL }) => {
   const response = await request.post("/api/auth/sign-up/email", {
     headers: { origin: new URL(baseURL!).origin, "content-type": "application/json", "cf-connecting-ip": "203.0.113.10" },
@@ -155,6 +166,14 @@ test("the author area (SPA) renders with a strict CSP and asks a visitor to sign
   // The API refuses the visitor (401), and the page sends them to sign in, then back here.
   await expect(page).toHaveURL(/\/sign-in\?returnTo=(%2F|\/)author$/);
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  expect(problems.filter((problem) => !problem.includes("401"))).toEqual([]);
+});
+
+test("the author stats page (SPA) renders with a strict CSP and asks a visitor to sign in", async ({ page, goto }) => {
+  const problems = collectProblems(page);
+  const response = await goto("/author/stats", { waitUntil: "hydration" });
+  expect(response?.headers()["content-security-policy"]).toContain("frame-src 'none'");
+  await expect(page).toHaveURL(/\/sign-in\?returnTo=(%2F|\/)author(%2F|\/)stats$/);
   expect(problems.filter((problem) => !problem.includes("401"))).toEqual([]);
 });
 

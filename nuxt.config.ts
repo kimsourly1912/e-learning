@@ -50,6 +50,8 @@ export default defineNuxtConfig({
         "lucide:flag",
         "lucide:flame",
         "lucide:trophy",
+        // Author stats link (M13).
+        "lucide:chart-column",
       ],
     },
   },

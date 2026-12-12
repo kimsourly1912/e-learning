@@ -163,6 +163,24 @@ onMounted(load);
 
       <section class="mt-12">
         <h2 class="text-lg font-semibold">
+          Stats
+        </h2>
+        <p class="mt-1 text-sm text-muted">
+          Learners, lesson completions and exam pass rate for each course.
+        </p>
+        <UButton
+          to="/author/stats"
+          class="mt-3"
+          color="neutral"
+          variant="outline"
+          icon="i-lucide-chart-column"
+          label="See stats"
+          data-testid="author-stats-link"
+        />
+      </section>
+
+      <section class="mt-12">
+        <h2 class="text-lg font-semibold">
           Nickname reports
         </h2>
         <p class="mt-1 text-sm text-muted">

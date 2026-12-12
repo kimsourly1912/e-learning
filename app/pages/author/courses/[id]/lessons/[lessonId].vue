@@ -2,7 +2,15 @@
 import type { LessonView } from "#shared/contracts/lesson";
 import { parseVideoLink } from "#shared/courses";
 import type { DocumentJson } from "#shared/courses";
-import { DocumentEditor, FilePickButton, LessonQuizEditor, useAuthorErrors } from "~/features/authoring";
+import {
+  DocumentEditor,
+  FilePickButton,
+  LessonQuizEditor,
+  authoringErrorMessage,
+  missingImageNumbers,
+  missingImageSrcs,
+  useAuthorErrors,
+} from "~/features/authoring";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
 // One lesson in the author area. The form remembers the lesson version it was filled from. A save from an older
@@ -26,6 +34,10 @@ const documentBody = ref<DocumentJson | null>(null);
 const formVersion = ref(0);
 /** True after a 409 while the form still holds edits made on an older version. */
 const conflict = ref(false);
+/** Addresses from a 409 IMAGE_MISSING: the save added images the daily cleanup removed. The edits stay as typed. */
+const missingSrcs = ref<string[]>([]);
+/** Where those images sit in the document now; empty once the author has deleted them all. */
+const missingNumbers = computed(() => missingImageNumbers(documentBody.value, missingSrcs.value));
 
 const video = computed(() => (lesson.value?.type === "video" ? parseVideoLink(form.videoLink) : null));
 const VIDEO_LINKS = { youtube: "https://www.youtube.com/watch?v=", vimeo: "https://vimeo.com/", stream: "" } as const;
@@ -71,6 +83,7 @@ async function save() {
   if (!lesson.value) return;
   if (lesson.value.type === "video" && !video.value) return;
   saving.value = true;
+  missingSrcs.value = [];
   try {
     const view = await useRpc().lesson.update({
       id: lessonId,
@@ -86,6 +99,7 @@ async function save() {
   } catch (error) {
     const code = await report(error);
     if (code === "VERSION_CONFLICT") await showLatestAfterConflict();
+    if (code === "IMAGE_MISSING") missingSrcs.value = missingImageSrcs(error);
   } finally {
     saving.value = false;
   }
@@ -233,6 +247,14 @@ onMounted(load);
         </div>
 
         <template v-if="lesson.type === 'document'">
+          <UAlert
+            v-if="missingNumbers.length > 0"
+            color="error"
+            variant="subtle"
+            :title="authoringErrorMessage('IMAGE_MISSING')"
+            :description="`Not saved yet. Missing: ${missingNumbers.map((n) => `image ${n}`).join(', ')}, counting from the top. Your edits are still here.`"
+            data-testid="missing-images"
+          />
           <UFormField label="Text">
             <DocumentEditor
               v-model="documentBody"

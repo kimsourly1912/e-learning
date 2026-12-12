@@ -1,0 +1,69 @@
+import { mountSuspended } from "@nuxt/test-utils/runtime";
+import { flushPromises } from "@vue/test-utils";
+import { ORPCError } from "@orpc/client";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import LessonPage from "~/pages/author/courses/[id]/lessons/[lessonId].vue";
+
+const rpc = vi.hoisted(() => ({ lesson: { get: vi.fn(), update: vi.fn() }, question: { list: vi.fn() } }));
+vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));
+
+beforeEach(() => {
+  vi.resetAllMocks();
+});
+
+const image = (src: string) => ({ type: "image", attrs: { src, alt: "" } });
+const lesson = {
+  id: "11111111-1111-4111-8111-111111111111",
+  type: "document",
+  title: "Reading",
+  durationSeconds: 600,
+  version: 3,
+  video: null,
+  pdfUrl: null,
+  documentBody: {
+    type: "doc",
+    content: [image("/files/lesson-images/a.png"), { type: "paragraph", content: [{ type: "text", text: "Text" }] }, image("/files/lesson-images/b.png")],
+  },
+};
+
+async function open() {
+  rpc.lesson.get.mockResolvedValue(lesson);
+  const wrapper = await mountSuspended(LessonPage, { route: "/author/courses/22222222-2222-4222-8222-222222222222/lessons/11111111-1111-4111-8111-111111111111" });
+  await flushPromises();
+  return wrapper;
+}
+
+describe("lesson page: a save that adds a removed image", () => {
+  it("shows the message, names the image by its place, keeps the typed title and saves nothing", async () => {
+    rpc.lesson.update.mockRejectedValue(new ORPCError("IMAGE_MISSING", { status: 409, data: { srcs: ["/files/lesson-images/b.png"] } }));
+    const wrapper = await open();
+    expect(wrapper.find("[data-testid=missing-images]").exists()).toBe(false);
+
+    const title = wrapper.get("input[type=text]");
+    await title.setValue("Typed title");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+
+    const alert = wrapper.get("[data-testid=missing-images]");
+    expect(alert.text()).toContain("no longer stored");
+    expect(alert.text()).toContain("upload it again");
+    expect(alert.text()).toContain("image 2");
+    expect(alert.text()).not.toContain("image 1");
+    expect(rpc.lesson.update).toHaveBeenCalledTimes(1);
+    // The author's edits stay: the page did not reload the lesson.
+    expect((wrapper.get("input[type=text]").element as HTMLInputElement).value).toBe("Typed title");
+    expect(rpc.lesson.get).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears the notice on the next save", async () => {
+    rpc.lesson.update.mockRejectedValueOnce(new ORPCError("IMAGE_MISSING", { status: 409, data: { srcs: ["/files/lesson-images/b.png"] } }));
+    rpc.lesson.update.mockResolvedValueOnce({ ...lesson, version: 4 });
+    const wrapper = await open();
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(wrapper.find("[data-testid=missing-images]").exists()).toBe(true);
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(wrapper.find("[data-testid=missing-images]").exists()).toBe(false);
+  });
+});
