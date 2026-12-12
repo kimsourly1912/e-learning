@@ -127,5 +127,12 @@ const STATUS_COLORS = { draft: "neutral", published: "success", unpublished: "wa
         </tr>
       </tfoot>
     </table>
+    <p
+      class="mt-2 text-xs text-muted"
+      data-testid="stats-totals-note"
+    >
+      In "All courses", a learner in several courses counts once, so the learner totals can be lower than the sum of the
+      rows.
+    </p>
   </div>
 </template>

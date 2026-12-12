@@ -36,6 +36,8 @@ describe("AuthorStatsTable", () => {
     const totals = wrapper.get("[data-testid=stats-totals]");
     expect(totals.text()).toContain("All courses");
     expect(totals.findAll("td").map((cell) => cell.text())).toEqual(["6", "21", "75%", "3 / 4", "3"]);
+    // Learner totals count each person once, which the note explains.
+    expect(wrapper.get("[data-testid=stats-totals-note]").text()).toContain("counts once");
   });
 
   it("shows an empty state, and no table, when there are no courses", async () => {

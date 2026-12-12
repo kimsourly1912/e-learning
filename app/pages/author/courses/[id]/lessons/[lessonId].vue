@@ -97,9 +97,15 @@ async function save() {
     conflict.value = false;
     toast.add({ title: "Lesson saved" });
   } catch (error) {
+    // IMAGE_MISSING shows in the notice above the editor, so no toast repeats it; with no addresses, it falls back to
+    // the toast.
+    const srcs = missingImageSrcs(error);
+    if (srcs.length > 0) {
+      missingSrcs.value = srcs;
+      return;
+    }
     const code = await report(error);
     if (code === "VERSION_CONFLICT") await showLatestAfterConflict();
-    if (code === "IMAGE_MISSING") missingSrcs.value = missingImageSrcs(error);
   } finally {
     saving.value = false;
   }
@@ -253,6 +259,7 @@ onMounted(load);
             variant="subtle"
             :title="authoringErrorMessage('IMAGE_MISSING')"
             :description="`Not saved yet. Missing: ${missingNumbers.map((n) => `image ${n}`).join(', ')}, counting from the top. Your edits are still here.`"
+            role="alert"
             data-testid="missing-images"
           />
           <UFormField label="Text">

@@ -1,4 +1,4 @@
-import { mountSuspended } from "@nuxt/test-utils/runtime";
+import { mockNuxtImport, mountSuspended } from "@nuxt/test-utils/runtime";
 import { flushPromises } from "@vue/test-utils";
 import { ORPCError } from "@orpc/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,6 +6,8 @@ import LessonPage from "~/pages/author/courses/[id]/lessons/[lessonId].vue";
 
 const rpc = vi.hoisted(() => ({ lesson: { get: vi.fn(), update: vi.fn() }, question: { list: vi.fn() } }));
 vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));
+const toast = vi.hoisted(() => ({ add: vi.fn() }));
+mockNuxtImport("useToast", () => () => toast);
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -53,6 +55,8 @@ describe("lesson page: a save that adds a removed image", () => {
     // The author's edits stay: the page did not reload the lesson.
     expect((wrapper.get("input[type=text]").element as HTMLInputElement).value).toBe("Typed title");
     expect(rpc.lesson.get).toHaveBeenCalledTimes(1);
+    // The notice says it once: no toast repeats it.
+    expect(toast.add).not.toHaveBeenCalled();
   });
 
   it("clears the notice on the next save", async () => {

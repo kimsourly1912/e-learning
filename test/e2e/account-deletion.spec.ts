@@ -33,8 +33,10 @@ test("done when: a learner with a certificate deletes their account (after signi
   const certificateId = (await learner.getByTestId("exam-certificate").locator(".font-mono").innerText()).trim();
 
   const visitor = await (await browser.newContext()).newPage();
-  await visitor.goto(`${HOST}/verify/${certificateId}`);
+  const verifyResponse = await visitor.goto(`${HOST}/verify/${certificateId}`);
   await expect(visitor.getByTestId("verify-status")).toHaveText("Valid");
+  // Only the visitor's own browser may keep the page (a learner's name), never a shared cache.
+  expect(verifyResponse?.headers()["cache-control"]).toBe("private, max-age=60");
 
   await test.step("the settings page warns, reminds about the PDFs and keeps the button off until DELETE is typed", async () => {
     await learner.goto(`${HOST}/settings`);

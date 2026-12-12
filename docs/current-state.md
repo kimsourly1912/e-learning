@@ -67,7 +67,8 @@ Rewritten at the end of each milestone. Last update: M13 (2026-12-12). Keep unde
   plus totals). Pages: delete section on `/settings` (type DELETE, PDF reminder, "Sign in again" link back to settings
   on `REAUTH_REQUIRED`, full page load to `/` on success; the author gets the `AUTHOR_ACCOUNT` message), `/author/stats`
   (table, totals, dash for no pass rate, empty state), and the lesson page keeps the author's edits and names the
-  images ("image 2") on `IMAGE_MISSING`. Specs: `test/e2e/account-deletion.spec.ts`, `test/e2e/smoke.spec.ts`.
+  images ("image 2") on `IMAGE_MISSING`. `/verify/**` is `private, max-age=60` (no shared cache keeps a deleted
+  learner's name). Specs: `test/e2e/account-deletion.spec.ts`, `test/e2e/smoke.spec.ts`.
 - **Tests and CI:** Vitest projects unit, server (SQLite), d1 (local D1), nuxt (components); Playwright on the built
   staging Worker (one spec per milestone "done when"). CI: lint, typecheck, audit, tests, staging build, Worker
   config check, e2e. `deploy-staging.yml` runs after CI on main. Every guard is proven by removing it once.

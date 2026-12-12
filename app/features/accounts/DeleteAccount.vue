@@ -81,6 +81,7 @@ async function deleteAccount() {
       color="error"
       variant="subtle"
       :title="error"
+      role="alert"
       data-testid="delete-error"
     >
       <template

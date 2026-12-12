@@ -28,7 +28,8 @@ describe("accountErrorMessage", () => {
     const codes = ["REAUTH_REQUIRED", "AUTHOR_ACCOUNT", "UNAUTHENTICATED", "RATE_LIMITED"];
     expect(new Set(codes.map(accountErrorMessage)).size).toBe(codes.length);
     expect(accountErrorMessage("REAUTH_REQUIRED")).toBe("Sign in again to delete your account.");
-    expect(accountErrorMessage("SOMETHING_NEW")).toContain("Nothing was deleted");
+    expect(accountErrorMessage("SOMETHING_NEW")).toBe("We couldn't confirm the delete. Reload the page to check.");
+    expect(accountErrorMessage("SOMETHING_NEW")).not.toContain("Nothing was deleted");
   });
 });
 

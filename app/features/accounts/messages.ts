@@ -8,7 +8,9 @@ const MESSAGES: Record<string, string> = {
 };
 
 export function accountErrorMessage(code: string) {
-  return MESSAGES[code] ?? "Something went wrong. Nothing was deleted. Try again.";
+  // An unknown answer (a dropped connection, a server error) may come after the delete went through, so this never
+  // says that nothing was deleted.
+  return MESSAGES[code] ?? "We couldn't confirm the delete. Reload the page to check.";
 }
 
 /** The word the learner types before the delete button works. The server doesn't check it (it is a typing guard only). */
