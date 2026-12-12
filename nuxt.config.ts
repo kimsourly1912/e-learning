@@ -46,6 +46,10 @@ export default defineNuxtConfig({
         "lucide:arrow-left",
         "lucide:arrow-right",
         "lucide:book-open",
+        // Leaderboard, badges and nickname reports (M12). Badge icons are picked at run time.
+        "lucide:flag",
+        "lucide:flame",
+        "lucide:trophy",
       ],
     },
   },
@@ -91,6 +95,8 @@ export default defineNuxtConfig({
     // Lesson player and My learning (M8): personal progress, SPA, no ads.
     "/learn/**": { ssr: false },
     "/my-learning": { ssr: false },
+    // The boards (M12): a SPA with no shared cache, so hiding from the board shows at once.
+    "/leaderboard": { ssr: false },
   },
 
   // The cloudflare_module preset makes NuxtHub pick the R2 driver, which needs a real binding.

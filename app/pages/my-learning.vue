@@ -4,6 +4,7 @@ import { useSignedIn } from "~/features/auth";
 import { lessonPath, signInPath } from "~/features/catalog";
 import { MyCertificates } from "~/features/certificates";
 import { carryOverWatchedVideos } from "~/features/learn";
+import { MyPoints } from "~/features/leaderboard";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
 // My learning (plan M8): the learner's courses in progress, most recent first, and finished ones (final exam
@@ -52,6 +53,13 @@ function continuePath(course: MyLearningCourse) {
     />
     <template v-else-if="data">
       <section class="mt-8">
+        <h2 class="text-lg font-semibold">
+          Points and badges
+        </h2>
+        <MyPoints :points="data.points" />
+      </section>
+
+      <section class="mt-10">
         <h2 class="text-lg font-semibold">
           In progress
         </h2>
