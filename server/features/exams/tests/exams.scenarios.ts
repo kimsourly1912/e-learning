@@ -15,6 +15,7 @@ import { authorContext, singleChoice } from "#server/features/courses/tests/fixt
 import { closeExpiredTries, getExam, issueWaitingCertificates, saveExamAnswer, startExam, submitExam } from "#server/features/exams/exams.service";
 import { carryOver } from "#server/features/progress/progress.service";
 import { buildLearnerCourse, unpublish } from "#server/features/progress/tests/fixtures";
+import { createMemoryFileStore } from "#server/testing/files";
 import type { Db } from "#server/utils/db";
 import {
   answerTry,
@@ -462,7 +463,7 @@ export function defineExamTests(getDb: () => Db) {
     await answerTry(db, { actor: learner, view, right: 10, now: T0 + SECOND });
     await submitExam({ db, actor: learner, input: { courseSlug: slug, tryId: view.openTry!.id }, now: T0 + 2 * SECOND });
     const lesson = await getLesson({ db, id: course.videoId });
-    await updateLesson({ ...authorContext(db), input: { id: lesson.id, expectedVersion: lesson.version, title: "Welcome again", durationSeconds: 300, video: { source: "youtube", ref: "dQw4w9WgXcQ" } } });
+    await updateLesson({ ...authorContext(db), files: createMemoryFileStore().store, input: { id: lesson.id, expectedVersion: lesson.version, title: "Welcome again", durationSeconds: 300, video: { source: "youtube", ref: "dQw4w9WgXcQ" } } });
     expect((await getExam({ db, actor: learner, courseSlug: slug, now: T0 + HOUR })).certificate).not.toBeNull();
     expect(await certificatesOf(db, userId)).toHaveLength(1);
   });

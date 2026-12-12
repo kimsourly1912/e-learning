@@ -17,6 +17,17 @@ export function createBlobFileStore(): FileStore {
     await blob.del(key);
   }
 
+  async function exists(key: string) {
+    try {
+      await blob.head(key);
+      return true;
+    } catch (error) {
+      // NuxtHub throws 404 for a missing blob. Anything else (R2 down) is not "missing": let it fail the request.
+      if (isNotFound(error)) return false;
+      throw error;
+    }
+  }
+
   async function list(options: FileListOptions) {
     const { prefix, cursor, limit } = options;
     const page = await blob.list({ prefix, cursor, limit });
@@ -26,5 +37,9 @@ export function createBlobFileStore(): FileStore {
     };
   }
 
-  return { put, get, delete: remove, list };
+  return { put, get, delete: remove, exists, list };
+}
+
+function isNotFound(error: unknown) {
+  return typeof error === "object" && error !== null && "statusCode" in error && error.statusCode === 404;
 }

@@ -1,6 +1,6 @@
 import type { Actor } from "#server/auth/actor";
 import { requireUserId } from "#server/auth/actor";
-import { deleteUserStatement, findUserEmail } from "#server/auth/account-rows";
+import { deleteUserStatement, deleteUserVerificationsStatement, findUserEmail } from "#server/auth/account-rows";
 import { auditEventStatement, forgetUserInAuditStatement } from "#server/features/audit";
 import { certificatePdfKeysOfUser } from "#server/features/certificates";
 import { outboxEmailsToStatement, outboxMessageStatement } from "#server/features/outbox";
@@ -28,9 +28,9 @@ export interface DeleteAccountOptions {
 
 /**
  * Deletes the caller's account in one batch: the R2 deletes of their cached certificate PDFs (outbox), every outbox
- * email to their address (sent or not), their id taken out of older audit rows, an `account.delete` audit row that
- * names no user, and the user row itself (guarded: exactly one row, never the author's). The sessions end with the
- * user row, so the next request is a visitor's. The author is refused (403 AUTHOR_ACCOUNT), and so is a session that
+ * email to their address (sent or not), their id taken out of older audit rows, their pending password reset tokens,
+ * an `account.delete` audit row that names no user, and the user row itself (guarded: exactly one row, never the
+ * author's). The sessions end with the user row, so the next request is a visitor's. The author is refused (403 AUTHOR_ACCOUNT), and so is a session that
  * signed in more than 24 hours ago (403 REAUTH_REQUIRED).
  */
 export async function deleteAccount(options: DeleteAccountOptions) {
@@ -48,6 +48,7 @@ export async function deleteAccount(options: DeleteAccountOptions) {
     ...pdfDeletes.map((message) => ({ statement: message.statement })),
     { statement: outboxEmailsToStatement({ db, email }) },
     { statement: forgetUserInAuditStatement({ db, userId }) },
+    { statement: deleteUserVerificationsStatement({ db, userId }) },
     {
       statement: auditEventStatement({
         db,

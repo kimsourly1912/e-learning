@@ -81,7 +81,8 @@ export const sectionProcedures = {
 export const lessonProcedures = {
   get: os.lesson.get.handler(async ({ context, input }) => getLesson({ db: context.db, id: input.id })),
   create: os.lesson.create.handler(async ({ context, input }) => createLesson({ ...authorContext(context), input })),
-  update: os.lesson.update.handler(async ({ context, input }) => updateLesson({ ...authorContext(context), input })),
+  update: os.lesson.update.handler(async ({ context, input }) =>
+    updateLesson({ ...authorContext(context), files: context.files, input })),
   move: os.lesson.move.handler(async ({ context, input }) => moveLesson({ ...authorContext(context), input })),
   reorder: os.lesson.reorder.handler(async ({ context, input }) => reorderLessons({ ...authorContext(context), input })),
   remove: os.lesson.remove.handler(async ({ context, input }) => removeLesson({ ...authorContext(context), input })),

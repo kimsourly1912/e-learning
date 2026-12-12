@@ -5,7 +5,7 @@ import { eq, sql } from "drizzle-orm";
 import { expect, it } from "vitest";
 import type { Actor } from "#server/auth/actor";
 import { auditEvents } from "#server/db/schema/audit";
-import { user } from "#server/db/schema/auth";
+import { user, verification } from "#server/db/schema/auth";
 import { outboxMessages } from "#server/db/schema/outbox";
 import { pointEvents, pointReplays } from "#server/db/schema/points";
 import { nicknameReports } from "#server/db/schema/reports";
@@ -62,6 +62,15 @@ export function defineAccountTests(getDb: () => Db) {
     const { certificate } = await issueCertificate({ db, slug: `delete-me-${counter}-${userId.slice(0, 8)}`, userId });
     const nickname = (await getMyProfile({ db, userId, now: T0 })).nickname;
     await db.insert(pointReplays).values({ userId, replayedAt: T0 });
+    // A password reset they asked for and never used: Better Auth keeps the user id as the token row's value.
+    await db.insert(verification).values({
+      id: crypto.randomUUID(),
+      identifier: `reset-password:${crypto.randomUUID()}`,
+      value: userId,
+      expiresAt: new Date(NOW + 3_600_000),
+      createdAt: new Date(T0),
+      updatedAt: new Date(T0),
+    });
     const other = await newUser(db);
     const third = await newUser(db);
     // About them: one report the author dismissed (its audit row names them) and one still open. By them: one report.

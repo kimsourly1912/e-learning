@@ -11,7 +11,8 @@ read Better Auth's tables. Uploads have no table of their own: a lesson image is
 ## Decision
 
 - **Deletion** (`accounts` feature, `account.delete`, `signedIn`): one batch with outbox R2 deletes of the cached
-  certificate PDFs, a delete of every outbox email to the address, an update that replaces the id in older audit rows
+  certificate PDFs, a delete of every outbox email to the address, a delete of their pending password reset tokens
+  (Better Auth's `verification` rows whose value is the user id; review fix), an update that replaces the id in older audit rows
   with `deleted-user`, an `account.delete` audit row naming no user, and the user delete (guard: one row, `is_author =
   0`). The cascade does the rest. A session signed in more than 24 hours ago gets 403 `REAUTH_REQUIRED`; the author 403
   `AUTHOR_ACCOUNT`. The actor carries `signedInAt` (the session row's `created_at`). Statements on the user, session and
@@ -34,7 +35,9 @@ read Better Auth's tables. Uploads have no table of their own: a lesson image is
 
 ## Consequences
 
-- A lesson image saved into a document more than 7 days after its upload, while the job runs, can be deleted (narrow
-  race, accepted).
+- A document save that adds an image no longer stored gets 409 `IMAGE_MISSING` (with the image addresses), so an
+  editor left open past the 7 days asks the author to upload the image again instead of saving a broken one (review
+  fix). What remains is the moment between that check and the save's commit while the job runs (narrow race,
+  accepted).
 - Older audit rows lose who a report was about once that learner deletes their account.
 - Stats lose deleted learners' history, as agreed.

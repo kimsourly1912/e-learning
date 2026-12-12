@@ -18,6 +18,7 @@ const MESSAGES: Record<string, string> = {
   FILE_TYPE_NOT_ALLOWED: "This file type is not allowed. Use PNG, JPEG or WebP images, or a PDF.",
   PAYLOAD_TOO_LARGE: "That is too large to send. Files can be at most 2 MB (images) or 10 MB (PDFs).",
   DOCUMENT_TOO_LARGE: "The document is too large. Split it into two lessons.",
+  IMAGE_MISSING: "An image in this document is no longer stored, because it was left unsaved for over 7 days. Delete it, upload it again, then save.",
   QUESTION_NOT_FOUND: "That question no longer exists. The list was reloaded.",
   QUESTION_FIELDS_DONT_FIT: "That doesn't fit this question. Exam questions have no explanation.",
   LESSON_NOT_QUIZ: "Questions can only be added to a quiz lesson.",

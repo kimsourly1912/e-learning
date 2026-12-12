@@ -23,6 +23,9 @@ export function createMemoryFileStore(options: { pageSize?: number } = {}) {
     async delete(key) {
       files.delete(key);
     },
+    async exists(key) {
+      return files.has(key);
+    },
     async list(listOptions) {
       const { prefix, cursor } = listOptions;
       const limit = Math.min(listOptions.limit ?? pageSize, pageSize);

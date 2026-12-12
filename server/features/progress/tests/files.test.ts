@@ -34,6 +34,7 @@ async function imageInDocument(options: { saved: boolean }) {
     const lesson = await getLesson({ db, id: course.documentId });
     await updateLesson({
       ...context,
+      files: store,
       input: { id: course.documentId, expectedVersion: lesson.version, title: "Reading", durationSeconds: 600, documentBody: { type: "doc", content: [{ type: "image", attrs: { src } }] } },
     });
   }

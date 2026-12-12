@@ -53,7 +53,10 @@ export const lessonCreateInputSchema = v.variant("type", [
   }),
 ]);
 
-/** Fields that don't fit the lesson's type are refused by the service (400 LESSON_FIELDS_DONT_FIT). */
+/**
+ * Fields that don't fit the lesson's type are refused by the service (400 LESSON_FIELDS_DONT_FIT). A document that
+ * adds an image no longer stored is refused with 409 IMAGE_MISSING, data `{ srcs }` (M13: unsaved uploads go after 7 days).
+ */
 export const lessonUpdateInputSchema = v.strictObject({
   id: idSchema,
   expectedVersion: expectedVersionSchema,

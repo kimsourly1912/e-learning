@@ -27,6 +27,15 @@ export function deleteUserStatement(options: UserRowOptions) {
   return db.delete(user).where(and(eq(user.id, userId), eq(user.isAuthor, false)));
 }
 
+/**
+ * The user's pending password reset tokens: Better Auth stores them with the user id as the value (identifier
+ * `reset-password:<token>`). Account deletion removes them in its batch, so no row keeps the id until the daily job.
+ */
+export function deleteUserVerificationsStatement(options: UserRowOptions) {
+  const { db, userId } = options;
+  return db.delete(verification).where(eq(verification.value, userId));
+}
+
 export interface ExpiredRowsOptions {
   db: Db;
   now: number;

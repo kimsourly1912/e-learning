@@ -25,6 +25,8 @@ export interface FileStore {
   put: (key: string, body: Uint8Array, contentType: string) => Promise<void>;
   get: (key: string) => Promise<Blob | null>;
   delete: (key: string) => Promise<void>;
+  /** True when a file is stored under the key. Reads no body. */
+  exists: (key: string) => Promise<boolean>;
   list: (options: FileListOptions) => Promise<FileListPage>;
 }
 

@@ -5,9 +5,9 @@ import { sweepFiles } from "#server/utils/file-store";
 import type { FileStore, StoredFileInfo } from "#server/utils/file-store";
 import { logError } from "#server/utils/log";
 import { findCourse, listCourseCoversByIds } from "./courses.repository";
-import { fileTypeNotAllowedError } from "./courses.errors";
+import { fileTypeNotAllowedError, imageMissingError } from "./courses.errors";
 import { storedDocumentImageKeys } from "./document.rules";
-import { FILE_FOLDERS, isFileKeySaved, parseFileKey, parseFileName, UNSAVED_UPLOAD_KEEP_MS } from "./files.rules";
+import { FILE_FOLDERS, fileUrl, isFileKeySaved, parseFileKey, parseFileName, UNSAVED_UPLOAD_KEEP_MS } from "./files.rules";
 import type { FileKind, FileOwnerRows } from "./files.rules";
 import { findLesson, listLessonFilesByIds } from "./lessons.repository";
 import { playerLessonShowsImage } from "./player.service";
@@ -165,4 +165,23 @@ export async function deleteUnsavedUploads(options: DeleteUnsavedUploadsOptions)
     deleted += await sweepFiles({ files, prefix: `${folder}/`, pick });
   }
   return deleted;
+}
+
+export interface RequireStoredImagesOptions {
+  files: FileStore;
+  /** R2 keys of the images a save adds (ones the saved document didn't already show). */
+  keys: string[];
+}
+
+/**
+ * Refuses a document save that adds an image no longer stored (409 IMAGE_MISSING), instead of saving a broken image.
+ * The daily job removes uploads nothing saved points at after 7 days, so an editor left open that long can hold one.
+ * This also narrows decision 0036's race to the moment between this check and the save's commit.
+ */
+export async function requireStoredImages(options: RequireStoredImagesOptions) {
+  const { files, keys } = options;
+  const unique = [...new Set(keys)];
+  const stored = await Promise.all(unique.map((key) => files.exists(key)));
+  const missing = unique.filter((_, index) => !stored[index]);
+  if (missing.length > 0) throw imageMissingError(missing.map((key) => fileUrl(key)));
 }
