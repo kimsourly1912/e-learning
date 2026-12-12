@@ -14,7 +14,7 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0008](0008-backups-kept-30-days.md) | Nightly backups are kept 30 days | Accepted |
 | [0009](0009-certificate-pdf-with-pdf-lib.md) | Certificate PDF with pdf-lib, proven by the M1 spike | Accepted |
 | [0010](0010-table-schemas-in-server-db-schema.md) | Table schemas live in server/db/schema, one file per feature | Accepted |
-| [0011](0011-csp-hashes-for-inline-scripts.md) | Strict CSP allows inline scripts by hash, not by nonce | Accepted |
+| [0011](0011-csp-hashes-for-inline-scripts.md) | Strict CSP allows inline scripts by hash, not by nonce | Accepted (amended by 0037) |
 | [0012](0012-batch-guards-inside-sql.md) | Row-count guards run inside the SQL batch | Accepted |
 | [0013](0013-better-auth-direct-with-absolute-session-limit.md) | Better Auth used directly, with an absolute session limit added by the app | Accepted |
 | [0014](0014-cloudflare-email-sending.md) | Account emails through Cloudflare Email Sending | Accepted |
@@ -40,3 +40,5 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0034](0034-verify-replay-and-late-certificates-pay-no-streak-day.md) | The verify replay and late certificates pay no streak day | Accepted (for review) |
 | [0035](0035-boards-read-visible-learners-through-a-profiles-subquery.md) | The boards read who is visible through a subquery from the profiles feature | Accepted (for review) |
 | [0036](0036-account-deletion-cleanup-and-stats.md) | Account deletion, the daily cleanup job and author stats | Accepted |
+| [0037](0037-ad-pages-get-a-nonce-csp.md) | Ad pages get a nonce CSP; every other page keeps the hash CSP | Accepted |
+| [0038](0038-nightly-encrypted-backup-worker.md) | A separate backup Worker dumps D1 nightly, encrypted for the owner's key | Accepted |

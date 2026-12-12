@@ -122,7 +122,8 @@ test("the lesson pages carry a CSP that allows only the YouTube and Vimeo player
   const csp = response.headers()["content-security-policy"] ?? "";
   expect(csp).toContain("frame-src https://www.youtube-nocookie.com https://player.vimeo.com");
   expect(csp).toMatch(/script-src 'self' https:\/\/www\.youtube\.com/);
-  const other = (await request.get("/courses")).headers()["content-security-policy"] ?? "";
+  // A page without players or ads (the catalog has the ad page CSP, decision 0037).
+  const other = (await request.get("/my-learning")).headers()["content-security-policy"] ?? "";
   expect(other).toContain("frame-src 'none'");
 });
 

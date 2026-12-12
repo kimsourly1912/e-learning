@@ -14,21 +14,55 @@ function collectProblems(page: Page) {
   return problems;
 }
 
-test("home page renders with a strict CSP and no browser errors", async ({ page, goto }) => {
+test("home page renders with the ad page nonce CSP and no browser errors", async ({ page, goto }) => {
   const problems = collectProblems(page);
-  // Waits until Nuxt has hydrated, which needs the hashed inline config script to run under the CSP.
+  // e2e:serve sets a test AdSense publisher id, so home gets the ad page CSP (decision 0037). Hydration needs Nuxt's
+  // config script and entry module to run by their nonce, and the chunks they import to run through 'strict-dynamic'.
   const response = await goto("/", { waitUntil: "hydration" });
   expect(response?.status()).toBe(200);
 
   const headers = response!.headers();
-  expect(headers["content-security-policy"]).toContain("script-src 'self' 'sha256-");
-  expect(headers["content-security-policy"]).not.toMatch(/script-src[^;]*unsafe-inline/);
+  const nonce = /script-src 'nonce-([A-Za-z0-9+/=]+)' 'strict-dynamic'/.exec(headers["content-security-policy"] ?? "")?.[1];
+  expect(nonce).toBeDefined();
+  expect(headers["content-security-policy"]).not.toMatch(/script-src[^;]*'self'/);
   expect(headers["x-content-type-options"]).toBe("nosniff");
   expect(headers["x-frame-options"]).toBe("DENY");
   expect(headers["x-request-id"]).toMatch(/^[0-9a-f-]{36}$/);
 
+  // Every script tag carries this response's nonce, and the next response gets a new one.
+  const scripts = await page.locator("script").evaluateAll((elements) => elements.map((element) => (element as HTMLScriptElement).nonce));
+  expect(scripts.length).toBeGreaterThan(0);
+  expect(scripts.every((value) => value === nonce)).toBe(true);
+  const again = await page.request.get("/");
+  expect(again.headers()["content-security-policy"]).not.toContain(`'nonce-${nonce}'`);
+
   await expect(page.locator("#__nuxt")).not.toBeEmpty();
   expect(problems).toEqual([]);
+});
+
+test("only home, the catalog and course pages get the ad page CSP; learning and personal pages keep the strict CSP", async ({
+  request,
+}) => {
+  // A missing course renders Nuxt's error page, which keeps the strict CSP (no ads there); a real course page is checked
+  // with the ad script e2e.
+  for (const path of ["/", "/courses", "/courses?category=none"]) {
+    expect((await request.get(path)).headers()["content-security-policy"], path).toContain("'strict-dynamic'");
+  }
+  for (const path of ["/learn/no-such-course/x", "/learn/no-such-course/exam", "/verify/abcdefghijklmnopqrstuv", "/sign-in", "/my-learning", "/leaderboard"]) {
+    const csp = (await request.get(path)).headers()["content-security-policy"] ?? "";
+    expect(csp, path).toContain("script-src 'self' ");
+    expect(csp, path).not.toContain("nonce-");
+    expect(csp, path).not.toContain("unsafe-eval");
+  }
+});
+
+test("staging asks search engines to skip every response, and /ads.txt names the publisher", async ({ request }) => {
+  for (const path of ["/", "/courses", "/sign-in", "/rpc/health/check", "/no-such-page"]) {
+    expect((await request.get(path)).headers()["x-robots-tag"], path).toBe("noindex");
+  }
+  const adsTxt = await request.get("/ads.txt");
+  expect(adsTxt.status()).toBe(200);
+  expect(await adsTxt.text()).toBe("google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0\n");
 });
 
 test("the sign-in page (SPA) renders with a strict CSP and no browser errors", async ({ page, goto }) => {

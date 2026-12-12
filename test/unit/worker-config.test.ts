@@ -1,0 +1,101 @@
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import { checkBackupConfig, checkDeployValues, readJsonc } from "../../scripts/worker-config.ts";
+import type { WorkerConfig } from "../../scripts/worker-config.ts";
+
+const ROOT = resolve(import.meta.dirname, "../..");
+const app = readJsonc(resolve(ROOT, "wrangler.jsonc"));
+const backup = readJsonc(resolve(ROOT, "wrangler.backup.jsonc"));
+const KEY_PROBLEM = "BACKUP_PUBLIC_KEY is not set to an RSA public key";
+const FAKE_KEY = "A".repeat(550);
+
+const ready: WorkerConfig = {
+  d1_databases: [{ binding: "DB", database_id: "559f1cb2-6f44-44a6-8925-ecaa420b1063" }],
+  r2_buckets: [{ binding: "BLOB", bucket_name: "files" }],
+  vars: { NUXT_PUBLIC_SITE_URL: "https://learn.angder.app", NUXT_PUBLIC_TURNSTILE_SITE_KEY: "0x4AAA", NUXT_SEARCH_INDEXING: "true" },
+};
+
+describe("checkDeployValues", () => {
+  it("passes a filled-in production config", () => {
+    expect(checkDeployValues("production", ready)).toEqual([]);
+  });
+
+  it("stops a deploy while a placeholder is left", () => {
+    const placeholder: WorkerConfig = {
+      ...ready,
+      d1_databases: [{ binding: "DB", database_id: "00000000-0000-0000-0000-000000000000" }],
+      vars: { ...ready.vars, NUXT_PUBLIC_TURNSTILE_SITE_KEY: "", NUXT_PUBLIC_ADSENSE_CLIENT: "pub-123" },
+    };
+    expect(checkDeployValues("production", placeholder)).toEqual([
+      "D1 database_id is still the placeholder",
+      "NUXT_PUBLIC_TURNSTILE_SITE_KEY is empty",
+      "NUXT_PUBLIC_ADSENSE_CLIENT must be empty or ca-pub- and 16 digits",
+    ]);
+  });
+
+  it("opens only production to search engines", () => {
+    expect(checkDeployValues("production", { ...ready, vars: { ...ready.vars, NUXT_SEARCH_INDEXING: "" } })).toEqual([
+      'production must set NUXT_SEARCH_INDEXING to "true"',
+    ]);
+    expect(checkDeployValues("staging", ready)).toEqual(["staging must not set NUXT_SEARCH_INDEXING: only production is indexed"]);
+  });
+});
+
+describe("checkBackupConfig", () => {
+  const good: WorkerConfig = {
+    d1_databases: ready.d1_databases,
+    r2_buckets: [{ binding: "BACKUPS", bucket_name: "backups" }],
+    triggers: { crons: ["0 20 * * *"] },
+    vars: { BACKUP_PUBLIC_KEY: FAKE_KEY },
+  };
+
+  it("passes a backup that reads the app's database into its own bucket", () => {
+    expect(checkBackupConfig(good, ready)).toEqual([]);
+  });
+
+  it("catches another database, a shared bucket, no cron and a placeholder key", () => {
+    expect(
+      checkBackupConfig(
+        {
+          d1_databases: [{ binding: "DB", database_id: "other" }],
+          r2_buckets: [{ binding: "BACKUPS", bucket_name: "files" }],
+          vars: { BACKUP_PUBLIC_KEY: "REPLACE_WITH_BACKUP_PUBLIC_KEY_PEM" },
+        },
+        ready,
+      ),
+    ).toEqual([
+      "backup D1 is not the app's database",
+      "backups must go to their own bucket",
+      "backup has no cron",
+      KEY_PROBLEM,
+    ]);
+    expect(checkBackupConfig(undefined, ready)).toEqual(["wrangler.backup.jsonc has no such environment"]);
+  });
+});
+
+describe("the real configs", () => {
+  it.each(["staging", "production"])("%s: the backup Worker reads the app's database into its own bucket", (environment) => {
+    const problems = checkBackupConfig(backup.env[environment], app.env[environment]!).filter((problem) => problem !== KEY_PROBLEM);
+    expect(problems).toEqual([]);
+  });
+
+  it("staging is ready to deploy and never indexed", () => {
+    expect(checkDeployValues("staging", app.env.staging!)).toEqual([]);
+  });
+
+  it("production differs from staging only by the values the owner fills in", () => {
+    const problems = checkDeployValues("production", app.env.production!);
+    for (const problem of problems) {
+      expect(["D1 database_id is still the placeholder", "NUXT_PUBLIC_TURNSTILE_SITE_KEY is empty"]).toContain(problem);
+    }
+    const staging = app.env.staging!;
+    const production = app.env.production!;
+    expect(production.ratelimits?.map((limit) => [limit.name, (limit as { simple?: unknown }).simple])).toEqual(
+      staging.ratelimits?.map((limit) => [limit.name, (limit as { simple?: unknown }).simple]),
+    );
+    const namespaces = [...(staging.ratelimits ?? []), ...(production.ratelimits ?? [])].map((limit) => limit.namespace_id);
+    expect(new Set(namespaces).size).toBe(namespaces.length);
+    expect(production.triggers).toEqual(staging.triggers);
+    expect(production.routes).toEqual([{ pattern: "learn.angder.app", custom_domain: true }]);
+  });
+});

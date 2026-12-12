@@ -5,25 +5,18 @@ When the owner answers, move the answer into the right doc (spec, data model or 
 
 ## Waiting on the owner
 
-### M14 part A: ad pages, ad CSP, consent and backup retention (asked 2026-12-12)
-
-1. **Which pages show ads?** plan.md says home, catalog and course pages; spec.md says catalog and course pages;
-   security.md also lists the verify page. Recommendation: home, catalog and course pages only. Not the verify page
-   (a learner's full name, `noindex`) and not the legal pages.
-2. **CSP on ad pages.** Google supports only a strict CSP for AdSense: a per-response nonce on every script plus
-   `'strict-dynamic'`; it does not support a domain allowlist (its domains change). Our pages use hashes, not nonces
-   (decision 0011), and hashes can't trust Nuxt's or AdSense's external script tags. Recommendation: ad pages only get
-   a nonce CSP (`script-src 'nonce-…' 'strict-dynamic'` with Google's `'unsafe-eval'`); every other page keeps the
-   hash CSP. The nonce is safe because Cloudflare doesn't cache Worker HTML; a new decision amends 0011.
-3. **Consent for Europe, the UK and Switzerland.** Google requires a Google-certified CMP that uses IAB TCF to show
-   personalized ads there (EEA and UK from 16 Jan 2024, Switzerland from 31 Jul 2024); without one, only limited or
-   non-personalized ads may serve. Recommendation: Google's own European regulations message (AdSense > Privacy &
-   messaging), which Google says is certified and which the AdSense code loads itself. Nothing is built for it in part A.
-4. **A failed backup and the 30 days.** If backups keep failing, should old ones still be deleted at 30 days (keeps the
-   privacy policy's promise, but can leave no backup) or kept until a new one succeeds? Recommendation: always delete
-   at 30 days and log the failure loudly.
+None right now.
 
 ## Answered
+
+### Ad pages, ad CSP, consent and backup retention (answered 2026-12-12, M14 part A)
+
+The owner chose all four recommendations: (1) ads on home, catalog and course pages only, not the verify or legal pages;
+(2) ad pages get a nonce CSP with `'strict-dynamic'` and `'unsafe-eval'`, every other page keeps the hash CSP;
+(3) Google's own European regulations message for consent, nothing built for it in part A; (4) backups older than 30
+days are deleted even while backups fail, and the failure is logged loudly. Recorded in [spec.md](spec.md#ads),
+[security.md](security.md#content-security-policy), [decision 0037](decisions/0037-ad-pages-get-a-nonce-csp.md) and
+[decision 0038](decisions/0038-nightly-encrypted-backup-worker.md).
 
 ### Account deletion, cleanup periods and author stats (answered 2026-12-12, M13 part A)
 

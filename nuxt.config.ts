@@ -71,11 +71,18 @@ export default defineNuxtConfig({
     googleClientSecret: "", // NUXT_GOOGLE_CLIENT_SECRET (secret)
     turnstileSecretKey: "", // NUXT_TURNSTILE_SECRET_KEY (secret)
     emailFrom: "", // NUXT_EMAIL_FROM: the sender address on the domain onboarded to Email Sending
+    // NUXT_SEARCH_INDEXING=true lets search engines index this deployment (production only). Unset, every response
+    // sends `X-Robots-Tag: noindex`, so staging and local copies stay out of search results.
+    searchIndexing: false,
     public: {
       // Public site URL, for absolute links (verify URLs, email links). NUXT_PUBLIC_SITE_URL.
       siteUrl: "http://localhost:3000",
       // NUXT_PUBLIC_TURNSTILE_SITE_KEY. Default: Cloudflare's published always-pass test key, for `nuxt dev`.
       turnstileSiteKey: "1x00000000000000000000AA",
+      // NUXT_PUBLIC_ADSENSE_CLIENT: the AdSense publisher id ("ca-pub-" and 16 digits). Empty: no ads, every page keeps
+      // the strict hash CSP. Set: ad pages (shared/utils/ad-pages.ts) get the nonce CSP AdSense needs (decision 0037),
+      // and /ads.txt names the publisher.
+      adsenseClient: "",
     },
   },
 
