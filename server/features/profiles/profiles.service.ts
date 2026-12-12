@@ -1,13 +1,23 @@
 import { DEFAULT_AVATAR_ID } from "#shared/profiles";
+import type { AvatarId } from "#shared/profiles";
 import type { ProfileUpdateInput } from "#shared/contracts/profile";
 import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
 import { isTriggerAbort, isUniqueViolation } from "#server/utils/db-errors";
 import { sharedError } from "#server/utils/errors";
 import { certificateNameLockedError, nicknameChangeTooSoonError, nicknameNotAllowedError, nicknameTakenError } from "./profiles.errors";
-import { toProfileView } from "./profiles.mappers";
-import { findProfile, fixCertificateNameStatement, insertProfileStatement, updateProfileStatement } from "./profiles.repository";
-import type { FixCertificateNameOptions, ProfileChanges, ProfileRow } from "./profiles.repository";
+import { toAvatarId, toProfileView } from "./profiles.mappers";
+import {
+  findProfile,
+  findProfileByNickname,
+  fixCertificateNameStatement,
+  insertProfileStatement,
+  listProfilesByIds,
+  resetNicknameStatement,
+  updateProfileStatement,
+  visibleLearnerIdsQuery,
+} from "./profiles.repository";
+import type { FixCertificateNameOptions, ProfileChanges, ProfileRow, ResetNicknameOptions } from "./profiles.repository";
 import { isNicknameBanned, nextNicknameChangeAt, startingNickname } from "./profiles.rules";
 import type { StartingNicknameOptions } from "./profiles.rules";
 
@@ -163,4 +173,52 @@ export async function getCertificateName(options: { db: Db; userId: string; now:
  */
 export function certificateNameFixStatement(options: FixCertificateNameOptions) {
   return fixCertificateNameStatement(options);
+}
+
+// For the leaderboard and nickname reports (M12). Nicknames and avatars are public on the board; nothing else of a
+// profile leaves through these.
+
+/** A subquery of the user ids that may appear on the leaderboard (a profile, not hidden), for the board reads. */
+export function visibleLearnerIds(options: { db: Db }) {
+  return visibleLearnerIdsQuery(options);
+}
+
+export interface BoardProfile {
+  userId: string;
+  nickname: string;
+  avatarId: AvatarId;
+  hidden: boolean;
+}
+
+/** Nickname, avatar and hidden flag of these learners, keyed by user id. A learner without a profile is missing. */
+export async function getBoardProfiles(options: { db: Db; userIds: readonly string[] }): Promise<Map<string, BoardProfile>> {
+  const rows = await listProfilesByIds(options);
+  return new Map(rows.map((row) => [row.userId, { userId: row.userId, nickname: row.nickname, avatarId: toAvatarId(row.avatarId), hidden: row.hideFromLeaderboard }]));
+}
+
+/** The learner holding a nickname (case doesn't matter, like the unique index), or null. */
+export async function findLearnerByNickname(options: { db: Db; nickname: string }) {
+  return (await findProfileByNickname(options)) ?? null;
+}
+
+/** A new starting nickname for the author's reset, like a new account's ("Learner4821", longer after collisions). */
+export function resetNickname(attempt: number) {
+  const digits = STARTING_DIGITS[Math.min(Math.floor(attempt / TRIES_PER_LENGTH), STARTING_DIGITS.length - 1)] ?? 8;
+  return startingNickname({ digits });
+}
+
+/** How many starting nicknames the reset tries before giving up (each try is a full batch). */
+export const NICKNAME_RESET_TRIES = TRIES_PER_LENGTH * STARTING_DIGITS.length;
+
+/** True when a batch failed because the new starting nickname was taken (try another). */
+export function isNicknameTaken(error: unknown) {
+  return isUniqueViolation(error, NICKNAME_INDEX);
+}
+
+/**
+ * The statement for the author's nickname reset (report.resolve), for the reports feature's batch. Changes zero rows if
+ * the learner no longer holds the reported nickname; the caller guards for one row.
+ */
+export function nicknameResetStatement(options: ResetNicknameOptions) {
+  return resetNicknameStatement(options);
 }

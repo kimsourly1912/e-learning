@@ -36,3 +36,6 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0030](0030-exam-answer-saves-have-a-per-learner-limit.md) | Exam answer saves have their own per-learner rate limit | Accepted |
 | [0031](0031-verify-page-is-noindex.md) | The verify page is kept out of search engines | Accepted |
 | [0032](0032-author-fixes-a-certificate-name-from-the-verify-link.md) | The author fixes a certificate name from the learner's verify link | Accepted |
+| [0033](0033-daily-lesson-points-cap.md) | At most 20 lessons a day pay points | Accepted |
+| [0034](0034-verify-replay-and-late-certificates-pay-no-streak-day.md) | The verify replay and late certificates pay no streak day | Accepted (for review) |
+| [0035](0035-boards-read-visible-learners-through-a-profiles-subquery.md) | The boards read who is visible through a subquery from the profiles feature | Accepted (for review) |

@@ -1,4 +1,13 @@
 // Public door of the points feature. Other code imports from here only.
-export { pointAwardSteps } from "./points.service";
-export type { PointAwardOptions } from "./points.service";
-export type { LearningReason } from "./points.rules";
+export {
+  findBoardPlace,
+  getPointsSummary,
+  listBoardTop,
+  pointAwardSteps,
+  pointReplaySteps,
+  weeklyTopBadgeSteps,
+} from "./points.service";
+export type { Board, BoardOptions, PointAwardOptions, PointReplayOptions, PointsSummary, WeeklyTopBadgeOptions } from "./points.service";
+export type { BoardRow } from "./points.repository";
+export { boardWeeks, LESSON_AWARDS_PER_DAY, POINT_VALUES } from "./points.rules";
+export type { LearningReason, ReplayAward } from "./points.rules";

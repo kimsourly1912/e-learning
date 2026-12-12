@@ -4,7 +4,7 @@ import type { AvatarId } from "#shared/profiles";
 import type { ProfileRow } from "./profiles.repository";
 import { nextNicknameChangeAt } from "./profiles.rules";
 
-function toAvatarId(value: string): AvatarId {
+export function toAvatarId(value: string): AvatarId {
   // A preset removed from the list later falls back to the default instead of breaking the page.
   return (AVATAR_IDS as readonly string[]).includes(value) ? (value as AvatarId) : DEFAULT_AVATAR_ID;
 }

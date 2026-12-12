@@ -11,3 +11,4 @@ export * from "./profiles";
 export * from "./progress";
 export * from "./exams";
 export * from "./certificates";
+export * from "./reports";

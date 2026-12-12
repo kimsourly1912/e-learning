@@ -1,4 +1,6 @@
-import { and, count, eq, exists, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, exists, gt, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import type { SQLWrapper } from "drizzle-orm";
+import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { learnerStats, pointEvents, userBadges, weeklyPoints } from "#server/db/schema/points";
 import type { Db } from "#server/utils/db";
 
@@ -22,15 +24,46 @@ export interface InsertPointEventOptions {
   localDate: string;
   weekStart: string;
   now: number;
+  /** Write the row only while the learner has fewer rows of this reason on `localDate`. */
+  maxPerDay?: number;
 }
 
-/** The ledger row. A repeat of (user, reason, item) changes nothing. */
+/**
+ * The ledger row. A repeat of (user, reason, item) changes nothing. With `maxPerDay`, the row is written only while the
+ * learner has fewer than that many rows of this reason on this Cambodia day (the daily lesson cap, M12): the count and
+ * the insert are one statement, and D1 runs one write at a time, so two tabs can't both take the last place.
+ */
 export function insertPointEventStatement(options: InsertPointEventOptions) {
-  const { db, id, userId, reason, itemKey, points, localDate, weekStart, now } = options;
+  const { db, id, userId, reason, itemKey, points, localDate, weekStart, now, maxPerDay } = options;
+  const target = { target: [pointEvents.userId, pointEvents.reason, pointEvents.itemKey] };
+  if (maxPerDay === undefined) {
+    return db
+      .insert(pointEvents)
+      .values({ id, userId, reason, itemKey, points, localDate, weekStart, createdAt: now })
+      .onConflictDoNothing(target);
+  }
+  const paidToday = db
+    .select({ count: count() })
+    .from(pointEvents)
+    .where(and(eq(pointEvents.userId, userId), eq(pointEvents.reason, reason), eq(pointEvents.localDate, localDate)));
   return db
     .insert(pointEvents)
-    .values({ id, userId, reason, itemKey, points, localDate, weekStart, createdAt: now })
-    .onConflictDoNothing({ target: [pointEvents.userId, pointEvents.reason, pointEvents.itemKey] });
+    .select(
+      db
+        .select({
+          id: sql<string>`${id}`.as("id"),
+          userId: sql<string>`${userId}`.as("user_id"),
+          reason: sql<PointReason>`${reason}`.as("reason"),
+          itemKey: sql<string>`${itemKey}`.as("item_key"),
+          points: sql<number>`${points}`.as("points"),
+          localDate: sql<string>`${localDate}`.as("local_date"),
+          weekStart: sql<string>`${weekStart}`.as("week_start"),
+          createdAt: sql<number>`${now}`.as("created_at"),
+        })
+        .from(sql`(select 1)`)
+        .where(sql`(${paidToday}) < ${maxPerDay}`),
+    )
+    .onConflictDoNothing(target);
 }
 
 export interface EventTotalsOptions {
@@ -222,4 +255,147 @@ export function insertStreakBadgeStatement(options: StreakBadgeOptions) {
         .where(and(eq(learnerStats.userId, userId), gte(learnerStats.currentStreak, days))),
     )
     .onConflictDoNothing({ target: [userBadges.userId, userBadges.badge] });
+}
+
+export interface WeeklyTopBadgesOptions {
+  db: Db;
+  userIds: readonly string[];
+  /** The week the learners were in the top 10. */
+  weekStart: string;
+  now: number;
+}
+
+/** WEEKLY_TOP_ROWS_PER_STATEMENT rows of 4 parameters stay well under D1's 100 bound parameters a statement. */
+export const WEEKLY_TOP_ROWS_PER_STATEMENT = 10;
+
+/** Gives weekly_top_10 to these learners (at most 10). A learner who has it keeps the first week (primary key). */
+export function insertWeeklyTopBadgesStatement(options: WeeklyTopBadgesOptions) {
+  const { db, userIds, weekStart, now } = options;
+  if (userIds.length === 0 || userIds.length > WEEKLY_TOP_ROWS_PER_STATEMENT) {
+    throw new Error(`weekly_top_10 takes 1 to ${WEEKLY_TOP_ROWS_PER_STATEMENT} learners, got ${userIds.length}`);
+  }
+  return db
+    .insert(userBadges)
+    .values(userIds.map((userId) => ({ userId, badge: "weekly_top_10" as const, awardedAt: now, weekStart })))
+    .onConflictDoNothing({ target: [userBadges.userId, userBadges.badge] });
+}
+
+// Board reads (data-model.md "Board queries"). Who may appear comes in as `visibleUserIds`, a subquery of user ids
+// from the profiles feature (learners with a profile who aren't hidden), so this file never reads another feature's
+// table and hiding takes effect on the next read. Order: more points first, then who reached the score first, then the
+// user id, so two rows with the same points and the same millisecond still have one fixed order.
+
+export interface BoardTopOptions {
+  db: Db;
+  visibleUserIds: SQLWrapper;
+  limit: number;
+}
+
+export interface WeeklyBoardTopOptions extends BoardTopOptions {
+  weekStart: string;
+}
+
+export interface BoardRow {
+  userId: string;
+  points: number;
+  reachedAt: number;
+}
+
+/** The week's visible top `limit`, in board order. */
+export function listWeeklyTop(options: WeeklyBoardTopOptions): Promise<BoardRow[]> {
+  const { db, visibleUserIds, weekStart, limit } = options;
+  return db
+    .select({ userId: weeklyPoints.userId, points: weeklyPoints.points, reachedAt: weeklyPoints.reachedAt })
+    .from(weeklyPoints)
+    .where(and(eq(weeklyPoints.weekStart, weekStart), gt(weeklyPoints.points, 0), inArray(weeklyPoints.userId, visibleUserIds)))
+    .orderBy(desc(weeklyPoints.points), asc(weeklyPoints.reachedAt), asc(weeklyPoints.userId))
+    .limit(limit)
+    .all();
+}
+
+/** The all-time visible top `limit`, in board order. */
+export function listAllTimeTop(options: BoardTopOptions): Promise<BoardRow[]> {
+  const { db, visibleUserIds, limit } = options;
+  return db
+    .select({ userId: learnerStats.userId, points: learnerStats.totalPoints, reachedAt: learnerStats.totalReachedAt })
+    .from(learnerStats)
+    .where(and(gt(learnerStats.totalPoints, 0), inArray(learnerStats.userId, visibleUserIds)))
+    .orderBy(desc(learnerStats.totalPoints), asc(learnerStats.totalReachedAt), asc(learnerStats.userId))
+    .limit(limit)
+    .all();
+}
+
+export interface RankAboveOptions {
+  db: Db;
+  visibleUserIds: SQLWrapper;
+  row: BoardRow;
+}
+
+/** How many visible rows of the week come before this one in board order. The rank is this + 1. */
+export async function countWeeklyAbove(options: RankAboveOptions & { weekStart: string }) {
+  const { db, visibleUserIds, row, weekStart } = options;
+  const [result] = await db
+    .select({ count: count() })
+    .from(weeklyPoints)
+    .where(
+      and(
+        eq(weeklyPoints.weekStart, weekStart),
+        before({ points: weeklyPoints.points, reachedAt: weeklyPoints.reachedAt, userId: weeklyPoints.userId, row }),
+        inArray(weeklyPoints.userId, visibleUserIds),
+      ),
+    )
+    .all();
+  return result?.count ?? 0;
+}
+
+/** How many visible all-time rows come before this one in board order. The rank is this + 1. */
+export async function countAllTimeAbove(options: RankAboveOptions) {
+  const { db, visibleUserIds, row } = options;
+  const [result] = await db
+    .select({ count: count() })
+    .from(learnerStats)
+    .where(
+      and(
+        before({ points: learnerStats.totalPoints, reachedAt: learnerStats.totalReachedAt, userId: learnerStats.userId, row }),
+        inArray(learnerStats.userId, visibleUserIds),
+      ),
+    )
+    .all();
+  return result?.count ?? 0;
+}
+
+function before(options: { points: SQLiteColumn; reachedAt: SQLiteColumn; userId: SQLiteColumn; row: BoardRow }) {
+  const { points, reachedAt, userId, row } = options;
+  return or(
+    gt(points, row.points),
+    and(eq(points, row.points), lt(reachedAt, row.reachedAt)),
+    and(eq(points, row.points), eq(reachedAt, row.reachedAt), lt(userId, row.userId)),
+  );
+}
+
+/** The learner's row of a week, if they earned points that week. */
+export function findWeeklyRow(options: { db: Db; userId: string; weekStart: string }): Promise<BoardRow | undefined> {
+  const { db, userId, weekStart } = options;
+  return db
+    .select({ userId: weeklyPoints.userId, points: weeklyPoints.points, reachedAt: weeklyPoints.reachedAt })
+    .from(weeklyPoints)
+    .where(and(eq(weeklyPoints.userId, userId), eq(weeklyPoints.weekStart, weekStart)))
+    .get();
+}
+
+/** The learner's running totals and streak, if they ever earned points. */
+export function findLearnerStats(options: { db: Db; userId: string }) {
+  const { db, userId } = options;
+  return db.select().from(learnerStats).where(eq(learnerStats.userId, userId)).get();
+}
+
+/** The learner's badges, oldest first. */
+export function listBadges(options: { db: Db; userId: string }) {
+  const { db, userId } = options;
+  return db
+    .select({ badge: userBadges.badge, awardedAt: userBadges.awardedAt, weekStart: userBadges.weekStart })
+    .from(userBadges)
+    .where(eq(userBadges.userId, userId))
+    .orderBy(asc(userBadges.awardedAt), asc(userBadges.badge))
+    .all();
 }

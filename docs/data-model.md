@@ -567,6 +567,8 @@ As built in M7 ([decision 0024](decisions/0024-point-totals-follow-the-ledger-ro
 
 Keys and indexes: unique `(reporter_user_id, reported_user_id, nickname)` so one learner can't flood one report; `nickname_reports_queue_idx` on `(status, created_at)` for your review list.
 
+As built in M12 (migration `0011_nickname_reports`): also `CHECK (reporter_user_id is null or reporter_user_id <> reported_user_id)` (no self-reports), `CHECK (length(nickname) between 3 and 20)`, and `nickname_reports_reported_idx` on `(reported_user_id, nickname)`, because one decision closes every open report of that learner's nickname (owner's decision, Dec 12). A reset sets the profile's nickname to a new starting one and `nickname_changed_at` to null, only while it still equals the reported nickname.
+
 ### Platform tables
 
 Built in M2 (`server/db/schema/jobs.ts`, `outbox.ts`, `audit.ts`). The data model first said "copied from
@@ -679,6 +681,7 @@ You agreed to these on Dec 11, 2026 (the two M7 items in the M7 build). These ch
 - **Certificate name characters (M10):** Latin letters only for v1: A to Z and the accented Latin letters U+00C0 to U+017F that the certificate font draws (not ×, ÷ or ĸ), plus spaces, hyphens and apostrophes, 1 to 100 characters with at least one letter. Saved normalized (NFC, straight apostrophes, single spaces). Khmer names come later with a Khmer font. Enforced by `certificateNameSchema` on save and by a check on `certificates.full_name`.
 
 - **Certificate name lock (M11):** after the learner's first certificate only the author's typo fix changes the name; the fix also updates the profile name while it still holds the old one, and leaves other certificates as issued. A trigger on `profiles` enforces it.
+- **Leaderboards, reports and the lesson cap (M12, owner's decisions):** at most 20 `lesson_done` awards a Cambodia day per learner, checked inside the ledger insert; lessons past it count as done and are never paid ([decision 0033](decisions/0033-daily-lesson-points-cap.md)). The verify replay pays at each award's value with no streak, and any late certificate pays no streak day ([decision 0034](decisions/0034-verify-replay-and-late-certificates-pay-no-streak-day.md)). A nickname reset lets the learner change it at once; one decision closes all open reports of that nickname; visitors see both boards (top 50); reporting needs a verified email, 5 a minute (`RATE_LIMIT_REPORT`). The Monday job runs Sunday 17:05 UTC.
 - **Exam answer saves (M11):** `exam.saveAnswer` has its own limit of 60 a minute per learner (`RATE_LIMIT_EXAM`), see [decision 0030](decisions/0030-exam-answer-saves-have-a-per-learner-limit.md).
 
 ## Defaults I picked

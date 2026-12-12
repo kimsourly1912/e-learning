@@ -79,6 +79,15 @@ There is no "become author" screen. The client never sends a role.
   ([decision 0028](decisions/0028-exam-tries-copy-questions-and-certificates-latin-names.md)). Another learner's
   try id saves nothing (409) and can't be submitted (404).
 
+- **Leaderboards and reports (M12):** `leaderboard.weekly` and `leaderboard.allTime` use `anyone` and are GET (a
+  server-rendered call is a visitor's, so `me` is null there). Rows carry rank, nickname, avatar, points and `isMe`,
+  never a user id. Hidden learners are left out by the query itself (a subquery of visible learners from the profiles
+  feature). `report.create` uses `verifiedLearner` and takes only a nickname; the server finds the learner, refuses a
+  self-report (service and a table check) and a second report of the same nickname by the same learner (unique key).
+  `report.listOpen` and `report.resolve` use `author`; the queue shows no user ids and no reporters, and a reset is a
+  compare-and-set on the reported nickname. Lesson points are capped at 20 lessons a day
+  ([decision 0033](decisions/0033-daily-lesson-points-cap.md)).
+
 ## Data the client must never get
 
 - Correct answers (`answer_key_json`) before a quiz or exam is submitted; for lesson quizzes and exam tries, never
@@ -100,14 +109,14 @@ Worker middleware runs in file order (`server/middleware/`):
 | `05.security-headers` | `nosniff`, `Referrer-Policy`, `X-Frame-Options: DENY`, `COOP`, `Permissions-Policy`, HSTS (not in dev), `default-src 'none'` CSP for non-HTML, `Cache-Control: no-store` on `/rpc` |
 | `10.origin-check` | POST, PUT, PATCH and DELETE must carry an `Origin` whose host is the request's host, else 403 (CSRF guard). No `Origin` is refused too |
 | `15.actor` | `/rpc/*`: reads the session cookie into the actor once (used by the rate limit and every procedure) |
-| `20.rate-limit` | `/rpc/*`: 300 requests per 60 s per user when signed in, else per client IP (`RATE_LIMIT_RPC`). Generous because Cambodian mobile carriers share one IP among many people. `quiz.submit` also counts against 10 per 60 s per learner (`RATE_LIMIT_QUIZ`), because every try is stored (M9). `exam.saveAnswer` also counts against 60 per 60 s per learner (`RATE_LIMIT_EXAM`, [decision 0030](decisions/0030-exam-answer-saves-have-a-per-learner-limit.md)). Password and email auth endpoints (sign-in, sign-up, password reset, resend verification): 20 per 60 s per client IP (`RATE_LIMIT_AUTH`). Else 429 |
+| `20.rate-limit` | `/rpc/*`: 300 requests per 60 s per user when signed in, else per client IP (`RATE_LIMIT_RPC`). Generous because Cambodian mobile carriers share one IP among many people. `quiz.submit` also counts against 10 per 60 s per learner (`RATE_LIMIT_QUIZ`), because every try is stored (M9). `exam.saveAnswer` also counts against 60 per 60 s per learner (`RATE_LIMIT_EXAM`, [decision 0030](decisions/0030-exam-answer-saves-have-a-per-learner-limit.md)). `report.create` also counts against 5 per 60 s per learner (`RATE_LIMIT_REPORT`, M12). Password and email auth endpoints (sign-in, sign-up, password reset, resend verification): 20 per 60 s per client IP (`RATE_LIMIT_AUTH`). Else 429 |
 
 - Under `nuxt dev` there are no bindings and nothing is limited.
 - `RATE_LIMIT_RPC` missing or failing: logged, and calls pass, so one limiter error can't break every API call.
-- `RATE_LIMIT_QUIZ` and `RATE_LIMIT_EXAM` missing or failing: logged, and the calls pass, like `RATE_LIMIT_RPC`.
+- `RATE_LIMIT_QUIZ`, `RATE_LIMIT_EXAM` and `RATE_LIMIT_REPORT` missing or failing: logged, and the calls pass, like `RATE_LIMIT_RPC`.
 - `RATE_LIMIT_AUTH` missing or failing: auth requests are refused with 503 `UNAVAILABLE`; there the limit is
   the protection.
-- CI checks the built Worker config keeps all four limiters, `DB`, `EMAIL` and the crons
+- CI checks the built Worker config keeps all five limiters, `DB`, `EMAIL` and the crons
   (`scripts/check-worker-config.ts`).
 
 ## Errors

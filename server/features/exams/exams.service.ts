@@ -8,6 +8,7 @@ import {
   drawExamQuestions,
   findPlayerCourse,
   gradeCopiedAnswers,
+  listPlayerCourses,
   listSectionTitles,
   quizScore,
 } from "#server/features/courses";
@@ -39,6 +40,7 @@ import {
   insertTryStatement,
   listExpiredOpenTries,
   listMyTries,
+  listPassedTriesOfUser,
   listTryQuestionsForLearner,
   markCorrectStatement,
   saveAnswerStatement,
@@ -101,6 +103,11 @@ interface FinishOptions {
   exam: LearnerExam;
   tryId: string;
   now: number;
+  /**
+   * True only for a pass the learner submits now. A certificate issued later (after verifying, or on a read after the
+   * deadline) pays its 100 points without a streak day: a streak day needs a learning action that day (spec).
+   */
+  payStreak: boolean;
 }
 
 /**
@@ -108,7 +115,7 @@ interface FinishOptions {
  * The certificate copies the learner's name and the course title as they are now.
  */
 async function finishSteps(options: FinishOptions): Promise<BatchStep[]> {
-  const { db, actor, exam, tryId, now } = options;
+  const { db, actor, exam, tryId, now, payStreak } = options;
   const emailVerified = actor.kind === "user" && actor.emailVerified;
   if (certificatePlan({ emailVerified, lessonsDone: lessonsDoneForCertificate(exam.standing) }) !== "issue") return [];
   const fullName = await getCertificateName({ db, userId: exam.userId, now });
@@ -118,7 +125,7 @@ async function finishSteps(options: FinishOptions): Promise<BatchStep[]> {
   return [
     ...courseCompletionSteps({ db, userId, courseId: course.id, now }),
     ...certificateIssueSteps({ db, userId, courseId: course.id, examTryId: tryId, fullName, courseTitle: course.title, now }),
-    ...pointAwardSteps({ db, actor, reason: "course_done", itemKey: course.id, now }),
+    ...pointAwardSteps({ db, actor, reason: "course_done", itemKey: course.id, now, payStreak }),
   ];
 }
 
@@ -129,6 +136,8 @@ interface PassStepsOptions {
   closedAt: number;
   now: number;
   finish?: { actor: Actor; exam: LearnerExam };
+  /** The learner submitted it now (not a deadline close noticed later). */
+  payStreak: boolean;
 }
 
 /**
@@ -137,9 +146,9 @@ interface PassStepsOptions {
  * for the email (or the learner's next read, after the sweep); else nothing (a lesson added during the try).
  */
 async function passSteps(options: PassStepsOptions): Promise<BatchStep[]> {
-  const { db, tryRow, closedAt, now, finish } = options;
+  const { db, tryRow, closedAt, now, finish, payStreak } = options;
   if (finish) {
-    const issue = await finishSteps({ db, ...finish, tryId: tryRow.id, now });
+    const issue = await finishSteps({ db, ...finish, tryId: tryRow.id, now, payStreak });
     if (issue.length > 0) return issue;
   }
   const { userId, courseId } = tryRow;
@@ -187,7 +196,7 @@ async function closeTry(options: CloseTryOptions) {
     },
     { statement: markCorrectStatement({ db, tryId: tryRow.id, correctPositions: rows.filter((_, index) => results[index]).map((row) => row.position) }) },
   ];
-  if (passed) steps.push(...(await passSteps({ db, tryRow, closedAt, now, finish })));
+  if (passed) steps.push(...(await passSteps({ db, tryRow, closedAt, now, finish, payStreak: closedBy === "submit" })));
   try {
     await runBatch({ db, steps });
     return true;
@@ -213,19 +222,57 @@ async function settleExam(options: { db: Db; actor: Actor; exam: LearnerExam; no
 
   let certificate = await findMyCertificate({ db, userId: exam.userId, courseId: exam.course.id });
   const passedTry = tries.find((row) => row.status === "passed");
-  if (passedTry && !certificate) {
-    const steps = await finishSteps({ db, actor, exam, tryId: passedTry.id, now });
-    if (steps.length > 0) {
-      try {
-        await runBatch({ db, steps });
-      } catch (error) {
-        // Another read issued it first.
-        if (!isCertificateAlreadyIssued(error)) throw error;
-      }
-      certificate = await findMyCertificate({ db, userId: exam.userId, courseId: exam.course.id });
-    }
+  if (passedTry && !certificate && (await issueWaitingCertificate({ db, actor, exam, tryId: passedTry.id, now }))) {
+    certificate = await findMyCertificate({ db, userId: exam.userId, courseId: exam.course.id });
   }
   return { tries, certificate };
+}
+
+/**
+ * Issues the certificate of an earlier pass whose rule holds now, with its 100 points and no streak day. Returns
+ * whether it tried (the rule held). Safe to run twice at once: the certificate's unique keys let one batch through,
+ * and the other's points roll back with it.
+ */
+async function issueWaitingCertificate(options: { db: Db; actor: Actor; exam: LearnerExam; tryId: string; now: number }) {
+  const steps = await finishSteps({ ...options, payStreak: false });
+  if (steps.length === 0) return false;
+  try {
+    await runBatch({ db: options.db, steps });
+  } catch (error) {
+    // Another request issued it first.
+    if (!isCertificateAlreadyIssued(error)) throw error;
+  }
+  return true;
+}
+
+export interface IssueWaitingCertificatesOptions {
+  db: Db;
+  /** The session's actor, just verified. */
+  actor: Actor;
+  now: number;
+}
+
+/**
+ * Run when a learner verifies their email: issues every certificate that waited for it (an exam passed before
+ * verifying), each with its 100 points and no streak day, the same way the next exam page read would. A pass still
+ * missing a lesson waits for that lesson as before. Safe to run twice: a course with a certificate is skipped, and the
+ * certificate's unique keys stop a race.
+ */
+export async function issueWaitingCertificates(options: IssueWaitingCertificatesOptions) {
+  const { db, actor, now } = options;
+  if (actor.kind !== "user" || actor.isAuthor) return { issued: 0 };
+  const userId = actor.userId;
+  const passes = await listPassedTriesOfUser({ db, userId });
+  if (passes.length === 0) return { issued: 0 };
+  const courses = await listPlayerCourses({ db, ids: passes.map((row) => row.courseId) });
+  let issued = 0;
+  for (const course of courses) {
+    const passedTry = passes.find((row) => row.courseId === course.id);
+    if (!passedTry || (await findMyCertificate({ db, userId, courseId: course.id }))) continue;
+    const standing = await getCourseStanding({ db, userId, course });
+    if (await issueWaitingCertificate({ db, actor, exam: { course, userId, standing }, tryId: passedTry.id, now })) issued += 1;
+  }
+  return { issued };
 }
 
 async function learnerView(options: { db: Db; actor: Actor; exam: LearnerExam; now: number }): Promise<ExamView> {

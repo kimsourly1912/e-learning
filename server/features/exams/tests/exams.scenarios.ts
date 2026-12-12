@@ -6,13 +6,13 @@ import { and, eq, sql } from "drizzle-orm";
 import { expect, it } from "vitest";
 import { courses } from "#server/db/schema/courses";
 import { examTryQuestions } from "#server/db/schema/exams";
-import { userBadges } from "#server/db/schema/points";
+import { learnerStats, pointEvents, userBadges } from "#server/db/schema/points";
 import { courseProgress } from "#server/db/schema/progress";
 import { createLesson, getLesson, updateLesson } from "#server/features/courses/lessons.service";
 import { createQuestion, getQuestion, removeQuestion, updateQuestion } from "#server/features/courses/questions.service";
 import { createSection } from "#server/features/courses/sections.service";
 import { authorContext, singleChoice } from "#server/features/courses/tests/fixtures";
-import { closeExpiredTries, getExam, saveExamAnswer, startExam, submitExam } from "#server/features/exams/exams.service";
+import { closeExpiredTries, getExam, issueWaitingCertificates, saveExamAnswer, startExam, submitExam } from "#server/features/exams/exams.service";
 import { carryOver } from "#server/features/progress/progress.service";
 import { buildLearnerCourse, unpublish } from "#server/features/progress/tests/fixtures";
 import type { Db } from "#server/utils/db";
@@ -32,6 +32,11 @@ import {
   triesOf,
   TRY_MS,
 } from "./fixtures";
+
+async function streakDaysOf(db: Db, userId: string) {
+  const rows = await db.select({ itemKey: pointEvents.itemKey }).from(pointEvents).where(and(eq(pointEvents.userId, userId), eq(pointEvents.reason, "streak_day"))).all();
+  return rows.map((row) => row.itemKey).sort();
+}
 
 export function defineExamTests(getDb: () => Db) {
   let counter = 0;
@@ -460,5 +465,61 @@ export function defineExamTests(getDb: () => Db) {
     await updateLesson({ ...authorContext(db), input: { id: lesson.id, expectedVersion: lesson.version, title: "Welcome again", durationSeconds: 300, video: { source: "youtube", ref: "dQw4w9WgXcQ" } } });
     expect((await getExam({ db, actor: learner, courseSlug: slug, now: T0 + HOUR })).certificate).not.toBeNull();
     expect(await certificatesOf(db, userId)).toHaveLength(1);
+  });
+
+  it("verifying issues the certificate that waited for it, with 100 points and no streak day; run twice issues one", async () => {
+    const { db, learner, userId, slug } = await ready({ emailVerified: false });
+    const view = await startExam({ db, actor: learner, courseSlug: slug, now: T0 });
+    await answerTry(db, { actor: learner, view, right: 10, now: T0 + SECOND });
+    await submitExam({ db, actor: learner, input: { courseSlug: slug, tryId: view.openTry!.id }, now: T0 + 2 * SECOND });
+    expect(await certificatesOf(db, userId)).toEqual([]);
+
+    const verified = learnerActor(userId, true);
+    const nextDay = T0 + 24 * HOUR;
+    await Promise.all([issueWaitingCertificates({ db, actor: verified, now: nextDay }), issueWaitingCertificates({ db, actor: verified, now: nextDay })]);
+    expect(await issueWaitingCertificates({ db, actor: verified, now: nextDay + SECOND })).toEqual({ issued: 0 });
+
+    expect(await certificatesOf(db, userId)).toHaveLength(1);
+    expect(await courseDonePoints(db, userId)).toEqual([{ points: 100, itemKey: expect.any(String) }]);
+    expect(await streakDaysOf(db, userId)).toEqual([]);
+    const stats = await db.select().from(learnerStats).where(eq(learnerStats.userId, userId)).get();
+    expect(stats).toMatchObject({ totalPoints: 100, currentStreak: 0, lastActiveDate: null });
+    expect(await getExam({ db, actor: verified, courseSlug: slug, now: nextDay })).toMatchObject({ status: "passed", certificatePending: null, certificate: { issuedAt: nextDay } });
+  });
+
+  it("verifying leaves a pass that still misses a lesson waiting, and does nothing for a learner with no pass", async () => {
+    const { db, course, learner, userId, slug } = await ready({ emailVerified: false });
+    const view = await startExam({ db, actor: learner, courseSlug: slug, now: T0 });
+    await createLesson({ ...authorContext(db), input: { type: "video", sectionId: course.sectionId, title: "New", durationSeconds: 60, video: { source: "youtube", ref: "dQw4w9WgXcQ" } } });
+    await answerTry(db, { actor: learner, view, right: 10, now: T0 + SECOND });
+    await submitExam({ db, actor: learner, input: { courseSlug: slug, tryId: view.openTry!.id }, now: T0 + 2 * SECOND });
+
+    expect(await issueWaitingCertificates({ db, actor: learnerActor(userId, true), now: T0 + HOUR })).toEqual({ issued: 0 });
+    expect(await certificatesOf(db, userId)).toEqual([]);
+    const fresh = await ready({ emailVerified: false });
+    expect(await issueWaitingCertificates({ db, actor: learnerActor(fresh.userId, true), now: T0 + HOUR })).toEqual({ issued: 0 });
+  });
+
+  it("a certificate issued on a later day's read (the sweep closed the pass) pays no streak day for that day", async () => {
+    const { db, learner, userId, slug } = await ready();
+    const view = await startExam({ db, actor: learner, courseSlug: slug, now: T0 });
+    await answerTry(db, { actor: learner, view, right: 8, now: T0 + SECOND });
+    await closeExpiredTries({ db, now: view.openTry!.deadlineAt + HOUR });
+    const before = await streakDaysOf(db, userId);
+    await getExam({ db, actor: learner, courseSlug: slug, now: T0 + 24 * HOUR });
+    expect(await certificatesOf(db, userId)).toHaveLength(1);
+    expect(await courseDonePoints(db, userId)).toHaveLength(1);
+    expect(await streakDaysOf(db, userId)).toEqual(before);
+  });
+
+  it("a pass closed by a later day's read after its deadline pays no streak day for that day", async () => {
+    const { db, learner, userId, slug } = await ready();
+    const view = await startExam({ db, actor: learner, courseSlug: slug, now: T0 });
+    await answerTry(db, { actor: learner, view, right: 9, now: T0 + SECOND });
+    const before = await streakDaysOf(db, userId);
+    const read = await getExam({ db, actor: learner, courseSlug: slug, now: T0 + 24 * HOUR });
+    expect(read).toMatchObject({ status: "passed", lastTry: { closedBy: "deadline" }, certificate: { issuedAt: T0 + 24 * HOUR } });
+    expect(await courseDonePoints(db, userId)).toHaveLength(1);
+    expect(await streakDaysOf(db, userId)).toEqual(before);
   });
 }

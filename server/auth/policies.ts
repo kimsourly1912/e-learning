@@ -60,6 +60,14 @@ export const POLICIES = {
   "certificate.listMine": signedIn,
   "certificate.download": signedIn,
   "certificate.fixName": author,
+  // Leaderboards and nickname reports (M12). Visitors view both boards (spec: view only). Reporting needs a verified
+  // email (fewer fake-account reports, owner's decision, Dec 12); you can't report yourself (service and table). The
+  // author reviews the queue.
+  "leaderboard.weekly": anyone,
+  "leaderboard.allTime": anyone,
+  "report.create": verifiedLearner,
+  "report.listOpen": author,
+  "report.resolve": author,
   // Course authoring (M4): the author only.
   "category.list": author,
   "category.create": author,

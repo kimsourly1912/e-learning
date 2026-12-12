@@ -83,7 +83,7 @@ describe("progress procedures", () => {
     expect((await rpc.learn.myLearning()).inProgress).toMatchObject([{ slug: course.slug, completedCount: 1 }]);
 
     const other = clientAs(await newLearner(db, "other"));
-    expect(await other.learn.myLearning()).toEqual({ inProgress: [], finished: [] });
+    expect(await other.learn.myLearning()).toMatchObject({ inProgress: [], finished: [], points: { totalPoints: 0, badges: [] } });
   });
 });
 

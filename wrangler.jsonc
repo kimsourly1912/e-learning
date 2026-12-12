@@ -27,7 +27,7 @@
         "NUXT_EMAIL_FROM": "no-reply@angder.app"
       },
       // Must match server/scheduled-tasks.ts (checked by server/tests/scheduled-tasks.test.ts).
-      "triggers": { "crons": ["*/5 * * * *"] },
+      "triggers": { "crons": ["*/5 * * * *", "5 17 * * 0"] },
       "d1_databases": [
         {
           "binding": "DB",
@@ -63,6 +63,11 @@
           "simple": { "limit": 60, "period": 60 }
         },
         {
+          "name": "RATE_LIMIT_REPORT",
+          "namespace_id": "1005",
+          "simple": { "limit": 5, "period": 60 }
+        },
+        {
           "name": "RATE_LIMIT_AUTH",
           "namespace_id": "1002",
           "simple": { "limit": 20, "period": 60 }
@@ -79,7 +84,7 @@
         "NUXT_PUBLIC_TURNSTILE_SITE_KEY": "",
         "NUXT_EMAIL_FROM": "no-reply@angder.app"
       },
-      "triggers": { "crons": ["*/5 * * * *"] },
+      "triggers": { "crons": ["*/5 * * * *", "5 17 * * 0"] },
       "d1_databases": [
         {
           "binding": "DB",
@@ -110,6 +115,11 @@
           "name": "RATE_LIMIT_EXAM",
           "namespace_id": "2004",
           "simple": { "limit": 60, "period": 60 }
+        },
+        {
+          "name": "RATE_LIMIT_REPORT",
+          "namespace_id": "2005",
+          "simple": { "limit": 5, "period": 60 }
         },
         {
           "name": "RATE_LIMIT_AUTH",

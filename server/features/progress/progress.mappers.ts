@@ -1,5 +1,6 @@
-import type { LessonPageView, MyLearningCourse } from "#shared/contracts/progress";
+import type { LessonPageView, MyLearningCourse, MyPoints } from "#shared/contracts/progress";
 import type { PlayerCourse, PlayerLessonContent, PlayerOutline } from "#server/features/courses";
+import type { PointsSummary } from "#server/features/points";
 import type { PlayerMode } from "./progress.rules";
 import { continueLessonId, percentDone } from "./progress.rules";
 
@@ -85,5 +86,18 @@ export function toMyLearningCourse(parts: MyLearningCourseParts): MyLearningCour
     startedAt: progress.startedAt,
     lastActivityAt: progress.lastActivityAt,
     completedAt: progress.completedAt,
+  };
+}
+
+/** The learner's points on My learning. Badges keep only what the page shows. */
+export function toMyPoints(parts: { summary: PointsSummary; emailVerified: boolean }): MyPoints {
+  const { summary, emailVerified } = parts;
+  return {
+    emailVerified,
+    totalPoints: summary.totalPoints,
+    weekPoints: summary.weekPoints,
+    currentStreak: summary.currentStreak,
+    longestStreak: summary.longestStreak,
+    badges: summary.badges.map((row) => ({ badge: row.badge, awardedAt: row.awardedAt, weekStart: row.weekStart })),
   };
 }

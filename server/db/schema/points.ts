@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { BADGE_IDS } from "#shared/points";
 import { user } from "./auth";
 
 // Points, streaks and badges (data-model.md "Points, streaks, badges and leaderboards").
@@ -7,7 +8,7 @@ import { user } from "./auth";
 // award, and scripts/rebuild-point-totals.sql can rebuild them from the ledger. Only the points feature writes here.
 
 export const POINT_REASONS = ["lesson_done", "quiz_first_pass", "course_done", "streak_day"] as const;
-export const BADGES = ["first_lesson", "first_course", "streak_7", "streak_30", "courses_5", "weekly_top_10"] as const;
+export const BADGES = BADGE_IDS;
 
 export const pointEvents = sqliteTable(
   "point_events",

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { cleanPath } from "#server/utils/path";
-import { checkRateLimit, EXAM_SAVE_ANSWER_PATH, QUIZ_SUBMIT_PATH, rateLimitRules, STRICT_AUTH_PATHS } from "#server/utils/rate-limit";
+import { checkRateLimit, EXAM_SAVE_ANSWER_PATH, QUIZ_SUBMIT_PATH, rateLimitRules, REPORT_CREATE_PATH, STRICT_AUTH_PATHS } from "#server/utils/rate-limit";
 import type { RateLimitBinding } from "#server/utils/rate-limit";
 
 const allowing: RateLimitBinding = { limit: async () => ({ success: true }) };
@@ -109,6 +109,18 @@ describe("rateLimitRules", () => {
       expect(rateLimitRules({ ...base, path, userId: "u1" }).map((rule) => rule.binding)).toEqual(["RATE_LIMIT_RPC"]);
     }
     expect(rateLimitRules({ ...base, path: EXAM_SAVE_ANSWER_PATH, userId: null }).map((rule) => rule.binding)).toEqual(["RATE_LIMIT_RPC"]);
+  });
+
+  it("a learner's nickname report also counts against the report limit, keyed by that learner; a visitor's does not", () => {
+    expect(REPORT_CREATE_PATH).toBe("/rpc/report/create");
+    for (const path of ["/rpc/report/create", "/rpc//report/create", "/rpc/report/create/"]) {
+      expect(rateLimitRules({ ...base, path, userId: "u1" })).toEqual([
+        { binding: "RATE_LIMIT_RPC", key: "rpc:user:u1", failClosed: false },
+        { binding: "RATE_LIMIT_REPORT", key: "report:user:u1", failClosed: false },
+      ]);
+    }
+    expect(rateLimitRules({ ...base, path: REPORT_CREATE_PATH, userId: null }).map((rule) => rule.binding)).toEqual(["RATE_LIMIT_RPC"]);
+    expect(rateLimitRules({ ...base, path: "/rpc/report/resolve", userId: "u1" }).map((rule) => rule.binding)).toEqual(["RATE_LIMIT_RPC"]);
   });
 
   it("password and email auth endpoints use the strict limit by client IP; other paths none", () => {

@@ -8,8 +8,9 @@ import { asc, eq, sql } from "drizzle-orm";
 import { expect, it } from "vitest";
 import type { Actor } from "#server/auth/actor";
 import { learnerStats, pointEvents, userBadges, weeklyPoints } from "#server/db/schema/points";
-import { pointAwardSteps } from "#server/features/points/points.service";
-import type { LearningReason } from "#server/features/points/points.rules";
+import { getPointsSummary, pointAwardSteps, pointReplaySteps } from "#server/features/points/points.service";
+import { LESSON_AWARDS_PER_DAY } from "#server/features/points/points.rules";
+import type { LearningReason, ReplayAward } from "#server/features/points/points.rules";
 import { insertTestUser } from "#server/testing/users";
 import { runBatch } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
@@ -33,11 +34,19 @@ interface AwardOptions {
   now: number;
   emailVerified?: boolean;
   isAuthor?: boolean;
+  payStreak?: boolean;
 }
 
 export async function award(options: AwardOptions) {
-  const { db, userId, reason = "lesson_done", itemKey, now, emailVerified = true, isAuthor = false } = options;
-  await runBatch({ db, steps: pointAwardSteps({ db, actor: learner(userId, emailVerified, isAuthor), reason, itemKey, now }) });
+  const { db, userId, reason = "lesson_done", itemKey, now, emailVerified = true, isAuthor = false, payStreak } = options;
+  const steps = pointAwardSteps({ db, actor: learner(userId, emailVerified, isAuthor), reason, itemKey, now, payStreak });
+  await runBatch({ db, steps });
+}
+
+async function replay(options: { db: Db; userId: string; awards: ReplayAward[]; now: number; isAuthor?: boolean }) {
+  const { db, userId, awards, now, isAuthor = false } = options;
+  const steps = pointReplaySteps({ db, actor: learner(userId, true, isAuthor), awards, now });
+  if (steps.length > 0) await runBatch({ db, steps });
 }
 
 export async function pointsOf(db: Db, userId: string) {
@@ -278,6 +287,116 @@ export function definePointsTests(getDb: () => Db) {
     await award({ db, userId: second, itemKey: "shared-lesson", now: DAY_1 });
     expect((await pointsOf(db, first)).stats).toMatchObject({ totalPoints: 10 });
     expect((await pointsOf(db, second)).stats).toMatchObject({ totalPoints: 10 });
+  });
+
+  it(`pays at most ${LESSON_AWARDS_PER_DAY} lessons a Cambodia day; quizzes and courses aren't capped; the next day pays again`, async () => {
+    const db = getDb();
+    const userId = await newLearner("lesson-cap");
+    for (let lesson = 0; lesson < LESSON_AWARDS_PER_DAY; lesson += 1) {
+      await award({ db, userId, itemKey: `cap-${lesson}`, now: DAY_1 + lesson });
+    }
+    // Two tabs racing for the 21st place, and a later lesson: none pays.
+    await Promise.all([
+      award({ db, userId, itemKey: "over-a", now: DAY_1 + 100 }),
+      award({ db, userId, itemKey: "over-b", now: DAY_1 + 100 }),
+    ]);
+    await award({ db, userId, itemKey: "over-c", now: DAY_1 + 200 });
+    await award({ db, userId, reason: "quiz_first_pass", itemKey: "quiz-1", now: DAY_1 + 300 });
+    await award({ db, userId, reason: "course_done", itemKey: "course-1", now: DAY_1 + 400 });
+
+    const day1 = await pointsOf(db, userId);
+    expect(day1.events.filter((event) => event.reason === "lesson_done")).toHaveLength(LESSON_AWARDS_PER_DAY);
+    expect(day1.stats?.totalPoints).toBe(LESSON_AWARDS_PER_DAY * 5 + 5 + 20 + 100);
+
+    // The next day pays again. (A lesson past the cap is never paid later: it completed once, and completion is what
+    // asks for the award; progress.service.test.ts checks that.)
+    await award({ db, userId, itemKey: "next-day", now: DAY_1 + DAY_MS + 1 });
+    const day2 = await pointsOf(db, userId);
+    expect(day2.events.filter((event) => event.reason === "lesson_done").at(-1)?.itemKey).toBe("next-day");
+    expect(day2.stats).toMatchObject({ totalPoints: day1.stats!.totalPoints + 5 + 5, currentStreak: 2 });
+  });
+
+  it("an award with payStreak false moves no streak and pays no streak day or streak badge", async () => {
+    const db = getDb();
+    const userId = await newLearner("no-streak");
+    await award({ db, userId, reason: "course_done", itemKey: "late-course", now: DAY_1, payStreak: false });
+    const { events, stats, badges } = await pointsOf(db, userId);
+    expect(events).toEqual([{ reason: "course_done", itemKey: "late-course", points: 100 }]);
+    expect(stats).toMatchObject({ totalPoints: 100, currentStreak: 0, longestStreak: 0, lastActiveDate: null });
+    expect(badges.map((row) => row.badge)).toEqual(["first_course"]);
+  });
+
+  it("the verify replay pays each award its own value, in the verify week, with no streak; run twice pays once", async () => {
+    const db = getDb();
+    const userId = await newLearner("replay");
+    const awards: ReplayAward[] = [
+      { reason: "lesson_done", itemKey: "video-1", doneAt: DAY_1 - 3 * DAY_MS },
+      { reason: "lesson_done", itemKey: "document-1", doneAt: DAY_1 - 2 * DAY_MS },
+      { reason: "quiz_first_pass", itemKey: "quiz-1", doneAt: DAY_1 - DAY_MS },
+    ];
+    await replay({ db, userId, awards, now: DAY_1 });
+    await replay({ db, userId, awards, now: DAY_1 + 1000 });
+    await Promise.all([replay({ db, userId, awards, now: DAY_1 + 2000 }), replay({ db, userId, awards, now: DAY_1 + 2000 })]);
+
+    const { events, weeks, stats, badges } = await pointsOf(db, userId);
+    expect(events.map((event) => [event.reason, event.itemKey, event.points]).sort()).toEqual([
+      ["lesson_done", "document-1", 5],
+      ["lesson_done", "video-1", 5],
+      ["quiz_first_pass", "quiz-1", 20],
+    ]);
+    expect(weeks).toEqual([{ userId, weekStart: "2026-12-07", points: 30, reachedAt: DAY_1 }]);
+    expect(stats).toMatchObject({ totalPoints: 30, currentStreak: 0, longestStreak: 0, lastActiveDate: null });
+    expect(badges.map((row) => row.badge)).toEqual(["first_lesson"]);
+
+    // The first learning action after verifying starts the streak at day one, as for any new learner.
+    await award({ db, userId, itemKey: "after-verify", now: DAY_1 + 5000 });
+    expect((await pointsOf(db, userId)).stats).toMatchObject({ totalPoints: 40, currentStreak: 1 });
+  });
+
+  it(`the replay pays the first ${LESSON_AWARDS_PER_DAY} lessons by when they were done, and a later rerun pays no others`, async () => {
+    const db = getDb();
+    const userId = await newLearner("replay-cap");
+    const lessons: ReplayAward[] = Array.from({ length: LESSON_AWARDS_PER_DAY + 5 }, (_, index) => ({
+      reason: "lesson_done",
+      itemKey: `lesson-${String(index).padStart(2, "0")}`,
+      // Done newest first in the list, so the order must come from doneAt.
+      doneAt: DAY_1 - (index + 1) * 60_000,
+    }));
+    await replay({ db, userId, awards: lessons, now: DAY_1 });
+    await replay({ db, userId, awards: lessons, now: DAY_1 + 2 * DAY_MS });
+
+    const paid = (await pointsOf(db, userId)).events.map((event) => event.itemKey).sort();
+    expect(paid).toEqual(lessons.slice(5).map((lesson) => lesson.itemKey).sort());
+    // They fill the verify day's cap: a live lesson that day pays nothing.
+    await award({ db, userId, itemKey: "live-same-day", now: DAY_1 + 1 });
+    expect((await pointsOf(db, userId)).stats?.totalPoints).toBe(LESSON_AWARDS_PER_DAY * 5);
+  });
+
+  it("the replay pays the author's account and an unverified learner nothing", async () => {
+    const db = getDb();
+    const userId = await newLearner("replay-author");
+    await replay({ db, userId, awards: [{ reason: "lesson_done", itemKey: "x", doneAt: DAY_1 }], now: DAY_1, isAuthor: true });
+    expect(pointReplaySteps({ db, actor: learner(userId, false), awards: [{ reason: "lesson_done", itemKey: "x", doneAt: DAY_1 }], now: DAY_1 })).toEqual([]);
+    expect((await pointsOf(db, userId)).events).toEqual([]);
+  });
+
+  it("the summary shows this week's points, and a streak of 0 once a day was missed", async () => {
+    const db = getDb();
+    const userId = await newLearner("summary");
+    expect(await getPointsSummary({ db, userId, now: DAY_1 })).toEqual({ totalPoints: 0, weekPoints: 0, currentStreak: 0, longestStreak: 0, badges: [] });
+
+    // Friday and Saturday of one week, then Monday of the next.
+    await award({ db, userId, itemKey: "fri", now: DAY_1 });
+    await award({ db, userId, itemKey: "sat", now: DAY_1 + DAY_MS });
+    expect(await getPointsSummary({ db, userId, now: DAY_1 + 2 * DAY_MS })).toMatchObject({
+      totalPoints: 20,
+      weekPoints: 20,
+      currentStreak: 2,
+      longestStreak: 2,
+    });
+    const monday = DAY_1 + 3 * DAY_MS;
+    expect(await getPointsSummary({ db, userId, now: monday })).toMatchObject({ totalPoints: 20, weekPoints: 0, currentStreak: 0, longestStreak: 2 });
+    expect((await getPointsSummary({ db, userId, now: monday })).badges).toEqual([{ badge: "first_lesson", awardedAt: DAY_1, weekStart: null }]);
   });
 
   it("the rebuild script gives back the live totals and streaks from the ledger", async () => {

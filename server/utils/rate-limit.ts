@@ -61,7 +61,10 @@ export const QUIZ_SUBMIT_PATH = "/rpc/quiz/submit";
  */
 export const EXAM_SAVE_ANSWER_PATH = "/rpc/exam/saveAnswer";
 
-export type RateLimitBindingName = "RATE_LIMIT_RPC" | "RATE_LIMIT_QUIZ" | "RATE_LIMIT_EXAM" | "RATE_LIMIT_AUTH";
+/** A nickname report: 5 a minute per learner (M12), so one account can't flood the author's review queue. */
+export const REPORT_CREATE_PATH = "/rpc/report/create";
+
+export type RateLimitBindingName = "RATE_LIMIT_RPC" | "RATE_LIMIT_QUIZ" | "RATE_LIMIT_EXAM" | "RATE_LIMIT_REPORT" | "RATE_LIMIT_AUTH";
 
 export interface RateLimitRule {
   binding: RateLimitBindingName;
@@ -85,6 +88,7 @@ export interface RateLimitRulesOptions {
  *   account could fill the database at the general API's rate. A visitor is refused by the procedure (401). Fails
  *   open like the general limit; CI checks the binding is in the built Worker.
  * - exam.saveAnswer, signed in: also RATE_LIMIT_EXAM by user (60 a minute). Fails open like the general limit.
+ * - report.create, signed in: also RATE_LIMIT_REPORT by user (5 a minute). Fails open like the general limit.
  * - Password and email auth endpoints: RATE_LIMIT_AUTH by client IP. Fails closed.
  */
 export function rateLimitRules(options: RateLimitRulesOptions): RateLimitRule[] {
@@ -96,6 +100,7 @@ export function rateLimitRules(options: RateLimitRulesOptions): RateLimitRule[] 
     ];
     if (clean === QUIZ_SUBMIT_PATH && userId) rules.push({ binding: "RATE_LIMIT_QUIZ", key: `quiz:user:${userId}`, failClosed: false });
     if (clean === EXAM_SAVE_ANSWER_PATH && userId) rules.push({ binding: "RATE_LIMIT_EXAM", key: `exam:user:${userId}`, failClosed: false });
+    if (clean === REPORT_CREATE_PATH && userId) rules.push({ binding: "RATE_LIMIT_REPORT", key: `report:user:${userId}`, failClosed: false });
     return rules;
   }
   if (method === "POST" && STRICT_AUTH_PATHS.has(clean)) {

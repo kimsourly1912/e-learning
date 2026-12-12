@@ -8,6 +8,7 @@ import type { EmailPayload } from "#server/features/outbox";
 import { ensureProfile } from "#server/features/profiles";
 import type { Db } from "#server/utils/db";
 import { logError } from "#server/utils/log";
+import { payOnEmailVerified } from "./email-verified";
 import { resetPasswordMessage, verifyEmailMessage } from "./emails";
 
 // Better Auth, set to the project's rules (decision 0005, decision 0013). Built by createAuth so tests can
@@ -84,6 +85,10 @@ export function createAuth(options: CreateAuthOptions) {
     await queueEmail(resetPasswordMessage({ to: data.user.email, url: data.url }));
   }
 
+  async function afterEmailVerification(verified: { id: string; isAuthor?: unknown }) {
+    await payOnEmailVerified({ db, user: verified, now: Date.now() });
+  }
+
   async function addAbsoluteLimit(data: Record<string, unknown>) {
     return { data: { ...data, absoluteExpiresAt: new Date(Date.now() + SESSION_ABSOLUTE_MS) } };
   }
@@ -123,6 +128,8 @@ export function createAuth(options: CreateAuthOptions) {
       autoSignInAfterVerification: true,
       expiresIn: 24 * 60 * 60,
       sendVerificationEmail,
+      // Pays what was earned before verifying and issues waiting certificates (M12, decision 0006).
+      afterEmailVerification,
     },
     // Google accounts come in verified (Google's email_verified claim). Implicit linking to an existing
     // email/password account needs that account to be verified first (Better Auth's default), so nobody can

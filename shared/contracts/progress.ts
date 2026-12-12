@@ -1,5 +1,6 @@
 import * as v from "valibot";
 import { idSchema, LESSON_TYPES, slugSchema } from "#shared/courses";
+import { BADGE_IDS } from "#shared/points";
 import { COURSE_STATUSES } from "./course";
 import { contractBase } from "./base";
 
@@ -76,9 +77,23 @@ export const myLearningCourseSchema = v.object({
   completedAt: v.nullable(v.number()),
 });
 
+export const myPointsSchema = v.object({
+  /** False until the learner verifies their email: nothing is paid before, and verifying pays what was earned. */
+  emailVerified: v.boolean(),
+  totalPoints: v.number(),
+  /** This Cambodia week's points (the weekly board's score). */
+  weekPoints: v.number(),
+  /** Days in a row with a learning action, as of today: 0 once a day was missed. */
+  currentStreak: v.number(),
+  longestStreak: v.number(),
+  /** Oldest first. weekStart is the week of a weekly_top_10 badge, else null. */
+  badges: v.array(v.object({ badge: v.picklist(BADGE_IDS), awardedAt: v.number(), weekStart: v.nullable(v.string()) })),
+});
+
 export const myLearningViewSchema = v.object({
   inProgress: v.array(myLearningCourseSchema),
   finished: v.array(myLearningCourseSchema),
+  points: myPointsSchema,
 });
 
 export const heartbeatInputSchema = v.strictObject({
@@ -114,6 +129,7 @@ export type LessonPageView = v.InferOutput<typeof lessonPageViewSchema>;
 export type PlayerSection = v.InferOutput<typeof playerSectionSchema>;
 export type PlayerLessonSummary = v.InferOutput<typeof playerLessonSummarySchema>;
 export type MyLearningView = v.InferOutput<typeof myLearningViewSchema>;
+export type MyPoints = v.InferOutput<typeof myPointsSchema>;
 export type MyLearningCourse = v.InferOutput<typeof myLearningCourseSchema>;
 export type HeartbeatInput = v.InferOutput<typeof heartbeatInputSchema>;
 export type HeartbeatView = v.InferOutput<typeof heartbeatViewSchema>;

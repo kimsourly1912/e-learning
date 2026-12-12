@@ -3,7 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { actorFromHeaders } from "#server/auth/actor";
 import { createAuth, SESSION_ABSOLUTE_MS, SESSION_IDLE_SECONDS } from "#server/auth/auth";
 import type { Auth } from "#server/auth/auth";
+import { pointEvents } from "#server/db/schema/points";
 import { profiles } from "#server/db/schema/profiles";
+import { completeDocument, openLesson } from "#server/features/progress/progress.service";
+import { buildLearnerCourse } from "#server/features/progress/tests/fixtures";
 import { session, user } from "#server/db/schema/auth";
 import type { EmailPayload } from "#server/features/outbox";
 import { createTestDb } from "#server/testing/db";
@@ -112,6 +115,26 @@ describe("sign-up", () => {
     const headers = await signUp();
     await db.update(user).set({ isAuthor: true });
     expect(await actorFromHeaders({ auth, headers, now: Date.now() })).toMatchObject({ isAuthor: true });
+  });
+
+  it("verifying the email pays the lesson finished before it, once, with no streak day", async () => {
+    const headers = await signUp();
+    const actor = await actorFromHeaders({ auth, headers, now: Date.now() });
+    if (actor.kind !== "user") throw new Error("expected a user");
+    const course = await buildLearnerCourse(db, { slug: "verify-replay" });
+    await openLesson({ db, actor, courseSlug: course.slug, lessonId: course.documentId, now: Date.now() });
+    await completeDocument({ db, actor, lessonId: course.documentId, now: Date.now() });
+    expect(await db.select().from(pointEvents).all()).toEqual([]);
+
+    const link = new URL(/https?:\/\/\S+/.exec(emails[0]?.text ?? "")![0]);
+    const verify = () => auth.handler(new Request(`${BASE_URL}${link.pathname}${link.search}`, { headers: { origin: BASE_URL } }));
+    expect((await verify()).status).toBeLessThan(400);
+    expect(await actorFromHeaders({ auth, headers, now: Date.now() })).toMatchObject({ emailVerified: true });
+    // A second click on the link (the token is single-use or already spent) pays nothing more.
+    await verify();
+
+    const rows = await db.select({ userId: pointEvents.userId, reason: pointEvents.reason, itemKey: pointEvents.itemKey, points: pointEvents.points }).from(pointEvents).all();
+    expect(rows).toEqual([{ userId: actor.userId, reason: "lesson_done", itemKey: course.documentId, points: 5 }]);
   });
 
   it("a password reset request queues the reset email", async () => {

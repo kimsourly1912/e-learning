@@ -1,2 +1,3 @@
 // Public door of the exams feature (final exam tries). Other code imports from here only.
-export { closeExpiredTries } from "./exams.service";
+export { closeExpiredTries, issueWaitingCertificates } from "./exams.service";
+export type { IssueWaitingCertificatesOptions } from "./exams.service";

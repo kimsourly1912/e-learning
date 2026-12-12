@@ -1,4 +1,4 @@
-import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { courseProgress, lessonProgress } from "#server/db/schema/progress";
 import type { Db } from "#server/utils/db";
 
@@ -36,6 +36,25 @@ export function listCompletedLessons(options: { db: Db; userId: string; courseId
         eq(lessonProgress.userId, userId),
         courseId === undefined ? undefined : eq(lessonProgress.courseId, courseId),
         isNotNull(lessonProgress.completedAt),
+      ),
+    )
+    .all();
+}
+
+/**
+ * The learner's paid kinds of finished lessons, for the verify replay: done by watching, reading or passing the quiz.
+ * Carried-over videos pay nothing (agreed, M8), so they are left out here.
+ */
+export function listFinishedLessonsToPay(options: { db: Db; userId: string }) {
+  const { db, userId } = options;
+  return db
+    .select({ lessonId: lessonProgress.lessonId, completedVia: lessonProgress.completedVia, completedAt: lessonProgress.completedAt })
+    .from(lessonProgress)
+    .where(
+      and(
+        eq(lessonProgress.userId, userId),
+        isNotNull(lessonProgress.completedAt),
+        inArray(lessonProgress.completedVia, ["video", "document", "quiz"]),
       ),
     )
     .all();

@@ -11,6 +11,7 @@ import type { RateLimitBinding, RateLimitBindingName } from "#server/utils/rate-
 // - quiz.submit: also RATE_LIMIT_QUIZ, per learner and tighter, because every try is stored (M9).
 // - exam.saveAnswer: also RATE_LIMIT_EXAM, per learner and tighter (decision 0030). Learners sharing one IP (a
 //   school, a mobile network) are counted apart.
+// - report.create: also RATE_LIMIT_REPORT, per learner, 5 a minute (M12), so one account can't flood the queue.
 // - Password and email auth endpoints: RATE_LIMIT_AUTH, keyed by client IP, strict. A missing or failing
 //   limiter refuses the request (503): there the limit is the protection.
 
