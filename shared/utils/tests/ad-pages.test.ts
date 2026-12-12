@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { crossesAdBoundary, isAdPage, needsFullLoad } from "#shared/utils/ad-pages";
+import { adsenseSlot, crossesAdBoundary, isAdPage, needsFullLoad } from "#shared/utils/ad-pages";
 
 describe("ad pages", () => {
   it("are home, the catalog and a course page only", () => {
@@ -46,6 +46,13 @@ describe("ad pages", () => {
     expect(needsFullLoad({ from: "/", to: "/learn/intro-sql/exam", firstLoad: true, adsenseClient: adsOn })).toBe(false);
     for (const off of ["", undefined, "ca-pub-123"]) {
       expect(needsFullLoad({ from: "/", to: "/my-learning", firstLoad: false, adsenseClient: off }), String(off)).toBe(false);
+    }
+  });
+
+  it("accept only a 10 digit ad unit id", () => {
+    expect(adsenseSlot("1234567890")).toBe("1234567890");
+    for (const bad of ["", "123", "12345678901", "abcdefghij", undefined, 1234567890]) {
+      expect(adsenseSlot(bad), String(bad)).toBeUndefined();
     }
   });
 });

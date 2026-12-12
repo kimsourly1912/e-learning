@@ -46,15 +46,21 @@ next one when it starts waiting. The first deploy creates the `learn.angder.app`
 
 ## Ads and legal pages
 
-1. Write the privacy policy and terms ([docs/legal/](legal/privacy-policy.md)); part B puts them on `/privacy` and
-   `/terms`. The privacy policy must say backups are kept 30 days.
+1. Write the privacy policy and terms ([docs/legal/](legal/privacy-policy.md)): write below the marker line in each
+   file, and `/privacy` and `/terms` show it after the next deploy (until then they say "being written"). The privacy
+   policy must say backups are kept 30 days; the tests fail if a published one doesn't. Also say how to change the
+   consent choice (home page, footer link "Privacy and cookie settings").
 2. Apply to AdSense with `learn.angder.app` once production runs with the legal pages.
 3. After approval: put the publisher id (`ca-pub-` and 16 digits) in `NUXT_PUBLIC_ADSENSE_CLIENT` (`env.production`;
    on staging too, to try ads there first). Ad pages then get the nonce CSP (decision 0037), and `/ads.txt` serves the
    line `google.com, pub-…, DIRECT, f08c47fec0942fa0`. AdSense reads `ads.txt` on the root domain: put the same line at
    `https://angder.app/ads.txt`. (Needs checking: AdSense's help pages couldn't be read from the build container.)
-4. In AdSense, Privacy & messaging: create the European regulations message for the EEA, the UK and Switzerland, and
-   link the privacy policy from it.
+4. In AdSense, make one responsive display ad unit and put its 10-digit id in `NUXT_PUBLIC_ADSENSE_SLOT` (same place as
+   the publisher id). Until it is set, ad pages load AdSense but show no ad box.
+5. In AdSense, Privacy & messaging: create the European regulations message for the EEA, the UK and Switzerland, and
+   link the privacy policy from it. Then open the home page, click "Privacy and cookie settings" in the footer and check
+   the message opens again (the site calls `googlefc.showRevocationMessage`; Google's help pages couldn't be read while
+   building it, so check the name in AdSense's own instructions).
 
 ## Backup keys
 

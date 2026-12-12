@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "@nuxt/test-utils/playwright";
+import { blockGoogleAds, withoutBlockedRequests } from "./ads-helpers";
 
 // Smoke tests of the built Worker: pages render with their strict CSP and no errors, every response
 // carries the security headers, the API answers, and every error made before oRPC runs has the one
@@ -16,6 +17,7 @@ function collectProblems(page: Page) {
 
 test("home page renders with the ad page nonce CSP and no browser errors", async ({ page, goto }) => {
   const problems = collectProblems(page);
+  await blockGoogleAds(page);
   // e2e:serve sets a test AdSense publisher id, so home gets the ad page CSP (decision 0037). Hydration needs Nuxt's
   // config script and entry module to run by their nonce, and the chunks they import to run through 'strict-dynamic'.
   const response = await goto("/", { waitUntil: "hydration" });
@@ -37,7 +39,7 @@ test("home page renders with the ad page nonce CSP and no browser errors", async
   expect(again.headers()["content-security-policy"]).not.toContain(`'nonce-${nonce}'`);
 
   await expect(page.locator("#__nuxt")).not.toBeEmpty();
-  expect(problems).toEqual([]);
+  expect(withoutBlockedRequests(problems)).toEqual([]);
 });
 
 test("only home, the catalog and course pages get the ad page CSP; learning and personal pages keep the strict CSP", async ({

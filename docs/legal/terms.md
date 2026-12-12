@@ -13,4 +13,10 @@ Points the spec already decides (check each when you write the terms):
 - [ ] Learners may delete their account at any time from settings.
 - [ ] _[OWNER: acceptable use, content ownership, liability, governing law, changes to the terms]_
 
-_[OWNER: write the terms here]_
+How it is shown: `/terms` shows only what is **below the marker line**. Write it there in plain text: `#` and `##`
+headings, `- ` bullet lists, and paragraphs separated by a blank line. Replace the placeholder line; while any
+`[OWNER` is left below the marker, the page says the text is being written. Everything above the marker is for you
+and is never shown.
+
+<!-- PAGE TEXT BELOW -->
+[OWNER: write the terms here]

@@ -5,7 +5,18 @@ When the owner answers, move the answer into the right doc (spec, data model or 
 
 ## Waiting on the owner
 
-None right now.
+### Ad boxes and the consent link (M14 part B)
+
+I built the smallest version; say if you want it different.
+
+1. **One ad box at the bottom** of home, the catalog (when it lists courses) and each course page, all from one
+   responsive AdSense display unit. You make that unit in AdSense and put its 10-digit id in `NUXT_PUBLIC_ADSENSE_SLOT`.
+   Until then the pages load AdSense (and its consent message) but show no box. Recommendation: keep one box until you
+   have a month of AdSense data, then decide whether more boxes are worth the clutter.
+2. **"Privacy and cookie settings"** is in the footer on the three ad pages only, because Google's consent message is
+   loaded by the AdSense code, which only those pages load. On other pages there is no such link; your privacy policy
+   should say how to change the choice (open the home page, use the footer link). Recommendation: keep it so, to stay
+   inside decision 0037's "no ad code on any other page".
 
 ## Answered
 

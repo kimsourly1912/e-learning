@@ -21,7 +21,7 @@
     "db:generate": "nuxt db generate",
     "test:server": "vitest run --project server",
     "test:nuxt": "vitest run --project nuxt",
-    "e2e:serve": "rm -rf .wrangler/e2e-state && wrangler d1 migrations apply DB --local --env staging --config wrangler.jsonc --persist-to .wrangler/e2e-state && wrangler dev --config .output/server/wrangler.json --persist-to .wrangler/e2e-state --port 8787 --ip 127.0.0.1 --local-upstream 127.0.0.1:8787 --var NUXT_PUBLIC_SITE_URL:http://127.0.0.1:8787 --var NUXT_PUBLIC_ADSENSE_CLIENT:ca-pub-0000000000000000 --var NUXT_BETTER_AUTH_SECRET:e2e-only-auth-secret-not-used-by-any-deployed-worker --var NUXT_TURNSTILE_SECRET_KEY:1x0000000000000000000000000000000AA --var NUXT_PUBLIC_TURNSTILE_SITE_KEY:1x00000000000000000000AA",
+    "e2e:serve": "rm -rf .wrangler/e2e-state && wrangler d1 migrations apply DB --local --env staging --config wrangler.jsonc --persist-to .wrangler/e2e-state && wrangler dev --config .output/server/wrangler.json --persist-to .wrangler/e2e-state --port 8787 --ip 127.0.0.1 --local-upstream 127.0.0.1:8787 --var NUXT_PUBLIC_SITE_URL:http://127.0.0.1:8787 --var NUXT_PUBLIC_ADSENSE_CLIENT:ca-pub-0000000000000000 --var NUXT_PUBLIC_ADSENSE_SLOT:0000000000 --var NUXT_BETTER_AUTH_SECRET:e2e-only-auth-secret-not-used-by-any-deployed-worker --var NUXT_TURNSTILE_SECRET_KEY:1x0000000000000000000000000000000AA --var NUXT_PUBLIC_TURNSTILE_SITE_KEY:1x00000000000000000000AA",
     "test:e2e": "playwright test",
     "backup:decrypt": "node server/backup/decrypt-cli.ts"
   },

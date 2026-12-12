@@ -1,0 +1,222 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "@nuxt/test-utils/playwright";
+import { rpcAs, seedAuthor, seedLearner } from "./author-helpers";
+import { blockGoogleAds, withoutBlockedRequests } from "./ads-helpers";
+import { answerAll, collectProblems, HOST, signIn } from "./exam-helpers";
+
+// M14 part B on the built Worker. e2e:serve sets a test AdSense publisher id and ad unit id, so ad pages run with the
+// nonce CSP (decision 0037) while everything else keeps the strict CSP.
+// - Ad pages load the AdSense loader with the response's nonce; a move into a lesson or a legal page is a full page load
+//   that leaves no ad script behind.
+// - One flow: sign up, study, pass a quiz, pass the exam, open the verify link ("Valid"); in the whole flow, and on
+//   settings and the legal pages, no ad script and no request to Google's ad hosts.
+// Requests to Google are aborted, so the tests stay offline.
+
+const DUMMY_TURNSTILE_TOKEN = "XXXX.DUMMY.TOKEN.XXXX";
+
+async function expectNoAds(page: Page, label: string) {
+  await expect(page.locator("script[src*=googlesyndication], ins.adsbygoogle, [data-testid=ad-unit]"), label).toHaveCount(0);
+  await expect(page.getByTestId("consent-settings"), label).toHaveCount(0);
+  expect(await page.evaluate(() => "adsbygoogle" in window), label).toBe(false);
+}
+
+/** A published course: one document, one one-question quiz, and 20 exam questions at 10 per try. */
+async function publishLaunchCourse(page: Page, goto: (url: string, options: { waitUntil: "hydration" }) => Promise<unknown>, suffix: string) {
+  const email = `launch-author-${suffix}@example.com`;
+  const password = "author password long enough";
+  await seedAuthor(email, password);
+  await goto("/sign-in?returnTo=/author", { waitUntil: "hydration" });
+  await signIn(page, email, password);
+  await page.waitForURL((url) => url.pathname === "/author");
+  const rpc = rpcAs(page, HOST);
+
+  const category = await rpc.category.create({ name: `Launch ${suffix}`, slug: `launch-${suffix}` });
+  const title = `Launch course ${suffix}`;
+  const slug = `launch-course-${suffix}`;
+  let course = await rpc.course.create({ title, slug });
+  course = await rpc.section.create({ courseId: course.id, title: "Basics" });
+  const sectionId = course.sections[0]?.id ?? "";
+  const reading = await rpc.lesson.create({ type: "document", sectionId, title: "Read this", durationSeconds: 60 });
+  await rpc.lesson.update({
+    id: reading.id,
+    expectedVersion: reading.version,
+    title: "Read this",
+    durationSeconds: 60,
+    documentBody: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "The reading text." }] }] },
+  });
+  const quiz = await rpc.lesson.create({ type: "quiz", sectionId, title: "Check it", durationSeconds: 60 });
+  await rpc.question.create({ pool: "lesson", lessonId: quiz.id, question: { type: "true_false", prompt: "A primary key may repeat.", explanation: "A primary key is unique.", correct: false } });
+  for (let n = 1; n <= 20; n += 1) {
+    await rpc.question.create({ pool: "exam", sectionId, question: { type: "true_false", prompt: `Claim ${n}`, explanation: null, correct: n % 2 === 0 } });
+  }
+  course = await rpc.course.get({ id: course.id });
+  course = await rpc.course.update({ id: course.id, expectedVersion: course.version, title, slug, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10 });
+  await rpc.course.publish({ id: course.id, expectedVersion: course.version });
+  return { slug, title, readingId: reading.id, quizId: quiz.id };
+}
+
+test("ad pages load AdSense with the response's nonce, and a move to a lesson or a legal page leaves no ad script behind", async ({ page, goto, browser }) => {
+  test.setTimeout(120_000);
+  const suffix = `a${Date.now().toString(36)}`;
+  const course = await publishLaunchCourse(page, goto, suffix);
+
+  const visitorContext = await browser.newContext();
+  const visitor = await visitorContext.newPage();
+  const problems = collectProblems(visitor);
+  const googleRequests = await blockGoogleAds(visitor);
+
+  // A course page: the nonce CSP, a loader that carries this response's nonce, one ad box, and the consent link.
+  const coursePage = await visitor.goto(`${HOST}/courses/${course.slug}`, { waitUntil: "load" });
+  const csp = coursePage?.headers()["content-security-policy"] ?? "";
+  const nonce = /script-src 'nonce-([A-Za-z0-9+/=]+)' 'strict-dynamic'/.exec(csp)?.[1];
+  expect(nonce).toBeDefined();
+  const loader = visitor.locator("script[src*='adsbygoogle.js']");
+  // Counted after Nuxt has hydrated: the browser's own head code must not add a second loader.
+  await visitor.waitForFunction(() => (window as unknown as { useNuxtApp?: () => { isHydrating: boolean } }).useNuxtApp?.().isHydrating === false);
+  await expect(loader).toHaveCount(1);
+  expect(await loader.getAttribute("src")).toBe("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-0000000000000000");
+  expect(await loader.evaluate((element) => (element as HTMLScriptElement).nonce)).toBe(nonce);
+  await expect(visitor.locator("ins.adsbygoogle")).toHaveAttribute("data-ad-slot", "0000000000");
+  await expect(visitor.getByTestId("ad-unit")).toHaveCount(1);
+  await expect(visitor.getByTestId("consent-settings")).toBeVisible();
+  await expect.poll(() => googleRequests.some((url) => url.includes("adsbygoogle.js"))).toBe(true);
+
+  // The visitor opens the footer's consent link: Google's own script isn't loaded here (offline), so nothing opens,
+  // and nothing breaks.
+  await visitor.getByTestId("consent-settings").click();
+
+  // Home and the catalog show an ad box too (this course is published, so they are not empty).
+  for (const path of ["/", "/courses"]) {
+    await visitor.goto(`${HOST}${path}`, { waitUntil: "load" });
+    await expect(visitor.locator("script[src*='adsbygoogle.js']"), path).toHaveCount(1);
+    await expect(visitor.getByTestId("ad-unit"), path).toHaveCount(1);
+  }
+
+  // Into a lesson: a full page load (the marker on `window` is gone), the strict CSP, no ad script, no ad box.
+  await visitor.goto(`${HOST}/courses/${course.slug}`, { waitUntil: "load" });
+  await expect(visitor.getByTestId("ad-unit")).toHaveCount(1);
+  await visitor.evaluate(() => {
+    (window as unknown as { marker: number }).marker = 1;
+  });
+  const lessonDocument = visitor.waitForResponse((response) => response.request().resourceType() === "document" && new URL(response.url()).pathname.startsWith("/learn/"));
+  await visitor.getByRole("link", { name: "Start learning free" }).first().click();
+  const lessonCsp = (await lessonDocument).headers()["content-security-policy"] ?? "";
+  expect(lessonCsp).toContain("script-src 'self' ");
+  expect(lessonCsp).not.toContain("nonce-");
+  await expect(visitor.getByTestId(`outline-lesson-${course.readingId}`)).toBeVisible();
+  expect(await visitor.evaluate(() => "marker" in window)).toBe(false);
+  await expectNoAds(visitor, "lesson after a course page");
+
+  // Back to the catalog, then into the privacy policy from the footer: each a full page load with its own CSP.
+  const catalogDocument = visitor.waitForResponse((response) => response.request().resourceType() === "document" && new URL(response.url()).pathname === "/courses");
+  await visitor.getByRole("link", { name: "Courses", exact: true }).first().click();
+  expect((await catalogDocument).headers()["content-security-policy"]).toContain("'strict-dynamic'");
+  await expect(visitor.getByTestId("ad-unit")).toHaveCount(1);
+  const privacyDocument = visitor.waitForResponse((response) => response.request().resourceType() === "document" && new URL(response.url()).pathname === "/privacy");
+  await visitor.getByRole("link", { name: "Privacy policy" }).click();
+  expect((await privacyDocument).headers()["content-security-policy"]).not.toContain("nonce-");
+  await expect(visitor.getByRole("heading", { name: "Privacy policy" })).toBeVisible();
+  await expectNoAds(visitor, "privacy after the catalog");
+
+  expect(withoutBlockedRequests(problems)).toEqual([]);
+  await visitorContext.close();
+});
+
+test("the privacy policy and the terms render with the strict CSP, no errors and the footer links", async ({ page, goto }) => {
+  const problems = collectProblems(page);
+  const googleRequests = await blockGoogleAds(page);
+  for (const [path, heading] of [["/privacy", "Privacy policy"], ["/terms", "Terms of use"]] as const) {
+    const response = await goto(path, { waitUntil: "hydration" });
+    expect(response?.status(), path).toBe(200);
+    const headers = response?.headers() ?? {};
+    const csp = headers["content-security-policy"] ?? "";
+    expect(csp, path).toContain("script-src 'self' ");
+    expect(csp, path).not.toContain("nonce-");
+    expect(csp, path).not.toContain("unsafe-eval");
+    // Kept by the visitor's own browser a minute, and open to search engines in production (staging sends noindex).
+    expect(headers["cache-control"], path).toBe("public, max-age=60");
+    await expect(page.getByRole("heading", { name: heading, level: 1 }), path).toBeVisible();
+    // Until the owner has written the text, the page says so; once written, it shows that text and no notes.
+    await expect(page.getByTestId("legal-placeholder").or(page.getByTestId("legal-text")), path).toBeVisible();
+    await expect(page.getByText("PLACEHOLDER"), path).toHaveCount(0);
+    await expect(page.locator("footer").getByRole("link", { name: "Privacy policy" }), path).toHaveAttribute("href", "/privacy");
+    await expect(page.locator("footer").getByRole("link", { name: "Terms of use" }), path).toHaveAttribute("href", "/terms");
+    await expectNoAds(page, path);
+  }
+  expect(googleRequests).toEqual([]);
+  expect(problems).toEqual([]);
+});
+
+test("done when: sign up, study, pass a quiz, pass the exam and open the verify link; no ad on any learning, verify, legal or settings page", async ({ page, goto, browser }) => {
+  test.setTimeout(240_000);
+  const suffix = `f${Date.now().toString(36)}`;
+  const course = await publishLaunchCourse(page, goto, suffix);
+
+  const learnerContext = await browser.newContext();
+  const learner = await learnerContext.newPage();
+  const problems = collectProblems(learner);
+  const googleRequests = await blockGoogleAds(learner);
+
+  // Sign up. Turnstile's test secret still calls Cloudflare, so the real sign-up runs only with internet (CI sets
+  // E2E_NETWORK=1); without it a seeded learner stands in, and the rest of the flow is the same.
+  const email = `launch-learner-${suffix}@example.com`;
+  const password = "learner password long enough";
+  if (process.env.E2E_NETWORK) {
+    const signUp = await learnerContext.request.post(`${HOST}/api/auth/sign-up/email`, {
+      headers: { origin: HOST, "content-type": "application/json", "x-captcha-response": DUMMY_TURNSTILE_TOKEN },
+      data: { email, password, name: "Launch Learner" },
+    });
+    expect(signUp.status()).toBe(200);
+  } else {
+    await seedLearner(email, password);
+  }
+
+  // The visitor starts on the course page, is asked to sign in at the lesson, and comes back to it.
+  const lessonPath = `/learn/${course.slug}/${course.readingId}`;
+  await learner.goto(`${HOST}/sign-in?returnTo=${encodeURIComponent(lessonPath)}`);
+  await signIn(learner, email, password);
+  await learner.waitForURL((url) => url.pathname === lessonPath);
+  await expectNoAds(learner, "lesson");
+
+  // Study: the reading, then the quiz.
+  await expect(learner.getByText("The reading text.")).toBeVisible();
+  await learner.getByTestId("mark-complete").click();
+  await expect(learner.getByTestId("document-done")).toBeVisible();
+  await learner.getByTestId(`outline-lesson-${course.quizId}`).click();
+  await learner.waitForURL((url) => url.pathname === `/learn/${course.slug}/${course.quizId}`);
+  await learner.getByTestId("quiz-question-1").getByRole("radio", { name: "False" }).click();
+  await learner.getByTestId("quiz-submit").click();
+  await expect(learner.getByTestId("quiz-score")).toContainText("Passed: 100%");
+  await expectNoAds(learner, "quiz lesson");
+  await expect(learner.getByTestId("course-percent")).toContainText("2 of 2 done · 100%");
+
+  // The exam: name, start, answer every question right, submit.
+  await learner.getByTestId("outline-exam").click();
+  await learner.waitForURL((url) => url.pathname === `/learn/${course.slug}/exam`);
+  await learner.getByTestId("certificate-name").fill("Launch Learner");
+  await learner.getByTestId("certificate-name-save").click();
+  await expect(learner.getByTestId("exam-certificate-name")).toContainText("Launch Learner");
+  await learner.getByTestId("exam-start").click();
+  await answerAll(learner, () => true);
+  await expectNoAds(learner, "exam");
+  await learner.getByTestId("exam-submit").click();
+  await expect(learner.getByTestId("exam-certificate")).toContainText("Launch Learner");
+  const certificateId = (await learner.getByTestId("exam-certificate").locator(".font-mono").innerText()).trim();
+
+  // The verify link: "Valid", with no ad.
+  await learner.goto(`${HOST}/verify/${certificateId}`);
+  await expect(learner.getByTestId("verify-status")).toHaveText("Valid");
+  await expect(learner.getByTestId("verify-name")).toHaveText("Launch Learner");
+  await expectNoAds(learner, "verify");
+
+  // Settings (signed in), and the legal pages while signed in.
+  for (const path of ["/settings", "/privacy", "/terms", "/my-learning"]) {
+    await learner.goto(`${HOST}${path}`);
+    await expect(learner.locator("main, body").first(), path).toBeVisible();
+    await expectNoAds(learner, path);
+  }
+
+  expect(googleRequests).toEqual([]);
+  expect(withoutBlockedRequests(problems).filter((problem) => !problem.includes("409"))).toEqual([]);
+  await learnerContext.close();
+});

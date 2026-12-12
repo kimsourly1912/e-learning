@@ -42,3 +42,4 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0036](0036-account-deletion-cleanup-and-stats.md) | Account deletion, the daily cleanup job and author stats | Accepted |
 | [0037](0037-ad-pages-get-a-nonce-csp.md) | Ad pages get a nonce CSP; every other page keeps the hash CSP | Accepted |
 | [0038](0038-nightly-encrypted-backup-worker.md) | A separate backup Worker dumps D1 nightly, encrypted for the owner's key | Accepted |
+| [0039](0039-legal-pages-show-the-owners-text-and-ads-use-one-unit.md) | Legal pages show the owner's text below a marker; ads use one responsive unit | Accepted |

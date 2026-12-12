@@ -22,6 +22,7 @@ export interface WranglerFile {
 const REQUIRED_RATE_LIMITS = ["RATE_LIMIT_RPC", "RATE_LIMIT_QUIZ", "RATE_LIMIT_EXAM", "RATE_LIMIT_REPORT", "RATE_LIMIT_AUTH"];
 const PLACEHOLDER_DATABASE_ID = "00000000-0000-0000-0000-000000000000";
 const ADSENSE_CLIENT_RE = /^ca-pub-\d{16}$/;
+const ADSENSE_SLOT_RE = /^\d{10}$/;
 
 export function readJsonc(path: string) {
   const { config, error } = ts.parseConfigFileTextToJson(path, readFileSync(path, "utf8"));
@@ -54,7 +55,7 @@ export function checkWorkerConfig(built: WorkerConfig, source: WorkerConfig) {
     problems.push(`crons are ${JSON.stringify(crons)}, expected ${JSON.stringify(expectedCrons)}`);
   }
 
-  for (const name of ["NUXT_PUBLIC_SITE_URL", "NUXT_SEARCH_INDEXING", "NUXT_PUBLIC_ADSENSE_CLIENT"]) {
+  for (const name of ["NUXT_PUBLIC_SITE_URL", "NUXT_SEARCH_INDEXING", "NUXT_PUBLIC_ADSENSE_CLIENT", "NUXT_PUBLIC_ADSENSE_SLOT"]) {
     if (built.vars?.[name] !== source.vars?.[name]) problems.push(`${name} differs`);
   }
   return problems;
@@ -80,6 +81,10 @@ export function checkDeployValues(environment: string, source: WorkerConfig) {
   const adsense = source.vars?.NUXT_PUBLIC_ADSENSE_CLIENT;
   if (adsense !== undefined && adsense !== "" && !ADSENSE_CLIENT_RE.test(adsense)) {
     problems.push("NUXT_PUBLIC_ADSENSE_CLIENT must be empty or ca-pub- and 16 digits");
+  }
+  const slot = source.vars?.NUXT_PUBLIC_ADSENSE_SLOT;
+  if (slot !== undefined && slot !== "" && !ADSENSE_SLOT_RE.test(slot)) {
+    problems.push("NUXT_PUBLIC_ADSENSE_SLOT must be empty or 10 digits");
   }
   return problems;
 }

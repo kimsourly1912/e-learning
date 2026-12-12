@@ -28,7 +28,8 @@
         "NUXT_EMAIL_FROM": "no-reply@angder.app",
         // Empty: no ads, strict CSP on every page. Set it to the AdSense publisher id to try ads and their CSP here.
         // NUXT_SEARCH_INDEXING is left out on purpose: staging sends noindex on every response.
-        "NUXT_PUBLIC_ADSENSE_CLIENT": ""
+        "NUXT_PUBLIC_ADSENSE_CLIENT": "",
+        "NUXT_PUBLIC_ADSENSE_SLOT": ""
       },
       // Must match server/scheduled-tasks.ts (checked by server/tests/scheduled-tasks.test.ts).
       "triggers": { "crons": ["*/5 * * * *"] },
@@ -93,7 +94,8 @@
         // Only production is open to search engines; /verify/** still sends noindex (decision 0031).
         "NUXT_SEARCH_INDEXING": "true",
         // The AdSense publisher id (ca-pub-...), once AdSense approves the site. Empty: no ads, strict CSP everywhere.
-        "NUXT_PUBLIC_ADSENSE_CLIENT": ""
+        "NUXT_PUBLIC_ADSENSE_CLIENT": "",
+        "NUXT_PUBLIC_ADSENSE_SLOT": ""
       },
       "triggers": { "crons": ["*/5 * * * *"] },
       "d1_databases": [

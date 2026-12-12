@@ -26,6 +26,16 @@ export function adsenseClient(value: unknown) {
   return typeof value === "string" && ADSENSE_CLIENT_RE.test(value) ? value : undefined;
 }
 
+const ADSENSE_SLOT_RE = /^\d{10}$/;
+
+/**
+ * The id of the one responsive ad unit made in AdSense (10 digits), or undefined when none is set or it is malformed.
+ * Without it the pages show no ad boxes, but the AdSense loader and the consent message still load.
+ */
+export function adsenseSlot(value: unknown) {
+  return typeof value === "string" && ADSENSE_SLOT_RE.test(value) ? value : undefined;
+}
+
 export interface FullLoadCheck {
   /** The path the browser is on ("/courses/sql"). */
   from: string;

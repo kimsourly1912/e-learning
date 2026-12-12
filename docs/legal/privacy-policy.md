@@ -20,4 +20,10 @@ What the policy must cover (from the spec and decisions; check each when you wri
       Vimeo (lesson videos).
 - [ ] _[OWNER: anything else you want to say]_
 
-_[OWNER: write the policy here]_
+How it is shown: `/privacy` shows only what is **below the marker line**. Write it there in plain text: `#` and `##`
+headings, `- ` bullet lists, and paragraphs separated by a blank line. Replace the placeholder line; while any
+`[OWNER` is left below the marker, the page says the text is being written. Everything above the marker is for you
+and is never shown.
+
+<!-- PAGE TEXT BELOW -->
+[OWNER: write the policy here]
