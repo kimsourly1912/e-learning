@@ -71,3 +71,38 @@ export function parseFileName(name: string): ParsedFileName | null {
   const kind = KINDS_BY_EXTENSION[extension];
   return kind ? { name, kind } : null;
 }
+
+/** An upload no saved course or lesson points at is deleted this long after its upload (owner's decision, M13). */
+export const UNSAVED_UPLOAD_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
+
+export interface ParsedFileKey {
+  folder: FileFolder;
+  ownerId: string;
+}
+
+const KEY_PATTERN = /^([a-z-]+)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/([^/]+)$/;
+
+/** The folder and owner id of a key this feature writes, or null for any other key. */
+export function parseFileKey(key: string): ParsedFileKey | null {
+  const match = KEY_PATTERN.exec(key);
+  if (!match) return null;
+  const [, folderName, ownerId, name] = match;
+  const folder = (Object.keys(FILE_FOLDERS) as FileFolder[]).find((candidate) => FILE_FOLDERS[candidate] === folderName);
+  if (!folder || !ownerId || !name || !parseFileName(name)) return null;
+  return { folder, ownerId };
+}
+
+export interface FileOwnerRows {
+  /** Course id -> its cover key. */
+  covers: Map<string, string | null>;
+  /** Lesson id -> its PDF key and the image keys its saved text shows. */
+  lessons: Map<string, { pdfKey: string | null; imageKeys: string[] }>;
+}
+
+/** True when a saved row points at the key: the course's cover, the lesson's PDF or an image in its saved text. */
+export function isFileKeySaved(key: string, parsed: ParsedFileKey, owners: FileOwnerRows) {
+  if (parsed.folder === "cover") return owners.covers.get(parsed.ownerId) === key;
+  const lesson = owners.lessons.get(parsed.ownerId);
+  if (!lesson) return false;
+  return parsed.folder === "lessonPdf" ? lesson.pdfKey === key : lesson.imageKeys.includes(key);
+}

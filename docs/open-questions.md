@@ -5,7 +5,23 @@ When the owner answers, move the answer into the right doc (spec, data model or 
 
 ## Waiting on the owner
 
-None right now.
+### Account deletion, cleanup periods and author stats (asked 2026-12-12, M13 part A)
+
+1. **The deletion's audit row.** The data model says `audit_events` records account deletions, but the plan's
+   test says no table holds the user's id after a delete. Recommendation: keep an `account.delete` audit row
+   with no user id (target id is a fresh random id, metadata holds counts only), so the test has no exception.
+2. **Who may delete, and what proof.** Recommendation: refuse the author account (403, so the site never loses
+   its only author by a click) and require a session signed in within the last 24 hours, else 403
+   `REAUTH_REQUIRED` and the page asks the learner to sign in again. The settings page also asks the learner to
+   type DELETE (client only).
+3. **Cleanup periods.** Recommendation: sent outbox rows deleted 7 days after sending (emails hold one-time
+   links); dead rows after 30 days (time to look at failures); an upload no saved course or lesson points at is
+   deleted 7 days after its upload (an unsaved editor tab keeps working that long). A deletion also drops the
+   learner's unsent and sent emails at once.
+4. **What the stats count.** Recommendation, all time, one row per course plus a total: learners = accounts
+   that started the course (a `course_progress` row); lesson completions = done lesson rows (carryover
+   included); exam pass rate = passed tries / closed tries (open tries left out), plus learners who passed.
+   Deleted learners drop out of every number.
 
 ## Answered
 

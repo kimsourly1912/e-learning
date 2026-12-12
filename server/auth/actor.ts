@@ -8,7 +8,18 @@ import { readSession } from "./session";
  */
 export type Actor =
   | { kind: "visitor" }
-  | { kind: "user"; userId: string; emailVerified: boolean; isAuthor: boolean };
+  | {
+    kind: "user";
+    userId: string;
+    emailVerified: boolean;
+    isAuthor: boolean;
+    /**
+     * When this session signed in (the session row's created_at), from the session cookie. Account deletion needs a
+     * recent sign-in (M13). Missing on actors built without a session (tests, the verification hook): such an actor
+     * counts as not recently signed in.
+     */
+    signedInAt?: number;
+  };
 
 export const VISITOR: Actor = { kind: "visitor" };
 
@@ -26,6 +37,7 @@ export async function actorFromHeaders(options: ActorFromHeadersOptions): Promis
     userId: result.user.id,
     emailVerified: result.user.emailVerified,
     isAuthor: result.user.isAuthor === true,
+    signedInAt: result.session.createdAt.getTime(),
   };
 }
 

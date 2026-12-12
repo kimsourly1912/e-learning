@@ -153,3 +153,29 @@ export function markCorrectStatement(options: { db: Db; tryId: string; correctPo
     .set({ isCorrect: sql`${examTryQuestions.position} in (select value from json_each(${JSON.stringify(correctPositions)}))` })
     .where(eq(examTryQuestions.tryId, tryId));
 }
+
+// Author stats (plan M13): counts over every learner's tries. Open tries are left out of the pass rate.
+
+/** Per course: passed tries, closed tries (passed or failed) and learners with a passed try. */
+export function countTriesByCourse(db: Db) {
+  return db
+    .select({
+      courseId: examTries.courseId,
+      passedTries: sql<number>`coalesce(sum(case when ${examTries.status} = 'passed' then 1 else 0 end), 0)`,
+      closedTries: sql<number>`coalesce(sum(case when ${examTries.status} in ('passed', 'failed') then 1 else 0 end), 0)`,
+      passedLearners: sql<number>`count(distinct case when ${examTries.status} = 'passed' then ${examTries.userId} end)`,
+    })
+    .from(examTries)
+    .groupBy(examTries.courseId)
+    .all();
+}
+
+/** Learners with a passed try in any course, each counted once. */
+export async function countAllPassedLearners(db: Db) {
+  const row = await db
+    .select({ learners: sql<number>`count(distinct ${examTries.userId})` })
+    .from(examTries)
+    .where(eq(examTries.status, "passed"))
+    .get();
+  return row?.learners ?? 0;
+}

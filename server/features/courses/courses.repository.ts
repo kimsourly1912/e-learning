@@ -16,6 +16,13 @@ export function findCourse(options: { db: Db; id: string }) {
   return db.select().from(courses).where(eq(courses.id, id)).get();
 }
 
+/** The cover keys of these courses (the daily job's unsaved upload check). */
+export async function listCourseCoversByIds(options: { db: Db; ids: string[] }) {
+  const { db, ids } = options;
+  if (ids.length === 0) return [];
+  return db.select({ id: courses.id, coverKey: courses.coverKey }).from(courses).where(inArray(courses.id, ids)).all();
+}
+
 export interface InsertCourseOptions {
   db: Db;
   id: string;

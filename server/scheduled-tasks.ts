@@ -9,5 +9,7 @@ export const SCHEDULED_TASKS: Record<string, string[]> = {
   // (plan M10: an abandoned try counts as one of the three). The weekly badges (plan M12) also run here: their run key
   // is last week's Monday, so they run once a week, from Monday 00:05 Cambodia time, and a failed run is retried five
   // minutes later instead of waiting a week.
-  "*/5 * * * *": ["outbox:deliver", "exams:close-expired", "leaderboard:weekly-badges"],
+  // The daily cleanup (plan M13) works the same way with the Cambodia date as its run key: once a day, from Cambodia
+  // midnight, and retried on the next fire if it failed.
+  "*/5 * * * *": ["outbox:deliver", "exams:close-expired", "leaderboard:weekly-badges", "cleanup:daily"],
 };

@@ -248,3 +248,31 @@ export function completeCourseStatement(options: { db: Db; userId: string; cours
     .set({ completedAt: now, lastActivityAt: sql`max(${courseProgress.lastActivityAt}, ${now})` })
     .where(and(eq(courseProgress.userId, userId), eq(courseProgress.courseId, courseId), sql`${courseProgress.completedAt} is null`));
 }
+
+// Author stats (plan M13): counts over every learner, never a learner's rows. Deleted learners' rows are gone, so they
+// drop out by themselves.
+
+/** Learners who started each course (one course_progress row each). */
+export function countLearnersByCourse(db: Db) {
+  return db
+    .select({ courseId: courseProgress.courseId, learners: sql<number>`count(*)` })
+    .from(courseProgress)
+    .groupBy(courseProgress.courseId)
+    .all();
+}
+
+/** Done lesson rows per course, removed lessons and carryover included (owner's decision, M13). */
+export function countCompletionsByCourse(db: Db) {
+  return db
+    .select({ courseId: lessonProgress.courseId, completions: sql<number>`count(*)` })
+    .from(lessonProgress)
+    .where(isNotNull(lessonProgress.completedAt))
+    .groupBy(lessonProgress.courseId)
+    .all();
+}
+
+/** Learners who started any course, each counted once. */
+export async function countAllLearners(db: Db) {
+  const row = await db.select({ learners: sql<number>`count(distinct ${courseProgress.userId})` }).from(courseProgress).get();
+  return row?.learners ?? 0;
+}

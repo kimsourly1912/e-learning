@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { lessons } from "#server/db/schema/courses";
 import type { Db } from "#server/utils/db";
 
@@ -52,6 +52,13 @@ export function listLessonFilesOfSection(options: { db: Db; sectionId: string })
 export function listLessonFilesOfCourse(options: { db: Db; courseId: string }) {
   const { db, courseId } = options;
   return db.select(fileColumns).from(lessons).where(eq(lessons.courseId, courseId)).all();
+}
+
+/** Files of these lessons, removed ones too, by lesson id (the daily job's unsaved upload check). */
+export async function listLessonFilesByIds(options: { db: Db; ids: string[] }) {
+  const { db, ids } = options;
+  if (ids.length === 0) return [];
+  return db.select({ id: lessons.id, ...fileColumns }).from(lessons).where(inArray(lessons.id, ids)).all();
 }
 
 export function findLesson(options: { db: Db; id: string }) {

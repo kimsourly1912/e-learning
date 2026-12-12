@@ -3,3 +3,5 @@ export { mayReadCourseFiles, payLearningBeforeVerification } from "./progress.se
 export type { MayReadCourseFilesOptions, PayLearningBeforeVerificationOptions } from "./progress.service";
 export { courseCompletionSteps, courseLessonsDone, getCourseStanding } from "./exam-standing.service";
 export type { CourseStanding } from "./exam-standing.service";
+export { getLearningStats } from "./learning-stats.service";
+export type { CourseLearningStats } from "./learning-stats.service";

@@ -7,6 +7,16 @@ export function pdfCacheKey(certificateId: string) {
   return `certificates/${certificateId}.pdf`;
 }
 
+/** The folder of the cached PDFs, for listing. */
+export const PDF_CACHE_PREFIX = "certificates/";
+
+const PDF_CACHE_KEY = /^certificates\/([0-9A-Za-z]{1,64})\.pdf$/;
+
+/** The certificate id a cache key names, or null for a key this feature never writes. */
+export function certificateIdFromCacheKey(key: string) {
+  return PDF_CACHE_KEY.exec(key)?.[1] ?? null;
+}
+
 const MONTHS = [
   "January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December",
