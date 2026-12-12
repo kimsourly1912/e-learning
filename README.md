@@ -20,7 +20,8 @@ Needs Node 24 and pnpm 12 (`corepack enable` picks the version from package.json
 ```sh
 pnpm install
 pnpm dev                                   # http://localhost:3000
-pnpm lint && pnpm typecheck && pnpm test   # what CI runs, plus pnpm audit
+pnpm check                                # lint, typecheck, tests: what CI runs, plus pnpm audit
+pnpm test:fast                            # tests without the slow local D1 files, while working
 ```
 
 Agents: start with [AGENTS.md](AGENTS.md).

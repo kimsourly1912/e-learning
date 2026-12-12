@@ -26,6 +26,18 @@ export default defineConfig({
           name: "server",
           environment: "node",
           include: ["server/**/tests/**/*.test.ts"],
+          exclude: ["server/**/tests/**/*.d1.test.ts"],
+        },
+        resolve: { alias },
+      },
+      {
+        // The same scenarios on local D1 (Miniflare through wrangler). Each query is a few round trips to workerd,
+        // so these files take most of the suite's time. `pnpm test:fast` skips them while working; `pnpm test`
+        // and CI always run them.
+        test: {
+          name: "d1",
+          environment: "node",
+          include: ["server/**/tests/**/*.d1.test.ts"],
         },
         resolve: { alias },
       },

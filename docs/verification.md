@@ -6,9 +6,12 @@
 | --- | --- |
 | `pnpm lint` | ESLint over the whole repo (Nuxt flat config) |
 | `pnpm typecheck` | `nuxt typecheck` (vue-tsc) for the app, then `tsc` for the spike Worker |
-| `pnpm test` | All Vitest projects |
+| `pnpm check` | `pnpm lint`, `pnpm typecheck` and `pnpm test`: the full local check before a pull request |
+| `pnpm test` | All Vitest projects, local D1 included |
+| `pnpm test:fast` | Every project but `d1` (about 20 s instead of about 60 s): the default while working |
+| `pnpm test:d1` | The `d1` project: `server/**/tests/**/*.d1.test.ts`, the same scenarios on local D1 (Miniflare) |
 | `pnpm test:unit` | The `unit` project: `test/unit/**` and `shared/**/tests/**` (docs, architecture, shared helpers) |
-| `pnpm test:server` | The `server` project: `server/**/tests/**` (rules, services, oRPC, auth, batches on SQLite and local D1) |
+| `pnpm test:server` | The `server` project: `server/**/tests/**` except `*.d1.test.ts` (rules, services, oRPC, auth, batches on SQLite; `batch.test.ts` also on local D1) |
 | `pnpm test:nuxt` | The `nuxt` project: `app/**/tests/**` (Vue components with `@nuxt/test-utils` in happy-dom) |
 | `pnpm test:spike` | The `spike` project: `spikes/*/test/**` |
 | `pnpm test:e2e` | Playwright with Nuxt's fixtures (`@nuxt/test-utils/playwright`, `nuxt.host` set to the Worker) against the built staging Worker under `wrangler dev` (local). Build first: `CLOUDFLARE_ENV=staging pnpm build` |
@@ -17,7 +20,8 @@
 | `pnpm wrangler d1 execute DB --env staging --remote --file scripts/rebuild-point-totals.sql` | By hand only: rebuilds point totals and streaks from the ledger (decision 0024) |
 
 CI runs lint, typecheck, audit and `pnpm test` in one job, and the staging build plus `pnpm test:e2e` in another,
-on every pull request (`.github/workflows/ci.yml`), with the built Worker config check between build and e2e.
+on every pull request (`.github/workflows/ci.yml`), with the built Worker config check between build and e2e. The
+e2e job installs only Chromium's headless shell (what headless tests use) and caches it by Playwright version.
 On a machine whose preinstalled Chromium differs from the Playwright version, set `PLAYWRIGHT_CHROMIUM_PATH` to
 that browser. The account flow test (`test/e2e/account.spec.ts`) needs Turnstile's siteverify over the network,
 so it runs only with `E2E_NETWORK=1` (set in CI), as does the lesson player's sign-up test.
@@ -26,6 +30,22 @@ The lesson player e2e tests (`test/e2e/learn.spec.ts`) play videos through a sta
 Playwright serves at the real script URL, so CI needs no YouTube. A real unlisted video runs only with
 `E2E_YOUTUBE=1` and `E2E_YOUTUBE_VIDEO_ID=<id>` (optional `E2E_YOUTUBE_VIDEO_SECONDS`, default 20); the id is not
 set yet (owner's decision, Dec 11).
+
+## While working, and before the pull request
+
+Each check's output stays in the agent's context for the rest of the session, and each full run costs time, so:
+
+1. While working, run the tests for what you changed: `pnpm vitest run server/features/<f>` or a single file, and
+   `pnpm test:fast` when a change reaches across features. Lint and typecheck a feature with
+   `pnpm eslint <paths>`; `pnpm typecheck` covers the whole app (about 10 s once warm).
+2. For e2e, build once (`CLOUDFLARE_ENV=staging pnpm build > build.log 2>&1`) and run the one spec you touched:
+   `pnpm test:e2e quiz.spec.ts`. Rebuild only after a change to app or server code.
+3. Once, before opening the pull request: `pnpm check`, then the full `pnpm test:e2e`. CI runs both again.
+4. On a failure, rerun only the failing file, not the whole suite.
+
+Local D1 files are slow because every query makes a few round trips from Node to workerd (about 10 ms each). They
+run the same scenarios as the SQLite tests, so a pass on SQLite during work and on both before the pull request
+loses nothing.
 
 ## Test layers
 
