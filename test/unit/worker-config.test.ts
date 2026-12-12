@@ -34,6 +34,14 @@ describe("checkDeployValues", () => {
     ]);
   });
 
+  it("accepts an empty or 10 digit ad unit id and refuses anything else", () => {
+    expect(checkDeployValues("production", { ...ready, vars: { ...ready.vars, NUXT_PUBLIC_ADSENSE_SLOT: "1234567890" } })).toEqual([]);
+    expect(checkDeployValues("production", { ...ready, vars: { ...ready.vars, NUXT_PUBLIC_ADSENSE_SLOT: "" } })).toEqual([]);
+    expect(checkDeployValues("production", { ...ready, vars: { ...ready.vars, NUXT_PUBLIC_ADSENSE_SLOT: "12345" } })).toEqual([
+      "NUXT_PUBLIC_ADSENSE_SLOT must be empty or 10 digits",
+    ]);
+  });
+
   it("opens only production to search engines", () => {
     expect(checkDeployValues("production", { ...ready, vars: { ...ready.vars, NUXT_SEARCH_INDEXING: "" } })).toEqual([
       'production must set NUXT_SEARCH_INDEXING to "true"',
