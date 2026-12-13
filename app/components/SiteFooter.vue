@@ -1,12 +1,26 @@
 <script setup lang="ts">
 import { adsenseClient, isAdPage } from "#shared/utils/ad-pages";
-import { openConsentChoices } from "~/features/ads";
+import { openConsentChoices, watchConsentApplies } from "~/features/ads";
 
 // The footer of every page: the legal pages, and while ads are on, a way to reopen Google's consent message. That message
-// is loaded by the AdSense code, which only the ad pages load, so the button is only there.
+// is loaded by the AdSense code, which only the ad pages load, so the button is only there, and only for visitors the
+// message applies to (the EEA, the UK, Switzerland): anywhere else it would do nothing. Google's script says which, in
+// the browser, so the server renders no button and it appears once Google answers.
 
 const route = useRoute();
-const showConsentLink = computed(() => adsenseClient(useRuntimeConfig().public.adsenseClient) !== undefined && isAdPage(route.path));
+const adsOn = adsenseClient(useRuntimeConfig().public.adsenseClient) !== undefined;
+const consentApplies = ref(false);
+const showConsentLink = computed(() => adsOn && consentApplies.value && isAdPage(route.path));
+
+onMounted(() => {
+  // A move between an ad page and any other page is a full page load (ad-boundary plugin), so asking on mount is enough.
+  if (!adsOn || !isAdPage(route.path)) return;
+  watchConsentApplies({
+    onChange: (applies) => {
+      consentApplies.value = applies;
+    },
+  });
+});
 </script>
 
 <template>

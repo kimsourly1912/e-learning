@@ -7,7 +7,7 @@ import type { Page } from "@playwright/test";
 import jsQR from "jsqr";
 import { PNG } from "pngjs";
 import { rpcAs, seedLearner } from "./author-helpers";
-import { answerAll, collectProblems, HOST, publishExamCourse, signIn } from "./exam-helpers";
+import { answerAll, collectProblems, HOST, publishExamCourse, signIn, withoutHandledConflicts } from "./exam-helpers";
 
 // M11's "done when" on the built Worker: a learner passes the exam, downloads the PDF, and the QR in it opens a valid
 // verify page. Also: an unknown id is a 404 "Certificate not found"; the verify page is kept out of search engines;
@@ -137,6 +137,6 @@ test("done when: pass the exam, download the PDF, scan its QR and land on a vali
   await learner.reload();
   await expect(learner.getByTestId("exam-certificate-name")).toContainText("Sok Dara");
 
-  expect(problems.filter((problem) => !problem.includes("409"))).toEqual([]);
+  expect(withoutHandledConflicts(problems)).toEqual([]);
   await Promise.all([learnerContext.close(), visitorContext.close(), otherContext.close(), author.close()]);
 });

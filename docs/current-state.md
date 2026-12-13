@@ -74,9 +74,11 @@ Rewritten at the end of each milestone. Last update: M14 part B (2026-12-12). Ke
   setup list and restore runbook. Server (part A): nonce CSP on ad pages while `NUXT_PUBLIC_ADSENSE_CLIENT` is set,
   `noindex` unless `NUXT_SEARCH_INDEXING=true`, `/ads.txt`, backup Worker (`wrangler.backup.jsonc`, `server/backup/`),
   `deploy-production.yml`. UI (part B): `/privacy` and `/terms` (`app/features/legal`, text from `docs/legal` below the
-  marker, "being written" until the owner writes it), footer on every page (`app/components/SiteFooter.vue`), one
+  marker, "being written" until the owner writes it), footer on every page (`app/components/SiteFooter.vue`; its consent
+  link only on ad pages, for visitors Google's EU message applies to), one
   `AdUnit` box on home, catalog and course pages (`app/features/ads`, needs `NUXT_PUBLIC_ADSENSE_SLOT`), loader tag from
-  the server only, `ad-boundary` plugin makes ad/non-ad moves full page loads. Specs: `test/e2e/launch.spec.ts`
+  the server only and never on a 404 course page, `ad-boundary` plugin makes ad/non-ad moves full page loads; e2e
+  browsers never resolve Google's ad hosts (`playwright.config.ts`). Specs: `test/e2e/launch.spec.ts`
   (also the full sign-up to "Valid" flow), `smoke.spec.ts`.
 - **Tests and CI:** Vitest projects unit, server (SQLite), d1 (local D1), nuxt (components); Playwright on the built
   staging Worker (one spec per milestone "done when"). CI: lint, typecheck, audit, tests, staging build, Worker

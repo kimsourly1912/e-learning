@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "@nuxt/test-utils/playwright";
 import { rpcAs, seedAuthor, seedLearner, verifyEmailLocally } from "./author-helpers";
 import { blockGoogleAds, withoutBlockedRequests } from "./ads-helpers";
-import { answerAll, collectProblems, HOST, signIn } from "./exam-helpers";
+import { answerAll, collectProblems, HOST, signIn, withoutHandledConflicts } from "./exam-helpers";
 
 // M14 part B on the built Worker. e2e:serve sets a test AdSense publisher id and ad unit id, so ad pages run with the
 // nonce CSP (decision 0037) while everything else keeps the strict CSP.
@@ -13,6 +13,28 @@ import { answerAll, collectProblems, HOST, signIn } from "./exam-helpers";
 // Requests to Google are aborted, so the tests stay offline.
 
 const DUMMY_TURNSTILE_TOKEN = "XXXX.DUMMY.TOKEN.XXXX";
+
+interface ConsentStub {
+  revocations: number;
+  googlefc: unknown;
+  __tcfapi: unknown;
+}
+
+/** Google's consent script, as far as the footer uses it, for a visitor the EU regulations message applies to. */
+function stubGoogleConsent() {
+  type Item = (() => void) | { CONSENT_API_READY?: () => void };
+  type Listener = (data: { gdprApplies: boolean }, success: boolean) => void;
+  const stub = window as unknown as ConsentStub;
+  stub.revocations = 0;
+  stub.__tcfapi = (_command: string, _version: number, listener: Listener) => listener({ gdprApplies: true }, true);
+  stub.googlefc = {
+    showRevocationMessage: () => {
+      stub.revocations += 1;
+    },
+    // Google's script runs a queued item at once when it is ready, as here.
+    callbackQueue: { push: (item: Item) => (typeof item === "function" ? item() : item.CONSENT_API_READY?.()) },
+  };
+}
 
 async function expectNoAds(page: Page, label: string) {
   await expect(page.locator("script[src*=googlesyndication], ins.adsbygoogle, [data-testid=ad-unit]"), label).toHaveCount(0);
@@ -64,6 +86,9 @@ test("ad pages load AdSense with the response's nonce, and a move to a lesson or
   const visitor = await visitorContext.newPage();
   const problems = collectProblems(visitor);
   const googleRequests = await blockGoogleAds(visitor);
+  // Google's consent script stands in here (its real one is blocked): it says the EU regulations message applies to
+  // this visitor, and counts how often the message is opened again.
+  await visitor.addInitScript(stubGoogleConsent);
 
   // A course page: the nonce CSP, a loader that carries this response's nonce, one ad box, and the consent link.
   const coursePage = await visitor.goto(`${HOST}/courses/${course.slug}`, { waitUntil: "load" });
@@ -81,9 +106,9 @@ test("ad pages load AdSense with the response's nonce, and a move to a lesson or
   await expect(visitor.getByTestId("consent-settings")).toBeVisible();
   await expect.poll(() => googleRequests.some((url) => url.includes("adsbygoogle.js"))).toBe(true);
 
-  // The visitor opens the footer's consent link: Google's own script isn't loaded here (offline), so nothing opens,
-  // and nothing breaks.
+  // The visitor opens the footer's consent link: Google's message opens again.
   await visitor.getByTestId("consent-settings").click();
+  await expect.poll(() => visitor.evaluate(() => (window as unknown as ConsentStub).revocations)).toBe(1);
 
   // Home and the catalog show an ad box too (this course is published, so they are not empty).
   for (const path of ["/", "/courses"]) {
@@ -120,6 +145,22 @@ test("ad pages load AdSense with the response's nonce, and a move to a lesson or
 
   expect(withoutBlockedRequests(problems)).toEqual([]);
   await visitorContext.close();
+});
+
+test("with no answer from Google the consent link stays hidden, and a missing course page loads no AdSense", async ({ page }) => {
+  await blockGoogleAds(page);
+  // Home, with Google's script blocked (as an ad blocker would, and as for a visitor outside the EU regulations, where
+  // Google says the message doesn't apply): the loader is there, the consent link isn't.
+  await page.goto(`${HOST}/`, { waitUntil: "load" });
+  await page.waitForFunction(() => (window as unknown as { useNuxtApp?: () => { isHydrating: boolean } }).useNuxtApp?.().isHydrating === false);
+  await expect(page.locator("script[src*='adsbygoogle.js']")).toHaveCount(1);
+  await expect(page.getByTestId("consent-settings")).toHaveCount(0);
+
+  // A course page that doesn't exist: a 404 with no AdSense loader and no ad box (AdSense keeps ads off error pages).
+  const missing = await page.goto(`${HOST}/courses/no-such-course-${Date.now().toString(36)}`, { waitUntil: "load" });
+  expect(missing?.status()).toBe(404);
+  await expect(page.locator("script[src*='adsbygoogle.js']")).toHaveCount(0);
+  await expect(page.getByTestId("ad-unit")).toHaveCount(0);
 });
 
 test("the privacy policy and the terms render with the strict CSP, no errors and the footer links", async ({ page, goto }) => {
@@ -219,6 +260,6 @@ test("done when: sign up, study, pass a quiz, pass the exam and open the verify 
   }
 
   expect(googleRequests).toEqual([]);
-  expect(withoutBlockedRequests(problems).filter((problem) => !problem.includes("409"))).toEqual([]);
+  expect(withoutHandledConflicts(withoutBlockedRequests(problems))).toEqual([]);
   await learnerContext.close();
 });
