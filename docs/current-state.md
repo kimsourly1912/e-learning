@@ -120,7 +120,8 @@ Rules and traps:
   less than a day ago; don't add `minimumReleaseAgeExclude` entries.
 - `profiles.certificate_name` has only a length check in SQL; `certificates.full_name` has the Latin rule.
 - `max-age=60` helps browsers only; Cloudflare doesn't cache Worker responses by default.
-- `test/e2e/author-helpers.ts` retries `wrangler d1 execute` on `SQLITE_BUSY` (shared local SQLite).
+- e2e helpers retry `SQLITE_BUSY` on local D1; a Worker write still can (rare).
+- e2e specs import `test` from `test/e2e/fixtures.ts` (per-test `cf-connecting-ip`).
 - Small races, accepted: a double quiz submit saves two tries (pays once); two author tabs at the 100-question
   limit could both pass it.
 - Not run in the build container: Google sign-in, real email send, the real YouTube player (CI uses a stand-in).

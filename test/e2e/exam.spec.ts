@@ -1,4 +1,4 @@
-import { expect, test } from "@nuxt/test-utils/playwright";
+import { expect, test } from "./fixtures";
 import { queryLocalDb, rpcAs, seedLearner } from "./author-helpers";
 import { answerAll, collectProblems, HOST, publishExamCourse, signIn } from "./exam-helpers";
 

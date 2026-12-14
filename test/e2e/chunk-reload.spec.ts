@@ -1,4 +1,4 @@
-import { expect, test } from "@nuxt/test-utils/playwright";
+import { expect, test } from "./fixtures";
 
 // After a deploy, an open tab's old JS chunks are gone. The app must reload itself once instead of showing a 500
 // "Failed to fetch dynamically imported module" page (app/plugins/chunk-error-reload.client.ts, decision 0018).

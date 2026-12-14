@@ -1,10 +1,10 @@
 import type { Page } from "@playwright/test";
-import { expect } from "@nuxt/test-utils/playwright";
+import { expect, HOST } from "./fixtures";
 import { rpcAs, seedAuthor } from "./author-helpers";
 
 // Shared by the exam and certificate e2e specs: a published course with a final exam, and answering a try.
 
-export const HOST = "http://127.0.0.1:8787";
+export { HOST };
 
 export function collectProblems(page: Page) {
   const problems: string[] = [];

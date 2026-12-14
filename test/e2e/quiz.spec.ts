@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, test } from "@nuxt/test-utils/playwright";
+import { expect, test } from "./fixtures";
 import { rpcAs, seedAuthor, seedLearner } from "./author-helpers";
 
 // M9's "done when" on the built Worker: a learner fails and then passes a quiz with all six question types, and the
