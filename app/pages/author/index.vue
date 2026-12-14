@@ -21,6 +21,8 @@ const slug = ref("");
 const slugEdited = ref(false);
 const creating = ref(false);
 
+const STATUS_COLORS = { draft: "neutral", published: "success", unpublished: "warning" } as const;
+
 function firstIssue(schema: v.GenericSchema, value: string) {
   if (value === "") return null;
   const result = v.safeParse(schema, value);
@@ -62,32 +64,32 @@ onMounted(load);
 </script>
 
 <template>
-  <UContainer class="max-w-4xl">
-    <h1 class="text-3xl font-semibold tracking-tight">
+  <UContainer class="max-w-4xl py-12">
+    <h1 class="text-2xl font-semibold">
       Author area
     </h1>
 
     <p
       v-if="loading"
-      class="mt-6 text-muted"
+      class="mt-8 text-muted"
     >
       Loading…
     </p>
 
     <UAlert
       v-else-if="blocked"
-      class="mt-6"
+      class="mt-8"
       color="warning"
       variant="subtle"
       :title="blocked"
     />
 
     <template v-else>
-      <section class="mt-6">
-        <h2 class="text-base font-semibold">
+      <section class="mt-8">
+        <h2 class="text-lg font-semibold">
           Courses
         </h2>
-        <ul class="mt-3 divide-y divide-default border border-default bg-default">
+        <ul class="mt-3 divide-y divide-default rounded-md border border-default">
           <li
             v-if="courses.length === 0"
             class="p-4 text-sm text-muted"
@@ -106,15 +108,18 @@ onMounted(load);
               {{ course.title }}
             </NuxtLink>
             <span class="text-sm text-muted">/{{ course.slug }}</span>
-            <CourseStatusBadge
+            <UBadge
               class="ms-auto"
-              :status="course.status"
-            />
+              variant="subtle"
+              :color="STATUS_COLORS[course.status]"
+            >
+              {{ course.status }}
+            </UBadge>
           </li>
         </ul>
 
         <form
-          class="mt-4 flex flex-wrap items-start gap-2 border border-default bg-default p-5"
+          class="mt-4 flex flex-wrap items-start gap-2"
           @submit.prevent="createCourse"
         >
           <UFormField
@@ -150,15 +155,15 @@ onMounted(load);
         </form>
       </section>
 
-      <section class="mt-4 border border-default bg-default p-5">
-        <h2 class="text-base font-semibold">
+      <section class="mt-12">
+        <h2 class="text-lg font-semibold">
           Categories
         </h2>
         <CategoryManager class="mt-3" />
       </section>
 
-      <section class="mt-4 border border-default bg-default p-5">
-        <h2 class="text-base font-semibold">
+      <section class="mt-12">
+        <h2 class="text-lg font-semibold">
           Stats
         </h2>
         <p class="mt-1 text-sm text-muted">
@@ -175,8 +180,8 @@ onMounted(load);
         />
       </section>
 
-      <section class="mt-4 border border-default bg-default p-5">
-        <h2 class="text-base font-semibold">
+      <section class="mt-12">
+        <h2 class="text-lg font-semibold">
           Nickname reports
         </h2>
         <p class="mt-1 text-sm text-muted">
@@ -193,8 +198,8 @@ onMounted(load);
         />
       </section>
 
-      <section class="mt-4 border border-default bg-default p-5">
-        <h2 class="text-base font-semibold">
+      <section class="mt-12">
+        <h2 class="text-lg font-semibold">
           Fix a certificate name
         </h2>
         <p class="mt-1 text-sm text-muted">

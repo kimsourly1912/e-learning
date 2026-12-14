@@ -158,7 +158,7 @@ onMounted(load);
 </script>
 
 <template>
-  <UContainer class="max-w-4xl">
+  <UContainer class="max-w-4xl py-12">
     <NuxtLink
       :to="`/author/courses/${courseId}`"
       class="text-sm text-muted hover:underline"
@@ -182,7 +182,7 @@ onMounted(load);
 
     <template v-else>
       <form
-        class="mt-4 space-y-5 border border-default bg-default p-5"
+        class="mt-4 space-y-6"
         @submit.prevent="save"
       >
         <div
@@ -206,13 +206,10 @@ onMounted(load);
         </div>
 
         <div class="flex items-center gap-3">
-          <h1 class="text-3xl font-semibold tracking-tight">
+          <h1 class="text-2xl font-semibold">
             Edit lesson
           </h1>
-          <UBadge
-            variant="outline"
-            color="neutral"
-          >
+          <UBadge variant="subtle">
             {{ lesson.type }}
           </UBadge>
         </div>
@@ -317,7 +314,7 @@ onMounted(load);
 
       <LessonQuizEditor
         v-if="lesson.type === 'quiz'"
-        class="mt-4"
+        class="mt-12 border-t border-default pt-6"
         :lesson-id="lessonId"
         @lesson-version="applyQuestionOrderBump"
       />

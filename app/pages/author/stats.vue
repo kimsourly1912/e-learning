@@ -36,14 +36,14 @@ onMounted(load);
 </script>
 
 <template>
-  <UContainer class="max-w-5xl">
+  <UContainer class="max-w-5xl py-12">
     <NuxtLink
       to="/author"
       class="text-sm text-muted hover:text-default"
     >
       ← Author area
     </NuxtLink>
-    <h1 class="mt-2 text-3xl font-semibold tracking-tight">
+    <h1 class="mt-2 text-2xl font-semibold">
       Stats
     </h1>
     <p class="mt-1 text-sm text-muted">

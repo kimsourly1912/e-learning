@@ -29,7 +29,9 @@ test("debug sign up then save", async ({ page, goto, request, baseURL }) => {
   await page.getByRole("button", { name: "Save" }).click();
   seen.push("AFTER-CLICK");
   void before;
-  await page.waitForTimeout(4000);
+  await page.waitForTimeout(1500);
+  seen.push("SAVED-COUNT@1.5s " + (await page.getByText("Saved", { exact: true }).count()));
+  await page.waitForTimeout(2500);
   const text = await page.locator("body").innerText();
   throw new Error(`DEBUG chosen=${chosen}\n--- seen:\n${seen.join("\n")}\n--- body:\n${text.slice(0, 1500)}`);
 });

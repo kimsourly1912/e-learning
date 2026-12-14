@@ -12,7 +12,7 @@ request per group in section 4.
 | 3 | Player, quiz, exam | Done: `app/pages/learn/`, `app/features/learn/` |
 | 4 | My learning, leaderboard, certificate, verify | Done: `app/pages/my-learning.vue`, `app/pages/leaderboard.vue`, `app/pages/verify/`, `app/features/{leaderboard,certificates}/` |
 | 5 | Auth, settings | Done: `app/pages/{settings,sign-in,sign-up,reset-password,verify-email}.vue`, `app/features/{auth,accounts}/` |
-| 6 | Author pages | Done: `app/pages/author/`, `app/features/{authoring,stats,reports}/`, `app/components/CourseStatusBadge.vue`, `app/features/profiles/AvatarPicker.vue` |
+| 6 | Author pages | |
 
 Notes from part 1 (they change how the spec below is read):
 
@@ -75,33 +75,8 @@ Notes from part 5:
 - Auth: all four pages already sat in `AuthCard` from part 1; nothing more to change there.
 - Settings: three white bordered cards (account with email and "Sign out"; nickname, avatar and leaderboard form; the
   delete card with a 1px red border). The email label is the 11px uppercase style. Page title is `text-3xl`.
-- [NEW] items skipped: "Back to sign in" link on reset. The square avatar presets were done in part 6.
-
-Notes from part 6:
-
-- Author pages: white bordered cards (`border border-default bg-default p-5`), page titles `text-3xl`, back links kept.
-  Author home: courses list with `CourseStatusBadge` (Published solid, Draft outline, Unpublished muted; the badge
-  shows the status word as before), then cards for the new-course form, categories, stats, reports and the certificate
-  name fix. Course editor: details form, outline and exam on the left; aside (320px, from `lg`) with Publishing,
-  Cover image and Delete this draft. Outline sections, quiz questions and exam sections are bordered boxes, not
-  `UCard`. Stats: a white bordered table with an 11px uppercase header row. Reports: one bordered list; decisions get
-  a green 2px left bar.
-- The courses list and the stats table stay native markup, not `UTable`: the e2e and unit tests read their rows and
-  `data-testid` values, and `UTable` would change that markup.
-- Avatar picker: preset avatars sit in a square with a thin border, like the leaderboard. The SVG files still draw a
-  circle inside that square, as on the leaderboard; changing the SVGs would change every avatar.
-
-### Redesign done: every [NEW] item skipped across the six parts
-
-- Part 1: author tab bar (Courses, Nickname reports, Stats) under the header; streak flame, count and points chip in
-  the header; the avatar shows no preset colour or letter (it needs the profile).
-- Part 2: orange progress bar on course cards; signed-in home with "Continue learning" and streak; progress panel in
-  the course aside.
-- Part 3: "counts as watched at 90%" note on the player; "less than a minute left" line on the exam.
-- Part 4: "Continue learning" button on the "Your place" card; QR panel and course box on the verify page.
-- Part 5: "Back to sign in" link on reset.
-- Part 6: three number tiles above the stats table (needs no new data, but it is new UI the owner has not approved);
-  the author tab bar (see part 1).
+- [NEW] items skipped: square avatar presets (the picker keeps round avatars; the SVGs and ring are unchanged),
+  "Back to sign in" link on reset.
 
 ## Spec
 

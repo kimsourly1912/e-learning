@@ -88,7 +88,7 @@ onMounted(load);
 </script>
 
 <template>
-  <UContainer class="max-w-4xl">
+  <UContainer class="max-w-4xl py-12">
     <NuxtLink
       :to="`/author/courses/${courseId}`"
       class="text-sm text-muted hover:underline"
@@ -111,7 +111,7 @@ onMounted(load);
     </p>
 
     <template v-else>
-      <h1 class="mt-4 text-3xl font-semibold tracking-tight">
+      <h1 class="mt-4 text-2xl font-semibold">
         Final exam questions
       </h1>
       <p class="mt-2 text-sm text-muted">
@@ -139,20 +139,22 @@ onMounted(load);
         Exam questions belong to a section. Add a section in the course outline first.
       </p>
 
-      <section
+      <UCard
         v-for="section in pool.sections"
         :key="section.id"
-        class="mt-4 border border-default bg-default"
+        class="mt-6"
         :data-testid="`exam-section-${section.id}`"
       >
-        <div class="flex items-center gap-2 border-b border-default px-4 py-3">
-          <h2 class="text-base font-semibold">
-            {{ section.title }}
-          </h2>
-          <span class="text-sm tabular-nums text-muted">{{ section.questions.length }}</span>
-        </div>
+        <template #header>
+          <div class="flex items-center gap-2">
+            <h2 class="font-semibold">
+              {{ section.title }}
+            </h2>
+            <span class="text-sm text-muted">{{ section.questions.length }}</span>
+          </div>
+        </template>
 
-        <div class="space-y-3 p-4">
+        <div class="space-y-3">
           <div
             v-for="item in section.questions"
             :key="item.id"
@@ -169,7 +171,7 @@ onMounted(load);
             />
             <div
               v-else
-              class="flex flex-wrap items-start gap-2 border border-default p-3"
+              class="flex flex-wrap items-start gap-2"
             >
               <p class="min-w-0 flex-1 whitespace-pre-line">
                 {{ item.question.prompt }}
@@ -184,7 +186,6 @@ onMounted(load);
               <UButton
                 size="xs"
                 variant="ghost"
-                color="neutral"
                 icon="i-lucide-pencil"
                 aria-label="Edit question"
                 :disabled="busy || editing !== null"
@@ -231,7 +232,7 @@ onMounted(load);
             Add a question to this section
           </UButton>
         </div>
-      </section>
+      </UCard>
     </template>
   </UContainer>
 </template>
