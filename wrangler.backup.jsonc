@@ -21,7 +21,7 @@
       // 20:00 UTC is 03:00 in Cambodia, the quietest hour.
       "triggers": { "crons": ["0 20 * * *"] },
       "vars": {
-        "BACKUP_PUBLIC_KEY": "REPLACE_WITH_BACKUP_PUBLIC_KEY_PEM"
+        "BACKUP_PUBLIC_KEY": "MIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEApKH298ef/JCyj298RNaMhuJNJYA819aJYjS6gT44Z7CRX5A+21L0qNwnp87wVQ5tXzO+j+UiozTu9Z7yfCYrbny4ZZsLvT3YVPCeF1Mf0ayyVVQCm2i2x0rWb9PT8Hs++98RdxxnZ3UbNwTDRqT+IigS/zEsvbynJVi6c+OkBSj5hB4p8k6f+Qxe2CfDFlMxvzLdcPZsTBvz7AcP5NM2/+RhR8a84xS9MivssVF/IJj172kPhVBcjevVpxcXE2ZqgjClpcdQN8exJm2A70PcfKrlFR/1ILbcRsEt+gqsidEPjsKO4xqh+OH5GpIm1NsykrRuWLrygEtvu3aPz4X+Hc56CEOyuO2pQIuxl9pvCpB4v+TO6nFmPD3prdVa3u0+EduT6eXZwQWBzeREndnBgrBrAgtO2Nc7AQEYuAqMOLexroAVQl7NiG8MTvXpozUVGq33FDHReFYmKpvIz7OGFHlfvth6o5PzyJEMq6xzvjvozm1uYI9coaVjFiOQ3y27ZfvvId8qx/Wx/mXtClnnNXYKm+z9vnnhWMaUG1+V6rBcuatz4/BNK46sB0WlqNB3K0qpemvb1LA/cO3AXwW/gQ8j0YsrGVNc37Ocqg0FLJLREDvv0Q5DLqayO0TstBnHPPVAc1dPmhcLx/Xb+BXD0eH9owP6pLEHVDNEZzBUX1UCAwEAAQ=="
       },
       "d1_databases": [
         {
