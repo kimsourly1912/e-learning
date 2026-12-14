@@ -1,0 +1,120 @@
+# New look: implementation spec
+
+The owner's redesign spec (desktop first, light mode only), saved for the sessions that build it. One branch and pull
+request per group in section 4.
+
+## Status
+
+| Part | Group | State |
+| --- | --- | --- |
+| 1 | Tokens (section 1) and layout shell (section 2) | Done: `app/app.config.ts`, `app/assets/css/main.css`, `app/components/SiteHeader.vue`, `app/layouts/` |
+| 2 | Home, catalog, course page | Next |
+| 3 | Player, quiz, exam | |
+| 4 | My learning, leaderboard, certificate, verify | |
+| 5 | Auth, settings | |
+| 6 | Author pages | |
+
+Notes from part 1 (they change how the spec below is read):
+
+- Inter comes from the npm package `@fontsource-variable/inter`, imported in `main.css`, not from @nuxt/fonts, which
+  is turned off (`ui.fonts: false`). @nuxt/fonts fetches font lists from Google, Bunny, Fontshare and Fontsource at
+  build time and fails the build without them ([decision 0040](../decisions/0040-inter-from-the-npm-package.md)). The
+  font family is `"Inter Variable"`. The files are served from `/_nuxt` on our origin; `font-src 'self'` holds.
+- `--ui-color-orange-500` does not exist: Nuxt UI only makes `--ui-color-<key>-<shade>` for its colour keys. Orange
+  is `--ui-color-secondary-500` (`secondary: "orange"`). Tailwind classes such as `text-orange-700` work as usual.
+- Light mode only: the color-mode module is off (`ui.colorMode: false`), so there is no `dark` class.
+- Buttons default to size `lg` (36px) in `app.config.ts`; a button that names a size keeps it.
+- Pages that name no layout use `layouts/default.vue` (leaderboard, settings, sign in, sign up, reset, verify email).
+  Author pages use `layouts/author.vue`. All layouts render `SiteHeader`.
+- The header avatar is a plain square (user icon, `aria-label="Settings"`). The preset colour and letter need the
+  profile, which no layout loads yet: build it with the streak and points chip, which need the same signed-in call.
+- Pages still carry their own `py-*` padding inside the shell's `main` padding; the per-screen parts remove it.
+
+## Spec
+
+Keep every wording, data-testid, route and behaviour. Change styling and layout only. Unit and e2e tests must still
+pass. Items marked [NEW] are behaviour the app doesn't have: skip them or flag them, don't build them in this pass.
+
+### 1. Tokens
+
+`app/app.config.ts`:
+
+    ui.colors = { primary: "neutral", secondary: "orange", neutral: "neutral", success: "green", error: "red" }
+
+`app/assets/css/main.css` (after the two imports):
+
+    @theme { --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif; }
+    :root {
+      --ui-radius: 0rem;
+      --ui-container: 75rem;   (1200px)
+      --ui-primary: var(--ui-color-neutral-900);
+      --ui-secondary: var(--ui-color-orange-500);
+      --ui-text: var(--ui-color-neutral-950);
+      --ui-text-muted: var(--ui-color-neutral-500);
+      --ui-border: var(--ui-color-neutral-200);
+    }
+
+- body: bg-muted (neutral-50, #FAFAFA), text-sm (14px). Cards, header, tables: white, 1px border, no shadow.
+- Orange is used only for: progress bar fills, the current learner's row on the leaderboard (3px inset left bar), the
+  streak count, and small "new" marks. Orange text uses text-orange-700 (#C2410C). Green only for
+  valid/saved/verified states. Red only for errors and delete.
+- Type: page title text-3xl semibold tracking-tight; card title text-base semibold; labels 11px medium uppercase
+  tracking-[.08em] muted; numbers tabular-nums.
+- Buttons: primary = solid neutral (black), height 36px; secondary = outline neutral; danger = solid error. Inputs
+  size md, square.
+- Font: Inter through @nuxt/fonts (Nuxt UI 4 already installs it). It downloads at build time and serves the files
+  from /_fonts on our own origin, so font-src 'self' in server/utils/security-headers.ts needs no change. Check no
+  runtime request goes to Google. If the CI build has no network, use the npm package @fontsource-variable/inter
+  instead and import it in main.css. (Part 1 used the npm package; see Status.)
+
+### 2. Layout shell (layouts/public.vue, learn.vue, and the author pages)
+
+- Header: white, bottom border, 56px tall, UContainer.
+  - Left: logo (black square, white letter, small orange corner square) and app name, then Courses and Leaderboard
+    links.
+  - Signed out right: "Sign in" (ghost) and "Sign up free" (solid black).
+  - Signed in right: "My learning" link and a square avatar (preset avatar colour + letter) linking to /settings.
+    [NEW] streak flame + count and points chip before them: needs a signed-in browser call because public pages are
+    cached.
+  - Author right: "Author area" link and the avatar.
+- Every page gets this same header (before part 1 the leaderboard, settings and sign-in pages had none).
+- Author pages: [NEW] a white sub-bar under the header with "Author" label and tabs Courses, Nickname reports, Stats
+  (2px black underline on active). Keep the back links.
+- Footer: existing SiteFooter, white, top border, muted 13px text.
+- Main: padding 24px top, 64px bottom; 16px between cards, 24px between columns.
+
+### 3. Screens (for later parts)
+
+- **Home:** visitor hero (title, one line, primary + "Browse courses"), then a 3-column course card grid. Course card:
+  CSS/SVG pattern cover (no outside images), category label, title, lesson count, orange progress bar if started.
+  [NEW] signed-in home with "Continue learning" card and streak.
+- **Catalog:** title search UInput with icon, category as button group, 3-column grid, existing empty state.
+- **Course page:** two columns (main + 360px aside). Main: title, summary, description, outline by section (lessons
+  as rows with type icon and duration). Aside card: start/continue button, lesson count, exam rule. [NEW] progress
+  panel in the aside.
+- **Lesson player (learn.vue):** left outline sidebar 300px, main video 16:9 in a bordered box, "Mark as complete",
+  previous/next. No ads. [NEW] small "counts as watched at 90%" note.
+- **Quiz:** one card per question, radio or checkbox rows with 1px border, UProgress for position, result list with
+  right/wrong + explanation.
+- **Final exam:** top bar with timer and question count, one question per card, existing name step and certificate
+  card. [NEW] "less than a minute left" line.
+- **My learning:** 4 stat tiles (total points, this week, streak, longest), In progress list with progress bars,
+  Finished, badges grid, certificates with Download PDF and Verify link.
+- **Leaderboard:** UTabs This week / All time, last week's top 3 card, ranked table, your row highlighted, existing
+  report UModal. [NEW] "Continue learning" button on the "Your place" card.
+- **Certificate and verify:** verify page = centred card with green "Verified" badge, name, course, date, id. [NEW] QR
+  panel and course box on the verify page; redrawn PDF is optional.
+- **Sign in, sign up, reset:** centred 400px card, UForm + UFormField + UInput, errors as UAlert error, Turnstile in
+  its own row. [NEW] "Back to sign in" link on reset.
+- **Settings:** stacked cards: nickname (rules as hint), avatar picker = 8 square presets as a radio grid [NEW: square
+  instead of round], hide from leaderboard USwitch, account + sign out, delete account card with red border and "Type
+  DELETE to confirm".
+- **Author pages:** UTable for courses and stats, status as UBadge (Published solid, Draft outline, Unpublished
+  muted), forms in white cards, editors two columns (form + 320px aside for publishing checks and cover), quiz
+  question rows with edit/remove icon buttons, reset UModal. [NEW] three number tiles above the stats table.
+
+### 4. Order
+
+One branch and PR per group, tests green each time: tokens + shell, then home/catalog/course, then player/quiz/exam,
+then my learning/leaderboard/certificate/verify, then auth/settings, then author pages. Brand name "Angder Learn" in
+the prototype is a placeholder: keep the app's current name until the user picks one.

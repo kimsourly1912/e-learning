@@ -12,6 +12,7 @@ import { rpcErrorCode, useRpc } from "~/utils/rpc";
 // older tab gets 409: the page shows the latest course but keeps the author's unsaved edits in the form until they
 // choose to load the latest version, so nothing typed is thrown away.
 
+definePageMeta({ layout: "author" });
 useSeoMeta({ title: "Edit course · E-learning", robots: "noindex" });
 
 const route = useRoute();

@@ -24,8 +24,8 @@ onMounted(() => {
 </script>
 
 <template>
-  <footer class="mt-16 border-t border-default">
-    <UContainer class="flex flex-wrap items-center gap-x-6 gap-y-2 py-6 text-sm text-muted">
+  <footer class="border-t border-default bg-default">
+    <UContainer class="flex flex-wrap items-center gap-x-6 gap-y-2 py-6 text-[13px] text-muted">
       <NuxtLink
         to="/privacy"
         class="hover:text-default"

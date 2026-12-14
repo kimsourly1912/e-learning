@@ -17,6 +17,7 @@ import { rpcErrorCode, useRpc } from "~/utils/rpc";
 // tab gets 409: the page keeps the author's title, length, video and document text as typed, and replaces them with
 // the latest version only when the author chooses to, so a long document is never thrown away.
 
+definePageMeta({ layout: "author" });
 useSeoMeta({ title: "Edit lesson · E-learning", robots: "noindex" });
 
 const route = useRoute();

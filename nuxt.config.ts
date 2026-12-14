@@ -11,6 +11,11 @@ export default defineNuxtConfig({
 
   css: ["~/assets/css/main.css"],
 
+  // Light mode only (docs/design/new-look.md): without the color-mode module there is no dark class and no inline
+  // color-mode script. No @nuxt/fonts: it fetches from font APIs at build time; Inter comes from
+  // @fontsource-variable/inter in main.css instead (decision 0040).
+  ui: { colorMode: false, fonts: false },
+
   // The owner's legal texts are written in docs/legal and shown by the /privacy and /terms pages.
   alias: { "#legal": "./docs/legal" },
 

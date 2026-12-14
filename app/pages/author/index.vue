@@ -9,6 +9,7 @@ import { rpcErrorCode, useRpc } from "~/utils/rpc";
 // The author area's home: every course (drafts too), a new-course form and the categories.
 // The server allows only the author; this page only explains its answer.
 
+definePageMeta({ layout: "author" });
 useSeoMeta({ title: "Author · E-learning", robots: "noindex" });
 
 const { report, messageFor } = useAuthorErrors();

@@ -1,2 +1,27 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
+/* Inter from the npm package (decision 0040): bundled at build time and served from /_nuxt on our own origin, so the
+   CSP's font-src 'self' holds and the build needs no font API. */
+@import "@fontsource-variable/inter";
+
+/* The new look (docs/design/new-look.md, section 1). */
+@theme {
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Unlayered, so these win over Nuxt UI's theme layer. Orange is --ui-color-secondary-500 (secondary: "orange"). */
+:root {
+  --ui-radius: 0rem;
+  --ui-container: 75rem;
+  --ui-primary: var(--ui-color-neutral-900);
+  --ui-secondary: var(--ui-color-secondary-500);
+  --ui-text: var(--ui-color-neutral-950);
+  --ui-text-muted: var(--ui-color-neutral-500);
+  --ui-border: var(--ui-color-neutral-200);
+}
+
+@layer base {
+  body {
+    @apply bg-muted text-sm;
+  }
+}
