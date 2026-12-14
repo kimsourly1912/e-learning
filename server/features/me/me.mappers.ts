@@ -6,7 +6,7 @@ import type { MyCourseSummary } from "#server/features/progress";
 // What leaves the server in the signed-in summary. Listed fields only: no user ids, no course ids, no email.
 
 export interface MeSummaryParts {
-  profile: { nickname: string; avatarId: AvatarId };
+  profile: { nickname: string; avatarId: AvatarId } | null;
   learning: MyCourseSummary;
   examStatuses: ReadonlyMap<string, LearnerExamStatus>;
   /** The asked-for slugs, for the answer's order. */
@@ -34,7 +34,7 @@ export function toMeSummary(parts: MeSummaryParts): MeSummaryView {
   const resume = learning.continueCourse;
   return {
     signedIn: true,
-    profile: { nickname: profile.nickname, avatarId: profile.avatarId },
+    profile: profile ? { nickname: profile.nickname, avatarId: profile.avatarId } : null,
     points: learning.points ? { totalPoints: learning.points.totalPoints, currentStreak: learning.points.currentStreak } : null,
     continueLearning:
       resume && resume.continueLessonId !== null

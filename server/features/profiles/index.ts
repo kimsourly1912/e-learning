@@ -3,6 +3,7 @@ export {
   certificateNameFixStatement,
   ensureProfile,
   findLearnerByNickname,
+  findMyAvatar,
   getBoardProfiles,
   getCertificateName,
   getMyProfile,

@@ -327,12 +327,12 @@ export interface MyCourseSummary {
 
 /**
  * The signed-in summary's progress part: the same course views, "Continue" lesson and points as My learning, for the
- * courses on one page and the course to resume. Pays owed points first, as My learning does, so both show one total.
+ * courses on one page and the course to resume. Read only (owner's decision, Dec 14): it doesn't pay points owed from
+ * before email verification, so until My learning pays them the total here can be lower.
  */
 export async function getMyCourseSummary(options: MyCourseSummaryOptions): Promise<MyCourseSummary> {
   const { db, actor, courseSlugs, now } = options;
   const userId = requireUserId(actor);
-  await payOwedReplay({ db, actor, now });
   const wanted = new Set(courseSlugs);
   const started = await listStartedCourses({ db, userId });
   // Only the asked-for courses and the ones in progress (for "Continue") are counted.

@@ -29,8 +29,11 @@ test("me.summary: a visitor is signed out; a learner sees their progress, streak
   await signIn(learner, email, password);
   await learner.waitForURL((url) => url.pathname === "/my-learning");
 
-  // Start the course and finish one of its two readings.
+  // Start the course and finish one of its two readings. A seeded account has no profile row (no sign-up hook), and
+  // the summary never makes one, so open it the way the settings page does.
   const rpc = rpcAs(learner, HOST);
+  expect(await rpc.me.summary({ courseSlugs: [] })).toMatchObject({ signedIn: true, profile: null });
+  const profile = await rpc.profile.get();
   const [first] = course.lessonIds;
   await rpc.learn.openLesson({ courseSlug: course.slug, lessonId: first! });
   await rpc.progress.completeDocument({ lessonId: first! });
@@ -44,7 +47,7 @@ test("me.summary: a visitor is signed out; a learner sees their progress, streak
   });
   if (!summary.signedIn) throw new Error("expected a signed-in summary");
   expect(summary.points!.totalPoints).toBeGreaterThan(0);
-  expect(summary.profile.nickname).toMatch(/\S/);
+  expect(summary.profile).toEqual({ nickname: profile.nickname, avatarId: profile.avatarId });
 
   // The same numbers as My learning, and the signed-in answer is not cacheable either.
   const myLearning = await rpc.learn.myLearning();

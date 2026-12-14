@@ -3,9 +3,11 @@ import { getMeSummary } from "#server/features/me/me.service";
 import { answerTry, finishLessons, newExamLearner, setCertificateName, T0 } from "#server/features/exams/tests/fixtures";
 import { startExam, submitExam } from "#server/features/exams/exams.service";
 import { completeDocument, getMyLearning, openLesson } from "#server/features/progress/progress.service";
-import { AUTHOR, buildLearnerCourse, newLearner, unpublish, VISITOR } from "#server/features/progress/tests/fixtures";
+import { AUTHOR, buildLearnerCourse, learnerActor, newLearner, unpublish, VISITOR } from "#server/features/progress/tests/fixtures";
 import type { Actor } from "#server/auth/actor";
 import { courseProgress } from "#server/db/schema/progress";
+import { isReplayOwed } from "#server/features/points";
+import { getMyProfile } from "#server/features/profiles";
 import { createTestDb } from "#server/testing/db";
 import { insertTestUser } from "#server/testing/users";
 import type { Db } from "#server/utils/db";
@@ -14,10 +16,22 @@ import type { Db } from "#server/utils/db";
 // and the asked-for slugs are only a filter.
 
 let db: Db;
+let client: Awaited<ReturnType<typeof createTestDb>>["client"];
 
 beforeEach(async () => {
-  ({ db } = await createTestDb());
+  ({ db, client } = await createTestDb());
 });
+
+/** Every row of every table, to prove a call wrote nothing. */
+async function snapshot() {
+  const tables = await client.execute("select name from sqlite_master where type = 'table' order by name");
+  const dump: Record<string, unknown[]> = {};
+  for (const row of tables.rows) {
+    const name = String(row.name);
+    dump[name] = (await client.execute(`select * from "${name}" order by rowid`)).rows.map((item) => ({ ...item }));
+  }
+  return JSON.stringify(dump);
+}
 
 function summaryOf(actor: Actor, courseSlugs: string[] = [], now = T0) {
   return getMeSummary({ db, actor, input: { courseSlugs }, now });
@@ -37,9 +51,9 @@ describe("getMeSummary", () => {
   it("gives a new learner their profile, zero points and no courses", async () => {
     const course = await buildLearnerCourse(db, { slug: "intro" });
     const learner = await newLearner(db, "learner-1");
+    const profile = await getMyProfile({ db, userId: "learner-1", now: T0 });
     const view = await signedIn(learner, [course.slug]);
-    expect(view.profile.nickname).toMatch(/\S/);
-    expect(view.profile.avatarId).toBeTypeOf("string");
+    expect(view.profile).toEqual({ nickname: profile.nickname, avatarId: profile.avatarId });
     expect(view).toMatchObject({ points: { totalPoints: 0, currentStreak: 0 }, continueLearning: null, courses: [] });
   });
 
@@ -130,6 +144,27 @@ describe("getMeSummary", () => {
     expect(passed.courses[0]?.examStatus).toBe("passed");
     // The finished course is no longer the one to resume.
     expect(passed.continueLearning?.slug).toBe(other.slug);
+  });
+
+  it("writes nothing: no owed points paid, no missing profile made; My learning still pays them", async () => {
+    const course = await buildLearnerCourse(db, { slug: "intro" });
+    const unverified = await newLearner(db, "learner-1", false);
+    await openLesson({ db, actor: unverified, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
+    await completeDocument({ db, actor: unverified, lessonId: course.documentId, now: T0 + 1000 });
+    // The learner verifies their email: points earned before are owed, and no profile row exists yet.
+    const verified = learnerActor("learner-1", true);
+    expect(await isReplayOwed({ db, actor: verified })).toBe(true);
+
+    const before = await snapshot();
+    const view = await signedIn(verified, [course.slug], T0 + 2000);
+    expect(await snapshot()).toBe(before);
+    expect(view).toMatchObject({ profile: null, points: { totalPoints: 0 }, courses: [{ slug: course.slug, completedCount: 1 }] });
+    expect(await isReplayOwed({ db, actor: verified })).toBe(true);
+
+    // My learning pays them as before, and then the summary shows the same total.
+    const myLearning = await getMyLearning({ db, actor: verified, now: T0 + 3000 });
+    expect(myLearning.points!.totalPoints).toBeGreaterThan(0);
+    expect((await signedIn(verified, [], T0 + 4000)).points?.totalPoints).toBe(myLearning.points!.totalPoints);
   });
 
   it("gives the author no points and no courses", async () => {

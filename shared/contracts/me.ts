@@ -42,9 +42,12 @@ export const meSummaryViewSchema = v.variant("signedIn", [
   v.object({ signedIn: v.literal(false) }),
   v.object({
     signedIn: v.literal(true),
-    /** The header avatar: the preset (its colour comes from the app) and the nickname for its first letter. */
-    profile: v.object({ nickname: v.string(), avatarId: v.picklist(AVATAR_IDS) }),
-    /** Null for the author's account, which never earns points. */
+    /** The header avatar: the preset (its SVG) and the nickname. Null only if the profile wasn't made yet (rare). */
+    profile: v.nullable(v.object({ nickname: v.string(), avatarId: v.picklist(AVATAR_IDS) })),
+    /**
+     * Null for the author's account, which never earns points. Read only: points earned before email verification
+     * show once My learning pays them, so this total can be lower until then.
+     */
     points: v.nullable(v.object({ totalPoints: v.number(), currentStreak: v.number() })),
     /** The most recently active course in progress, to resume. */
     continueLearning: v.nullable(meContinueSchema),
@@ -59,7 +62,7 @@ export type MeCourseProgress = v.InferOutput<typeof meCourseProgressSchema>;
 
 export const meContract = {
   /**
-   * Anyone: a visitor gets `{ signedIn: false }`, never an error. POST (never cached: `private, no-store`). Under the
+   * Anyone: a visitor gets `{ signedIn: false }`, never an error. Writes nothing. POST (never cached: `private, no-store`). Under the
    * per-user API rate limit like every call.
    */
   summary: contractBase.meta({ policy: "me.summary" }).input(meSummaryInputSchema).output(meSummaryViewSchema),
