@@ -19,16 +19,16 @@ defineProps<{ certificates: readonly MyCertificate[] }>();
   </p>
   <ul
     v-else
-    class="mt-4 grid gap-4 sm:grid-cols-2"
+    class="mt-3 grid gap-4 sm:grid-cols-2"
     data-testid="my-certificates"
   >
     <li
       v-for="certificate in certificates"
       :key="certificate.id"
-      class="rounded-lg border border-default p-4"
+      class="border border-default bg-default p-5"
       :data-testid="`my-certificate-${certificate.id}`"
     >
-      <p class="font-medium">
+      <p class="text-base font-semibold">
         {{ certificate.courseTitle }}
       </p>
       <p class="mt-1 text-sm text-muted">
@@ -38,7 +38,7 @@ defineProps<{ certificates: readonly MyCertificate[] }>();
         <CertificateDownloadButton :certificate-id="certificate.id" />
         <NuxtLink
           :to="verifyPath(certificate.id)"
-          class="text-sm text-primary hover:underline"
+          class="text-sm font-medium underline underline-offset-2"
           data-testid="certificate-verify-link"
         >
           Verify link

@@ -1,6 +1,6 @@
 # Current state
 
-Rewritten at the end of each milestone. Last update: M14 part B (2026-12-12). Keep under 12 KB. The full record up to M11
+Rewritten at the end of each milestone. Last update: redesign part 4 (2026-12-14). Keep under 12 KB. The full record up to M11
 (every feature in detail, each milestone's owner items, every guard proven by removal) is in
 [history.md](history.md), an archive: grep it only when you need old detail.
 
@@ -52,23 +52,13 @@ Rewritten at the end of each milestone. Last update: M14 part B (2026-12-12). Ke
   the cached PDF through the outbox, writes an audit event. Failed exam saves retry every 5 s (60 s after a 429; 0030).
 - **Leaderboards, badges and reports (M12):** `server/features/{leaderboard,reports}/`, `app/features/{leaderboard,reports}/`.
   Weekly (Monday 00:00 Cambodia) and all-time boards, top 50 plus your rank, hidden learners left out at once (0035),
-  last week's top 3; `weekly_top_10` badges by the `leaderboard:weekly-badges` job (Monday, run on the 5-minute timer,
-  retried). One daily cap of 20 lessons, quizzes included (0033). Points earned before verifying are paid once on
-  verify, or on the next My learning or lesson visit if the hook failed; late certificates pay no streak day (0034).
-  Pages: `/leaderboard` (SPA, no shared cache; tabs, place card, visitor "Join this week", report dialog with one
-  message per error code, "Try again" on a load error), points, streak and badges on `/my-learning` (no card for the
-  author: `points` is null), `/author/reports` (dismiss, or reset after a confirm step; a 409 reloads the list, and so
-  does clearing the last shown group, as `report.listOpen` sends at most 100), links in both headers and on `/author`.
-  Spec: `test/e2e/leaderboard.spec.ts`.
+  last week's top 3; `weekly_top_10` badges by a Monday job. One daily cap of 20 lessons (0033); points earned before
+  verifying are paid once on verify (0034). Pages: `/leaderboard` (SPA), points and badges on `/my-learning`,
+  `/author/reports`. Spec: `test/e2e/leaderboard.spec.ts`. Page-level detail: [history.md](history.md#m12-and-m13-detail).
 - **Account deletion, cleanup and stats (M13):** `server/features/{accounts,cleanup,stats}/`, `app/features/{accounts,stats}/`
   ([0036](decisions/0036-account-deletion-cleanup-and-stats.md)). `account.delete` (one batch; needs a sign-in within
-  24 h, never the author; ends sessions; reset tokens and emails to the address go too); task `cleanup:daily` (expired
-  sessions and tokens, old outbox rows, orphan PDFs, uploads unsaved for 7 days); `stats.overview` (all time, per course
-  plus totals). Pages: delete section on `/settings` (type DELETE, PDF reminder, "Sign in again" link back to settings
-  on `REAUTH_REQUIRED`, full page load to `/` on success; the author gets the `AUTHOR_ACCOUNT` message), `/author/stats`
-  (table, totals, dash for no pass rate, empty state), and the lesson page keeps the author's edits and names the
-  images ("image 2") on `IMAGE_MISSING`. `/verify/**` is `private, max-age=60` (no shared cache keeps a deleted
-  learner's name). Specs: `test/e2e/account-deletion.spec.ts`, `test/e2e/smoke.spec.ts`.
+  24 h, never the author), task `cleanup:daily`, `stats.overview`. Pages: delete section on `/settings`,
+  `/author/stats`. `/verify/**` is `private, max-age=60`. Specs: `account-deletion.spec.ts`, `smoke.spec.ts`.
 - **Ads, legal pages and launch (M14):** [0037](decisions/0037-ad-pages-get-a-nonce-csp.md) to
   [0039](decisions/0039-legal-pages-show-the-owners-text-and-ads-use-one-unit.md); [launch.md](launch.md) is the owner's
   setup list and restore runbook. Server (part A): nonce CSP on ad pages while `NUXT_PUBLIC_ADSENSE_CLIENT` is set,
@@ -80,7 +70,8 @@ Rewritten at the end of each milestone. Last update: M14 part B (2026-12-12). Ke
   the server only and never on a 404 course page, `ad-boundary` plugin makes ad/non-ad moves full page loads; e2e
   browsers never resolve Google's ad hosts (`playwright.config.ts`). Specs: `test/e2e/launch.spec.ts`
   (also the full sign-up to "Valid" flow), `smoke.spec.ts`.
-- **Redesign:** parts 1-3 of 6 (tokens, header, home, catalog, course, player, quiz, exam); see new-look.md in docs/design.
+- **Redesign:** parts 1-4 of 6 (tokens, header, home, catalog, course, player, quiz, exam, my learning, leaderboard,
+  certificate and verify pages); see new-look.md in docs/design.
 - **Tests and CI:** Vitest projects unit, server (SQLite), d1 (local D1), nuxt (components); Playwright on the built
   staging Worker (one spec per milestone "done when"). CI: lint, typecheck, audit, tests, staging build, Worker
   config check, e2e. `deploy-staging.yml` runs after CI on main. Every guard is proven by removing it once.
@@ -135,5 +126,5 @@ Rules and traps:
 
 ## Next
 
-Redesign part 4 (design/new-look.md). After the owner's launch steps: first month of AdSense data, then review the ad
+Redesign part 5 (design/new-look.md). After the owner's launch steps: first month of AdSense data, then review the ad
 box count (open question). The plan ends at M14.

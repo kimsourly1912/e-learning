@@ -40,8 +40,8 @@ function continuePath(course: MyLearningCourse) {
 </script>
 
 <template>
-  <UContainer class="py-10">
-    <h1 class="text-2xl font-semibold">
+  <UContainer>
+    <h1 class="text-3xl font-semibold tracking-tight">
       My learning
     </h1>
     <UAlert
@@ -55,16 +55,16 @@ function continuePath(course: MyLearningCourse) {
       <!-- Null for the author's account, which never earns points. -->
       <section
         v-if="data.points"
-        class="mt-8"
+        class="mt-6"
       >
-        <h2 class="text-lg font-semibold">
+        <h2 class="text-base font-semibold">
           Points and badges
         </h2>
         <MyPoints :points="data.points" />
       </section>
 
-      <section :class="data.points ? 'mt-10' : 'mt-8'">
-        <h2 class="text-lg font-semibold">
+      <section :class="data.points ? 'mt-8' : 'mt-6'">
+        <h2 class="text-base font-semibold">
           In progress
         </h2>
         <p
@@ -74,21 +74,21 @@ function continuePath(course: MyLearningCourse) {
           You haven't started a course yet.
           <NuxtLink
             to="/courses"
-            class="text-primary hover:underline"
+            class="font-medium text-default underline underline-offset-2"
           >Find one in the catalog</NuxtLink>.
         </p>
         <ul
           v-else
-          class="mt-4 grid gap-4 sm:grid-cols-2"
+          class="mt-3 grid gap-4 sm:grid-cols-2"
           data-testid="courses-in-progress"
         >
           <li
             v-for="course in data.inProgress"
             :key="course.slug"
-            class="rounded-lg border border-default p-4"
+            class="flex flex-col border border-default bg-default p-5"
             :data-testid="`my-course-${course.slug}`"
           >
-            <p class="font-medium">
+            <p class="text-base font-semibold">
               {{ course.title }}
             </p>
             <p
@@ -97,7 +97,7 @@ function continuePath(course: MyLearningCourse) {
             >
               No longer in the catalog. You can still finish it.
             </p>
-            <p class="mt-2 text-sm text-muted">
+            <p class="mt-2 text-sm tabular-nums text-muted">
               <template v-if="course.lessonCount === 0">
                 No lessons yet
               </template>
@@ -112,13 +112,14 @@ function continuePath(course: MyLearningCourse) {
               :model-value="course.percentDone"
               class="mt-2"
               size="sm"
+              color="secondary"
             />
             <!-- The player pages have their own CSP: a plain link, a full page load. -->
             <UButton
               v-if="course.continueLessonId"
               :href="continuePath(course)"
               external
-              class="mt-4"
+              class="mt-4 self-start"
               size="sm"
               icon="i-lucide-book-open"
               label="Continue"
@@ -128,8 +129,8 @@ function continuePath(course: MyLearningCourse) {
         </ul>
       </section>
 
-      <section class="mt-10">
-        <h2 class="text-lg font-semibold">
+      <section class="mt-8">
+        <h2 class="text-base font-semibold">
           Finished
         </h2>
         <p
@@ -140,21 +141,21 @@ function continuePath(course: MyLearningCourse) {
         </p>
         <ul
           v-else
-          class="mt-4 grid gap-4 sm:grid-cols-2"
+          class="mt-3 grid gap-4 sm:grid-cols-2"
         >
           <li
             v-for="course in data.finished"
             :key="course.slug"
-            class="rounded-lg border border-default p-4"
+            class="flex flex-col border border-default bg-default p-5"
           >
-            <p class="font-medium">
+            <p class="text-base font-semibold">
               {{ course.title }}
             </p>
             <UButton
               v-if="course.continueLessonId"
               :href="continuePath(course)"
               external
-              class="mt-4"
+              class="mt-4 self-start"
               size="sm"
               color="neutral"
               variant="outline"
@@ -164,8 +165,8 @@ function continuePath(course: MyLearningCourse) {
         </ul>
       </section>
 
-      <section class="mt-10">
-        <h2 class="text-lg font-semibold">
+      <section class="mt-8">
+        <h2 class="text-base font-semibold">
           Certificates
         </h2>
         <MyCertificates :certificates="data.certificates" />

@@ -372,3 +372,27 @@ when"; passed locally with the QR decoded from the rendered PDF, `certificate.sp
   closes costs at most 20 s of credit.
 - The real YouTube player was not run in this build container (no YouTube access); CI uses a stand-in API.
 - Not set up yet: `.claude/` subagents and commands, `.mcp.json`.
+
+## M12 and M13 detail
+
+Moved here unchanged from docs/current-state.md on 2026-12-14 (redesign part 4) to bring it under 12 KB.
+
+- **Leaderboards, badges and reports (M12):** `server/features/{leaderboard,reports}/`, `app/features/{leaderboard,reports}/`.
+  Weekly (Monday 00:00 Cambodia) and all-time boards, top 50 plus your rank, hidden learners left out at once (0035),
+  last week's top 3; `weekly_top_10` badges by the `leaderboard:weekly-badges` job (Monday, run on the 5-minute timer,
+  retried). One daily cap of 20 lessons, quizzes included (0033). Points earned before verifying are paid once on
+  verify, or on the next My learning or lesson visit if the hook failed; late certificates pay no streak day (0034).
+  Pages: `/leaderboard` (SPA, no shared cache; tabs, place card, visitor "Join this week", report dialog with one
+  message per error code, "Try again" on a load error), points, streak and badges on `/my-learning` (no card for the
+  author: `points` is null), `/author/reports` (dismiss, or reset after a confirm step; a 409 reloads the list, and so
+  does clearing the last shown group, as `report.listOpen` sends at most 100), links in both headers and on `/author`.
+  Spec: `test/e2e/leaderboard.spec.ts`.
+- **Account deletion, cleanup and stats (M13):** `server/features/{accounts,cleanup,stats}/`, `app/features/{accounts,stats}/`
+  ([0036](decisions/0036-account-deletion-cleanup-and-stats.md)). `account.delete` (one batch; needs a sign-in within
+  24 h, never the author; ends sessions; reset tokens and emails to the address go too); task `cleanup:daily` (expired
+  sessions and tokens, old outbox rows, orphan PDFs, uploads unsaved for 7 days); `stats.overview` (all time, per course
+  plus totals). Pages: delete section on `/settings` (type DELETE, PDF reminder, "Sign in again" link back to settings
+  on `REAUTH_REQUIRED`, full page load to `/` on success; the author gets the `AUTHOR_ACCOUNT` message), `/author/stats`
+  (table, totals, dash for no pass rate, empty state), and the lesson page keeps the author's edits and names the
+  images ("image 2") on `IMAGE_MISSING`. `/verify/**` is `private, max-age=60` (no shared cache keeps a deleted
+  learner's name). Specs: `test/e2e/account-deletion.spec.ts`, `test/e2e/smoke.spec.ts`.

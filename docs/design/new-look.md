@@ -10,8 +10,8 @@ request per group in section 4.
 | 1 | Tokens (section 1), layout shell (section 2), auth card | Done: `app/app.config.ts`, `app/assets/css/main.css`, `app/components/SiteHeader.vue`, `app/layouts/` |
 | 2 | Home, catalog, course page | Done: `app/pages/index.vue`, `app/pages/courses/`, `app/features/catalog/`, `app/features/ads/AdUnit.vue` |
 | 3 | Player, quiz, exam | Done: `app/pages/learn/`, `app/features/learn/` |
-| 4 | My learning, leaderboard, certificate, verify | Next |
-| 5 | Auth, settings | |
+| 4 | My learning, leaderboard, certificate, verify | Done: `app/pages/my-learning.vue`, `app/pages/leaderboard.vue`, `app/pages/verify/`, `app/features/{leaderboard,certificates}/` |
+| 5 | Auth, settings | Next |
 | 6 | Author pages | |
 
 Notes from part 1 (they change how the spec below is read):
@@ -56,6 +56,19 @@ Notes from part 3:
 - [NEW] items skipped: the "counts as watched at 90%" note on the player, the "less than a minute left" line on the
   exam (new text; the timer already turns red under a minute).
 - [NEW] items skipped (part 2): signed-in home (Continue learning, streak), progress panel in the course aside.
+
+Notes from part 4:
+
+- My learning: stat tiles (`MyPoints`) are white bordered boxes with an 11px uppercase label; the streak count is
+  `text-orange-700`. In progress and Finished are 2-column white cards with an orange `UProgress`; badges are a
+  3-column grid with orange icons. Certificates are white cards with the black "Download PDF" button and an underlined
+  "Verify link".
+- Leaderboard: `UTabs` use the `link` variant (underline). The ranked list is one white bordered box; your row has a
+  3px inset orange bar and "(you)" in orange text. "Your place" and "Last week's top 3" are white bordered cards.
+  Avatars are squares with a thin border.
+- Verify page: a centred white card (`max-w-xl`). The badge keeps the wording "Valid" (the spec's "Verified" would be
+  new text). The not-found state sits in the same card. The PDF and its QR code are untouched.
+- [NEW] items skipped: "Continue learning" button on the "Your place" card, QR panel and course box on the verify page.
 
 ## Spec
 

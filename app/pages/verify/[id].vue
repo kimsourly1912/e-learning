@@ -40,16 +40,17 @@ useSeoMeta({
 </script>
 
 <template>
-  <UContainer class="max-w-2xl py-16">
+  <UContainer class="max-w-xl">
     <VerifiedCertificate
       v-if="certificate"
       :certificate="certificate"
     />
     <div
       v-else
+      class="border border-default bg-default p-8 text-center"
       data-testid="verify-missing"
     >
-      <h1 class="text-2xl font-semibold">
+      <h1 class="text-3xl font-semibold tracking-tight">
         Certificate not found
       </h1>
       <p class="mt-3 text-muted">
