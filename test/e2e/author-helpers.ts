@@ -1,4 +1,5 @@
-import { execFileSync } from "node:child_process";
+import { readdirSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { hashPassword } from "better-auth/crypto";
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
@@ -21,7 +22,12 @@ export async function seedLearner(email: string, password: string) {
 
 /** Marks an account's email as verified (a real sign-up leaves it unverified, and certificates wait for a verified email). */
 export function verifyEmailLocally(email: string) {
-  runLocalD1(["--command", `update user set email_verified = 1 where email = '${email}';`]);
+  const db = openLocalDb();
+  try {
+    db.prepare("update user set email_verified = 1 where email = ?").run(email);
+  } finally {
+    db.close();
+  }
 }
 
 interface SeedUserOptions {
@@ -35,28 +41,46 @@ async function seedUser(options: SeedUserOptions) {
   const userId = crypto.randomUUID();
   const now = Date.now();
   const hash = await hashPassword(password);
-  const sql = [
-    `insert into user (id, name, email, email_verified, is_author, created_at, updated_at) values ('${userId}', 'Seeded', '${email}', 1, ${isAuthor ? 1 : 0}, ${now}, ${now});`,
-    `insert into account (id, account_id, provider_id, user_id, password, created_at, updated_at) values ('${crypto.randomUUID()}', '${userId}', 'credential', '${userId}', '${hash}', ${now}, ${now});`,
-  ].join(" ");
-  runLocalD1(["--command", sql]);
+  const db = openLocalDb();
+  try {
+    // One short transaction: both rows commit together, and the write lock is held for well under a millisecond.
+    db.exec("begin immediate");
+    db.prepare("insert into user (id, name, email, email_verified, is_author, created_at, updated_at) values (?, 'Seeded', ?, 1, ?, ?, ?)").run(userId, email, isAuthor ? 1 : 0, now, now);
+    db.prepare("insert into account (id, account_id, provider_id, user_id, password, created_at, updated_at) values (?, ?, 'credential', ?, ?, ?, ?)").run(
+      crypto.randomUUID(),
+      userId,
+      userId,
+      hash,
+      now,
+      now,
+    );
+    db.exec("commit");
+  } finally {
+    // Closing the connection rolls back a transaction a failed insert left open.
+    db.close();
+  }
 }
 
+const D1_STATE_DIR = ".wrangler/e2e-state/v3/d1/miniflare-D1DatabaseObject";
+
 /**
- * Runs `wrangler d1 execute` on the e2e Worker's local D1. The running Worker holds the same SQLite file, so a
- * write from here can meet SQLITE_BUSY while a test in the other worker writes: wait a moment and run it again.
+ * Opens the e2e Worker's local D1 file (the one `pnpm e2e:serve` persists) with its own SQLite connection.
+ *
+ * Why not `wrangler d1 execute`: that starts a second workerd on the same file for every call. The Worker (workerd, in
+ * WAL mode) has no busy timeout: a write that starts while another connection holds the write lock fails at once with
+ * SQLITE_BUSY, which the app returns as a 500. So the only thing a helper can do is hold the write lock as briefly as
+ * possible. A direct connection with `synchronous = NORMAL` (no fsync per commit in WAL mode) holds it for about
+ * 0.2 ms, against 0.5 to 1.2 ms through wrangler, and skips wrangler's start-up on every call.
+ *
+ * The helper's own side is handled by SQLite itself: `busy_timeout` makes it wait for the Worker's lock.
  */
-function runLocalD1(args: string[]) {
-  const command = ["exec", "wrangler", "d1", "execute", "DB", "--local", "--env", "staging", "--config", "wrangler.jsonc", "--persist-to", ".wrangler/e2e-state", ...args];
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      return execFileSync("pnpm", command, { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, WRANGLER_SEND_METRICS: "false" } }).toString();
-    } catch (error) {
-      const output = String((error as { stderr?: Buffer; stdout?: Buffer }).stderr ?? "") + String((error as { stdout?: Buffer }).stdout ?? "");
-      if (attempt >= 5 || !output.includes("SQLITE_BUSY")) throw error;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250 * attempt);
-    }
-  }
+function openLocalDb() {
+  const files = readdirSync(D1_STATE_DIR).filter((name) => name.endsWith(".sqlite") && name !== "metadata.sqlite");
+  if (files.length !== 1) throw new Error(`Expected one local D1 file in ${D1_STATE_DIR}, found ${files.length}. Is pnpm e2e:serve running?`);
+  const db = new DatabaseSync(`${D1_STATE_DIR}/${files[0]}`);
+  db.exec("pragma busy_timeout = 5000");
+  db.exec("pragma synchronous = normal");
+  return db;
 }
 
 /**
@@ -80,7 +104,10 @@ export function rpcAs(page: Page, origin: string) {
 
 /** Rows from the e2e Worker's local D1, for checks the UI can't show (for example: exactly one certificate row). */
 export function queryLocalDb<T>(sql: string): T[] {
-  const output = runLocalD1(["--json", "--command", sql]);
-  const parsed = JSON.parse(output.slice(output.indexOf("["))) as { results: T[] }[];
-  return parsed[0]?.results ?? [];
+  const db = openLocalDb();
+  try {
+    return db.prepare(sql).all() as T[];
+  } finally {
+    db.close();
+  }
 }
