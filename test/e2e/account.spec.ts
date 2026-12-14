@@ -41,6 +41,14 @@ test("sign up, sign in and change the nickname", async ({ page, goto, request, b
   // The 30-day wait has started.
   await expect(page.getByLabel("Nickname")).toBeDisabled();
 
+  // Turnstile renders only once the learner asks to resend the verification link: while its check runs it takes
+  // the page's focus and swallows clicks, which broke Save above when it ran on page load.
+  await expect(page.getByTestId("resend-check")).toHaveCount(0);
+  await page.getByRole("button", { name: "Send the link again" }).click();
+  await expect(page.getByTestId("resend-check")).toBeAttached();
+  // Cloudflare's test widget passes on its own after a moment; the email then goes out without a second click.
+  await expect(page.getByRole("button", { name: "Email sent" })).toBeDisabled({ timeout: 30_000 });
+
   // isAuthor in the sign-up body was dropped: author procedures (M4) will see a learner.
   const profile = await page.evaluate(async () => (await fetch("/api/auth/get-session")).json());
   expect(profile.user.isAuthor).toBe(false);
