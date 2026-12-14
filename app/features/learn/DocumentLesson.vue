@@ -53,7 +53,10 @@ async function downloadPdf() {
 </script>
 
 <template>
-  <article data-testid="document-lesson">
+  <article
+    class="border border-default bg-default p-6"
+    data-testid="document-lesson"
+  >
     <UButton
       v-if="hasPdf"
       class="mb-4"

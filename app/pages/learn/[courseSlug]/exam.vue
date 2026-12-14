@@ -111,7 +111,7 @@ const needsName = computed(() => view.value?.status === "ready" && (view.value.c
 </script>
 
 <template>
-  <UContainer class="max-w-3xl py-6">
+  <UContainer class="max-w-3xl">
     <UAlert
       v-if="loadFailed"
       color="error"
@@ -127,15 +127,15 @@ const needsName = computed(() => view.value?.status === "ready" && (view.value.c
     </p>
 
     <template v-else>
-      <p class="text-sm text-muted">
+      <p class="text-[11px] font-medium uppercase tracking-[.08em] text-muted">
         {{ view.course.title }}
       </p>
-      <h1 class="mt-1 text-2xl font-semibold">
+      <h1 class="mt-1 text-2xl font-semibold tracking-tight">
         Final exam
       </h1>
 
       <div
-        class="mt-6 space-y-6"
+        class="mt-4 space-y-4"
         :data-status="view.status"
         data-testid="exam-page"
       >
@@ -173,7 +173,7 @@ const needsName = computed(() => view.value?.status === "ready" && (view.value.c
           <template v-else-if="view.status === 'passed'">
             <div
               v-if="view.certificate"
-              class="rounded-lg border border-default p-6"
+              class="border border-default bg-default p-6"
               data-testid="exam-certificate"
             >
               <div class="flex items-center gap-3">
@@ -241,7 +241,7 @@ const needsName = computed(() => view.value?.status === "ready" && (view.value.c
           />
 
           <template v-if="view.status === 'ready'">
-            <div class="rounded-lg border border-default p-4 text-sm">
+            <div class="border border-default bg-default p-5 text-sm">
               <ul class="list-disc space-y-1 pl-5">
                 <li>{{ view.questionsPerTry }} questions, {{ minutes }} minutes. The timer keeps running if you leave.</li>
                 <li>You need {{ view.passPercent }}% to pass. Your answers are saved as you go.</li>

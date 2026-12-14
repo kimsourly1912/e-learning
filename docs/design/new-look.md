@@ -9,8 +9,8 @@ request per group in section 4.
 | --- | --- | --- |
 | 1 | Tokens (section 1), layout shell (section 2), auth card | Done: `app/app.config.ts`, `app/assets/css/main.css`, `app/components/SiteHeader.vue`, `app/layouts/` |
 | 2 | Home, catalog, course page | Done: `app/pages/index.vue`, `app/pages/courses/`, `app/features/catalog/`, `app/features/ads/AdUnit.vue` |
-| 3 | Player, quiz, exam | Next |
-| 4 | My learning, leaderboard, certificate, verify | |
+| 3 | Player, quiz, exam | Done: `app/pages/learn/`, `app/features/learn/` |
+| 4 | My learning, leaderboard, certificate, verify | Next |
 | 5 | Auth, settings | |
 | 6 | Author pages | |
 
@@ -44,7 +44,18 @@ Notes from part 2:
 - Course page: the aside holds the facts line (`course-facts`), the exam pass mark (from `EXAM_PASS_PERCENT`), the
   start button or "No lessons yet", then the sign-up benefits for visitors and the ad. The ad (`AdUnit`) is a white
   bordered box on the three ad pages.
-- [NEW] items skipped: signed-in home (Continue learning, streak), progress panel in the course aside.
+Notes from part 3:
+
+- Player: outline card on the left (300px, sticky from `lg`; it stays after the lesson in the DOM so small screens show
+  the lesson first), the lesson on the right. The video box has a 1px border. Document and quiz content sit in white
+  bordered cards. The outline's progress bar is orange; the current lesson has a 2px black left bar.
+- Quiz and exam: one white bordered card per question; choices use the `card` variant of `URadioGroup` and
+  `UCheckboxGroup` (1px bordered rows). A thin orange `UProgress` shows how many questions have an answer (no new
+  text). The exam bar is a bordered box with try, question count, timer and that progress. Right and wrong results get
+  a green or red 2px left bar.
+- [NEW] items skipped: the "counts as watched at 90%" note on the player, the "less than a minute left" line on the
+  exam (new text; the timer already turns red under a minute).
+- [NEW] items skipped (part 2): signed-in home (Continue learning, streak), progress panel in the course aside.
 
 ## Spec
 

@@ -146,23 +146,33 @@ const lowTime = computed(() => left.value <= 60);
 
 <template>
   <section data-testid="exam-try">
-    <div class="sticky top-0 z-10 -mx-4 mb-6 flex items-center justify-between gap-4 border-b border-default bg-default/95 px-4 py-3">
-      <p class="text-sm">
-        Try {{ openTry.tryNumber }} · {{ openTry.questions.length }} questions
-      </p>
-      <p
-        class="flex items-center gap-2 font-mono text-lg tabular-nums"
-        :class="lowTime ? 'text-error' : ''"
-        role="timer"
-        aria-label="Time left"
-        data-testid="exam-timer"
-      >
-        <UIcon
-          name="i-lucide-timer"
-          class="size-5"
-        />
-        {{ formatClock(left) }}
-      </p>
+    <div class="sticky top-0 z-10 mb-4 border border-default bg-default">
+      <div class="flex items-center justify-between gap-4 px-4 py-3">
+        <p class="text-sm tabular-nums">
+          Try {{ openTry.tryNumber }} · {{ openTry.questions.length }} questions
+        </p>
+        <p
+          class="flex items-center gap-2 text-lg font-semibold tabular-nums"
+          :class="lowTime ? 'text-error' : ''"
+          role="timer"
+          aria-label="Time left"
+          data-testid="exam-timer"
+        >
+          <UIcon
+            name="i-lucide-timer"
+            class="size-5"
+          />
+          {{ formatClock(left) }}
+        </p>
+      </div>
+      <!-- Position in the exam: how many questions have an answer so far. -->
+      <UProgress
+        :model-value="openTry.questions.length - unanswered"
+        :max="openTry.questions.length"
+        color="secondary"
+        size="xs"
+        aria-label="Questions answered"
+      />
     </div>
 
     <UAlert
@@ -175,11 +185,11 @@ const lowTime = computed(() => left.value <= 60);
       data-testid="exam-save-failed"
     />
 
-    <ol class="space-y-6">
+    <ol class="space-y-4">
       <li
         v-for="question in openTry.questions"
         :key="question.position"
-        class="rounded-lg border border-default p-4"
+        class="border border-default bg-default p-5"
         :data-testid="`exam-question-${question.position}`"
         :data-type="question.type"
       >
@@ -196,7 +206,7 @@ const lowTime = computed(() => left.value <= 60);
       </li>
     </ol>
 
-    <div class="mt-6 flex items-center gap-4">
+    <div class="mt-4 flex items-center gap-4">
       <UButton
         icon="i-lucide-send"
         label="Send the exam"
