@@ -135,7 +135,7 @@ test("health.check answers through the API", async ({ request, baseURL }) => {
   });
   expect(response.status()).toBe(200);
   expect(await response.json()).toMatchObject({ json: { ok: true } });
-  expect(response.headers()["cache-control"]).toBe("no-store");
+  expect(response.headers()["cache-control"]).toBe("private, no-store");
   expect(response.headers()["content-security-policy"]).toContain("default-src 'none'");
 });
 

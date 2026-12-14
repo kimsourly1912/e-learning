@@ -1,3 +1,4 @@
+import type { ExamStatus } from "#shared/contracts/exam";
 import { EXAM_GRACE_SECONDS, EXAM_SECONDS_PER_QUESTION, EXAM_TRIES_PER_ROUND, EXAM_WAIT_HOURS } from "#shared/exams";
 
 // Pure rules for final exam tries (spec "Final exam", "Final exam tries"). Tested without a database. Every time is
@@ -46,6 +47,30 @@ export function nextTry(options: { closedTries: readonly ClosedTry[]; now: numbe
   const roundStart = tryNumber > 1 && usedInRound === 0;
   const retryAt = roundStart && last !== null && now < last.closedAt + WAIT_MS ? last.closedAt + WAIT_MS : null;
   return { tryNumber, retryAt, triesLeftBeforeWait: retryAt === null ? EXAM_TRIES_PER_ROUND - usedInRound : 0 };
+}
+
+/** The learner's exam state on the exam page and in the signed-in summary ("preview" is the author's, not a learner's). */
+export type LearnerExamStatus = Exclude<ExamStatus, "preview">;
+
+export interface StatusTry {
+  status: "open" | "passed" | "failed";
+  tryNumber: number;
+  closedAt: number | null;
+  deadlineAt: number;
+}
+
+/**
+ * The exam state from the learner's tries: passed, else an open try, else locked while lessons are left, else waiting
+ * during the 24-hour wait, else ready. An open try past its deadline still reads "open" here: the exam page closes and
+ * grades it on its next read.
+ */
+export function examStatus(options: { tries: readonly StatusTry[]; examUnlocked: boolean; now: number }): LearnerExamStatus {
+  const { tries, examUnlocked, now } = options;
+  if (tries.some((row) => row.status === "passed")) return "passed";
+  if (tries.some((row) => row.status === "open")) return "open";
+  if (!examUnlocked) return "locked";
+  const closedTries = tries.map((row) => ({ tryNumber: row.tryNumber, closedAt: row.closedAt ?? row.deadlineAt }));
+  return nextTry({ closedTries, now }).retryAt === null ? "ready" : "waiting";
 }
 
 export interface SectionScore {

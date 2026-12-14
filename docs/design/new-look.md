@@ -103,12 +103,54 @@ Built in the group-1 pass (no new data or server call):
 - Author stats: three number tiles (Learners, Lesson completions, Pass rate) from the totals, above the table.
 - Leaderboard "Your place": "Continue learning" button to My learning (verified learners).
 
-Still skipped (each needs a signed-in call or new data; a later session):
+Built in group 2 (part A server call `me.summary`, part B the UI, all from that one call):
 
-- Header: streak flame, count and points chip; the avatar shows no preset colour or letter (needs the profile).
-- Orange progress bar on course cards; signed-in home with "Continue learning" and streak; progress panel in the
-  course aside.
+- Header: streak flame and count, points chip, and the avatar showing the preset's SVG (no colour list).
+- Orange progress bar on course cards (on the cover's bottom edge, so it moves nothing when it arrives).
+- Signed-in home: "Continue learning" card and streak (from `lg` it sits in the hero's empty right side).
+- Progress panel in the course aside: "N of M lessons done", bar, the final exam's state; the start button reads
+  "Continue learning" and goes to `continueLessonId` once the course is started.
+- New texts: "Continue learning" (home card label, aside button), "N% done", "Streak: N day(s)", "N of M lessons done",
+  "Final exam" with Locked / Ready / Waiting / In progress / Passed, header "N pts", aria-labels "Streak: N days",
+  "Course progress", "Lessons done".
+
+Still skipped (each needs new data; a later session):
+
 - QR panel and course box on the verify page.
+
+### Group 2 handoff to part B (UI)
+
+Server side is done: `me.summary` ([decision 0041](../decisions/0041-signed-in-summary-after-page-load.md)), contract
+in `shared/contracts/me.ts`. Read that file and `app/AGENTS.md`; the server code should not be needed.
+
+- `me.summary`, policy `anyone`, POST. Input `{ courseSlugs: string[] }` (slugs, at most `ME_SUMMARY_MAX_COURSES` =
+  50; send more in pieces of 50). Errors: 400 `VALIDATION_FAILED` for more than 50 or any other key; 429 from the
+  `/rpc` limit. Never cached (`private, no-store`).
+- Output: `{ signedIn: false }` for a visitor (not an error), or `{ signedIn: true, profile: { nickname, avatarId } | null,
+  points: { totalPoints, currentStreak } | null (author), continueLearning: { slug, title, coverUrl, lessonId,
+  percentDone } | null, courses: [{ slug, lessonCount, completedCount, percentDone, examStatus, continueLessonId }] }`.
+  `courses` holds only the asked-for courses the learner started and may study, in the order asked; a course missing
+  from it means "not started" (no bar, aside shows the start button as now). `examStatus` is the exam page's: `locked`,
+  `ready`, `waiting`, `open` or `passed`. The call is read only: points earned before email verification appear only
+  after My learning pays them, so the chip can be lower until then (owner's decision). `profile` is null only if the
+  profile row is missing (rare): show the plain avatar square.
+- Call it once per page, in the browser only (`onMounted` or `useAsyncData` with `server: false`): public pages are
+  cached, so SSR must stay the visitor's. One shared composable (for example `useMeSummary`) so the header and the page
+  don't each call it; the page adds its course slugs. On any error, show the signed-out look (no chip, no bars); never
+  block the page.
+- Header (`SiteHeader.vue`): streak flame, `currentStreak` and `totalPoints` chip when `points` isn't null; avatar
+  square showing the preset's SVG (`/avatars/<avatarId>.svg`, as on the leaderboard). Add no colour list (owner's
+  decision).
+- Course cards (`app/features/catalog/`): orange `UProgress` from `percentDone` for slugs in `courses`.
+- Home (`app/pages/index.vue`): when signed in, a "Continue learning" card to `/learn/<slug>/<lessonId>` (full page
+  load, decision 0011) with title, cover and percent, and the streak.
+- Course aside (`app/pages/courses/`): "N of M lessons done" from `completedCount`/`lessonCount`, the exam state, and the
+  start button going to `continueLessonId` when set.
+- e2e still to build: signed-in header chip and avatar letter; a started course's bar on the catalog; Continue on home
+  opens the right lesson; aside counts and exam state after finishing every lesson. Server checks are in
+  `test/e2e/me-summary.spec.ts`.
+- Open: the wording of new texts ("Continue learning", "N of M lessons done", exam state
+  labels) follows the spec's mock-ups where given, else ask.
 
 ## Spec
 

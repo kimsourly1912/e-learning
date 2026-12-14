@@ -1,0 +1,176 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { getMeSummary } from "#server/features/me/me.service";
+import { answerTry, finishLessons, newExamLearner, setCertificateName, T0 } from "#server/features/exams/tests/fixtures";
+import { startExam, submitExam } from "#server/features/exams/exams.service";
+import { completeDocument, getMyLearning, openLesson } from "#server/features/progress/progress.service";
+import { AUTHOR, buildLearnerCourse, learnerActor, newLearner, unpublish, VISITOR } from "#server/features/progress/tests/fixtures";
+import type { Actor } from "#server/auth/actor";
+import { courseProgress } from "#server/db/schema/progress";
+import { isReplayOwed } from "#server/features/points";
+import { getMyProfile } from "#server/features/profiles";
+import { createTestDb } from "#server/testing/db";
+import { insertTestUser } from "#server/testing/users";
+import type { Db } from "#server/utils/db";
+
+// The signed-in summary: every number is the owning feature's (My learning, the exam page), for the session user only,
+// and the asked-for slugs are only a filter.
+
+let db: Db;
+let client: Awaited<ReturnType<typeof createTestDb>>["client"];
+
+beforeEach(async () => {
+  ({ db, client } = await createTestDb());
+});
+
+/** Every row of every table, to prove a call wrote nothing. */
+async function snapshot() {
+  const tables = await client.execute("select name from sqlite_master where type = 'table' order by name");
+  const dump: Record<string, unknown[]> = {};
+  for (const row of tables.rows) {
+    const name = String(row.name);
+    dump[name] = (await client.execute(`select * from "${name}" order by rowid`)).rows.map((item) => ({ ...item }));
+  }
+  return JSON.stringify(dump);
+}
+
+function summaryOf(actor: Actor, courseSlugs: string[] = [], now = T0) {
+  return getMeSummary({ db, actor, input: { courseSlugs }, now });
+}
+
+async function signedIn(actor: Actor, courseSlugs: string[] = [], now = T0) {
+  const view = await summaryOf(actor, courseSlugs, now);
+  if (!view.signedIn) throw new Error("expected a signed-in summary");
+  return view;
+}
+
+describe("getMeSummary", () => {
+  it("answers a visitor with signed out, reading nothing else", async () => {
+    expect(await summaryOf(VISITOR, ["anything"])).toEqual({ signedIn: false });
+  });
+
+  it("gives a new learner their profile, zero points and no courses", async () => {
+    const course = await buildLearnerCourse(db, { slug: "intro" });
+    const learner = await newLearner(db, "learner-1");
+    const profile = await getMyProfile({ db, userId: "learner-1", now: T0 });
+    const view = await signedIn(learner, [course.slug]);
+    expect(view.profile).toEqual({ nickname: profile.nickname, avatarId: profile.avatarId });
+    expect(view).toMatchObject({ points: { totalPoints: 0, currentStreak: 0 }, continueLearning: null, courses: [] });
+  });
+
+  it("shows the same progress, Continue lesson and points as My learning", async () => {
+    const course = await buildLearnerCourse(db, { slug: "intro" });
+    const learner = await newLearner(db, "learner-1");
+    await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
+    await completeDocument({ db, actor: learner, lessonId: course.documentId, now: T0 + 1000 });
+
+    const view = await signedIn(learner, [course.slug], T0 + 2000);
+    const myLearning = await getMyLearning({ db, actor: learner, now: T0 + 2000 });
+    const mine = myLearning.inProgress[0]!;
+    expect(view.courses).toEqual([
+      {
+        slug: course.slug,
+        lessonCount: mine.lessonCount,
+        completedCount: mine.completedCount,
+        percentDone: mine.percentDone,
+        examStatus: "locked",
+        continueLessonId: mine.continueLessonId,
+      },
+    ]);
+    expect(mine).toMatchObject({ lessonCount: 3, completedCount: 1, percentDone: 33 });
+    expect(view.continueLearning).toEqual({
+      slug: course.slug,
+      title: mine.title,
+      coverUrl: mine.coverUrl,
+      lessonId: mine.continueLessonId,
+      percentDone: 33,
+    });
+    expect(view.points).toEqual({ totalPoints: myLearning.points!.totalPoints, currentStreak: myLearning.points!.currentStreak });
+    expect(view.points!.totalPoints).toBeGreaterThan(0);
+    expect(view.points!.currentStreak).toBe(1);
+  });
+
+  it("returns nothing for drafts, unknown slugs, courses not started and another learner's courses", async () => {
+    const mine = await buildLearnerCourse(db, { slug: "mine" });
+    const theirs = await buildLearnerCourse(db, { slug: "theirs" });
+    const draft = await buildLearnerCourse(db, { slug: "draft", publish: false });
+    const notStarted = await buildLearnerCourse(db, { slug: "not-started" });
+    const learner = await newLearner(db, "learner-1");
+    const other = await newLearner(db, "learner-2");
+    await openLesson({ db, actor: learner, courseSlug: mine.slug, lessonId: mine.videoId, now: T0 });
+    await openLesson({ db, actor: other, courseSlug: theirs.slug, lessonId: theirs.videoId, now: T0 });
+
+    const view = await signedIn(learner, [draft.slug, theirs.slug, notStarted.slug, "no-such-course", mine.slug]);
+    expect(view.courses.map((item) => item.slug)).toEqual([mine.slug]);
+    expect(view.continueLearning?.slug).toBe(mine.slug);
+  });
+
+  it("leaves out a started course the learner may not study (a draft, which no learner can start today)", async () => {
+    const draft = await buildLearnerCourse(db, { slug: "draft", publish: false });
+    const learner = await newLearner(db, "learner-1");
+    await db.insert(courseProgress).values({ userId: "learner-1", courseId: draft.courseId, startedAt: T0, lastActivityAt: T0 });
+    expect(await signedIn(learner, [draft.slug])).toMatchObject({ courses: [], continueLearning: null });
+  });
+
+  it("keeps an unpublished course the learner started, in the order asked, once per slug", async () => {
+    const first = await buildLearnerCourse(db, { slug: "first" });
+    const second = await buildLearnerCourse(db, { slug: "second" });
+    const learner = await newLearner(db, "learner-1");
+    await openLesson({ db, actor: learner, courseSlug: first.slug, lessonId: first.videoId, now: T0 });
+    await openLesson({ db, actor: learner, courseSlug: second.slug, lessonId: second.videoId, now: T0 + 1000 });
+    await unpublish(db, first.courseId);
+
+    const view = await signedIn(learner, [first.slug, second.slug, first.slug], T0 + 2000);
+    expect(view.courses.map((item) => item.slug)).toEqual([first.slug, second.slug]);
+    // The most recently active course in progress is the one to resume.
+    expect(view.continueLearning).toMatchObject({ slug: second.slug, lessonId: second.videoId });
+  });
+
+  it("follows the exam page's state: ready once lessons are done, passed after a pass, and Continue moves on", async () => {
+    const { course, learner, userId } = await newExamLearner(db, { slug: "exam-course", userId: "learner-1" });
+    const other = await buildLearnerCourse(db, { slug: "other" });
+    await openLesson({ db, actor: learner, courseSlug: other.slug, lessonId: other.videoId, now: T0 });
+    await finishLessons(db, { actor: learner, course, now: T0 + 1000 });
+
+    const ready = await signedIn(learner, [course.slug], T0 + 2000);
+    expect(ready.courses[0]).toMatchObject({ examStatus: "ready", percentDone: 100 });
+
+    await setCertificateName(db, { userId, now: T0 + 3000 });
+    const started = await startExam({ db, actor: learner, courseSlug: course.slug, now: T0 + 4000 });
+    expect((await signedIn(learner, [course.slug], T0 + 5000)).courses[0]?.examStatus).toBe("open");
+
+    await answerTry(db, { actor: learner, view: started, right: started.questionsPerTry, now: T0 + 6000 });
+    await submitExam({ db, actor: learner, input: { courseSlug: course.slug, tryId: started.openTry!.id }, now: T0 + 7000 });
+    const passed = await signedIn(learner, [course.slug], T0 + 8000);
+    expect(passed.courses[0]?.examStatus).toBe("passed");
+    // The finished course is no longer the one to resume.
+    expect(passed.continueLearning?.slug).toBe(other.slug);
+  });
+
+  it("writes nothing: no owed points paid, no missing profile made; My learning still pays them", async () => {
+    const course = await buildLearnerCourse(db, { slug: "intro" });
+    const unverified = await newLearner(db, "learner-1", false);
+    await openLesson({ db, actor: unverified, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
+    await completeDocument({ db, actor: unverified, lessonId: course.documentId, now: T0 + 1000 });
+    // The learner verifies their email: points earned before are owed, and no profile row exists yet.
+    const verified = learnerActor("learner-1", true);
+    expect(await isReplayOwed({ db, actor: verified })).toBe(true);
+
+    const before = await snapshot();
+    const view = await signedIn(verified, [course.slug], T0 + 2000);
+    expect(await snapshot()).toBe(before);
+    expect(view).toMatchObject({ profile: null, points: { totalPoints: 0 }, courses: [{ slug: course.slug, completedCount: 1 }] });
+    expect(await isReplayOwed({ db, actor: verified })).toBe(true);
+
+    // My learning pays them as before, and then the summary shows the same total.
+    const myLearning = await getMyLearning({ db, actor: verified, now: T0 + 3000 });
+    expect(myLearning.points!.totalPoints).toBeGreaterThan(0);
+    expect((await signedIn(verified, [], T0 + 4000)).points?.totalPoints).toBe(myLearning.points!.totalPoints);
+  });
+
+  it("gives the author no points and no courses", async () => {
+    const course = await buildLearnerCourse(db, { slug: "intro" });
+    await insertTestUser({ db, id: AUTHOR.kind === "user" ? AUTHOR.userId : "", emailVerified: true });
+    await openLesson({ db, actor: AUTHOR, courseSlug: course.slug, lessonId: course.videoId, now: T0 });
+    expect(await signedIn(AUTHOR, [course.slug])).toMatchObject({ points: null, continueLearning: null, courses: [] });
+  });
+});

@@ -8,6 +8,7 @@ import { examContract } from "./exam";
 import { healthContract } from "./health";
 import { leaderboardContract } from "./leaderboard";
 import { lessonContract } from "./lesson";
+import { meContract } from "./me";
 import { profileContract } from "./profile";
 import { documentContract, learnContract, progressContract } from "./progress";
 import { questionContract } from "./question";
@@ -28,6 +29,7 @@ export const contract = {
   leaderboard: leaderboardContract,
   learn: learnContract,
   lesson: lessonContract,
+  me: meContract,
   profile: profileContract,
   progress: progressContract,
   question: questionContract,

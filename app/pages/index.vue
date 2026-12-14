@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { AdUnit, useAdSense } from "~/features/ads";
 import { CourseCard } from "~/features/catalog";
+import { ContinueLearning, useMeCourses } from "~/features/me";
 import { useRpc } from "~/utils/rpc";
 
 // Home (server-rendered, cached briefly): what the site is and the newest courses.
@@ -13,6 +14,8 @@ const siteUrl = useRuntimeConfig().public.siteUrl;
 const rpc = useRpc();
 const { data, error } = await useAsyncData("home:catalog", () => rpc.catalog.list({}));
 const newest = computed(() => data.value?.courses.slice(0, NEWEST) ?? []);
+// After the page loads in the browser: the learner's own progress (nothing for a visitor; the page is cached for all).
+const { me, progressOf } = useMeCourses(() => newest.value.map((course) => course.slug));
 
 useSeoMeta({
   title: "E-learning: free courses with certificates",
@@ -27,7 +30,7 @@ useHead({ link: [{ rel: "canonical", href: `${siteUrl}/` }] });
 
 <template>
   <UContainer>
-    <section class="border border-default bg-default px-8 py-12">
+    <section class="relative border border-default bg-default px-8 py-12">
       <h1 class="max-w-2xl text-3xl font-semibold tracking-tight sm:text-4xl">
         Learn for free, earn a certificate
       </h1>
@@ -39,6 +42,12 @@ useHead({ link: [{ rel: "canonical", href: `${siteUrl}/` }] });
         to="/courses"
         class="mt-6"
         label="Browse courses"
+      />
+      <!-- From lg it sits in the hero's empty right side, so it moves nothing when it arrives. -->
+      <ContinueLearning
+        v-if="me"
+        :summary="me"
+        class="mt-6 lg:absolute lg:right-8 lg:top-1/2 lg:mt-0 lg:w-96 lg:-translate-y-1/2"
       />
     </section>
 
@@ -66,6 +75,7 @@ useHead({ link: [{ rel: "canonical", href: `${siteUrl}/` }] });
           v-for="course in newest"
           :key="course.slug"
           :course="course"
+          :percent-done="progressOf(course.slug)?.percentDone"
         />
       </div>
     </section>

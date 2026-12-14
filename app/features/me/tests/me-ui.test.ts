@@ -1,0 +1,103 @@
+import { mountSuspended } from "@nuxt/test-utils/runtime";
+import { flushPromises } from "@vue/test-utils";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import SiteHeader from "~/components/SiteHeader.vue";
+import CourseCard from "~/features/catalog/CourseCard.vue";
+import { useSignedIn } from "~/features/auth";
+import { ContinueLearning, CourseProgress } from "~/features/me";
+
+const rpc = vi.hoisted(() => ({ me: { summary: vi.fn() } }));
+vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  useState("me:summary").value = { status: "idle", summary: null, courses: {} };
+  useSignedIn().value = false;
+});
+
+const base = {
+  signedIn: true as const,
+  profile: { nickname: "Learner1", avatarId: "owl" as const },
+  points: { totalPoints: 30, currentStreak: 1 },
+  continueLearning: null,
+  courses: [],
+};
+
+const course = {
+  slug: "intro",
+  title: "Intro",
+  summary: "",
+  coverUrl: null,
+  category: { slug: "c", name: "C" },
+  lessonCount: 2,
+  estimatedSeconds: 600,
+};
+
+describe("SiteHeader with the summary", () => {
+  it("shows the streak and points chip and the preset avatar SVG for a signed-in learner", async () => {
+    useSignedIn().value = true;
+    rpc.me.summary.mockResolvedValue({ ...base, points: { totalPoints: 30, currentStreak: 3 } });
+    const wrapper = await mountSuspended(SiteHeader);
+    await flushPromises();
+    expect(rpc.me.summary).toHaveBeenCalledTimes(1);
+    expect(wrapper.get("[data-testid=header-streak]").text()).toBe("3");
+    expect(wrapper.get("[data-testid=header-points]").text()).toBe("30 pts");
+    expect(wrapper.get("[data-testid=header-avatar]").attributes("src")).toBe("/avatars/owl.svg");
+  });
+
+  it("shows no chip for the author's account (no points) and keeps the plain avatar when the profile is missing", async () => {
+    useSignedIn().value = true;
+    rpc.me.summary.mockResolvedValue({ ...base, points: null, profile: null });
+    const wrapper = await mountSuspended(SiteHeader);
+    await flushPromises();
+    expect(wrapper.find("[data-testid=header-chip]").exists()).toBe(false);
+    expect(wrapper.find("[data-testid=header-avatar]").exists()).toBe(false);
+    expect(wrapper.find("a[href='/settings']").exists()).toBe(true);
+  });
+
+  it("shows no chip and no avatar image for a visitor or after an error", async () => {
+    rpc.me.summary.mockRejectedValue(new Error("boom"));
+    const wrapper = await mountSuspended(SiteHeader);
+    await flushPromises();
+    expect(wrapper.find("[data-testid=header-chip]").exists()).toBe(false);
+    expect(wrapper.find("[data-testid=header-avatar]").exists()).toBe(false);
+    expect(wrapper.text()).toContain("Sign in");
+  });
+});
+
+describe("CourseCard progress bar", () => {
+  it("shows the bar only when a percent is given", async () => {
+    const started = await mountSuspended(CourseCard, { props: { course, percentDone: 40 } });
+    expect(started.find("[data-testid=course-progress]").exists()).toBe(true);
+    const fresh = await mountSuspended(CourseCard, { props: { course } });
+    expect(fresh.find("[data-testid=course-progress]").exists()).toBe(false);
+  });
+});
+
+describe("ContinueLearning", () => {
+  it("links to the lesson with a full page load, and shows title, percent and streak", async () => {
+    const summary = { ...base, points: { totalPoints: 5, currentStreak: 1 }, continueLearning: { slug: "intro", title: "Intro", coverUrl: null, lessonId: "l9", percentDone: 50 } };
+    const wrapper = await mountSuspended(ContinueLearning, { props: { summary } });
+    expect(wrapper.get("[data-testid=continue-learning-link]").attributes("href")).toBe("/learn/intro/l9");
+    expect(wrapper.get("[data-testid=continue-learning-title]").text()).toBe("Intro");
+    expect(wrapper.get("[data-testid=continue-learning-percent]").text()).toBe("50% done");
+    expect(wrapper.get("[data-testid=home-streak]").text()).toContain("1 day");
+  });
+
+  it("shows only the streak when nothing is in progress, and nothing when there is neither", async () => {
+    const streakOnly = await mountSuspended(ContinueLearning, { props: { summary: base } });
+    expect(streakOnly.find("[data-testid=continue-learning-link]").exists()).toBe(false);
+    expect(streakOnly.find("[data-testid=home-streak]").exists()).toBe(true);
+    const nothing = await mountSuspended(ContinueLearning, { props: { summary: { ...base, points: null } } });
+    expect(nothing.find("[data-testid=continue-learning]").exists()).toBe(false);
+  });
+});
+
+describe("CourseProgress", () => {
+  it("shows lessons done and the exam state", async () => {
+    const progress = { slug: "intro", lessonCount: 2, completedCount: 2, percentDone: 100, examStatus: "ready" as const, continueLessonId: "l2" };
+    const wrapper = await mountSuspended(CourseProgress, { props: { progress } });
+    expect(wrapper.get("[data-testid=course-progress-count]").text()).toBe("2 of 2 lessons done");
+    expect(wrapper.get("[data-testid=course-progress-exam]").text()).toBe("Ready");
+  });
+});

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acceptsAnswers, certificatePlan, examDeadline, nextTry, sectionScores, WAIT_MS } from "#server/features/exams/exams.rules";
+import { acceptsAnswers, certificatePlan, examDeadline, examStatus, nextTry, sectionScores, WAIT_MS } from "#server/features/exams/exams.rules";
 
 const T = 1_796_000_000_000;
 
@@ -61,5 +61,34 @@ describe("certificatePlan", () => {
     expect(certificatePlan({ emailVerified: false, lessonsDone: true })).toBe("verify_email");
     expect(certificatePlan({ emailVerified: true, lessonsDone: false })).toBe("finish_lessons");
     expect(certificatePlan({ emailVerified: false, lessonsDone: false })).toBe("verify_email");
+  });
+});
+
+describe("examStatus", () => {
+  const failed = (tryNumber: number, closedAt = T) => ({ status: "failed" as const, tryNumber, closedAt, deadlineAt: closedAt });
+
+  it("is locked while lessons are left, and ready once they are done with no try", () => {
+    expect(examStatus({ tries: [], examUnlocked: false, now: T })).toBe("locked");
+    expect(examStatus({ tries: [], examUnlocked: true, now: T })).toBe("ready");
+  });
+
+  it("is open while a try is open, also past its deadline (the exam page closes it)", () => {
+    const open = { status: "open" as const, tryNumber: 1, closedAt: null, deadlineAt: T - 60 * 60_000 };
+    expect(examStatus({ tries: [open], examUnlocked: true, now: T })).toBe("open");
+  });
+
+  it("is passed after a pass, even when lessons were added since", () => {
+    const passed = { status: "passed" as const, tryNumber: 2, closedAt: T, deadlineAt: T };
+    expect(examStatus({ tries: [failed(1), passed], examUnlocked: false, now: T })).toBe("passed");
+  });
+
+  it("waits 24 hours after the third failed try, then is ready", () => {
+    const tries = [failed(1), failed(2), failed(3)];
+    expect(examStatus({ tries, examUnlocked: true, now: T + WAIT_MS - 1 })).toBe("waiting");
+    expect(examStatus({ tries, examUnlocked: true, now: T + WAIT_MS })).toBe("ready");
+  });
+
+  it("is locked, not waiting, when lessons were added after three failed tries", () => {
+    expect(examStatus({ tries: [failed(1), failed(2), failed(3)], examUnlocked: false, now: T })).toBe("locked");
   });
 });

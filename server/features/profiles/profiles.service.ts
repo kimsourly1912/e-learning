@@ -80,6 +80,15 @@ export async function getMyProfile(options: GetMyProfileOptions) {
   return toProfileView(row, now);
 }
 
+/**
+ * The learner's nickname and avatar, read only: unlike getMyProfile it never creates the profile, so the signed-in
+ * summary writes nothing. Null in the rare case the sign-up hook failed and no page has healed it yet.
+ */
+export async function findMyAvatar(options: { db: Db; userId: string }) {
+  const row = await findProfile(options);
+  return row ? { nickname: row.nickname, avatarId: toAvatarId(row.avatarId) } : null;
+}
+
 export interface UpdateMyProfileOptions {
   db: Db;
   userId: string;

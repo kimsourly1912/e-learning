@@ -89,6 +89,12 @@ export function percentDone(options: { completed: number; total: number }) {
   return Math.floor((Math.min(completed, total) * 100) / total);
 }
 
+/** The final exam opens once every visible lesson is done, and there is at least one (an empty course can't be finished, owner's rule). */
+export function isExamUnlocked(options: { lessonCount: number; completedCount: number }) {
+  const { lessonCount, completedCount } = options;
+  return lessonCount > 0 && completedCount >= lessonCount;
+}
+
 export interface ContinueLessonOptions {
   /** Visible lesson ids in outline order. */
   lessonIds: readonly string[];

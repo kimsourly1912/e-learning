@@ -4,6 +4,7 @@ import { EXAM_PASS_PERCENT } from "#shared/exams";
 import { AdUnit, useAdSense } from "~/features/ads";
 import { useSignedIn } from "~/features/auth";
 import { AccountBenefits, catalogPath, lessonPath, PublicOutline } from "~/features/catalog";
+import { CourseProgress, useMeCourses } from "~/features/me";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
 // A course page (server-rendered, cached briefly): description, outline with locks, what an account gets and
@@ -42,9 +43,14 @@ const facts = computed(() => {
   const { lessonCount, estimatedSeconds } = course.value;
   return `${lessonCount === 1 ? "1 lesson" : `${lessonCount} lessons`} · about ${formatEstimatedTime(estimatedSeconds)}`;
 });
-const startPath = computed(() =>
-  course.value?.firstLessonId ? lessonPath(course.value.slug, course.value.firstLessonId) : null,
-);
+// After the page loads in the browser: this learner's progress in the course, if they started it.
+const { progressOf } = useMeCourses(() => (course.value ? [course.value.slug] : []));
+const progress = computed(() => (course.value ? progressOf(course.value.slug) : null));
+const startPath = computed(() => {
+  if (!course.value) return null;
+  const lessonId = progress.value?.continueLessonId ?? course.value.firstLessonId;
+  return lessonId ? lessonPath(course.value.slug, lessonId) : null;
+});
 
 const pageUrl = computed(() => `${siteUrl}/courses/${slug.value}`);
 useSeoMeta({
@@ -133,7 +139,7 @@ useHead({ link: [{ rel: "canonical", href: () => pageUrl.value }] });
               :href="startPath"
               external
               block
-              :label="signedIn ? 'Start learning' : 'Start learning free'"
+              :label="progress ? 'Continue learning' : signedIn ? 'Start learning' : 'Start learning free'"
               data-testid="start-learning"
             />
             <p
@@ -144,6 +150,10 @@ useHead({ link: [{ rel: "canonical", href: () => pageUrl.value }] });
               No lessons yet. Check back soon.
             </p>
           </div>
+          <CourseProgress
+            v-if="progress"
+            :progress="progress"
+          />
         </section>
         <AccountBenefits v-if="!signedIn" />
         <AdUnit />

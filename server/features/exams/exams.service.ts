@@ -46,7 +46,7 @@ import {
   saveAnswerStatement,
 } from "./exams.repository";
 import type { ExamTryRow } from "./exams.repository";
-import { acceptsAnswers, certificatePlan, examDeadline, GRACE_MS, nextTry, sectionScores } from "./exams.rules";
+import { acceptsAnswers, certificatePlan, examDeadline, examStatus, GRACE_MS, nextTry, sectionScores } from "./exams.rules";
 
 // The final exam (plan M10). The user id always comes from the session actor. A try copies its questions and keys at
 // the start (courses feature, drawExamQuestions) and is graded from those copies, so an edit mid-try changes nothing.
@@ -291,12 +291,7 @@ async function learnerView(options: { db: Db; actor: Actor; exam: LearnerExam; n
     lastClosed ? listSectionTitles({ db, ids: parseSectionScores(lastClosed.sectionScoresJson).map((score) => score.sectionId) }) : [],
   ]);
 
-  let status: ExamView["status"];
-  if (passedTry) status = "passed";
-  else if (open) status = "open";
-  else if (!standing.examUnlocked) status = "locked";
-  else if (next.retryAt !== null) status = "waiting";
-  else status = "ready";
+  const status = examStatus({ tries, examUnlocked: standing.examUnlocked, now });
 
   const emailVerified = actor.kind === "user" && actor.emailVerified;
   const pending = passedTry && !certificate ? certificatePlan({ emailVerified, lessonsDone: lessonsDoneForCertificate(standing) }) : null;
