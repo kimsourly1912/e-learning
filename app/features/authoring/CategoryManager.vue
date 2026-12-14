@@ -89,7 +89,7 @@ onMounted(load);
 
 <template>
   <div class="space-y-4">
-    <ul class="divide-y divide-default rounded-md border border-default">
+    <ul class="divide-y divide-default border border-default">
       <li
         v-if="categories.length === 0"
         class="p-3 text-sm text-muted"

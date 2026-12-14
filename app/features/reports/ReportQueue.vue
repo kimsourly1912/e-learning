@@ -112,21 +112,21 @@ onMounted(load);
         <li
           v-for="decision in decisions"
           :key="decision.reportId"
-          class="rounded-md bg-success/10 p-3 text-sm"
+          class="border-l-2 border-success bg-default p-3 text-sm"
         >
           {{ decision.text }}
         </li>
       </ul>
       <p
         v-if="reports.length === 0"
-        class="text-muted"
+        class="border border-default bg-default p-4 text-muted"
         data-testid="reports-empty"
       >
         No open reports.
       </p>
       <ul
         v-else
-        class="divide-y divide-default rounded-md border border-default"
+        class="divide-y divide-default border border-default bg-default"
         data-testid="report-queue"
       >
         <li
