@@ -4,6 +4,7 @@ import { CATALOG_SEARCH_MAX, catalogSearchSchema } from "#shared/catalog";
 import { slugSchema } from "#shared/courses";
 import { AdUnit, useAdSense } from "~/features/ads";
 import { catalogPath, CourseCard } from "~/features/catalog";
+import { useMeCourses } from "~/features/me";
 import { useRpc } from "~/utils/rpc";
 
 // The catalog (server-rendered, cached briefly): published courses, filtered by category and title search. The
@@ -39,6 +40,8 @@ const { data, error } = await useAsyncData(
 // Every answer carries all categories with published courses, whatever the filter.
 const categories = computed(() => data.value?.categories ?? []);
 const courses = computed(() => data.value?.courses ?? []);
+// After the page loads in the browser: the learner's own progress (nothing for a visitor; the page is cached for all).
+const { progressOf } = useMeCourses(() => courses.value.map((course) => course.slug));
 const activeCategory = computed(() => categories.value.find((item) => item.slug === category.value));
 
 const searchInput = ref(searchText.value);
@@ -175,6 +178,7 @@ useHead({ link: [{ rel: "canonical", href: () => `${siteUrl}${catalogPath({ cate
         v-for="course in courses"
         :key="course.slug"
         :course="course"
+        :percent-done="progressOf(course.slug)?.percentDone"
       />
     </div>
     <AdUnit v-if="courses.length > 0" />

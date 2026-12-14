@@ -1,6 +1,6 @@
 # Current state
 
-Rewritten at the end of each milestone. Last update: redesign part 6 (2026-12-14). Keep under 12 KB. The full record up to M11
+Rewritten at the end of each milestone. Last update: redesign group 2 part B (2026-12-14). Keep under 12 KB. The full record up to M11
 (every feature in detail, each milestone's owner items, every guard proven by removal) is in
 [history.md](history.md), an archive: grep it only when you need old detail.
 
@@ -72,8 +72,10 @@ Rewritten at the end of each milestone. Last update: redesign part 6 (2026-12-14
   (also the full sign-up to "Valid" flow), `smoke.spec.ts`.
 - **Redesign:** done, parts 1-6 (tokens, header, home, catalog, course, player, quiz, exam, my learning, leaderboard,
   certificate and verify pages, auth, settings, author pages) plus the [NEW] items that need no server call
-  (player note, exam low-time line, reset link, author sub-bar, stats tiles, "Continue learning"). The rest of the
-  skipped [NEW] items are listed in docs/design/new-look.md.
+  (player note, exam low-time line, reset link, author sub-bar, stats tiles, "Continue learning"). Group 2 (decision
+  0041): `me.summary` (server) and its UI (`app/features/me`: `useMeSummary`/`useMeCourses` ask once per page in the
+  browser; header chip and preset avatar, card bars, home Continue and streak, course aside progress panel; e2e
+  `signed-in-ui.spec.ts`). Still skipped: QR panel and course box on the verify page (docs/design/new-look.md).
 - **Tests and CI:** Vitest projects unit, server (SQLite), d1 (local D1), nuxt (components); Playwright on the built
   staging Worker (one spec per milestone "done when"). CI: lint, typecheck, audit, tests, staging build, Worker
   config check, e2e. `deploy-staging.yml` runs after CI on main. Every guard is proven by removing it once.

@@ -103,11 +103,19 @@ Built in the group-1 pass (no new data or server call):
 - Author stats: three number tiles (Learners, Lesson completions, Pass rate) from the totals, above the table.
 - Leaderboard "Your place": "Continue learning" button to My learning (verified learners).
 
-Still skipped (each needs a signed-in call or new data; a later session):
+Built in group 2 (part A server call `me.summary`, part B the UI, all from that one call):
 
-- Header: streak flame, count and points chip; the avatar shows no preset colour or letter (needs the profile).
-- Orange progress bar on course cards; signed-in home with "Continue learning" and streak; progress panel in the
-  course aside. Group 2: server call built (part A, below); the UI is part B.
+- Header: streak flame and count, points chip, and the avatar showing the preset's SVG (no colour list).
+- Orange progress bar on course cards (on the cover's bottom edge, so it moves nothing when it arrives).
+- Signed-in home: "Continue learning" card and streak (from `lg` it sits in the hero's empty right side).
+- Progress panel in the course aside: "N of M lessons done", bar, the final exam's state; the start button reads
+  "Continue learning" and goes to `continueLessonId` once the course is started.
+- New texts: "Continue learning" (home card label, aside button), "N% done", "Streak: N day(s)", "N of M lessons done",
+  "Final exam" with Locked / Ready / Waiting / In progress / Passed, header "N pts", aria-labels "Streak: N days",
+  "Course progress", "Lessons done".
+
+Still skipped (each needs new data; a later session):
+
 - QR panel and course box on the verify page.
 
 ### Group 2 handoff to part B (UI)

@@ -5,7 +5,8 @@ import type { CatalogCourseView } from "#shared/contracts/catalog";
 // One course in the catalog or on the home page: cover, title, summary, lessons and estimated time (spec
 // "Catalog and course pages").
 
-const props = defineProps<{ course: CatalogCourseView }>();
+// `percentDone` is the signed-in learner's progress (from the summary); it is only set for a course they started.
+const props = defineProps<{ course: CatalogCourseView; percentDone?: number }>();
 
 // A course without an uploaded cover gets a pattern made from its slug: same course, same pattern, no image request.
 const PATTERNS = [
@@ -35,6 +36,7 @@ const facts = computed(() => {
     class="group block overflow-hidden border border-default bg-default transition hover:border-neutral-400"
     data-testid="course-card"
   >
+    <div class="relative">
     <img
       v-if="course.coverUrl"
       :src="course.coverUrl"
@@ -52,6 +54,17 @@ const facts = computed(() => {
         name="i-lucide-graduation-cap"
         class="size-10"
       />
+    </div>
+    <!-- On the cover's bottom edge, so a bar that arrives after the page loads moves nothing. -->
+    <UProgress
+      v-if="percentDone !== undefined"
+      :model-value="percentDone"
+      color="secondary"
+      size="xs"
+      aria-label="Course progress"
+      class="absolute inset-x-0 bottom-0"
+      data-testid="course-progress"
+    />
     </div>
     <div class="space-y-2 p-4">
       <p class="text-[11px] font-medium uppercase tracking-[.08em] text-muted">
