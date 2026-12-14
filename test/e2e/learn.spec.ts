@@ -147,10 +147,13 @@ test("a signed-in learner's video completes at 90% from real-time heartbeats, an
   await waitForPath(learner, lessonPath);
   await expect(learner.getByTestId("course-percent")).toContainText("0 of 2 done");
 
+  // The note says when a video counts; it goes away once the lesson is done.
+  await expect(learner.getByTestId("video-90-note")).toHaveText("Counts as watched at 90%.");
   await learner.getByTestId("stand-in-play").click();
   // The video ends after 12 s; the last beat is credited only real time, which is enough for 90%.
   await expect(outlineLesson(learner, course.videoId)).toHaveAttribute("data-completed", "true", { timeout: 30_000 });
   await expect(learner.getByTestId("course-percent")).toContainText("1 of 2 done · 50%");
+  await expect(learner.getByTestId("video-90-note")).toHaveCount(0);
 
   await outlineLesson(learner, course.documentId).click();
   await expect(learner.getByText("The reading text.")).toBeVisible();

@@ -6,6 +6,7 @@
 <template>
   <div class="min-h-screen">
     <SiteHeader area="author" />
+    <AuthorSubBar />
     <main class="pb-16 pt-6">
       <slot />
     </main>

@@ -65,5 +65,15 @@ defineProps<{ me: NonNullable<BoardMe>; scope: "this week" | "all time" }>();
     >
       Earn points to join. Finish a lesson to get on the board.
     </p>
+    <UButton
+      v-if="me.emailVerified"
+      to="/my-learning"
+      class="mt-3"
+      size="sm"
+      color="neutral"
+      variant="outline"
+      label="Continue learning"
+      data-testid="place-continue"
+    />
   </section>
 </template>

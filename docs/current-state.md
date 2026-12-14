@@ -71,8 +71,9 @@ Rewritten at the end of each milestone. Last update: redesign part 6 (2026-12-14
   browsers never resolve Google's ad hosts (`playwright.config.ts`). Specs: `test/e2e/launch.spec.ts`
   (also the full sign-up to "Valid" flow), `smoke.spec.ts`.
 - **Redesign:** done, parts 1-6 (tokens, header, home, catalog, course, player, quiz, exam, my learning, leaderboard,
-  certificate and verify pages, auth, settings, author pages); the skipped [NEW] items are listed in
-  docs/design/new-look.md.
+  certificate and verify pages, auth, settings, author pages) plus the [NEW] items that need no server call
+  (player note, exam low-time line, reset link, author sub-bar, stats tiles, "Continue learning"). The rest of the
+  skipped [NEW] items are listed in docs/design/new-look.md.
 - **Tests and CI:** Vitest projects unit, server (SQLite), d1 (local D1), nuxt (components); Playwright on the built
   staging Worker (one spec per milestone "done when"). CI: lint, typecheck, audit, tests, staging build, Worker
   config check, e2e. `deploy-staging.yml` runs after CI on main. Every guard is proven by removing it once.

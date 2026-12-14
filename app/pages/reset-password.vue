@@ -152,5 +152,15 @@ async function setPassword() {
         </UButton>
       </form>
     </template>
+
+    <p class="mt-6 text-sm">
+      <NuxtLink
+        to="/sign-in"
+        class="text-primary"
+        data-testid="back-to-sign-in"
+      >
+        Back to sign in
+      </NuxtLink>
+    </p>
   </AuthCard>
 </template>

@@ -4,7 +4,13 @@ import { passRateLabel } from "./format";
 
 // One row per course and a totals row (spec "See basic stats"). Counts only: the server sends no learner data.
 
-defineProps<{ stats: StatsOverview }>();
+const props = defineProps<{ stats: StatsOverview }>();
+
+const tiles = computed(() => [
+  { label: "Learners", value: props.stats.totals.learners, testId: "stats-tile-learners" },
+  { label: "Lesson completions", value: props.stats.totals.lessonCompletions, testId: "stats-tile-completions" },
+  { label: "Pass rate", value: passRateLabel(props.stats.totals.passRatePercent), testId: "stats-tile-pass-rate" },
+]);
 </script>
 
 <template>
@@ -15,10 +21,29 @@ defineProps<{ stats: StatsOverview }>();
   >
     No courses yet. Numbers appear when you create a course and learners start it.
   </p>
-  <div
-    v-else
-    class="overflow-x-auto border border-default bg-default"
-  >
+  <div v-else>
+    <!-- The same totals as the last table row, as three tiles. -->
+    <dl
+      class="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-3"
+      data-testid="stats-tiles"
+    >
+      <div
+        v-for="tile in tiles"
+        :key="tile.label"
+        class="border border-default bg-default p-4"
+      >
+        <dt class="text-[11px] font-medium uppercase tracking-[.08em] text-muted">
+          {{ tile.label }}
+        </dt>
+        <dd
+          class="mt-1 text-2xl font-semibold tabular-nums"
+          :data-testid="tile.testId"
+        >
+          {{ tile.value }}
+        </dd>
+      </div>
+    </dl>
+    <div class="overflow-x-auto border border-default bg-default">
     <table
       class="w-full text-left text-sm"
       data-testid="stats-table"
@@ -129,5 +154,6 @@ defineProps<{ stats: StatsOverview }>();
       In "All courses", a learner in several courses counts once, so the learner totals can be lower than the sum of the
       rows.
     </p>
+    </div>
   </div>
 </template>

@@ -103,6 +103,12 @@ test("the sign-in page (SPA) renders with a strict CSP and no browser errors", a
   expect(problems).toEqual([]);
 });
 
+test("the reset page has a way back to sign in", async ({ page, goto }) => {
+  await goto("/reset-password", { waitUntil: "hydration" });
+  await page.getByTestId("back-to-sign-in").click();
+  await page.waitForURL("**/sign-in");
+});
+
 test("only the Turnstile pages allow Cloudflare's challenge script", async ({ request }) => {
   for (const path of ["/sign-up", "/reset-password", "/verify-email", "/settings"]) {
     const csp = (await request.get(path)).headers()["content-security-policy"];
