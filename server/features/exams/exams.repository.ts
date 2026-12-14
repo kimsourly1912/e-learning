@@ -1,4 +1,4 @@
-import { and, asc, eq, lt, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, lt, sql } from "drizzle-orm";
 import { examTries, examTryQuestions } from "#server/db/schema/exams";
 import type { Db } from "#server/utils/db";
 
@@ -35,6 +35,22 @@ export function listMyTries(options: { db: Db; userId: string; courseId: string 
 }
 
 export type ExamTryRow = Awaited<ReturnType<typeof listMyTries>>[number];
+
+/** The learner's tries in some courses, for the exam state in the signed-in summary. Only what the state needs. */
+export function listMyTryStates(options: { db: Db; userId: string; courseIds: string[] }) {
+  const { db, userId, courseIds } = options;
+  return db
+    .select({
+      courseId: examTries.courseId,
+      status: examTries.status,
+      tryNumber: examTries.tryNumber,
+      closedAt: examTries.closedAt,
+      deadlineAt: examTries.deadlineAt,
+    })
+    .from(examTries)
+    .where(and(eq(examTries.userId, userId), inArray(examTries.courseId, courseIds)))
+    .all();
+}
 
 /** The learner's passed tries, one per course at most (exam_tries_one_pass). */
 export function listPassedTriesOfUser(options: { db: Db; userId: string }) {

@@ -2,7 +2,7 @@ import { listVisibleLessonIds } from "#server/features/courses";
 import type { BatchStep } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
 import { completeCourseStatement, findCourseProgress, listCompletedLessons } from "./progress.repository";
-import { mayRecordProgress } from "./progress.rules";
+import { isExamUnlocked, mayRecordProgress } from "./progress.rules";
 import type { CourseStatus } from "./progress.rules";
 
 // The progress feature's side of the final exam (plan M10), used by the exams feature through index.ts: whether a
@@ -39,7 +39,7 @@ export async function getCourseStanding(options: { db: Db; userId: string; cours
     mayStudy: mayRecordProgress({ courseStatus: course.status, started }),
     started,
     lessonsLeft: left,
-    examUnlocked: lessonIds.length > 0 && left === 0,
+    examUnlocked: isExamUnlocked({ lessonCount: lessonIds.length, completedCount: lessonIds.length - left }),
     lessonCount: lessonIds.length,
     completedAt: progress?.completedAt ?? null,
   };

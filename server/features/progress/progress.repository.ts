@@ -25,6 +25,8 @@ export function listMyCourseProgress(options: { db: Db; userId: string }) {
     .all();
 }
 
+export type CourseProgressRow = Awaited<ReturnType<typeof listMyCourseProgress>>[number];
+
 /** Lessons the learner completed, in one course or in all of them. */
 export function listCompletedLessons(options: { db: Db; userId: string; courseId?: string }) {
   const { db, userId, courseId } = options;

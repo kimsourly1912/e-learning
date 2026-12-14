@@ -3,6 +3,7 @@ import {
   BEAT_MARGIN_SECONDS,
   continueLessonId,
   creditBeat,
+  isExamUnlocked,
   isVideoDone,
   mayRecordProgress,
   percentDone,
@@ -106,5 +107,16 @@ describe("percentDone and continueLessonId", () => {
     expect(continueLessonId({ lessonIds, completedIds: new Set(["a"]), lastLessonId: "removed" })).toBe("b");
     expect(continueLessonId({ lessonIds, completedIds: new Set(["a", "b", "c"]), lastLessonId: null })).toBe("a");
     expect(continueLessonId({ lessonIds: [], completedIds: new Set(), lastLessonId: "a" })).toBeNull();
+  });
+});
+
+describe("isExamUnlocked", () => {
+  it("opens once every visible lesson is done", () => {
+    expect(isExamUnlocked({ lessonCount: 3, completedCount: 2 })).toBe(false);
+    expect(isExamUnlocked({ lessonCount: 3, completedCount: 3 })).toBe(true);
+  });
+
+  it("never opens for a course with no lessons", () => {
+    expect(isExamUnlocked({ lessonCount: 0, completedCount: 0 })).toBe(false);
   });
 });

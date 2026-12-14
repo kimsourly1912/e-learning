@@ -7,5 +7,5 @@ import { baseSecurityHeaders } from "#server/utils/security-headers";
 export default defineEventHandler((event) => {
   const searchIndexing = searchIndexingAllowed(useRuntimeConfig(event).searchIndexing);
   setResponseHeaders(event, baseSecurityHeaders({ dev: import.meta.dev, searchIndexing }));
-  if (event.path.startsWith("/rpc/")) setResponseHeader(event, "cache-control", "no-store");
+  if (event.path.startsWith("/rpc/")) setResponseHeader(event, "cache-control", "private, no-store");
 });

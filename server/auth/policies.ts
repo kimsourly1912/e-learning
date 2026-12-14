@@ -73,6 +73,8 @@ export const POLICIES = {
   "report.resolve": author,
   // Author stats (M13): counts only, no learner ids.
   "stats.overview": author,
+  // Signed-in summary (redesign group 2): a visitor gets a "signed out" answer; the rest is the session user's own.
+  "me.summary": anyone,
   // Course authoring (M4): the author only.
   "category.list": author,
   "category.create": author,

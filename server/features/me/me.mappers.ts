@@ -1,0 +1,45 @@
+import type { MeSummaryView } from "#shared/contracts/me";
+import type { AvatarId } from "#shared/profiles";
+import type { LearnerExamStatus } from "#server/features/exams";
+import type { MyCourseSummary } from "#server/features/progress";
+
+// What leaves the server in the signed-in summary. Listed fields only: no user ids, no course ids, no email.
+
+export interface MeSummaryParts {
+  profile: { nickname: string; avatarId: AvatarId };
+  learning: MyCourseSummary;
+  examStatuses: ReadonlyMap<string, LearnerExamStatus>;
+  /** The asked-for slugs, for the answer's order. */
+  courseSlugs: readonly string[];
+}
+
+export function toMeSummary(parts: MeSummaryParts): MeSummaryView {
+  const { profile, learning, examStatuses, courseSlugs } = parts;
+  const bySlug = new Map(learning.courses.map((item) => [item.view.slug, item]));
+  const courses = [...new Set(courseSlugs)].flatMap((slug) => {
+    const item = bySlug.get(slug);
+    if (!item) return [];
+    const { view } = item;
+    return [
+      {
+        slug: view.slug,
+        lessonCount: view.lessonCount,
+        completedCount: view.completedCount,
+        percentDone: view.percentDone,
+        examStatus: examStatuses.get(item.courseId) ?? "locked",
+        continueLessonId: view.continueLessonId,
+      },
+    ];
+  });
+  const resume = learning.continueCourse;
+  return {
+    signedIn: true,
+    profile: { nickname: profile.nickname, avatarId: profile.avatarId },
+    points: learning.points ? { totalPoints: learning.points.totalPoints, currentStreak: learning.points.currentStreak } : null,
+    continueLearning:
+      resume && resume.continueLessonId !== null
+        ? { slug: resume.slug, title: resume.title, coverUrl: resume.coverUrl, lessonId: resume.continueLessonId, percentDone: resume.percentDone }
+        : null,
+    courses,
+  };
+}

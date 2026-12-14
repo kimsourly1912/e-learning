@@ -1,4 +1,4 @@
-import type { CarryoverInput, HeartbeatInput } from "#shared/contracts/progress";
+import type { CarryoverInput, HeartbeatInput, MyLearningCourse } from "#shared/contracts/progress";
 import type { Actor } from "#server/auth/actor";
 import { requireUserId } from "#server/auth/actor";
 import {
@@ -12,9 +12,9 @@ import {
   listPlayerCourses,
   listVisibleLessonIds,
 } from "#server/features/courses";
-import type { PlayerLesson } from "#server/features/courses";
+import type { PlayerCourse, PlayerLesson } from "#server/features/courses";
 import { getPointsSummary, isReplayOwed, pointAwardSteps, pointReplaySteps } from "#server/features/points";
-import type { ReplayAward } from "#server/features/points";
+import type { PointsSummary, ReplayAward } from "#server/features/points";
 import type { BatchStep } from "#server/utils/batch";
 import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
@@ -36,6 +36,7 @@ import {
   listMyCourseProgress,
   updateBeatStatement,
 } from "./progress.repository";
+import type { CourseProgressRow } from "./progress.repository";
 import { creditBeat, isVideoDone, mayRecordProgress, playerAccess } from "./progress.rules";
 import type { CourseStatus } from "./progress.rules";
 
@@ -248,6 +249,47 @@ export async function carryOver(options: CarryOverOptions) {
   return { carriedOver: rows.length };
 }
 
+interface StartedCourse {
+  course: PlayerCourse;
+  progress: CourseProgressRow;
+}
+
+/**
+ * The learner's started courses they may still study, most recent activity first. A course leaves when it is no
+ * longer published or unpublished (it is never a draft once started; checked anyway).
+ */
+async function listStartedCourses(options: { db: Db; userId: string }): Promise<StartedCourse[]> {
+  const { db, userId } = options;
+  const progressRows = await listMyCourseProgress({ db, userId });
+  const courses = await listPlayerCourses({ db, ids: progressRows.map((row) => row.courseId) });
+  const coursesById = new Map(courses.map((course) => [course.id, course]));
+  return progressRows.flatMap((progress) => {
+    const course = coursesById.get(progress.courseId);
+    if (!course || !mayRecordProgress({ courseStatus: course.status, started: true })) return [];
+    return [{ course, progress }];
+  });
+}
+
+/** My learning's view of each course (percent done, where "Continue" goes), the one way both callers count it. */
+async function toCourseViews(options: { db: Db; userId: string; started: readonly StartedCourse[] }) {
+  const { db, userId, started } = options;
+  if (started.length === 0) return [];
+  const [lessonIdsByCourse, completedRows] = await Promise.all([
+    listVisibleLessonIds({ db, courseIds: started.map((item) => item.course.id) }),
+    listCompletedLessons({ db, userId }),
+  ]);
+  const completedIds = new Set(completedRows.map((row) => row.lessonId));
+  return started.map(({ course, progress }) => ({
+    courseId: course.id,
+    view: toMyLearningCourse({ course, progress, lessonIds: lessonIdsByCourse.get(course.id) ?? [], completedIds }),
+  }));
+}
+
+/** The author never earns points (spec "Points and fair play"), so they get no points at all. */
+function earnsPoints(actor: Actor) {
+  return !(actor.kind === "user" && actor.isAuthor);
+}
+
 /**
  * The learner's courses: in progress (most recent first), and finished (final exam passed, from M10); and their
  * points, this week's points, streak and badges (M12).
@@ -256,28 +298,53 @@ export async function getMyLearning(options: { db: Db; actor: Actor; now: number
   const { db, actor, now } = options;
   const userId = requireUserId(actor);
   await payOwedReplay({ db, actor, now });
-  const progressRows = await listMyCourseProgress({ db, userId });
-  const courseIds = progressRows.map((row) => row.courseId);
-  const [courses, lessonIdsByCourse, completedRows, summary] = await Promise.all([
-    listPlayerCourses({ db, ids: courseIds }),
-    listVisibleLessonIds({ db, courseIds }),
-    listCompletedLessons({ db, userId }),
-    getPointsSummary({ db, userId, now }),
-  ]);
-  const coursesById = new Map(courses.map((course) => [course.id, course]));
-  const completedIds = new Set(completedRows.map((row) => row.lessonId));
-
-  const views = progressRows.flatMap((progress) => {
-    const course = coursesById.get(progress.courseId);
-    if (!course) return [];
-    const view = toMyLearningCourse({ course, progress, lessonIds: lessonIdsByCourse.get(course.id) ?? [], completedIds });
-    return [view];
-  });
+  const started = await listStartedCourses({ db, userId });
+  const [courses, summary] = await Promise.all([toCourseViews({ db, userId, started }), getPointsSummary({ db, userId, now })]);
+  const views = courses.map((item) => item.view);
   return {
     inProgress: views.filter((view) => view.completedAt === null),
     finished: views.filter((view) => view.completedAt !== null),
-    // The author never earns points, so My learning shows no points card for them.
-    points: actor.kind === "user" && actor.isAuthor ? null : toMyPoints({ summary, emailVerified: actor.kind === "user" && actor.emailVerified }),
+    points: earnsPoints(actor) ? toMyPoints({ summary, emailVerified: actor.kind === "user" && actor.emailVerified }) : null,
+  };
+}
+
+export interface MyCourseSummaryOptions {
+  db: Db;
+  actor: Actor;
+  /** Only a filter from the page: a slug the learner didn't start, or may not study, finds nothing. */
+  courseSlugs: readonly string[];
+  now: number;
+}
+
+export interface MyCourseSummary {
+  /** The asked-for courses the learner started and may study, with their course id for other features. */
+  courses: { courseId: string; view: MyLearningCourse }[];
+  /** The most recently active course in progress that has a lesson to open, or null. */
+  continueCourse: MyLearningCourse | null;
+  /** Null for the author's account. */
+  points: PointsSummary | null;
+}
+
+/**
+ * The signed-in summary's progress part: the same course views, "Continue" lesson and points as My learning, for the
+ * courses on one page and the course to resume. Pays owed points first, as My learning does, so both show one total.
+ */
+export async function getMyCourseSummary(options: MyCourseSummaryOptions): Promise<MyCourseSummary> {
+  const { db, actor, courseSlugs, now } = options;
+  const userId = requireUserId(actor);
+  await payOwedReplay({ db, actor, now });
+  const wanted = new Set(courseSlugs);
+  const started = await listStartedCourses({ db, userId });
+  // Only the asked-for courses and the ones in progress (for "Continue") are counted.
+  const counted = started.filter((item) => wanted.has(item.course.slug) || item.progress.completedAt === null);
+  const [courses, summary] = await Promise.all([
+    toCourseViews({ db, userId, started: counted }),
+    earnsPoints(actor) ? getPointsSummary({ db, userId, now }) : null,
+  ]);
+  return {
+    courses: courses.filter((item) => wanted.has(item.view.slug)),
+    continueCourse: courses.find((item) => item.view.completedAt === null && item.view.continueLessonId !== null)?.view ?? null,
+    points: summary,
   };
 }
 

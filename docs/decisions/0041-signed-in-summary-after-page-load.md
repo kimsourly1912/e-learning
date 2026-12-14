@@ -1,0 +1,34 @@
+# 0041: One signed-in summary call after page load feeds the learner bits on cached pages
+
+Status: accepted (2026-12-14, redesign group 2 part A). See [docs/design/new-look.md](../design/new-look.md).
+
+## Context
+
+The new look shows learner data on pages that are server-rendered and cached for everyone: the header's streak and
+points chip and avatar, orange progress bars on course cards, "Continue learning" on the home page and a progress
+panel in the course page aside. A server render is a visitor's (decision 0023), so this data can't come from SSR.
+
+## Decision
+
+- One POST procedure, `me.summary` (policy `anyone`), called by the browser after the page loads. A visitor gets
+  `{ signedIn: false }`; a learner gets profile (nickname, avatar), points (total, streak), the course to resume and
+  progress for the course slugs the page sends.
+- Slugs, not ids: public pages only know slugs. They are a filter: only courses the session user started and may
+  still study come back, so drafts, unknown slugs and other learners' courses give nothing. At most 50 per call (under
+  D1's 100 bound parameters); a page with more sends them in pieces.
+- A `me` feature with no tables. Each part comes from the owning feature: progress (`getMyCourseSummary`, the same
+  course views, "Continue" rule, owed-points replay and points as My learning), exams (`getExamStatuses`, the exam
+  page's own status rule, extracted as `examStatus`) and profiles (`getMyProfile`).
+- Every `/rpc` answer is `Cache-Control: private, no-store` (was `no-store`).
+
+## Alternatives
+
+- Separate calls per widget (profile, points, progress): more requests per page and more rate-limit use for one view.
+- Put the data in the SSR payload and stop caching public pages: loses the cache and breaks the visitor-only render.
+- Extend `learn.myLearning`: it returns every course with titles and covers, more than a header needs on every page.
+
+## Consequences
+
+- The exam state here is read-only: an open try past its deadline reads "open" until the exam page closes it.
+- Like My learning, it pays owed points (after email verification) on read, so the chip and My learning agree.
+- One more POST per page view for signed-in learners, inside the existing 300-a-minute `/rpc` limit.

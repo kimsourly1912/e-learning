@@ -91,6 +91,11 @@ There is no "become author" screen. The client never sends a role.
 - **Account deletion and stats (M13):** `account.delete` uses `signedIn` (rules under [Account deletion](#account-deletion));
   `stats.overview` uses `author` and returns counts only, no learner ids.
 
+- **Signed-in summary (redesign group 2):** `me.summary` uses `anyone` and is POST. A visitor gets `{ signedIn: false }`.
+  Everything else is the session user's own: profile, points, the course to resume, and progress and exam state for the
+  course slugs sent (at most 50). The slugs are only a filter: courses the user didn't start or may not study give
+  nothing ([decision 0041](decisions/0041-signed-in-summary-after-page-load.md)).
+
 ## Data the client must never get
 
 - Correct answers (`answer_key_json`) before a quiz or exam is submitted; for lesson quizzes and exam tries, never
@@ -109,7 +114,7 @@ Worker middleware runs in file order (`server/middleware/`):
 | File | What it does |
 | --- | --- |
 | `00.request-id` | A fresh UUID v7 per request, returned as `x-request-id`; a client-sent id is ignored |
-| `05.security-headers` | `nosniff`, `Referrer-Policy`, `X-Frame-Options: DENY`, `COOP`, `Permissions-Policy`, HSTS (not in dev), `default-src 'none'` CSP for non-HTML, `Cache-Control: no-store` on `/rpc` |
+| `05.security-headers` | `nosniff`, `Referrer-Policy`, `X-Frame-Options: DENY`, `COOP`, `Permissions-Policy`, HSTS (not in dev), `default-src 'none'` CSP for non-HTML, `Cache-Control: private, no-store` on `/rpc` |
 | `10.origin-check` | POST, PUT, PATCH and DELETE must carry an `Origin` whose host is the request's host, else 403 (CSRF guard). No `Origin` is refused too |
 | `15.actor` | `/rpc/*`: reads the session cookie into the actor once (used by the rate limit and every procedure) |
 | `20.rate-limit` | `/rpc/*`: 300 requests per 60 s per user when signed in, else per client IP (`RATE_LIMIT_RPC`). Generous because Cambodian mobile carriers share one IP among many people. `quiz.submit` also counts against 10 per 60 s per learner (`RATE_LIMIT_QUIZ`), because every try is stored (M9). `exam.saveAnswer` also counts against 60 per 60 s per learner (`RATE_LIMIT_EXAM`, [decision 0030](decisions/0030-exam-answer-saves-have-a-per-learner-limit.md)). `report.create` also counts against 5 per 60 s per learner (`RATE_LIMIT_REPORT`, M12). Password and email auth endpoints (sign-in, sign-up, password reset, resend verification): 20 per 60 s per client IP (`RATE_LIMIT_AUTH`). Else 429 |

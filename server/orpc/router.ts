@@ -11,6 +11,7 @@ import { certificateProcedures } from "#server/features/certificates/certificate
 import { examProcedures } from "#server/features/exams/exams.procedures";
 import { healthProcedures } from "#server/features/health/health.procedures";
 import { leaderboardProcedures } from "#server/features/leaderboard/leaderboard.procedures";
+import { meProcedures } from "#server/features/me/me.procedures";
 import { profileProcedures } from "#server/features/profiles/profiles.procedures";
 import { documentProcedures, learnProcedures, progressProcedures } from "#server/features/progress/progress.procedures";
 import { quizProcedures } from "#server/features/progress/quiz.procedures";
@@ -31,6 +32,7 @@ export const router = os.router({
   leaderboard: leaderboardProcedures,
   learn: learnProcedures,
   lesson: lessonProcedures,
+  me: meProcedures,
   profile: profileProcedures,
   progress: progressProcedures,
   question: questionProcedures,

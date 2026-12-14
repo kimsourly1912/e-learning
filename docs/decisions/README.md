@@ -44,3 +44,4 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0038](0038-nightly-encrypted-backup-worker.md) | A separate backup Worker dumps D1 nightly, encrypted for the owner's key | Accepted |
 | [0039](0039-legal-pages-show-the-owners-text-and-ads-use-one-unit.md) | Legal pages show the owner's text below a marker; ads use one responsive unit | Accepted |
 | [0040](0040-inter-from-the-npm-package.md) | Inter comes from the npm package, not @nuxt/fonts | Accepted |
+| [0041](0041-signed-in-summary-after-page-load.md) | One signed-in summary call after page load feeds the learner bits on cached pages | Accepted |
