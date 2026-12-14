@@ -23,9 +23,12 @@ const error = ref<string | null>(null);
 const verificationSent = ref(false);
 const sendingVerification = ref(false);
 const verificationError = ref<string | null>(null);
-// Resending sends mail, so it needs a Turnstile token like sign-up (server: CAPTCHA_ENDPOINTS).
+// Resending sends mail, so it needs a Turnstile token like sign-up (server: CAPTCHA_ENDPOINTS). The widget renders
+// only once the learner asks to resend: while its check runs it takes the page's focus and swallows clicks, so it
+// must not run in the background while they edit their profile.
 const turnstileElement = ref<HTMLElement | null>(null);
 const turnstile = useTurnstile(turnstileElement);
+const resendRequested = ref(false);
 
 // Same schema the server uses, for an early message only; the server decides.
 const nicknameError = computed(() => {
@@ -84,13 +87,15 @@ async function save() {
 
 async function resendVerification() {
   const email = session.value.data?.user.email;
-  if (!email) return;
+  if (!email || sendingVerification.value) return;
+  verificationError.value = null;
   if (!turnstile.token.value) {
-    verificationError.value = "Please complete the check above.";
+    // Shows the widget; the watch below sends once the check passes.
+    resendRequested.value = true;
     return;
   }
+  resendRequested.value = false;
   sendingVerification.value = true;
-  verificationError.value = null;
   const result = await authClient.sendVerificationEmail({
     email,
     callbackURL: "/verify-email?returnTo=/settings",
@@ -101,6 +106,12 @@ async function resendVerification() {
   if (result.error) verificationError.value = authErrorMessage(result.error);
   else verificationSent.value = true;
 }
+
+// Sends once per click: resendRequested is cleared when sending starts, so the new token after reset() waits for
+// the next click.
+watch(turnstile.token, (token) => {
+  if (token && resendRequested.value) void resendVerification();
+});
 
 async function signOut() {
   await authClient.signOut();
@@ -141,8 +152,9 @@ onMounted(load);
           title="Verify your email to earn points, join the leaderboard and get certificates."
         />
         <div
-          v-if="!verificationSent"
+          v-if="resendRequested && !verificationSent"
           ref="turnstileElement"
+          data-testid="resend-check"
           class="mt-3"
         />
         <UAlert
@@ -156,7 +168,7 @@ onMounted(load);
           class="mt-3"
           size="sm"
           variant="outline"
-          :loading="sendingVerification"
+          :loading="sendingVerification || (resendRequested && !turnstile.failed.value)"
           :disabled="verificationSent"
           @click="resendVerification"
         >
