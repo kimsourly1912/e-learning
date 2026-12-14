@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { safeReturnPath } from "#shared/utils/return-path";
 import { needsFullPageLoad } from "#shared/utils/player-pages";
-import { authClient, authErrorMessage, googleSignInErrorMessage } from "~/features/auth";
+import { AuthCard, authClient, authErrorMessage, googleSignInErrorMessage } from "~/features/auth";
 
 useSeoMeta({ title: "Sign in · E-learning", robots: "noindex" });
 
@@ -45,8 +45,8 @@ async function signInWithGoogle() {
 </script>
 
 <template>
-  <UContainer class="max-w-md py-16">
-    <h1 class="text-2xl font-semibold">
+  <AuthCard>
+    <h1 class="text-[22px] font-semibold">
       Sign in
     </h1>
 
@@ -80,6 +80,13 @@ async function signInWithGoogle() {
         />
       </UFormField>
       <UFormField label="Password">
+        <!-- Full page load: the reset page carries its own CSP (Turnstile). -->
+        <template #hint>
+          <a
+            href="/reset-password"
+            class="text-muted hover:text-default"
+          >Forgot password?</a>
+        </template>
         <UInput
           v-model="password"
           type="password"
@@ -103,16 +110,13 @@ async function signInWithGoogle() {
       </UButton>
     </form>
 
-    <!-- Full page loads: sign-up and reset pages carry their own CSP (Turnstile). -->
-    <div class="mt-6 flex justify-between text-sm">
+    <!-- Full page load: the sign-up page carries its own CSP (Turnstile). -->
+    <p class="mt-6 text-center text-muted">
+      New here?
       <a
         :href="withReturn('/sign-up')"
-        class="text-primary"
+        class="font-medium text-highlighted hover:underline"
       >Create an account</a>
-      <a
-        href="/reset-password"
-        class="text-muted"
-      >Forgot password?</a>
-    </div>
-  </UContainer>
+    </p>
+  </AuthCard>
 </template>

@@ -11,6 +11,7 @@ import { rpcErrorCode, useRpc } from "~/utils/rpc";
 // A question edit sends the version its form was opened with; after a 409 the form keeps the author's edits and
 // still sends the old version until the author reopens the question.
 
+definePageMeta({ layout: "author" });
 useSeoMeta({ title: "Final exam · E-learning", robots: "noindex" });
 
 const route = useRoute();
