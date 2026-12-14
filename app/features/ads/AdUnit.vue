@@ -22,7 +22,7 @@ onMounted(() => {
 <template>
   <aside
     v-if="client && slot"
-    class="my-8"
+    class="my-6 border border-default bg-default p-4"
     aria-label="Advertisement"
     data-testid="ad-unit"
   >
