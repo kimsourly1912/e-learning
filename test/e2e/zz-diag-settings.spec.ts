@@ -28,8 +28,13 @@ test("diag settings save", async ({ page, goto, request, baseURL }) => {
       if (!(n instanceof Element)) return String(n);
       return `${n.tagName.toLowerCase()}${n.id ? `#${n.id}` : ""}[${n.getAttribute("type") ?? ""}] "${(n.textContent ?? "").trim().slice(0, 30)}"`;
     };
+    const t0 = performance.now();
+    addEventListener("scroll", () => w.__diag.push(`+${Math.round(performance.now() - t0)}ms scroll y=${scrollY} active=${describe(document.activeElement)}`), true);
+    addEventListener("focusin", (e) => w.__diag.push(`+${Math.round(performance.now() - t0)}ms focusin ${describe(e.target)}`), true);
+    addEventListener("blur", () => w.__diag.push(`+${Math.round(performance.now() - t0)}ms window blur active=${describe(document.activeElement)}`));
+    new MutationObserver(() => { const i = document.querySelector('input[name="cf-turnstile-response"]') as HTMLInputElement | null; if (i?.value) w.__diag.push(`+${Math.round(performance.now() - t0)}ms token set`); }).observe(document.body, { subtree: true, attributes: true, childList: true, attributeFilter: ["value"] });
     for (const type of ["pointerdown", "mousedown", "click", "submit"]) {
-      window.addEventListener(type, (e) => w.__diag.push(`capture ${type} target=${describe(e.target)}`), true);
+      window.addEventListener(type, (e) => w.__diag.push(`+${Math.round(performance.now() - t0)}ms capture ${type} target=${describe(e.target)}`), true);
       window.addEventListener(type, (e) => w.__diag.push(`bubble ${type} target=${describe(e.target)} prevented=${e.defaultPrevented}`), false);
     }
     const form = document.querySelector("form");
@@ -48,27 +53,6 @@ test("diag settings save", async ({ page, goto, request, baseURL }) => {
   await page.getByAltText("fox").click();
   const save = page.getByRole("button", { name: "Save" });
   log.push(`save count=${await save.count()} box=${JSON.stringify(await save.boundingBox())} disabled=${await save.isDisabled()}`);
-  await save.scrollIntoViewIfNeeded();
-  log.push("GEOM " + await page.evaluate(() => {
-    const out: string[] = [`viewport=${innerWidth}x${innerHeight} scrollY=${scrollY}`];
-    const b = [...document.querySelectorAll("button")].find((x) => x.textContent?.trim() === "Save")!;
-    const r = b.getBoundingClientRect();
-    out.push(`save=${JSON.stringify(r)}`);
-    const cx = r.x + r.width / 2, cy = r.y + r.height / 2;
-    out.push(`at center: ${document.elementsFromPoint(cx, cy).slice(0, 5).map((e) => e.tagName + "." + e.className.toString().slice(0, 40)).join(" > ")}`);
-    const walk = (root: Document | ShadowRoot, depth: string) => {
-      for (const el of root.querySelectorAll("*")) {
-        if (el.tagName === "IFRAME") { const cs = getComputedStyle(el); out.push(`${depth}iframe rect=${JSON.stringify(el.getBoundingClientRect())} pos=${cs.position} z=${cs.zIndex} src=${(el as HTMLIFrameElement).src.slice(0, 80)} style=${el.getAttribute("style")}`); }
-        if (el.shadowRoot) walk(el.shadowRoot, depth + "  ");
-      }
-    };
-    walk(document, "");
-    const hidden = document.querySelector('input[name="cf-turnstile-response"]');
-    const host = hidden?.parentElement?.firstElementChild;
-    if (host) { const cs = getComputedStyle(host); out.push(`host rect=${JSON.stringify(host.getBoundingClientRect())} shadow=${Boolean(host.shadowRoot)} pos=${cs.position} style=${host.getAttribute("style")}`); }
-    for (const el of document.body.querySelectorAll("body > *")) out.push(`body child ${el.tagName} ${el.id} ${JSON.stringify(el.getBoundingClientRect())} style=${el.getAttribute("style")?.slice(0, 120)}`);
-    return out.join("\n");
-  }));
   await save.click();
   await page.waitForTimeout(2000);
   log.push(`after click: saved=${await page.getByText("Saved", { exact: true }).count()}`);
