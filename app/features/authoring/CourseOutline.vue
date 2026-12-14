@@ -123,7 +123,7 @@ function otherSections(section: SectionView) {
 </script>
 
 <template>
-  <div class="space-y-6">
+  <div class="space-y-4">
     <p
       v-if="props.course.sections.length === 0"
       class="text-sm text-muted"
@@ -131,12 +131,13 @@ function otherSections(section: SectionView) {
       No sections yet. Add the first one below.
     </p>
 
-    <UCard
+    <div
       v-for="(section, sectionIndex) in props.course.sections"
       :key="section.id"
+      class="border border-default bg-default"
       :data-testid="`section-${sectionIndex}`"
     >
-      <template #header>
+      <div class="border-b border-default px-4 py-3">
         <div class="flex flex-wrap items-center gap-2">
           <template v-if="renaming?.id === section.id">
             <UInput
@@ -163,7 +164,7 @@ function otherSections(section: SectionView) {
             </UButton>
           </template>
           <template v-else>
-            <h3 class="font-semibold">
+            <h3 class="text-base font-semibold">
               {{ sectionIndex + 1 }}. {{ section.title }}
             </h3>
             <span class="ms-auto flex gap-1">
@@ -205,8 +206,9 @@ function otherSections(section: SectionView) {
             </span>
           </template>
         </div>
-      </template>
+      </div>
 
+      <div class="p-4">
       <ul class="divide-y divide-default">
         <li
           v-if="section.lessons.length === 0"
@@ -290,7 +292,7 @@ function otherSections(section: SectionView) {
 
       <form
         v-if="adding?.sectionId === section.id"
-        class="mt-4 space-y-3 rounded-md border border-default p-3"
+        class="mt-4 space-y-3 border border-default bg-muted p-3"
         @submit.prevent="addLesson"
       >
         <div class="flex flex-wrap gap-3">
@@ -368,10 +370,11 @@ function otherSections(section: SectionView) {
       >
         Add lesson
       </UButton>
-    </UCard>
+      </div>
+    </div>
 
     <form
-      class="flex flex-wrap items-end gap-2"
+      class="flex flex-wrap items-end gap-2 border border-default bg-default p-4"
       @submit.prevent="addSection"
     >
       <UFormField label="New section">
