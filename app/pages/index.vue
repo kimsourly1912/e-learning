@@ -26,25 +26,24 @@ useHead({ link: [{ rel: "canonical", href: `${siteUrl}/` }] });
 </script>
 
 <template>
-  <UContainer class="py-12">
-    <section class="max-w-2xl">
-      <h1 class="text-3xl font-semibold sm:text-4xl">
+  <UContainer>
+    <section class="border border-default bg-default px-8 py-12">
+      <h1 class="max-w-2xl text-3xl font-semibold tracking-tight sm:text-4xl">
         Learn for free, earn a certificate
       </h1>
-      <p class="mt-4 text-lg text-muted">
+      <p class="mt-4 max-w-2xl text-base text-muted">
         Free courses with videos, quizzes and certificates anyone can verify. Watch the videos without an account;
         sign up free to read, take quizzes and save your progress.
       </p>
       <UButton
         to="/courses"
         class="mt-6"
-        size="lg"
         label="Browse courses"
       />
     </section>
 
-    <section class="mt-14">
-      <h2 class="text-xl font-semibold">
+    <section class="mt-10">
+      <h2 class="text-base font-semibold">
         Newest courses
       </h2>
       <p
@@ -61,7 +60,7 @@ useHead({ link: [{ rel: "canonical", href: `${siteUrl}/` }] });
       </p>
       <div
         v-else
-        class="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3"
+        class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
       >
         <CourseCard
           v-for="course in newest"

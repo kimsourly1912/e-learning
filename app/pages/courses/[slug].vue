@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { formatEstimatedTime } from "#shared/catalog";
+import { EXAM_PASS_PERCENT } from "#shared/exams";
 import { AdUnit, useAdSense } from "~/features/ads";
 import { useSignedIn } from "~/features/auth";
 import { AccountBenefits, catalogPath, lessonPath, PublicOutline } from "~/features/catalog";
@@ -60,65 +61,37 @@ useHead({ link: [{ rel: "canonical", href: () => pageUrl.value }] });
 </script>
 
 <template>
-  <UContainer
-    v-if="course"
-    class="py-10"
-  >
-    <div class="grid gap-10 lg:grid-cols-3">
-      <div class="lg:col-span-2">
+  <UContainer v-if="course">
+    <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+      <div>
         <NuxtLink
           :to="catalogPath({ category: course.category.slug })"
-          class="text-sm font-medium uppercase tracking-wide text-primary hover:underline"
+          class="text-[11px] font-medium uppercase tracking-[.08em] text-muted hover:underline"
         >
           {{ course.category.name }}
         </NuxtLink>
-        <h1 class="mt-2 text-3xl font-semibold">
+        <h1 class="mt-2 text-3xl font-semibold tracking-tight">
           {{ course.title }}
         </h1>
         <p
           v-if="course.summary"
-          class="mt-3 text-lg text-muted"
+          class="mt-3 text-base text-muted"
         >
           {{ course.summary }}
         </p>
-        <p
-          class="mt-3 text-sm text-dimmed"
-          data-testid="course-facts"
-        >
-          {{ facts }}
-        </p>
-
-        <div class="mt-6">
-          <!-- The lesson player has its own CSP (YouTube and Vimeo), so it loads as a full page. -->
-          <UButton
-            v-if="startPath"
-            :href="startPath"
-            external
-            size="lg"
-            :label="signedIn ? 'Start learning' : 'Start learning free'"
-            data-testid="start-learning"
-          />
-          <p
-            v-else
-            class="text-muted"
-            data-testid="no-lessons"
-          >
-            No lessons yet. Check back soon.
-          </p>
-        </div>
 
         <img
           v-if="course.coverUrl"
           :src="course.coverUrl"
           alt=""
-          class="mt-8 aspect-video w-full rounded-lg object-cover"
+          class="mt-6 aspect-video w-full border border-default object-cover"
         >
 
         <section
           v-if="course.description"
           class="mt-8"
         >
-          <h2 class="text-xl font-semibold">
+          <h2 class="text-base font-semibold">
             About this course
           </h2>
           <p class="mt-3 whitespace-pre-line">
@@ -130,7 +103,7 @@ useHead({ link: [{ rel: "canonical", href: () => pageUrl.value }] });
           v-if="course.sections.length > 0"
           class="mt-8"
         >
-          <h2 class="text-xl font-semibold">
+          <h2 class="text-base font-semibold">
             Course outline
           </h2>
           <PublicOutline
@@ -142,13 +115,39 @@ useHead({ link: [{ rel: "canonical", href: () => pageUrl.value }] });
         </section>
       </div>
 
-      <aside
-        v-if="!signedIn"
-        class="lg:col-span-1"
-      >
-        <AccountBenefits />
+      <aside class="space-y-4">
+        <section class="border border-default bg-default p-5">
+          <p
+            class="text-sm font-medium tabular-nums"
+            data-testid="course-facts"
+          >
+            {{ facts }}
+          </p>
+          <p class="mt-2 text-sm text-muted">
+            Pass the final exam ({{ EXAM_PASS_PERCENT }}% or more) to earn a certificate.
+          </p>
+          <div class="mt-4">
+            <!-- The lesson player has its own CSP (YouTube and Vimeo), so it loads as a full page. -->
+            <UButton
+              v-if="startPath"
+              :href="startPath"
+              external
+              block
+              :label="signedIn ? 'Start learning' : 'Start learning free'"
+              data-testid="start-learning"
+            />
+            <p
+              v-else
+              class="text-muted"
+              data-testid="no-lessons"
+            >
+              No lessons yet. Check back soon.
+            </p>
+          </div>
+        </section>
+        <AccountBenefits v-if="!signedIn" />
+        <AdUnit />
       </aside>
     </div>
-    <AdUnit />
   </UContainer>
 </template>

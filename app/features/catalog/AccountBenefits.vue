@@ -11,10 +11,10 @@ const BENEFITS = [
 
 <template>
   <section
-    class="rounded-lg border border-default p-5"
+    class="border border-default bg-default p-5"
     data-testid="account-benefits"
   >
-    <h2 class="text-lg font-semibold">
+    <h2 class="text-base font-semibold">
       What a free account gets you
     </h2>
     <ul class="mt-4 space-y-3">
@@ -25,7 +25,7 @@ const BENEFITS = [
       >
         <UIcon
           :name="benefit.icon"
-          class="mt-0.5 size-5 shrink-0 text-primary"
+          class="mt-0.5 size-5 shrink-0 text-muted"
         />
         <div>
           <p class="font-medium">

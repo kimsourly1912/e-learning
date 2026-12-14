@@ -30,10 +30,10 @@ function isLocked(needsAccount: boolean) {
       :key="sectionIndex"
       :data-testid="`outline-section-${sectionIndex}`"
     >
-      <h3 class="font-semibold">
+      <h3 class="text-[11px] font-medium uppercase tracking-[.08em] text-muted">
         {{ section.title }}
       </h3>
-      <ul class="mt-2 divide-y divide-default rounded-lg border border-default">
+      <ul class="mt-2 divide-y divide-default border border-default bg-default">
         <li
           v-for="lesson in section.lessons"
           :key="lesson.id"
@@ -56,7 +56,7 @@ function isLocked(needsAccount: boolean) {
           <a
             v-if="isLocked(lesson.needsAccount)"
             :href="signUpPath(lessonPath(courseSlug, lesson.id))"
-            class="flex shrink-0 items-center gap-1 text-sm text-primary hover:underline"
+            class="flex shrink-0 items-center gap-1 text-sm text-default underline"
             data-testid="lesson-locked"
           >
             <UIcon
@@ -69,7 +69,7 @@ function isLocked(needsAccount: boolean) {
           <a
             v-else
             :href="lessonPath(courseSlug, lesson.id)"
-            class="shrink-0 text-sm text-primary hover:underline"
+            class="shrink-0 text-sm text-default underline"
           >
             Open
           </a>

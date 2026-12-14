@@ -8,8 +8,8 @@ request per group in section 4.
 | Part | Group | State |
 | --- | --- | --- |
 | 1 | Tokens (section 1), layout shell (section 2), auth card | Done: `app/app.config.ts`, `app/assets/css/main.css`, `app/components/SiteHeader.vue`, `app/layouts/` |
-| 2 | Home, catalog, course page | Next |
-| 3 | Player, quiz, exam | |
+| 2 | Home, catalog, course page | Done: `app/pages/index.vue`, `app/pages/courses/`, `app/features/catalog/`, `app/features/ads/AdUnit.vue` |
+| 3 | Player, quiz, exam | Next |
 | 4 | My learning, leaderboard, certificate, verify | |
 | 5 | Auth, settings | |
 | 6 | Author pages | |
@@ -33,6 +33,18 @@ Notes from part 1 (they change how the spec below is read):
   `aria-label="Settings"`). The preset colour and letter need the
   profile, which no layout loads yet: build it with the streak and points chip, which need the same signed-in call.
 - Pages still carry their own `py-*` padding inside the shell's `main` padding; the per-screen parts remove it.
+
+Notes from part 2:
+
+- Course card cover: an uploaded cover still shows; otherwise a CSS pattern (one of four, picked from the slug,
+  `data-testid="course-cover-pattern"`). The orange progress bar is not built: public pages are cached and
+  `catalog.list` carries no per-learner data. It needs the same signed-in browser call as the streak chip.
+- Home hero keeps one button ("Browse courses"); no second "Sign up free" button, because the header already has it.
+- Catalog categories are a `UFieldGroup` of link buttons; the search keeps its "Search" button next to the input.
+- Course page: the aside holds the facts line (`course-facts`), the exam pass mark (from `EXAM_PASS_PERCENT`), the
+  start button or "No lessons yet", then the sign-up benefits for visitors and the ad. The ad (`AdUnit`) is a white
+  bordered box on the three ad pages.
+- [NEW] items skipped: signed-in home (Continue learning, streak), progress panel in the course aside.
 
 ## Spec
 

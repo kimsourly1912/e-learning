@@ -70,13 +70,13 @@ useHead({ link: [{ rel: "canonical", href: () => `${siteUrl}${catalogPath({ cate
 </script>
 
 <template>
-  <UContainer class="py-10">
-    <h1 class="text-3xl font-semibold">
+  <UContainer>
+    <h1 class="text-3xl font-semibold tracking-tight">
       {{ title }}
     </h1>
 
     <form
-      class="mt-6 flex max-w-xl gap-2"
+      class="mt-4 flex max-w-xl gap-2"
       action="/courses"
       method="get"
       role="search"
@@ -96,6 +96,7 @@ useHead({ link: [{ rel: "canonical", href: () => `${siteUrl}${catalogPath({ cate
           v-model="searchInput"
           name="q"
           type="search"
+          icon="i-lucide-search"
           placeholder="Search course titles"
           aria-label="Search course titles"
           :maxlength="CATALOG_SEARCH_MAX"
@@ -105,55 +106,59 @@ useHead({ link: [{ rel: "canonical", href: () => `${siteUrl}${catalogPath({ cate
       <UButton
         type="submit"
         label="Search"
+        color="neutral"
+        variant="outline"
         :disabled="!!inputError"
       />
     </form>
 
     <nav
       v-if="categories.length > 0"
-      class="mt-6 flex flex-wrap gap-2"
+      class="mt-4"
       aria-label="Categories"
     >
-      <UButton
-        :to="catalogPath({ q: searchText })"
-        :variant="category ? 'outline' : 'solid'"
-        size="sm"
-        label="All"
-      />
-      <UButton
-        v-for="item in categories"
-        :key="item.slug"
-        :to="catalogPath({ category: item.slug, q: searchText })"
-        :variant="item.slug === category ? 'solid' : 'outline'"
-        size="sm"
-        :label="item.name"
-      />
+      <UFieldGroup class="flex-wrap">
+        <UButton
+          :to="catalogPath({ q: searchText })"
+          :variant="category ? 'outline' : 'solid'"
+          color="neutral"
+          label="All"
+        />
+        <UButton
+          v-for="item in categories"
+          :key="item.slug"
+          :to="catalogPath({ category: item.slug, q: searchText })"
+          :variant="item.slug === category ? 'solid' : 'outline'"
+          color="neutral"
+          :label="item.name"
+        />
+      </UFieldGroup>
     </nav>
 
     <p
       v-if="searchError"
-      class="mt-8 text-error"
+      class="mt-6 text-error"
       data-testid="catalog-message"
     >
       {{ searchError }}
     </p>
     <p
       v-else-if="error"
-      class="mt-8 text-muted"
+      class="mt-6 text-muted"
       data-testid="catalog-message"
     >
       Courses couldn't be loaded. Try again in a moment.
     </p>
     <div
       v-else-if="courses.length === 0"
-      class="mt-8 text-muted"
+      class="mt-6 text-muted"
       data-testid="catalog-message"
     >
       <p v-if="searchText || category">
         No courses match.
         <NuxtLink
           to="/courses"
-          class="text-primary hover:underline"
+          class="text-default underline"
         >
           See all courses
         </NuxtLink>
@@ -164,7 +169,7 @@ useHead({ link: [{ rel: "canonical", href: () => `${siteUrl}${catalogPath({ cate
     </div>
     <div
       v-else
-      class="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3"
+      class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
     >
       <CourseCard
         v-for="course in courses"
