@@ -91,17 +91,24 @@ Notes from part 6:
 - Avatar picker: preset avatars sit in a square with a thin border, like the leaderboard. The SVG files still draw a
   circle inside that square, as on the leaderboard; changing the SVGs would change every avatar.
 
-### Redesign done: every [NEW] item skipped across the six parts
+### Redesign done: [NEW] items
 
-- Part 1: author tab bar (Courses, Nickname reports, Stats) under the header; streak flame, count and points chip in
-  the header; the avatar shows no preset colour or letter (it needs the profile).
-- Part 2: orange progress bar on course cards; signed-in home with "Continue learning" and streak; progress panel in
-  the course aside.
-- Part 3: "counts as watched at 90%" note on the player; "less than a minute left" line on the exam.
-- Part 4: "Continue learning" button on the "Your place" card; QR panel and course box on the verify page.
-- Part 5: "Back to sign in" link on reset.
-- Part 6: three number tiles above the stats table (needs no new data, but it is new UI the owner has not approved);
-  the author tab bar (see part 1).
+Built in the group-1 pass (no new data or server call):
+
+- Player: "Counts as watched at 90%." under the video (learner and visitor, until the lesson is done).
+- Exam: "Less than a minute left." in the exam bar when under 60 seconds.
+- Reset password: "Back to sign in" link.
+- Author pages: the sub-bar (`AuthorSubBar.vue`, in `layouts/author.vue`) with the "Author" label and tabs Courses,
+  Nickname reports, Stats.
+- Author stats: three number tiles (Learners, Lesson completions, Pass rate) from the totals, above the table.
+- Leaderboard "Your place": "Continue learning" button to My learning (verified learners).
+
+Still skipped (each needs a signed-in call or new data; a later session):
+
+- Header: streak flame, count and points chip; the avatar shows no preset colour or letter (needs the profile).
+- Orange progress bar on course cards; signed-in home with "Continue learning" and streak; progress panel in the
+  course aside.
+- QR panel and course box on the verify page.
 
 ## Spec
 

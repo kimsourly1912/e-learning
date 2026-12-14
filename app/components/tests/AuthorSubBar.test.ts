@@ -1,0 +1,28 @@
+import { mountSuspended } from "@nuxt/test-utils/runtime";
+import { describe, expect, it } from "vitest";
+import AuthorSubBar from "~/components/AuthorSubBar.vue";
+
+async function mountAt(path: string) {
+  return mountSuspended(AuthorSubBar, { route: path });
+}
+
+async function activeTabs(path: string) {
+  const wrapper = await mountAt(path);
+  return wrapper.findAll("a[aria-current=page]").map((link) => link.text());
+}
+
+describe("AuthorSubBar", () => {
+  it("shows the label and the three tabs with their links", async () => {
+    const wrapper = await mountAt("/author");
+    expect(wrapper.text()).toContain("Author");
+    const links = wrapper.findAll("a").map((link) => [link.text(), link.attributes("href")]);
+    expect(links).toEqual([["Courses", "/author"], ["Nickname reports", "/author/reports"], ["Stats", "/author/stats"]]);
+  });
+
+  it("marks one tab active; Courses also covers the course editor", async () => {
+    expect(await activeTabs("/author")).toEqual(["Courses"]);
+    expect(await activeTabs("/author/courses/abc")).toEqual(["Courses"]);
+    expect(await activeTabs("/author/reports")).toEqual(["Nickname reports"]);
+    expect(await activeTabs("/author/stats")).toEqual(["Stats"]);
+  });
+});

@@ -36,6 +36,10 @@ describe("AuthorStatsTable", () => {
     const totals = wrapper.get("[data-testid=stats-totals]");
     expect(totals.text()).toContain("All courses");
     expect(totals.findAll("td").map((cell) => cell.text())).toEqual(["6", "21", "75%", "3 / 4", "3"]);
+    // The three tiles repeat the totals row.
+    expect(wrapper.get("[data-testid=stats-tile-learners]").text()).toBe("6");
+    expect(wrapper.get("[data-testid=stats-tile-completions]").text()).toBe("21");
+    expect(wrapper.get("[data-testid=stats-tile-pass-rate]").text()).toBe("75%");
     // Learner totals count each person once, which the note explains.
     expect(wrapper.get("[data-testid=stats-totals-note]").text()).toContain("counts once");
   });
@@ -44,5 +48,6 @@ describe("AuthorStatsTable", () => {
     const wrapper = await mountSuspended(AuthorStatsTable, { props: { stats: { courses: [], totals: zero } } });
     expect(wrapper.get("[data-testid=stats-empty]").text()).toContain("No courses yet");
     expect(wrapper.find("table").exists()).toBe(false);
+    expect(wrapper.find("[data-testid=stats-tiles]").exists()).toBe(false);
   });
 });

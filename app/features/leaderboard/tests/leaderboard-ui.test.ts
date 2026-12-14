@@ -68,6 +68,14 @@ describe("PlaceCard", () => {
     const wrapper = await mountSuspended(PlaceCard, { props: { me: base, scope: "this week" } });
     expect(wrapper.get("[data-testid=place-none]").text()).toContain("Earn points to join");
   });
+
+  it("links a verified learner to My learning, and an unverified one only to settings", async () => {
+    const verified = await mountSuspended(PlaceCard, { props: { me: { ...base, points: 25, rank: 2 }, scope: "this week" } });
+    expect(verified.get("[data-testid=place-continue]").attributes("href")).toBe("/my-learning");
+    expect(verified.get("[data-testid=place-continue]").text()).toBe("Continue learning");
+    const unverified = await mountSuspended(PlaceCard, { props: { me: { ...base, emailVerified: false }, scope: "this week" } });
+    expect(unverified.find("[data-testid=place-continue]").exists()).toBe(false);
+  });
 });
 
 describe("MyPoints", () => {

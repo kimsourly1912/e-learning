@@ -165,6 +165,13 @@ const lowTime = computed(() => left.value <= 60);
           {{ formatClock(left) }}
         </p>
       </div>
+      <p
+        v-if="left < 60"
+        class="px-4 pb-2 text-sm text-error"
+        data-testid="exam-low-time"
+      >
+        Less than a minute left.
+      </p>
       <!-- Position in the exam: how many questions have an answer so far. -->
       <UProgress
         :model-value="openTry.questions.length - unanswered"

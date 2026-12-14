@@ -19,6 +19,14 @@ test("an author builds a draft course and a stale tab gets a clear conflict", as
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.waitForURL("**/author");
 
+  // The sub-bar under the header: Courses is the current tab here, and Stats leads to the stats page.
+  await expect(page.getByTestId("author-tab-courses")).toHaveAttribute("aria-current", "page");
+  await page.getByTestId("author-tab-stats").click();
+  await page.waitForURL("**/author/stats");
+  await expect(page.getByTestId("author-tab-stats")).toHaveAttribute("aria-current", "page");
+  await page.getByTestId("author-tab-courses").click();
+  await page.waitForURL("**/author");
+
   await page.getByLabel("New course title").fill(`Course ${suffix}`);
   await page.getByRole("button", { name: "Create draft" }).click();
   await page.waitForURL(/\/author\/courses\/[^/]+$/);

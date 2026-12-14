@@ -157,6 +157,13 @@ onMounted(async () => {
               @watched="watchedTick += 1"
             />
             <p
+              v-if="page.mode !== 'preview' && !page.lesson.completed"
+              class="text-sm text-muted"
+              data-testid="video-90-note"
+            >
+              Counts as watched at 90%.
+            </p>
+            <p
               v-if="page.lesson.completed"
               class="flex items-center gap-2 border border-default bg-default px-4 py-3 text-sm text-success"
               data-testid="video-done"
