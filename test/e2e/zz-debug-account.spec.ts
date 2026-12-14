@@ -11,7 +11,7 @@ test("debug sign up then save", async ({ page, goto, request, baseURL }) => {
   });
   expect(signUp.status()).toBe(200);
   const seen: string[] = [];
-  page.on("response", (r) => { if (r.url().includes("/api/")) seen.push(`${r.status()} ${r.request().method()} ${r.url()}`); });
+  page.on("response", (r) => { if (!/\.(js|css|svg|png|woff2?|ico)(\?|$)/.test(r.url()) && !r.url().includes("/_nuxt/")) seen.push(`${r.status()} ${r.request().method()} ${r.url()}`); });
   page.on("console", (m) => seen.push(`console.${m.type()}: ${m.text()}`));
   page.on("pageerror", (e) => seen.push(`pageerror: ${e.message}`));
   await goto("/sign-in?returnTo=/settings", { waitUntil: "hydration" });
@@ -24,7 +24,11 @@ test("debug sign up then save", async ({ page, goto, request, baseURL }) => {
   const chosen = `E2e_${suffix}`.slice(0, 20);
   await nickname.fill(chosen);
   await page.getByAltText("fox").click();
+  const before = await page.locator("body").innerText();
+  seen.push("BEFORE-SAVE disabled? " + (await page.getByRole("button", { name: "Save" }).isDisabled()) + " nicknameval=" + (await nickname.inputValue()) + " checked fox=" + (await page.getByRole("radio", { name: "fox" }).isChecked()));
   await page.getByRole("button", { name: "Save" }).click();
+  seen.push("AFTER-CLICK");
+  void before;
   await page.waitForTimeout(4000);
   const text = await page.locator("body").innerText();
   throw new Error(`DEBUG chosen=${chosen}\n--- seen:\n${seen.join("\n")}\n--- body:\n${text.slice(0, 1500)}`);
