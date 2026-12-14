@@ -27,46 +27,46 @@ defineProps<{ points: MyPoints }>();
         />
       </template>
     </UAlert>
-    <dl class="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
-      <div class="rounded-lg border border-default p-4">
-        <dt class="text-sm text-muted">
+    <dl class="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
+      <div class="border border-default bg-default p-4">
+        <dt class="text-[11px] font-medium uppercase tracking-[.08em] text-muted">
           Total points
         </dt>
         <dd
-          class="text-2xl font-semibold tabular-nums"
+          class="mt-1 text-2xl font-semibold tabular-nums"
           data-testid="points-total"
         >
           {{ points.totalPoints }}
         </dd>
       </div>
-      <div class="rounded-lg border border-default p-4">
-        <dt class="text-sm text-muted">
+      <div class="border border-default bg-default p-4">
+        <dt class="text-[11px] font-medium uppercase tracking-[.08em] text-muted">
           This week
         </dt>
         <dd
-          class="text-2xl font-semibold tabular-nums"
+          class="mt-1 text-2xl font-semibold tabular-nums"
           data-testid="points-week"
         >
           {{ points.weekPoints }}
         </dd>
       </div>
-      <div class="rounded-lg border border-default p-4">
-        <dt class="text-sm text-muted">
+      <div class="border border-default bg-default p-4">
+        <dt class="text-[11px] font-medium uppercase tracking-[.08em] text-muted">
           Streak
         </dt>
         <dd
-          class="text-2xl font-semibold tabular-nums"
+          class="mt-1 text-2xl font-semibold tabular-nums text-orange-700"
           data-testid="points-streak"
         >
           {{ points.currentStreak }} {{ points.currentStreak === 1 ? "day" : "days" }}
         </dd>
       </div>
-      <div class="rounded-lg border border-default p-4">
-        <dt class="text-sm text-muted">
+      <div class="border border-default bg-default p-4">
+        <dt class="text-[11px] font-medium uppercase tracking-[.08em] text-muted">
           Longest streak
         </dt>
         <dd
-          class="text-2xl font-semibold tabular-nums"
+          class="mt-1 text-2xl font-semibold tabular-nums"
           data-testid="points-longest"
         >
           {{ points.longestStreak }} {{ points.longestStreak === 1 ? "day" : "days" }}
@@ -77,7 +77,7 @@ defineProps<{ points: MyPoints }>();
       A streak day needs a finished lesson or a passed quiz. Up to 20 lessons a day pay points.
     </p>
 
-    <h3 class="mt-6 font-medium">
+    <h3 class="mt-6 text-[11px] font-medium uppercase tracking-[.08em] text-muted">
       Badges
     </h3>
     <p
@@ -95,12 +95,12 @@ defineProps<{ points: MyPoints }>();
       <li
         v-for="(badge, index) in points.badges"
         :key="`${badge.badge}-${badge.weekStart ?? index}`"
-        class="flex items-start gap-3 rounded-lg border border-default p-3"
+        class="flex items-start gap-3 border border-default bg-default p-3"
         :data-testid="`badge-${badge.badge}`"
       >
         <UIcon
           :name="BADGE_INFO[badge.badge].icon"
-          class="mt-0.5 size-6 shrink-0 text-primary"
+          class="mt-0.5 size-6 shrink-0 text-orange-700"
         />
         <div>
           <p class="font-medium">

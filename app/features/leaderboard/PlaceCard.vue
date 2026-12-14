@@ -10,10 +10,10 @@ defineProps<{ me: NonNullable<BoardMe>; scope: "this week" | "all time" }>();
 
 <template>
   <section
-    class="rounded-lg border border-default p-4"
+    class="border border-default bg-default p-5"
     data-testid="place-card"
   >
-    <h2 class="text-sm font-medium text-muted">
+    <h2 class="text-[11px] font-medium uppercase tracking-[.08em] text-muted">
       Your place, {{ scope }}
     </h2>
     <template v-if="!me.emailVerified">
@@ -53,7 +53,7 @@ defineProps<{ me: NonNullable<BoardMe>; scope: "this week" | "all time" }>();
     </template>
     <p
       v-else-if="me.rank !== null"
-      class="mt-1 text-lg font-semibold"
+      class="mt-1 text-lg font-semibold tabular-nums"
       data-testid="place-rank"
     >
       #{{ me.rank }} <span class="text-base font-normal text-muted">with {{ me.points }} points</span>

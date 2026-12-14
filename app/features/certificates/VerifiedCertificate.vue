@@ -11,35 +11,39 @@ const courseLink = computed(() => (props.certificate.courseSlug ? `/courses/${pr
 </script>
 
 <template>
-  <div data-testid="verify-valid">
+  <div
+    class="border border-default bg-default p-8 text-center"
+    data-testid="verify-valid"
+  >
     <UBadge
       color="success"
       variant="subtle"
       size="lg"
+      class="justify-center"
       icon="i-lucide-circle-check"
       label="Valid"
       data-testid="verify-status"
     />
-    <p class="mt-6 text-sm text-muted">
+    <p class="mt-6 text-[11px] font-medium uppercase tracking-[.08em] text-muted">
       This certificate was awarded to
     </p>
     <h1
-      class="mt-1 text-3xl font-semibold"
+      class="mt-1 text-3xl font-semibold tracking-tight"
       data-testid="verify-name"
     >
       {{ certificate.fullName }}
     </h1>
-    <p class="mt-4 text-sm text-muted">
+    <p class="mt-6 text-[11px] font-medium uppercase tracking-[.08em] text-muted">
       for passing the final exam of
     </p>
     <p
-      class="mt-1 text-xl"
+      class="mt-1 text-xl font-medium"
       data-testid="verify-course"
     >
       {{ certificate.courseTitle }}
     </p>
     <p
-      class="mt-4 text-sm text-muted"
+      class="mt-6 border-t border-default pt-4 text-sm tabular-nums text-muted"
       data-testid="verify-date"
     >
       Issued on {{ formatIssuedOn(certificate.issuedAt) }}

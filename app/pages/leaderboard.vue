@@ -46,9 +46,9 @@ function onSent() {
 </script>
 
 <template>
-  <UContainer class="max-w-3xl py-10">
+  <UContainer class="max-w-3xl">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <h1 class="text-2xl font-semibold">
+      <h1 class="text-3xl font-semibold tracking-tight">
         Leaderboard
       </h1>
       <UButton
@@ -94,6 +94,8 @@ function onSent() {
         v-model="tab"
         :items="TABS"
         :content="false"
+        variant="link"
+        color="neutral"
         class="mt-6"
       />
 
@@ -134,13 +136,13 @@ function onSent() {
 
       <section
         v-if="tab === 'weekly'"
-        class="mt-8"
+        class="mt-6 border border-default bg-default p-5"
         data-testid="last-week"
       >
-        <h2 class="text-lg font-semibold">
+        <h2 class="text-base font-semibold">
           Last week's top 3
         </h2>
-        <p class="mb-3 text-sm text-muted">
+        <p class="mb-3 text-sm tabular-nums text-muted">
           Week of {{ formatWeekStart(data.weekly.lastWeek.weekStart) }}
         </p>
         <BoardTable

@@ -18,21 +18,21 @@ const emit = defineEmits<{ report: [nickname: string] }>();
 <template>
   <p
     v-if="entries.length === 0"
-    class="rounded-md border border-default p-4 text-muted"
+    class="border border-default bg-default p-4 text-muted"
     :data-testid="`${testId}-empty`"
   >
     {{ emptyText }}
   </p>
   <ol
     v-else
-    class="divide-y divide-default rounded-md border border-default"
+    class="divide-y divide-default border border-default bg-default"
     :data-testid="testId"
   >
     <li
       v-for="entry in entries"
       :key="entry.rank"
       class="flex items-center gap-3 p-3"
-      :class="entry.isMe ? 'bg-primary/10' : ''"
+      :class="entry.isMe ? 'shadow-[inset_3px_0_0_var(--ui-secondary)]' : ''"
       :data-testid="`${testId}-row`"
       :data-me="entry.isMe"
     >
@@ -42,13 +42,13 @@ const emit = defineEmits<{ report: [nickname: string] }>();
         alt=""
         width="36"
         height="36"
-        class="size-9 shrink-0 rounded-full"
+        class="size-9 shrink-0 border border-default"
       >
       <span class="min-w-0 flex-1 truncate font-medium">
         {{ entry.nickname }}
         <span
           v-if="entry.isMe"
-          class="ms-1 text-xs font-normal text-primary"
+          class="ms-1 text-xs font-normal text-orange-700"
         >(you)</span>
       </span>
       <span class="shrink-0 tabular-nums">{{ entry.points }} pts</span>
