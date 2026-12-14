@@ -1,4 +1,4 @@
-import { expect, test } from "@nuxt/test-utils/playwright";
+import { expect, test } from "./fixtures";
 import type { Browser, Page } from "@playwright/test";
 import { rpcAs, seedLearner } from "./author-helpers";
 import { collectProblems, HOST, publishExamCourse, signIn } from "./exam-helpers";

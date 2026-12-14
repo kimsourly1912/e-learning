@@ -27,6 +27,10 @@ On a machine whose preinstalled Chromium differs from the Playwright version, se
 that browser. The certificate test (`test/e2e/certificate.spec.ts`) renders the PDF with `pdftoppm` (poppler-utils) and reads its QR with `jsqr`; CI checks for it and installs it if the runner image lacks it. The account flow test (`test/e2e/account.spec.ts`) needs Turnstile's siteverify over the network,
 so it runs only with `E2E_NETWORK=1` (set in CI), as does the lesson player's sign-up test.
 
+Every spec imports `test` and `expect` from `test/e2e/fixtures.ts`, which gives each test (and each retry) its own
+`cf-connecting-ip`. The auth endpoints allow 20 POSTs a minute per client IP, and the suite signs in about 30 times, so
+from one shared 127.0.0.1 two workers could hit 429. The header can't be forged in production (Cloudflare's edge sets it).
+
 The lesson player e2e tests (`test/e2e/learn.spec.ts`) play videos through a stand-in for the YouTube IFrame API that
 Playwright serves at the real script URL, so CI needs no YouTube. A real unlisted video runs only with
 `E2E_YOUTUBE=1` and `E2E_YOUTUBE_VIDEO_ID=<id>` (optional `E2E_YOUTUBE_VIDEO_SECONDS`, default 20); the id is not

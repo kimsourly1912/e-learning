@@ -1,4 +1,4 @@
-import { expect, test } from "@nuxt/test-utils/playwright";
+import { expect, test } from "./fixtures";
 import { rpcAs, seedAuthor } from "./author-helpers";
 
 // M5's "done when" on the built Worker: write a quiz question in the question editor, fill the exam pool, publish

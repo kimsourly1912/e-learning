@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "@nuxt/test-utils/playwright";
+import { expect, test } from "./fixtures";
 import { rpcAs, seedAuthor, seedLearner, verifyEmailLocally } from "./author-helpers";
 import { blockGoogleAds, withoutBlockedRequests } from "./ads-helpers";
 import { answerAll, collectProblems, HOST, signIn, withoutHandledConflicts } from "./exam-helpers";

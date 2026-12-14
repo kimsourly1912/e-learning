@@ -1,4 +1,4 @@
-import { expect, test } from "@nuxt/test-utils/playwright";
+import { expect, test } from "./fixtures";
 
 // The M3 flow on the built Worker: sign up with email, sign in, change the nickname in settings.
 // Sign-up needs Turnstile: the Worker runs with Cloudflare's test secret, which accepts the published dummy

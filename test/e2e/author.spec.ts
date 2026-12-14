@@ -1,4 +1,4 @@
-import { expect, test } from "@nuxt/test-utils/playwright";
+import { expect, test } from "./fixtures";
 import { seedAuthor } from "./author-helpers";
 
 // M4's "done when" on the built Worker: build a draft course with two sections, a video lesson and a document

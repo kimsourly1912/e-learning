@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect } from "@nuxt/test-utils/playwright";
+import { expect } from "./fixtures";
 import { rpcAs, seedAuthor } from "./author-helpers";
 
 // Shared by the exam and certificate e2e specs: a published course with a final exam, and answering a try.
