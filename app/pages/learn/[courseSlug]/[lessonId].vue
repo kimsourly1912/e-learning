@@ -111,10 +111,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <UContainer
-    v-if="page"
-    class="py-6"
-  >
+  <UContainer v-if="page">
     <UAlert
       v-if="page.mode === 'preview'"
       class="mb-4"
@@ -133,16 +130,17 @@ onMounted(async () => {
       title="This course is no longer in the catalog. You can still finish it."
     />
 
-    <div class="grid gap-8 lg:grid-cols-[1fr_20rem]">
-      <div class="min-w-0">
-        <p class="text-sm text-muted">
+    <!-- The outline sits on the left from lg up; it stays after the lesson in the page order. -->
+    <div class="grid gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
+      <div class="min-w-0 lg:col-start-2 lg:row-start-1">
+        <p class="text-[11px] font-medium uppercase tracking-[.08em] text-muted">
           {{ page.course.title }}
         </p>
-        <h1 class="mt-1 text-2xl font-semibold">
+        <h1 class="mt-1 text-2xl font-semibold tracking-tight">
           {{ page.lesson.title }}
         </h1>
 
-        <div class="mt-6 space-y-4">
+        <div class="mt-4 space-y-4">
           <SignUpPrompt
             v-if="page.lesson.locked"
             :message="lockedMessage"
@@ -160,7 +158,7 @@ onMounted(async () => {
             />
             <p
               v-if="page.lesson.completed"
-              class="flex items-center gap-2 text-sm text-success"
+              class="flex items-center gap-2 border border-default bg-default px-4 py-3 text-sm text-success"
               data-testid="video-done"
             >
               <UIcon
@@ -199,12 +197,12 @@ onMounted(async () => {
           />
         </div>
 
-        <div class="mt-8 flex justify-between gap-4">
+        <div class="mt-6 flex justify-between gap-4 border-t border-default pt-4">
           <UButton
             v-if="page.previousLessonId"
             :to="lessonPath(page.course.slug, page.previousLessonId)"
             color="neutral"
-            variant="ghost"
+            variant="outline"
             icon="i-lucide-arrow-left"
             label="Previous"
           />
@@ -219,7 +217,7 @@ onMounted(async () => {
         </div>
       </div>
 
-      <aside>
+      <aside class="lg:col-start-1 lg:row-start-1">
         <LessonOutline
           :course-slug="page.course.slug"
           :sections="page.sections"

@@ -29,19 +29,21 @@ function iconOf(lesson: PlayerSection["lessons"][number]) {
 <template>
   <nav
     aria-label="Course outline"
+    class="border border-default bg-default p-4 lg:sticky lg:top-20"
     data-testid="lesson-outline"
   >
     <div
       v-if="mode === 'learner'"
-      class="mb-4"
+      class="mb-4 border-b border-default pb-4"
       data-testid="course-percent"
     >
-      <p class="text-sm text-muted">
+      <p class="text-sm tabular-nums text-muted">
         {{ completedCount }} of {{ lessonCount }} done · {{ percentDone }}%
       </p>
       <UProgress
         :model-value="percentDone"
         class="mt-2"
+        color="secondary"
         size="sm"
       />
     </div>
@@ -50,7 +52,7 @@ function iconOf(lesson: PlayerSection["lessons"][number]) {
       :key="sectionIndex"
       class="mb-4"
     >
-      <h3 class="text-sm font-semibold">
+      <h3 class="text-[11px] font-medium uppercase tracking-[.08em] text-muted">
         {{ section.title }}
       </h3>
       <ul class="mt-1">
@@ -60,8 +62,8 @@ function iconOf(lesson: PlayerSection["lessons"][number]) {
         >
           <NuxtLink
             :to="lessonPath(courseSlug, lesson.id)"
-            class="flex items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-elevated"
-            :class="lesson.id === currentLessonId ? 'bg-elevated font-medium' : ''"
+            class="flex items-center gap-2 border-l-2 px-2 py-2 text-sm hover:bg-elevated"
+            :class="lesson.id === currentLessonId ? 'border-neutral-900 bg-elevated font-medium' : 'border-transparent'"
             :aria-current="lesson.id === currentLessonId ? 'page' : undefined"
             :data-testid="`outline-lesson-${lesson.id}`"
             :data-completed="lesson.completed ? 'true' : 'false'"
@@ -73,7 +75,7 @@ function iconOf(lesson: PlayerSection["lessons"][number]) {
               :aria-label="lesson.completed ? 'Done' : undefined"
             />
             <span class="min-w-0 flex-1 truncate">{{ lesson.title }}</span>
-            <span class="shrink-0 text-xs text-dimmed">{{ formatDuration(lesson.durationSeconds) }}</span>
+            <span class="shrink-0 text-xs tabular-nums text-dimmed">{{ formatDuration(lesson.durationSeconds) }}</span>
           </NuxtLink>
         </li>
       </ul>
@@ -82,7 +84,7 @@ function iconOf(lesson: PlayerSection["lessons"][number]) {
     <NuxtLink
       v-if="mode !== 'visitor'"
       :to="examPath(courseSlug)"
-      class="flex items-center gap-2 rounded-md px-2 py-2 text-sm font-medium hover:bg-elevated"
+      class="mt-4 flex items-center gap-2 border-t border-default px-2 pt-4 text-sm font-medium hover:bg-elevated"
       data-testid="outline-exam"
     >
       <UIcon

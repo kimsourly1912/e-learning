@@ -24,9 +24,9 @@ defineProps<{
     />
     <div
       v-if="!result.passed && result.sections.length > 0"
-      class="rounded-lg border border-default p-4"
+      class="border border-default bg-default p-5"
     >
-      <h2 class="text-sm font-semibold">
+      <h2 class="text-base font-semibold">
         By section
       </h2>
       <ul
@@ -39,7 +39,7 @@ defineProps<{
           class="flex justify-between gap-4"
         >
           <span>{{ section.title }}</span>
-          <span class="text-muted">{{ section.correct }} of {{ section.total }}</span>
+          <span class="tabular-nums text-muted">{{ section.correct }} of {{ section.total }}</span>
         </li>
       </ul>
     </div>

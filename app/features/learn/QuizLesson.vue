@@ -100,7 +100,7 @@ const resultsById = computed(() => new Map((result.value?.results ?? []).map((it
     <template v-else-if="quiz">
       <UAlert
         v-if="completed && !result"
-        class="mb-6"
+        class="mb-4"
         color="success"
         variant="subtle"
         icon="i-lucide-circle-check"
@@ -111,7 +111,7 @@ const resultsById = computed(() => new Map((result.value?.results ?? []).map((it
 
       <div
         v-if="result"
-        class="mb-6 space-y-3"
+        class="mb-4 space-y-3"
         data-testid="quiz-result"
       >
         <UAlert
@@ -133,19 +133,30 @@ const resultsById = computed(() => new Map((result.value?.results ?? []).map((it
         />
       </div>
 
-      <p
+      <div
         v-else
-        class="mb-6 text-sm text-muted"
+        class="mb-4 border border-default bg-default p-4"
       >
-        {{ quiz.questions.length }} {{ quiz.questions.length === 1 ? "question" : "questions" }}. You need {{ QUIZ_PASS_PERCENT }}% to pass,
-        and you can try as often as you like.
-      </p>
+        <p class="text-sm text-muted">
+          {{ quiz.questions.length }} {{ quiz.questions.length === 1 ? "question" : "questions" }}. You need {{ QUIZ_PASS_PERCENT }}% to pass,
+          and you can try as often as you like.
+        </p>
+        <!-- Position in the quiz: how many questions have an answer so far. -->
+        <UProgress
+          :model-value="quiz.questions.length - unanswered"
+          :max="quiz.questions.length"
+          color="secondary"
+          size="sm"
+          class="mt-3"
+          aria-label="Questions answered"
+        />
+      </div>
 
-      <ol class="space-y-6">
+      <ol class="space-y-4">
         <li
           v-for="(question, index) in quiz.questions"
           :key="question.id"
-          class="rounded-lg border border-default p-4"
+          class="border border-default bg-default p-5"
           :data-testid="`quiz-question-${index + 1}`"
           :data-type="question.type"
         >
@@ -163,7 +174,8 @@ const resultsById = computed(() => new Map((result.value?.results ?? []).map((it
 
           <div
             v-if="resultsById.get(question.id)"
-            class="mt-3 space-y-1"
+            class="mt-4 space-y-1 border-l-2 pl-3"
+            :class="resultsById.get(question.id)?.correct ? 'border-green-600' : 'border-red-600'"
             data-testid="question-result"
           >
             <p

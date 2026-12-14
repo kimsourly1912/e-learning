@@ -56,7 +56,7 @@ async function save() {
 
 <template>
   <form
-    class="space-y-3 rounded-lg border border-default p-4"
+    class="space-y-3 border border-default bg-default p-5"
     data-testid="certificate-name-form"
     @submit.prevent="save"
   >

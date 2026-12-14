@@ -48,18 +48,21 @@ function itemText(question: Extract<LearnerQuestion, { type: "ordering" }>, id: 
       v-if="question.type === 'single'"
       :model-value="entryOf('single')?.choiceId"
       :items="choiceItems(question)"
+      variant="card"
       @update:model-value="(value) => emit('update:entry', { type: 'single', choiceId: String(value) })"
     />
     <UCheckboxGroup
       v-else-if="question.type === 'multi'"
       :model-value="entryOf('multi')?.choiceIds ?? []"
       :items="choiceItems(question)"
+      variant="card"
       @update:model-value="(value) => emit('update:entry', { type: 'multi', choiceIds: (value as string[]).map(String) })"
     />
     <URadioGroup
       v-else-if="question.type === 'true_false'"
       :model-value="entryOf('true_false')?.value"
       :items="TRUE_FALSE_ITEMS"
+      variant="card"
       orientation="horizontal"
       @update:model-value="(value) => emit('update:entry', { type: 'true_false', value: String(value) as 'true' | 'false' })"
     />
@@ -98,7 +101,7 @@ function itemText(question: Extract<LearnerQuestion, { type: "ordering" }>, id: 
       <li
         v-for="(itemId, position) in entryOf('ordering')?.itemIds ?? []"
         :key="itemId"
-        class="flex items-center gap-2 rounded border border-default px-3 py-2"
+        class="flex items-center gap-2 border border-default px-3 py-2"
         data-testid="ordering-item"
       >
         <span class="w-6 text-sm text-muted">{{ position + 1 }}.</span>

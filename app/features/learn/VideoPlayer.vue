@@ -93,7 +93,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div
-    class="relative aspect-video w-full overflow-hidden rounded-lg bg-black"
+    class="relative aspect-video w-full overflow-hidden border border-default bg-black"
     data-testid="video-player"
   >
     <div
