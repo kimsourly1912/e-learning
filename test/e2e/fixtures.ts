@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, test as nuxtTest } from "@nuxt/test-utils/playwright";
-import type { TestInfo } from "@playwright/test";
+import type { BrowserContext, TestInfo } from "@playwright/test";
 
 // Every e2e spec imports `test` and `expect` from here, not from @nuxt/test-utils/playwright (test/unit/e2e-fixtures.test.ts
 // checks it).
@@ -14,8 +14,16 @@ import type { TestInfo } from "@playwright/test";
 // This is safe only because the header can't be forged in production: Cloudflare's edge sets cf-connecting-ip to the
 // address that connected to it. Under `wrangler dev` (local, e2e only) the header a client sends reaches the Worker.
 //
-// The option fixture covers `page`, `request` and every `browser.newContext()` a test opens. A request that sets its own
+// How: the extraHTTPHeaders option sets the header on `page`, `request` and every `browser.newContext()` a test opens.
+// A browser sends those headers to every origin, though, and on a cross-origin fetch the extra header forces a CORS
+// preflight the other site refuses (that broke Cloudflare's Turnstile widget). So a route on each browser context takes the
+// header off every request that isn't for the Worker (fixtures.spec.ts checks both sides). A request that sets its own
 // cf-connecting-ip keeps it.
+
+/** The e2e Worker (`pnpm e2e:serve`, playwright.config.ts). */
+export const HOST = "http://127.0.0.1:8787";
+
+const CLIENT_IP_HEADER = "cf-connecting-ip";
 
 /**
  * A stable client IP for one test try, in 198.18.0.0/15 (RFC 2544, set aside for testing, never a real client).
@@ -28,10 +36,35 @@ export function testClientIp(testInfo: Pick<TestInfo, "testId" | "retry">) {
   return `198.${18 + (bits >> 16)}.${(bits >> 8) & 0xff}.${bits & 0xff}`;
 }
 
-export const test = nuxtTest.extend({
+/** Keeps the test's client IP header for the Worker only: no other origin gets it. */
+async function keepClientIpOnWorker(context: BrowserContext) {
+  await context.route(
+    (url) => url.origin !== HOST,
+    async (route) => {
+      const headers = Object.entries(await route.request().allHeaders()).filter(([name]) => name !== CLIENT_IP_HEADER);
+      await route.fallback({ headers: Object.fromEntries(headers) });
+    },
+  );
+}
+
+export const test = nuxtTest.extend<{ clientIpOnWorkerOnly: undefined }>({
   extraHTTPHeaders: async ({ extraHTTPHeaders }, use, testInfo) => {
-    await use({ ...extraHTTPHeaders, "cf-connecting-ip": testClientIp(testInfo) });
+    await use({ ...extraHTTPHeaders, [CLIENT_IP_HEADER]: testClientIp(testInfo) });
   },
+  // Every browser context of the test: the `page` fixture's and each browser.newContext().
+  clientIpOnWorkerOnly: [
+    async ({ browser }, use) => {
+      const pending: Promise<void>[] = [];
+      const onContext = (context: BrowserContext) => {
+        pending.push(keepClientIpOnWorker(context));
+      };
+      browser.on("context", onContext);
+      await use(undefined);
+      browser.off("context", onContext);
+      await Promise.allSettled(pending);
+    },
+    { auto: true },
+  ],
 });
 
 export { expect };

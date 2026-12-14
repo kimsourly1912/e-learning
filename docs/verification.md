@@ -29,7 +29,9 @@ so it runs only with `E2E_NETWORK=1` (set in CI), as does the lesson player's si
 
 Every spec imports `test` and `expect` from `test/e2e/fixtures.ts`, which gives each test (and each retry) its own
 `cf-connecting-ip`. The auth endpoints allow 20 POSTs a minute per client IP, and the suite signs in about 30 times, so
-from one shared 127.0.0.1 two workers could hit 429. The header can't be forged in production (Cloudflare's edge sets it).
+from one shared 127.0.0.1 two workers could hit 429. The header goes to the Worker only: a route takes it off requests
+to any other origin, where it would force a CORS preflight (it broke the Turnstile widget; `test/e2e/fixtures.spec.ts`).
+The header can't be forged in production (Cloudflare's edge sets it).
 
 The lesson player e2e tests (`test/e2e/learn.spec.ts`) play videos through a stand-in for the YouTube IFrame API that
 Playwright serves at the real script URL, so CI needs no YouTube. A real unlisted video runs only with
