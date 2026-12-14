@@ -39,10 +39,10 @@ async function deleteAccount() {
 
 <template>
   <section
-    class="rounded-lg border border-error/40 p-5"
+    class="border border-error bg-default p-5"
     data-testid="delete-account"
   >
-    <h2 class="text-lg font-semibold text-error">
+    <h2 class="text-base font-semibold text-error">
       Delete my account
     </h2>
     <p class="mt-2 text-sm">
