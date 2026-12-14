@@ -16,7 +16,7 @@ defineProps<{ disabled?: boolean }>();
     <label
       v-for="id in AVATAR_IDS"
       :key="id"
-      class="cursor-pointer rounded-full p-0.5 ring-2"
+      class="cursor-pointer p-0.5 ring-2"
       :class="model === id ? 'ring-primary' : 'ring-transparent'"
     >
       <input
@@ -33,7 +33,7 @@ defineProps<{ disabled?: boolean }>();
         :alt="id"
         width="48"
         height="48"
-        class="size-12 rounded-full"
+        class="size-12 border border-default"
       >
     </label>
   </div>
