@@ -116,19 +116,19 @@ onMounted(load);
 </script>
 
 <template>
-  <UContainer class="max-w-xl py-16">
-    <h1 class="text-2xl font-semibold">
+  <UContainer class="max-w-xl">
+    <h1 class="text-3xl font-semibold tracking-tight">
       Settings
     </h1>
 
-    <UCard
+    <section
       v-if="session.data?.user"
-      class="mt-8"
+      class="mt-6 border border-default bg-default p-5"
     >
-      <p class="text-sm text-muted">
+      <p class="text-[11px] font-medium uppercase tracking-[.08em] text-muted">
         Signed in as
       </p>
-      <p class="font-medium">
+      <p class="mt-1 font-medium">
         {{ session.data.user.email }}
       </p>
       <div
@@ -170,18 +170,26 @@ onMounted(load);
           :title="verificationError"
         />
       </div>
-    </UCard>
+      <UButton
+        class="mt-4"
+        color="neutral"
+        variant="outline"
+        @click="signOut"
+      >
+        Sign out
+      </UButton>
+    </section>
 
     <p
       v-if="loading"
-      class="mt-8 text-muted"
+      class="mt-4 text-muted"
     >
       Loading…
     </p>
 
     <form
       v-else-if="profile"
-      class="mt-8 space-y-6"
+      class="mt-4 space-y-6 border border-default bg-default p-5"
       @submit.prevent="save"
     >
       <UFormField
@@ -225,24 +233,15 @@ onMounted(load);
 
     <UAlert
       v-else-if="error"
-      class="mt-8"
+      class="mt-4"
       color="error"
       variant="subtle"
       :title="error"
     />
 
-    <USeparator class="my-10" />
-    <UButton
-      color="neutral"
-      variant="outline"
-      @click="signOut"
-    >
-      Sign out
-    </UButton>
-
     <DeleteAccount
       v-if="session.data?.user"
-      class="mt-10"
+      class="mt-4"
     />
   </UContainer>
 </template>

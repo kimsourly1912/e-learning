@@ -11,7 +11,7 @@ request per group in section 4.
 | 2 | Home, catalog, course page | Done: `app/pages/index.vue`, `app/pages/courses/`, `app/features/catalog/`, `app/features/ads/AdUnit.vue` |
 | 3 | Player, quiz, exam | Done: `app/pages/learn/`, `app/features/learn/` |
 | 4 | My learning, leaderboard, certificate, verify | Done: `app/pages/my-learning.vue`, `app/pages/leaderboard.vue`, `app/pages/verify/`, `app/features/{leaderboard,certificates}/` |
-| 5 | Auth, settings | Next |
+| 5 | Auth, settings | Done: `app/pages/{settings,sign-in,sign-up,reset-password,verify-email}.vue`, `app/features/{auth,accounts}/` |
 | 6 | Author pages | |
 
 Notes from part 1 (they change how the spec below is read):
@@ -69,6 +69,14 @@ Notes from part 4:
 - Verify page: a centred white card (`max-w-xl`). The badge keeps the wording "Valid" (the spec's "Verified" would be
   new text). The not-found state sits in the same card. The PDF and its QR code are untouched.
 - [NEW] items skipped: "Continue learning" button on the "Your place" card, QR panel and course box on the verify page.
+
+Notes from part 5:
+
+- Auth: all four pages already sat in `AuthCard` from part 1; nothing more to change there.
+- Settings: three white bordered cards (account with email and "Sign out"; nickname, avatar and leaderboard form; the
+  delete card with a 1px red border). The email label is the 11px uppercase style. Page title is `text-3xl`.
+- [NEW] items skipped: square avatar presets (the picker keeps round avatars; the SVGs and ring are unchanged),
+  "Back to sign in" link on reset.
 
 ## Spec
 

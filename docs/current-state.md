@@ -70,8 +70,8 @@ Rewritten at the end of each milestone. Last update: redesign part 4 (2026-12-14
   the server only and never on a 404 course page, `ad-boundary` plugin makes ad/non-ad moves full page loads; e2e
   browsers never resolve Google's ad hosts (`playwright.config.ts`). Specs: `test/e2e/launch.spec.ts`
   (also the full sign-up to "Valid" flow), `smoke.spec.ts`.
-- **Redesign:** parts 1-4 of 6 (tokens, header, home, catalog, course, player, quiz, exam, my learning, leaderboard,
-  certificate and verify pages); see new-look.md in docs/design.
+- **Redesign:** parts 1-5 of 6 (tokens, header, home, catalog, course, player, quiz, exam, my learning, leaderboard,
+  certificate and verify pages, auth and settings); see new-look.md in docs/design.
 - **Tests and CI:** Vitest projects unit, server (SQLite), d1 (local D1), nuxt (components); Playwright on the built
   staging Worker (one spec per milestone "done when"). CI: lint, typecheck, audit, tests, staging build, Worker
   config check, e2e. `deploy-staging.yml` runs after CI on main. Every guard is proven by removing it once.
@@ -126,5 +126,5 @@ Rules and traps:
 
 ## Next
 
-Redesign part 5 (design/new-look.md). After the owner's launch steps: first month of AdSense data, then review the ad
+Redesign part 6, the author pages (design/new-look.md). After the owner's launch steps: first month of AdSense data, then review the ad
 box count (open question). The plan ends at M14.
