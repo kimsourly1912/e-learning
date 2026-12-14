@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { safeReturnPath } from "#shared/utils/return-path";
 import { needsFullPageLoad } from "#shared/utils/player-pages";
-import { authClient, authErrorMessage, useTurnstile } from "~/features/auth";
+import { AuthCard, authClient, authErrorMessage, useTurnstile } from "~/features/auth";
 
 useSeoMeta({ title: "Verify email · E-learning", robots: "noindex" });
 
@@ -41,9 +41,9 @@ async function resend() {
 </script>
 
 <template>
-  <UContainer class="max-w-md py-16">
+  <AuthCard>
     <template v-if="linkError">
-      <h1 class="text-2xl font-semibold">
+      <h1 class="text-[22px] font-semibold">
         This link didn't work
       </h1>
       <p class="mt-2 text-muted">
@@ -92,7 +92,7 @@ async function resend() {
       />
     </template>
     <template v-else>
-      <h1 class="text-2xl font-semibold">
+      <h1 class="text-[22px] font-semibold">
         Your email is verified
       </h1>
       <p class="mt-2 text-muted">
@@ -106,5 +106,5 @@ async function resend() {
         Continue
       </UButton>
     </template>
-  </UContainer>
+  </AuthCard>
 </template>

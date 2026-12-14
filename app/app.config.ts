@@ -8,8 +8,14 @@ export default defineAppConfig({
       success: "green",
       error: "red",
     },
-    // Default buttons are 36px tall (size lg); a button that names its size keeps it.
+    // Default buttons, inputs and selects are 36px tall (size lg); one that names its size keeps it.
     button: {
+      defaultVariants: { size: "lg" },
+    },
+    input: {
+      defaultVariants: { size: "lg" },
+    },
+    select: {
       defaultVariants: { size: "lg" },
     },
   },

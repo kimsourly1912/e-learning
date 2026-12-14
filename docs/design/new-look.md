@@ -7,7 +7,7 @@ request per group in section 4.
 
 | Part | Group | State |
 | --- | --- | --- |
-| 1 | Tokens (section 1) and layout shell (section 2) | Done: `app/app.config.ts`, `app/assets/css/main.css`, `app/components/SiteHeader.vue`, `app/layouts/` |
+| 1 | Tokens (section 1), layout shell (section 2), auth card | Done: `app/app.config.ts`, `app/assets/css/main.css`, `app/components/SiteHeader.vue`, `app/layouts/` |
 | 2 | Home, catalog, course page | Next |
 | 3 | Player, quiz, exam | |
 | 4 | My learning, leaderboard, certificate, verify | |
@@ -23,10 +23,14 @@ Notes from part 1 (they change how the spec below is read):
 - `--ui-color-orange-500` does not exist: Nuxt UI only makes `--ui-color-<key>-<shade>` for its colour keys. Orange
   is `--ui-color-secondary-500` (`secondary: "orange"`). Tailwind classes such as `text-orange-700` work as usual.
 - Light mode only: the color-mode module is off (`ui.colorMode: false`), so there is no `dark` class.
-- Buttons default to size `lg` (36px) in `app.config.ts`; a button that names a size keeps it.
+- Buttons, inputs and selects default to size `lg` (36px) in `app.config.ts`; one that names a size keeps it.
+- Auth pages (sign in, sign up, reset, verify email) sit in `AuthCard` (`app/features/auth`): a centred 400px white
+  card, 1px border, 28px padding, title 22px semibold. "Forgot password?" is the Password field's hint; the
+  "New here? Create an account" and "Already have an account? Sign in" lines are centred under the form.
 - Pages that name no layout use `layouts/default.vue` (leaderboard, settings, sign in, sign up, reset, verify email).
   Author pages use `layouts/author.vue`. All layouts render `SiteHeader`.
-- The header avatar is a plain square (user icon, `aria-label="Settings"`). The preset colour and letter need the
+- Header links are `font-medium`. The header avatar is a light grey square with a thin border (user icon,
+  `aria-label="Settings"`). The preset colour and letter need the
   profile, which no layout loads yet: build it with the streak and points chip, which need the same signed-in call.
 - Pages still carry their own `py-*` padding inside the shell's `main` padding; the per-screen parts remove it.
 

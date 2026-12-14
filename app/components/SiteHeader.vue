@@ -43,15 +43,15 @@ const returnTo = computed(() => {
         </NuxtLink>
         <NuxtLink
           to="/courses"
-          class="text-muted hover:text-highlighted"
-          active-class="text-highlighted font-medium"
+          class="font-medium text-muted hover:text-highlighted"
+          active-class="text-highlighted"
         >
           Courses
         </NuxtLink>
         <NuxtLink
           to="/leaderboard"
-          class="text-muted hover:text-highlighted"
-          active-class="text-highlighted font-medium"
+          class="font-medium text-muted hover:text-highlighted"
+          active-class="text-highlighted"
         >
           Leaderboard
         </NuxtLink>
@@ -62,14 +62,14 @@ const returnTo = computed(() => {
           <NuxtLink
             v-if="props.area === 'author'"
             to="/author"
-            class="text-muted hover:text-highlighted"
+            class="font-medium text-muted hover:text-highlighted"
           >
             Author area
           </NuxtLink>
           <NuxtLink
             v-else
             to="/my-learning"
-            class="text-muted hover:text-highlighted"
+            class="font-medium text-muted hover:text-highlighted"
           >
             My learning
           </NuxtLink>
@@ -78,7 +78,7 @@ const returnTo = computed(() => {
             href="/settings"
             aria-label="Settings"
             title="Settings"
-            class="flex size-8 items-center justify-center bg-inverted text-inverted"
+            class="flex size-8 items-center justify-center border border-default bg-muted text-default"
           >
             <UIcon
               name="i-lucide-user"

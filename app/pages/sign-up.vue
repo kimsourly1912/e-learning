@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { safeReturnPath } from "#shared/utils/return-path";
 import { needsFullPageLoad } from "#shared/utils/player-pages";
-import { authClient, authErrorMessage, useTurnstile } from "~/features/auth";
+import { AuthCard, authClient, authErrorMessage, useTurnstile } from "~/features/auth";
 
 useSeoMeta({ title: "Sign up · E-learning", robots: "noindex" });
 
@@ -59,8 +59,8 @@ async function signUpWithGoogle() {
 </script>
 
 <template>
-  <UContainer class="max-w-md py-16">
-    <h1 class="text-2xl font-semibold">
+  <AuthCard>
+    <h1 class="text-[22px] font-semibold">
       Create your free account
     </h1>
     <p class="mt-2 text-muted">
@@ -132,14 +132,14 @@ async function signUpWithGoogle() {
       </UButton>
     </form>
 
-    <p class="mt-6 text-sm">
+    <p class="mt-6 text-center text-muted">
       Already have an account?
       <NuxtLink
         :to="{ path: '/sign-in', query: { returnTo } }"
-        class="text-primary"
+        class="font-medium text-highlighted hover:underline"
       >
         Sign in
       </NuxtLink>
     </p>
-  </UContainer>
+  </AuthCard>
 </template>

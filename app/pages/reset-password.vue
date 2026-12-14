@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { authClient, authErrorMessage, useTurnstile } from "~/features/auth";
+import { AuthCard, authClient, authErrorMessage, useTurnstile } from "~/features/auth";
 
 useSeoMeta({ title: "Reset password · E-learning", robots: "noindex" });
 
@@ -48,8 +48,8 @@ async function setPassword() {
 </script>
 
 <template>
-  <UContainer class="max-w-md py-16">
-    <h1 class="text-2xl font-semibold">
+  <AuthCard>
+    <h1 class="text-[22px] font-semibold">
       Reset your password
     </h1>
 
@@ -152,5 +152,5 @@ async function setPassword() {
         </UButton>
       </form>
     </template>
-  </UContainer>
+  </AuthCard>
 </template>
