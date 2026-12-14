@@ -65,7 +65,7 @@ async function insertImage(editor: ImageEditor, file: File) {
     content-type="json"
     :mention="false"
     placeholder="Write the lesson…"
-    class="min-h-80 rounded-md border border-default"
+    class="min-h-80 border border-default bg-default"
   >
     <div class="flex flex-wrap items-center gap-2 border-b border-default p-2">
       <UEditorToolbar

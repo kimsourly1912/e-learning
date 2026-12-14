@@ -103,7 +103,7 @@ onMounted(load);
     data-testid="quiz-questions"
   >
     <div class="flex items-center gap-3">
-      <h2 class="text-lg font-semibold">
+      <h2 class="text-base font-semibold">
         Questions
       </h2>
       <span
@@ -123,9 +123,10 @@ onMounted(load);
       Loading…
     </p>
     <template v-else>
-      <UCard
+      <div
         v-for="(item, index) in quiz.questions"
         :key="item.id"
+        class="border border-default bg-default p-4"
         :data-testid="`question-${index}`"
       >
         <QuestionForm
@@ -155,6 +156,7 @@ onMounted(load);
             <UButton
               size="xs"
               variant="ghost"
+              color="neutral"
               icon="i-lucide-arrow-up"
               aria-label="Move question up"
               :disabled="busy || index === 0"
@@ -163,6 +165,7 @@ onMounted(load);
             <UButton
               size="xs"
               variant="ghost"
+              color="neutral"
               icon="i-lucide-arrow-down"
               aria-label="Move question down"
               :disabled="busy || index === quiz.questions.length - 1"
@@ -171,6 +174,7 @@ onMounted(load);
             <UButton
               size="xs"
               variant="ghost"
+              color="neutral"
               icon="i-lucide-pencil"
               aria-label="Edit question"
               :disabled="busy || editing !== null"
@@ -195,9 +199,12 @@ onMounted(load);
           title="This question changed in another tab or window"
           description="Your edits are still in the form, but they can't be saved over the newer version. Copy anything you want to keep, then cancel and edit the question again to load the latest version."
         />
-      </UCard>
+      </div>
 
-      <UCard v-if="editing === 'new'">
+      <div
+        v-if="editing === 'new'"
+        class="border border-default bg-default p-4"
+      >
         <QuestionForm
           pool="lesson"
           :saving="busy"
@@ -205,7 +212,7 @@ onMounted(load);
           @save="save"
           @cancel="close"
         />
-      </UCard>
+      </div>
       <UButton
         v-else
         icon="i-lucide-plus"

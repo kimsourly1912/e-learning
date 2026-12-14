@@ -8,14 +8,14 @@ useSeoMeta({ title: "Nickname reports · E-learning", robots: "noindex" });
 </script>
 
 <template>
-  <UContainer class="max-w-4xl py-12">
+  <UContainer class="max-w-4xl">
     <NuxtLink
       to="/author"
       class="text-sm text-muted hover:text-default"
     >
       ← Author area
     </NuxtLink>
-    <h1 class="mt-2 text-2xl font-semibold">
+    <h1 class="mt-2 text-3xl font-semibold tracking-tight">
       Nickname reports
     </h1>
     <p class="mt-1 text-sm text-muted">

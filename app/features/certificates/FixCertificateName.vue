@@ -136,7 +136,7 @@ async function fix() {
     </p>
     <div
       v-else-if="found && certificateId"
-      class="rounded-md border border-default p-3 text-sm"
+      class="border border-default bg-muted p-3 text-sm"
       data-testid="fix-found"
     >
       <p>
