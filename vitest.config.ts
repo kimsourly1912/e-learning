@@ -46,6 +46,8 @@ export default defineConfig({
         test: {
           name: "nuxt",
           environment: "nuxt",
+          // Each file boots Nuxt in a hook; many at once on Windows take longer than the 10 s default.
+          hookTimeout: 60_000,
           include: ["app/**/tests/**/*.test.ts"],
           environmentOptions: { nuxt: { domEnvironment: "happy-dom" } },
         },

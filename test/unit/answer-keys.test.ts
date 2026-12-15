@@ -76,8 +76,11 @@ const ANSWER_KEY_FUNCTIONS: Record<string, readonly string[]> = {
   listTryAnswerKeys: ["server/features/exams/exams.service.ts"],
 };
 
-/** Only the author's procedures may call the question service: every function in it returns the answers. */
-const QUESTION_SERVICE_IMPORTERS = ["server/features/courses/courses.procedures.ts"];
+/**
+ * Only the author's procedures may call the question service: every function in it returns the answers. The dev
+ * seed writes the mock questions through it; only `nuxt dev` registers that task, so no build holds it.
+ */
+const QUESTION_SERVICE_IMPORTERS = ["server/features/courses/courses.procedures.ts", "server/dev/seed.ts"];
 
 interface ImportLine {
   names: string[];

@@ -1,0 +1,47 @@
+// `pnpm dev:seed`, with `pnpm dev` running: dev accounts and mock courses (server/dev/seed.ts), written to
+// dev-accounts.local.md (not committed). NUXT_DEV_URL points it at another address than http://localhost:3000.
+import { writeFileSync } from "node:fs";
+
+const BASE = (process.env.NUXT_DEV_URL || "http://localhost:3000").replace(/\/$/, "");
+const FILE = "dev-accounts.local.md";
+
+interface SeedResult {
+  password: string;
+  accounts: { role: string; email: string }[];
+  courses: { slug: string; created: boolean }[];
+}
+
+async function seed(): Promise<SeedResult> {
+  let response: Response;
+  try {
+    response = await fetch(`${BASE}/_nitro/tasks/dev:seed`);
+  } catch {
+    throw new Error(`The dev server doesn't answer at ${BASE}. Start it with \`pnpm dev\`, or set NUXT_DEV_URL.`);
+  }
+  const body = (await response.json().catch(() => null)) as { result?: SeedResult; message?: string } | null;
+  if (!response.ok || !body?.result) throw new Error(body?.message || `The seed failed (${response.status})`);
+  return body.result;
+}
+
+try {
+  const { password, accounts, courses } = await seed();
+  const lines = [
+    "# Dev accounts",
+    "",
+    `Written by \`pnpm dev:seed\`. Local dev server only. Password for both: \`${password}\``,
+    "",
+    "| Role | Email |",
+    "| --- | --- |",
+    ...accounts.map((account) => `| ${account.role} | \`${account.email}\` |`),
+    "",
+    `Sign in: ${BASE}/sign-in. Author pages: ${BASE}/author.`,
+    "",
+  ];
+  writeFileSync(FILE, lines.join("\n"));
+  console.table(accounts);
+  for (const course of courses) console.log(`${course.created ? "created" : "kept"}  ${BASE}/courses/${course.slug}`);
+  console.log(`Password: ${password}\nSaved to ${FILE}`);
+} catch (error) {
+  console.error((error as Error).message);
+  process.exitCode = 1;
+}

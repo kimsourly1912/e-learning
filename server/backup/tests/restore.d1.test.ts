@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getPlatformProxy } from "wrangler";
 import { runBackup } from "#server/backup/backup";
@@ -11,6 +11,8 @@ import { createBackupKeyPair } from "#server/backup/tests/keys";
 import { createLocalD1Db } from "#server/testing/d1";
 import { insertTestUser } from "#server/testing/users";
 import type { BackupBucket } from "#server/backup/backup.types";
+
+const WRANGLER_BIN = resolve(import.meta.dirname, "../../../node_modules/wrangler/bin/wrangler.js");
 
 // Plan M14 "one backup restored into a scratch D1": a backup of a local D1 built from the real migrations is
 // decrypted and loaded into an empty local D1 the way the owner restores one (`wrangler d1 execute --file`), and every
@@ -138,9 +140,10 @@ beforeAll(async () => {
     }),
   );
   const state = join(scratchDir, "state");
+  // Node runs wrangler's own script: Windows can't spawn pnpm (a .cmd file) without a shell.
   execFileSync(
-    "pnpm",
-    ["exec", "wrangler", "d1", "execute", "DB", "--local", "--file", dumpFile, "--config", scratchConfig, "--persist-to", state, "--yes"],
+    process.execPath,
+    [WRANGLER_BIN, "d1", "execute", "DB", "--local", "--file", dumpFile, "--config", scratchConfig, "--persist-to", state, "--yes"],
     { stdio: "pipe", env: { ...process.env, WRANGLER_SEND_METRICS: "false" } },
   );
   restored = await getPlatformProxy<{ DB: RawD1 }>({ configPath: scratchConfig, persist: { path: join(state, "v3") } });

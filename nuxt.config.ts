@@ -130,6 +130,8 @@ export default defineNuxtConfig({
     hub: {
       blob: { driver: "fs", dir: ".data/blob" },
     },
+    // `pnpm dev:seed`: registered here only, so no build holds the dev accounts or their password.
+    nitro: { tasks: { "dev:seed": { handler: "~~/server/dev/seed-task.ts" } } },
   },
 
   // Component tests (Vitest "nuxt" project) load Nuxt without the server. NuxtHub's database setup copies the

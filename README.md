@@ -2,7 +2,7 @@
 
 A free, English-only learning site for public learners, mainly in Cambodia: courses with videos, documents and quizzes, a final exam, verifiable certificates, points and leaderboards.
 
-Status: milestone 1 (project setup) built. See [docs/current-state.md](docs/current-state.md).
+Status and what is built: see [docs/current-state.md](docs/current-state.md).
 
 ## Docs
 
@@ -19,9 +19,12 @@ Needs Node 24 and pnpm 12 (`corepack enable` picks the version from package.json
 
 ```sh
 pnpm install
-pnpm dev                                   # http://localhost:3000
+pnpm dev                                   # http://localhost:3000 (creates and migrates the local database)
+pnpm dev:seed                              # in a second terminal: dev accounts and a mock course
 pnpm check                                # lint, typecheck, tests: what CI runs, plus pnpm audit
 pnpm test:fast                            # tests without the slow local D1 files, while working
 ```
+
+No `.env` file is needed for local development; [.env.example](.env.example) lists the optional settings. `pnpm dev:seed` makes `author@gmail.com` and `learner@gmail.com`, both with password `test123456`, and one published course; run it again to reset the two accounts. Emails (verification, password reset) are printed in the `pnpm dev` terminal. Google sign-in is off unless you set its two values. To start over, stop the server and delete `.data/`.
 
 Agents: start with [AGENTS.md](AGENTS.md).
