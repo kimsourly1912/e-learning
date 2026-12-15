@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { SCHEDULED_TASKS } from "./server/scheduled-tasks";
 
 const PUBLIC_PAGE_CACHE = "public, max-age=60";
@@ -11,13 +12,28 @@ export default defineNuxtConfig({
 
   css: ["~/assets/css/main.css"],
 
-  // Light mode only (docs/design/new-look.md): without the color-mode module there is no dark class and no inline
-  // color-mode script. No @nuxt/fonts: it fetches from font APIs at build time; Inter comes from
-  // @fontsource-variable/inter in main.css instead (decision 0040).
-  ui: { colorMode: false, fonts: false },
+  // Before paint: the signed-in class from the browser's hint (decision 0043), so the account links don't jump on load.
+  // Keep the key and class in step with app/features/auth/useSignedIn.ts. The CSP hashes this script like Nuxt's own.
+  app: {
+    head: {
+      script: [
+        {
+          innerHTML:
+            'try{var c=document.documentElement.classList;if(localStorage.getItem("auth:signed-in")==="1")c.add("signed-in");if(localStorage.getItem("auth:author")==="1")c.add("is-author")}catch(e){}',
+          tagPosition: "head",
+        },
+      ],
+    },
+  },
+
+  // Light and dark (decision 0042): Nuxt UI's color-mode module follows the device until the visitor uses the header
+  // button. No @nuxt/fonts: it fetches from font APIs at build time; Inter comes from @fontsource-variable/inter in
+  // main.css instead (decision 0040).
+  ui: { fonts: false },
 
   // The owner's legal texts are written in docs/legal and shown by the /privacy and /terms pages.
-  alias: { "#legal": "./docs/legal" },
+  // An absolute path: the dev server resolves a relative one from the importing page's folder.
+  alias: { "#legal": fileURLToPath(new URL("./docs/legal", import.meta.url)) },
 
   // Icons are bundled into the client: no runtime fetch from the Iconify API (an outside service the CSP
   // would block anyway). Nuxt UI's own icons are listed because the scan only sees our source.
@@ -54,12 +70,18 @@ export default defineNuxtConfig({
         "lucide:arrow-left",
         "lucide:arrow-right",
         "lucide:book-open",
+        // Catalog empty and no-match states (CatalogStatePanel).
+        "lucide:search",
+        "lucide:folder-search",
         // Leaderboard, badges and nickname reports (M12). Badge icons are picked at run time.
         "lucide:flag",
         "lucide:flame",
         "lucide:trophy",
         // Author stats link (M13).
         "lucide:chart-column",
+        // Light and dark button (decision 0042).
+        "lucide:sun",
+        "lucide:moon",
       ],
     },
   },

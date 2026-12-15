@@ -1,1 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="fox"><circle cx="32" cy="32" r="32" fill="#e8762d"/><text x="32" y="42" font-family="sans-serif" font-size="28" font-weight="700" text-anchor="middle" fill="#fff">F</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="fox">
+  <circle cx="32" cy="32" r="32" fill="#f8cfaf"/>
+  <path d="m11 38 3-24q.5-4 4-2l11 12q3-1 6 0l11-12q3.5-2 4 2l3 24 3 3-9 2c-3 6-11 10-15 10s-12-4-15-10l-9-2Z" fill="#d96936" stroke="#502d26" stroke-width="2" stroke-linejoin="round"/>
+  <path d="m17 18 8 9-10 6Zm30 0-8 9 10 6Z" fill="#713e37"/>
+  <path d="M11 40c9-5 16-2 21 7 5-9 12-12 21-7l-7 2c-3 6-10 10-14 10s-11-4-14-10Z" fill="#fff2dc"/>
+  <g fill="#502d26">
+    <circle cx="22" cy="34" r="2.4"/>
+    <circle cx="42" cy="34" r="2.4"/>
+    <path d="M27.5 46q4.5-3 9 0-1 4-4.5 4-3.5 0-4.5-4Z"/>
+  </g>
+</svg>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { FormError } from "@nuxt/ui";
 import type { QuestionInput, QuestionType } from "#shared/questions";
 import {
   BLANK_ANSWERS_MAX,
@@ -53,18 +54,27 @@ function moveItem(index: number, offset: number) {
   if (item !== undefined) draft.items.splice(index + offset, 0, item);
 }
 
+// The draft has a different shape from the server's questionInputSchema, so the form checks the question built from
+// it (firstProblem runs that schema). The first problem shows under the form and stays live once a save was tried.
+function validateQuestion(): FormError[] {
+  return problem.value ? [{ message: problem.value }] : [];
+}
+
 function submit() {
-  showProblem.value = true;
-  if (problem.value) return;
   emit("save", question.value, props.pool === "exam" ? sectionId.value : undefined);
 }
 </script>
 
 <template>
-  <form
+  <UForm
+    :state="draft"
+    :validate="validateQuestion"
+    :validate-on="[]"
+    :loading-auto="false"
     class="space-y-4"
     data-testid="question-form"
-    @submit.prevent="submit"
+    @submit="submit"
+    @error="showProblem = true"
   >
     <div class="flex flex-wrap gap-3">
       <UFormField label="Type">
@@ -346,5 +356,5 @@ function submit() {
         Cancel
       </UButton>
     </div>
-  </form>
+  </UForm>
 </template>

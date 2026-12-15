@@ -24,7 +24,7 @@ const courseLink = computed(() => (props.certificate.courseSlug ? `/courses/${pr
       label="Valid"
       data-testid="verify-status"
     />
-    <p class="mt-6 text-[11px] font-medium uppercase tracking-[.08em] text-muted">
+    <p class="mt-6 text-2xs font-medium uppercase tracking-label text-muted">
       This certificate was awarded to
     </p>
     <h1
@@ -33,7 +33,7 @@ const courseLink = computed(() => (props.certificate.courseSlug ? `/courses/${pr
     >
       {{ certificate.fullName }}
     </h1>
-    <p class="mt-6 text-[11px] font-medium uppercase tracking-[.08em] text-muted">
+    <p class="mt-6 text-2xs font-medium uppercase tracking-label text-muted">
       for passing the final exam of
     </p>
     <p

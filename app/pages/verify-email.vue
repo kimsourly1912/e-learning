@@ -6,11 +6,13 @@ import { AuthCard, authClient, authErrorMessage, useTurnstile } from "~/features
 useSeoMeta({ title: "Verify email · E-learning", robots: "noindex" });
 
 // Better Auth verifies the link at /api/auth/verify-email, then sends the learner here,
-// with ?error=... if the link was bad or old.
+// with ?error=... if the link was bad or old. Settings also links here to resend the link: Turnstile needs this
+// page's CSP, and settings keeps the strict one so moving to it stays client-side.
 const route = useRoute();
 const returnTo = computed(() => safeReturnPath(route.query.returnTo));
 const linkError = computed(() => (typeof route.query.error === "string" ? route.query.error : null));
 const session = authClient.useSession();
+const unverified = computed(() => Boolean(session.value.data?.user && !session.value.data.user.emailVerified));
 
 const busy = ref(false);
 const sent = ref(false);
@@ -42,14 +44,24 @@ async function resend() {
 
 <template>
   <AuthCard>
-    <template v-if="linkError">
-      <h1 class="text-[22px] font-semibold">
-        This link didn't work
-      </h1>
-      <p class="mt-2 text-muted">
-        It may be old or already used.
-      </p>
-      <template v-if="session.data?.user && !session.data.user.emailVerified">
+    <template v-if="linkError || unverified">
+      <template v-if="linkError">
+        <h1 class="text-auth-title font-semibold">
+          This link didn't work
+        </h1>
+        <p class="mt-2 text-muted">
+          It may be old or already used.
+        </p>
+      </template>
+      <template v-else>
+        <h1 class="text-auth-title font-semibold">
+          Verify your email
+        </h1>
+        <p class="mt-2 text-muted">
+          We'll send a new link to {{ session.data?.user.email }}.
+        </p>
+      </template>
+      <template v-if="unverified">
         <div
           v-if="!sent"
           ref="turnstileElement"
@@ -91,8 +103,9 @@ async function resend() {
         :title="error"
       />
     </template>
-    <template v-else>
-      <h1 class="text-[22px] font-semibold">
+    <!-- Until the session is known, so an unverified learner never sees "verified" for a moment. -->
+    <template v-else-if="!session.isPending">
+      <h1 class="text-auth-title font-semibold">
         Your email is verified
       </h1>
       <p class="mt-2 text-muted">

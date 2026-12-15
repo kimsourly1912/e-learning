@@ -105,8 +105,10 @@ describe("FixCertificateName", () => {
   it("doesn't send while the link isn't an id or the name isn't Latin", async () => {
     const wrapper = await mountSuspended(FixCertificateName);
     await fill(wrapper, "https://learn.angder.app/courses/sql", "សុខ ដារ៉ា");
-    expect(wrapper.get("[data-testid=fix-submit]").attributes("disabled")).toBeDefined();
     await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(wrapper.text()).toContain("Paste the learner's verify link or the certificate id.");
+    expect(wrapper.text()).toContain("Use Latin letters");
     expect(rpc.certificate.fixName).not.toHaveBeenCalled();
     expect(rpc.certificate.verify).not.toHaveBeenCalled();
   });

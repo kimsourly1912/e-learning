@@ -33,6 +33,12 @@ export const ITEM_TEXT_MAX = 200;
 /** Questions per exam try: at least 10 (spec), at most 100 (one minute each, so at most 100 minutes). */
 export const EXAM_QUESTIONS_PER_TRY_MIN = 10;
 export const EXAM_QUESTIONS_PER_TRY_MAX = 100;
+export const examQuestionsPerTrySchema = v.pipe(
+  v.number("Enter a number"),
+  v.integer("Use a whole number"),
+  v.minValue(EXAM_QUESTIONS_PER_TRY_MIN, `At least ${EXAM_QUESTIONS_PER_TRY_MIN} questions per try`),
+  v.maxValue(EXAM_QUESTIONS_PER_TRY_MAX, `At most ${EXAM_QUESTIONS_PER_TRY_MAX} questions per try`),
+);
 
 /** The pool must hold at least twice the questions per try (spec "Final exam"). */
 export function examPoolMinimum(questionsPerTry: number) {

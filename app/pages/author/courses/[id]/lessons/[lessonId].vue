@@ -1,16 +1,20 @@
 <script setup lang="ts">
+import type { FormSubmitEvent } from "@nuxt/ui";
 import type { LessonView } from "#shared/contracts/lesson";
 import { parseVideoLink } from "#shared/courses";
 import type { DocumentJson } from "#shared/courses";
 import {
   DocumentEditor,
   FilePickButton,
+  LESSON_TYPE_ICONS,
   LessonQuizEditor,
   authoringErrorMessage,
+  lessonFormSchema,
   missingImageNumbers,
   missingImageSrcs,
   useAuthorErrors,
 } from "~/features/authoring";
+import type { LessonFormData } from "~/features/authoring";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
 // One lesson in the author area. The form remembers the lesson version it was filled from. A save from an older
@@ -40,7 +44,7 @@ const missingSrcs = ref<string[]>([]);
 /** Where those images sit in the document now; empty once the author has deleted them all. */
 const missingNumbers = computed(() => missingImageNumbers(documentBody.value, missingSrcs.value));
 
-const video = computed(() => (lesson.value?.type === "video" ? parseVideoLink(form.videoLink) : null));
+const schema = computed(() => lessonFormSchema(lesson.value?.type ?? "document"));
 const VIDEO_LINKS = { youtube: "https://www.youtube.com/watch?v=", vimeo: "https://vimeo.com/", stream: "" } as const;
 
 function fill(view: LessonView) {
@@ -80,18 +84,20 @@ function loadLatest() {
   conflict.value = false;
 }
 
-async function save() {
+async function save(event: FormSubmitEvent<LessonFormData>) {
   if (!lesson.value) return;
-  if (lesson.value.type === "video" && !video.value) return;
+  const { title, minutes, seconds, videoLink } = event.data;
+  const video = lesson.value.type === "video" ? parseVideoLink(videoLink) : null;
+  if (lesson.value.type === "video" && !video) return;
   saving.value = true;
   missingSrcs.value = [];
   try {
     const view = await useRpc().lesson.update({
       id: lessonId,
       expectedVersion: formVersion.value,
-      title: form.title.trim(),
-      durationSeconds: form.minutes * 60 + form.seconds,
-      ...(lesson.value.type === "video" && video.value ? { video: video.value } : {}),
+      title,
+      durationSeconds: minutes * 60 + seconds,
+      ...(video ? { video } : {}),
       ...(lesson.value.type === "document" ? { documentBody: documentBody.value } : {}),
     });
     fill(view);
@@ -159,31 +165,41 @@ onMounted(load);
 
 <template>
   <UContainer class="max-w-4xl">
-    <NuxtLink
-      :to="`/author/courses/${courseId}`"
-      class="text-sm text-muted hover:underline"
+    <AuthorPageHeader
+      title="Edit lesson"
+      :back="{ to: `/author/courses/${courseId}`, label: 'Back to the course' }"
     >
-      ← Back to the course
-    </NuxtLink>
+      <template
+        v-if="lesson"
+        #badges
+      >
+        <UBadge
+          variant="outline"
+          color="neutral"
+          :icon="LESSON_TYPE_ICONS[lesson.type]"
+        >
+          {{ lesson.type }}
+        </UBadge>
+      </template>
+    </AuthorPageHeader>
 
     <UAlert
       v-if="blocked"
-      class="mt-6"
       color="warning"
       variant="subtle"
       :title="blocked"
     />
-    <p
+    <AuthorLoading
       v-else-if="!lesson"
-      class="mt-6 text-muted"
-    >
-      Loading…
-    </p>
+      :rows="2"
+    />
 
     <template v-else>
-      <form
-        class="mt-4 space-y-5 border border-default bg-default p-5"
-        @submit.prevent="save"
+      <UForm
+        :schema="schema"
+        :state="form"
+        class="space-y-4"
+        @submit="save"
       >
         <div
           v-if="conflict"
@@ -205,84 +221,103 @@ onMounted(load);
           />
         </div>
 
-        <div class="flex items-center gap-3">
-          <h1 class="text-3xl font-semibold tracking-tight">
-            Edit lesson
-          </h1>
-          <UBadge
-            variant="outline"
-            color="neutral"
+        <section class="space-y-4 border border-default bg-default p-5">
+          <h2 class="text-base font-semibold">
+            Basics
+          </h2>
+          <UFormField
+            label="Title"
+            name="title"
           >
-            {{ lesson.type }}
-          </UBadge>
-        </div>
-
-        <UFormField label="Title">
-          <UInput
-            v-model="form.title"
-            maxlength="120"
-            class="w-full"
-          />
-        </UFormField>
-
-        <UFormField
-          v-if="lesson.type === 'video'"
-          label="YouTube or Vimeo link"
-          :error="!video ? 'Paste a YouTube or Vimeo video link' : undefined"
-          help="Swapping the video keeps every learner's progress."
-        >
-          <UInput
-            v-model="form.videoLink"
-            class="w-full"
-          />
-        </UFormField>
-
-        <div class="flex items-end gap-3">
-          <UFormField :label="lesson.type === 'video' ? 'Video length: minutes' : 'Estimated time: minutes'">
-            <UInputNumber
-              v-model="form.minutes"
-              :min="0"
-              :max="1440"
-              class="w-32"
+            <UInput
+              v-model="form.title"
+              maxlength="120"
+              class="w-full"
             />
           </UFormField>
-          <UFormField label="Seconds">
-            <UInputNumber
-              v-model="form.seconds"
-              :min="0"
-              :max="59"
-              class="w-28"
+
+          <UFormField
+            v-if="lesson.type === 'video'"
+            label="YouTube or Vimeo link"
+            name="videoLink"
+            help="Swapping the video keeps every learner's progress."
+          >
+            <UInput
+              v-model="form.videoLink"
+              icon="i-lucide-link"
+              class="w-full"
             />
           </UFormField>
-        </div>
+
+          <div class="flex flex-wrap items-end gap-3">
+            <UFormField
+              :label="lesson.type === 'video' ? 'Video length: minutes' : 'Estimated time: minutes'"
+              name="minutes"
+            >
+              <UInputNumber
+                v-model="form.minutes"
+                :min="0"
+                :max="1440"
+                class="w-32"
+              />
+            </UFormField>
+            <UFormField
+              label="Seconds"
+              name="seconds"
+            >
+              <UInputNumber
+                v-model="form.seconds"
+                :min="0"
+                :max="59"
+                class="w-28"
+              />
+            </UFormField>
+          </div>
+        </section>
 
         <template v-if="lesson.type === 'document'">
-          <UAlert
-            v-if="missingNumbers.length > 0"
-            color="error"
-            variant="subtle"
-            :title="authoringErrorMessage('IMAGE_MISSING')"
-            :description="`Not saved yet. Missing: ${missingNumbers.map((n) => `image ${n}`).join(', ')}, counting from the top. Your edits are still here.`"
-            role="alert"
-            data-testid="missing-images"
-          />
-          <UFormField label="Text">
-            <DocumentEditor
-              v-model="documentBody"
-              :lesson-id="lessonId"
+          <section class="space-y-4 border border-default bg-default p-5">
+            <h2 class="text-base font-semibold">
+              Content
+            </h2>
+            <UAlert
+              v-if="missingNumbers.length > 0"
+              color="error"
+              variant="subtle"
+              :title="authoringErrorMessage('IMAGE_MISSING')"
+              :description="`Not saved yet. Missing: ${missingNumbers.map((n) => `image ${n}`).join(', ')}, counting from the top. Your edits are still here.`"
+              role="alert"
+              data-testid="missing-images"
             />
-          </UFormField>
+            <UFormField label="Text">
+              <DocumentEditor
+                v-model="documentBody"
+                :lesson-id="lessonId"
+              />
+            </UFormField>
+          </section>
 
-          <div class="space-y-2">
-            <p class="text-sm font-medium">
-              PDF for download (optional)
-            </p>
+          <section class="space-y-3 border border-default bg-default p-5">
+            <div>
+              <h2 class="text-base font-semibold">
+                PDF for download (optional)
+              </h2>
+              <p class="mt-1 text-xs text-muted">
+                At most 10 MB. Signed-in learners will download it.
+              </p>
+            </div>
             <div class="flex flex-wrap items-center gap-2">
               <a
                 v-if="lesson.pdfUrl"
                 :href="lesson.pdfUrl"
-                class="text-sm underline"
-              >Download the attached PDF</a>
+                class="inline-flex items-center gap-1 text-sm underline"
+              >
+                <UIcon
+                  name="i-lucide-file-text"
+                  class="size-4"
+                />
+                Download the attached PDF
+              </a>
               <FilePickButton
                 :label="lesson.pdfUrl ? 'Replace PDF' : 'Attach PDF'"
                 accept="application/pdf"
@@ -300,24 +335,28 @@ onMounted(load);
                 Remove PDF
               </UButton>
             </div>
-            <p class="text-xs text-muted">
-              At most 10 MB. Signed-in learners will download it.
-            </p>
-          </div>
+          </section>
         </template>
 
-        <UButton
-          type="submit"
-          :loading="saving"
-          :disabled="!form.title.trim() || (lesson.type === 'video' && !video) || form.minutes * 60 + form.seconds < 1"
-        >
-          Save lesson
-        </UButton>
-      </form>
+        <div class="flex flex-wrap items-center gap-3 border border-default bg-default px-5 py-3">
+          <UButton
+            type="submit"
+            :loading="saving"
+          >
+            Save lesson
+          </UButton>
+          <p
+            v-if="lesson.type === 'quiz'"
+            class="text-sm text-muted"
+          >
+            Questions save on their own, below.
+          </p>
+        </div>
+      </UForm>
 
       <LessonQuizEditor
         v-if="lesson.type === 'quiz'"
-        class="mt-4"
+        class="mt-6"
         :lesson-id="lessonId"
         @lesson-version="applyQuestionOrderBump"
       />

@@ -17,6 +17,7 @@ beforeEach(() => {
 
 const base = {
   signedIn: true as const,
+  isAuthor: false,
   profile: { nickname: "Learner1", avatarId: "owl" as const },
   points: { totalPoints: 30, currentStreak: 1 },
   continueLearning: null,
@@ -53,6 +54,48 @@ describe("SiteHeader with the summary", () => {
     expect(wrapper.find("[data-testid=header-chip]").exists()).toBe(false);
     expect(wrapper.find("[data-testid=header-avatar]").exists()).toBe(false);
     expect(wrapper.find("a[href='/settings']").exists()).toBe(true);
+  });
+
+  it("links the author's account to the author area instead of My learning", async () => {
+    useSignedIn().value = true;
+    rpc.me.summary.mockResolvedValue({ ...base, isAuthor: true, points: null });
+    const wrapper = await mountSuspended(SiteHeader);
+    await flushPromises();
+    expect(wrapper.get("[data-testid=header-author-link]").attributes("href")).toBe("/author");
+    expect(wrapper.find("a[href='/my-learning']").exists()).toBe(false);
+  });
+
+  it("renders both links until the summary answers, each marked for the <html> author class to pick", async () => {
+    useSignedIn().value = true;
+    rpc.me.summary.mockReturnValue(new Promise(() => {}));
+    const wrapper = await mountSuspended(SiteHeader);
+    await flushPromises();
+    expect(wrapper.get("[data-testid=header-author-link]").classes()).toContain("author-only");
+    expect(wrapper.get("[data-testid=header-learner-link]").classes()).toContain("learner-only");
+  });
+
+  it("keeps the author hint and the <html> class in step with the summary's answer", async () => {
+    useSignedIn().value = true;
+    rpc.me.summary.mockResolvedValue({ ...base, isAuthor: true, points: null });
+    await mountSuspended(SiteHeader);
+    await flushPromises();
+    expect(document.documentElement.classList.contains("is-author")).toBe(true);
+    expect(localStorage.getItem("auth:author")).toBe("1");
+
+    rpc.me.summary.mockResolvedValue({ signedIn: false });
+    await mountSuspended(SiteHeader);
+    await flushPromises();
+    expect(document.documentElement.classList.contains("is-author")).toBe(false);
+    expect(localStorage.getItem("auth:author")).toBeNull();
+  });
+
+  it("shows My learning, not the author area, for a learner", async () => {
+    useSignedIn().value = true;
+    rpc.me.summary.mockResolvedValue(base);
+    const wrapper = await mountSuspended(SiteHeader);
+    await flushPromises();
+    expect(wrapper.find("[data-testid=header-author-link]").exists()).toBe(false);
+    expect(wrapper.find("a[href='/my-learning']").exists()).toBe(true);
   });
 
   it("shows no chip and no avatar image for a visitor or after an error", async () => {

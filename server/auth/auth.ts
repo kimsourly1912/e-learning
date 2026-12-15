@@ -4,6 +4,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { captcha } from "better-auth/plugins";
 import { account, session, user, verification } from "#server/db/schema/auth";
+import { PASSWORD_MAX, PASSWORD_MIN } from "#shared/auth";
 import type { EmailPayload } from "#server/features/outbox";
 import { ensureProfile } from "#server/features/profiles";
 import type { Db } from "#server/utils/db";
@@ -117,8 +118,8 @@ export function createAuth(options: CreateAuthOptions) {
       enabled: true,
       // Learners study right away; verification gates points, the leaderboard and certificates (spec).
       requireEmailVerification: false,
-      minPasswordLength: 8,
-      maxPasswordLength: 128,
+      minPasswordLength: PASSWORD_MIN,
+      maxPasswordLength: PASSWORD_MAX,
       revokeSessionsOnPasswordReset: true,
       resetPasswordTokenExpiresIn: 60 * 60,
       sendResetPassword,

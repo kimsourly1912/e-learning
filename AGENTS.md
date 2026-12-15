@@ -24,7 +24,8 @@ Shared rules for Claude Code and Codex. Folder rules in [app/AGENTS.md](app/AGEN
 | New feature | [docs/feature-standard.md](docs/feature-standard.md), [docs/architecture.md](docs/architecture.md) |
 | A milestone | that milestone's section in [docs/plan.md](docs/plan.md) |
 | Product rules | [docs/spec.md](docs/spec.md) |
-| Styling, layout, the redesign | [docs/design/new-look.md](docs/design/new-look.md) (its Status and notes first) |
+| Any UI: components, Tailwind classes, forms | [docs/design/ui-standard.md](docs/design/ui-standard.md) (always, before writing a template) |
+| A screen's design, the redesign | [docs/design/new-look.md](docs/design/new-look.md) (its Status and notes first) |
 | Auth, roles, policies | [docs/security.md](docs/security.md) |
 | Tables, migrations | [docs/data-model.md](docs/data-model.md) |
 | Exams, points, certificates, progress | that feature's AGENTS.md, once it exists |

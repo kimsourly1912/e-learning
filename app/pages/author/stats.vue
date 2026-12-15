@@ -37,36 +37,23 @@ onMounted(load);
 
 <template>
   <UContainer class="max-w-5xl">
-    <NuxtLink
-      to="/author"
-      class="text-sm text-muted hover:text-default"
-    >
-      ← Author area
-    </NuxtLink>
-    <h1 class="mt-2 text-3xl font-semibold tracking-tight">
-      Stats
-    </h1>
-    <p class="mt-1 text-sm text-muted">
-      All-time numbers. Learners who deleted their account are not counted.
-    </p>
+    <AuthorPageHeader
+      title="Stats"
+      :back="{ to: '/author', label: 'Author area' }"
+      description="All-time numbers. Learners who deleted their account are not counted."
+    />
 
-    <p
+    <AuthorLoading
       v-if="loading"
-      class="mt-6 text-muted"
-    >
-      Loading…
-    </p>
+      :rows="2"
+    />
     <UAlert
       v-else-if="blocked"
-      class="mt-6"
       color="error"
       variant="subtle"
       :title="blocked"
     />
-    <div
-      v-else-if="loadError"
-      class="mt-6"
-    >
+    <div v-else-if="loadError">
       <UAlert
         color="error"
         variant="subtle"
@@ -86,7 +73,6 @@ onMounted(load);
     </div>
     <AuthorStatsTable
       v-else-if="stats"
-      class="mt-6"
       :stats="stats"
     />
   </UContainer>

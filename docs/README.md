@@ -10,6 +10,7 @@ Read only what the task needs. [AGENTS.md](../AGENTS.md) has the routing table.
 | [milestone-sessions.md](milestone-sessions.md) | Starting a milestone: the prompts for a two-part (server, then UI) or single session, and which model |
 | [spec.md](spec.md) | You need a product rule (what v1 does) |
 | [design/new-look.md](design/new-look.md) | Styling or layout: the redesign spec and which parts are done |
+| [design/ui-standard.md](design/ui-standard.md) | Any UI work: Nuxt UI components, Tailwind tokens and classes, forms, feedback |
 | [data-model.md](data-model.md) | Adding or changing a table, constraint or delete rule |
 | [tech-stack.md](tech-stack.md) | You need the reasoning behind the stack (the agreed source doc) |
 | [architecture.md](architecture.md) | Adding server or app code: layers, who owns what, rendering |

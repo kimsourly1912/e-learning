@@ -110,12 +110,12 @@ test("the reset page has a way back to sign in", async ({ page, goto }) => {
 });
 
 test("only the Turnstile pages allow Cloudflare's challenge script", async ({ request }) => {
-  for (const path of ["/sign-up", "/reset-password", "/verify-email", "/settings"]) {
+  for (const path of ["/sign-up", "/reset-password", "/verify-email"]) {
     const csp = (await request.get(path)).headers()["content-security-policy"];
     expect(csp).toContain("script-src 'self' https://challenges.cloudflare.com");
     expect(csp).toContain("frame-src https://challenges.cloudflare.com");
   }
-  for (const path of ["/", "/sign-in"]) {
+  for (const path of ["/", "/sign-in", "/settings"]) {
     expect((await request.get(path)).headers()["content-security-policy"]).not.toContain("challenges.cloudflare.com");
   }
 });

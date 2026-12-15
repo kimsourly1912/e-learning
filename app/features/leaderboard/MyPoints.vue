@@ -18,8 +18,7 @@ defineProps<{ points: MyPoints }>();
     >
       <template #actions>
         <UButton
-          href="/settings"
-          external
+          to="/settings"
           size="xs"
           color="warning"
           variant="outline"
@@ -29,7 +28,7 @@ defineProps<{ points: MyPoints }>();
     </UAlert>
     <dl class="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
       <div class="border border-default bg-default p-4">
-        <dt class="text-[11px] font-medium uppercase tracking-[.08em] text-muted">
+        <dt class="text-2xs font-medium uppercase tracking-label text-muted">
           Total points
         </dt>
         <dd
@@ -40,7 +39,7 @@ defineProps<{ points: MyPoints }>();
         </dd>
       </div>
       <div class="border border-default bg-default p-4">
-        <dt class="text-[11px] font-medium uppercase tracking-[.08em] text-muted">
+        <dt class="text-2xs font-medium uppercase tracking-label text-muted">
           This week
         </dt>
         <dd
@@ -51,18 +50,18 @@ defineProps<{ points: MyPoints }>();
         </dd>
       </div>
       <div class="border border-default bg-default p-4">
-        <dt class="text-[11px] font-medium uppercase tracking-[.08em] text-muted">
+        <dt class="text-2xs font-medium uppercase tracking-label text-muted">
           Streak
         </dt>
         <dd
-          class="mt-1 text-2xl font-semibold tabular-nums text-orange-700"
+          class="mt-1 text-2xl font-semibold tabular-nums text-accent"
           data-testid="points-streak"
         >
           {{ points.currentStreak }} {{ points.currentStreak === 1 ? "day" : "days" }}
         </dd>
       </div>
       <div class="border border-default bg-default p-4">
-        <dt class="text-[11px] font-medium uppercase tracking-[.08em] text-muted">
+        <dt class="text-2xs font-medium uppercase tracking-label text-muted">
           Longest streak
         </dt>
         <dd
@@ -77,7 +76,7 @@ defineProps<{ points: MyPoints }>();
       A streak day needs a finished lesson or a passed quiz. Up to 20 lessons a day pay points.
     </p>
 
-    <h3 class="mt-6 text-[11px] font-medium uppercase tracking-[.08em] text-muted">
+    <h3 class="mt-6 text-2xs font-medium uppercase tracking-label text-muted">
       Badges
     </h3>
     <p
@@ -100,7 +99,7 @@ defineProps<{ points: MyPoints }>();
       >
         <UIcon
           :name="BADGE_INFO[badge.badge].icon"
-          class="mt-0.5 size-6 shrink-0 text-orange-700"
+          class="mt-0.5 size-6 shrink-0 text-accent"
         />
         <div>
           <p class="font-medium">

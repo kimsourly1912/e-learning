@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// The white bar under the header on every author page (docs/design/new-look.md, section 2): an "Author" label and
-// three tabs. Links only: the server decides who is an author.
+// The white bar under the header on every author page (docs/design/new-look.md, section 2): three tabs, no label
+// (removed Dec 15, 2026). Links only: the server decides who is an author.
 
 const route = useRoute();
 
@@ -14,17 +14,17 @@ const tabs = computed(() => [
 
 <template>
   <div class="border-b border-default bg-default">
-    <UContainer class="flex items-center gap-6">
-      <span class="text-[11px] font-medium uppercase tracking-[.08em] text-muted">Author</span>
+    <!-- On a narrow screen the tabs stay on one line and scroll sideways. -->
+    <UContainer>
       <nav
-        class="flex gap-5"
+        class="-mb-px flex min-w-0 gap-6 overflow-x-auto"
         aria-label="Author"
       >
         <NuxtLink
           v-for="tab in tabs"
           :key="tab.to"
           :to="tab.to"
-          class="-mb-px border-b-2 py-3 text-sm font-medium"
+          class="shrink-0 whitespace-nowrap border-b-2 py-3 text-sm font-medium"
           :class="tab.active ? 'border-inverted text-highlighted' : 'border-transparent text-muted hover:text-highlighted'"
           :aria-current="tab.active ? 'page' : undefined"
           :data-testid="tab.testId"

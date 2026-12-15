@@ -52,7 +52,7 @@ function iconOf(lesson: PlayerSection["lessons"][number]) {
       :key="sectionIndex"
       class="mb-4"
     >
-      <h3 class="text-[11px] font-medium uppercase tracking-[.08em] text-muted">
+      <h3 class="text-2xs font-medium uppercase tracking-label text-muted">
         {{ section.title }}
       </h3>
       <ul class="mt-1">
@@ -63,7 +63,7 @@ function iconOf(lesson: PlayerSection["lessons"][number]) {
           <NuxtLink
             :to="lessonPath(courseSlug, lesson.id)"
             class="flex items-center gap-2 border-l-2 px-2 py-2 text-sm hover:bg-elevated"
-            :class="lesson.id === currentLessonId ? 'border-neutral-900 bg-elevated font-medium' : 'border-transparent'"
+            :class="lesson.id === currentLessonId ? 'border-inverted bg-elevated font-medium' : 'border-transparent'"
             :aria-current="lesson.id === currentLessonId ? 'page' : undefined"
             :data-testid="`outline-lesson-${lesson.id}`"
             :data-completed="lesson.completed ? 'true' : 'false'"

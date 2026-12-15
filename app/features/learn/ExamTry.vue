@@ -146,7 +146,7 @@ const lowTime = computed(() => left.value <= 60);
 
 <template>
   <section data-testid="exam-try">
-    <div class="sticky top-0 z-10 mb-4 border border-default bg-default">
+    <div class="sticky top-[57px] z-10 mb-4 border border-default bg-default">
       <div class="flex items-center justify-between gap-4 px-4 py-3">
         <p class="text-sm tabular-nums">
           Try {{ openTry.tryNumber }} · {{ openTry.questions.length }} questions

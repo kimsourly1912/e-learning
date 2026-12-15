@@ -42,6 +42,8 @@ export const meSummaryViewSchema = v.variant("signedIn", [
   v.object({ signedIn: v.literal(false) }),
   v.object({
     signedIn: v.literal(true),
+    /** Shows the header's "Author area" link. A hint only: every author call checks the session on the server. */
+    isAuthor: v.boolean(),
     /** The header avatar: the preset (its SVG) and the nickname. Null only if the profile wasn't made yet (rare). */
     profile: v.nullable(v.object({ nickname: v.string(), avatarId: v.picklist(AVATAR_IDS) })),
     /**

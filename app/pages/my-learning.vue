@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import type { MyLearningCourse } from "#shared/contracts/progress";
-import { useSignedIn } from "~/features/auth";
+import type { MyCertificate } from "#shared/contracts/certificate";
+import type { MyLearningCourse, MyLearningView } from "#shared/contracts/progress";
+import { setSignedIn } from "~/features/auth";
 import { lessonPath, signInPath } from "~/features/catalog";
 import { MyCertificates } from "~/features/certificates";
 import { carryOverWatchedVideos } from "~/features/learn";
 import { MyPoints } from "~/features/leaderboard";
+import { LearningEmptyState, LearningStateIcon } from "~/features/me";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
 // My learning (plan M8): the learner's courses in progress, most recent first, and finished ones (final exam
@@ -15,24 +17,79 @@ definePageMeta({ layout: "learn" });
 useSeoMeta({ title: "My learning · E-learning", robots: "noindex" });
 
 const rpc = useRpc();
-const signedIn = useSignedIn();
+const router = useRouter();
+const nuxt = useNuxtApp();
 
-const { data, error, refresh } = await useAsyncData("my-learning", async () => {
-  try {
-    const [learning, certificates] = await Promise.all([rpc.learn.myLearning(), rpc.certificate.listMine()]);
-    return { ...learning, certificates: certificates.certificates };
-  } catch (caught) {
-    if (rpcErrorCode(caught) === "UNAUTHENTICATED") return null;
-    throw caught;
+// Scope the cached response to this visit so returning to the page always checks the current session.
+const { data, status, refresh } = useAsyncData(`my-learning:${useId()}`, async (_nuxt, { signal }) => {
+  const [learning, certificates] = await Promise.allSettled([
+    rpc.learn.myLearning(undefined, { signal }),
+    rpc.certificate.listMine(undefined, { signal }),
+  ]);
+  if ([learning, certificates].some((result) => result.status === "rejected" && rpcErrorCode(result.reason) === "UNAUTHENTICATED")) {
+    return { signedOut: true as const };
   }
+  return {
+    signedOut: false as const,
+    learning: learning.status === "fulfilled" ? learning.value : null,
+    certificates: certificates.status === "fulfilled" ? certificates.value.certificates : null,
+  };
+}, { lazy: true });
+
+const learning = shallowRef<MyLearningView>();
+const certificates = shallowRef<MyCertificate[]>();
+const loading = computed(() => status.value === "idle" || status.value === "pending");
+const noLearningHistory = computed(() => learning.value
+  && !learning.value.inProgress.length && !learning.value.finished.length
+  && certificates.value?.length === 0);
+const loadProblem = computed(() => {
+  const result = data.value;
+  if (!result || result.signedOut) return null;
+  if (!result.learning && !result.certificates) {
+    return {
+      title: "Couldn’t load your learning",
+      description: learning.value || certificates.value ? "Showing your last loaded information." : "Try again to load your courses and certificates.",
+    };
+  }
+  if (!result.learning) {
+    return {
+      title: "Couldn’t load your courses",
+      description: learning.value ? "Showing your last loaded courses." : undefined,
+    };
+  }
+  if (!result.certificates) {
+    return {
+      title: "Couldn’t load your certificates",
+      description: certificates.value ? "Showing your last loaded certificates." : undefined,
+    };
+  }
+  return null;
 });
 
-if (data.value === null) await navigateTo(signInPath("/my-learning"));
-signedIn.value = Boolean(data.value);
-
-onMounted(async () => {
-  if (data.value && (await carryOverWatchedVideos()) > 0) await refresh();
+let carriedOver = false;
+let active = true;
+onScopeDispose(() => {
+  active = false;
 });
+
+watch(data, async (result) => {
+  if (!result) return;
+  if (result.signedOut) {
+    learning.value = undefined;
+    certificates.value = undefined;
+    nuxt.runWithContext(() => setSignedIn(false));
+    await router.replace(signInPath("/my-learning"));
+    return;
+  }
+  if (result.learning) learning.value = result.learning;
+  if (result.certificates) certificates.value = result.certificates;
+  if (result.learning || result.certificates) nuxt.runWithContext(() => setSignedIn(true));
+  if (result.learning && !carriedOver) {
+    carriedOver = true;
+    const imported = await carryOverWatchedVideos();
+    if (imported > 0 && active && !data.value?.signedOut) await refresh();
+  }
+}, { immediate: true });
 
 function continuePath(course: MyLearningCourse) {
   return course.continueLessonId ? lessonPath(course.slug, course.continueLessonId) : `/courses/${course.slug}`;
@@ -45,45 +102,92 @@ function continuePath(course: MyLearningCourse) {
       My learning
     </h1>
     <UAlert
-      v-if="error"
+      v-if="loadProblem"
       class="mt-6"
       color="error"
       variant="subtle"
-      title="Your courses didn't load. Reload the page to try again."
-    />
-    <template v-else-if="data">
+      :title="loadProblem.title"
+      :description="loadProblem.description"
+      role="alert"
+    >
+      <template #leading>
+        <LearningStateIcon kind="error" />
+      </template>
+      <template #actions>
+        <UButton
+          type="button"
+          label="Try again"
+          color="neutral"
+          variant="outline"
+          :loading="loading"
+          @click="refresh()"
+        />
+      </template>
+    </UAlert>
+
+    <div
+      v-if="loading && !learning && !certificates && !loadProblem"
+      class="mt-6"
+      data-testid="my-learning-loading"
+    >
+      <p class="text-sm text-muted" role="status">
+        Loading your learning…
+      </p>
+      <div class="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4" aria-hidden="true">
+        <USkeleton v-for="tile in 4" :key="tile" class="h-20 motion-reduce:animate-none" />
+      </div>
+      <div class="mt-6 grid gap-4 sm:grid-cols-2" aria-hidden="true">
+        <USkeleton v-for="tile in 2" :key="tile" class="h-28 motion-reduce:animate-none" />
+      </div>
+    </div>
+
+    <LearningEmptyState
+      v-if="noLearningHistory"
+      class="mt-6"
+      kind="courses"
+      title="Start your first course"
+      description="Open a lesson and the course will appear in My learning."
+      prominent
+      data-testid="my-learning-empty"
+    >
+      <template #actions>
+        <UButton to="/courses" label="Browse courses" />
+      </template>
+    </LearningEmptyState>
+    <template v-if="learning">
       <!-- Null for the author's account, which never earns points. -->
       <section
-        v-if="data.points"
+        v-if="learning.points"
         class="mt-6"
       >
         <h2 class="text-base font-semibold">
           Points and badges
         </h2>
-        <MyPoints :points="data.points" />
+        <MyPoints :points="learning.points" />
       </section>
 
-      <section :class="data.points ? 'mt-8' : 'mt-6'">
+      <section v-if="!noLearningHistory" :class="learning.points ? 'mt-8' : 'mt-6'">
         <h2 class="text-base font-semibold">
           In progress
         </h2>
-        <p
-          v-if="data.inProgress.length === 0"
-          class="mt-3 text-muted"
+        <LearningEmptyState
+          v-if="learning.inProgress.length === 0"
+          class="mt-3"
+          kind="courses"
+          title="No courses in progress"
+          description="Open a lesson to start a course."
         >
-          You haven't started a course yet.
-          <NuxtLink
-            to="/courses"
-            class="font-medium text-default underline underline-offset-2"
-          >Find one in the catalog</NuxtLink>.
-        </p>
+          <template #actions>
+            <UButton to="/courses" label="Browse courses" color="neutral" variant="outline" />
+          </template>
+        </LearningEmptyState>
         <ul
           v-else
           class="mt-3 grid gap-4 sm:grid-cols-2"
           data-testid="courses-in-progress"
         >
           <li
-            v-for="course in data.inProgress"
+            v-for="course in learning.inProgress"
             :key="course.slug"
             class="flex flex-col border border-default bg-default p-5"
             :data-testid="`my-course-${course.slug}`"
@@ -113,6 +217,7 @@ function continuePath(course: MyLearningCourse) {
               class="mt-2"
               size="sm"
               color="secondary"
+              :aria-label="`Lesson progress for ${course.title}`"
             />
             <!-- The player pages have their own CSP: a plain link, a full page load. -->
             <UButton
@@ -129,22 +234,23 @@ function continuePath(course: MyLearningCourse) {
         </ul>
       </section>
 
-      <section class="mt-8">
+      <section v-if="!noLearningHistory" class="mt-8">
         <h2 class="text-base font-semibold">
           Finished
         </h2>
-        <p
-          v-if="data.finished.length === 0"
-          class="mt-3 text-muted"
-        >
-          Courses you finish (final exam passed) show here.
-        </p>
+        <LearningEmptyState
+          v-if="learning.finished.length === 0"
+          class="mt-3"
+          kind="finished"
+          title="No finished courses yet"
+          description="Pass the final exam to finish a course."
+        />
         <ul
           v-else
           class="mt-3 grid gap-4 sm:grid-cols-2"
         >
           <li
-            v-for="course in data.finished"
+            v-for="course in learning.finished"
             :key="course.slug"
             class="flex flex-col border border-default bg-default p-5"
           >
@@ -165,12 +271,19 @@ function continuePath(course: MyLearningCourse) {
         </ul>
       </section>
 
-      <section class="mt-8">
-        <h2 class="text-base font-semibold">
-          Certificates
-        </h2>
-        <MyCertificates :certificates="data.certificates" />
-      </section>
     </template>
+    <section v-if="certificates && !noLearningHistory" class="mt-8">
+      <h2 class="text-base font-semibold">
+        Certificates
+      </h2>
+      <MyCertificates v-if="certificates.length" :certificates="certificates" />
+      <LearningEmptyState
+        v-else
+        class="mt-3"
+        kind="certificates"
+        title="No certificates yet"
+        description="Pass a course’s final exam to earn a certificate."
+      />
+    </section>
   </UContainer>
 </template>

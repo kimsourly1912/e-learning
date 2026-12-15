@@ -1,7 +1,7 @@
 import { flushPromises } from "@vue/test-utils";
 import { ORPCError } from "@orpc/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { requestMeSummary, useMeSummary } from "~/features/me";
+import { requestMeSummary, showSavedProfile, useMeSummary } from "~/features/me";
 
 const rpc = vi.hoisted(() => ({ me: { summary: vi.fn() } }));
 vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));
@@ -16,6 +16,7 @@ const progress = (slug: string, percentDone = 50) => ({
 });
 const signedIn = (courses: ReturnType<typeof progress>[] = []) => ({
   signedIn: true as const,
+  isAuthor: false,
   profile: { nickname: "Learner1", avatarId: "owl" as const },
   points: { totalPoints: 30, currentStreak: 2 },
   continueLearning: null,
@@ -81,5 +82,46 @@ describe("requestMeSummary", () => {
     expect(progressOf("a")?.percentDone).toBe(50);
     expect(progressOf("b")).toBeNull();
     expect(progressOf("c")?.percentDone).toBe(10);
+  });
+});
+
+describe("showSavedProfile", () => {
+  it("puts the saved nickname and avatar into the summary at once, keeping the rest", async () => {
+    rpc.me.summary.mockResolvedValue(signedIn([progress("a")]));
+    await requestMeSummary({ courseSlugs: ["a"] });
+    const { me, progressOf } = useMeSummary();
+    showSavedProfile({ nickname: "NewName", avatarId: "fox" });
+    expect(me.value?.profile).toEqual({ nickname: "NewName", avatarId: "fox" });
+    expect(me.value?.points?.totalPoints).toBe(30);
+    expect(progressOf("a")?.percentDone).toBe(50);
+    expect(rpc.me.summary).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the saved avatar when an answer sent before the save arrives after it", async () => {
+    let answer: (value: unknown) => void = () => {};
+    rpc.me.summary.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const asked = requestMeSummary();
+    await Promise.resolve();
+    expect(rpc.me.summary).toHaveBeenCalledTimes(1);
+    showSavedProfile({ nickname: "NewName", avatarId: "fox" });
+    answer(signedIn());
+    await asked;
+    const { me } = useMeSummary();
+    expect(me.value?.profile).toEqual({ nickname: "NewName", avatarId: "fox" });
+    expect(me.value?.points?.totalPoints).toBe(30);
+    expect(rpc.me.summary).toHaveBeenCalledTimes(1);
+
+    // A call sent after the save trusts its own answer (a later change from another tab, say).
+    rpc.me.summary.mockResolvedValue({ ...signedIn(), profile: { nickname: "Other", avatarId: "cat" } });
+    await requestMeSummary();
+    expect(me.value?.profile).toEqual({ nickname: "Other", avatarId: "cat" });
+  });
+
+  it("asks again when no answer is here yet", async () => {
+    rpc.me.summary.mockResolvedValue({ ...signedIn(), profile: { nickname: "NewName", avatarId: "fox" } });
+    showSavedProfile({ nickname: "NewName", avatarId: "fox" });
+    await flushPromises();
+    expect(rpc.me.summary).toHaveBeenCalledTimes(1);
+    expect(useMeSummary().me.value?.profile?.avatarId).toBe("fox");
   });
 });

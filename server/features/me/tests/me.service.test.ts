@@ -54,7 +54,7 @@ describe("getMeSummary", () => {
     const profile = await getMyProfile({ db, userId: "learner-1", now: T0 });
     const view = await signedIn(learner, [course.slug]);
     expect(view.profile).toEqual({ nickname: profile.nickname, avatarId: profile.avatarId });
-    expect(view).toMatchObject({ points: { totalPoints: 0, currentStreak: 0 }, continueLearning: null, courses: [] });
+    expect(view).toMatchObject({ isAuthor: false, points: { totalPoints: 0, currentStreak: 0 }, continueLearning: null, courses: [] });
   });
 
   it("shows the same progress, Continue lesson and points as My learning", async () => {
@@ -171,6 +171,6 @@ describe("getMeSummary", () => {
     const course = await buildLearnerCourse(db, { slug: "intro" });
     await insertTestUser({ db, id: AUTHOR.kind === "user" ? AUTHOR.userId : "", emailVerified: true });
     await openLesson({ db, actor: AUTHOR, courseSlug: course.slug, lessonId: course.videoId, now: T0 });
-    expect(await signedIn(AUTHOR, [course.slug])).toMatchObject({ points: null, continueLearning: null, courses: [] });
+    expect(await signedIn(AUTHOR, [course.slug])).toMatchObject({ isAuthor: true, points: null, continueLearning: null, courses: [] });
   });
 });

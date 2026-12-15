@@ -25,6 +25,9 @@ const editing = ref<{ id: string; version: number; sectionId: string } | { newIn
 const conflict = ref(false);
 
 const sectionItems = computed(() => (pool.value?.sections ?? []).map((section) => ({ label: section.title, value: section.id })));
+const intro = computed(() => pool.value
+  ? `Each try draws ${pool.value.examQuestionsPerTry} random questions from this pool, about one minute each, and learners need 70% to pass. Change the number per try in the course details.`
+  : undefined);
 const missing = computed(() => (pool.value ? Math.max(0, pool.value.minimum - pool.value.size) : 0));
 
 async function load() {
@@ -89,38 +92,22 @@ onMounted(load);
 
 <template>
   <UContainer class="max-w-4xl">
-    <NuxtLink
-      :to="`/author/courses/${courseId}`"
-      class="text-sm text-muted hover:underline"
-    >
-      ← Back to the course
-    </NuxtLink>
+    <AuthorPageHeader
+      title="Final exam questions"
+      :description="intro"
+      :back="{ to: `/author/courses/${courseId}`, label: 'Back to the course' }"
+    />
 
     <UAlert
       v-if="blocked"
-      class="mt-6"
       color="warning"
       variant="subtle"
       :title="blocked"
     />
-    <p
-      v-else-if="!pool"
-      class="mt-6 text-muted"
-    >
-      Loading…
-    </p>
+    <AuthorLoading v-else-if="!pool" />
 
     <template v-else>
-      <h1 class="mt-4 text-3xl font-semibold tracking-tight">
-        Final exam questions
-      </h1>
-      <p class="mt-2 text-sm text-muted">
-        Each try draws {{ pool.examQuestionsPerTry }} random questions from this pool, about one minute each, and
-        learners need 70% to pass. Change the number per try in the course details.
-      </p>
-
       <UAlert
-        class="mt-4"
         :color="missing > 0 ? 'warning' : 'success'"
         variant="subtle"
         data-testid="pool-status"
@@ -134,7 +121,7 @@ onMounted(load);
 
       <p
         v-if="pool.sections.length === 0"
-        class="mt-6 text-sm text-muted"
+        class="mt-4 border border-dashed border-default bg-default p-6 text-center text-sm text-muted"
       >
         Exam questions belong to a section. Add a section in the course outline first.
       </p>
@@ -146,10 +133,17 @@ onMounted(load);
         :data-testid="`exam-section-${section.id}`"
       >
         <div class="flex items-center gap-2 border-b border-default px-4 py-3">
-          <h2 class="text-base font-semibold">
+          <h2 class="min-w-0 text-base font-semibold break-words">
             {{ section.title }}
           </h2>
-          <span class="text-sm tabular-nums text-muted">{{ section.questions.length }}</span>
+          <UBadge
+            size="sm"
+            variant="subtle"
+            color="neutral"
+            class="tabular-nums"
+          >
+            {{ section.questions.length }}
+          </UBadge>
         </div>
 
         <div class="space-y-3 p-4">
@@ -169,9 +163,9 @@ onMounted(load);
             />
             <div
               v-else
-              class="flex flex-wrap items-start gap-2 border border-default p-3"
+              class="flex flex-wrap items-start gap-2 border border-default p-3 hover:border-accented"
             >
-              <p class="min-w-0 flex-1 whitespace-pre-line">
+              <p class="min-w-0 flex-1 whitespace-pre-line break-words">
                 {{ item.question.prompt }}
               </p>
               <UBadge

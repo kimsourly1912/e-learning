@@ -133,7 +133,7 @@ onMounted(async () => {
     <!-- The outline sits on the left from lg up; it stays after the lesson in the page order. -->
     <div class="grid gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
       <div class="min-w-0 lg:col-start-2 lg:row-start-1">
-        <p class="text-[11px] font-medium uppercase tracking-[.08em] text-muted">
+        <p class="text-2xs font-medium uppercase tracking-label text-muted">
           {{ page.course.title }}
         </p>
         <h1 class="mt-1 text-2xl font-semibold tracking-tight">

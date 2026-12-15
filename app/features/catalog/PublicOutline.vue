@@ -9,14 +9,21 @@ import { lessonPath, signUpPath } from "./links";
 const props = defineProps<{
   courseSlug: string;
   sections: PublicSectionView[];
-  signedIn: boolean;
+  /** null: not known yet (the page is hydrating). Both links render and the <html> class picks one (decision 0043). */
+  signedIn: boolean | null;
 }>();
 
 const TYPE_ICONS = { video: "i-lucide-circle-play", document: "i-lucide-file-text", quiz: "i-lucide-list-checks" } as const;
 const TYPE_LABELS = { video: "Video", document: "Reading", quiz: "Quiz" } as const;
 
+const unknown = computed(() => props.signedIn === null);
+
 function isLocked(needsAccount: boolean) {
-  return needsAccount && !props.signedIn;
+  return needsAccount && props.signedIn !== true;
+}
+
+function isOpen(needsAccount: boolean) {
+  return !needsAccount || props.signedIn !== false;
 }
 </script>
 
@@ -30,7 +37,7 @@ function isLocked(needsAccount: boolean) {
       :key="sectionIndex"
       :data-testid="`outline-section-${sectionIndex}`"
     >
-      <h3 class="text-[11px] font-medium uppercase tracking-[.08em] text-muted">
+      <h3 class="text-2xs font-medium uppercase tracking-label text-muted">
         {{ section.title }}
       </h3>
       <ul class="mt-2 divide-y divide-default border border-default bg-default">
@@ -55,6 +62,7 @@ function isLocked(needsAccount: boolean) {
           <!-- Sign-up shows Turnstile and needs its own CSP: a full page load, never client-side navigation. -->
           <a
             v-if="isLocked(lesson.needsAccount)"
+            :class="lesson.needsAccount && unknown ? 'visitor-only' : undefined"
             :href="signUpPath(lessonPath(courseSlug, lesson.id))"
             class="flex shrink-0 items-center gap-1 text-sm text-default underline"
             data-testid="lesson-locked"
@@ -67,7 +75,8 @@ function isLocked(needsAccount: boolean) {
           </a>
           <!-- The lesson player has its own CSP (YouTube and Vimeo): a full page load too. -->
           <a
-            v-else
+            v-if="isOpen(lesson.needsAccount)"
+            :class="lesson.needsAccount && unknown ? 'signed-in-only' : undefined"
             :href="lessonPath(courseSlug, lesson.id)"
             class="shrink-0 text-sm text-default underline"
           >

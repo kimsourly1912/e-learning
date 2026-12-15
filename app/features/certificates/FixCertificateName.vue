@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { FormSubmitEvent } from "@nuxt/ui";
 import * as v from "valibot";
 import type { CertificateVerifyView } from "#shared/contracts/certificate";
 import { certificateNameSchema } from "#shared/profiles";
@@ -18,8 +19,14 @@ const rpc = useRpc();
 const toast = useToast();
 const LOOKUP_PAUSE_MS = 400;
 
-const link = ref("");
-const fullName = ref("");
+const schema = v.object({
+  link: v.pipe(
+    v.string(),
+    v.check((value) => certificateIdFromInput(value) !== null, "Paste the learner's verify link or the certificate id."),
+  ),
+  fullName: certificateNameSchema,
+});
+const state = reactive({ link: "", fullName: "" });
 const found = ref<CertificateVerifyView | null>(null);
 const lookupState = ref<"idle" | "loading" | "missing" | "failed">("idle");
 const version = ref(1);
@@ -28,14 +35,7 @@ const error = ref<string | null>(null);
 let lookupTimer: ReturnType<typeof setTimeout> | undefined;
 let lookupRun = 0;
 
-const certificateId = computed(() => certificateIdFromInput(link.value));
-const linkError = computed(() => (link.value.trim() !== "" && !certificateId.value ? "Paste the learner's verify link or the certificate id." : null));
-const nameError = computed(() => {
-  if (fullName.value.trim() === "") return null;
-  const result = v.safeParse(certificateNameSchema, fullName.value);
-  return result.success ? null : (result.issues[0]?.message ?? null);
-});
-const canFix = computed(() => Boolean(certificateId.value) && lookupState.value !== "missing" && fullName.value.trim() !== "" && !nameError.value);
+const certificateId = computed(() => certificateIdFromInput(state.link));
 
 async function lookup(id: string) {
   const run = (lookupRun += 1);
@@ -64,17 +64,16 @@ watch(certificateId, (id) => {
 
 onBeforeUnmount(() => clearTimeout(lookupTimer));
 
-async function fix() {
-  const id = certificateId.value;
-  const parsed = v.safeParse(certificateNameSchema, fullName.value);
-  if (!id || !parsed.success) return;
+async function fix(event: FormSubmitEvent<v.InferOutput<typeof schema>>) {
+  const id = certificateIdFromInput(event.data.link);
+  if (!id || lookupState.value === "missing") return;
   saving.value = true;
   error.value = null;
   try {
-    const result = await rpc.certificate.fixName({ certificateId: id, expectedVersion: version.value, fullName: parsed.output });
+    const result = await rpc.certificate.fixName({ certificateId: id, expectedVersion: version.value, fullName: event.data.fullName });
     version.value = result.version;
     toast.add({ title: "Name fixed", description: `The certificate now says ${result.fullName}. The learner's PDF is rebuilt on the next download.` });
-    fullName.value = "";
+    state.fullName = "";
     await lookup(id);
   } catch (caught) {
     const code = rpcErrorCode(caught);
@@ -95,18 +94,20 @@ async function fix() {
 </script>
 
 <template>
-  <form
+  <UForm
+    :schema="schema"
+    :state="state"
     class="space-y-4"
     data-testid="fix-certificate-name"
-    @submit.prevent="fix"
+    @submit="fix"
   >
     <UFormField
       label="Verify link or certificate id"
+      name="link"
       help="The learner sends you their link, for example https://…/verify/7GqLx2…"
-      :error="linkError ?? undefined"
     >
       <UInput
-        v-model="link"
+        v-model="state.link"
         class="w-full max-w-xl"
         autocomplete="off"
         data-testid="fix-link"
@@ -157,11 +158,11 @@ async function fix() {
 
     <UFormField
       label="Correct full name"
+      name="fullName"
       help="Latin letters (A to Z, accents allowed), spaces, hyphens and apostrophes."
-      :error="nameError ?? undefined"
     >
       <UInput
-        v-model="fullName"
+        v-model="state.fullName"
         class="w-full max-w-sm"
         autocomplete="off"
         data-testid="fix-name"
@@ -182,8 +183,8 @@ async function fix() {
       label="Fix the name"
       icon="i-lucide-pencil"
       :loading="saving"
-      :disabled="!canFix"
+      :disabled="lookupState === 'missing'"
       data-testid="fix-submit"
     />
-  </form>
+  </UForm>
 </template>

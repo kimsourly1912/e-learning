@@ -1,0 +1,103 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+// docs/design/ui-standard.md, Styling: the rules a machine can check in every app template. Change the doc and this
+// test together; never add an exception here alone.
+
+const ROOT = resolve(import.meta.dirname, "../..");
+const APP_DIR = join(ROOT, "app");
+
+const PALETTE =
+  "slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose";
+const COLOR_UTILITY = "text|bg|border|ring|fill|stroke|from|via|to|divide|outline|decoration|placeholder|caret|accent";
+const RAW_PALETTE = new RegExp(`^(?:${COLOR_UTILITY})-(?:${PALETTE})-\\d{2,3}(?:/\\d+)?$`);
+const RAW_BLACK_WHITE = new RegExp(`^(?:${COLOR_UTILITY})-(?:black|white)(?:/\\d+)?$`);
+/** Arbitrary values allowed: layout geometry only (grid templates, offsets) and the leaderboard's spec'd bar. */
+const ALLOWED_ARBITRARY = /^(?:grid-cols|grid-rows|top|bottom|left|right|start|end)-\[|^shadow-\[inset_3px_0_0_var\(--ui-secondary\)\]$/;
+const BANNED_LOOKS = /^(?:rounded(?:-(?:xs|sm|md|lg|xl|2xl|3xl|4xl))?|shadow(?:-(?:xs|sm|md|lg|xl|2xl))?|bg-gradient-.+|bg-linear-.+|font-(?:thin|extralight|light|bold|extrabold|black))$/;
+/** Raw black and white stay only where it is media (docs/design/ui-standard.md, Not allowed). */
+const BLACK_WHITE_FILES = new Set(["app/features/learn/VideoPlayer.vue"]);
+
+function listVueFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true, recursive: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".vue"))
+    .map((entry) => join(entry.parentPath, entry.name));
+}
+
+function templateOf(source: string) {
+  return source
+    .replace(/<script\b[\s\S]*?<\/script>/g, "")
+    .replace(/<style\b[\s\S]*?<\/style>/g, "")
+    .replace(/<!--[\s\S]*?-->/g, "");
+}
+
+/** Class tokens from class="…" and :class="…", with variant prefixes (sm:, hover:, max-[399px]:) split off. */
+function classTokens(template: string) {
+  const values = [...template.matchAll(/\s:?class="([^"]*)"/g)].map((match) => match[1] ?? "");
+  return values
+    // A token is class characters and [bracketed values], so var(--x) inside brackets stays whole.
+    .flatMap((value) => value.match(/(?:[\w!:./%-]|\[[^\]]*\])+/g) ?? [])
+    .map((token) => {
+      const parts = token.split(/:(?![^[]*\])/);
+      return { token, variants: parts.slice(0, -1), utility: (parts.at(-1) ?? "").replace(/^!/, "") };
+    });
+}
+
+export function findUiViolations(file: string, source: string) {
+  const template = templateOf(source);
+  const problems: string[] = [];
+
+  for (const element of template.matchAll(/<(button|select|textarea|form)\b/g)) {
+    problems.push(`raw <${element[1]}>: use the Nuxt UI component`);
+  }
+
+  for (const { token, variants, utility } of classTokens(template)) {
+    if (variants.includes("dark")) problems.push(`${token}: no dark: classes, use a token`);
+    else if (utility.includes("-[") && !ALLOWED_ARBITRARY.test(utility)) {
+      problems.push(`${token}: arbitrary value, use the scale or a token`);
+    } else if (RAW_PALETTE.test(utility)) problems.push(`${token}: raw palette colour, use a semantic token`);
+    else if (RAW_BLACK_WHITE.test(utility) && !BLACK_WHITE_FILES.has(file)) {
+      problems.push(`${token}: raw black or white, use a semantic token`);
+    } else if (BANNED_LOOKS.test(utility)) problems.push(`${token}: not in the design (corners, shadow, weight)`);
+  }
+  return problems;
+}
+
+describe("UI standard in app templates", () => {
+  const files = listVueFiles(APP_DIR).map((file) => relative(ROOT, file).replaceAll("\\", "/"));
+
+  it.each(files)("%s follows docs/design/ui-standard.md", (file) => {
+    expect(findUiViolations(file, readFileSync(join(ROOT, file), "utf8"))).toEqual([]);
+  });
+
+  it("the check itself catches violations", () => {
+    const source = `
+<script setup lang="ts">
+const odd = list[0]; // script is not scanned: text-[11px]
+</script>
+<template>
+  <!-- <button> in a comment is fine -->
+  <button class="text-[11px] tracking-[.08em] text-orange-700 dark:text-orange-400 bg-white rounded-lg shadow-sm font-bold">
+    <form />
+  </button>
+  <div :class="ok ? 'border-red-600/50' : 'sm:p-[18px]'" />
+  <div class="lg:grid-cols-[minmax(0,1fr)_20rem] max-[399px]:hidden top-[57px] rounded-full text-2xs text-accent" />
+</template>`;
+    expect(findUiViolations("app/x.vue", source)).toEqual([
+      "raw <button>: use the Nuxt UI component",
+      "raw <form>: use the Nuxt UI component",
+      "text-[11px]: arbitrary value, use the scale or a token",
+      "tracking-[.08em]: arbitrary value, use the scale or a token",
+      "text-orange-700: raw palette colour, use a semantic token",
+      "dark:text-orange-400: no dark: classes, use a token",
+      "bg-white: raw black or white, use a semantic token",
+      "rounded-lg: not in the design (corners, shadow, weight)",
+      "shadow-sm: not in the design (corners, shadow, weight)",
+      "font-bold: not in the design (corners, shadow, weight)",
+      "border-red-600/50: raw palette colour, use a semantic token",
+      "sm:p-[18px]: arbitrary value, use the scale or a token",
+    ]);
+    expect(findUiViolations("app/features/learn/VideoPlayer.vue", '<div class="bg-black text-white" />')).toEqual([]);
+  });
+});

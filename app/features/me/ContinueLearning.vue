@@ -17,25 +17,25 @@ const streak = computed(() => props.summary.points?.currentStreak ?? null);
     class="border border-default bg-default p-5"
     data-testid="continue-learning"
   >
-    <p class="text-[11px] font-medium uppercase tracking-[.08em] text-muted">
+    <p v-if="resume" class="text-base font-semibold">
       Continue learning
     </p>
     <!-- The player has its own CSP, so it loads as a full page (decision 0011). -->
     <a
       v-if="resume"
       :href="lessonPath(resume.slug, resume.lessonId)"
-      class="mt-3 flex items-center gap-3 hover:bg-elevated"
+      class="mt-3 flex items-center gap-3 border border-default p-3 hover:border-accented hover:bg-elevated"
       data-testid="continue-learning-link"
     >
       <img
         v-if="resume.coverUrl"
         :src="resume.coverUrl"
         alt=""
-        class="aspect-video w-24 shrink-0 border border-default object-cover"
+        class="aspect-video w-16 shrink-0 border border-default object-cover sm:w-24"
       >
       <span
         v-else
-        class="flex aspect-video w-24 shrink-0 items-center justify-center border border-default bg-elevated text-muted"
+        class="flex aspect-video w-16 shrink-0 items-center justify-center border border-default bg-elevated text-muted sm:w-24"
       >
         <UIcon
           name="i-lucide-graduation-cap"
@@ -44,7 +44,7 @@ const streak = computed(() => props.summary.points?.currentStreak ?? null);
       </span>
       <span class="min-w-0 flex-1">
         <span
-          class="block truncate font-semibold"
+          class="line-clamp-2 wrap-anywhere font-semibold"
           data-testid="continue-learning-title"
         >{{ resume.title }}</span>
         <UProgress
@@ -59,10 +59,12 @@ const streak = computed(() => props.summary.points?.currentStreak ?? null);
           data-testid="continue-learning-percent"
         >{{ resume.percentDone }}% done</span>
       </span>
+      <UIcon name="i-lucide-arrow-right" class="size-4 shrink-0" aria-hidden="true" />
     </a>
     <p
       v-if="streak !== null"
-      class="mt-3 flex items-center gap-1 text-sm font-medium tabular-nums text-orange-700"
+      class="flex items-center gap-1 text-sm font-medium tabular-nums text-accent"
+      :class="{ 'mt-3': resume }"
       data-testid="home-streak"
     >
       <UIcon

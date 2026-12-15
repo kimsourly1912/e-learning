@@ -1,6 +1,6 @@
 # New look: implementation spec
 
-The owner's redesign spec (desktop first, light mode only), saved for the sessions that build it. One branch and pull
+The owner's redesign spec (desktop first; dark mode added later, decision 0042), saved for the sessions that build it. One branch and pull
 request per group in section 4.
 
 ## Status
@@ -21,16 +21,17 @@ Notes from part 1 (they change how the spec below is read):
   build time and fails the build without them ([decision 0040](../decisions/0040-inter-from-the-npm-package.md)). The
   font family is `"Inter Variable"`. The files are served from `/_nuxt` on our origin; `font-src 'self'` holds.
 - `--ui-color-orange-500` does not exist: Nuxt UI only makes `--ui-color-<key>-<shade>` for its colour keys. Orange
-  is `--ui-color-secondary-500` (`secondary: "orange"`). Tailwind classes such as `text-orange-700` work as usual.
-- Light mode only: the color-mode module is off (`ui.colorMode: false`), so there is no `dark` class.
+  is `--ui-color-secondary-500` (`secondary: "orange"`). Orange text is `text-accent` (orange-700 light, orange-400 dark).
+- Light and dark ([decision 0042](../decisions/0042-light-and-dark-mode.md)): the colours below are the light ones; the
+  dark ones are under `.dark` in `main.css`.
 - Buttons, inputs and selects default to size `lg` (36px) in `app.config.ts`; one that names a size keeps it.
 - Auth pages (sign in, sign up, reset, verify email) sit in `AuthCard` (`app/features/auth`): a centred 400px white
   card, 1px border, 28px padding, title 22px semibold. "Forgot password?" is the Password field's hint; the
   "New here? Create an account" and "Already have an account? Sign in" lines are centred under the form.
 - Pages that name no layout use `layouts/default.vue` (leaderboard, settings, sign in, sign up, reset, verify email).
   Author pages use `layouts/author.vue`. All layouts render `SiteHeader`.
-- Header links are `font-medium`. The header avatar is a light grey square with a thin border (user icon,
-  `aria-label="Settings"`). The preset colour and letter need the
+- Header links are `font-medium`. The header avatar is a link with `aria-label="Settings"`: the preset's round
+  SVG with no frame, or (until the profile loads) a user icon in a light grey square with a thin border. The preset colour and letter need the
   profile, which no layout loads yet: build it with the streak and points chip, which need the same signed-in call.
 - Pages still carry their own `py-*` padding inside the shell's `main` padding; the per-screen parts remove it.
 
@@ -60,12 +61,13 @@ Notes from part 3:
 Notes from part 4:
 
 - My learning: stat tiles (`MyPoints`) are white bordered boxes with an 11px uppercase label; the streak count is
-  `text-orange-700`. In progress and Finished are 2-column white cards with an orange `UProgress`; badges are a
+  `text-accent`. In progress and Finished are 2-column white cards with an orange `UProgress`; badges are a
   3-column grid with orange icons. Certificates are white cards with the black "Download PDF" button and an underlined
   "Verify link".
 - Leaderboard: `UTabs` use the `link` variant (underline). The ranked list is one white bordered box; your row has a
   3px inset orange bar and "(you)" in orange text. "Your place" and "Last week's top 3" are white bordered cards.
-  Avatars are squares with a thin border.
+  Avatars are the round picture with no frame (header, settings picker,
+  leaderboard).
 - Verify page: a centred white card (`max-w-xl`). The badge keeps the wording "Valid" (the spec's "Verified" would be
   new text). The not-found state sits in the same card. The PDF and its QR code are untouched.
 - [NEW] items skipped: "Continue learning" button on the "Your place" card, QR panel and course box on the verify page.
@@ -88,8 +90,13 @@ Notes from part 6:
   a green 2px left bar.
 - The courses list and the stats table stay native markup, not `UTable`: the e2e and unit tests read their rows and
   `data-testid` values, and `UTable` would change that markup.
-- Avatar picker: preset avatars sit in a square with a thin border, like the leaderboard. The SVG files still draw a
-  circle inside that square, as on the leaderboard; changing the SVGs would change every avatar.
+- Avatar picker: round avatars with no frame; the chosen one has a round ring (changed Dec 15, 2026).
+- Second pass (Dec 15, 2026): every author page starts with `AuthorPageHeader` (back link, title, badges, help line,
+  actions) and loads with `AuthorLoading` skeletons. Author home is two columns: courses (whole row is the link, cover
+  thumbnail) and categories; aside with New course, links to stats and reports, and the certificate name fix. Course
+  editor: Details card with a footer save bar ("Unsaved changes"), exam pool bar, publishing checklist with icons, a
+  red-bordered "Danger zone" for deleting a draft. Lesson editor: Basics, Content and PDF cards. Below `sm` the
+  stats table becomes one labelled card per row (values carry `data-testid="stats-value"`).
 
 ### Redesign done: [NEW] items
 
@@ -107,7 +114,8 @@ Built in group 2 (part A server call `me.summary`, part B the UI, all from that 
 
 - Header: streak flame and count, points chip, and the avatar showing the preset's SVG (no colour list).
 - Orange progress bar on course cards (on the cover's bottom edge, so it moves nothing when it arrives).
-- Signed-in home: "Continue learning" card and streak (from `lg` it sits in the hero's empty right side).
+- Signed-in home: "Continue learning" fills the hero's illustration panel when there is a lesson to resume.
+  A learner with a streak and no course to resume sees the streak over the illustration.
 - Progress panel in the course aside: "N of M lessons done", bar, the final exam's state; the start button reads
   "Continue learning" and goes to `continueLessonId` once the course is started.
 - New texts: "Continue learning" (home card label, aside button), "N% done", "Streak: N day(s)", "N of M lessons done",
@@ -178,10 +186,10 @@ pass. Items marked [NEW] are behaviour the app doesn't have: skip them or flag t
 
 - body: bg-muted (neutral-50, #FAFAFA), text-sm (14px). Cards, header, tables: white, 1px border, no shadow.
 - Orange is used only for: progress bar fills, the current learner's row on the leaderboard (3px inset left bar), the
-  streak count, and small "new" marks. Orange text uses text-orange-700 (#C2410C). Green only for
+  streak count, and small "new" marks. Orange text uses `text-accent` (orange-700, #C2410C; orange-400 in dark). Green only for
   valid/saved/verified states. Red only for errors and delete.
-- Type: page title text-3xl semibold tracking-tight; card title text-base semibold; labels 11px medium uppercase
-  tracking-[.08em] muted; numbers tabular-nums.
+- Type: page title text-3xl semibold tracking-tight; card title text-base semibold; labels `text-2xs font-medium uppercase tracking-label text-muted` (11px, .08em;
+  ui-standard.md, Tokens); numbers tabular-nums. Auth card title `text-auth-title` (22px).
 - Buttons: primary = solid neutral (black), height 36px; secondary = outline neutral; danger = solid error. Inputs
   size md, square.
 - Font: Inter through @nuxt/fonts (Nuxt UI 4 already installs it). It downloads at build time and serves the files
@@ -191,26 +199,29 @@ pass. Items marked [NEW] are behaviour the app doesn't have: skip them or flag t
 
 ### 2. Layout shell (layouts/public.vue, learn.vue, and the author pages)
 
-- Header: white, bottom border, 56px tall, UContainer.
+- Header: white, bottom border, 56px tall, UContainer. Sticky. Below `sm` (640px) the text links move into a menu button (the
+  points chip hides under 400px).
   - Left: logo (black square, white letter, small orange corner square) and app name, then Courses and Leaderboard
     links.
   - Signed out right: "Sign in" (ghost) and "Sign up free" (solid black).
   - Signed in right: "My learning" link and a square avatar (preset avatar colour + letter) linking to /settings.
     [NEW] streak flame + count and points chip before them: needs a signed-in browser call because public pages are
     cached.
-  - Author right: "Author area" link and the avatar.
+  - Author right (author pages, and every page once the signed-in summary says the account is the author): "Author
+    area" link instead of My learning, and the avatar. A hint set before paint picks the link (decision 0045).
 - Every page gets this same header (before part 1 the leaderboard, settings and sign-in pages had none).
-- Author pages: [NEW] a white sub-bar under the header with "Author" label and tabs Courses, Nickname reports, Stats
-  (2px black underline on active). Keep the back links.
-- Footer: existing SiteFooter, white, top border, muted 13px text.
+- Author pages: a white sub-bar under the header with tabs Courses, Nickname reports, Stats (2px black underline on
+  active; no "Author" label since Dec 15, 2026; the tabs scroll sideways on a narrow screen). Keep the back links.
+- No footer (removed Dec 15, 2026): Nothing links the legal pages. `SiteFooter` shows only the ad consent button.
 - Main: padding 24px top, 64px bottom; 16px between cards, 24px between columns.
 
 ### 3. Screens (for later parts)
 
-- **Home:** visitor hero (title, one line, primary + "Browse courses"), then a 3-column course card grid. Course card:
-  CSS/SVG pattern cover (no outside images), category label, title, lesson count, orange progress bar if started.
-  [NEW] signed-in home with "Continue learning" card and streak.
-- **Catalog:** title search UInput with icon, category as button group, 3-column grid, existing empty state.
+- **Home:** two-column hero with "Browse courses" and an SVG illustration of lessons and a certificate or the learner’s resume card.
+  Newest courses use the existing 3-column grid with loading skeletons, an illustrated empty state and retry.
+- **Catalog:** title search with icon, category button group and 3-column grid. An empty catalog hides the filters.
+  No matches retain the filters, with Clear search keeping the category. Unavailable categories link to all courses.
+  Loading uses card skeletons. Retry keeps the query, and a failed refresh keeps results for that same query.
 - **Course page:** two columns (main + 360px aside). Main: title, summary, description, outline by section (lessons
   as rows with type icon and duration). Aside card: start/continue button, lesson count, exam rule. [NEW] progress
   panel in the aside.
@@ -221,9 +232,11 @@ pass. Items marked [NEW] are behaviour the app doesn't have: skip them or flag t
 - **Final exam:** top bar with timer and question count, one question per card, existing name step and certificate
   card. [NEW] "less than a minute left" line.
 - **My learning:** 4 stat tiles (total points, this week, streak, longest), In progress list with progress bars,
-  Finished, badges grid, certificates with Download PDF and Verify link.
+  Finished, badges grid, certificates with Download PDF and Verify link. Show one Browse courses panel for a new learner.
+  During loading, use stat and course skeletons. Retry unavailable data while keeping the results that loaded.
 - **Leaderboard:** UTabs This week / All time, last week's top 3 card, ranked table, your row highlighted, existing
-  report UModal. [NEW] "Continue learning" button on the "Your place" card.
+  report UModal. Each board loads and retries independently, with its own empty state and a compact empty state
+  for last week. [NEW] "Continue learning" button on the "Your place" card.
 - **Certificate and verify:** verify page = centred card with green "Verified" badge, name, course, date, id. [NEW] QR
   panel and course box on the verify page; redrawn PDF is optional.
 - **Sign in, sign up, reset:** centred 400px card, UForm + UFormField + UInput, errors as UAlert error, Turnstile in

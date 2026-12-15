@@ -89,7 +89,7 @@ describe("htmlCsp with Turnstile", () => {
   });
 
   it("lists the Turnstile pages", () => {
-    expect([...TURNSTILE_PAGES].sort()).toEqual(["/reset-password", "/settings", "/sign-up", "/verify-email"]);
+    expect([...TURNSTILE_PAGES].sort()).toEqual(["/reset-password", "/sign-up", "/verify-email"]);
   });
 });
 

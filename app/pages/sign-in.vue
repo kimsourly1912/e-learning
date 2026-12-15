@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import type { FormSubmitEvent } from "@nuxt/ui";
+import type * as v from "valibot";
+import { signInSchema } from "#shared/auth";
 import { safeReturnPath } from "#shared/utils/return-path";
 import { needsFullPageLoad } from "#shared/utils/player-pages";
-import { AuthCard, authClient, authErrorMessage, googleSignInErrorMessage } from "~/features/auth";
+import { AuthCard, authClient, authErrorMessage, googleSignInErrorMessage, setSignedIn } from "~/features/auth";
 
 useSeoMeta({ title: "Sign in · E-learning", robots: "noindex" });
 
@@ -10,22 +13,22 @@ const route = useRoute();
 const returnTo = computed(() => safeReturnPath(route.query.returnTo));
 const withReturn = (path: string) => `${path}?returnTo=${encodeURIComponent(returnTo.value)}`;
 
-const email = ref("");
-const password = ref("");
+const state = reactive({ email: "", password: "" });
 const busy = ref(false);
 // Set when Better Auth sends a failed Google sign-in back here (?error=account_not_linked, ...).
 const error = ref<string | null>(googleSignInErrorMessage(route.query.error));
 
-async function signInWithEmail() {
+async function signInWithEmail(event: FormSubmitEvent<v.InferOutput<typeof signInSchema>>) {
   busy.value = true;
   error.value = null;
-  const result = await authClient.signIn.email({ email: email.value, password: password.value });
+  const result = await authClient.signIn.email({ email: event.data.email, password: event.data.password });
   busy.value = false;
   if (result.error) {
     error.value = authErrorMessage(result.error);
     return;
   }
-  // A Turnstile page (settings, for example) or a lesson page needs its own CSP, so it must load fully.
+  setSignedIn(true);
+  // A Turnstile page (verify-email, for example) or a lesson page needs its own CSP, so it must load fully.
   await navigateTo(returnTo.value, { external: needsFullPageLoad(returnTo.value) });
 }
 
@@ -46,7 +49,7 @@ async function signInWithGoogle() {
 
 <template>
   <AuthCard>
-    <h1 class="text-[22px] font-semibold">
+    <h1 class="text-auth-title font-semibold">
       Sign in
     </h1>
 
@@ -66,20 +69,28 @@ async function signInWithGoogle() {
       label="or"
     />
 
-    <form
+    <UForm
+      :schema="signInSchema"
+      :state="state"
       class="space-y-4"
-      @submit.prevent="signInWithEmail"
+      novalidate
+      @submit="signInWithEmail"
     >
-      <UFormField label="Email">
+      <UFormField
+        label="Email"
+        name="email"
+      >
         <UInput
-          v-model="email"
+          v-model="state.email"
           type="email"
           autocomplete="email"
-          required
           class="w-full"
         />
       </UFormField>
-      <UFormField label="Password">
+      <UFormField
+        label="Password"
+        name="password"
+      >
         <!-- Full page load: the reset page carries its own CSP (Turnstile). -->
         <template #hint>
           <a
@@ -88,10 +99,9 @@ async function signInWithGoogle() {
           >Forgot password?</a>
         </template>
         <UInput
-          v-model="password"
+          v-model="state.password"
           type="password"
           autocomplete="current-password"
-          required
           class="w-full"
         />
       </UFormField>
@@ -108,7 +118,7 @@ async function signInWithGoogle() {
       >
         Sign in
       </UButton>
-    </form>
+    </UForm>
 
     <!-- Full page load: the sign-up page carries its own CSP (Turnstile). -->
     <p class="mt-6 text-center text-muted">

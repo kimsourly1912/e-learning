@@ -2,8 +2,7 @@
 import type { BoardMe } from "#shared/contracts/leaderboard";
 
 // "Your place" for a signed-in learner, one state at a time (handoff part A). A visitor and the author get no card
-// (`me` is null), so the page doesn't render this for them. /settings shows Turnstile and needs its own CSP: a plain
-// link, a full page load.
+// (`me` is null), so the page doesn't render this for them.
 
 defineProps<{ me: NonNullable<BoardMe>; scope: "this week" | "all time" }>();
 </script>
@@ -13,7 +12,7 @@ defineProps<{ me: NonNullable<BoardMe>; scope: "this week" | "all time" }>();
     class="border border-default bg-default p-5"
     data-testid="place-card"
   >
-    <h2 class="text-[11px] font-medium uppercase tracking-[.08em] text-muted">
+    <h2 class="text-2xs font-medium uppercase tracking-label text-muted">
       Your place, {{ scope }}
     </h2>
     <template v-if="!me.emailVerified">
@@ -24,8 +23,7 @@ defineProps<{ me: NonNullable<BoardMe>; scope: "this week" | "all time" }>();
         Verify your email to earn points and join the leaderboard.
       </p>
       <UButton
-        href="/settings"
-        external
+        to="/settings"
         class="mt-3"
         size="sm"
         label="Verify in settings"
@@ -42,8 +40,7 @@ defineProps<{ me: NonNullable<BoardMe>; scope: "this week" | "all time" }>();
         You still earn points: {{ me.points }} {{ scope }}.
       </p>
       <UButton
-        href="/settings"
-        external
+        to="/settings"
         class="mt-3"
         size="sm"
         color="neutral"

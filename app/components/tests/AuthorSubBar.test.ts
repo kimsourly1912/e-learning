@@ -12,9 +12,9 @@ async function activeTabs(path: string) {
 }
 
 describe("AuthorSubBar", () => {
-  it("shows the label and the three tabs with their links", async () => {
+  it("shows the three tabs with their links, and no label", async () => {
     const wrapper = await mountAt("/author");
-    expect(wrapper.text()).toContain("Author");
+    expect(wrapper.text()).not.toContain("Author");
     const links = wrapper.findAll("a").map((link) => [link.text(), link.attributes("href")]);
     expect(links).toEqual([["Courses", "/author"], ["Nickname reports", "/author/reports"], ["Stats", "/author/stats"]]);
   });

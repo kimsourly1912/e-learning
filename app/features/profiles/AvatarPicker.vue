@@ -16,8 +16,8 @@ defineProps<{ disabled?: boolean }>();
     <label
       v-for="id in AVATAR_IDS"
       :key="id"
-      class="cursor-pointer p-0.5 ring-2"
-      :class="model === id ? 'ring-primary' : 'ring-transparent'"
+      class="cursor-pointer rounded-full ring-2 ring-offset-2 ring-offset-(--ui-bg) has-focus-visible:outline-2 has-focus-visible:outline-offset-6 has-focus-visible:outline-primary has-disabled:cursor-default"
+      :class="model === id ? 'ring-primary' : 'ring-transparent hover:ring-accented'"
     >
       <input
         v-model="model"
@@ -33,7 +33,7 @@ defineProps<{ disabled?: boolean }>();
         :alt="id"
         width="48"
         height="48"
-        class="size-12 border border-default"
+        class="block size-12"
       >
     </label>
   </div>

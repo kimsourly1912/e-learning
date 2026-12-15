@@ -10,7 +10,7 @@ import {
   PUBLISH_PROBLEMS,
   slugSchema,
 } from "#shared/courses";
-import { EXAM_QUESTIONS_PER_TRY_MAX, EXAM_QUESTIONS_PER_TRY_MIN } from "#shared/questions";
+import { examQuestionsPerTrySchema } from "#shared/questions";
 import { contractBase } from "./base";
 
 // Courses in the author area, author-only, plus the public course page (course.getPublic, M6) for anyone.
@@ -88,14 +88,7 @@ export const courseUpdateInputSchema = v.strictObject({
   description: courseDescriptionSchema,
   categoryId: v.nullable(idSchema),
   /** Leave out to keep the current number. */
-  examQuestionsPerTry: v.optional(
-    v.pipe(
-      v.number(),
-      v.integer("Use a whole number"),
-      v.minValue(EXAM_QUESTIONS_PER_TRY_MIN, `At least ${EXAM_QUESTIONS_PER_TRY_MIN} questions per try`),
-      v.maxValue(EXAM_QUESTIONS_PER_TRY_MAX, `At most ${EXAM_QUESTIONS_PER_TRY_MAX} questions per try`),
-    ),
-  ),
+  examQuestionsPerTry: v.optional(examQuestionsPerTrySchema),
 });
 
 export const courseVersionInputSchema = v.strictObject({ id: idSchema, expectedVersion: expectedVersionSchema });
