@@ -3,7 +3,7 @@ import { flushPromises } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import SiteHeader from "~/components/SiteHeader.vue";
 import CourseCard from "~/features/catalog/CourseCard.vue";
-import { useSignedIn } from "~/features/auth";
+import { setSignedIn, useSignedIn, useSignedInKnown } from "~/features/auth";
 import { ContinueLearning, CourseProgress } from "~/features/me";
 
 const rpc = vi.hoisted(() => ({ me: { summary: vi.fn() } }));
@@ -13,7 +13,17 @@ beforeEach(() => {
   vi.resetAllMocks();
   useState("me:summary").value = { status: "idle", summary: null, courses: {} };
   useSignedIn().value = false;
+  useSignedInKnown().value = false;
 });
+
+/** A summary call that answers when the test says so. */
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
 
 const base = {
   signedIn: true as const,
@@ -96,6 +106,51 @@ describe("SiteHeader with the summary", () => {
     await flushPromises();
     expect(wrapper.find("[data-testid=header-author-link]").exists()).toBe(false);
     expect(wrapper.find("a[href='/my-learning']").exists()).toBe(true);
+  });
+
+  it("shortens big point totals and keeps the exact number in the aria-label", async () => {
+    useSignedIn().value = true;
+    rpc.me.summary.mockResolvedValue({ ...base, points: { totalPoints: 1_234_567, currentStreak: 3 } });
+    const wrapper = await mountSuspended(SiteHeader);
+    await flushPromises();
+    const points = wrapper.get("[data-testid=header-points]");
+    expect(points.text()).toBe("1.2M pts");
+    expect(points.attributes("aria-label")).toBe("1234567 points");
+  });
+
+  it("asks again after a sign-in: a skeleton and no account link until the answer, then the avatar", async () => {
+    setSignedIn(false);
+    rpc.me.summary.mockResolvedValueOnce({ signedIn: false });
+    const wrapper = await mountSuspended(SiteHeader);
+    await flushPromises();
+    const answer = deferred<typeof base>();
+    rpc.me.summary.mockReturnValueOnce(answer.promise);
+
+    setSignedIn(true);
+    await flushPromises();
+    expect(rpc.me.summary).toHaveBeenCalledTimes(2);
+    expect(wrapper.find("[data-testid=header-avatar-pending]").exists()).toBe(true);
+    expect(wrapper.find("[data-testid=header-learner-link]").exists()).toBe(false);
+    expect(wrapper.find("[data-testid=header-author-link]").exists()).toBe(false);
+
+    answer.resolve({ ...base, isAuthor: true, points: null });
+    await flushPromises();
+    expect(wrapper.get("[data-testid=header-avatar]").attributes("src")).toBe("/avatars/owl.svg");
+    expect(wrapper.find("[data-testid=header-author-link]").exists()).toBe(true);
+  });
+
+  it("drops a visitor's answer that arrives after the sign-in's answer", async () => {
+    setSignedIn(false);
+    const late = deferred<{ signedIn: false }>();
+    rpc.me.summary.mockReturnValueOnce(late.promise).mockResolvedValueOnce(base);
+    const wrapper = await mountSuspended(SiteHeader);
+    await flushPromises();
+
+    setSignedIn(true);
+    await flushPromises();
+    late.resolve({ signedIn: false });
+    await flushPromises();
+    expect(wrapper.get("[data-testid=header-avatar]").attributes("src")).toBe("/avatars/owl.svg");
   });
 
   it("shows no chip and no avatar image for a visitor or after an error", async () => {

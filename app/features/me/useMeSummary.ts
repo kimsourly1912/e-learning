@@ -22,6 +22,8 @@ interface MeState {
    * sent before the last save keeps these, so it can't bring the old avatar back.
    */
   saved?: { count: number; profile: SavedProfile };
+  /** Set by a reset (sign-in, sign-out) until the answer: the hints are about the previous account, not this one. */
+  switching?: boolean;
 }
 
 function useMeState() {
@@ -29,6 +31,8 @@ function useMeState() {
 }
 
 let waiting: Set<string> | null = null;
+/** Counts the resets (sign-in, sign-out): an answer to a call sent before the last one is for the old account. */
+let epoch = 0;
 
 /** Joins the slugs of everyone asking in this tick into one call. Browser only: a server render never asks. */
 export async function requestMeSummary(options: { courseSlugs?: readonly string[] } = {}) {
@@ -46,6 +50,7 @@ export async function requestMeSummary(options: { courseSlugs?: readonly string[
   await Promise.resolve();
   waiting = null;
   const savesAtSend = state.value.saved?.count ?? 0;
+  const epochAtSend = epoch;
 
   const asked = [...slugs];
   const pieces: string[][] = [];
@@ -54,6 +59,7 @@ export async function requestMeSummary(options: { courseSlugs?: readonly string[
   }
   try {
     const answers = await Promise.all(pieces.map((courseSlugs) => rpc.me.summary({ courseSlugs })));
+    if (epochAtSend !== epoch) return;
     const first = answers[0];
     writeAuthorHint(first?.signedIn === true && first.isAuthor);
     if (!first?.signedIn) {
@@ -70,8 +76,21 @@ export async function requestMeSummary(options: { courseSlugs?: readonly string[
     const summary = saved && saved.count !== savesAtSend ? { ...first, profile: saved.profile } : first;
     state.value = { status: "ready", summary, courses, saved };
   } catch {
+    if (epochAtSend !== epoch) return;
     state.value = { status: "failed", summary: null, courses: {}, saved: state.value.saved };
   }
+}
+
+/**
+ * Forgets the answer after the account changes (sign-in, sign-out) and asks again. Until the new answer arrives the
+ * summary is pending, so the header holds its chip and avatar space and the hints pick its link, instead of showing a
+ * member with the previous account's answer (a visitor's: no avatar, the learner link). The header calls it.
+ */
+export function resetMeSummary() {
+  if (import.meta.server) return;
+  epoch += 1;
+  useMeState().value = { status: "loading", summary: null, courses: {}, switching: true };
+  void requestMeSummary();
 }
 
 /**
@@ -93,6 +112,8 @@ export function useMeSummary() {
     me: computed(() => state.value.summary),
     /** True from the page load until the answer (or error) arrives. */
     pending: computed(() => state.value.status === "idle" || state.value.status === "loading"),
+    /** True from a sign-in or sign-out until the new answer: pending, and the author hint can't be trusted. */
+    switching: computed(() => state.value.switching === true),
     progressOf: (slug: string) => state.value.courses[slug] ?? null,
   };
 }
