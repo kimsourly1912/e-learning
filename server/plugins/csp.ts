@@ -20,7 +20,13 @@ import { adsenseClient } from "#server/utils/site-config";
 const AD_PAGE_CACHE = "private, max-age=60";
 
 export default defineNitroPlugin((nitroApp) => {
-  if (import.meta.dev) return; // Vite's dev scripts change on every edit; the e2e test checks the built Worker.
+  if (import.meta.dev) {
+    // Vite's dev scripts change on every edit, so pages carry no CSP in dev. The API keeps its strict one.
+    nitroApp.hooks.hook("render:html", (_html, { event }) => {
+      removeResponseHeader(event, "content-security-policy");
+    });
+    return;
+  }
 
   nitroApp.hooks.hook("render:html", async (html, { event }) => {
     const path = cleanPath(event.path);

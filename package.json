@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "nuxt dev",
+    "dev:seed": "node scripts/dev-seed.ts",
     "build": "nuxt build",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
