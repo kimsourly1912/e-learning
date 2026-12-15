@@ -1,4 +1,5 @@
 import { mountSuspended } from "@nuxt/test-utils/runtime";
+import { flushPromises } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 import type { QuestionInput } from "#shared/questions";
 import QuestionForm from "~/features/authoring/QuestionForm.vue";
@@ -32,6 +33,7 @@ describe("QuestionForm", () => {
   it("doesn't emit save while the question has a problem, and shows it", async () => {
     const wrapper = await mountSuspended(QuestionForm, { props: { pool: "lesson" } });
     await wrapper.find("form").trigger("submit");
+    await flushPromises();
     expect(wrapper.emitted("save")).toBeUndefined();
     expect(wrapper.find("[data-testid=question-problem]").text()).toBe("Enter the question");
   });
@@ -40,6 +42,7 @@ describe("QuestionForm", () => {
     const initial: QuestionInput = { type: "single", prompt: "Pick", explanation: null, choices: [{ text: "A", correct: false }, { text: "B", correct: true }] };
     const lesson = await mountSuspended(QuestionForm, { props: { pool: "lesson", initial } });
     await lesson.find("form").trigger("submit");
+    await flushPromises();
     expect(lesson.emitted("save")?.[0]).toEqual([initial, undefined]);
 
     const exam = await mountSuspended(QuestionForm, {
@@ -47,6 +50,7 @@ describe("QuestionForm", () => {
     });
     expect(exam.find("[aria-label=Explanation]").exists()).toBe(false);
     await exam.find("form").trigger("submit");
+    await flushPromises();
     expect(exam.emitted("save")?.[0]).toEqual([initial, "s2"]);
   });
 });

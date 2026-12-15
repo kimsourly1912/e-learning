@@ -83,12 +83,10 @@ onMounted(load);
 
 <template>
   <div>
-    <p
+    <AuthorLoading
       v-if="loading"
-      class="text-muted"
-    >
-      Loading…
-    </p>
+      :rows="2"
+    />
     <UAlert
       v-else-if="blocked"
       color="warning"
@@ -117,13 +115,17 @@ onMounted(load);
           {{ decision.text }}
         </li>
       </ul>
-      <p
+      <div
         v-if="reports.length === 0"
-        class="border border-default bg-default p-4 text-muted"
+        class="flex flex-col items-center gap-2 border border-dashed border-default bg-default px-6 py-10 text-center text-muted"
         data-testid="reports-empty"
       >
-        No open reports.
-      </p>
+        <UIcon
+          name="i-lucide-circle-check"
+          class="size-8 text-success"
+        />
+        <p>No open reports.</p>
+      </div>
       <ul
         v-else
         class="divide-y divide-default border border-default bg-default"
@@ -135,7 +137,7 @@ onMounted(load);
           class="flex flex-wrap items-center gap-3 p-4"
           :data-testid="`report-${report.nickname}`"
         >
-          <div class="min-w-0 flex-1">
+          <div class="min-w-0 flex-1 basis-60">
             <p class="font-mono font-medium break-all">
               {{ report.nickname }}
             </p>
@@ -150,7 +152,9 @@ onMounted(load);
               The learner has changed this nickname. Dismiss the report.
             </p>
           </div>
+          <div class="flex gap-2 max-sm:w-full">
           <UButton
+            class="max-sm:flex-1 max-sm:justify-center"
             color="neutral"
             variant="outline"
             label="Dismiss"
@@ -160,6 +164,7 @@ onMounted(load);
             @click="decide(report, 'dismiss')"
           />
           <UButton
+            class="max-sm:flex-1 max-sm:justify-center"
             color="error"
             label="Reset nickname"
             :disabled="busyId !== null || !report.stillInUse"
@@ -167,6 +172,7 @@ onMounted(load);
             data-testid="report-reset"
             @click="resetTarget = report"
           />
+          </div>
         </li>
       </ul>
     </template>

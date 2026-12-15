@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import type { FormSubmitEvent } from "@nuxt/ui";
+import type * as v from "valibot";
+import { PASSWORD_MIN, requestResetSchema, setPasswordSchema } from "#shared/auth";
 import { AuthCard, authClient, authErrorMessage, useTurnstile } from "~/features/auth";
 
 useSeoMeta({ title: "Reset password · E-learning", robots: "noindex" });
@@ -9,15 +12,15 @@ const route = useRoute();
 const token = computed(() => (typeof route.query.token === "string" ? route.query.token : null));
 const linkError = computed(() => (typeof route.query.error === "string" ? authErrorMessage({ code: route.query.error }) : null));
 
-const email = ref("");
-const newPassword = ref("");
+const requestState = reactive({ email: "" });
+const passwordState = reactive({ newPassword: "" });
 const busy = ref(false);
 const done = ref(false);
 const error = ref<string | null>(null);
 const turnstileElement = ref<HTMLElement | null>(null);
 const turnstile = useTurnstile(turnstileElement);
 
-async function requestLink() {
+async function requestLink(event: FormSubmitEvent<v.InferOutput<typeof requestResetSchema>>) {
   if (!turnstile.token.value) {
     error.value = "Please complete the check above.";
     return;
@@ -25,7 +28,7 @@ async function requestLink() {
   busy.value = true;
   error.value = null;
   const result = await authClient.requestPasswordReset({
-    email: email.value,
+    email: event.data.email,
     redirectTo: "/reset-password",
     fetchOptions: { headers: { "x-captcha-response": turnstile.token.value } },
   });
@@ -36,11 +39,11 @@ async function requestLink() {
   else done.value = true;
 }
 
-async function setPassword() {
+async function setPassword(event: FormSubmitEvent<v.InferOutput<typeof setPasswordSchema>>) {
   if (!token.value) return;
   busy.value = true;
   error.value = null;
-  const result = await authClient.resetPassword({ newPassword: newPassword.value, token: token.value });
+  const result = await authClient.resetPassword({ newPassword: event.data.newPassword, token: token.value });
   busy.value = false;
   if (result.error) error.value = authErrorMessage(result.error);
   else done.value = true;
@@ -49,7 +52,7 @@ async function setPassword() {
 
 <template>
   <AuthCard>
-    <h1 class="text-[22px] font-semibold">
+    <h1 class="text-auth-title font-semibold">
       Reset your password
     </h1>
 
@@ -74,22 +77,22 @@ async function setPassword() {
           Sign in
         </NuxtLink>
       </p>
-      <form
+      <UForm
         v-else
+        :schema="setPasswordSchema"
+        :state="passwordState"
         class="mt-6 space-y-4"
-        @submit.prevent="setPassword"
+        @submit="setPassword"
       >
         <UFormField
           label="New password"
-          help="At least 8 characters."
+          name="newPassword"
+          :help="`At least ${PASSWORD_MIN} characters.`"
         >
           <UInput
-            v-model="newPassword"
+            v-model="passwordState.newPassword"
             type="password"
             autocomplete="new-password"
-            minlength="8"
-            maxlength="128"
-            required
             class="w-full"
           />
         </UFormField>
@@ -106,7 +109,7 @@ async function setPassword() {
         >
           Save new password
         </UButton>
-      </form>
+      </UForm>
     </template>
 
     <template v-else>
@@ -116,17 +119,22 @@ async function setPassword() {
       >
         If that email has an account, a reset link is on its way. It works for one hour.
       </p>
-      <form
+      <UForm
         v-else
+        :schema="requestResetSchema"
+        :state="requestState"
         class="mt-6 space-y-4"
-        @submit.prevent="requestLink"
+        novalidate
+        @submit="requestLink"
       >
-        <UFormField label="Email">
+        <UFormField
+          label="Email"
+          name="email"
+        >
           <UInput
-            v-model="email"
+            v-model="requestState.email"
             type="email"
             autocomplete="email"
-            required
             class="w-full"
           />
         </UFormField>
@@ -150,7 +158,7 @@ async function setPassword() {
         >
           Send reset link
         </UButton>
-      </form>
+      </UForm>
     </template>
 
     <p class="mt-6 text-sm">

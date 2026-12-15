@@ -4,7 +4,7 @@
 
 <template>
   <UContainer class="py-10">
-    <div class="mx-auto max-w-[400px] border border-default bg-default p-7">
+    <div class="mx-auto max-w-100 border border-default bg-default p-7">
       <slot />
     </div>
   </UContainer>

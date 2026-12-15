@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import type { FormSubmitEvent } from "@nuxt/ui";
+import type * as v from "valibot";
+import { PASSWORD_MIN, signUpSchema } from "#shared/auth";
 import { safeReturnPath } from "#shared/utils/return-path";
 import { needsFullPageLoad } from "#shared/utils/player-pages";
-import { AuthCard, authClient, authErrorMessage, useTurnstile } from "~/features/auth";
+import { AuthCard, authClient, authErrorMessage, setSignedIn, useTurnstile } from "~/features/auth";
 
 useSeoMeta({ title: "Sign up · E-learning", robots: "noindex" });
 
@@ -10,14 +13,13 @@ const toast = useToast();
 // Only a path on this site; anything else returns to the home page.
 const returnTo = computed(() => safeReturnPath(route.query.returnTo));
 
-const email = ref("");
-const password = ref("");
+const state = reactive({ email: "", password: "" });
 const busy = ref(false);
 const error = ref<string | null>(null);
 const turnstileElement = ref<HTMLElement | null>(null);
 const turnstile = useTurnstile(turnstileElement);
 
-async function signUpWithEmail() {
+async function signUpWithEmail(event: FormSubmitEvent<v.InferOutput<typeof signUpSchema>>) {
   if (!turnstile.token.value) {
     error.value = "Please complete the check above.";
     return;
@@ -25,8 +27,8 @@ async function signUpWithEmail() {
   busy.value = true;
   error.value = null;
   const result = await authClient.signUp.email({
-    email: email.value,
-    password: password.value,
+    email: event.data.email,
+    password: event.data.password,
     // Required by Better Auth, never shown: learners appear by nickname only.
     name: "Learner",
     callbackURL: `/verify-email?returnTo=${encodeURIComponent(returnTo.value)}`,
@@ -38,6 +40,7 @@ async function signUpWithEmail() {
     error.value = authErrorMessage(result.error);
     return;
   }
+  setSignedIn(true);
   toast.add({ title: "Welcome!", description: "We sent you an email. Verify it to earn points and certificates." });
   // Learners study right away; back to where they were. A Turnstile or lesson page needs its own CSP, so it loads fully.
   await navigateTo(returnTo.value, { external: needsFullPageLoad(returnTo.value) });
@@ -60,7 +63,7 @@ async function signUpWithGoogle() {
 
 <template>
   <AuthCard>
-    <h1 class="text-[22px] font-semibold">
+    <h1 class="text-auth-title font-semibold">
       Create your free account
     </h1>
     <p class="mt-2 text-muted">
@@ -83,30 +86,33 @@ async function signUpWithGoogle() {
       label="or"
     />
 
-    <form
+    <UForm
+      :schema="signUpSchema"
+      :state="state"
       class="space-y-4"
-      @submit.prevent="signUpWithEmail"
+      novalidate
+      @submit="signUpWithEmail"
     >
-      <UFormField label="Email">
+      <UFormField
+        label="Email"
+        name="email"
+      >
         <UInput
-          v-model="email"
+          v-model="state.email"
           type="email"
           autocomplete="email"
-          required
           class="w-full"
         />
       </UFormField>
       <UFormField
         label="Password"
-        help="At least 8 characters."
+        name="password"
+        :help="`At least ${PASSWORD_MIN} characters.`"
       >
         <UInput
-          v-model="password"
+          v-model="state.password"
           type="password"
           autocomplete="new-password"
-          minlength="8"
-          maxlength="128"
-          required
           class="w-full"
         />
       </UFormField>
@@ -130,7 +136,7 @@ async function signUpWithGoogle() {
       >
         Sign up
       </UButton>
-    </form>
+    </UForm>
 
     <p class="mt-6 text-center text-muted">
       Already have an account?

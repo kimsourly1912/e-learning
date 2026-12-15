@@ -82,8 +82,7 @@ test("done when: a learner with a certificate deletes their account (after signi
     await expect(later.getByRole("heading", { name: "Certificate not found" })).toBeVisible();
   });
 
-  // Failed resource loads are left out: they don't name the host, and settings loads Cloudflare's Turnstile script,
-  // which a build container without internet can't reach. Script errors and failed API answers other than 401/403/404 count.
+  // Failed resource loads are left out: they don't name the host. Script errors and failed API answers other than 401/403/404 count.
   expect(problems.filter((problem) => !/40[134]|Failed to load resource/.test(problem))).toEqual([]);
 });
 
@@ -110,7 +109,7 @@ test("the author sees the stats page; a learner and a visitor are refused", asyn
   await expect(row).toBeVisible();
   await expect(row).toContainText("published");
   // One learner, one lesson done, no try closed: the pass rate is a dash.
-  await expect(row.locator("td")).toHaveText(["1", "1", "—", "0 / 0", "0"]);
+  await expect(row.getByTestId("stats-value")).toHaveText(["1", "1", "—", "0 / 0", "0"]);
   await expect(page.getByTestId("stats-totals")).toBeVisible();
   await expect(page.getByText("Learners who deleted their account are not counted.")).toBeVisible();
 

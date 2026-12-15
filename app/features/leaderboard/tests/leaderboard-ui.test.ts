@@ -13,7 +13,7 @@ const entries = [
 
 describe("BoardTable", () => {
   it("shows rank, nickname and points, marks your row, and offers a report on the others only", async () => {
-    const wrapper = await mountSuspended(BoardTable, { props: { entries, canReport: true, reported: new Set<string>(), emptyText: "Empty", testId: "board" } });
+    const wrapper = await mountSuspended(BoardTable, { props: { entries, canReport: true, reported: new Set<string>(), emptyTitle: "Empty", testId: "board" } });
     const rows = wrapper.findAll("[data-testid=board-row]");
     expect(rows).toHaveLength(2);
     expect(rows[0]!.text()).toContain("Sok_Dara");
@@ -24,22 +24,24 @@ describe("BoardTable", () => {
   });
 
   it("hides the report buttons when the caller can't report, and turns one off once reported", async () => {
-    const visitor = await mountSuspended(BoardTable, { props: { entries, canReport: false, reported: new Set<string>(), emptyText: "Empty", testId: "board" } });
+    const visitor = await mountSuspended(BoardTable, { props: { entries, canReport: false, reported: new Set<string>(), emptyTitle: "Empty", testId: "board" } });
     expect(visitor.find("[data-testid=board-report]").exists()).toBe(false);
-    const done = await mountSuspended(BoardTable, { props: { entries, canReport: true, reported: new Set(["Sok_Dara"]), emptyText: "Empty", testId: "board" } });
+    const done = await mountSuspended(BoardTable, { props: { entries, canReport: true, reported: new Set(["Sok_Dara"]), emptyTitle: "Empty", testId: "board" } });
     expect(done.get("[data-testid=board-report]").attributes("disabled")).toBeDefined();
     expect(done.get("[data-testid=board-report]").text()).toBe("Reported");
   });
 
   it("sends the nickname when Report is pressed", async () => {
-    const wrapper = await mountSuspended(BoardTable, { props: { entries, canReport: true, reported: new Set<string>(), emptyText: "Empty", testId: "board" } });
+    const wrapper = await mountSuspended(BoardTable, { props: { entries, canReport: true, reported: new Set<string>(), emptyTitle: "Empty", testId: "board" } });
     await wrapper.get("[data-testid=board-report]").trigger("click");
     expect(wrapper.emitted("report")).toEqual([["Sok_Dara"]]);
   });
 
   it("says so when the board is empty", async () => {
-    const wrapper = await mountSuspended(BoardTable, { props: { entries: [], canReport: false, reported: new Set<string>(), emptyText: "Nobody yet", testId: "board" } });
-    expect(wrapper.get("[data-testid=board-empty]").text()).toBe("Nobody yet");
+    const wrapper = await mountSuspended(BoardTable, { props: { entries: [], canReport: false, reported: new Set<string>(), emptyTitle: "Nobody yet", testId: "board" } });
+    const panel = wrapper.get("[data-testid=board-empty]");
+    expect(panel.get("h2").text()).toBe("Nobody yet");
+    expect(panel.find("svg path").exists()).toBe(true);
   });
 });
 

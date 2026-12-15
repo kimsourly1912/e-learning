@@ -9,19 +9,11 @@ useSeoMeta({ title: "Nickname reports · E-learning", robots: "noindex" });
 
 <template>
   <UContainer class="max-w-4xl">
-    <NuxtLink
-      to="/author"
-      class="text-sm text-muted hover:text-default"
-    >
-      ← Author area
-    </NuxtLink>
-    <h1 class="mt-2 text-3xl font-semibold tracking-tight">
-      Nickname reports
-    </h1>
-    <p class="mt-1 text-sm text-muted">
-      Learners flagged these nicknames on the leaderboard, oldest first. Dismiss keeps a nickname. Reset gives the learner a
-      new starting nickname and they may choose another one at once. One decision closes every open report of that nickname.
-    </p>
-    <ReportQueue class="mt-6" />
+    <AuthorPageHeader
+      title="Nickname reports"
+      :back="{ to: '/author', label: 'Author area' }"
+      description="Learners flagged these nicknames on the leaderboard, oldest first. Dismiss keeps a nickname. Reset gives the learner a new starting nickname and they may choose another one at once. One decision closes every open report of that nickname."
+    />
+    <ReportQueue />
   </UContainer>
 </template>

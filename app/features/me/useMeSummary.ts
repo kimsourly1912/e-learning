@@ -1,5 +1,6 @@
 import { ME_SUMMARY_MAX_COURSES } from "#shared/contracts/me";
 import type { MeCourseProgress, MeSummaryView } from "#shared/contracts/me";
+import { writeAuthorHint } from "~/features/auth";
 import { useRpc } from "~/utils/rpc";
 
 // The signed-in summary, asked once per page from the browser (decision 0041). Public pages are cached for everyone,
@@ -8,6 +9,7 @@ import { useRpc } from "~/utils/rpc";
 // failure leaves the signed-out look. Nothing here decides anything: the server did, and checks every request.
 
 export type SignedInSummary = Extract<MeSummaryView, { signedIn: true }>;
+type SavedProfile = NonNullable<SignedInSummary["profile"]>;
 
 interface MeState {
   /** idle: not asked yet; loading: a call is on its way; ready: answered (visitor or learner); failed: any error. */
@@ -15,6 +17,11 @@ interface MeState {
   summary: SignedInSummary | null;
   /** Progress by course slug, for the courses asked so far that the learner started. */
   courses: Record<string, MeCourseProgress>;
+  /**
+   * The nickname and avatar the learner saved on this page (settings), and how many saves so far. An answer to a call
+   * sent before the last save keeps these, so it can't bring the old avatar back.
+   */
+  saved?: { count: number; profile: SavedProfile };
 }
 
 function useMeState() {
@@ -38,6 +45,7 @@ export async function requestMeSummary(options: { courseSlugs?: readonly string[
   if (state.value.status === "idle") state.value = { ...state.value, status: "loading" };
   await Promise.resolve();
   waiting = null;
+  const savesAtSend = state.value.saved?.count ?? 0;
 
   const asked = [...slugs];
   const pieces: string[][] = [];
@@ -47,8 +55,9 @@ export async function requestMeSummary(options: { courseSlugs?: readonly string[
   try {
     const answers = await Promise.all(pieces.map((courseSlugs) => rpc.me.summary({ courseSlugs })));
     const first = answers[0];
+    writeAuthorHint(first?.signedIn === true && first.isAuthor);
     if (!first?.signedIn) {
-      state.value = { status: "ready", summary: null, courses: {} };
+      state.value = { status: "ready", summary: null, courses: {}, saved: state.value.saved };
       return;
     }
     // Keep earlier courses, except the ones asked now: those are replaced by what the answers hold (a course no
@@ -57,10 +66,24 @@ export async function requestMeSummary(options: { courseSlugs?: readonly string[
     for (const answer of answers) {
       if (answer.signedIn) for (const course of answer.courses) courses[course.slug] = course;
     }
-    state.value = { status: "ready", summary: first, courses };
+    const { saved } = state.value;
+    const summary = saved && saved.count !== savesAtSend ? { ...first, profile: saved.profile } : first;
+    state.value = { status: "ready", summary, courses, saved };
   } catch {
-    state.value = { status: "failed", summary: null, courses: {} };
+    state.value = { status: "failed", summary: null, courses: {}, saved: state.value.saved };
   }
+}
+
+/**
+ * After the learner saves their nickname or avatar (settings), shows the saved values in the header at once. An answer
+ * still on its way keeps them (see `saved`); with no answer and none coming, it asks.
+ */
+export function showSavedProfile(profile: SavedProfile) {
+  const state = useMeState();
+  const { summary, status } = state.value;
+  const saved = { count: (state.value.saved?.count ?? 0) + 1, profile: { nickname: profile.nickname, avatarId: profile.avatarId } };
+  state.value = { ...state.value, saved, summary: summary ? { ...summary, profile: saved.profile } : null };
+  if (status === "idle" || status === "failed") void requestMeSummary();
 }
 
 /** The summary for the header and pages: `me` is null for a visitor, while loading and after an error. */

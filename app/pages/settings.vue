@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import type { FormSubmitEvent } from "@nuxt/ui";
 import * as v from "valibot";
 import type { ProfileView } from "#shared/contracts/profile";
-import { nicknameSchema } from "#shared/profiles";
+import { NICKNAME_MAX, avatarIdSchema, nicknameSchema } from "#shared/profiles";
 import type { AvatarId } from "#shared/profiles";
 import { DeleteAccount } from "~/features/accounts";
-import { authClient, authErrorMessage, useTurnstile } from "~/features/auth";
+import { authClient, setSignedIn } from "~/features/auth";
+import { showSavedProfile } from "~/features/me";
 import { AvatarPicker, profileErrorMessage } from "~/features/profiles";
 import { rpcErrorCode, rpcRequestId, useRpc } from "~/utils/rpc";
 
@@ -14,33 +16,25 @@ const toast = useToast();
 const session = authClient.useSession();
 
 const profile = ref<ProfileView | null>(null);
-const nickname = ref("");
-const avatarId = ref<AvatarId>("owl");
-const hideFromLeaderboard = ref(false);
+// Same field schemas the server uses, for early messages only; the server decides.
+const profileSchema = v.object({ nickname: nicknameSchema, avatarId: avatarIdSchema, hideFromLeaderboard: v.boolean() });
+const state = reactive<{ nickname: string; avatarId: AvatarId; hideFromLeaderboard: boolean }>({
+  nickname: "",
+  avatarId: "owl",
+  hideFromLeaderboard: false,
+});
 const loading = ref(true);
 const saving = ref(false);
 const error = ref<string | null>(null);
-const verificationSent = ref(false);
-const sendingVerification = ref(false);
-const verificationError = ref<string | null>(null);
-// Resending sends mail, so it needs a Turnstile token like sign-up (server: CAPTCHA_ENDPOINTS). The widget renders
-// only once the learner asks to resend: while its check runs it takes the page's focus and swallows clicks, so it
-// must not run in the background while they edit their profile.
-const turnstileElement = ref<HTMLElement | null>(null);
-const turnstile = useTurnstile(turnstileElement);
-const resendRequested = ref(false);
-
-// Same schema the server uses, for an early message only; the server decides.
-const nicknameError = computed(() => {
-  const result = v.safeParse(nicknameSchema, nickname.value);
-  return result.success ? null : (result.issues[0]?.message ?? null);
-});
+// Resending the verification link needs Turnstile, which needs its own CSP. It lives on /verify-email (a full page
+// load), so this page keeps the strict CSP and moving here from any page stays client-side.
+const VERIFY_EMAIL_PATH = "/verify-email?returnTo=/settings";
 
 function fill(view: ProfileView) {
   profile.value = view;
-  nickname.value = view.nickname;
-  avatarId.value = view.avatarId;
-  hideFromLeaderboard.value = view.hideFromLeaderboard;
+  state.nickname = view.nickname;
+  state.avatarId = view.avatarId;
+  state.hideFromLeaderboard = view.hideFromLeaderboard;
 }
 
 async function load() {
@@ -58,19 +52,19 @@ async function load() {
   }
 }
 
-async function save() {
-  if (!profile.value || nicknameError.value) return;
+async function save(event: FormSubmitEvent<v.InferOutput<typeof profileSchema>>) {
+  if (!profile.value) return;
   saving.value = true;
   error.value = null;
   try {
     const view = await useRpc().profile.update({
       // The version this form loaded: if the profile changed since, the server answers 409.
       expectedVersion: profile.value.version,
-      nickname: nickname.value.trim(),
-      avatarId: avatarId.value,
-      hideFromLeaderboard: hideFromLeaderboard.value,
+      ...event.data,
     });
     fill(view);
+    // The header shows the new avatar and nickname without a reload.
+    showSavedProfile(view);
     toast.add({ title: "Saved" });
   } catch (caught) {
     const code = rpcErrorCode(caught);
@@ -85,36 +79,9 @@ async function save() {
   }
 }
 
-async function resendVerification() {
-  const email = session.value.data?.user.email;
-  if (!email || sendingVerification.value) return;
-  verificationError.value = null;
-  if (!turnstile.token.value) {
-    // Shows the widget; the watch below sends once the check passes.
-    resendRequested.value = true;
-    return;
-  }
-  resendRequested.value = false;
-  sendingVerification.value = true;
-  const result = await authClient.sendVerificationEmail({
-    email,
-    callbackURL: "/verify-email?returnTo=/settings",
-    fetchOptions: { headers: { "x-captcha-response": turnstile.token.value } },
-  });
-  sendingVerification.value = false;
-  turnstile.reset();
-  if (result.error) verificationError.value = authErrorMessage(result.error);
-  else verificationSent.value = true;
-}
-
-// Sends once per click: resendRequested is cleared when sending starts, so the new token after reset() waits for
-// the next click.
-watch(turnstile.token, (token) => {
-  if (token && resendRequested.value) void resendVerification();
-});
-
 async function signOut() {
   await authClient.signOut();
+  setSignedIn(false);
   await navigateTo("/");
 }
 
@@ -136,7 +103,7 @@ onMounted(load);
       v-if="session.data?.user"
       class="mt-6 border border-default bg-default p-5"
     >
-      <p class="text-[11px] font-medium uppercase tracking-[.08em] text-muted">
+      <p class="text-2xs font-medium uppercase tracking-label text-muted">
         Signed in as
       </p>
       <p class="mt-1 font-medium">
@@ -151,35 +118,14 @@ onMounted(load);
           variant="subtle"
           title="Verify your email to earn points, join the leaderboard and get certificates."
         />
-        <div
-          v-if="resendRequested && !verificationSent"
-          ref="turnstileElement"
-          data-testid="resend-check"
-          class="mt-3"
-        />
-        <UAlert
-          v-if="turnstile.failed.value"
-          class="mt-3"
-          color="warning"
-          variant="subtle"
-          title="The check didn't load. Reload the page and try again."
-        />
         <UButton
           class="mt-3"
           size="sm"
           variant="outline"
-          :loading="sendingVerification || (resendRequested && !turnstile.failed.value)"
-          :disabled="verificationSent"
-          @click="resendVerification"
-        >
-          {{ verificationSent ? "Email sent" : "Send the link again" }}
-        </UButton>
-        <UAlert
-          v-if="verificationError"
-          class="mt-3"
-          color="error"
-          variant="subtle"
-          :title="verificationError"
+          :to="VERIFY_EMAIL_PATH"
+          external
+          label="Send the link again"
+          data-testid="resend-link"
         />
       </div>
       <UButton
@@ -199,33 +145,40 @@ onMounted(load);
       Loading…
     </p>
 
-    <form
+    <UForm
       v-else-if="profile"
+      :schema="profileSchema"
+      :state="state"
       class="mt-4 space-y-6 border border-default bg-default p-5"
-      @submit.prevent="save"
+      @submit="save"
     >
       <UFormField
         label="Nickname"
-        :error="nicknameError ?? undefined"
+        name="nickname"
         :help="nextChange ? `You can change it again on ${nextChange}.` : 'Shown on the leaderboard. You can change it once every 30 days.'"
       >
         <UInput
-          v-model="nickname"
+          v-model="state.nickname"
           :disabled="Boolean(nextChange)"
-          maxlength="20"
+          :maxlength="NICKNAME_MAX"
           class="w-full"
         />
       </UFormField>
 
-      <UFormField label="Avatar">
-        <AvatarPicker v-model="avatarId" />
+      <UFormField
+        label="Avatar"
+        name="avatarId"
+      >
+        <AvatarPicker v-model="state.avatarId" />
       </UFormField>
 
-      <USwitch
-        v-model="hideFromLeaderboard"
-        label="Hide me from the leaderboard"
-        description="You still earn points."
-      />
+      <UFormField name="hideFromLeaderboard">
+        <USwitch
+          v-model="state.hideFromLeaderboard"
+          label="Hide me from the leaderboard"
+          description="You still earn points."
+        />
+      </UFormField>
 
       <UAlert
         v-if="error"
@@ -237,11 +190,10 @@ onMounted(load);
       <UButton
         type="submit"
         :loading="saving"
-        :disabled="Boolean(nicknameError)"
       >
         Save
       </UButton>
-    </form>
+    </UForm>
 
     <UAlert
       v-else-if="error"

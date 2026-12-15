@@ -77,7 +77,7 @@ async function publishLaunchCourse(page: Page, goto: (url: string, options: { wa
   return { slug, title, readingId: reading.id, quizId: quiz.id };
 }
 
-test("ad pages load AdSense with the response's nonce, and a move to a lesson or a legal page leaves no ad script behind", async ({ page, goto, browser }) => {
+test("ad pages load AdSense with the response's nonce, and a move to a lesson or another page leaves no ad script behind", async ({ page, goto, browser }) => {
   test.setTimeout(120_000);
   const suffix = `a${Date.now().toString(36)}`;
   const course = await publishLaunchCourse(page, goto, suffix);
@@ -106,7 +106,7 @@ test("ad pages load AdSense with the response's nonce, and a move to a lesson or
   await expect(visitor.getByTestId("consent-settings")).toBeVisible();
   await expect.poll(() => googleRequests.some((url) => url.includes("adsbygoogle.js"))).toBe(true);
 
-  // The visitor opens the footer's consent link: Google's message opens again.
+  // The visitor opens the consent link: Google's message opens again.
   await visitor.getByTestId("consent-settings").click();
   await expect.poll(() => visitor.evaluate(() => (window as unknown as ConsentStub).revocations)).toBe(1);
 
@@ -132,16 +132,17 @@ test("ad pages load AdSense with the response's nonce, and a move to a lesson or
   expect(await visitor.evaluate(() => "marker" in window)).toBe(false);
   await expectNoAds(visitor, "lesson after a course page");
 
-  // Back to the catalog, then into the privacy policy from the footer: each a full page load with its own CSP.
+  // Back to the catalog, then the header link to the leaderboard (not an ad page): each a full page load with its own
+  // CSP, so no ad script follows the visitor out. The legal pages keep the strict CSP too (the test below).
   const catalogDocument = visitor.waitForResponse((response) => response.request().resourceType() === "document" && new URL(response.url()).pathname === "/courses");
   await visitor.getByRole("link", { name: "Courses", exact: true }).first().click();
   expect((await catalogDocument).headers()["content-security-policy"]).toContain("'strict-dynamic'");
   await expect(visitor.getByTestId("ad-unit")).toHaveCount(1);
-  const privacyDocument = visitor.waitForResponse((response) => response.request().resourceType() === "document" && new URL(response.url()).pathname === "/privacy");
-  await visitor.getByRole("link", { name: "Privacy policy" }).click();
-  expect((await privacyDocument).headers()["content-security-policy"]).not.toContain("nonce-");
-  await expect(visitor.getByRole("heading", { name: "Privacy policy" })).toBeVisible();
-  await expectNoAds(visitor, "privacy after the catalog");
+  const leaderboardDocument = visitor.waitForResponse((response) => response.request().resourceType() === "document" && new URL(response.url()).pathname === "/leaderboard");
+  await visitor.getByRole("link", { name: "Leaderboard", exact: true }).first().click();
+  expect((await leaderboardDocument).headers()["content-security-policy"]).not.toContain("nonce-");
+  await expect(visitor.getByRole("heading", { name: "Leaderboard", level: 1 })).toBeVisible();
+  await expectNoAds(visitor, "leaderboard after the catalog");
 
   expect(withoutBlockedRequests(problems)).toEqual([]);
   await visitorContext.close();
@@ -163,7 +164,7 @@ test("with no answer from Google the consent link stays hidden, and a missing co
   await expect(page.getByTestId("ad-unit")).toHaveCount(0);
 });
 
-test("the privacy policy and the terms render with the strict CSP, no errors and the footer links", async ({ page, goto }) => {
+test("the privacy policy and the terms render with the strict CSP, no errors", async ({ page, goto }) => {
   const problems = collectProblems(page);
   const googleRequests = await blockGoogleAds(page);
   for (const [path, heading] of [["/privacy", "Privacy policy"], ["/terms", "Terms of use"]] as const) {
@@ -180,8 +181,6 @@ test("the privacy policy and the terms render with the strict CSP, no errors and
     // Until the owner has written the text, the page says so; once written, it shows that text and no notes.
     await expect(page.getByTestId("legal-placeholder").or(page.getByTestId("legal-text")), path).toBeVisible();
     await expect(page.getByText("PLACEHOLDER"), path).toHaveCount(0);
-    await expect(page.locator("footer").getByRole("link", { name: "Privacy policy" }), path).toHaveAttribute("href", "/privacy");
-    await expect(page.locator("footer").getByRole("link", { name: "Terms of use" }), path).toHaveAttribute("href", "/terms");
     await expectNoAds(page, path);
   }
   expect(googleRequests).toEqual([]);

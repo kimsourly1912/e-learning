@@ -1,8 +1,13 @@
 <script setup lang="ts">
+import type { FormSubmitEvent } from "@nuxt/ui";
+import * as v from "valibot";
 import type { CourseView, SectionView } from "#shared/contracts/course";
 import type { LessonType } from "#shared/courses";
-import { formatDuration, parseVideoLink } from "#shared/courses";
+import { formatDuration, parseVideoLink, sectionTitleSchema } from "#shared/courses";
 import { useRpc } from "~/utils/rpc";
+import { lessonFormSchema } from "./form-schemas";
+import { LESSON_TYPE_ICONS } from "./lesson-types";
+import type { LessonFormData } from "./form-schemas";
 import { useAuthorErrors } from "./useAuthorErrors";
 
 // The course outline: sections and their lessons. Every change returns the whole course again; the page takes it
@@ -13,23 +18,22 @@ const props = defineProps<{ course: CourseView }>();
 const emit = defineEmits<{ update: [course: CourseView, ownVersionBump: boolean] }>();
 const { report } = useAuthorErrors();
 
+const sectionSchema = v.object({ title: sectionTitleSchema });
+type SectionFormData = v.InferOutput<typeof sectionSchema>;
+
 const busy = ref(false);
-const newSectionTitle = ref("");
+const newSection = reactive({ title: "" });
+const newSectionForm = useTemplateRef("newSectionForm");
 const renaming = ref<{ id: string; title: string; version: number } | null>(null);
 const adding = ref<{ sectionId: string; type: LessonType; title: string; minutes: number; seconds: number; videoLink: string } | null>(null);
 
-const TYPE_ICONS: Record<LessonType, string> = {
-  video: "i-lucide-video",
-  document: "i-lucide-file-text",
-  quiz: "i-lucide-list-checks",
-};
 const TYPE_ITEMS = [
   { label: "Video", value: "video" },
   { label: "Document", value: "document" },
   { label: "Quiz", value: "quiz" },
 ];
 
-const parsedVideo = computed(() => (adding.value?.type === "video" ? parseVideoLink(adding.value.videoLink) : null));
+const addingSchema = computed(() => lessonFormSchema(adding.value?.type ?? "video"));
 
 async function run(work: () => Promise<CourseView>, ownVersionBump = false) {
   busy.value = true;
@@ -48,16 +52,17 @@ async function run(work: () => Promise<CourseView>, ownVersionBump = false) {
   }
 }
 
-async function addSection() {
-  const title = newSectionTitle.value.trim();
-  if (!title) return;
-  if (await run(() => useRpc().section.create({ courseId: props.course.id, title }))) newSectionTitle.value = "";
+async function addSection(event: FormSubmitEvent<SectionFormData>) {
+  if (await run(() => useRpc().section.create({ courseId: props.course.id, title: event.data.title }))) {
+    newSection.title = "";
+    newSectionForm.value?.clear();
+  }
 }
 
-async function saveRename() {
+async function saveRename(event: FormSubmitEvent<SectionFormData>) {
   if (!renaming.value) return;
-  const { id, title, version } = renaming.value;
-  if (await run(() => useRpc().section.update({ id, expectedVersion: version, title: title.trim() }))) renaming.value = null;
+  const { id, version } = renaming.value;
+  if (await run(() => useRpc().section.update({ id, expectedVersion: version, title: event.data.title }))) renaming.value = null;
 }
 
 function moved<T>(list: T[], index: number, offset: number) {
@@ -96,15 +101,17 @@ function startAdding(sectionId: string) {
   adding.value = { sectionId, type: "video", title: "", minutes: 5, seconds: 0, videoLink: "" };
 }
 
-async function addLesson() {
+async function addLesson(event: FormSubmitEvent<LessonFormData>) {
   const form = adding.value;
-  if (!form || !form.title.trim()) return;
-  const base = { sectionId: form.sectionId, title: form.title.trim(), durationSeconds: form.minutes * 60 + form.seconds };
+  if (!form) return;
+  const { title, minutes, seconds, videoLink } = event.data;
+  const base = { sectionId: form.sectionId, title, durationSeconds: minutes * 60 + seconds };
   busy.value = true;
   try {
     if (form.type === "video") {
-      if (!parsedVideo.value) return;
-      await useRpc().lesson.create({ ...base, type: "video", video: parsedVideo.value });
+      const video = parseVideoLink(videoLink);
+      if (!video) return;
+      await useRpc().lesson.create({ ...base, type: "video", video });
     } else {
       await useRpc().lesson.create({ ...base, type: form.type });
     }
@@ -126,7 +133,7 @@ function otherSections(section: SectionView) {
   <div class="space-y-4">
     <p
       v-if="props.course.sections.length === 0"
-      class="text-sm text-muted"
+      class="border border-dashed border-default bg-default p-6 text-center text-sm text-muted"
     >
       No sections yet. Add the first one below.
     </p>
@@ -139,18 +146,28 @@ function otherSections(section: SectionView) {
     >
       <div class="border-b border-default px-4 py-3">
         <div class="flex flex-wrap items-center gap-2">
-          <template v-if="renaming?.id === section.id">
-            <UInput
-              v-model="renaming.title"
-              aria-label="Section title"
-              maxlength="120"
-              class="min-w-64 flex-1"
-              @keydown.enter="saveRename"
-            />
+          <UForm
+            v-if="renaming?.id === section.id"
+            :schema="sectionSchema"
+            :state="renaming"
+            class="flex w-full flex-wrap items-start gap-2"
+            @submit="saveRename"
+          >
+            <UFormField
+              name="title"
+              class="w-full min-w-0 flex-1 sm:min-w-64"
+            >
+              <UInput
+                v-model="renaming.title"
+                aria-label="Section title"
+                maxlength="120"
+                class="w-full"
+              />
+            </UFormField>
             <UButton
+              type="submit"
               size="sm"
               :loading="busy"
-              @click="saveRename"
             >
               Save
             </UButton>
@@ -162,11 +179,16 @@ function otherSections(section: SectionView) {
             >
               Cancel
             </UButton>
-          </template>
+          </UForm>
           <template v-else>
-            <h3 class="text-base font-semibold">
-              {{ sectionIndex + 1 }}. {{ section.title }}
-            </h3>
+            <div class="min-w-0">
+              <p class="text-2xs font-medium uppercase tracking-label text-muted">
+                Section {{ sectionIndex + 1 }} · {{ section.lessons.length }} {{ section.lessons.length === 1 ? "lesson" : "lessons" }}
+              </p>
+              <h3 class="text-base font-semibold break-words">
+                {{ sectionIndex + 1 }}. {{ section.title }}
+              </h3>
+            </div>
             <span class="ms-auto flex gap-1">
               <UButton
                 size="sm"
@@ -219,36 +241,42 @@ function otherSections(section: SectionView) {
         <li
           v-for="(lesson, lessonIndex) in section.lessons"
           :key="lesson.id"
-          class="flex flex-wrap items-center gap-2 py-2"
+          class="flex flex-wrap items-center gap-x-3 gap-y-2 py-3"
         >
-          <UIcon
-            :name="TYPE_ICONS[lesson.type]"
-            class="size-4 text-muted"
-          />
-          <NuxtLink
-            :to="`/author/courses/${props.course.id}/lessons/${lesson.id}`"
-            class="font-medium hover:underline"
-          >
-            {{ lesson.title }}
-          </NuxtLink>
-          <span class="text-sm text-muted">{{ formatDuration(lesson.durationSeconds) }}</span>
-          <UBadge
-            v-if="lesson.hasPdf"
-            size="sm"
-            variant="subtle"
-            color="neutral"
-          >
-            PDF
-          </UBadge>
-          <UBadge
-            v-if="lesson.type === 'quiz'"
-            size="sm"
-            variant="subtle"
-            :color="lesson.questionCount > 0 ? 'neutral' : 'warning'"
-          >
-            {{ lesson.questionCount === 0 ? "No questions yet" : `${lesson.questionCount} question${lesson.questionCount === 1 ? "" : "s"}` }}
-          </UBadge>
-          <span class="ms-auto flex items-center gap-1">
+          <span class="flex size-8 shrink-0 items-center justify-center border border-default bg-muted">
+            <UIcon
+              :name="LESSON_TYPE_ICONS[lesson.type]"
+              class="size-4 text-muted"
+            />
+          </span>
+          <div class="min-w-0 flex-1">
+            <NuxtLink
+              :to="`/author/courses/${props.course.id}/lessons/${lesson.id}`"
+              class="font-medium break-words hover:underline"
+            >
+              {{ lesson.title }}
+            </NuxtLink>
+            <div class="mt-0.5 flex flex-wrap items-center gap-2">
+              <span class="text-sm text-muted tabular-nums">{{ formatDuration(lesson.durationSeconds) }}</span>
+              <UBadge
+                v-if="lesson.hasPdf"
+                size="sm"
+                variant="subtle"
+                color="neutral"
+              >
+                PDF
+              </UBadge>
+              <UBadge
+                v-if="lesson.type === 'quiz'"
+                size="sm"
+                variant="subtle"
+                :color="lesson.questionCount > 0 ? 'neutral' : 'warning'"
+              >
+                {{ lesson.questionCount === 0 ? "No questions yet" : `${lesson.questionCount} question${lesson.questionCount === 1 ? "" : "s"}` }}
+              </UBadge>
+            </div>
+          </div>
+          <span class="flex items-center gap-1 max-sm:w-full max-sm:justify-end">
             <USelect
               v-if="otherSections(section).length > 0"
               :items="otherSections(section)"
@@ -290,22 +318,29 @@ function otherSections(section: SectionView) {
         </li>
       </ul>
 
-      <form
+      <UForm
         v-if="adding?.sectionId === section.id"
+        :schema="addingSchema"
+        :state="adding"
         class="mt-4 space-y-3 border border-default bg-muted p-3"
-        @submit.prevent="addLesson"
+        @submit="addLesson"
       >
         <div class="flex flex-wrap gap-3">
-          <UFormField label="Type">
+          <UFormField
+            label="Type"
+            name="type"
+            class="max-sm:w-full"
+          >
             <USelect
               v-model="adding.type"
               :items="TYPE_ITEMS"
-              class="w-72"
+              class="w-full sm:w-72"
             />
           </UFormField>
           <UFormField
             label="Title"
-            class="min-w-64 flex-1"
+            name="title"
+            class="w-full min-w-0 flex-1 sm:min-w-64"
           >
             <UInput
               v-model="adding.title"
@@ -317,7 +352,7 @@ function otherSections(section: SectionView) {
         <UFormField
           v-if="adding.type === 'video'"
           label="YouTube or Vimeo link"
-          :error="adding.videoLink && !parsedVideo ? 'Paste a YouTube or Vimeo video link' : undefined"
+          name="videoLink"
         >
           <UInput
             v-model="adding.videoLink"
@@ -326,7 +361,10 @@ function otherSections(section: SectionView) {
           />
         </UFormField>
         <div class="flex items-end gap-3">
-          <UFormField :label="adding.type === 'video' ? 'Video length: minutes' : 'Estimated time: minutes'">
+          <UFormField
+            :label="adding.type === 'video' ? 'Video length: minutes' : 'Estimated time: minutes'"
+            name="minutes"
+          >
             <UInputNumber
               v-model="adding.minutes"
               :min="0"
@@ -334,7 +372,10 @@ function otherSections(section: SectionView) {
               class="w-32"
             />
           </UFormField>
-          <UFormField label="Seconds">
+          <UFormField
+            label="Seconds"
+            name="seconds"
+          >
             <UInputNumber
               v-model="adding.seconds"
               :min="0"
@@ -347,7 +388,6 @@ function otherSections(section: SectionView) {
           <UButton
             type="submit"
             :loading="busy"
-            :disabled="!adding.title.trim() || (adding.type === 'video' && !parsedVideo) || adding.minutes * 60 + adding.seconds < 1"
           >
             Add lesson
           </UButton>
@@ -359,7 +399,7 @@ function otherSections(section: SectionView) {
             Cancel
           </UButton>
         </div>
-      </form>
+      </UForm>
       <UButton
         v-else
         class="mt-3"
@@ -373,26 +413,34 @@ function otherSections(section: SectionView) {
       </div>
     </div>
 
-    <form
-      class="flex flex-wrap items-end gap-2 border border-default bg-default p-4"
-      @submit.prevent="addSection"
+    <UForm
+      ref="newSectionForm"
+      :schema="sectionSchema"
+      :state="newSection"
+      :validate-on="['input']"
+      class="flex flex-wrap items-start gap-2 border border-default bg-default p-4"
+      @submit="addSection"
     >
-      <UFormField label="New section">
+      <UFormField
+        label="New section"
+        name="title"
+        class="max-sm:w-full"
+      >
         <UInput
-          v-model="newSectionTitle"
+          v-model="newSection.title"
           placeholder="Getting started"
           maxlength="120"
-          class="w-72"
+          class="w-full sm:w-72"
         />
       </UFormField>
       <UButton
         type="submit"
+        class="mt-6"
         icon="i-lucide-plus"
         :loading="busy"
-        :disabled="!newSectionTitle.trim()"
       >
         Add section
       </UButton>
-    </form>
+    </UForm>
   </div>
 </template>

@@ -2,11 +2,21 @@
 
 - Pages live in `app/pages/`. Feature UI lives in `app/features/<feature>/` with an `index.ts` as its only door.
 - `app/components/` holds shared UI only. Feature components stay in their feature folder.
-- Use Nuxt UI components before writing custom ones.
+- Read [docs/design/ui-standard.md](../docs/design/ui-standard.md) before writing or changing a template. In short:
+  - Nuxt UI 4 component for every control (`UButton`, `UInput`, `USelect`, `UAlert`, `UBadge`, `UModal`, `UIcon`…),
+    never `<button>`, `<select>`, `<textarea>`, `<form>`. Check props in the installed version, not memory.
+  - Semantic tokens only: `text-muted`, `bg-default`, `border-default`, `text-accent`, `text-error`… Never
+    `text-neutral-500`, `text-orange-700`, `bg-white`, and never `dark:` (tokens already switch).
+  - No arbitrary values for type, colour, spacing, radius or shadow (`text-[11px]` is `text-2xs`, `tracking-[.08em]`
+    is `tracking-label`). Arbitrary values are for layout geometry only (grid templates).
+  - Flat look: no rounding, shadows or gradients; cards are `border border-default bg-default p-5`.
+  - `test/unit/ui-standard.test.ts` enforces these.
 - Rendering: home, catalog, course page, `/verify/<id>` and legal pages render on the server. Lesson player,
   quiz, exam, settings and the author area are SPA (set with `routeRules`). See [docs/architecture.md](../docs/architecture.md).
 - No ads on lesson, quiz or exam pages. Those pages keep the strict CSP.
 - Hiding a button is never the protection. The server checks every rule.
 - Never send or store a user id, role or score that the server should decide.
-- Forms validate with the same Valibot schema the server uses (from `shared/`), for better messages only.
+- Every form is a `UForm` with a Valibot schema built from the field schemas the server uses (`shared/`), for
+  better messages only. No raw `<form>`, no `required`/`minlength`. Read [docs/design/ui-standard.md](../docs/design/ui-standard.md#forms)
+  before building or changing a form.
 - An edit form sends the `version` it loaded as `expectedVersion`, and shows a clear message on 409.

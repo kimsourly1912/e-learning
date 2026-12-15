@@ -106,22 +106,25 @@ onMounted(load);
       <h2 class="text-base font-semibold">
         Questions
       </h2>
-      <span
+      <UBadge
         v-if="quiz"
-        class="text-sm text-muted"
-      >{{ quiz.questions.length }}</span>
+        size="sm"
+        variant="subtle"
+        color="neutral"
+        class="tabular-nums"
+      >
+        {{ quiz.questions.length }}
+      </UBadge>
     </div>
     <p class="text-sm text-muted">
       Learners need 70% to pass. They see the explanations after each try. A quiz needs at least one question
       before the course can be published.
     </p>
 
-    <p
+    <AuthorLoading
       v-if="!quiz"
-      class="text-muted"
-    >
-      Loading…
-    </p>
+      :rows="1"
+    />
     <template v-else>
       <div
         v-for="(item, index) in quiz.questions"
@@ -141,8 +144,8 @@ onMounted(load);
           v-else
           class="flex flex-wrap items-start gap-2"
         >
-          <span class="text-sm text-muted">{{ index + 1 }}.</span>
-          <p class="min-w-0 flex-1 whitespace-pre-line">
+          <span class="flex size-6 shrink-0 items-center justify-center border border-default bg-muted text-xs font-medium tabular-nums">{{ index + 1 }}</span>
+          <p class="min-w-0 flex-1 whitespace-pre-line break-words">
             {{ item.question.prompt }}
           </p>
           <UBadge

@@ -175,7 +175,7 @@ const resultsById = computed(() => new Map((result.value?.results ?? []).map((it
           <div
             v-if="resultsById.get(question.id)"
             class="mt-4 space-y-1 border-l-2 pl-3"
-            :class="resultsById.get(question.id)?.correct ? 'border-green-600' : 'border-red-600'"
+            :class="resultsById.get(question.id)?.correct ? 'border-success' : 'border-error'"
             data-testid="question-result"
           >
             <p

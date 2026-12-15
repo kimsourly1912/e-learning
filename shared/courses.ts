@@ -91,6 +91,12 @@ export type VideoInput = v.InferOutput<typeof videoSchema>;
 const YOUTUBE_HOSTS = new Set(["youtube.com", "www.youtube.com", "m.youtube.com", "youtube-nocookie.com", "www.youtube-nocookie.com"]);
 const VIMEO_HOSTS = new Set(["vimeo.com", "www.vimeo.com", "player.vimeo.com"]);
 
+/** A pasted YouTube or Vimeo link, for the lesson forms. The server checks the parsed video again (videoSchema). */
+export const videoLinkSchema = v.pipe(
+  v.string(),
+  v.check((input) => parseVideoLink(input) !== null, "Paste a YouTube or Vimeo video link"),
+);
+
 /**
  * Reads a pasted YouTube or Vimeo link (or a bare id) into a source and id. Null if it isn't one.
  * Only a helper for the form: the server checks the id format again.

@@ -2,7 +2,7 @@
 import { formatEstimatedTime } from "#shared/catalog";
 import { EXAM_PASS_PERCENT } from "#shared/exams";
 import { AdUnit, useAdSense } from "~/features/ads";
-import { useSignedIn } from "~/features/auth";
+import { useAccountView, useSignedIn, useSignedInKnown } from "~/features/auth";
 import { AccountBenefits, catalogPath, lessonPath, PublicOutline } from "~/features/catalog";
 import { CourseProgress, useMeCourses } from "~/features/me";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
@@ -16,6 +16,9 @@ definePageMeta({ layout: "public" });
 const route = useRoute();
 const siteUrl = useRuntimeConfig().public.siteUrl;
 const signedIn = useSignedIn();
+// Until known (while the page hydrates), both views render and the <html> class picks one (decision 0043).
+const { showMember, showVisitor, memberClass, visitorClass } = useAccountView();
+const known = useSignedInKnown();
 const rpc = useRpc();
 const slug = computed(() => String(route.params.slug ?? ""));
 
@@ -72,7 +75,7 @@ useHead({ link: [{ rel: "canonical", href: () => pageUrl.value }] });
       <div>
         <NuxtLink
           :to="catalogPath({ category: course.category.slug })"
-          class="text-[11px] font-medium uppercase tracking-[.08em] text-muted hover:underline"
+          class="text-2xs font-medium uppercase tracking-label text-muted hover:underline"
         >
           {{ course.category.name }}
         </NuxtLink>
@@ -116,7 +119,7 @@ useHead({ link: [{ rel: "canonical", href: () => pageUrl.value }] });
             class="mt-4"
             :course-slug="course.slug"
             :sections="course.sections"
-            :signed-in="signedIn"
+            :signed-in="known ? signedIn : null"
           />
         </section>
       </div>
@@ -139,9 +142,22 @@ useHead({ link: [{ rel: "canonical", href: () => pageUrl.value }] });
               :href="startPath"
               external
               block
-              :label="progress ? 'Continue learning' : signedIn ? 'Start learning' : 'Start learning free'"
               data-testid="start-learning"
-            />
+            >
+              <template v-if="progress">
+                Continue learning
+              </template>
+              <template v-else>
+                <span
+                  v-if="showMember"
+                  :class="memberClass"
+                >Start learning</span>
+                <span
+                  v-if="showVisitor"
+                  :class="visitorClass"
+                >Start learning free</span>
+              </template>
+            </UButton>
             <p
               v-else
               class="text-muted"
@@ -155,7 +171,10 @@ useHead({ link: [{ rel: "canonical", href: () => pageUrl.value }] });
             :progress="progress"
           />
         </section>
-        <AccountBenefits v-if="!signedIn" />
+        <AccountBenefits
+          v-if="showVisitor"
+          :class="visitorClass"
+        />
         <AdUnit />
       </aside>
     </div>

@@ -45,3 +45,7 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0039](0039-legal-pages-show-the-owners-text-and-ads-use-one-unit.md) | Legal pages show the owner's text below a marker; ads use one responsive unit | Accepted |
 | [0040](0040-inter-from-the-npm-package.md) | Inter comes from the npm package, not @nuxt/fonts | Accepted |
 | [0041](0041-signed-in-summary-after-page-load.md) | One signed-in summary call after page load feeds the learner bits on cached pages | Accepted |
+| [0042](0042-light-and-dark-mode.md) | Light and dark mode, following the device until the visitor chooses | Accepted |
+| [0043](0043-signed-in-hint-before-paint.md) | A signed-in hint set before paint keeps the account links from jumping on load | Accepted |
+| [0044](0044-forms-use-uform-and-valibot.md) | Forms use UForm with Valibot schemas from shared/, never the browser's own checks | Accepted |
+| [0045](0045-author-link-hint-before-paint.md) | The author's account links to the author area on every page, with a hint set before paint | Accepted |

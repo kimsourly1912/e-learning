@@ -28,6 +28,10 @@ test("me.summary: a visitor is signed out; a learner sees their progress, streak
   await learner.goto(`${HOST}/sign-in?returnTo=/my-learning`);
   await signIn(learner, email, password);
   await learner.waitForURL((url) => url.pathname === "/my-learning");
+  const emptyLearning = learner.getByTestId("my-learning-empty");
+  await expect(emptyLearning.getByRole("heading", { name: "Start your first course" })).toBeVisible();
+  await expect(emptyLearning.getByRole("link", { name: "Browse courses" })).toHaveAttribute("href", "/courses");
+  await expect(emptyLearning.locator("svg")).toBeVisible();
 
   // Start the course and finish one of its two readings. A seeded account has no profile row (no sign-up hook), and
   // the summary never makes one, so open it the way the settings page does.
@@ -58,5 +62,26 @@ test("me.summary: a visitor is signed out; a learner sees their progress, streak
   });
   expect(raw.status()).toBe(200);
   expect(raw.headers()["cache-control"]).toBe("private, no-store");
+
+  // A certificate outage leaves the real course list available, and retry restores the missing section.
+  const pendingCertificates = Promise.withResolvers<undefined>();
+  await learner.route((url) => url.pathname === "/rpc/certificate/listMine", async (route) => {
+    await pendingCertificates.promise;
+    await route.fulfill({ status: 503, json: {} });
+  }, { times: 1 });
+  await learner.reload({ waitUntil: "domcontentloaded" });
+  try {
+    await expect(learner.getByTestId("my-learning-loading")).toBeVisible();
+    await expect(emptyLearning).toHaveCount(0);
+  } finally {
+    pendingCertificates.resolve(undefined);
+  }
+  const alert = learner.getByRole("alert").filter({ hasText: "Couldn’t load your certificates" });
+  await expect(alert).toBeVisible();
+  await expect(learner.getByTestId(`my-course-${course.slug}`)).toContainText("1 of 2 lessons done");
+  await alert.getByRole("button", { name: "Try again" }).click();
+  await expect(alert).toHaveCount(0);
+  await expect(learner.getByRole("heading", { name: "No certificates yet" })).toBeVisible();
+  await expect(learner.getByTestId(`my-course-${course.slug}`).getByRole("link", { name: "Continue" })).toBeVisible();
   await context.close();
 });

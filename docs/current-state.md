@@ -23,7 +23,7 @@ Rewritten at the end of each milestone. Last update: redesign group 2 part B (20
 - **Auth and profiles (M3):** Better Auth used directly (0013): Google + email/password, verification, reset;
   DB sessions idle 7 d, absolute 30 d (enforced on `/api/auth/*` and `/rpc`). `user.is_author` set by hand.
   Turnstile on sign-up and reset. Email through Cloudflare Email Sending via the outbox (0014). Profiles: nickname
-  rules, 8 preset avatars, certificate name (Latin only for v1, locked after the first certificate: trigger
+  rules, 8 illustrated animal avatars, certificate name (Latin only for v1, locked after the first certificate: trigger
   `profiles_certificate_name_locked`, 409 `CERTIFICATE_NAME_LOCKED`, decision 0029).
 - **Authoring (M4, M5):** categories, courses, sections, lessons (video, document, quiz), questions (six types,
   content and answer key apart, 0021; only listed files read keys, `test/unit/answer-keys.test.ts`). Every edit takes
@@ -65,18 +65,21 @@ Rewritten at the end of each milestone. Last update: redesign group 2 part B (20
   setup list and restore runbook. Server (part A): nonce CSP on ad pages while `NUXT_PUBLIC_ADSENSE_CLIENT` is set,
   `noindex` unless `NUXT_SEARCH_INDEXING=true`, `/ads.txt`, backup Worker (`wrangler.backup.jsonc`, `server/backup/`),
   `deploy-production.yml`. UI (part B): `/privacy` and `/terms` (`app/features/legal`, text from `docs/legal` below the
-  marker, "being written" until the owner writes it), footer on every page (`app/components/SiteFooter.vue`; its consent
+  marker, "being written" until the owner writes it), no footer, nothing links to them (`app/components/SiteFooter.vue` is only the consent
   link only on ad pages, for visitors Google's EU message applies to), one
   `AdUnit` box on home, catalog and course pages (`app/features/ads`, needs `NUXT_PUBLIC_ADSENSE_SLOT`), loader tag from
   the server only and never on a 404 course page, `ad-boundary` plugin makes ad/non-ad moves full page loads; e2e
   browsers never resolve Google's ad hosts (`playwright.config.ts`). Specs: `test/e2e/launch.spec.ts`
   (also the full sign-up to "Valid" flow), `smoke.spec.ts`.
+- **Header:** sticky; below `sm` the text links are in a menu button (chip hidden under 400px); a signed-in hint set before paint keeps it from jumping on load (0043); the author's account gets "Author area" instead of My learning, with its own hint (0045).
 - **Redesign:** done, parts 1-6 (tokens, header, home, catalog, course, player, quiz, exam, my learning, leaderboard,
-  certificate and verify pages, auth, settings, author pages) plus the [NEW] items that need no server call
+  certificate and verify pages, auth, settings, author pages), dark mode (0042), plus the [NEW] items that need no server call
   (player note, exam low-time line, reset link, author sub-bar, stats tiles, "Continue learning"). Group 2 (decision
   0041): `me.summary` (server) and its UI (`app/features/me`: `useMeSummary`/`useMeCourses` ask once per page in the
   browser; header chip and preset avatar, card bars, home Continue and streak, course aside progress panel; e2e
   `signed-in-ui.spec.ts`). Still skipped: QR panel and course box on the verify page (docs/design/new-look.md).
+- **Learner UI:** home, catalog, My learning and leaderboard show empty, loading and retry states.
+- **UI:** [design/ui-standard.md](design/ui-standard.md) (Nuxt UI, tokens, `UForm`, 0044), checked by `ui-standard.test`.
 - **Tests and CI:** Vitest projects unit, server (SQLite), d1 (local D1), nuxt (components); Playwright on the built
   staging Worker (one spec per milestone "done when"). CI: lint, typecheck, audit, tests, staging build, Worker
   config check, e2e. `deploy-staging.yml` runs after CI on main. Every guard is proven by removing it once.

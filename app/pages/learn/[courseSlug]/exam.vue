@@ -127,7 +127,7 @@ const needsName = computed(() => view.value?.status === "ready" && (view.value.c
     </p>
 
     <template v-else>
-      <p class="text-[11px] font-medium uppercase tracking-[.08em] text-muted">
+      <p class="text-2xs font-medium uppercase tracking-label text-muted">
         {{ view.course.title }}
       </p>
       <h1 class="mt-1 text-2xl font-semibold tracking-tight">

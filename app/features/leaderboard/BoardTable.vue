@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { BoardEntry } from "#shared/contracts/leaderboard";
+import BoardStateIcon from "./BoardStateIcon.vue";
 
 // One board: rank, avatar, nickname and points. Your own row is highlighted (the server says which, from the session).
 // The report button is for signed-in verified learners and never on your own row; the page decides `canReport`.
@@ -9,20 +10,37 @@ defineProps<{
   canReport: boolean;
   /** Nicknames this browser already reported, so their button stays off. */
   reported: ReadonlySet<string>;
-  emptyText: string;
+  emptyTitle: string;
+  emptyDescription?: string;
+  compact?: boolean;
   testId: string;
 }>();
 const emit = defineEmits<{ report: [nickname: string] }>();
 </script>
 
 <template>
-  <p
+  <div
     v-if="entries.length === 0"
-    class="border border-default bg-default p-4 text-muted"
+    class="flex gap-3 border border-default bg-default p-5"
+    :class="compact ? 'items-center' : 'min-h-56 flex-col items-center justify-center text-center'"
     :data-testid="`${testId}-empty`"
   >
-    {{ emptyText }}
-  </p>
+    <BoardStateIcon kind="empty" />
+    <div>
+      <component
+        :is="compact ? 'h3' : 'h2'"
+        class="text-base font-semibold"
+      >
+        {{ emptyTitle }}
+      </component>
+      <p
+        v-if="emptyDescription"
+        class="mt-1 text-sm text-muted"
+      >
+        {{ emptyDescription }}
+      </p>
+    </div>
+  </div>
   <ol
     v-else
     class="divide-y divide-default border border-default bg-default"
@@ -42,13 +60,13 @@ const emit = defineEmits<{ report: [nickname: string] }>();
         alt=""
         width="36"
         height="36"
-        class="size-9 shrink-0 border border-default"
+        class="size-9 shrink-0"
       >
       <span class="min-w-0 flex-1 truncate font-medium">
         {{ entry.nickname }}
         <span
           v-if="entry.isMe"
-          class="ms-1 text-xs font-normal text-orange-700"
+          class="ms-1 text-xs font-normal text-accent"
         >(you)</span>
       </span>
       <span class="shrink-0 tabular-nums">{{ entry.points }} pts</span>

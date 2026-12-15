@@ -29,13 +29,13 @@ describe("AuthorStatsTable", () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]!.text()).toContain("SQL basics");
     expect(rows[0]!.text()).toContain("published");
-    expect(rows[0]!.findAll("td").map((cell) => cell.text())).toEqual(["5", "20", "75%", "3 / 4", "3"]);
+    expect(rows[0]!.findAll("[data-testid=stats-value]").map((cell) => cell.text())).toEqual(["5", "20", "75%", "3 / 4", "3"]);
     // No closed try: the pass rate is a dash, not 0%.
-    expect(rows[1]!.findAll("td").map((cell) => cell.text())).toEqual(["0", "0", "—", "0 / 0", "0"]);
+    expect(rows[1]!.findAll("[data-testid=stats-value]").map((cell) => cell.text())).toEqual(["0", "0", "—", "0 / 0", "0"]);
     expect(rows[1]!.text()).toContain("draft");
     const totals = wrapper.get("[data-testid=stats-totals]");
     expect(totals.text()).toContain("All courses");
-    expect(totals.findAll("td").map((cell) => cell.text())).toEqual(["6", "21", "75%", "3 / 4", "3"]);
+    expect(totals.findAll("[data-testid=stats-value]").map((cell) => cell.text())).toEqual(["6", "21", "75%", "3 / 4", "3"]);
     // The three tiles repeat the totals row.
     expect(wrapper.get("[data-testid=stats-tile-learners]").text()).toBe("6");
     expect(wrapper.get("[data-testid=stats-tile-completions]").text()).toBe("21");

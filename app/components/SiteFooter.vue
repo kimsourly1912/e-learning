@@ -2,10 +2,10 @@
 import { adsenseClient, isAdPage } from "#shared/utils/ad-pages";
 import { openConsentChoices, watchConsentApplies } from "~/features/ads";
 
-// The footer of every page: the legal pages, and while ads are on, a way to reopen Google's consent message. That message
-// is loaded by the AdSense code, which only the ad pages load, so the button is only there, and only for visitors the
-// message applies to (the EEA, the UK, Switzerland): anywhere else it would do nothing. Google's script says which, in
-// the browser, so the server renders no button and it appears once Google answers.
+// No footer on the site: nothing links the legal pages (the owner's choice). The one thing here is the way to reopen Google's
+// consent message while ads are on. That message is loaded by the AdSense code, which only the ad pages load, so the
+// button is only there, and only for visitors the message applies to (the EEA, the UK, Switzerland). Google's script says
+// which, in the browser, so the server renders nothing and the button appears once Google answers.
 
 const route = useRoute();
 const adsOn = adsenseClient(useRuntimeConfig().public.adsenseClient) !== undefined;
@@ -24,29 +24,21 @@ onMounted(() => {
 </script>
 
 <template>
-  <footer class="border-t border-default bg-default">
-    <UContainer class="flex flex-wrap items-center gap-x-6 gap-y-2 py-6 text-[13px] text-muted">
-      <NuxtLink
-        to="/privacy"
-        class="hover:text-default"
-      >
-        Privacy policy
-      </NuxtLink>
-      <NuxtLink
-        to="/terms"
-        class="hover:text-default"
-      >
-        Terms of use
-      </NuxtLink>
-      <button
-        v-if="showConsentLink"
-        type="button"
-        class="hover:text-default"
+  <footer
+    v-if="showConsentLink"
+    class="border-t border-default bg-default"
+  >
+    <UContainer class="py-6">
+      <UButton
+        color="neutral"
+        variant="link"
+        size="xs"
+        class="p-0"
         data-testid="consent-settings"
         @click="openConsentChoices"
       >
         Privacy and cookie settings
-      </button>
+      </UButton>
     </UContainer>
   </footer>
 </template>

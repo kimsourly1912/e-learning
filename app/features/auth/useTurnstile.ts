@@ -42,6 +42,7 @@ export function useTurnstile(element: Ref<HTMLElement | null>) {
   const failed = ref(false);
   const scriptReady = ref(false);
   const siteKey = useRuntimeConfig().public.turnstileSiteKey;
+  const colorMode = useColorMode();
   let widgetId: string | undefined;
 
   function removeWidget() {
@@ -55,6 +56,7 @@ export function useTurnstile(element: Ref<HTMLElement | null>) {
     if (!target || !window.turnstile) return;
     widgetId = window.turnstile.render(target, {
       sitekey: siteKey,
+      theme: colorMode.value === "dark" ? "dark" : "light",
       callback: (value: string) => { token.value = value; failed.value = false; },
       "expired-callback": () => { token.value = null; },
       "error-callback": () => { token.value = null; failed.value = true; },

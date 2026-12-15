@@ -163,3 +163,49 @@ test("done when: the boards order two learners (a tie goes to the first), a hidd
 
   expect(problems).toEqual([]);
 });
+
+test("an unavailable weekly board can be retried while the all-time board stays available", async ({ page, goto }) => {
+  const pendingWeekly = Promise.withResolvers<undefined>();
+  let weeklyRequests = 0;
+  await page.route((url) => url.pathname === "/rpc/leaderboard/weekly", async (route) => {
+    weeklyRequests += 1;
+    if (weeklyRequests === 1) {
+      await pendingWeekly.promise;
+      await route.fulfill({ status: 503, json: {} });
+      return;
+    }
+    await route.fulfill({
+      json: {
+        json: {
+          weekStart: "2026-12-14",
+          entries: [],
+          me: null,
+          lastWeek: { weekStart: "2026-12-07", entries: [] },
+        },
+      },
+    });
+  });
+  await page.route((url) => url.pathname === "/rpc/leaderboard/allTime", async (route) => {
+    await route.fulfill({ json: { json: { entries: [], me: null } } });
+  });
+
+  try {
+    await goto("/leaderboard", { waitUntil: "hydration" });
+    await expect(page.getByTestId("board-loading")).toBeVisible();
+    await expect(page.getByTestId("board-weekly-empty")).toHaveCount(0);
+    await openAllTime(page);
+    await expect(page.getByTestId("board-all-time-empty")).toHaveText(/No rankings yet/);
+  } finally {
+    pendingWeekly.resolve(undefined);
+  }
+
+  await page.getByRole("tab", { name: "Weekly", exact: true }).click();
+  const error = page.getByTestId("board-error");
+  await expect(error).toContainText("Couldn’t load the weekly leaderboard");
+  await expect(error.locator("svg circle")).toBeVisible();
+  await expect(page.getByTestId("board-weekly-empty")).toHaveCount(0);
+  await page.getByTestId("board-retry").click();
+  await expect(page.getByTestId("board-weekly-empty").locator("svg path")).toBeVisible();
+  await expect(page.getByTestId("board-last-week-empty")).toHaveText("No rankings last week");
+  expect(weeklyRequests).toBe(2);
+});

@@ -84,16 +84,28 @@ test("a visitor finds a published course by category and by title, and never a d
   // By title, typed into the search box (part of the title, other case).
   await visitor.goto(`${HOST}/courses`);
   // Typed only once the page is hydrated: Vue sets a v-model input from its state when it hydrates, so text typed into
-  // the server's HTML before that is cleared, and Search then goes nowhere.
+  // the server's HTML before that is cleared, and the search then goes nowhere.
   await visitor.waitForFunction(() => (window as unknown as { useNuxtApp?: () => { isHydrating: boolean } }).useNuxtApp?.().isHydrating === false);
   await visitor.getByRole("searchbox", { name: "Search course titles" }).fill(`sql ${suffix}`.toUpperCase());
-  await visitor.getByRole("button", { name: "Search" }).click();
+  await visitor.getByRole("searchbox", { name: "Search course titles" }).press("Enter");
   await visitor.waitForURL(/\/courses\?q=/);
   await expect(visitor.getByTestId("course-card").filter({ hasText: title })).toBeVisible();
   await expect(visitor.getByTestId("course-card")).toHaveCount(1);
 
   await visitor.goto(`${HOST}/courses?q=${encodeURIComponent(`draft ${suffix}`)}`);
-  await expect(visitor.getByTestId("catalog-message")).toContainText("No courses match.");
+  await expect(visitor.getByRole("heading", { name: "No courses match your search" })).toBeVisible();
+
+  await visitor.goto(`${HOST}/courses?category=${category.slug}&q=unmatched`);
+  const noMatches = visitor.getByTestId("catalog-message");
+  await expect(noMatches).toContainText(`No titles match “unmatched” in ${category.name}.`);
+  await expect(noMatches.locator(".iconify")).toBeVisible();
+  await expect(noMatches.getByRole("link", { name: "See all courses" })).toHaveAttribute("href", "/courses");
+  await noMatches.getByRole("link", { name: "Clear search" }).click();
+  await visitor.waitForURL(`**/courses?category=${category.slug}`);
+  await expect(card).toBeVisible();
+
+  await visitor.goto(`${HOST}/courses?category=missing-${suffix}`);
+  await expect(visitor.getByRole("heading", { name: "Category unavailable" })).toBeVisible();
   await visitor.goto(`${HOST}/courses?q=${"a".repeat(41)}`);
   await expect(visitor.getByTestId("catalog-message")).toContainText("Search with at most 40 characters");
 

@@ -32,5 +32,5 @@ export async function getMeSummary(options: GetMeSummaryOptions): Promise<MeSumm
     courses: learning.courses.map((item) => ({ id: item.courseId, examUnlocked: isExamUnlocked(item.view) })),
     now,
   });
-  return toMeSummary({ profile, learning, examStatuses, courseSlugs });
+  return toMeSummary({ isAuthor: actor.isAuthor, profile, learning, examStatuses, courseSlugs });
 }
