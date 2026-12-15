@@ -92,8 +92,8 @@ Notes from part 6:
   `data-testid` values, and `UTable` would change that markup.
 - Avatar picker: round avatars with no frame; the chosen one has a round ring (changed Dec 15, 2026).
 - Second pass (Dec 15, 2026): every author page starts with `AuthorPageHeader` (back link, title, badges, help line,
-  actions) and loads with `AuthorLoading` skeletons. Author home is two columns: courses (whole row is the link, cover
-  thumbnail) and categories; aside with New course, links to stats and reports, and the certificate name fix. Course
+  actions) and loads with skeletons shaped like each page (`LoadingSkeleton`). Author home is two columns: courses (whole row is the link, cover
+  thumbnail) and categories; aside with New course, links to stats and reports, and the certificate name fix. Below `lg` it is one column: a header "New course" button opens the form in a dialog, and the stats and reports links hide (the sub-bar has them). Course
   editor: Details card with a footer save bar ("Unsaved changes"), exam pool bar, publishing checklist with icons, a
   red-bordered "Danger zone" for deleting a draft. Lesson editor: Basics, Content and PDF cards. Below `sm` the
   stats table becomes one labelled card per row (values carry `data-testid="stats-value"`).
@@ -199,7 +199,7 @@ pass. Items marked [NEW] are behaviour the app doesn't have: skip them or flag t
 
 ### 2. Layout shell (layouts/public.vue, learn.vue, and the author pages)
 
-- Header: white, bottom border, 56px tall, UContainer. Sticky. Below `sm` (640px) the text links move into a menu button (the
+- Header: white, bottom border, 56px tall, UContainer. Sticky. Below `md` (768px) the text links move into a menu button (the
   points chip hides under 400px).
   - Left: logo (black square, white letter, small orange corner square) and app name, then Courses and Leaderboard
     links.

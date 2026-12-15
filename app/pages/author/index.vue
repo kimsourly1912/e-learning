@@ -1,15 +1,13 @@
 <script setup lang="ts">
-import type { FormSubmitEvent } from "@nuxt/ui";
-import * as v from "valibot";
 import type { CourseSummaryView } from "#shared/contracts/course";
-import { courseTitleSchema, slugFromTitle, slugSchema } from "#shared/courses";
-import { CategoryManager, useAuthorErrors } from "~/features/authoring";
+import { CategoryManager, NewCourseForm, useAuthorErrors } from "~/features/authoring";
 import { FixCertificateName } from "~/features/certificates";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
-// The author area's home: every course (drafts too) and the categories on the left; the new-course form, links to
-// stats and reports, and the certificate name fix on the right. The server allows only the author; this page only
-// explains its answer.
+// The author area's home. Wide screen: courses and categories on the left; the new-course form, links to stats and
+// reports, and the certificate name fix on the right. Narrow screen: one column led by the courses; "New course"
+// opens the form in a dialog from the header, and the stats and reports links give way to the sub-bar's tabs.
+// The server allows only the author; this page only explains its answer.
 
 definePageMeta({ layout: "author" });
 useSeoMeta({ title: "Author · E-learning", robots: "noindex" });
@@ -18,23 +16,13 @@ const { report, messageFor } = useAuthorErrors();
 const courses = ref<CourseSummaryView[]>([]);
 const loading = ref(true);
 const blocked = ref<string | null>(null);
-const createSchema = v.object({ title: courseTitleSchema, slug: slugSchema });
-const state = reactive({ title: "", slug: "" });
-const slugEdited = ref(false);
-const creating = ref(false);
+const newCourseOpen = ref(false);
 
 const countLine = computed(() => {
   const total = courses.value.length;
   const published = courses.value.filter((course) => course.status === "published").length;
   return `${total} ${total === 1 ? "course" : "courses"} · ${published} published`;
 });
-
-watch(
-  () => state.title,
-  (value) => {
-    if (!slugEdited.value) state.slug = slugFromTitle(value);
-  },
-);
 
 async function load() {
   loading.value = true;
@@ -48,18 +36,6 @@ async function load() {
   }
 }
 
-async function createCourse(event: FormSubmitEvent<v.InferOutput<typeof createSchema>>) {
-  creating.value = true;
-  try {
-    const course = await useRpc().course.create(event.data);
-    await navigateTo(`/author/courses/${course.id}`);
-  } catch (error) {
-    await report(error);
-  } finally {
-    creating.value = false;
-  }
-}
-
 onMounted(load);
 </script>
 
@@ -67,10 +43,51 @@ onMounted(load);
   <UContainer class="max-w-6xl">
     <AuthorPageHeader
       title="Author area"
-      description="Your courses, their categories and certificate fixes. Open a course to edit its details, outline and exam."
-    />
+      description="Open a course to edit its details, outline and exam."
+    >
+      <template
+        v-if="!loading && !blocked"
+        #actions
+      >
+        <UButton
+          icon="i-lucide-plus"
+          class="lg:hidden"
+          @click="newCourseOpen = true"
+        >
+          New course
+        </UButton>
+      </template>
+    </AuthorPageHeader>
 
-    <AuthorLoading v-if="loading" />
+    <LoadingSkeleton
+      v-if="loading"
+      label="Loading your courses"
+      class="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]"
+      data-testid="author-loading"
+    >
+      <div class="space-y-6">
+        <div>
+          <USkeleton class="mb-3 h-5 w-24 motion-reduce:animate-none" />
+          <SkeletonRows
+            :rows="3"
+            thumb
+            badge
+          />
+        </div>
+        <SkeletonPanel
+          :fields="0"
+          description
+          :button="false"
+        />
+      </div>
+      <div class="space-y-4 max-lg:hidden">
+        <SkeletonPanel
+          :fields="2"
+          description
+        />
+        <SkeletonRows :rows="2" />
+      </div>
+    </LoadingSkeleton>
 
     <UAlert
       v-else-if="blocked"
@@ -111,8 +128,15 @@ onMounted(load);
               No courses yet.
             </p>
             <p class="max-w-sm text-sm text-muted">
-              Give your first course a title under "New course". It starts as a draft only you can see.
+              Start one with "New course". It begins as a draft only you can see.
             </p>
+            <UButton
+              icon="i-lucide-plus"
+              class="mt-2 lg:hidden"
+              @click="newCourseOpen = true"
+            >
+              New course
+            </UButton>
           </div>
           <ul
             v-else
@@ -121,23 +145,22 @@ onMounted(load);
             <li
               v-for="course in courses"
               :key="course.id"
-              class="relative flex items-center gap-3 p-4 hover:bg-muted sm:gap-4"
+              class="relative flex items-center gap-3 p-3 hover:bg-muted sm:gap-4 sm:p-4"
             >
-              <img
-                v-if="course.coverUrl"
+              <CoverImage
                 :src="course.coverUrl"
-                alt=""
-                class="aspect-video w-20 shrink-0 border border-default object-cover max-sm:hidden"
+                class="aspect-video w-20 shrink-0 max-sm:hidden"
+                :class="course.coverUrl ? 'border border-default' : ''"
               >
-              <div
-                v-else
-                class="flex aspect-video w-20 shrink-0 items-center justify-center border border-dashed border-default text-muted max-sm:hidden"
-              >
-                <UIcon
-                  name="i-lucide-image"
-                  class="size-5"
-                />
-              </div>
+                <template #fallback>
+                  <div class="flex size-full items-center justify-center border border-dashed border-default text-muted">
+                    <UIcon
+                      name="i-lucide-image"
+                      class="size-5"
+                    />
+                  </div>
+                </template>
+              </CoverImage>
               <div class="min-w-0 flex-1">
                 <!-- The link's after: box covers the row, so the whole row opens the course. -->
                 <NuxtLink
@@ -146,7 +169,7 @@ onMounted(load);
                 >
                   {{ course.title }}
                 </NuxtLink>
-                <p class="truncate text-sm text-muted">
+                <p class="truncate text-xs text-muted sm:text-sm">
                   /{{ course.slug }}
                 </p>
               </div>
@@ -177,53 +200,25 @@ onMounted(load);
       </div>
 
       <aside class="min-w-0 space-y-4">
-        <section class="border border-default bg-default p-4 sm:p-5">
-          <h2 class="text-base font-semibold">
+        <section
+          class="border border-default bg-default p-5 max-lg:hidden"
+          aria-labelledby="new-course-heading"
+        >
+          <h2
+            id="new-course-heading"
+            class="text-base font-semibold"
+          >
             New course
           </h2>
           <p class="mt-1 text-sm text-muted">
-            It starts as a draft. The slug locks at the first publish.
+            It starts as a draft only you can see.
           </p>
-          <UForm
-            :schema="createSchema"
-            :state="state"
-            class="mt-4 space-y-4"
-            @submit="createCourse"
-          >
-            <UFormField
-              label="New course title"
-              name="title"
-            >
-              <UInput
-                v-model="state.title"
-                maxlength="120"
-                class="w-full"
-              />
-            </UFormField>
-            <UFormField
-              label="Slug (course page address)"
-              name="slug"
-            >
-              <UInput
-                v-model="state.slug"
-                maxlength="80"
-                class="w-full"
-                @input="slugEdited = true"
-              />
-            </UFormField>
-            <UButton
-              type="submit"
-              icon="i-lucide-plus"
-              block
-              :loading="creating"
-            >
-              Create draft
-            </UButton>
-          </UForm>
+          <NewCourseForm class="mt-4" />
         </section>
 
+        <!-- On a narrow screen the sub-bar's tabs reach these pages, so the links hide. -->
         <nav
-          class="divide-y divide-default border border-default bg-default"
+          class="divide-y divide-default border border-default bg-default max-lg:hidden"
           aria-label="More author pages"
         >
           <NuxtLink
@@ -264,8 +259,14 @@ onMounted(load);
           </NuxtLink>
         </nav>
 
-        <section class="border border-default bg-default p-4 sm:p-5">
-          <h2 class="text-base font-semibold">
+        <section
+          class="border border-default bg-default p-4 sm:p-5"
+          aria-labelledby="certificate-name-heading"
+        >
+          <h2
+            id="certificate-name-heading"
+            class="text-base font-semibold"
+          >
             Fix a certificate name
           </h2>
           <p class="mt-1 text-sm text-muted">
@@ -275,5 +276,15 @@ onMounted(load);
         </section>
       </aside>
     </div>
+
+    <UModal
+      v-model:open="newCourseOpen"
+      title="New course"
+      description="It starts as a draft only you can see."
+    >
+      <template #body>
+        <NewCourseForm autofocus />
+      </template>
+    </UModal>
   </UContainer>
 </template>

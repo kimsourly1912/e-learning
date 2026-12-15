@@ -83,10 +83,25 @@ onMounted(load);
 
 <template>
   <div>
-    <AuthorLoading
+    <LoadingSkeleton
       v-if="loading"
-      :rows="2"
-    />
+      label="Loading reports"
+      class="divide-y divide-default border border-default bg-default"
+      data-testid="reports-loading"
+    >
+      <div
+        v-for="row in 3"
+        :key="row"
+        class="flex flex-wrap items-center gap-3 p-4"
+      >
+        <div class="min-w-0 flex-1 basis-60 space-y-2">
+          <USkeleton class="h-4 w-32 motion-reduce:animate-none" />
+          <USkeleton class="h-3 w-2/3 motion-reduce:animate-none" />
+        </div>
+        <USkeleton class="h-8 w-20 motion-reduce:animate-none" />
+        <USkeleton class="h-8 w-32 motion-reduce:animate-none" />
+      </div>
+    </LoadingSkeleton>
     <UAlert
       v-else-if="blocked"
       color="warning"

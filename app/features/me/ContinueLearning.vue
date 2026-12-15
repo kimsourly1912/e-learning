@@ -27,21 +27,19 @@ const streak = computed(() => props.summary.points?.currentStreak ?? null);
       class="mt-3 flex items-center gap-3 border border-default p-3 hover:border-accented hover:bg-elevated"
       data-testid="continue-learning-link"
     >
-      <img
-        v-if="resume.coverUrl"
+      <CoverImage
         :src="resume.coverUrl"
-        alt=""
-        class="aspect-video w-16 shrink-0 border border-default object-cover sm:w-24"
+        class="aspect-video w-16 shrink-0 border border-default sm:w-24"
       >
-      <span
-        v-else
-        class="flex aspect-video w-16 shrink-0 items-center justify-center border border-default bg-elevated text-muted sm:w-24"
-      >
-        <UIcon
-          name="i-lucide-graduation-cap"
-          class="size-6"
-        />
-      </span>
+        <template #fallback>
+          <span class="flex size-full items-center justify-center bg-elevated text-muted">
+            <UIcon
+              name="i-lucide-graduation-cap"
+              class="size-6"
+            />
+          </span>
+        </template>
+      </CoverImage>
       <span class="min-w-0 flex-1">
         <span
           class="line-clamp-2 wrap-anywhere font-semibold"

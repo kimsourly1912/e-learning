@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { readAuthorHint, useAccountView, useSignedIn } from "~/features/auth";
+import { readAuthorHint, useAccountView, useSignedIn, useSignedInKnown } from "~/features/auth";
 import { signInPath, signUpPath } from "~/features/catalog";
-import { requestMeSummary, useMeSummary } from "~/features/me";
+import { requestMeSummary, resetMeSummary, useMeSummary } from "~/features/me";
 
 // The one header of every page (docs/design/new-look.md, section 2). The layouts decide how "signed in" is known;
 // this only shows links. Until it is known, both sets render and the <html> class picks one (decision 0043), so they
@@ -15,25 +15,43 @@ const props = defineProps<{
 const route = useRoute();
 const signedIn = useSignedIn();
 const { showMember, showVisitor, memberClass, visitorClass } = useAccountView();
-const { me, pending } = useMeSummary();
+const { me, pending, switching } = useMeSummary();
 
 // The streak and points chip and the avatar come from the signed-in summary, asked after the page loads (the page may
 // add its course slugs to the same call). A visitor, an error or the author's account (no points) shows no chip.
 onMounted(() => requestMeSummary());
+// A sign-in or sign-out changes the account after the summary answered: forget that answer and ask again, or the
+// header shows the new member with the old visitor's empty answer. The first check on page load (known turns true)
+// changes nothing the summary didn't already see.
+const signedInKnown = useSignedInKnown();
+watch([signedIn, signedInKnown], ([now], [before, wasKnown]) => {
+  if (wasKnown && now !== before) resetMeSummary();
+});
 const points = computed(() => me.value?.points ?? null);
+// Big totals are shortened (12.3K, 1.2M) so the chip fits a phone's row; the exact number stays in its aria-label.
+const COMPACT_FROM = 10_000;
+const grouped = new Intl.NumberFormat("en");
+const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
+const pointsLabel = computed(() => {
+  const total = points.value?.totalPoints ?? 0;
+  return `${(total >= COMPACT_FROM ? compact : grouped).format(total)} pts`;
+});
 const avatarId = computed(() => me.value?.profile?.avatarId ?? null);
 // The author's account links to the author area on every page, not to My learning (which it never uses). The author
 // pages say so with `area`; elsewhere the summary says it. Until it answers, both links render and the <html> class
 // set before paint from the last answer (decision 0045) shows one, so the link doesn't swap when the page loads.
 const authorKnown = computed(() => props.area === "author" || !pending.value);
 const isAuthor = computed(() => props.area === "author" || me.value?.isAuthor === true);
-const showAuthorLink = computed(() => !authorKnown.value || isAuthor.value);
-const showLearnerLink = computed(() => !authorKnown.value || !isAuthor.value);
+// Right after a sign-in or sign-out the hint is the previous account's: neither link shows until the answer.
+const showAuthorLink = computed(() => (authorKnown.value ? isAuthor.value : !switching.value));
+const showLearnerLink = computed(() => (authorKnown.value ? !isAuthor.value : !switching.value));
 const authorClass = computed(() => (authorKnown.value ? undefined : "author-only"));
 const learnerClass = computed(() => (authorKnown.value ? undefined : "learner-only"));
 // A signed-in learner's chip space is held while the answer is on its way, so the links don't move when it arrives.
 // The author's account never has a chip: the hint hides the space.
-const holdChipSpace = computed(() => props.area !== "author" && showMember.value && pending.value);
+const holdChipSpace = computed(() => props.area !== "author" && showMember.value && pending.value && !switching.value);
+// Until the summary answers, the avatar's place holds a skeleton, not the empty user icon (which means "no avatar").
+const avatarPending = computed(() => pending.value && avatarId.value === null);
 
 // Pages a visitor reaches to sign in. Their own links keep the page's returnTo instead of pointing back at themselves;
 // the sign-in and sign-up pages check that path before they use it.
@@ -49,27 +67,28 @@ const returnTo = computed(() => {
 const isActive = (to: string) => route.path === to || route.path.startsWith(`${to}/`);
 const linkClass = (to: string) => (isActive(to) ? "bg-elevated text-highlighted" : "text-muted hover:bg-elevated hover:text-highlighted");
 
-// Below sm (640px) the text links don't fit in one row, so they move into a menu.
+// Below md (768px) the text links don't fit in one row beside the chip, so they move into a menu.
 const menuItems = computed(() => {
   const links = [
     { label: "Courses", to: "/courses" },
     { label: "Leaderboard", to: "/leaderboard" },
   ];
-  // The menu opens after the page is running: before the summary answers, the hint decides.
-  if (isAuthor.value || (!authorKnown.value && readAuthorHint())) links.push({ label: "Author area", to: "/author" });
-  else if (signedIn.value) links.push({ label: "My learning", to: "/my-learning" });
-  else links.push({ label: "Sign in", to: signInPath(returnTo.value) });
+  // The menu opens after the page is running: before the summary answers, the hint decides (the same links as the
+  // header row: none right after a sign-in, until the answer says which account it is).
+  if (authorKnown.value ? isAuthor.value : !switching.value && readAuthorHint()) links.push({ label: "Author area", to: "/author" });
+  else if (!signedIn.value) links.push({ label: "Sign in", to: signInPath(returnTo.value) });
+  else if (!switching.value) links.push({ label: "My learning", to: "/my-learning" });
   return links.map(link => ({ ...link, active: isActive(link.to) }));
 });
 </script>
 
 <template>
   <header class="sticky top-0 z-40 border-b border-default bg-default">
-    <UContainer class="flex h-14 items-center justify-between gap-2 md:gap-4">
-      <div class="flex items-center gap-1">
+    <UContainer class="flex h-14 items-center justify-between gap-2 lg:gap-4">
+      <div class="flex min-w-0 items-center gap-1">
         <NuxtLink
           to="/"
-          class="flex items-center gap-2 whitespace-nowrap font-semibold text-highlighted sm:mr-3"
+          class="flex shrink-0 items-center gap-2 whitespace-nowrap font-semibold text-highlighted md:mr-3"
         >
           <span
             aria-hidden="true"
@@ -82,20 +101,20 @@ const menuItems = computed(() => {
         </NuxtLink>
         <NuxtLink
           to="/courses"
-          class="hidden px-1.5 py-1.5 font-medium md:px-2.5 transition-colors sm:block"
+          class="hidden whitespace-nowrap px-2.5 py-1.5 font-medium transition-colors md:block"
           :class="linkClass('/courses')"
         >
           Courses
         </NuxtLink>
         <NuxtLink
           to="/leaderboard"
-          class="hidden px-1.5 py-1.5 font-medium md:px-2.5 transition-colors sm:block"
+          class="hidden whitespace-nowrap px-2.5 py-1.5 font-medium transition-colors md:block"
           :class="linkClass('/leaderboard')"
         >
           Leaderboard
         </NuxtLink>
       </div>
-      <nav class="flex items-center gap-1 md:gap-2">
+      <nav class="flex shrink-0 items-center gap-1 lg:gap-2">
         <UColorModeButton />
         <div
           v-if="props.area === 'author' || showMember"
@@ -107,7 +126,7 @@ const menuItems = computed(() => {
             v-if="showAuthorLink"
             to="/author"
             data-testid="header-author-link"
-            class="hidden px-1.5 py-1.5 font-medium md:px-2.5 transition-colors sm:block"
+            class="hidden whitespace-nowrap px-2.5 py-1.5 font-medium transition-colors md:block"
             :class="[linkClass('/author'), authorClass]"
           >
             Author area
@@ -116,14 +135,14 @@ const menuItems = computed(() => {
             v-if="showLearnerLink"
             to="/my-learning"
             data-testid="header-learner-link"
-            class="hidden px-1.5 py-1.5 font-medium md:px-2.5 transition-colors sm:block"
+            class="hidden whitespace-nowrap px-2.5 py-1.5 font-medium transition-colors md:block"
             :class="[linkClass('/my-learning'), learnerClass]"
           >
             My learning
           </NuxtLink>
           <div
             v-if="points"
-            class="flex items-center gap-2 whitespace-nowrap md:gap-3 border border-default px-2 py-1 tabular-nums md:px-2.5 max-[399px]:hidden"
+            class="flex h-8 items-center gap-2 whitespace-nowrap border border-default px-2 tabular-nums max-[399px]:hidden md:gap-3 md:px-2.5"
             data-testid="header-chip"
           >
             <span
@@ -139,21 +158,23 @@ const menuItems = computed(() => {
             </span>
             <span
               class="font-medium"
+              :aria-label="`${points.totalPoints} points`"
               data-testid="header-points"
-            >{{ points.totalPoints }} pts</span>
+            >{{ pointsLabel }}</span>
           </div>
           <div
             v-else-if="holdChipSpace"
             aria-hidden="true"
-            class="learner-only h-7.5 w-24 max-[399px]:hidden"
+            class="learner-only h-8 w-24 max-[399px]:hidden"
           />
-          <!-- The preset's SVG once the profile is known; until then (and when it is missing) a framed user icon. -->
+          <!-- The preset's SVG once the profile is known; a skeleton while the summary is on its way; a framed user icon
+               when there is none (the rare profile the sign-up hook failed to make, or a failed call). -->
           <NuxtLink
             to="/settings"
             aria-label="Settings"
             title="Settings"
             class="flex size-8 shrink-0 items-center justify-center text-default"
-            :class="avatarId ? '' : 'border border-default bg-muted'"
+            :class="avatarId || avatarPending ? '' : 'border border-default bg-muted'"
           >
             <img
               v-if="avatarId"
@@ -165,6 +186,11 @@ const menuItems = computed(() => {
               :data-avatar="avatarId"
               data-testid="header-avatar"
             >
+            <USkeleton
+              v-else-if="avatarPending"
+              class="size-full rounded-full"
+              data-testid="header-avatar-pending"
+            />
             <UIcon
               v-else
               name="i-lucide-user"
@@ -183,14 +209,16 @@ const menuItems = computed(() => {
             color="neutral"
             variant="ghost"
             label="Sign in"
-            class="hidden sm:inline-flex"
+            class="hidden whitespace-nowrap md:inline-flex"
           />
+          <!-- Under 400px "free" drops, so the logo, theme button, this and the menu fit a 320px phone. -->
           <UButton
             :href="signUpPath(returnTo)"
             external
-            label="Sign up free"
             class="whitespace-nowrap"
-          />
+          >
+            Sign up<span class="max-[399px]:hidden">&nbsp;free</span>
+          </UButton>
         </div>
         <UDropdownMenu
           :items="menuItems"
@@ -201,7 +229,7 @@ const menuItems = computed(() => {
             color="neutral"
             variant="ghost"
             aria-label="Menu"
-            class="sm:hidden"
+            class="md:hidden"
             data-testid="header-menu"
           />
         </UDropdownMenu>

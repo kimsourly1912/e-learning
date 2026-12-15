@@ -1,5 +1,6 @@
 // Public door of the courses feature (categories, courses, sections, lessons). Other code imports from here only.
 export { deleteUnsavedUploads, findStoredFile } from "./files.service";
+export { FILE_FOLDERS } from "./files.rules";
 export type { StoredFile, StoredFileRequest } from "./files.service";
 export {
   findPlayerCourse,

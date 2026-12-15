@@ -101,15 +101,13 @@ function onSent() {
         />
       </template>
     </UAlert>
-    <div
+    <LoadingSkeleton
       v-else-if="!board"
+      :label="isWeekly ? 'Loading the weekly leaderboard' : 'Loading the all-time leaderboard'"
       class="mt-4"
       data-testid="board-loading"
     >
-      <p class="text-sm text-muted" role="status">
-        {{ isWeekly ? 'Loading the weekly leaderboard…' : 'Loading the all-time leaderboard…' }}
-      </p>
-      <div class="mt-3 divide-y divide-default border border-default bg-default" aria-hidden="true">
+      <div class="divide-y divide-default border border-default bg-default">
         <div
           v-for="row in 4"
           :key="row"
@@ -121,7 +119,7 @@ function onSent() {
           <USkeleton class="ms-auto h-4 w-12 shrink-0 motion-reduce:animate-none" />
         </div>
       </div>
-    </div>
+    </LoadingSkeleton>
     <template v-else>
       <PlaceCard
         v-if="me"

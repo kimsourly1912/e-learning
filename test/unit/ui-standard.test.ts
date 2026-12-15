@@ -64,6 +64,32 @@ export function findUiViolations(file: string, source: string) {
   return problems;
 }
 
+/** Feedback: a yes/no before a remove is `useConfirm()` (a UModal), never the browser's own boxes. */
+const NATIVE_DIALOG = /(?<![\w.$])(?:window\.)?(?:confirm|alert|prompt)\s*\(/;
+
+export function usesNativeDialog(source: string) {
+  return NATIVE_DIALOG.test(source.replace(/\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, ""));
+}
+
+describe("no browser confirm, alert or prompt in the app", () => {
+  const files = readdirSync(APP_DIR, { withFileTypes: true, recursive: true })
+    .filter((entry) => entry.isFile() && /\.(?:vue|ts)$/.test(entry.name) && !entry.parentPath.includes("tests"))
+    .map((entry) => relative(ROOT, join(entry.parentPath, entry.name)).replaceAll("\\", "/"));
+
+  it.each(files)("%s asks with useConfirm()", (file) => {
+    expect(usesNativeDialog(readFileSync(join(ROOT, file), "utf8"))).toBe(false);
+  });
+
+  it("the check itself catches them", () => {
+    expect(usesNativeDialog("if (!window.confirm(`Remove?`)) return;")).toBe(true);
+    expect(usesNativeDialog("alert('x')")).toBe(true);
+    expect(usesNativeDialog("const name = prompt (\"Name\");")).toBe(true);
+    expect(usesNativeDialog("await askConfirm({ title })")).toBe(false);
+    expect(usesNativeDialog("rpc.report.confirm(input)")).toBe(false);
+    expect(usesNativeDialog("// window.confirm( was used here")).toBe(false);
+  });
+});
+
 describe("UI standard in app templates", () => {
   const files = listVueFiles(APP_DIR).map((file) => relative(ROOT, file).replaceAll("\\", "/"));
 

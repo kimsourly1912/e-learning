@@ -31,7 +31,8 @@ const lessonId = computed(() => String(route.params.lessonId ?? ""));
 
 const NOT_FOUND_CODES = ["COURSE_NOT_FOUND", "LESSON_NOT_FOUND", "VALIDATION_FAILED"];
 
-const { data: page, error, refresh } = await useAsyncData(
+// Lazy: the page shows a skeleton of the player while the lesson loads (here and on Next/Previous), not a blank page.
+const { data: page, error, refresh } = useAsyncData(
   () => `lesson:${courseSlug.value}:${lessonId.value}`,
   async () => {
     try {
@@ -41,6 +42,7 @@ const { data: page, error, refresh } = await useAsyncData(
       throw caught;
     }
   },
+  { lazy: true },
 );
 
 watchEffect(() => {
@@ -99,15 +101,19 @@ async function onCompleted() {
   await refresh();
 }
 
-// Videos watched before signing up or in carry over once, as done, with no points.
-onMounted(async () => {
-  if (!page.value || page.value.mode !== "learner") return;
+// Videos watched before signing up or in carry over once, as done, with no points. The lesson loads lazily, so this
+// waits for the first page that arrives instead of running on mount.
+let carryOverChecked = false;
+watch(() => page.value?.mode, async (mode) => {
+  if (carryOverChecked || mode === undefined) return;
+  carryOverChecked = true;
+  if (mode !== "learner") return;
   const carried = await carryOverWatchedVideos();
   if (carried > 0) {
     toast.add({ title: "Progress saved", description: `${carried} ${carried === 1 ? "video" : "videos"} you watched before signing in now count as done.` });
     await refresh();
   }
-});
+}, { immediate: true });
 </script>
 
 <template>
@@ -236,5 +242,45 @@ onMounted(async () => {
         />
       </aside>
     </div>
+  </UContainer>
+  <UContainer v-else-if="page === undefined && !error">
+    <LoadingSkeleton
+      label="Loading the lesson"
+      class="grid gap-6 lg:grid-cols-[300px_minmax(0,1fr)]"
+      data-testid="lesson-loading"
+    >
+      <div class="min-w-0 lg:col-start-2 lg:row-start-1">
+        <USkeleton class="h-3 w-40 motion-reduce:animate-none" />
+        <USkeleton class="mt-2 h-8 w-2/3 motion-reduce:animate-none" />
+        <USkeleton class="mt-4 aspect-video w-full motion-reduce:animate-none" />
+        <USkeleton class="mt-4 h-3 w-40 motion-reduce:animate-none" />
+        <div class="mt-6 flex justify-between gap-4 border-t border-default pt-4">
+          <USkeleton class="h-9 w-28 motion-reduce:animate-none" />
+          <USkeleton class="h-9 w-32 motion-reduce:animate-none" />
+        </div>
+      </div>
+      <div class="border border-default bg-default p-4 lg:col-start-1 lg:row-start-1">
+        <div class="mb-4 space-y-2 border-b border-default pb-4">
+          <USkeleton class="h-3 w-1/2 motion-reduce:animate-none" />
+          <USkeleton class="h-1.5 w-full motion-reduce:animate-none" />
+        </div>
+        <div
+          v-for="section in 2"
+          :key="section"
+          class="mb-4 space-y-3"
+        >
+          <USkeleton class="h-3 w-24 motion-reduce:animate-none" />
+          <div
+            v-for="lesson in 3"
+            :key="lesson"
+            class="flex items-center gap-2 px-2"
+          >
+            <USkeleton class="size-4 shrink-0 motion-reduce:animate-none" />
+            <USkeleton class="h-3 flex-1 motion-reduce:animate-none" />
+            <USkeleton class="h-3 w-8 motion-reduce:animate-none" />
+          </div>
+        </div>
+      </div>
+    </LoadingSkeleton>
   </UContainer>
 </template>

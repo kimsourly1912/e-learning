@@ -4,6 +4,7 @@ import * as v from "valibot";
 import type { CourseView, SectionView } from "#shared/contracts/course";
 import type { LessonType } from "#shared/courses";
 import { formatDuration, parseVideoLink, sectionTitleSchema } from "#shared/courses";
+import { useConfirm } from "~/utils/confirm";
 import { useRpc } from "~/utils/rpc";
 import { lessonFormSchema } from "./form-schemas";
 import { LESSON_TYPE_ICONS } from "./lesson-types";
@@ -17,6 +18,7 @@ import { useAuthorErrors } from "./useAuthorErrors";
 const props = defineProps<{ course: CourseView }>();
 const emit = defineEmits<{ update: [course: CourseView, ownVersionBump: boolean] }>();
 const { report } = useAuthorErrors();
+const askConfirm = useConfirm();
 
 const sectionSchema = v.object({ title: sectionTitleSchema });
 type SectionFormData = v.InferOutput<typeof sectionSchema>;
@@ -79,7 +81,13 @@ async function moveSection(index: number, offset: number) {
 
 async function removeSection(section: SectionView) {
   const count = section.lessons.length;
-  if (!window.confirm(`Remove the section "${section.title}"${count ? ` and its ${count} lesson(s)` : ""}?`)) return;
+  const lessons = count === 1 ? "its 1 lesson" : `its ${count} lessons`;
+  const confirmed = await askConfirm({
+    title: "Remove this section?",
+    description: `"${section.title}"${count ? ` and ${lessons}` : ""} will be removed. This can't be undone.`,
+    confirmLabel: "Remove section",
+  });
+  if (!confirmed) return;
   await run(() => useRpc().section.remove({ id: section.id, expectedVersion: section.version }));
 }
 
@@ -93,7 +101,12 @@ async function moveLessonTo(lessonId: string, version: number, sectionId: string
 }
 
 async function removeLesson(lesson: { id: string; title: string; version: number }) {
-  if (!window.confirm(`Remove the lesson "${lesson.title}"?`)) return;
+  const confirmed = await askConfirm({
+    title: "Remove this lesson?",
+    description: `"${lesson.title}" will be removed with its content. This can't be undone.`,
+    confirmLabel: "Remove lesson",
+  });
+  if (!confirmed) return;
   await run(() => useRpc().lesson.remove({ id: lesson.id, expectedVersion: lesson.version }));
 }
 

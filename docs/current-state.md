@@ -71,9 +71,11 @@ Rewritten at the end of each milestone. Last update: redesign group 2 part B (20
   the server only and never on a 404 course page, `ad-boundary` plugin makes ad/non-ad moves full page loads; e2e
   browsers never resolve Google's ad hosts (`playwright.config.ts`). Specs: `test/e2e/launch.spec.ts`
   (also the full sign-up to "Valid" flow), `smoke.spec.ts`.
-- **Header:** sticky; below `sm` the text links are in a menu button (chip hidden under 400px); a signed-in hint set before paint keeps it from jumping on load (0043); the author's account gets "Author area" instead of My learning, with its own hint (0045).
+- **Header:** sticky; below `md` the links are in a menu (chip hidden under 400px, big totals shortened); hints set before paint keep it from jumping (0043, 0045). Sign-in or sign-out resets the summary (skeleton avatar until it answers).
 - **Redesign:** done, parts 1-6 (tokens, header, home, catalog, course, player, quiz, exam, my learning, leaderboard,
-  certificate and verify pages, auth, settings, author pages), dark mode (0042), plus the [NEW] items that need no server call
+  certificate and verify pages, auth, settings, author pages), dark mode (0042), confirm modals in place of the
+  browser's confirm, page-shaped loading skeletons (ui-standard.md, Feedback), covers that fade in from a skeleton
+  (`CoverImage`) and lazy lesson images, plus the [NEW] items that need no server call
   (player note, exam low-time line, reset link, author sub-bar, stats tiles, "Continue learning"). Group 2 (decision
   0041): `me.summary` (server) and its UI (`app/features/me`: `useMeSummary`/`useMeCourses` ask once per page in the
   browser; header chip and preset avatar, card bars, home Continue and streak, course aside progress panel; e2e

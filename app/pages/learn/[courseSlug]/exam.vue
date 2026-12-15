@@ -119,12 +119,20 @@ const needsName = computed(() => view.value?.status === "ready" && (view.value.c
       title="Couldn't load the exam."
       :actions="[{ label: 'Try again', onClick: load }]"
     />
-    <p
+    <LoadingSkeleton
       v-else-if="!view"
-      class="text-sm text-muted"
+      label="Loading the exam"
+      data-testid="exam-loading"
     >
-      Loading the exam…
-    </p>
+      <USkeleton class="h-3 w-40 motion-reduce:animate-none" />
+      <USkeleton class="mt-2 h-8 w-48 motion-reduce:animate-none" />
+      <div class="mt-4 space-y-4 border border-default bg-default p-6">
+        <USkeleton class="h-5 w-1/2 motion-reduce:animate-none" />
+        <USkeleton class="h-3 w-full motion-reduce:animate-none" />
+        <USkeleton class="h-3 w-2/3 motion-reduce:animate-none" />
+        <USkeleton class="h-9 w-32 motion-reduce:animate-none" />
+      </div>
+    </LoadingSkeleton>
 
     <template v-else>
       <p class="text-2xs font-medium uppercase tracking-label text-muted">

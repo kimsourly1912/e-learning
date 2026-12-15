@@ -4,5 +4,5 @@ export { default as ContinueLearning } from "./ContinueLearning.vue";
 export { default as CourseProgress } from "./CourseProgress.vue";
 export { default as LearningEmptyState } from "./LearningEmptyState.vue";
 export { default as LearningStateIcon } from "./LearningStateIcon.vue";
-export { requestMeSummary, showSavedProfile, useMeCourses, useMeSummary } from "./useMeSummary";
+export { requestMeSummary, resetMeSummary, showSavedProfile, useMeCourses, useMeSummary } from "./useMeSummary";
 export type { SignedInSummary } from "./useMeSummary";

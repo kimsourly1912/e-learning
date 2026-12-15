@@ -13,7 +13,6 @@ test("an author writes questions, publishes a course and unpublishes it", async 
   const email = `publisher-${suffix}@example.com`;
   const password = "author password long enough";
   await seedAuthor(email, password);
-  page.on("dialog", (dialog) => void dialog.accept());
 
   await goto("/sign-in?returnTo=/author", { waitUntil: "hydration" });
   await page.getByLabel("Email").fill(email);
@@ -78,6 +77,8 @@ test("an author writes questions, publishes a course and unpublishes it", async 
   await expect(page.getByTestId("course-slug")).toBeDisabled();
 
   await publishing.getByRole("button", { name: "Unpublish" }).click();
+  // Unpublish asks first, in a modal (not the browser's confirm box).
+  await page.getByRole("dialog", { name: "Unpublish this course?" }).getByRole("button", { name: "Unpublish" }).click();
   await expect(page.getByText("unpublished", { exact: true })).toBeVisible();
   await expect(publishing.getByRole("button", { name: "Publish again" })).toBeEnabled();
   // The slug stays locked after an unpublish (decision 0020).

@@ -4,5 +4,6 @@
       <NuxtPage />
     </NuxtLayout>
     <SiteFooter />
+    <NuxtLoadingIndicator />
   </UApp>
 </template>

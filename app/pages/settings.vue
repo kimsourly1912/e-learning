@@ -138,12 +138,36 @@ onMounted(load);
       </UButton>
     </section>
 
-    <p
+    <LoadingSkeleton
       v-if="loading"
-      class="mt-4 text-muted"
+      label="Loading your profile"
+      class="mt-4 space-y-6 border border-default bg-default p-5"
+      data-testid="settings-loading"
     >
-      Loading…
-    </p>
+      <div class="space-y-2">
+        <USkeleton class="h-3 w-20 motion-reduce:animate-none" />
+        <USkeleton class="h-9 w-full motion-reduce:animate-none" />
+        <USkeleton class="h-3 w-3/4 motion-reduce:animate-none" />
+      </div>
+      <div class="space-y-2">
+        <USkeleton class="h-3 w-16 motion-reduce:animate-none" />
+        <div class="flex flex-wrap gap-2">
+          <USkeleton
+            v-for="avatar in 8"
+            :key="avatar"
+            class="size-12 motion-reduce:animate-none"
+          />
+        </div>
+      </div>
+      <div class="flex items-start gap-3">
+        <USkeleton class="h-5 w-9 shrink-0 motion-reduce:animate-none" />
+        <div class="flex-1 space-y-2">
+          <USkeleton class="h-4 w-1/2 motion-reduce:animate-none" />
+          <USkeleton class="h-3 w-1/3 motion-reduce:animate-none" />
+        </div>
+      </div>
+      <USkeleton class="h-9 w-20 motion-reduce:animate-none" />
+    </LoadingSkeleton>
 
     <UForm
       v-else-if="profile"

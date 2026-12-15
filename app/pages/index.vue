@@ -101,15 +101,13 @@ useHead({ link: [{ rel: "canonical", href: `${siteUrl}/` }] });
           />
         </template>
       </UAlert>
-      <div
+      <LoadingSkeleton
         v-else-if="!data && loading"
+        label="Loading the newest courses"
         class="mt-4"
         data-testid="home-courses-loading"
       >
-        <p class="text-sm text-muted" role="status">
-          Loading the newest courses…
-        </p>
-        <div class="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-hidden="true">
+        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <div
             v-for="card in 3"
             :key="card"
@@ -124,7 +122,7 @@ useHead({ link: [{ rel: "canonical", href: `${siteUrl}/` }] });
             </div>
           </div>
         </div>
-      </div>
+      </LoadingSkeleton>
       <LearningEmptyState
         v-else-if="newest.length === 0"
         class="mt-4"

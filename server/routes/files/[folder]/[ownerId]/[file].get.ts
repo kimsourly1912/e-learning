@@ -2,7 +2,8 @@ import { db } from "hub:db";
 import { defineEventHandler, getRouterParam, setResponseHeaders } from "h3";
 import { getActor } from "#server/auth/instance";
 import { author } from "#server/auth/policies";
-import { findStoredFile } from "#server/features/courses";
+import { FILE_FOLDERS, findStoredFile } from "#server/features/courses";
+import type { StoredFile } from "#server/features/courses";
 import { mayReadCourseFiles } from "#server/features/progress";
 import { createBlobFileStore } from "#server/utils/blob-file-store";
 import { logError } from "#server/utils/log";
@@ -18,6 +19,16 @@ const files = createBlobFileStore();
 // one both answer 401/403, so the route never tells a stranger whether a file exists.
 // The content type comes from the checked extension, never from stored metadata; the global security headers add
 // nosniff and a `default-src 'none'` CSP, so a file can never run as a page.
+// File names are new for every upload, so a stored file never changes. A public cover may sit in shared caches for
+// an hour (after an unpublish or a new cover it can still show there that long). A private cover (a draft or an
+// unpublished course) is only ever the author's, so their browser keeps it a year. Lesson PDFs and images stay an
+// hour: a learner who loses access to the course should lose the cached copy soon too.
+function fileCacheControl(stored: StoredFile, folder: string | undefined) {
+  if (stored.isPublic) return "public, max-age=3600";
+  if (folder === FILE_FOLDERS.cover) return "private, max-age=31536000, immutable";
+  return "private, max-age=3600";
+}
+
 export default defineEventHandler(async (event) => {
   try {
     const stored = await findStoredFile({
@@ -41,10 +52,7 @@ export default defineEventHandler(async (event) => {
     setResponseHeaders(event, {
       "content-type": stored.kind.contentType,
       "content-length": object.size,
-      // File names are new for every upload, so a stored file never changes. A public cover may sit in shared
-      // caches for an hour (after an unpublish or a new cover it can still show there that long); anything else
-      // only in this browser.
-      "cache-control": stored.isPublic ? "public, max-age=3600" : "private, max-age=3600",
+      "cache-control": fileCacheControl(stored, getRouterParam(event, "folder")),
       "content-disposition": stored.kind.extension === "pdf" ? "attachment; filename=\"lesson.pdf\"" : "inline",
     });
     return object.stream();
