@@ -5,6 +5,7 @@ import SiteHeader from "~/components/SiteHeader.vue";
 import CourseCard from "~/features/catalog/CourseCard.vue";
 import { setSignedIn, useSignedIn, useSignedInKnown } from "~/features/auth";
 import { ContinueLearning, CourseProgress } from "~/features/me";
+import type { MeSummaryView } from "#shared/contracts/me";
 
 const rpc = vi.hoisted(() => ({ me: { summary: vi.fn() } }));
 vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));
@@ -123,7 +124,7 @@ describe("SiteHeader with the summary", () => {
     rpc.me.summary.mockResolvedValueOnce({ signedIn: false });
     const wrapper = await mountSuspended(SiteHeader);
     await flushPromises();
-    const answer = deferred<typeof base>();
+    const answer = deferred<Extract<MeSummaryView, { signedIn: true }>>();
     rpc.me.summary.mockReturnValueOnce(answer.promise);
 
     setSignedIn(true);
