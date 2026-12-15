@@ -43,10 +43,40 @@ onMounted(load);
       description="All-time numbers. Learners who deleted their account are not counted."
     />
 
-    <AuthorLoading
+    <LoadingSkeleton
       v-if="loading"
-      :rows="2"
-    />
+      label="Loading stats"
+      data-testid="stats-loading"
+    >
+      <SkeletonTiles
+        :count="3"
+        class="mb-4 grid-cols-1 sm:grid-cols-3"
+      />
+      <div class="border border-default bg-default">
+        <div class="flex gap-4 border-b border-default bg-muted px-4 py-3 max-sm:hidden">
+          <USkeleton class="h-3 w-1/3 motion-reduce:animate-none" />
+          <USkeleton
+            v-for="column in 3"
+            :key="column"
+            class="ms-auto h-3 w-16 motion-reduce:animate-none"
+          />
+        </div>
+        <div class="divide-y divide-default">
+          <div
+            v-for="row in 3"
+            :key="row"
+            class="flex items-center gap-4 px-4 py-3"
+          >
+            <USkeleton class="h-4 w-1/3 motion-reduce:animate-none" />
+            <USkeleton
+              v-for="column in 3"
+              :key="column"
+              class="ms-auto h-4 w-10 motion-reduce:animate-none"
+            />
+          </div>
+        </div>
+      </div>
+    </LoadingSkeleton>
     <UAlert
       v-else-if="blocked"
       color="error"

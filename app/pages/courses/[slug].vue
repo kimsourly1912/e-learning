@@ -89,12 +89,12 @@ useHead({ link: [{ rel: "canonical", href: () => pageUrl.value }] });
           {{ course.summary }}
         </p>
 
-        <img
+        <CoverImage
           v-if="course.coverUrl"
           :src="course.coverUrl"
-          alt=""
-          class="mt-6 aspect-video w-full border border-default object-cover"
-        >
+          eager
+          class="mt-6 aspect-video w-full border border-default"
+        />
 
         <section
           v-if="course.description"

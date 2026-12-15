@@ -25,11 +25,6 @@ const coverPattern = computed(() => {
   for (const char of props.course.slug) hash = (hash * 31 + char.charCodeAt(0)) % 997;
   return PATTERNS[hash % PATTERNS.length];
 });
-const failedCover = ref<string | null>(null);
-
-function onCoverError(event: Event) {
-  if (event.currentTarget instanceof HTMLImageElement) failedCover.value = event.currentTarget.getAttribute("src");
-}
 
 const facts = computed(() => {
   const { lessonCount, estimatedSeconds } = props.course;
@@ -46,25 +41,23 @@ const facts = computed(() => {
     data-testid="course-card"
   >
     <div class="relative">
-      <img
-        v-if="course.coverUrl && course.coverUrl !== failedCover"
+      <CoverImage
         :src="course.coverUrl"
-        alt=""
-        class="aspect-video w-full object-cover"
-        loading="lazy"
-        @error="onCoverError"
+        class="aspect-video w-full"
       >
-      <div
-        v-else
-        class="flex aspect-video w-full items-center justify-center border-b border-default bg-elevated text-muted [--cover-line:var(--ui-border-muted)]"
-        :style="{ backgroundImage: coverPattern }"
-        data-testid="course-cover-pattern"
-      >
-        <UIcon
-          name="i-lucide-graduation-cap"
-          class="size-10"
-        />
-      </div>
+        <template #fallback>
+          <div
+            class="flex size-full items-center justify-center border-b border-default bg-elevated text-muted [--cover-line:var(--ui-border-muted)]"
+            :style="{ backgroundImage: coverPattern }"
+            data-testid="course-cover-pattern"
+          >
+            <UIcon
+              name="i-lucide-graduation-cap"
+              class="size-10"
+            />
+          </div>
+        </template>
+      </CoverImage>
       <!-- Keep lesson progress on the cover so it can arrive after the page loads without moving the card. -->
       <span
         v-if="showProgressLabel && percentDone !== undefined"

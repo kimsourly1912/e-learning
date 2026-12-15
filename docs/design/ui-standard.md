@@ -74,7 +74,13 @@ UForm validates asynchronously. In a component test, `await wrapper.get("form").
 ## Feedback
 
 - Success: `useToast().add({ title })`. Errors: `UAlert` in place, or `role="alert"` text next to the action.
-- Loading: the button's `:loading`. A page loading its data shows `Loading…` in `text-muted`.
+- Loading: the button's `:loading`. A page or panel loading its data shows a skeleton in the shape of what it stands
+  for (same boxes, grid and widths), never a bare `Loading…` line: wrap it in `LoadingSkeleton` (screen readers hear
+  its label) and build it from `USkeleton`, `SkeletonRows`, `SkeletonPanel` and `SkeletonTiles`. Each `USkeleton`
+  gets `motion-reduce:animate-none`.
+- Confirm: an action that removes, deletes or hides something asks first with `useConfirm()` (`~/utils/confirm`),
+  which opens `ConfirmDialog` in a `UModal` and resolves true only on its action button. Never `window.confirm`,
+  `alert` or `prompt`. Name the thing in the description and the action on the button ("Remove lesson").
 
 ## Components
 
@@ -93,12 +99,13 @@ the installed version (`node_modules/@nuxt/ui/dist/runtime/components/<Name>.vue
 | Error, warning, info in place | `UAlert` | a styled `<div>` or `<p>` in red |
 | Status word | `UBadge` (`CourseStatusBadge` for course status) | a styled `<span>` |
 | Progress bar | `UProgress` (`color="secondary"` for the orange fill) | a `<div>` with a width |
-| Dialog, confirm | `UModal` | `<dialog>`, a fixed overlay |
+| Dialog, confirm | `UModal`; `useConfirm()` for a yes/no before a remove | `<dialog>`, a fixed overlay, `window.confirm` |
 | Menu | `UDropdownMenu` | a hand-built popover |
 | Tabs | `UTabs` | buttons that toggle a ref |
 | Icon | `UIcon name="i-lucide-…"` | inline `<svg>` (except a logo or illustration) |
 | Divider | `USeparator` | `<hr>`, a bordered empty div |
 | Loading placeholder | `USkeleton` | a pulsing div |
+| Uploaded image (course cover) | `CoverImage` (striped loading placeholder, blur-up fade, `#fallback` slot; `eager` for the image at the top of a page) | `<img>` with its own load or error handling |
 | Page width | `UContainer` | `mx-auto max-w-7xl px-4` |
 
 Raw HTML stays where the design or the tests need it, and nowhere else:

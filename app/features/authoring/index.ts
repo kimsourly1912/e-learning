@@ -4,6 +4,7 @@ export { default as CourseOutline } from "./CourseOutline.vue";
 export { default as DocumentEditor } from "./DocumentEditor.vue";
 export { default as FilePickButton } from "./FilePickButton.vue";
 export { default as LessonQuizEditor } from "./LessonQuizEditor.vue";
+export { default as NewCourseForm } from "./NewCourseForm.vue";
 export { default as QuestionForm } from "./QuestionForm.vue";
 export { lessonFormSchema } from "./form-schemas";
 export { LESSON_TYPE_ICONS } from "./lesson-types";

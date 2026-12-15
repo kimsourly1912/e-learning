@@ -73,6 +73,7 @@ async function downloadPdf() {
       content-type="json"
       :editable="false"
       :mention="false"
+      :image="{ HTMLAttributes: { loading: 'lazy', decoding: 'async' } }"
       class="prose max-w-none"
     />
     <div class="mt-8 border-t border-default pt-6">

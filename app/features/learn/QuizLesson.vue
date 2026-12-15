@@ -83,12 +83,33 @@ const resultsById = computed(() => new Map((result.value?.results ?? []).map((it
 
 <template>
   <section data-testid="quiz-lesson">
-    <p
+    <LoadingSkeleton
       v-if="loading && !quiz"
-      class="text-sm text-muted"
+      label="Loading the quiz"
+      data-testid="quiz-loading"
     >
-      Loading the quiz…
-    </p>
+      <div class="mb-4 space-y-3 border border-default bg-default p-4">
+        <USkeleton class="h-3 w-3/4 motion-reduce:animate-none" />
+        <USkeleton class="h-1.5 w-full motion-reduce:animate-none" />
+      </div>
+      <div class="space-y-4">
+        <div
+          v-for="question in 2"
+          :key="question"
+          class="space-y-3 border border-default bg-default p-5"
+        >
+          <USkeleton class="h-4 w-2/3 motion-reduce:animate-none" />
+          <div
+            v-for="choice in 3"
+            :key="choice"
+            class="flex items-center gap-2"
+          >
+            <USkeleton class="size-4 shrink-0 motion-reduce:animate-none" />
+            <USkeleton class="h-3 w-1/3 motion-reduce:animate-none" />
+          </div>
+        </div>
+      </div>
+    </LoadingSkeleton>
     <UAlert
       v-else-if="loadFailed"
       color="error"

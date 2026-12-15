@@ -125,21 +125,28 @@ function continuePath(course: MyLearningCourse) {
       </template>
     </UAlert>
 
-    <div
+    <LoadingSkeleton
       v-if="loading && !learning && !certificates && !loadProblem"
+      label="Loading your learning"
       class="mt-6"
       data-testid="my-learning-loading"
     >
-      <p class="text-sm text-muted" role="status">
-        Loading your learning…
-      </p>
-      <div class="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4" aria-hidden="true">
-        <USkeleton v-for="tile in 4" :key="tile" class="h-20 motion-reduce:animate-none" />
+      <USkeleton class="h-5 w-40 motion-reduce:animate-none" />
+      <SkeletonTiles class="mt-3 grid-cols-2 sm:grid-cols-4" />
+      <USkeleton class="mt-8 h-5 w-28 motion-reduce:animate-none" />
+      <div class="mt-3 grid gap-4 sm:grid-cols-2">
+        <div
+          v-for="card in 2"
+          :key="card"
+          class="flex flex-col border border-default bg-default p-5"
+        >
+          <USkeleton class="h-5 w-3/4 motion-reduce:animate-none" />
+          <USkeleton class="mt-3 h-3 w-1/2 motion-reduce:animate-none" />
+          <USkeleton class="mt-2 h-1.5 w-full motion-reduce:animate-none" />
+          <USkeleton class="mt-4 h-8 w-28 motion-reduce:animate-none" />
+        </div>
       </div>
-      <div class="mt-6 grid gap-4 sm:grid-cols-2" aria-hidden="true">
-        <USkeleton v-for="tile in 2" :key="tile" class="h-28 motion-reduce:animate-none" />
-      </div>
-    </div>
+    </LoadingSkeleton>
 
     <LearningEmptyState
       v-if="noLearningHistory"

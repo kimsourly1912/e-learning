@@ -189,10 +189,21 @@ onMounted(load);
       variant="subtle"
       :title="blocked"
     />
-    <AuthorLoading
+    <LoadingSkeleton
       v-else-if="!lesson"
-      :rows="2"
-    />
+      label="Loading the lesson"
+      class="space-y-4"
+      data-testid="lesson-editor-loading"
+    >
+      <SkeletonPanel
+        :fields="3"
+        :button="false"
+      />
+      <SkeletonPanel
+        :fields="0"
+        textarea
+      />
+    </LoadingSkeleton>
 
     <template v-else>
       <UForm

@@ -15,6 +15,7 @@ import {
 import { EXAM_QUESTIONS_PER_TRY_MAX, EXAM_QUESTIONS_PER_TRY_MIN, examQuestionsPerTrySchema } from "#shared/questions";
 import { CourseOutline, FilePickButton, publishProblemMessage, useAuthorErrors } from "~/features/authoring";
 import { lessonPath } from "~/features/catalog";
+import { useConfirm } from "~/utils/confirm";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
 // One course in the author area: details, cover, outline, final exam summary and publishing.
@@ -29,6 +30,7 @@ const route = useRoute();
 const courseId = String(route.params.id);
 const { report, messageFor } = useAuthorErrors();
 const toast = useToast();
+const askConfirm = useConfirm();
 
 const course = ref<CourseView | null>(null);
 // "Preview as learner" opens the first lesson a learner would see (a quiz with no question is hidden from them).
@@ -179,7 +181,15 @@ async function removeCover() {
 /** Publish or unpublish. Guarded by the course version this tab holds, so the details form may adopt the new one. */
 async function changeStatus(to: "published" | "unpublished") {
   if (!course.value) return;
-  if (to === "unpublished" && !window.confirm("Unpublish this course? It leaves the catalog; learners who started it can still finish it.")) return;
+  if (to === "unpublished") {
+    const confirmed = await askConfirm({
+      title: "Unpublish this course?",
+      description: "It leaves the catalog. Learners who started it can still finish it.",
+      confirmLabel: "Unpublish",
+      icon: "i-lucide-eye-off",
+    });
+    if (!confirmed || !course.value) return;
+  }
   publishing.value = true;
   try {
     const input = { id: courseId, expectedVersion: course.value.version };
@@ -195,7 +205,13 @@ async function changeStatus(to: "published" | "unpublished") {
 }
 
 async function deleteCourse() {
-  if (!course.value || !window.confirm(`Delete the draft "${course.value.title}" with all its sections and lessons?`)) return;
+  if (!course.value) return;
+  const confirmed = await askConfirm({
+    title: "Delete this draft?",
+    description: `"${course.value.title}" will be deleted with all its sections and lessons. This can't be undone.`,
+    confirmLabel: "Delete draft",
+  });
+  if (!confirmed || !course.value) return;
   try {
     await useRpc().course.delete({ id: courseId, expectedVersion: course.value.version });
     await navigateTo("/author");
@@ -216,7 +232,62 @@ onMounted(load);
       variant="subtle"
       :title="blocked"
     />
-    <AuthorLoading v-else-if="!course" />
+    <LoadingSkeleton
+      v-else-if="!course"
+      label="Loading the course"
+      data-testid="course-editor-loading"
+    >
+      <div class="mb-6 space-y-3">
+        <USkeleton class="h-3 w-24 motion-reduce:animate-none" />
+        <USkeleton class="h-8 w-1/2 motion-reduce:animate-none" />
+        <USkeleton class="h-4 w-2/3 motion-reduce:animate-none" />
+      </div>
+      <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div class="min-w-0 space-y-6">
+          <SkeletonPanel
+            :fields="4"
+            :columns="2"
+            textarea
+          />
+          <div>
+            <USkeleton class="mb-3 h-5 w-24 motion-reduce:animate-none" />
+            <div class="border border-default bg-default">
+              <div class="flex items-center gap-2 border-b border-default p-4">
+                <div class="flex-1 space-y-2">
+                  <USkeleton class="h-3 w-28 motion-reduce:animate-none" />
+                  <USkeleton class="h-5 w-1/3 motion-reduce:animate-none" />
+                </div>
+                <USkeleton
+                  v-for="action in 4"
+                  :key="action"
+                  class="size-7 motion-reduce:animate-none"
+                />
+              </div>
+              <SkeletonRows
+                :rows="3"
+                :actions="3"
+                :bordered="false"
+              />
+            </div>
+          </div>
+          <SkeletonPanel
+            :fields="0"
+            description
+          />
+        </div>
+        <div class="space-y-4">
+          <SkeletonPanel
+            :fields="0"
+            description
+          />
+          <div class="space-y-3 border border-default bg-default p-5">
+            <USkeleton class="h-5 w-1/3 motion-reduce:animate-none" />
+            <USkeleton class="aspect-video w-full motion-reduce:animate-none" />
+            <USkeleton class="h-8 w-24 motion-reduce:animate-none" />
+          </div>
+        </div>
+      </div>
+    </LoadingSkeleton>
 
     <template v-else>
       <AuthorPageHeader
@@ -504,22 +575,22 @@ onMounted(load);
             <h2 class="text-base font-semibold">
               Cover image
             </h2>
-            <img
-              v-if="course.coverUrl"
+            <CoverImage
               :src="course.coverUrl"
               alt="Course cover"
-              class="aspect-video w-full border border-default object-cover"
+              class="aspect-video w-full"
+              :class="course.coverUrl ? 'border border-default' : ''"
             >
-            <div
-              v-else
-              class="flex aspect-video w-full flex-col items-center justify-center gap-1 border border-dashed border-default text-sm text-muted"
-            >
-              <UIcon
-                name="i-lucide-image"
-                class="size-6"
-              />
-              No cover yet
-            </div>
+              <template #fallback>
+                <div class="flex size-full flex-col items-center justify-center gap-1 border border-dashed border-default text-sm text-muted">
+                  <UIcon
+                    name="i-lucide-image"
+                    class="size-6"
+                  />
+                  No cover yet
+                </div>
+              </template>
+            </CoverImage>
             <div class="flex flex-wrap gap-2">
               <FilePickButton
                 :label="course.coverUrl ? 'Replace' : 'Upload'"

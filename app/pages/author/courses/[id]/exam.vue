@@ -3,6 +3,7 @@ import type { ExamPoolView, QuestionView } from "#shared/contracts/question";
 import type { QuestionInput } from "#shared/questions";
 import { QUESTION_TYPE_LABELS } from "#shared/questions";
 import { QuestionForm, useAuthorErrors } from "~/features/authoring";
+import { useConfirm } from "~/utils/confirm";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
 // The course's final exam pool. Each question tests one section (learners who fail see their score per section).
@@ -13,6 +14,7 @@ import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
 definePageMeta({ layout: "author" });
 useSeoMeta({ title: "Final exam · E-learning", robots: "noindex" });
+const askConfirm = useConfirm();
 
 const route = useRoute();
 const courseId = String(route.params.id);
@@ -75,7 +77,12 @@ async function save(question: QuestionInput, sectionId: string | undefined) {
 }
 
 async function remove(question: QuestionView) {
-  if (!window.confirm(`Remove the exam question "${question.question.prompt}"?`)) return;
+  const confirmed = await askConfirm({
+    title: "Remove this exam question?",
+    description: `"${question.question.prompt}" will be removed from the exam pool.`,
+    confirmLabel: "Remove question",
+  });
+  if (!confirmed) return;
   busy.value = true;
   try {
     await useRpc().question.remove({ id: question.id, expectedVersion: question.version });
@@ -104,7 +111,36 @@ onMounted(load);
       variant="subtle"
       :title="blocked"
     />
-    <AuthorLoading v-else-if="!pool" />
+    <LoadingSkeleton
+      v-else-if="!pool"
+      label="Loading the exam questions"
+      class="space-y-4"
+      data-testid="exam-pool-loading"
+    >
+      <USkeleton class="h-16 w-full motion-reduce:animate-none" />
+      <div
+        v-for="section in 2"
+        :key="section"
+        class="border border-default bg-default"
+      >
+        <div class="flex items-center gap-2 border-b border-default px-4 py-3">
+          <USkeleton class="h-5 w-1/3 motion-reduce:animate-none" />
+          <USkeleton class="h-5 w-6 motion-reduce:animate-none" />
+        </div>
+        <div class="space-y-3 p-4">
+          <div
+            v-for="question in 2"
+            :key="question"
+            class="flex items-start gap-2 border border-default p-3"
+          >
+            <USkeleton class="h-4 flex-1 motion-reduce:animate-none" />
+            <USkeleton class="h-5 w-20 motion-reduce:animate-none" />
+            <USkeleton class="size-6 motion-reduce:animate-none" />
+            <USkeleton class="size-6 motion-reduce:animate-none" />
+          </div>
+        </div>
+      </div>
+    </LoadingSkeleton>
 
     <template v-else>
       <UAlert

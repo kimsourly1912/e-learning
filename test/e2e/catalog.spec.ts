@@ -54,6 +54,10 @@ test("a visitor finds a published course by category and by title, and never a d
     id: course.id, expectedVersion: course.version, title, slug, summary: "Learn to query data.", description: "Tables, rows and SELECT.", categoryId: category.id, examQuestionsPerTry: 10,
   });
   course = await rpc.course.uploadCover({ id: course.id, expectedVersion: course.version, file: new File([PNG], "cover.png", { type: "image/png" }) });
+  // Before publishing the cover is the author's only, and never changes under its name: their browser keeps it a year.
+  const draftCover = await page.request.get(`${HOST}${course.coverUrl ?? ""}`);
+  expect(draftCover.status()).toBe(200);
+  expect(draftCover.headers()["cache-control"]).toBe("private, max-age=31536000, immutable");
   for (let n = 1; n <= 20; n += 1) {
     await rpc.question.create({ pool: "exam", sectionId, question: { type: "true_false", prompt: `Claim ${n}`, explanation: null, correct: n % 2 === 0 } });
   }

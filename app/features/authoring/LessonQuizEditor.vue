@@ -2,6 +2,7 @@
 import type { LessonQuizView, QuestionView } from "#shared/contracts/question";
 import type { QuestionInput } from "#shared/questions";
 import { QUESTION_TYPE_LABELS } from "#shared/questions";
+import { useConfirm } from "~/utils/confirm";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 import QuestionForm from "./QuestionForm.vue";
 import { useAuthorErrors } from "./useAuthorErrors";
@@ -13,6 +14,7 @@ import { useAuthorErrors } from "./useAuthorErrors";
 // lesson version through `lessonVersion` and can adopt it.
 
 const props = defineProps<{ lessonId: string }>();
+const askConfirm = useConfirm();
 const emit = defineEmits<{ lessonVersion: [previous: number, next: number] }>();
 const { report } = useAuthorErrors();
 
@@ -60,7 +62,12 @@ async function save(question: QuestionInput) {
 }
 
 async function remove(question: QuestionView) {
-  if (!window.confirm(`Remove the question "${question.question.prompt}"?`)) return;
+  const confirmed = await askConfirm({
+    title: "Remove this question?",
+    description: `"${question.question.prompt}" will be removed from the quiz.`,
+    confirmLabel: "Remove question",
+  });
+  if (!confirmed) return;
   busy.value = true;
   try {
     await useRpc().question.remove({ id: question.id, expectedVersion: question.version });
@@ -121,10 +128,24 @@ onMounted(load);
       before the course can be published.
     </p>
 
-    <AuthorLoading
+    <LoadingSkeleton
       v-if="!quiz"
-      :rows="1"
-    />
+      label="Loading the questions"
+      class="space-y-4"
+      data-testid="quiz-questions-loading"
+    >
+      <div
+        v-for="question in 2"
+        :key="question"
+        class="flex items-start gap-2 border border-default bg-default p-4"
+      >
+        <USkeleton class="size-6 shrink-0 motion-reduce:animate-none" />
+        <USkeleton class="h-4 flex-1 motion-reduce:animate-none" />
+        <USkeleton class="h-5 w-20 motion-reduce:animate-none" />
+        <USkeleton class="size-6 motion-reduce:animate-none" />
+        <USkeleton class="size-6 motion-reduce:animate-none" />
+      </div>
+    </LoadingSkeleton>
     <template v-else>
       <div
         v-for="(item, index) in quiz.questions"
