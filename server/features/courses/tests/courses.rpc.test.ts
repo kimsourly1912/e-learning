@@ -46,7 +46,7 @@ describe("author procedures over RPC", () => {
     const withPdf = await client.lesson.uploadPdf({ id: document.id, expectedVersion: 1, file: new File([PDF_BYTES], "notes.pdf", { type: "application/pdf" }) });
     expect(withPdf.pdfUrl).toMatch(/^\/files\/lesson-pdfs\//);
     const withCover = await client.course.uploadCover({ id: course.id, expectedVersion: withSections.version, file: new File([PNG_BYTES], "c.png", { type: "image/png" }) });
-    expect(files.files.size).toBe(2);
+    expect(files.files.size).toBe(3); // The PDF, the cover and the document's tree under its new version.
 
     const reordered = await client.section.reorder({ courseId: course.id, expectedVersion: withCover.version, sectionIds: [queries!.id, basics!.id] });
     expect(reordered.sections.map((section) => [section.title, section.lessons.map((lesson) => lesson.title)])).toEqual([

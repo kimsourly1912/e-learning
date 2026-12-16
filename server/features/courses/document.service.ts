@@ -63,6 +63,8 @@ export interface LoadDocumentTreeOptions {
   version: number;
   /** The stored Markdown of that version, to rebuild from when the tree is missing. */
   markdown: string;
+  /** Store a rebuilt tree (default). False for a caller that is about to bump the version and store its own. */
+  persist?: boolean;
   requestId?: string;
 }
 
@@ -72,7 +74,7 @@ export interface LoadDocumentTreeOptions {
  * Markdown, the refused parts are left out, never shown.
  */
 export async function loadDocumentTree(options: LoadDocumentTreeOptions): Promise<DocumentTree> {
-  const { files, lessonId, version, markdown, requestId } = options;
+  const { files, lessonId, version, markdown, persist = true, requestId } = options;
   const key = documentTreeKey({ lessonId, version });
   try {
     const blob = await files.get(key);
@@ -84,6 +86,6 @@ export async function loadDocumentTree(options: LoadDocumentTreeOptions): Promis
     logError("document tree read failed", error, { requestId, key });
   }
   const { tree } = await prepareDocument({ markdown, lessonId });
-  await storeDocumentTree({ files, lessonId, version, tree, requestId });
+  if (persist) await storeDocumentTree({ files, lessonId, version, tree, requestId });
   return tree;
 }

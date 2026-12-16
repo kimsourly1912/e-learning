@@ -84,12 +84,12 @@ export const lessonProcedures = {
   create: os.lesson.create.handler(async ({ context, input }) => createLesson({ ...authorContext(context), input })),
   update: os.lesson.update.handler(async ({ context, input }) =>
     updateLesson({ ...authorContext(context), files: context.files, input })),
-  move: os.lesson.move.handler(async ({ context, input }) => moveLesson({ ...authorContext(context), input })),
+  move: os.lesson.move.handler(async ({ context, input }) => moveLesson({ ...authorContext(context), files: context.files, input })),
   reorder: os.lesson.reorder.handler(async ({ context, input }) => reorderLessons({ ...authorContext(context), input })),
   remove: os.lesson.remove.handler(async ({ context, input }) => removeLesson({ ...authorContext(context), input })),
   uploadPdf: os.lesson.uploadPdf.handler(async ({ context, input }) =>
     uploadLessonPdf({ ...authorContext(context), files: context.files, input })),
-  removePdf: os.lesson.removePdf.handler(async ({ context, input }) => removeLessonPdf({ ...authorContext(context), input })),
+  removePdf: os.lesson.removePdf.handler(async ({ context, input }) => removeLessonPdf({ ...authorContext(context), files: context.files, input })),
   previewDocument: os.lesson.previewDocument.handler(async ({ context, input }) => previewLessonDocument({ db: context.db, input })),
   uploadImage: os.lesson.uploadImage.handler(async ({ context, input }) =>
     uploadLessonImage({ ...authorContext(context), files: context.files, input })),

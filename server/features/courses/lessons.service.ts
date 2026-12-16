@@ -17,6 +17,8 @@ import { isForeignKeyViolation, isTriggerAbort, isUniqueViolation } from "#serve
 import type { FileStore } from "#server/utils/file-store";
 import { newId } from "#server/utils/ids";
 import { uniqueSlugFromTitle } from "#shared/courses";
+import type { DocumentTree } from "#shared/documents";
+import { logError } from "#server/utils/log";
 import {
   lessonFieldsDontFitError,
   lessonNotFoundError,
@@ -30,7 +32,7 @@ import { toLessonView } from "./courses.mappers";
 import { getCourseView } from "./courses.service";
 import type { AuthorContext } from "./courses.types";
 import { documentTreeKey, lessonFileKeys, markdownImageKeys } from "./document.rules";
-import { prepareDocument, requireValidDocument, storeDocumentTree } from "./document.service";
+import { loadDocumentTree, prepareDocument, requireValidDocument, storeDocumentTree } from "./document.service";
 import type { PreparedDocument } from "./document.service";
 import { fileKey, fileUrl, sniffImage, sniffPdf } from "./files.rules";
 import { r2DeleteSteps, readUpload, requireStoredImages, withStoredFile } from "./files.service";
@@ -75,6 +77,28 @@ function slugError(error: unknown) {
  */
 function oldTreeKeys(lesson: LessonRow) {
   return lesson.type === "document" ? [documentTreeKey({ lessonId: lesson.id, version: lesson.version })] : [];
+}
+
+/**
+ * The render tree of a document lesson at its current version, read before a write that bumps the version without
+ * changing the Markdown (title, slug, PDF, move). Stored again under the new version after the commit
+ * (`keepTree`), so the first learner doesn't pay the highlight (270 to 680 ms). Never fails the write: a tree that
+ * can't be read or rebuilt is only rebuilt on the first read.
+ */
+async function treeBeforeWrite(options: { files: FileStore; lesson: LessonRow; requestId?: string }) {
+  const { files, lesson, requestId } = options;
+  if (lesson.type !== "document") return undefined;
+  try {
+    return await loadDocumentTree({ files, lessonId: lesson.id, version: lesson.version, markdown: lesson.documentBody ?? "", persist: false, requestId });
+  } catch (error) {
+    logError("document tree carry-over failed", error, { requestId, lessonId: lesson.id });
+    return undefined;
+  }
+}
+
+async function keepTree(options: { files: FileStore; lesson: LessonRow; tree: DocumentTree | undefined; requestId?: string }) {
+  const { files, lesson, tree, requestId } = options;
+  if (tree) await storeDocumentTree({ files, lessonId: lesson.id, version: lesson.version + 1, tree, requestId });
 }
 
 async function lessonConflictOrMissing(db: Db, id: string) {
@@ -214,6 +238,7 @@ export async function updateLesson(options: UpdateLessonOptions) {
     await requireStoredImages({ files, keys: savedKeys.filter((key) => !shown.has(key)) });
   }
 
+  const carried = document ? undefined : await treeBeforeWrite({ files, lesson, requestId });
   const r2 = r2DeleteSteps({ db, keys: [...removedImages, ...oldTreeKeys(lesson)], now });
   await saveLessonChanges({
     ...context,
@@ -225,6 +250,7 @@ export async function updateLesson(options: UpdateLessonOptions) {
   });
   afterCommit(r2.ids);
   if (document) await storeDocumentTree({ files, lessonId: lesson.id, version: input.expectedVersion + 1, tree: document.tree, requestId });
+  else await keepTree({ files, lesson, tree: carried, requestId });
   return getLesson({ db, id: lesson.id });
 }
 
@@ -246,19 +272,21 @@ export async function previewLessonDocument(options: PreviewLessonDocumentOption
 }
 
 export interface MoveLessonOptions extends AuthorContext {
+  files: FileStore;
   input: LessonMoveInput;
 }
 
 /** Moves a lesson to the end of another live section of the same course. */
 export async function moveLesson(options: MoveLessonOptions) {
-  const { input, ...context } = options;
-  const { db, now } = context;
+  const { input, files, ...context } = options;
+  const { db, now, requestId } = context;
   const lesson = await requireLiveLesson(db, input.id);
   if (lesson.version !== input.expectedVersion) throw versionConflictError(lesson.version);
   const target = await requireLiveSection(db, input.sectionId);
   if (target.courseId !== lesson.courseId) throw sectionNotFoundError();
   if (target.id === lesson.sectionId) return getCourseView({ db, id: lesson.courseId });
 
+  const carried = await treeBeforeWrite({ files, lesson, requestId });
   const r2 = r2DeleteSteps({ db, keys: oldTreeKeys(lesson), now });
   try {
     await runBatch({
@@ -279,6 +307,7 @@ export async function moveLesson(options: MoveLessonOptions) {
     throw await lessonConflictOrMissing(db, lesson.id);
   }
   context.afterCommit(r2.ids);
+  await keepTree({ files, lesson, tree: carried, requestId });
   return getCourseView({ db, id: lesson.courseId });
 }
 
@@ -394,6 +423,7 @@ export async function uploadLessonPdf(options: UploadLessonPdfOptions) {
 
   const { bytes, kind } = await readUpload({ file: input.file, sniff: sniffPdf });
   const key = fileKey({ folder: "lessonPdf", ownerId: lesson.id, fileId: newId(), kind });
+  const carried = await treeBeforeWrite({ files, lesson, requestId });
   const r2 = r2DeleteSteps({ db, keys: [lesson.pdfKey, ...oldTreeKeys(lesson)], now });
   await withStoredFile({
     files,
@@ -412,20 +442,23 @@ export async function uploadLessonPdf(options: UploadLessonPdfOptions) {
     }),
   });
   context.afterCommit(r2.ids);
+  await keepTree({ files, lesson, tree: carried, requestId });
   return getLesson({ db, id: lesson.id });
 }
 
 export interface RemoveLessonPdfOptions extends AuthorContext {
+  files: FileStore;
   input: LessonVersionInput;
 }
 
 export async function removeLessonPdf(options: RemoveLessonPdfOptions) {
-  const { input, ...context } = options;
-  const { db, now } = context;
+  const { input, files, ...context } = options;
+  const { db, now, requestId } = context;
   const lesson = await requireLiveLesson(db, input.id);
   if (lesson.version !== input.expectedVersion) throw versionConflictError(lesson.version);
   if (lesson.pdfKey === null) return toLessonView(lesson);
 
+  const carried = await treeBeforeWrite({ files, lesson, requestId });
   const r2 = r2DeleteSteps({ db, keys: [lesson.pdfKey, ...oldTreeKeys(lesson)], now });
   await saveLessonChanges({
     ...context,
@@ -436,6 +469,7 @@ export async function removeLessonPdf(options: RemoveLessonPdfOptions) {
     extraSteps: r2.steps,
   });
   context.afterCommit(r2.ids);
+  await keepTree({ files, lesson, tree: carried, requestId });
   return getLesson({ db, id: lesson.id });
 }
 

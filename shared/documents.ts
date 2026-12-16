@@ -49,7 +49,7 @@ export type DocumentProblem = v.InferOutput<typeof documentProblemSchema>;
 /**
  * One node of the render tree: text, or `[tag, props, ...children]` (Comark's shape). Tags and props are only those
  * the allowlist keeps, rebuilt by the server:
- * - Markdown: h2 to h4, p, strong, em, del, code, a {href, title?}, br, ul, ol {start?}, li, input {type: "checkbox",
+ * - Markdown: h2 to h4, p, strong, em, del, code, a {href} (a link title is refused on save), br, ul, ol {start?}, li, input {type: "checkbox",
  *   disabled: true, checked: boolean} (first child of a task list item), blockquote, hr, table, thead, tbody, tr,
  *   th and td {style?: "text-align:left|center|right"}, img {src, alt, title?}.
  * - pre {language?, filename?, highlights?: number[], code: string} with one `code` child. Its children are line

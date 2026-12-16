@@ -304,7 +304,8 @@ export interface CheckMarkdownOptions {
 }
 
 /**
- * Parses and checks the author's Markdown. Throws 400 DOCUMENT_TOO_LARGE past the limits (length, depth, nodes).
+ * Parses and checks the author's Markdown. Throws 400 DOCUMENT_TOO_LARGE past the limits (length of the text sent and
+ * of the canonical text stored, which escaping can make longer; depth; nodes).
  * Returns the canonical Markdown, the rebuilt tree and the problems (empty when the document may be saved).
  */
 export async function checkMarkdown(options: CheckMarkdownOptions): Promise<CheckedDocument> {
@@ -314,5 +315,7 @@ export async function checkMarkdown(options: CheckMarkdownOptions): Promise<Chec
   const state: WalkState = { lessonId, nodes: 0, problems: new Map() };
   const nodes = walk(tree.nodes, "root", 1, state);
   const canonical = nodes.length === 0 ? "" : `${(await renderMarkdown({ nodes })).trimEnd()}\n`;
+  // The stored form is what the table CHECK measures: escaping (`[` to `\[`) can push a body under the limit over it.
+  if (canonical.length > DOCUMENT_LIMITS.maxLength) throw documentTooLargeError();
   return { markdown: canonical, nodes, problems: [...state.problems.values()] };
 }

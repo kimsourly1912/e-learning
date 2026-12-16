@@ -205,7 +205,15 @@ describe("checkMarkdown: refusals list every problem", () => {
 describe("checkMarkdown: size limits", () => {
   it("refuses a body over 100,000 characters with 400 DOCUMENT_TOO_LARGE", async () => {
     await expect(check("a".repeat(100_001))).rejects.toMatchObject({ code: "DOCUMENT_TOO_LARGE", status: 400 });
-    await expect(check("a".repeat(100_000))).resolves.toMatchObject({ problems: [] });
+    // The stored text ends with a newline, so 99,999 characters is the longest body that is stored within the limit.
+    await expect(check("a".repeat(99_999))).resolves.toMatchObject({ problems: [] });
+    await expect(check("a".repeat(100_000))).rejects.toMatchObject({ code: "DOCUMENT_TOO_LARGE" });
+  });
+
+  it("refuses a body whose stored (escaped) form is over 100,000 characters", async () => {
+    // 60,000 `[` are within the limit as sent, but each is stored as `\\[`.
+    await expect(check("[".repeat(60_000))).rejects.toMatchObject({ code: "DOCUMENT_TOO_LARGE", status: 400 });
+    await expect(check("[".repeat(40_000))).resolves.toMatchObject({ problems: [] });
   });
 
   it("refuses nesting deeper than 24 levels", async () => {

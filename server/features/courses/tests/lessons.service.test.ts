@@ -138,6 +138,39 @@ describe("editing lessons", () => {
     expect(keys).toEqual([`lesson-documents/${documentId}/1.f1.json`, `lesson-documents/${documentId}/2.f1.json`]);
   });
 
+  it("stores the tree again under the new version after a title, slug or PDF save and a move, so no reader rebuilds it", async () => {
+    const context = authorContext(db);
+    const { courseId, documentId } = await buildCourse(db);
+    const { store, files } = createMemoryFileStore();
+    const treeKey = (version: number) => `lesson-documents/${documentId}/${version}.f1.json`;
+    const body = (key: string) => new TextDecoder().decode(files.get(key)?.body);
+    await updateLesson({ ...context, files: store, input: { id: documentId, expectedVersion: 1, title: "Reading", durationSeconds: 600, documentBody: "```js\nlet a = 1;\n```\n" } });
+    const first = body(treeKey(2));
+    expect(first).toContain("--shiki-light");
+
+    await updateLesson({ ...context, files: store, input: { id: documentId, expectedVersion: 2, title: "Renamed", durationSeconds: 600 } });
+    expect(body(treeKey(3))).toBe(first);
+    await updateLesson({ ...context, files: store, input: { id: documentId, expectedVersion: 3, title: "Renamed", durationSeconds: 600, slug: "new-slug" } });
+    expect(body(treeKey(4))).toBe(first);
+    await uploadLessonPdf({ ...context, files: store, input: { id: documentId, expectedVersion: 4, file: fileOf(PDF_BYTES, "a.pdf", "application/pdf") } });
+    expect(body(treeKey(5))).toBe(first);
+    await removeLessonPdf({ ...context, files: store, input: { id: documentId, expectedVersion: 5 } });
+    expect(body(treeKey(6))).toBe(first);
+    const withSecond = await createSection({ ...context, input: { courseId, title: "Second" } });
+    await moveLesson({ ...context, files: store, input: { id: documentId, expectedVersion: 6, sectionId: withSecond.sections[1]!.id } });
+    expect(body(treeKey(7))).toBe(first);
+  });
+
+  it("keeps a lesson save working when the old tree is missing: it is rebuilt from the Markdown and stored", async () => {
+    const context = authorContext(db);
+    const { documentId } = await buildCourse(db);
+    const { store, files } = createMemoryFileStore();
+    await updateLesson({ ...context, files: store, input: { id: documentId, expectedVersion: 1, title: "Reading", durationSeconds: 600, documentBody: "Text" } });
+    files.delete(`lesson-documents/${documentId}/2.f1.json`);
+    await updateLesson({ ...context, files: store, input: { id: documentId, expectedVersion: 2, title: "Renamed", durationSeconds: 600 } });
+    expect(files.has(`lesson-documents/${documentId}/3.f1.json`)).toBe(true);
+  });
+
   it("changes the slug and description, refuses a slug another lesson has, and a locked slug", async () => {
     const context = authorContext(db);
     const { documentId, videoId } = await buildCourse(db);
@@ -184,7 +217,7 @@ describe("ordering and moving", () => {
     const withSecond = await createSection({ ...context, input: { courseId, title: "Second" } });
     const second = withSecond.sections[1]!;
     await createLesson({ ...context, input: { type: "quiz", sectionId: second.id, title: "Quiz", durationSeconds: 60 } });
-    const view = await moveLesson({ ...context, input: { id: videoId, expectedVersion: 1, sectionId: second.id } });
+    const view = await moveLesson({ ...context, files: noFiles, input: { id: videoId, expectedVersion: 1, sectionId: second.id } });
     expect(view.sections[0]?.lessons.map((lesson) => lesson.title)).toEqual(["Reading"]);
     expect(view.sections[1]?.lessons.map((lesson) => lesson.title)).toEqual(["Quiz", "Welcome"]);
   });
@@ -193,13 +226,13 @@ describe("ordering and moving", () => {
     const context = authorContext(db);
     const first = await buildCourse(db, "first");
     const other = await buildCourse(db, "other");
-    const across = await errorOf(moveLesson({ ...context, input: { id: first.videoId, expectedVersion: 1, sectionId: other.sectionId } }));
+    const across = await errorOf(moveLesson({ ...context, files: noFiles, input: { id: first.videoId, expectedVersion: 1, sectionId: other.sectionId } }));
     expect(across).toMatchObject({ code: "SECTION_NOT_FOUND" });
 
     const withSecond = await createSection({ ...context, input: { courseId: first.courseId, title: "Second" } });
     const second = withSecond.sections[1]!;
     await removeSection({ ...context, input: { id: second.id, expectedVersion: 1 } });
-    const removed = await errorOf(moveLesson({ ...context, input: { id: first.videoId, expectedVersion: 1, sectionId: second.id } }));
+    const removed = await errorOf(moveLesson({ ...context, files: noFiles, input: { id: first.videoId, expectedVersion: 1, sectionId: second.id } }));
     expect(removed).toMatchObject({ code: "SECTION_NOT_FOUND" });
   });
 });
@@ -217,7 +250,7 @@ describe("removing lessons", () => {
     // The PDF, and the render tree of the version that was deleted.
     expect(queued.map((row) => JSON.parse(row.payloadJson))).toEqual([
       { key: `lesson-documents/${documentId}/1.f1.json` },
-      { key: [...files.keys()][0] },
+      { key: [...files.keys()].find((key) => key.startsWith("lesson-pdfs/")) },
       { key: `lesson-documents/${documentId}/2.f1.json` },
     ]);
     expect((await getCourseView({ db, id: courseId })).sections[0]?.lessons).toHaveLength(1);
@@ -249,7 +282,7 @@ describe("lesson files", () => {
 
     const saved = await uploadLessonPdf({ ...context, files: store, input: { id: documentId, expectedVersion: 1, file: pdf } });
     expect(saved.pdfUrl).toMatch(new RegExp(`^/files/lesson-pdfs/${documentId}/[0-9a-f-]{36}\\.pdf$`));
-    const removed = await removeLessonPdf({ ...context, input: { id: documentId, expectedVersion: 2 } });
+    const removed = await removeLessonPdf({ ...context, files: store, input: { id: documentId, expectedVersion: 2 } });
     expect(removed).toMatchObject({ pdfUrl: null, version: 3 });
   });
 

@@ -42,7 +42,7 @@ describe("course authoring on local D1", () => {
     expect(lessonsOrdered.sections[1]?.lessons.map((lesson) => lesson.id)).toEqual([documentId, videoId]);
 
     await createLesson({ ...context, input: { type: "quiz", sectionId: second.id, title: "Quiz", durationSeconds: 60 } });
-    const moved = await moveLesson({ ...context, input: { id: videoId, expectedVersion: 1, sectionId: second.id } });
+    const moved = await moveLesson({ ...context, files: createMemoryFileStore().store, input: { id: videoId, expectedVersion: 1, sectionId: second.id } });
     expect(moved.sections[0]?.lessons.map((lesson) => lesson.title)).toEqual(["Quiz", "Welcome"]);
 
     const stale = await errorOf(reorderSections({ ...context, input: { courseId, expectedVersion: withSecond.version, sectionIds: [sectionId, second.id] } }));
