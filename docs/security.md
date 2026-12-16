@@ -153,7 +153,8 @@ Worker middleware runs in file order (`server/middleware/`):
 | Verify page, legal pages | Strict. No ads |
 | API and other non-HTML responses | `default-src 'none'; frame-ancestors 'none'; base-uri 'none'` |
 
-The CSP is off under `nuxt dev`. The Playwright smoke test runs the built Worker and fails on any CSP violation.
+Under `nuxt dev`, HTML keeps the frame and base URI restrictions and allows Vite's development resources. The
+Playwright smoke test runs the built Worker and fails on any CSP violation.
 
 Search engines: every response sends `X-Robots-Tag: noindex` unless the Worker has `NUXT_SEARCH_INDEXING=true`, which
 only production sets (`scripts/check-worker-config.ts --deploy` enforces it). `/verify/**` sends `noindex` in production

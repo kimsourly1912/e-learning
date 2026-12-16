@@ -21,9 +21,9 @@ const AD_PAGE_CACHE = "private, max-age=60";
 
 export default defineNitroPlugin((nitroApp) => {
   if (import.meta.dev) {
-    // Vite's dev scripts change on every edit, so pages carry no CSP in dev. The API keeps its strict one.
+    // Leave Vite's changing assets unrestricted. Replace the API policy explicitly because Nuxt can render HTML errors in a separate response.
     nitroApp.hooks.hook("render:html", (_html, { event }) => {
-      removeResponseHeader(event, "content-security-policy");
+      setResponseHeader(event, "content-security-policy", "frame-ancestors 'none'; base-uri 'none'");
     });
     return;
   }

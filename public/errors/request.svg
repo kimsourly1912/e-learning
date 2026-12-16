@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="320" viewBox="0 0 480 320" role="img" aria-labelledby="title">
+  <title id="title">A worksheet with a marked correction and a pencil</title>
+  <defs>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M0 24V0h24" fill="none" stroke="#e7d6c4"/>
+    </pattern>
+  </defs>
+  <path fill="#fbf3e9" d="M0 0h480v320H0z"/>
+  <path fill="url(#grid)" d="M48 32h384v256H48z"/>
+  <path d="M48 50V32h18m348 0h18v18M48 270v18h18m348 0h18v-18" fill="none" stroke="#b68b71" stroke-width="1.5"/>
+  <path d="M87 245h306" stroke="#b68b71" stroke-width="1.5"/>
+  <g stroke="#352b28" stroke-width="2.5" stroke-linejoin="round">
+    <path d="m130 87 143-18 20 157-143 18z" fill="#ebc6ac"/>
+    <path d="M152 68h113l33 33v126H152z" fill="#fffaf3"/>
+    <path d="M265 68v33h33" fill="none"/>
+    <path d="M171 94h57m-57 14h41m-19 30h75m-75 25h61m-61 25h40" fill="none"/>
+    <path d="M172 133h10v10h-10zm0 25h10v10h-10zm0 25h10v10h-10z" fill="#fbf3e9"/>
+    <path d="m261 202 6-26 67-67 20 20-67 67z" fill="#ebc6ac"/>
+    <path d="m267 176 67-67 20 20-67 67z" fill="#b24d2b"/>
+    <path d="m324 119 20 20m-75 52 4 4" fill="none"/>
+  </g>
+  <path d="m169 155 17 17m0-17-17 17m22 2h44m-127-44h18m-9-9v18m247 51h18m-9-9v18" fill="none" stroke="#b24d2b" stroke-width="2.5"/>
+</svg>

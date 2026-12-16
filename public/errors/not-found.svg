@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="320" viewBox="0 0 480 320" role="img" aria-labelledby="title">
+  <title id="title">An open book with a missing page under a magnifying glass</title>
+  <defs>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M0 24V0h24" fill="none" stroke="#e7d6c4"/>
+    </pattern>
+  </defs>
+  <path fill="#fbf3e9" d="M0 0h480v320H0z"/>
+  <path fill="url(#grid)" d="M48 32h384v256H48z"/>
+  <path d="M48 50V32h18m348 0h18v18M48 270v18h18m348 0h18v-18" fill="none" stroke="#b68b71" stroke-width="1.5"/>
+  <path d="M87 245h306" stroke="#b68b71" stroke-width="1.5"/>
+  <g stroke="#352b28" stroke-width="2.5" stroke-linejoin="round">
+    <path d="M103 111h261v113H263c-11 0-20 4-29 11-9-7-18-11-29-11H103z" fill="#ebc6ac"/>
+    <path d="M115 100h84c15 0 26 6 35 16 9-10 20-16 35-16h83v112h-83c-15 0-26 6-35 16-9-10-20-16-35-16h-84z" fill="#fffaf3"/>
+    <path d="M234 116v112m-99-101h60m-60 16h77m-77 16h69m-69 16h48" fill="none"/>
+  </g>
+  <path d="M139 193h45" stroke="#b24d2b" stroke-width="3"/>
+  <path d="M256 123h74v65h-55l-19 9z" fill="#f7e4d5" stroke="#b24d2b" stroke-width="2" stroke-dasharray="5 5"/>
+  <g stroke="#352b28" stroke-width="3">
+    <path d="m329 175 38 43-11 10-38-43z" fill="#b24d2b"/>
+    <circle cx="305" cy="155" r="34" fill="#fbf3e9"/>
+  </g>
+  <path d="m297 147 16 16m0-16-16 16M90 77h20m-10-10v20m281 11h16m-8-8v16" fill="none" stroke="#b24d2b" stroke-width="2.5"/>
+</svg>
