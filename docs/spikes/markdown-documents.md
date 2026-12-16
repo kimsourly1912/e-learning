@@ -7,7 +7,7 @@ The prototype code is not in this repository; this file keeps what it proved.
 ## Findings that change the spec
 
 Read these first. Each one changes something the spec proposes. None of them is a product rule I decided:
-the product questions are at the end ([Questions for the owner](#questions-for-the-owner)).
+the owner answered the product questions on Dec 16 ([Owner's answers](#owners-answers-dec-16)).
 
 1. **Highlighting can't run when a page renders.** The first highlight in a new Worker isolate costs 270 to 680 ms
    CPU for the long lesson, far over the 50 ms cold target. The spec's fallback becomes the plan: highlight on save
@@ -18,7 +18,7 @@ the product questions are at the end ([Questions for the owner](#questions-for-t
    engine ourselves (about 30 lines). This adds one dependency the spec doesn't list.
 3. **`ProsePre` is too heavy for the 15 ms warm target.** On the long lesson, the 16 `ProsePre` blocks cost about
    12 ms of SSR. With every Nuxt UI prose component, warm SSR is 40 ms (the empty page alone is 8 ms). With our own
-   light code block, the rest fits: 15 ms for the whole page. Recommendation: our own `LessonCodeBlock` (filename,
+   light code block, the rest fits: 15 ms for the whole page. Decided (Dec 16): our own light code block (filename,
    copy button, the same look), Nuxt UI for the other components.
 4. **The lessons table can't be rebuilt alone on D1.** `DROP TABLE lessons` deletes its rows first, and the
    foreign keys act on that: `RESTRICT` (lesson_progress, quiz_attempts) fails at once, even with
@@ -141,7 +141,7 @@ Reading: the 50 ms cold target can't be met with any highlighting at render time
 isolate is 58 ms with a light code block (finding 3). The warm "SSR only" target of 15 ms is met only without
 `ProsePre`; the 8 ms empty page is part of every number. For comparison, the certificate PDF used 189 ms deployed.
 
-Proposed targets for the spec (to confirm on staging after M15): warm render of the long lesson under 30 ms;
+Targets the owner accepted on Dec 16 (to check on staging after M15): warm render of the long lesson under 30 ms;
 first render in a new isolate under 150 ms; save and preview (parse, clean, highlight) under 300 ms wall.
 
 Page weight: the long lesson's HTML is 261 KB (45 KB gzip), of which 75 KB is the Nuxt payload (the tree,
@@ -225,13 +225,14 @@ false`. The sequence diagram draws an SVG under the site's hash CSP with no viol
 gzip** for a sequence diagram (other diagram types load other chunks; not measured). Mermaid is not in the Worker
 bundle.
 
-## Questions for the owner
+## Owner's answers (Dec 16)
 
-1. When a save holds something the allowlist doesn't keep (an unknown component, a link to another site path, an
-   image without alt text, a wrong video id), should the save be refused with a list of the problems, or saved
-   with those parts removed? Recommendation: refuse, with line numbers; the author typed it on purpose, and silent
-   loss is worse in Markdown than it was with pasted HTML (decision 0017).
-2. Underline has no Markdown form. On migration, keep the text and drop the underline? (Staging has none.)
-3. Code blocks: use our own light `LessonCodeBlock` (same look, copy button, filename) instead of Nuxt UI's
-   `ProsePre`, to meet the render target? (Finding 3.)
-4. Accept the proposed CPU targets in item 4, to be checked on staging after M15 merges?
+The four questions this spike raised, answered by the owner on Dec 16, 2026:
+
+1. **A save with anything not on the allowlist is refused**, and the response lists every problem. Nothing is
+   silently stripped. So in M15 the allowlist walk reports problems instead of dropping parts (the prototype in
+   item 2 dropped them). This covers unknown components, props, links, images without alt text and wrong video ids.
+2. **Migration drops underline and keeps the text.**
+3. **Code blocks use our own light code-block component**, not Nuxt UI's `ProsePre` (finding 3).
+4. **Targets accepted:** warm render of the long lesson under 30 ms CPU, first render in a new isolate (cold)
+   under 150 ms, preview under 300 ms. Checked on staging after M15 merges.
