@@ -5,15 +5,15 @@ When the owner answers, move the answer into the right doc (spec, data model or 
 
 ## Waiting on the owner
 
-### Should a `::prompt` block show its text? (asked 2026-12-16, M15 part B)
-
-Nuxt UI's `ProsePrompt` draws a card with the description and a "Copy prompt" button. The text between `::prompt` and
-`::` is only what Copy puts in the clipboard: the learner doesn't see it on the page (checked in the installed
-@nuxt/ui 4.13.1; the spike's "has a Copy button" is the same behaviour). Authors may expect to see what they wrote.
-Recommendation: also show the text, in a collapsible code-style block under the card, because a learner should read
-a prompt before copying it. Until you answer, the lesson shows the card only, as the spec says.
+None right now.
 
 ## Answered
+
+### Should a `::prompt` block show its text? (answered 2026-12-16, M15 part B)
+
+Yes. The lesson page shows the text inside `::prompt` under the card, as well as the Copy button, so a learner can read a
+prompt before copying it. Recorded in [markdown-lessons.md](markdown-lessons.md); the test is in
+`app/features/documents/tests/LessonDocument.test.ts`.
 
 ### Consent link and docs formatting (answered 2026-12-16, before M15)
 

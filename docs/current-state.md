@@ -97,9 +97,8 @@ Rewritten at the end of each milestone. Last update: M15 Markdown document lesso
 6. Earlier milestones' staging checks and reviews, if not done yet: listed in [history.md](history.md).
 7. M14: everything in [launch.md](launch.md) (production resources, secrets, legal texts, AdSense, the ad unit id),
    then one backup restore.
-8. M15, before merging PR #36: run `pnpm db:m15-values staging production` (needs wrangler login) and commit its
+8. M15, before merging PR #36: run `pnpm db:m15-values staging` (staging only: production still has a placeholder database id; needs wrangler login) and commit its
    output; then the CPU checks on staging (warm render under 30 ms, cold under 150 ms, preview under 300 ms).
-   Question in [open-questions.md](open-questions.md): the text inside `::prompt` is not shown.
 
 ## Known gaps and notes
 
@@ -129,8 +128,7 @@ Rules and traps:
 - Not run in the build container: Google sign-in, real email send, the real YouTube player (CI uses a stand-in).
 - Settings doesn't show the certificate name yet; it is set on the exam page.
 - Documents: video blocks show a play button, not a thumbnail, until M16 allows the thumbnail host in the CSP. The
-  author's Preview shows a video as a label (the author page has no player frames). Nuxt UI's `::prompt` shows its
-  description and a Copy button, not the prompt text.
+  author's Preview shows a video as a label (the author page has no player frames).
 
 ## Next
 

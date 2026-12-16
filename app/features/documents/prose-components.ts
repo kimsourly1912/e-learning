@@ -14,7 +14,6 @@ import {
   ProseNote,
   ProseOl,
   ProseP,
-  ProsePrompt,
   ProseSteps,
   ProseStrong,
   ProseTable,
@@ -32,6 +31,7 @@ import {
 import LessonCheckbox from "./LessonCheckbox.vue";
 import LessonCodeBlock from "./LessonCodeBlock.vue";
 import LessonImage from "./LessonImage.vue";
+import LessonPrompt from "./LessonPrompt.vue";
 import LessonVideoEmbed from "./LessonVideoEmbed.vue";
 
 /**
@@ -70,7 +70,7 @@ export const DOCUMENT_COMPONENTS = {
   "tabs-item": ProseTabsItem,
   "code-group": ProseCodeGroup,
   steps: ProseSteps,
-  prompt: ProsePrompt,
+  prompt: LessonPrompt,
   collapsible: ProseCollapsible,
   "video-embed": LessonVideoEmbed,
 };

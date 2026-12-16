@@ -98,7 +98,7 @@ describe("LessonDocument: components", () => {
     expect(wrapper.text()).toContain("pnpm install");
   });
 
-  it("draws steps, a collapsible and a prompt with only a copy button", async () => {
+  it("draws steps, a collapsible and a prompt with its text and one copy button", async () => {
     const wrapper = await render(tree(
       ["steps", { level: "3" }, ["h3", {}, "Install"], ["p", {}, "Run it."]],
       ["collapsible", { name: "More detail" }, ["p", {}, "Hidden text"]],
@@ -106,8 +106,9 @@ describe("LessonDocument: components", () => {
     ));
     expect(wrapper.get("h3").text()).toContain("Install");
     expect(wrapper.text()).toContain("More detail");
-    // Nuxt UI's prompt card shows its description and a Copy button; the prompt text is what Copy puts in the clipboard.
+    // The card shows its description and a Copy button; the prompt text is shown on the page too (owner decision).
     expect(wrapper.text()).toContain("Ask the AI");
+    expect(wrapper.text()).toContain("Write a spec.");
     expect(wrapper.findAll("button").filter((button) => /prompt/i.test(button.text())).map((button) => button.text())).toEqual(["Copy prompt"]);
     // Copy only: no "open in" buttons for other tools.
     expect(wrapper.text()).not.toMatch(/open in|cursor|windsurf/i);
