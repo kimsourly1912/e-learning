@@ -72,37 +72,11 @@ test("signed-in extras: header chip and avatar, card bar, Continue on home, asid
   await expect(learner.getByTestId("continue-learning-percent")).toHaveText("50% done");
   await expect(learner.getByTestId("home-streak")).toContainText("Streak: 1 day");
   await expect(learner.getByTestId("continue-learning-link")).toHaveAttribute("href", resumePath);
-  // TEMP DEBUG (fix-main-after-m16): what the course page asks and gets.
-  const debugLines: string[] = [];
-  learner.on("request", (request) => {
-    if (/\/rpc\/|get-session/.test(request.url())) debugLines.push(`req ${request.url()} ${request.postData() ?? ""}`);
-  });
-  learner.on("response", async (response) => {
-    if (/\/rpc\/|get-session/.test(response.url())) {
-      debugLines.push(`res ${response.status()} ${response.url()} ${(await response.text().catch(() => "?")).slice(0, 400)}`);
-    }
-  });
-  learner.on("console", (message) => debugLines.push(`console ${message.type()} ${message.text()}`));
-  await learner.addInitScript(() => {
-    console.log(`page start ${location.pathname} hint=${localStorage.getItem("auth:signed-in")}`);
-    const remove = Storage.prototype.removeItem;
-    Storage.prototype.removeItem = function (key: string) {
-      console.log(`hint removed ${location.pathname} ${key} ${new Error("at").stack?.split("\n").slice(1, 6).join(" | ")}`);
-      return remove.call(this, key);
-    };
-  });
   await learner.getByTestId("continue-learning-link").click();
   await learner.waitForURL(`${HOST}${resumePath}`);
 
   // Course page aside: counts and exam state, then again after every lesson is done.
-  debugLines.push(`lesson page settled; course page next`);
-  debugLines.push(`hint before: ${await learner.evaluate(() => localStorage.getItem("auth:signed-in"))}`);
   await learner.goto(`${HOST}/courses/${course.slug}`);
-  await learner.waitForTimeout(3000);
-  debugLines.push(`hint after: ${await learner.evaluate(() => localStorage.getItem("auth:signed-in"))}`);
-  debugLines.push(`html class: ${await learner.evaluate(() => document.documentElement.className)}`);
-  debugLines.push(`aside: ${(await learner.locator("aside").first().innerText().catch(() => "?")).slice(0, 300)}`);
-  console.log(`DEBUG course page\n${debugLines.join("\n")}`);
   await expect(learner.getByTestId("course-progress-count")).toHaveText("1 of 2 lessons done");
   await expect(learner.getByTestId("course-progress-exam")).toHaveText("Locked");
   await expect(learner.getByTestId("start-learning")).toHaveText("Continue learning");
