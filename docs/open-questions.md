@@ -5,21 +5,27 @@ When the owner answers, move the answer into the right doc (spec, data model or 
 
 ## Waiting on the owner
 
-### Ad boxes and the consent link (M14 part B)
-
-I built the smallest version; say if you want it different.
-
-1. **One ad box at the bottom** of home, the catalog (when it lists courses) and each course page, all from one
-   responsive AdSense display unit. You make that unit in AdSense and put its 10-digit id in `NUXT_PUBLIC_ADSENSE_SLOT`.
-   Until then the pages load AdSense (and its consent message) but show no box. Recommendation: keep one box until you
-   have a month of AdSense data, then decide whether more boxes are worth the clutter.
-2. **"Privacy and cookie settings"** is in the footer on the three ad pages only, because Google's consent message is
-   loaded by the AdSense code, which only those pages load. On other pages there is no such link; your privacy policy
-   should say how to change the choice (open the home page, use the footer link). Recommendation: keep it so, to stay
-   inside decision 0037's "no ad code on any other page". Since the part B review it also shows only to visitors
-   Google's message applies to (the EEA, the UK, Switzerland), so nobody else sees a link that does nothing.
+None right now.
 
 ## Answered
+
+### Consent link and docs formatting (answered 2026-12-16, before M15)
+
+(1) "Privacy and cookie settings" shows only on pages that show ads, which after M16 includes document lesson pages.
+Pages without ads never load Google's consent script, so a link there would do nothing. (2) Several docs files fail
+Prettier, on main too; they stay as they are in the spike PR. Later, a separate small chore formats the docs and adds
+docs to the lint check.
+
+### Markdown document lessons and the ad box (answered 2026-12-16, before M15)
+
+The owner took all four recommendations of [markdown-lessons.md](markdown-lessons.md#owner-decisions-dec-16):
+(1) a Markdown source editor with Write, Preview and Insert, no visual editor; (2) lesson PDFs stay for signed-in
+learners only; (3) prompt blocks show the Copy button only, no "Open in Cursor, Windsurf or Claude" buttons;
+(4) one ad box after the lesson text on document lesson pages. Item 4 also answers M14 part B's "one ad box per page":
+one responsive unit at the bottom of each ad page, now including document lessons (built in M16).
+The spike's own questions were answered the same day (refuse a save with anything not on the allowlist and list every
+problem; drop underline in the migration; our own light code block; the CPU targets), recorded in
+[spikes/markdown-documents.md](spikes/markdown-documents.md#owners-answers-dec-16).
 
 ### Ad pages, ad CSP, consent and backup retention (answered 2026-12-12, M14 part A)
 

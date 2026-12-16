@@ -132,5 +132,4 @@ Rules and traps:
 
 ## Next
 
-After the owner's launch steps: first month of AdSense data, then review the ad
-box count (open question). The plan ends at M14.
+M15 "Markdown document lessons", then M16 "Public document lessons" (docs/plan.md, docs/markdown-lessons.md).

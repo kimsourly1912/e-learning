@@ -41,9 +41,12 @@ flowchart LR
   M11 --> M13["M13 Delete account"]
   M12 --> M13
   M13 --> M14["M14 Ads, launch"]
+  M14 --> M15["M15 Markdown documents"] --> M16["M16 Public documents"]
 ```
 
-The app grows in one line from setup to launch. The points engine (M7) is built before lessons (M8), so every completion pays points in its own write from the start.
+The app grows in one line from setup to launch. M15 and M16 were added on Dec 16, 2026, from
+[markdown-lessons.md](markdown-lessons.md); each is built in two sessions (part A server, part B UI) as that spec's
+session plan says. The points engine (M7) is built before lessons (M8), so every completion pays points in its own write from the start.
 
 ## Milestone details
 
@@ -246,6 +249,76 @@ Goal: the site is ready for public learners and earns from ads.
 - **Tests:** no ad script loads on lesson, quiz or exam pages; one backup restored into a scratch D1.
 - **Done when:** production runs, ads show on public pages only, and a backup restore has worked once.
 - **Depends on:** M13.
+
+### M15. Markdown document lessons
+
+Goal: document lessons are written and stored as Markdown with a short list of components, checked by the server on
+every save. Documents stay locked for visitors, so the app works as today with a new format.
+
+Spec: [markdown-lessons.md](markdown-lessons.md), read its "Changed by the spike" list first. Spike:
+[spikes/markdown-documents.md](spikes/markdown-documents.md).
+
+- **Scope (part A, server):** a hand-written migration that rebuilds the 6-table chain (lessons, questions,
+  exam_try_questions, course_progress, lesson_progress, quiz_attempts) with a Markdown `document_body`
+  (`length <= 100000`), `slug`, `slug_locked_at`, `description` and the slug lock trigger. Its Drizzle 0013 snapshot
+  matches the hand-written SQL.
+- **Scope (part A):** `documentJsonToMarkdown` (underline dropped, text kept) and a script that builds the migration's
+  values from each environment's data (staging first): converted Markdown, checked like a save, and lesson slugs
+  filled from titles. A `batch_guard` row stops the migration if any document lesson is missing or its version
+  changed since the values were built.
+- **Scope (part A):** image keys read from the stored Markdown with a strict pattern, in the 7 places that parse the
+  old JSON today.
+- **Scope (part A):** `document.rules.ts` rewritten for Comark (default plugins off, block-only components). A save
+  with anything not on the allowlist (an unknown code language included) is refused with the list of every problem.
+  The one automatic change is `#` to `##`.
+- **Scope (part A):** the render tree, highlighted with Shiki (precompiled grammars) on save and in preview, kept in
+  R2 keyed by lesson id, version and a format number, old copies deleted on save and on lesson delete;
+  `lesson.previewDocument` for authors.
+- **Scope (part B, UI):** `LessonDocument` (Nuxt UI prose components, our own light code block, `LessonVideoEmbed`
+  with click to load, Mermaid loaded only when needed) in the player and the author preview. The Write, Preview and
+  Insert editor with the slug and description fields replaces `DocumentEditor`.
+- **Tables:** `lessons` changed; the 5 tables that point at it are rebuilt with it.
+- **Endpoints and pages:** `lesson.previewDocument`, the document tree read, the lesson save; the player and the
+  author lesson page.
+- **Tests:** the allowlist (raw HTML stays text, `javascript:` and `data:` links, unknown components, `class`,
+  `style`, `:binding`, frontmatter, another lesson's image, size limits), each guard proven by removing it; a round
+  trip over a fixture with every allowed element; the converter for every TipTap node and mark; the migration keeps
+  every row, key, index and trigger; the slug lock trigger; `LessonDocument` renders each component.
+- **Done when:** the migration runs on a local copy of staging with every row, key, index and trigger kept, and
+  `drizzle-kit generate` finds no change after the 0013 snapshot; a save
+  with raw HTML or an unknown component is refused and lists every problem; an author writes Markdown, previews,
+  saves and sees the result in the player; `nuxt typecheck` passes with no hydration warnings on a document; after
+  merge, staging shows the long lesson's warm render under 30 ms CPU, cold under 150 ms and preview under 300 ms.
+- **Depends on:** M14. Supersedes decision 0017.
+
+### M16. Public document lessons
+
+Goal: document lessons are public, readable and indexable without an account, with one ad box. Progress, quizzes,
+the exam, points, certificates and lesson PDFs still need an account.
+
+Spec: the access, sign-up prompts, SEO and ads sections of [markdown-lessons.md](markdown-lessons.md).
+
+- **Scope (part A, server):** the public read of a document lesson by course slug and lesson slug (visitor view, only
+  lessons of published courses), the learner state read after load (it calls `openLesson` for a signed-in learner,
+  so Continue keeps updating), documents and their images open to visitors (PDF and progress still signed in), the
+  slug lock when a course is first published and, at deploy, for lessons of courses already published, a 301 from
+  `/learn/<course>/<lessonId>` (a document in an unpublished course still opens in the player), a 302
+  from a video or quiz lesson's public address to the player, `/sitemap.xml` and `robots.txt`, `isAdPage()` and the
+  CSP for lesson pages (video players, YouTube thumbnails; Vimeo shows a plain play button unless a thumbnail source
+  is found).
+- **Scope (part B, UI):** the page `/courses/[slug]/[lessonSlug]`: server-rendered, learner state after load, Mark as
+  complete, the end-of-lesson sign-up card, Previous and Next, one ad box after the text. SEO tags, plain links to
+  document lessons in the course outline and the reworded sign-up prompts.
+- **Tables:** none new.
+- **Tests:** visitors get the document but not the PDF or progress; the slug lock on publish (409 `SLUG_LOCKED`);
+  the old address redirects; no ad script on the player, quizzes or exam; the AdSense loader and a Mermaid diagram
+  work together under the nonce CSP.
+- **Done when:** a visitor opens a document lesson by its address, reads it with no sign-up, sees the end card, signs
+  up and lands back on the same lesson; the page has the right title and canonical link and is in `/sitemap.xml`;
+  the player still has `noindex`; with ads on, one ad box shows after the text and moves between the lesson page and
+  the player are full page loads.
+- **Depends on:** M15. Updates decisions 0023 and 0037, and spec.md's visitor and ads sections and its Privacy rule
+  "ads never appear in lessons, quizzes or exams".
 
 ## Handing a milestone to Claude Code
 
