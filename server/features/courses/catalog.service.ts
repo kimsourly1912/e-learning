@@ -74,7 +74,8 @@ export interface GetPublicLessonOptions {
  * A document lesson's public page (M16): the visitor view, the same for everyone (decision 0023). 404
  * COURSE_NOT_FOUND for a missing, draft or unpublished course (as on the course page); 404 LESSON_NOT_FOUND for a
  * slug that isn't a visible lesson of it, and for a video or quiz lesson, which have no public page (their address
- * is a 302 to the player, server/middleware/25.lesson-addresses.ts).
+ * is a 302 to the player: findLessonRedirect, wired as server/middleware/25.lesson-addresses.ts with the page in M16
+ * part B).
  */
 export async function getPublicLesson(options: GetPublicLessonOptions) {
   const { db, files, courseSlug, lessonSlug, requestId } = options;

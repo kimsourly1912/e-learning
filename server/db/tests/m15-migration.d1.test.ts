@@ -100,7 +100,8 @@ function d1Error(sql: string) {
 
 beforeAll(() => {
   mkdirSync(migrationsDir);
-  for (const file of migrationFiles().filter((path) => path !== MIGRATION_0013)) copyFileSync(file, join(migrationsDir, basename(file)));
+  // The migrations before 0013 only: later ones (0014 on) need 0013's columns.
+  for (const file of migrationFiles().filter((path) => basename(path) < basename(MIGRATION_0013))) copyFileSync(file, join(migrationsDir, basename(file)));
   writeFileSync(
     config,
     JSON.stringify({

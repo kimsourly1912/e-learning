@@ -203,16 +203,15 @@ test("a visitor watches a video, gets the prompts, signs in and lands back on th
   await expect(visitor.getByTestId("lesson-outline")).toBeVisible();
   await expect(visitor.getByTestId("sign-up-prompt")).toHaveCount(0);
 
-  // Prompt 1: the document is locked, with no content sent.
+  // M16: documents are open to visitors (no lock). Their public page and its end card are part B's (M16).
   await outlineLesson(visitor, course.documentId).click();
-  await expect(visitor.getByText("Sign up free to open this reading.")).toBeVisible();
-  await expect(visitor.getByText("The reading text.")).toHaveCount(0);
-
-  // Prompt 7: sign in from the document and come back to it, the reading now open and the video carried over.
-  await visitor.getByRole("link", { name: "I have an account" }).click();
-  await signIn(visitor, email, password);
-  await waitForPath(visitor, `/learn/${course.slug}/${course.documentId}`);
   await expect(visitor.getByText("The reading text.")).toBeVisible();
+  await expect(visitor.getByText("Sign up free to open this reading.")).toHaveCount(0);
+
+  // Prompt 7: sign in and come back to the video lesson, with the video carried over.
+  await visitor.goto(`${HOST}/sign-in?returnTo=${encodeURIComponent(lessonPath)}`);
+  await signIn(visitor, email, password);
+  await waitForPath(visitor, lessonPath);
   await expect(outlineLesson(visitor, course.videoId)).toHaveAttribute("data-completed", "true");
   await expect(visitor.getByTestId("course-percent")).toContainText("1 of 2 done");
   expect(await visitor.evaluate(() => localStorage.getItem("elearning:watched-videos:v1"))).toBeNull();

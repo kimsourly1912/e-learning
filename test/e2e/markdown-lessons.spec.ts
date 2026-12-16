@@ -162,7 +162,8 @@ test("a save with ::chart lists the problem next to the text and saves nothing",
   await expect(list).toContainText("chart");
 
   await page.getByRole("button", { name: "Save lesson" }).click();
-  await expect(page.getByText("nothing was saved")).toBeVisible();
+  // The toast, not its screen reader announcer (Nuxt UI copies the text there for a moment).
+  await expect(page.getByRole("region", { name: /Notifications/ }).getByText("nothing was saved")).toBeVisible();
   await expect(list).toContainText("ELEMENT_NOT_ALLOWED");
   // The text stays in the box, and the stored lesson is unchanged.
   await expect(page.getByTestId("markdown-text")).toHaveValue("Good text.\n\n::chart\n::\n");
