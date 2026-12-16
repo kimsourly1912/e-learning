@@ -76,7 +76,24 @@ test("signed-in extras: header chip and avatar, card bar, Continue on home, asid
   await learner.waitForURL(`${HOST}${resumePath}`);
 
   // Course page aside: counts and exam state, then again after every lesson is done.
+  // TEMP DEBUG (fix-main-after-m16): what the course page asks and gets.
+  const debugLines: string[] = [];
+  learner.on("request", (request) => {
+    if (/\/rpc\/|get-session/.test(request.url())) debugLines.push(`req ${request.url()} ${request.postData() ?? ""}`);
+  });
+  learner.on("response", async (response) => {
+    if (/\/rpc\/|get-session/.test(response.url())) {
+      debugLines.push(`res ${response.status()} ${response.url()} ${(await response.text().catch(() => "?")).slice(0, 400)}`);
+    }
+  });
+  learner.on("console", (message) => debugLines.push(`console ${message.type()} ${message.text()}`));
+  debugLines.push(`hint before: ${await learner.evaluate(() => localStorage.getItem("auth:signed-in"))}`);
   await learner.goto(`${HOST}/courses/${course.slug}`);
+  await learner.waitForTimeout(3000);
+  debugLines.push(`hint after: ${await learner.evaluate(() => localStorage.getItem("auth:signed-in"))}`);
+  debugLines.push(`html class: ${await learner.evaluate(() => document.documentElement.className)}`);
+  debugLines.push(`aside: ${(await learner.locator("aside").first().innerText().catch(() => "?")).slice(0, 300)}`);
+  console.log(`DEBUG course page\n${debugLines.join("\n")}`);
   await expect(learner.getByTestId("course-progress-count")).toHaveText("1 of 2 lessons done");
   await expect(learner.getByTestId("course-progress-exam")).toHaveText("Locked");
   await expect(learner.getByTestId("start-learning")).toHaveText("Continue learning");

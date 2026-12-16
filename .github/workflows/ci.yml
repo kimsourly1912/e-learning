@@ -115,3 +115,9 @@ jobs:
         run: pnpm test:e2e
         env:
           E2E_NETWORK: "1"
+
+      # On a failure, print each failed test's page snapshot (Playwright's error-context.md) into the log, so the
+      # cause can be read without downloading anything.
+      - name: Page snapshots of failed tests
+        if: failure()
+        run: find test-results -name error-context.md -print -exec cat {} \; 2>/dev/null | head -n 400 || true
