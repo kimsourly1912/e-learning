@@ -130,3 +130,47 @@ export function listVisibleLessonsOfCourse(options: { db: Db; courseId: string }
 }
 
 export type VisibleLessonRow = Awaited<ReturnType<typeof listVisibleLessonsOfCourse>>[number];
+
+export interface PublishedLessonAddressOptions {
+  db: Db;
+  courseSlug: string;
+  /** Find the lesson by its slug, or by its id (old player addresses). */
+  lesson: { slug: string } | { id: string };
+}
+
+/**
+ * A visible lesson of a published course, by course slug and the lesson's slug or id, with what its address needs.
+ * One query, for the address redirects that run before a page renders (M16). Undefined for anything else.
+ */
+export function findPublishedLessonAddress(options: PublishedLessonAddressOptions) {
+  const { db, courseSlug, lesson } = options;
+  return db
+    .select({ id: lessons.id, slug: lessons.slug, type: lessons.type })
+    .from(lessons)
+    .innerJoin(sections, eq(sections.id, lessons.sectionId))
+    .innerJoin(courses, eq(courses.id, lessons.courseId))
+    .where(and(eq(courses.slug, courseSlug), publishedCourse, "slug" in lesson ? eq(lessons.slug, lesson.slug) : eq(lessons.id, lesson.id), visibleLessonSql()))
+    .get();
+}
+
+/** Published courses' slugs and last change, newest publish first (the sitemap). */
+export function listPublishedCourseSlugs(db: Db) {
+  return db
+    .select({ slug: courses.slug, updatedAt: courses.updatedAt })
+    .from(courses)
+    .where(publishedCourse)
+    .orderBy(desc(courses.publishedAt), desc(courses.id))
+    .all();
+}
+
+/** Visible document lessons of published courses with their slugs and last change, in outline order (the sitemap). */
+export function listPublicDocumentLessons(db: Db) {
+  return db
+    .select({ courseSlug: courses.slug, slug: lessons.slug, updatedAt: lessons.updatedAt })
+    .from(lessons)
+    .innerJoin(sections, eq(sections.id, lessons.sectionId))
+    .innerJoin(courses, eq(courses.id, lessons.courseId))
+    .where(and(publishedCourse, eq(lessons.type, "document"), visibleLessonSql()))
+    .orderBy(asc(courses.slug), asc(sections.sortOrder), asc(sections.id), asc(lessons.sortOrder), asc(lessons.id))
+    .all();
+}

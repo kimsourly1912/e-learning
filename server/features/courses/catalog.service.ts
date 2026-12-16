@@ -2,8 +2,12 @@ import type { CatalogListInput } from "#shared/contracts/catalog";
 import type { Db } from "#server/utils/db";
 import type { FileStore } from "#server/utils/file-store";
 import { toCatalogCategoryView, toCatalogCourseView, toPublicCourseView, toPublicLessonPageView } from "./catalog.mappers";
+import { parsePlayerLessonPath, parsePublicLessonPath, playerLessonPath, publicLessonPath } from "#shared/utils/lesson-pages";
 import {
   findPublishedCourseBySlug,
+  findPublishedLessonAddress,
+  listPublicDocumentLessons,
+  listPublishedCourseSlugs,
   listCategoriesWithPublishedCourses,
   listPublishedCourseRows,
   listVisibleLessonTotals,
@@ -89,4 +93,56 @@ export async function getPublicLesson(options: GetPublicLessonOptions) {
     lesson: { ...listed, description: row.description, hasPdf: row.pdfKey !== null },
     document,
   });
+}
+
+export interface LessonRedirect {
+  status: 301 | 302;
+  location: string;
+}
+
+/**
+ * Where a lesson address must send the browser before any page renders (M16), or null to serve the path as it is:
+ * - `/learn/<course>/<lesson id>` of a document in a published course: 301 to its public page (the old player
+ *   address). A document in a course that isn't published still opens in the player.
+ * - `/courses/<course>/<lesson slug>` of a video or quiz lesson: 302 to its player address, so the ad page never
+ *   renders for it (decision 0037). A 302: the player address is noindex, never the lesson's lasting public address.
+ * The query string is kept. Only well-formed paths are looked up (shared/utils/lesson-pages.ts).
+ */
+export async function findLessonRedirect(options: { db: Db; path: string }): Promise<LessonRedirect | null> {
+  const { db, path } = options;
+  const query = path.includes("?") ? path.slice(path.indexOf("?")).split("#", 1)[0]! : "";
+  const player = parsePlayerLessonPath(path);
+  if (player) {
+    const lesson = await findPublishedLessonAddress({ db, courseSlug: player.courseSlug, lesson: { id: player.lessonId } });
+    if (lesson?.type !== "document") return null;
+    return { status: 301, location: `${publicLessonPath({ courseSlug: player.courseSlug, lessonSlug: lesson.slug })}${query}` };
+  }
+  const page = parsePublicLessonPath(path);
+  if (page) {
+    const lesson = await findPublishedLessonAddress({ db, courseSlug: page.courseSlug, lesson: { slug: page.lessonSlug } });
+    if (!lesson || lesson.type === "document") return null;
+    return { status: 302, location: `${playerLessonPath({ courseSlug: page.courseSlug, lessonId: lesson.id })}${query}` };
+  }
+  return null;
+}
+
+export interface SitemapEntry {
+  /** A path on this site ("/courses/sql"). */
+  path: string;
+  /** Last change, UTC milliseconds; null when unknown (home, catalog). */
+  lastModified: number | null;
+}
+
+/**
+ * The public pages for /sitemap.xml (docs/markdown-lessons.md "SEO"): home, the catalog, every published course and
+ * its document lessons. Video and quiz lessons are left out: their public address is a redirect to the noindex player.
+ */
+export async function listSitemapEntries(db: Db): Promise<SitemapEntry[]> {
+  const [courseRows, lessonRows] = await Promise.all([listPublishedCourseSlugs(db), listPublicDocumentLessons(db)]);
+  return [
+    { path: "/", lastModified: null },
+    { path: "/courses", lastModified: null },
+    ...courseRows.map((row) => ({ path: `/courses/${row.slug}`, lastModified: row.updatedAt })),
+    ...lessonRows.map((row) => ({ path: publicLessonPath({ courseSlug: row.courseSlug, lessonSlug: row.slug }), lastModified: row.updatedAt })),
+  ];
 }

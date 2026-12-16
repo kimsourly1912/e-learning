@@ -4,7 +4,7 @@ import { publicLessonPageViewSchema } from "#shared/contracts/lesson";
 import { createTestDb } from "#server/testing/db";
 import { createMemoryFileStore } from "#server/testing/files";
 import type { Db } from "#server/utils/db";
-import { getPublicLesson } from "#server/features/courses/catalog.service";
+import { findLessonRedirect, getPublicLesson, listSitemapEntries } from "#server/features/courses/catalog.service";
 import { publishCourse, unpublishCourse } from "#server/features/courses/courses.service";
 import { documentSnippet } from "#server/features/courses/document.rules";
 import { createLesson, getLesson, removeLesson, updateLesson } from "#server/features/courses/lessons.service";
@@ -74,6 +74,36 @@ describe("lesson.getPublic", () => {
 
     await unpublishCourse({ ...authorContext(db), input: { id: course.courseId, expectedVersion: course.version } });
     expect(await errorOf(getPublicLesson({ db, files, courseSlug: "sql", lessonSlug: "reading" }))).toMatchObject({ code: "COURSE_NOT_FOUND" });
+  });
+});
+
+describe("lesson address redirects", () => {
+  it("301s an old player address of a public document, 302s a video's public address to the player, keeps the query", async () => {
+    const course = await publishedCourse();
+    expect(await findLessonRedirect({ db, path: `/learn/sql/${course.readingId}?ref=mail` })).toEqual({ status: 301, location: "/courses/sql/reading?ref=mail" });
+    expect(await findLessonRedirect({ db, path: "/courses/sql/welcome" })).toEqual({ status: 302, location: `/learn/sql/${course.videoId}` });
+    // The page serves these as they are.
+    for (const path of ["/courses/sql/reading", `/learn/sql/${course.videoId}`, "/courses/sql/nope", "/learn/sql/exam", "/courses/sql", `/learn/other/${course.readingId}`]) {
+      expect(await findLessonRedirect({ db, path }), path).toBeNull();
+    }
+  });
+
+  it("leaves a document of an unpublished course in the player, and never redirects a draft's lessons", async () => {
+    const course = await publishedCourse();
+    await unpublishCourse({ ...authorContext(db), input: { id: course.courseId, expectedVersion: course.version } });
+    expect(await findLessonRedirect({ db, path: `/learn/sql/${course.readingId}` })).toBeNull();
+    expect(await findLessonRedirect({ db, path: "/courses/sql/welcome" })).toBeNull();
+    const draft = await buildPublishableCourse(db, { slug: "draft" });
+    expect(await findLessonRedirect({ db, path: `/learn/draft/${draft.documentId}` })).toBeNull();
+  });
+});
+
+describe("sitemap entries", () => {
+  it("list home, the catalog, published courses and their document lessons only", async () => {
+    await publishedCourse();
+    await buildPublishableCourse(db, { slug: "draft" });
+    const paths = (await listSitemapEntries(db)).map((entry) => entry.path);
+    expect(paths).toEqual(["/", "/courses", "/courses/sql", "/courses/sql/reading", "/courses/sql/extra"]);
   });
 });
 
