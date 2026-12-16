@@ -210,7 +210,7 @@ the 7 foreign keys point at `lessons`; `foreign_key_check` finds nothing; 69 ind
 kept; 30 CHECKs as before; `integrity_check` ok; no `__new` or `__tmp` name left. Behaviour after: deleting a lesson
 with progress fails (RESTRICT), deleting a quiz lesson removes its questions (CASCADE) and clears
 `last_lesson_id` (SET NULL), and a document lesson without Markdown fails its CHECK. The 10 lessons hold Markdown in
-`document_markdown` (a name for the spec to confirm).
+`document_markdown` in the prototype; M15 keeps the name `document_body`.
 
 The converter is JavaScript, so the Markdown goes into the migration as literal values (`WITH md(id, markdown) AS
 (VALUES …)`), generated from each environment's documents just before its deploy. Production has no lessons yet.

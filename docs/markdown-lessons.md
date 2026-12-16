@@ -10,10 +10,11 @@ change these parts of the text below. Where they differ, this list wins; the tex
 1. **Refuse, don't strip (Decided).** A save with anything not on the allowlist is refused, and the response lists
    every problem. Nothing is removed silently. This replaces "removed on save", "drop unknown tags",
    "return what was removed" and "shows what the server removed" below. The preview procedure returns the same list.
-2. **Highlight on save, not on read.** The first highlight in a new isolate costs 270 to 680 ms CPU, so the spec's
-   fallback is the plan: parse, check and highlight on save (and in preview), keep the highlighted tree in R2 or the
-   Cache API keyed by lesson id and `version`, and keep only Markdown in D1. A page render reads the tree; it never
-   loads the parser or Shiki. A missing tree is rebuilt from the Markdown.
+2. **Highlight on save, not on read; the tree is stored in R2.** The first highlight in a new isolate costs 270 to
+   680 ms CPU, so parse, check and highlight on save (and in preview). The highlighted tree is stored in R2, keyed by
+   lesson id, `version` and a format number (raised when the tree format changes). A save or a lesson delete removes
+   the old copies. A page render reads the tree; it never loads the parser or Shiki. A missing tree is rebuilt from
+   the Markdown. D1 keeps only Markdown. Not the Cache API.
 3. **Shiki with precompiled grammars.** `shiki/core` with `@shikijs/langs-precompiled` and the raw JavaScript
    engine, called by our own code; not `@comark/plugin-shiki`.
 4. **Our own light code block (Decided).** Code blocks render with our own component (filename, copy button, the
@@ -29,6 +30,27 @@ change these parts of the text below. Where they differ, this list wins; the tex
    `[text]{...}` stay text.
 9. **`id` on `video-embed`.** The "never allowed `id`" rule means the HTML attribute. `video-embed`'s `id` is a prop
    of `LessonVideoEmbed`, checked against the provider's pattern, and never reaches the HTML as an `id`.
+10. **Migration values and slugs.** The converted Markdown and the lesson slugs are built from each environment's data
+    (staging first) just before its deploy and written into the migration as values. A `batch_guard` row stops the
+    migration if any document lesson is missing or its `version` changed since the values were built. This replaces
+    the one-off task in "Migration of existing documents".
+11. **Slugs of already-published courses.** M16's deploy locks the slugs (`slug_locked_at`) of lessons in courses that
+    are already published.
+12. **Image keys.** M15 reads a lesson's image keys from its stored Markdown with a strict pattern
+    (`/files/lesson-images/<lessonId>/<uuid>.<ext>`), replacing the 7 places that parse the old JSON. M16 lets
+    visitors load the images of public document lessons.
+13. **Learner state.** For a signed-in learner, M16's learner state read calls `openLesson`, so Continue keeps
+    updating as it does in the player.
+14. **Unknown code language is refused** (part of item 1), not shown as plain text. The one automatic change to the
+    author's text is `#` to `##`; everything else that isn't allowed is refused.
+15. **No second layer from Comark's `security` plugin.** Default plugins are off; our allowlist is the one check.
+16. **Column name:** `document_body` stays the column name (now holding Markdown).
+17. **Vimeo thumbnail.** YouTube shows its thumbnail; Vimeo shows a plain play button unless a thumbnail source that
+    needs no API call is found in M16.
+18. **Old player links in unpublished courses.** `/learn/<course>/<lessonId>` for a document in a course that is not
+    published still opens the player (no redirect to a public page that doesn't exist).
+19. **spec.md "ads never appear in lessons, quizzes or exams"** (Privacy) is updated in M16 too: document lessons
+    become ad pages.
 
 Dec 16, 2026
 
@@ -57,7 +79,7 @@ Each item below is marked **Decided** (the owner chose it), **Proposed** (my def
 
 ## Markdown dialect and allowed components
 
-The author writes CommonMark and GFM plus a short list of components. Anything not on the list is removed on save (see Validation). Every component maps to a Nuxt UI 4 prose component that already ships in the app, except two small ones we write.
+The author writes CommonMark and GFM plus a short list of components. Anything not on the list is removed on save (see Validation). **Replaced:** see "Changed by the spike", item 1. Every component maps to a Nuxt UI 4 prose component that already ships in the app, except two small ones we write.
 
 **Plain Markdown (Proposed)**
 
@@ -70,7 +92,7 @@ The author writes CommonMark and GFM plus a short list of components. Anything n
 | Tables | GFM tables | text and inline marks only in cells |
 | Links | `https:`, `http:`, `mailto:` and site paths starting `/courses/` | no `javascript:` or `data:` |
 | Images | `![alt](/files/lesson-images/<lessonId>/<uuid>.webp)` | own lesson's uploads only, alt text required |
-| Code blocks | fenced, with language, optional `[filename]` and line highlights | language from a fixed list, unknown ones shown as plain text |
+| Code blocks | fenced, with language, optional `[filename]` and line highlights | language from a fixed list, unknown ones shown as plain text **Replaced:** see "Changed by the spike", item 14. |
 | Diagrams | a fenced block with language `mermaid` | drawn in the browser only |
 
 **Components (Proposed)**
@@ -123,16 +145,16 @@ The `lessons` table keeps one text column for the document, now holding canonica
 
 SQLite can't change a `CHECK`, so this is a table rebuild of `lessons` in one migration. `questions`, progress and points rows point at `lessons`, so the rebuild must keep every foreign key.
 
-**Verify:** the rebuild runs on D1 with `PRAGMA defer_foreign_keys = on`, keeps all rows and keys, and keeps the existing indexes and triggers. Test it on a local copy of staging before it ships.
+**Verify:** the rebuild runs on D1 with `PRAGMA defer_foreign_keys = on`, keeps all rows and keys, and keeps the existing indexes and triggers. Test it on a local copy of staging before it ships. **Replaced:** see "Changed by the spike", item 6.
 
 **Migration of existing documents (Proposed)**
 
 1. A small converter (`documentJsonToMarkdown`, about 100 lines, unit tested) turns the 13 allowed TipTap node and 6 mark types into Markdown. It needs no library: the allowlist in `document.rules.ts` already limits what can be in the JSON.
-2. A one-off task reads every document lesson, converts it, runs it through the same save validation, and writes it back in batches. It logs any lesson it can't convert and leaves that one unchanged.
+2. A one-off task reads every document lesson, converts it, runs it through the same save validation, and writes it back in batches. It logs any lesson it can't convert and leaves that one unchanged. **Replaced:** see "Changed by the spike", item 10.
 3. Lesson slugs are filled from titles with a small new helper in `shared/` (none exists today; the author types course slugs by hand), with `-2`, `-3` added on a clash inside a course.
 4. Staging holds only mock data and a few drafts, and production isn't live, so no rollback copy of the old JSON is kept. **Verify** this is still true on the day it runs.
 
-Old player addresses `/learn/<courseSlug>/<lessonId>` keep working: they redirect to the new address.
+Old player addresses `/learn/<courseSlug>/<lessonId>` keep working: they redirect to the new address. **Replaced:** see "Changed by the spike", item 18.
 
 ## Validation on save and the render path
 
@@ -141,23 +163,23 @@ The server parses, cleans and rewrites the Markdown on every save, and parses it
 **On save (Proposed)**
 
 1. Parse with Comark's `createMarkdownParser({ registerDefaultPlugins: false, plugins: [...] })`, listing only the plugins we need (components, task lists, our code and image rules). Comark's built-in `html` plugin is **on by default** and turns `<strong class="x">` into real elements, so turning the defaults off is required, not optional. With it off, HTML stays plain text.
-2. Walk the tree with our own allowlist (`document.rules.ts`, rewritten): drop unknown tags with their children, drop unknown attributes, check every URL and image path, check attribute values against their patterns, refuse frontmatter and `:binding` props.
+2. Walk the tree with our own allowlist (`document.rules.ts`, rewritten): drop unknown tags with their children, drop unknown attributes, check every URL and image path, check attribute values against their patterns, refuse frontmatter and `:binding` props. **Replaced:** see "Changed by the spike", item 1.
 3. Write the cleaned tree back to Markdown with Comark's `renderMarkdown`, and store that. So the database only ever holds Markdown that passed the allowlist, in one canonical form.
 4. Refuse a document over 100,000 characters, 24 levels deep or 20,000 nodes (400 `DOCUMENT_TOO_LARGE`), as today.
-5. Return what was removed, so the editor can tell the author ("1 unknown component removed: `::chart`").
+5. Return what was removed, so the editor can tell the author ("1 unknown component removed: `::chart`"). **Replaced:** see "Changed by the spike", item 1.
 
-Comark's own `security` plugin (allowed tags, blocked protocols) runs too, as a second layer. Our allowlist stays the one that decides.
+Comark's own `security` plugin (allowed tags, blocked protocols) runs too, as a second layer. Our allowlist stays the one that decides. **Replaced:** see "Changed by the spike", item 15.
 
 **On read (Proposed)**
 
-- A GET procedure (decision 0023) parses the stored Markdown, highlights code blocks with Shiki on the server, and returns the Comark tree (`['tag', props, ...children]`) as JSON.
+- A GET procedure (decision 0023) parses the stored Markdown, highlights code blocks with Shiki on the server, and returns the Comark tree (`['tag', props, ...children]`) as JSON. **Replaced:** see "Changed by the spike", item 2.
 - The public page renders that tree during SSR with `@comark/vue`, mapping each tag to its Nuxt UI prose component. The player and the author's preview render the same tree with the same component (`LessonDocument`).
 - Mermaid blocks reach the browser as text; a client-only component loads `mermaid` on first use with `securityLevel: 'strict'`.
-- Video embeds show a thumbnail first and load the YouTube or Vimeo iframe on click, so a page with three videos doesn't load three players.
+- Video embeds show a thumbnail first and load the YouTube or Vimeo iframe on click, so a page with three videos doesn't load three players. **Replaced:** see "Changed by the spike", item 17.
 
 **Caching (Proposed)**
 
-- The parsed, highlighted tree is cached with the Workers Cache API, keyed by lesson id and `version`, so a new save is a new key. This is a cache, not storage: losing it costs only CPU.
+- The parsed, highlighted tree is cached with the Workers Cache API, keyed by lesson id and `version`, so a new save is a new key. This is a cache, not storage: losing it costs only CPU. **Replaced:** see "Changed by the spike", item 2.
 - HTML follows today's rules: `public, max-age=60` while ads are off; `private, max-age=60` with a nonce CSP while ads are on (decision 0037). Cloudflare doesn't cache Worker HTML, so the tree cache is what saves CPU.
 
 **Verify:** `renderMarkdown` of a parsed tree gives back equivalent Markdown for every allowed element (a round-trip test over a fixture file), and `@comark/vue` renders a server-made tree during SSR with no hydration mismatch.
@@ -173,10 +195,10 @@ Decided (owner, Dec 16): a Markdown source editor with a live preview, not UEdit
 | Part | Detail |
 | --- | --- |
 | Write tab | A monospace `UTextarea` (auto-height) holding the Markdown. No new dependency. |
-| Preview tab | Sends the text to an author-only procedure (`lesson.previewDocument`), which runs the same save validation and returns the tree and the list of removed items. Rendered with `LessonDocument`. |
+| Preview tab | Sends the text to an author-only procedure (`lesson.previewDocument`), which runs the same save validation and returns the tree and the list of problems (item 1 at the top). Rendered with `LessonDocument`. |
 | Insert menu | Buttons that insert a ready snippet at the cursor: Note, Tip, Warning, Tabs, Code group, Steps, Prompt, Collapsible, Video, Diagram, Table. |
 | Image button | Uploads as today (decision 0019) and inserts `![alt](/files/lesson-images/...)`. |
-| Save | Keeps `expectedVersion` (409 `VERSION_CONFLICT`). After save, shows what the server removed, if anything. |
+| Save | Keeps `expectedVersion` (409 `VERSION_CONFLICT`). A refused save lists every problem (item 1 at the top). |
 | Slug field | Filled from the title, editable until locked, then disabled with the reason (same as the course slug). |
 | Description field | Optional, 160 chars, with a counter. |
 
@@ -250,14 +272,14 @@ The risk is Shiki's CPU time and bundle size inside the Worker; the spike measur
 | Item | Plan | Target |
 | --- | --- | --- |
 | Shiki | `shiki/core` with the JavaScript regex engine (no WASM), 1 light and 1 dark theme, about 12 languages (ts, js, vue, html, css, json, bash, sql, yaml, diff, markdown, text) |  |
-| Render CPU, cold tree cache | Parse, clean, highlight and SSR a long lesson (about 3,000 words, 15 code blocks, 2 tabs, 1 diagram) | under 50 ms CPU |
-| Render CPU, warm tree cache | SSR only | under 15 ms CPU |
+| Render CPU, cold tree cache | Parse, clean, highlight and SSR a long lesson (about 3,000 words, 15 code blocks, 2 tabs, 1 diagram) | under 50 ms CPU. **Replaced:** see "Changed by the spike", item 5. |
+| Render CPU, warm tree cache | SSR only | under 15 ms CPU. **Replaced:** see "Changed by the spike", item 5. |
 | Worker size | Comark, `@comark/vue`, Shiki core with the chosen languages | under 3 MB compressed added (Workers Paid limit is 10 MB) |
 | Browser JS | Comark parser and Shiki never ship to the browser; Mermaid loads only on pages with a diagram |  |
 
 The targets are my proposal; the spike reports real numbers. For comparison, the certificate PDF spike used 189 ms CPU.
 
-**Fallback if the targets are missed (Proposed):** highlight code blocks on save and keep the highlighted tree in R2 or the Cache API keyed by lesson version. The database still stores only Markdown.
+**Fallback if the targets are missed (Proposed):** highlight code blocks on save and keep the highlighted tree in R2 or the Cache API keyed by lesson version. The database still stores only Markdown. **Replaced:** see "Changed by the spike", item 2.
 
 ## Tests
 
