@@ -59,25 +59,28 @@ test("signed-in extras: header chip and avatar, card bar, Continue on home, asid
   await expect(learner.getByTestId("header-avatar")).toHaveAttribute("src", `/avatars/${profile.avatarId}.svg`);
   expect(summaryCalls).toHaveLength(1);
 
-  // Home: "Continue learning" opens the lesson the server says to resume, with a full page load.
+  // Home: "Continue learning" opens the lesson the server says to resume, with a full page load. Both lessons are
+  // readings, so the server sends their player address on to the public page (M16, a 301).
   const summary = await rpc.me.summary({ courseSlugs: [course.slug] });
   if (!summary.signedIn) throw new Error("expected a signed-in summary");
   const resumeId = summary.courses[0]!.continueLessonId;
   expect(resumeId).toBeTruthy();
+  const resumePath = `/courses/${course.slug}/${course.lessonSlugs[course.lessonIds.indexOf(resumeId!)]}`;
   await learner.goto(`${HOST}/`);
   await expect(learner.getByTestId("continue-learning-title")).toHaveText(title);
   await expect(learner.getByTestId("home-hero-image")).toHaveCount(0);
   await expect(learner.getByTestId("continue-learning-percent")).toHaveText("50% done");
   await expect(learner.getByTestId("home-streak")).toContainText("Streak: 1 day");
+  await expect(learner.getByTestId("continue-learning-link")).toHaveAttribute("href", resumePath);
   await learner.getByTestId("continue-learning-link").click();
-  await learner.waitForURL(`${HOST}/learn/${course.slug}/${resumeId}`);
+  await learner.waitForURL(`${HOST}${resumePath}`);
 
   // Course page aside: counts and exam state, then again after every lesson is done.
   await learner.goto(`${HOST}/courses/${course.slug}`);
   await expect(learner.getByTestId("course-progress-count")).toHaveText("1 of 2 lessons done");
   await expect(learner.getByTestId("course-progress-exam")).toHaveText("Locked");
   await expect(learner.getByTestId("start-learning")).toHaveText("Continue learning");
-  await expect(learner.getByTestId("start-learning")).toHaveAttribute("href", `/learn/${course.slug}/${resumeId}`);
+  await expect(learner.getByTestId("start-learning")).toHaveAttribute("href", resumePath);
 
   await rpc.learn.openLesson({ courseSlug: course.slug, lessonId: second! });
   await rpc.progress.completeDocument({ lessonId: second! });

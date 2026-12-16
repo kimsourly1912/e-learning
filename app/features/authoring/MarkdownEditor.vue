@@ -32,6 +32,8 @@ const tree = shallowRef<DocumentTree | null>(null);
 const problems = ref<DocumentProblem[]>([]);
 const checking = ref(false);
 const checkError = ref<string | null>(null);
+/** The list came from a refused save: the one case the problems interrupt a screen reader (role="alert"). */
+const refused = ref(false);
 const uploading = ref(false);
 const box = useTemplateRef<HTMLElement>("box");
 
@@ -57,6 +59,7 @@ async function check() {
     tree.value = result.tree;
     problems.value = result.problems;
     checkError.value = null;
+    refused.value = false;
   } catch (error) {
     if (run !== latest) return;
     checkError.value = messageFor(error);
@@ -80,6 +83,7 @@ onBeforeUnmount(() => clearTimeout(timer));
 /** After a refused save: show the server's own list at once, without waiting for the next check. */
 function showProblems(list: DocumentProblem[]) {
   problems.value = list;
+  refused.value = true;
 }
 defineExpose({ showProblems });
 
@@ -194,6 +198,7 @@ async function insertImage(file: File) {
         v-if="tree"
         :tree="tree"
         :embeds="false"
+        author-view
       />
       <p
         v-else
@@ -203,39 +208,46 @@ async function insertImage(file: File) {
       </p>
     </div>
 
-    <UAlert
-      v-if="checkError"
-      color="warning"
-      variant="subtle"
-      title="Couldn't check the text"
-      :description="checkError"
-      role="alert"
-      data-testid="document-check-error"
-    />
-    <UAlert
-      v-if="problems.length > 0"
-      color="error"
-      variant="subtle"
-      :title="`${problems.length} ${problems.length === 1 ? 'thing' : 'things'} to fix before this can be saved`"
-      role="alert"
-      data-testid="document-problems"
+    <!-- The checks run while the author types, so their results are a polite live region: read out at the next pause,
+         never cutting in. Only a refused save is an alert. The region is always on the page, so changes are announced. -->
+    <div
+      aria-live="polite"
+      class="space-y-3"
+      data-testid="document-check-status"
     >
-      <template #description>
-        <ul class="mt-1 list-disc space-y-1 pl-5">
-          <li
-            v-for="(problem, index) in problems"
-            :key="`${problem.code}-${problem.element}-${problem.detail ?? ''}-${index}`"
-            data-testid="document-problem"
-          >
-            {{ documentProblemMessage(problem) }}
-            <code
-              v-if="problem.detail"
-              class="text-xs"
-            >{{ problem.detail }}</code>
-            <span class="text-xs text-muted"> {{ problem.code }} · {{ problem.element }}</span>
-          </li>
-        </ul>
-      </template>
-    </UAlert>
+      <UAlert
+        v-if="checkError"
+        color="warning"
+        variant="subtle"
+        title="Couldn't check the text"
+        :description="checkError"
+        data-testid="document-check-error"
+      />
+      <UAlert
+        v-if="problems.length > 0"
+        color="error"
+        variant="subtle"
+        :title="`${problems.length} ${problems.length === 1 ? 'thing' : 'things'} to fix before this can be saved`"
+        :role="refused ? 'alert' : undefined"
+        data-testid="document-problems"
+      >
+        <template #description>
+          <ul class="mt-1 list-disc space-y-1 pl-5">
+            <li
+              v-for="(problem, index) in problems"
+              :key="`${problem.code}-${problem.element}-${problem.detail ?? ''}-${index}`"
+              data-testid="document-problem"
+            >
+              {{ documentProblemMessage(problem) }}
+              <code
+                v-if="problem.detail"
+                class="text-xs"
+              >{{ problem.detail }}</code>
+              <span class="text-xs text-muted"> {{ problem.code }} · {{ problem.element }}</span>
+            </li>
+          </ul>
+        </template>
+      </UAlert>
+    </div>
   </div>
 </template>

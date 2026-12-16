@@ -140,8 +140,10 @@ export default defineNuxtConfig({
     "/reset-password": { ssr: false },
     "/settings": { ssr: false },
     "/author/**": { ssr: false },
-    // Lesson player and My learning (M8): personal progress, SPA, no ads.
-    "/learn/**": { ssr: false },
+    // Lesson player and My learning (M8): personal progress, SPA, no ads. The player's addresses (lesson ids) are
+    // never a lesson's lasting address: the public document page is (M16). The header keeps them out of search
+    // results in production too, before any script runs (the page's own robots meta tag needs JavaScript).
+    "/learn/**": { ssr: false, headers: { "x-robots-tag": "noindex" } },
     "/my-learning": { ssr: false },
     // The boards (M12): a SPA with no shared cache, so hiding from the board shows at once.
     "/leaderboard": { ssr: false },

@@ -40,7 +40,7 @@ export function listVisibleLessonIdsOfCourses(options: { db: Db; courseIds: stri
   const { db, courseIds } = options;
   if (courseIds.length === 0) return Promise.resolve([]);
   return db
-    .select({ id: lessons.id, courseId: lessons.courseId })
+    .select({ id: lessons.id, courseId: lessons.courseId, slug: lessons.slug, type: lessons.type })
     .from(lessons)
     .innerJoin(sections, eq(sections.id, lessons.sectionId))
     .where(and(inArray(lessons.courseId, courseIds), visibleLessonSql()))

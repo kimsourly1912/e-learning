@@ -9,6 +9,7 @@ import type { LessonRow, LessonValues } from "#server/db/m15-values";
 
 const WRANGLER_BIN = resolve(import.meta.dirname, "../../../node_modules/wrangler/bin/wrangler.js");
 const MIGRATION_0013 = migrationFiles().find((file) => basename(file).startsWith("0013_"))!;
+const MIGRATION_0014 = migrationFiles().find((file) => basename(file).startsWith("0014_"))!;
 
 // Migration 0013 (decision 0046) run the way a deploy runs it: `wrangler d1 migrations apply` on a local D1 that is
 // at 0012 and holds rows in every table of the chain it rebuilds. Every row must survive with its keys, the values
@@ -178,5 +179,26 @@ describe("migration 0013 on local D1", () => {
     expect(d1Error("UPDATE lessons SET slug = 'other' WHERE id = 'l2'")).toContain("LESSON_SLUG_LOCKED");
     query("DELETE FROM quiz_attempts; DELETE FROM lessons WHERE id = 'l3'");
     expect(query("SELECT id FROM questions")).toEqual([{ id: "q2" }]);
+  }, 120_000);
+});
+
+// Migration 0014 (M16, decision 0047) on the database 0013 just rebuilt, applied the way a deploy applies it.
+describe("migration 0014 on local D1", () => {
+  it("locks the slugs of live lessons in published courses only and keeps an existing lock", () => {
+    query(`INSERT INTO categories (id, name, slug, created_at, updated_at) VALUES ('k1', 'Data', 'data', ${NOW}, ${NOW})`);
+    query(`UPDATE courses SET status = 'published', published_at = ${NOW}, category_id = 'k1' WHERE id = 'c1'`);
+    query(`INSERT INTO lessons (id, course_id, section_id, type, title, slug, duration_seconds, document_body, removed_at, created_at, updated_at) VALUES ('l6', 'c1', 's1', 'document', 'Old', 'old', 60, '', ${NOW}, 1, 1)`);
+    const started = Date.now();
+
+    copyFileSync(MIGRATION_0014, join(migrationsDir, basename(MIGRATION_0014)));
+    expect(apply()).toBeNull();
+
+    const locks = Object.fromEntries(query<{ id: string; lockedAt: number | null }>("SELECT id, slug_locked_at AS lockedAt FROM lessons ORDER BY id").map((row) => [row.id, row.lockedAt]));
+    // l1: live, published course. l2: already locked (by the test above) keeps its time. l4: a draft course. l6: removed.
+    expect(locks).toMatchObject({ l2: 1, l4: null, l6: null });
+    expect(locks.l1).toBeGreaterThanOrEqual(started - 60_000);
+    expect(locks.l1).toBeLessThanOrEqual(Date.now() + 60_000);
+    expect(d1Error("UPDATE lessons SET slug = 'moved' WHERE id = 'l1'")).toContain("LESSON_SLUG_LOCKED");
+    expect(query("SELECT name FROM d1_migrations WHERE name GLOB '0014*'")).toHaveLength(1);
   }, 120_000);
 });

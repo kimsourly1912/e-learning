@@ -11,7 +11,7 @@ import {
   getPlayerOutline,
   lessonNotFoundError,
   listPlayerCourses,
-  listVisibleLessonIds,
+  listVisibleLessons,
 } from "#server/features/courses";
 import type { PlayerCourse, PlayerLesson } from "#server/features/courses";
 import { getPointsSummary, isReplayOwed, pointAwardSteps, pointReplaySteps } from "#server/features/points";
@@ -335,14 +335,14 @@ async function listStartedCourses(options: { db: Db; userId: string }): Promise<
 async function toCourseViews(options: { db: Db; userId: string; started: readonly StartedCourse[] }) {
   const { db, userId, started } = options;
   if (started.length === 0) return [];
-  const [lessonIdsByCourse, completedRows] = await Promise.all([
-    listVisibleLessonIds({ db, courseIds: started.map((item) => item.course.id) }),
+  const [lessonsByCourse, completedRows] = await Promise.all([
+    listVisibleLessons({ db, courseIds: started.map((item) => item.course.id) }),
     listCompletedLessons({ db, userId }),
   ]);
   const completedIds = new Set(completedRows.map((row) => row.lessonId));
   return started.map(({ course, progress }) => ({
     courseId: course.id,
-    view: toMyLearningCourse({ course, progress, lessonIds: lessonIdsByCourse.get(course.id) ?? [], completedIds }),
+    view: toMyLearningCourse({ course, progress, lessons: lessonsByCourse.get(course.id) ?? [], completedIds }),
   }));
 }
 

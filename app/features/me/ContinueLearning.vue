@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { lessonPath } from "~/features/catalog";
 import type { SignedInSummary } from "./useMeSummary";
 
 // The signed-in home's card: the course to resume and the streak (docs/design/new-look.md, section 3). Both come from
@@ -20,10 +19,10 @@ const streak = computed(() => props.summary.points?.currentStreak ?? null);
     <p v-if="resume" class="text-base font-semibold">
       Continue learning
     </p>
-    <!-- The player has its own CSP, so it loads as a full page (decision 0011). -->
+    <!-- A plain link: the player has its own CSP, so it loads as a full page (decision 0011), and so does a reading. -->
     <a
       v-if="resume"
-      :href="lessonPath(resume.slug, resume.lessonId)"
+      :href="resume.href"
       class="mt-3 flex items-center gap-3 border border-default p-3 hover:border-accented hover:bg-elevated"
       data-testid="continue-learning-link"
     >

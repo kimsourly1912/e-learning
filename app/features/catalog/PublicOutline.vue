@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import type { PublicSectionView } from "#shared/contracts/course";
 import { formatDuration } from "#shared/courses";
-import { lessonPath, signUpPath } from "./links";
+import { signUpPath } from "./links";
 
-// The course outline on the public course page. Visitors see every lesson; documents and quizzes show a lock and
-// "Sign up free to open" (spec sign-up prompt 1). The lock is only a hint: the lesson pages check the account.
+// The course outline on the public course page. Visitors see every lesson; only quizzes show a lock, "Sign up free to
+// take this quiz." (spec sign-up prompt 1, reworded M16). The lock is only a hint: the lesson pages check the account.
+// Each lesson is a plain link to its `href` from the server, so search engines find the document lessons' public
+// pages, and a move to the player (its own CSP) is a full page load.
 
 const props = defineProps<{
-  courseSlug: string;
   sections: PublicSectionView[];
   /** null: not known yet (the page is hydrating). Both links render and the <html> class picks one (decision 0043). */
   signedIn: boolean | null;
@@ -63,7 +64,7 @@ function isOpen(needsAccount: boolean) {
           <a
             v-if="isLocked(lesson.needsAccount)"
             :class="lesson.needsAccount && unknown ? 'visitor-only' : undefined"
-            :href="signUpPath(lessonPath(courseSlug, lesson.id))"
+            :href="signUpPath(lesson.href)"
             class="flex shrink-0 items-center gap-1 text-sm text-default underline"
             data-testid="lesson-locked"
           >
@@ -71,13 +72,14 @@ function isOpen(needsAccount: boolean) {
               name="i-lucide-lock"
               class="size-4"
             />
-            Sign up free to open
+            Sign up free to take this quiz.
           </a>
-          <!-- The lesson player has its own CSP (YouTube and Vimeo): a full page load too. -->
+          <!-- A plain link: the player has its own CSP (YouTube and Vimeo), and search engines follow it to a document. -->
           <a
             v-if="isOpen(lesson.needsAccount)"
             :class="lesson.needsAccount && unknown ? 'signed-in-only' : undefined"
-            :href="lessonPath(courseSlug, lesson.id)"
+            :href="lesson.href"
+            :data-testid="`outline-open-${lesson.slug}`"
             class="shrink-0 text-sm text-default underline"
           >
             Open

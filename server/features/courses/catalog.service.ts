@@ -74,8 +74,7 @@ export interface GetPublicLessonOptions {
  * A document lesson's public page (M16): the visitor view, the same for everyone (decision 0023). 404
  * COURSE_NOT_FOUND for a missing, draft or unpublished course (as on the course page); 404 LESSON_NOT_FOUND for a
  * slug that isn't a visible lesson of it, and for a video or quiz lesson, which have no public page (their address
- * is a 302 to the player: findLessonRedirect, wired as server/middleware/25.lesson-addresses.ts with the page in M16
- * part B).
+ * is a 302 to the player: findLessonRedirect, wired as server/middleware/25.lesson-addresses.ts).
  */
 export async function getPublicLesson(options: GetPublicLessonOptions) {
   const { db, files, courseSlug, lessonSlug, requestId } = options;
@@ -99,7 +98,16 @@ export async function getPublicLesson(options: GetPublicLessonOptions) {
 export interface LessonRedirect {
   status: 301 | 302;
   location: string;
+  /**
+   * The redirect's Cache-Control. A 301 may be kept by a browser for good; an hour bounds it, so an address that
+   * changes meaning (the course is unpublished, the player then serves the document) recovers. The 302 is never kept
+   * by a shared cache.
+   */
+  cacheControl: string;
 }
+
+const PERMANENT_REDIRECT_CACHE = "public, max-age=3600";
+const TEMPORARY_REDIRECT_CACHE = "private, no-cache";
 
 /**
  * Where a lesson address must send the browser before any page renders (M16), or null to serve the path as it is:
@@ -116,13 +124,21 @@ export async function findLessonRedirect(options: { db: Db; path: string }): Pro
   if (player) {
     const lesson = await findPublishedLessonAddress({ db, courseSlug: player.courseSlug, lesson: { id: player.lessonId } });
     if (lesson?.type !== "document") return null;
-    return { status: 301, location: `${publicLessonPath({ courseSlug: player.courseSlug, lessonSlug: lesson.slug })}${query}` };
+    return {
+      status: 301,
+      location: `${publicLessonPath({ courseSlug: player.courseSlug, lessonSlug: lesson.slug })}${query}`,
+      cacheControl: PERMANENT_REDIRECT_CACHE,
+    };
   }
   const page = parsePublicLessonPath(path);
   if (page) {
     const lesson = await findPublishedLessonAddress({ db, courseSlug: page.courseSlug, lesson: { slug: page.lessonSlug } });
     if (!lesson || lesson.type === "document") return null;
-    return { status: 302, location: `${playerLessonPath({ courseSlug: page.courseSlug, lessonId: lesson.id })}${query}` };
+    return {
+      status: 302,
+      location: `${playerLessonPath({ courseSlug: page.courseSlug, lessonId: lesson.id })}${query}`,
+      cacheControl: TEMPORARY_REDIRECT_CACHE,
+    };
   }
   return null;
 }

@@ -63,7 +63,7 @@ describe("progress procedures", () => {
     const video = await rpc.learn.openLesson({ courseSlug: course.slug, lessonId: course.videoId });
     expect(video).toMatchObject({ mode: "visitor", lesson: { type: "video", locked: false, video: { source: "youtube", ref: "dQw4w9WgXcQ" } } });
     const document = await rpc.learn.openLesson({ courseSlug: course.slug, lessonId: course.documentId });
-    expect(document.lesson).toMatchObject({ locked: false, document: { format: 1 }, hasPdf: false });
+    expect(document.lesson).toMatchObject({ locked: false, document: { format: 2 }, hasPdf: false });
     expect(await errorOf(rpc.document.download({ courseSlug: course.slug, lessonId: course.documentId }))).toMatchObject({ code: "UNAUTHENTICATED", status: 401 });
   });
 

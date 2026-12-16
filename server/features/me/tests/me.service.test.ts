@@ -83,8 +83,11 @@ describe("getMeSummary", () => {
       title: mine.title,
       coverUrl: mine.coverUrl,
       lessonId: mine.continueLessonId,
+      href: mine.continueHref,
       percentDone: 33,
     });
+    // The reading's public page, not its old player address (one hop fewer).
+    expect(view.continueLearning!.href).toMatch(/^\/courses\/intro\/[a-z0-9-]+$/);
     expect(view.points).toEqual({ totalPoints: myLearning.points!.totalPoints, currentStreak: myLearning.points!.currentStreak });
     expect(view.points!.totalPoints).toBeGreaterThan(0);
     expect(view.points!.currentStreak).toBe(1);

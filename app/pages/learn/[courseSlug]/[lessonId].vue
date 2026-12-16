@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { crossesPlayerBoundary } from "#shared/utils/player-pages";
 import { useSignedIn } from "~/features/auth";
 import { lessonPath } from "~/features/catalog";
 import {
@@ -15,9 +16,10 @@ import {
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
 // The lesson player (plan M8): SPA, no ads, a CSP that allows only the YouTube and Vimeo players. Anyone can open a
-// published course's lessons; the server decides what each one gets (learn.openLesson): visitors see videos and a
-// lock on documents and quizzes, learners save progress and take quizzes (M9), the author previews and saves
-// nothing. Opening a lesson while signed in starts the course.
+// published course's lessons; the server decides what each one gets (learn.openLesson): visitors see videos and
+// documents and a lock on quizzes, learners save progress and take quizzes (M9), the author previews and saves
+// nothing. Opening a lesson while signed in starts the course. A document of a published course has its own public
+// page (M16): the server sends its player address there, and the links here point there with a full page load.
 
 definePageMeta({ layout: "learn" });
 useSeoMeta({ robots: "noindex" });
@@ -83,7 +85,7 @@ const prompt = computed(() => {
   if (videoEnded.value) return "Sign up free to save your progress and take the quiz.";
   if (watchedCount.value > 0) {
     const total = courseVideoIds.value.length;
-    return `You watched ${watchedCount.value} of ${total} ${total === 1 ? "video" : "videos"}. Sign up to keep this progress.`;
+    return `You watched ${watchedCount.value} of ${total} ${total === 1 ? "video" : "videos"}. Sign up free to save your progress.`;
   }
   return null;
 });
@@ -93,9 +95,19 @@ function closeThisPrompt() {
   promptClosed.value = true;
 }
 
-const lockedMessage = computed(() =>
-  page.value?.lesson.type === "quiz" ? "Sign up free to take this quiz." : "Sign up free to open this reading.",
-);
+// Only quizzes are locked for visitors (M16, spec sign-up prompt 1).
+const LOCKED_MESSAGE = "Sign up free to take this quiz.";
+
+// Previous and Next go to the lesson's own address from the outline: a document of a published course opens its
+// public page (an ad page with its own CSP), so that move is a full page load.
+function hrefOf(lessonId: string) {
+  const listed = page.value?.sections.flatMap((section) => section.lessons).find((lesson) => lesson.id === lessonId);
+  return listed?.href ?? lessonPath(courseSlug.value, lessonId);
+}
+
+function isFullLoad(href: string) {
+  return crossesPlayerBoundary(route.path, href);
+}
 
 async function onCompleted() {
   await refresh();
@@ -149,7 +161,7 @@ watch(() => page.value?.mode, async (mode) => {
         <div class="mt-4 space-y-4">
           <SignUpPrompt
             v-if="page.lesson.locked"
-            :message="lockedMessage"
+            :message="LOCKED_MESSAGE"
             :return-to="route.fullPath"
           />
           <template v-else-if="page.lesson.type === 'video'">
@@ -213,7 +225,8 @@ watch(() => page.value?.mode, async (mode) => {
         <div class="mt-6 flex justify-between gap-4 border-t border-default pt-4">
           <UButton
             v-if="page.previousLessonId"
-            :to="lessonPath(page.course.slug, page.previousLessonId)"
+            :to="hrefOf(page.previousLessonId)"
+            :external="isFullLoad(hrefOf(page.previousLessonId))"
             color="neutral"
             variant="outline"
             icon="i-lucide-arrow-left"
@@ -222,7 +235,8 @@ watch(() => page.value?.mode, async (mode) => {
           <span v-else />
           <UButton
             v-if="page.nextLessonId"
-            :to="lessonPath(page.course.slug, page.nextLessonId)"
+            :to="hrefOf(page.nextLessonId)"
+            :external="isFullLoad(hrefOf(page.nextLessonId))"
             trailing-icon="i-lucide-arrow-right"
             label="Next lesson"
             data-testid="next-lesson"

@@ -174,10 +174,11 @@ describe("CourseCard progress bar", () => {
 });
 
 describe("ContinueLearning", () => {
-  it("links to the lesson with a full page load, and shows title, percent and streak", async () => {
-    const summary = { ...base, points: { totalPoints: 5, currentStreak: 1 }, continueLearning: { slug: "intro", title: "Intro", coverUrl: null, lessonId: "l9", percentDone: 50 } };
+  it("links to the lesson's own address with a full page load, and shows title, percent and streak", async () => {
+    const continueLearning = { slug: "intro", title: "Intro", coverUrl: null, lessonId: "l9", href: "/courses/intro/reading", percentDone: 50 };
+    const summary = { ...base, points: { totalPoints: 5, currentStreak: 1 }, continueLearning };
     const wrapper = await mountSuspended(ContinueLearning, { props: { summary } });
-    expect(wrapper.get("[data-testid=continue-learning-link]").attributes("href")).toBe("/learn/intro/l9");
+    expect(wrapper.get("[data-testid=continue-learning-link]").attributes("href")).toBe("/courses/intro/reading");
     expect(wrapper.get("[data-testid=continue-learning-title]").text()).toBe("Intro");
     expect(wrapper.get("[data-testid=continue-learning-percent]").text()).toBe("50% done");
     expect(wrapper.get("[data-testid=home-streak]").text()).toContain("1 day");

@@ -15,6 +15,29 @@ export async function blockGoogleAds(page: Page) {
   return attempts;
 }
 
+export interface BlockedAdRequest {
+  url: string;
+  /** The path of the page that asked, so a test can tell an ad page's request from one made anywhere else. */
+  from: string;
+}
+
+/** Like blockGoogleAds, but each entry also records which page asked. */
+export async function blockGoogleAdsByPage(page: Page) {
+  const attempts: BlockedAdRequest[] = [];
+  await page.route(GOOGLE_AD_HOSTS, (route) => {
+    const request = route.request();
+    let from = "(unknown)";
+    try {
+      from = new URL(request.frame().url()).pathname;
+    } catch {
+      // A request with no frame (a service worker) keeps "(unknown)", which no ad page path matches.
+    }
+    attempts.push({ url: request.url(), from });
+    return route.abort();
+  });
+  return attempts;
+}
+
 /**
  * Console errors without the one the browser logs for a request that was aborted on purpose, a Google host that doesn't
  * resolve here, or no network in a sandbox: "Failed to load resource: net::ERR_...". Every other error stays.
