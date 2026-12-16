@@ -18,8 +18,11 @@ beforeEach(async () => {
   await run(`insert into sections (id, course_id, title, created_at, updated_at) values ('s1', 'c1', 'S1', ${NOW}, ${NOW}), ('s2', 'c2', 'S2', ${NOW}, ${NOW})`);
 });
 
-function insertLesson(values: string) {
-  return run(`insert into lessons (id, course_id, section_id, type, title, duration_seconds, video_source, video_ref, document_body, pdf_key, created_at, updated_at) values (${values}, ${NOW}, ${NOW})`);
+let slugCount = 0;
+
+/** Inserts a lesson; `slug` defaults to a new one each call. */
+function insertLesson(values: string, slug = `lesson-${++slugCount}`) {
+  return run(`insert into lessons (id, course_id, section_id, type, title, duration_seconds, video_source, video_ref, document_body, pdf_key, slug, created_at, updated_at) values (${values}, '${slug}', ${NOW}, ${NOW})`);
 }
 
 describe("lessons", () => {
@@ -38,7 +41,19 @@ describe("lessons", () => {
     await expect(insertLesson(`'l1', 'c1', 's1', 'document', 'D', 60, null, null, null, null`)).rejects.toThrow(/lessons_document_fields/);
     await expect(insertLesson(`'l1', 'c1', 's1', 'quiz', 'Q', 60, null, null, '{}', null`)).rejects.toThrow(/lessons_document_fields/);
     await expect(insertLesson(`'l1', 'c1', 's1', 'quiz', 'Q', 60, null, null, null, 'k.pdf'`)).rejects.toThrow(/lessons_pdf_document_only/);
-    await expect(insertLesson(`'l1', 'c1', 's1', 'document', 'D', 60, null, null, 'not json', null`)).rejects.toThrow(/lessons_document_body_json/);
+    await expect(insertLesson(`'l1', 'c1', 's1', 'document', 'D', 60, null, null, '${"a".repeat(100_001)}', null`)).rejects.toThrow(/lessons_document_body_length/);
+    await expect(insertLesson(`'l1', 'c1', 's1', 'document', 'D', 60, null, null, '## Markdown, not JSON', null`)).resolves.toBeDefined();
+  });
+
+  it("a slug has the URL format and is unique per course, and a description has at most 160 characters", async () => {
+    for (const slug of ["", "Has-Caps", "-start", "end-", "two--hyphens", "spa ce", "x".repeat(81)]) {
+      await expect(insertLesson(`'l1', 'c1', 's1', 'quiz', 'Q', 60, null, null, null, null`, slug), slug).rejects.toThrow(/lessons_slug_format/);
+    }
+    await insertLesson(`'l1', 'c1', 's1', 'quiz', 'Q', 60, null, null, null, null`, "intro");
+    await expect(insertLesson(`'l2', 'c1', 's1', 'quiz', 'Q', 60, null, null, null, null`, "intro")).rejects.toThrow(/UNIQUE constraint failed: lessons.course_id, lessons.slug/);
+    await expect(insertLesson(`'l3', 'c2', 's2', 'quiz', 'Q', 60, null, null, null, null`, "intro")).resolves.toBeDefined();
+    await expect(run(`update lessons set description = '${"d".repeat(161)}' where id = 'l1'`)).rejects.toThrow(/lessons_description_length/);
+    await run(`update lessons set description = '${"d".repeat(160)}' where id = 'l1'`);
   });
 
   it("refuses an unknown type or video host, and a zero length", async () => {

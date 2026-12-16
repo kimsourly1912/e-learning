@@ -72,13 +72,15 @@ describe("courses", () => {
     const { store, files } = createMemoryFileStore();
     const withCover = await uploadCourseCover({ ...context, files: store, input: { id: courseId, expectedVersion: 1, file: fileOf(PNG_BYTES, "c.png", "image/png") } });
     const lesson = await uploadLessonPdf({ ...context, files: store, input: { id: documentId, expectedVersion: 1, file: fileOf(PDF_BYTES, "a.pdf", "application/pdf") } });
-    expect(files.size).toBe(2);
+    // The cover, the PDF and the document's tree carried over to version 2 by the PDF upload.
+    expect(files.size).toBe(3);
 
     await deleteCourse({ ...context, input: { id: courseId, expectedVersion: withCover.version } });
     expect(await db.select().from(courses).all()).toHaveLength(0);
     expect(await db.select().from(sections).all()).toHaveLength(0);
     expect(await db.select().from(lessons).all()).toHaveLength(0);
-    expect(await r2DeleteKeys()).toEqual([...files.keys()].sort());
+    // Everything stored (the cover, the PDF, the current tree) and version 1's tree, queued when the PDF upload bumped it.
+    expect(await r2DeleteKeys()).toEqual([...files.keys(), `lesson-documents/${documentId}/1.f1.json`].sort());
     expect(lesson.pdfUrl).toMatch(/^\/files\/lesson-pdfs\//);
     expect(context.afterCommit).toHaveBeenLastCalledWith(expect.arrayContaining([expect.any(String), expect.any(String)]));
     const audit = await db.select().from(auditEvents).where(eq(auditEvents.targetId, courseId)).all();

@@ -103,11 +103,11 @@ The author writes CommonMark and GFM plus a short list of components. Anything n
 | `::tabs` with `:::tabs-item` | ProseTabs, ProseTabsItem | `label` on each item (text, 40 chars) |
 | `::code-group` | ProseCodeGroup | none (labels come from code block filenames) |
 | `::steps` | ProseSteps | `level` = 2, 3 or 4 |
-| `::prompt` | ProsePrompt (has a Copy button) | `description` (text, 120 chars) |
+| `::prompt` | ProsePrompt (Copy button) plus the prompt text shown under it (`LessonPrompt`) | `description` (text, 120 chars) |
 | `::collapsible` | ProseCollapsible | `name` (text, 40 chars) |
 | `::video-embed` | own `LessonVideoEmbed` | `provider` = `youtube` or `vimeo`, `id` matching that provider's id pattern, `title` (text, 120 chars) |
 
-**Never allowed (Proposed):** raw HTML tags, `class`, `style`, `ui`, `id`, event attributes, `{.class}` attribute syntax, `:binding` props, YAML frontmatter, and any component not in the table. Decided (owner, Dec 16): prompts show the Copy button only; ProsePrompt's "open in Cursor, Windsurf or Claude" buttons stay off.
+**Never allowed (Proposed):** raw HTML tags, `class`, `style`, `ui`, `id`, event attributes, `{.class}` attribute syntax, `:binding` props, YAML frontmatter, and any component not in the table. Decided (owner, Dec 16): prompts show the Copy button and the prompt text on the page (answered later the same day); ProsePrompt's "open in Cursor, Windsurf or Claude" buttons stay off.
 
 **Verify:** each Nuxt UI prose component renders correctly when Comark passes it the props above, and none of them needs the `@nuxt/content` peer dependency.
 

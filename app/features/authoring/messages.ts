@@ -1,4 +1,5 @@
 import type { PublishProblem } from "#shared/courses";
+import type { DocumentProblem, DocumentProblemCode } from "#shared/documents";
 
 // Messages for the author procedures' error codes (server/features/courses/courses.errors.ts and shared codes).
 
@@ -18,6 +19,7 @@ const MESSAGES: Record<string, string> = {
   FILE_TYPE_NOT_ALLOWED: "This file type is not allowed. Use PNG, JPEG or WebP images, or a PDF.",
   PAYLOAD_TOO_LARGE: "That is too large to send. Files can be at most 2 MB (images) or 10 MB (PDFs).",
   DOCUMENT_TOO_LARGE: "The document is too large. Split it into two lessons.",
+  DOCUMENT_INVALID: "The document has parts that aren't allowed, so nothing was saved. They are listed under the text.",
   IMAGE_MISSING: "An image in this document is no longer stored, because it was left unsaved for over 7 days. Delete it, upload it again, then save.",
   QUESTION_NOT_FOUND: "That question no longer exists. The list was reloaded.",
   QUESTION_FIELDS_DONT_FIT: "That doesn't fit this question. Exam questions have no explanation.",
@@ -58,4 +60,23 @@ export function publishCheckDoneMessage(problem: PublishProblem) {
 /** What the author must still do before publishing (codes from the server's publish rules). */
 export function publishProblemMessage(problem: PublishProblem) {
   return PUBLISH_PROBLEM_MESSAGES[problem];
+}
+
+const DOCUMENT_PROBLEM_MESSAGES: Record<DocumentProblemCode, string> = {
+  ELEMENT_NOT_ALLOWED: "isn't allowed here.",
+  HEADING_LEVEL_NOT_ALLOWED: "A heading can go from ## to ####.",
+  ATTRIBUTE_NOT_ALLOWED: "doesn't take this setting.",
+  ATTRIBUTE_INVALID: "has a setting with a wrong value.",
+  ATTRIBUTE_MISSING: "needs a setting that is missing.",
+  LINK_NOT_ALLOWED: "A link can start with https://, http://, mailto: or /courses/.",
+  IMAGE_NOT_ALLOWED: "An image can only be one uploaded to this lesson.",
+  IMAGE_ALT_MISSING: "An image needs a description between the brackets: ![description](…).",
+  CODE_LANGUAGE_NOT_ALLOWED: "This code language isn't on the list. Use text for plain code.",
+};
+
+/** One line for a problem the server found in the Markdown, for the list under the editor. */
+export function documentProblemMessage(problem: DocumentProblem) {
+  const message = DOCUMENT_PROBLEM_MESSAGES[problem.code];
+  const subject = problem.code === "ELEMENT_NOT_ALLOWED" || problem.code.startsWith("ATTRIBUTE_") ? `"${problem.element}" ` : "";
+  return `${subject}${message}`;
 }

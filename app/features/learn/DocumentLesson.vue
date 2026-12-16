@@ -1,15 +1,17 @@
 <script setup lang="ts">
-import type { DocumentJson } from "#shared/courses";
+import type { DocumentTree } from "#shared/documents";
+import { LessonDocument } from "~/features/documents";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
-// A document lesson: the author's text (editor JSON, cleaned by the server when it was saved, decision 0017) shown
-// read-only, the optional PDF, and "Mark as complete" at the end (spec "Document lessons"). The PDF comes through
-// the Worker after the session check (document.download), never from a public link.
+// A document lesson: the author's text as the render tree the server built from the saved Markdown (decision 0046),
+// the optional PDF, and "Mark as complete" at the end (spec "Document lessons"). The PDF comes through the Worker
+// after the session check (document.download), never from a public link.
 
 const props = defineProps<{
   courseSlug: string;
   lessonId: string;
-  document: unknown;
+  /** The render tree, or null while the lesson is locked (the server sends nothing then). */
+  document: DocumentTree | null;
   hasPdf: boolean;
   completed: boolean;
   /** The author's preview: nothing is saved. */
@@ -18,7 +20,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{ completed: [] }>();
 const toast = useToast();
-const content = computed(() => (props.document ?? { type: "doc", content: [] }) as DocumentJson);
 const marking = ref(false);
 const downloading = ref(false);
 
@@ -68,13 +69,9 @@ async function downloadPdf() {
       data-testid="download-pdf"
       @click="downloadPdf"
     />
-    <UEditor
-      :model-value="content"
-      content-type="json"
-      :editable="false"
-      :mention="false"
-      :image="{ HTMLAttributes: { loading: 'lazy', decoding: 'async' } }"
-      class="prose max-w-none"
+    <LessonDocument
+      v-if="document"
+      :tree="document"
     />
     <div class="mt-8 border-t border-default pt-6">
       <p

@@ -6,7 +6,7 @@ import { carryOver, completeDocument, downloadDocument, getMyLearning, openLesso
 
 export const learnProcedures = {
   openLesson: os.learn.openLesson.handler(async ({ context, input }) =>
-    openLesson({ db: context.db, actor: context.actor, courseSlug: input.courseSlug, lessonId: input.lessonId, now: Date.now() })),
+    openLesson({ db: context.db, files: context.files, actor: context.actor, courseSlug: input.courseSlug, lessonId: input.lessonId, now: Date.now() })),
   myLearning: os.learn.myLearning.handler(async ({ context }) => getMyLearning({ db: context.db, actor: context.actor, now: Date.now() })),
 };
 

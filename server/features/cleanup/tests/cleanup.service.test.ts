@@ -97,8 +97,7 @@ describe("daily cleanup", () => {
     const pdf = `lesson-pdfs/${course.documentId}/${newId()}.pdf`;
     const shown = `lesson-images/${course.documentId}/${newId()}.png`;
     await db.update(courses).set({ coverKey: cover }).where(eq(courses.id, course.courseId));
-    const body = { type: "doc", content: [{ type: "image", attrs: { src: `/files/${shown}` } }] };
-    await db.update(lessons).set({ pdfKey: pdf, documentBody: JSON.stringify(body) }).where(eq(lessons.id, course.documentId));
+    await db.update(lessons).set({ pdfKey: pdf, documentBody: `![Shown](/files/${shown})\n` }).where(eq(lessons.id, course.documentId));
     // Removed after the learner finished it: a removed lesson still owns its files.
     await db.update(lessons).set({ removedAt: T0 }).where(eq(lessons.id, course.documentId));
 

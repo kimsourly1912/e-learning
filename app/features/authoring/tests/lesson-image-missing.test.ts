@@ -4,7 +4,7 @@ import { ORPCError } from "@orpc/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import LessonPage from "~/pages/author/courses/[id]/lessons/[lessonId].vue";
 
-const rpc = vi.hoisted(() => ({ lesson: { get: vi.fn(), update: vi.fn() }, question: { list: vi.fn() } }));
+const rpc = vi.hoisted(() => ({ lesson: { get: vi.fn(), update: vi.fn(), previewDocument: vi.fn() }, question: { list: vi.fn() } }));
 vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));
 const toast = vi.hoisted(() => ({ add: vi.fn() }));
 mockNuxtImport("useToast", () => () => toast);
@@ -13,23 +13,23 @@ beforeEach(() => {
   vi.resetAllMocks();
 });
 
-const image = (src: string) => ({ type: "image", attrs: { src, alt: "" } });
 const lesson = {
   id: "11111111-1111-4111-8111-111111111111",
   type: "document",
   title: "Reading",
+  slug: "reading",
+  slugLocked: false,
+  description: "",
   durationSeconds: 600,
   version: 3,
   video: null,
   pdfUrl: null,
-  documentBody: {
-    type: "doc",
-    content: [image("/files/lesson-images/a.png"), { type: "paragraph", content: [{ type: "text", text: "Text" }] }, image("/files/lesson-images/b.png")],
-  },
+  documentBody: "![One](/files/lesson-images/a.png)\n\nText\n\n![Two](/files/lesson-images/b.png)\n",
 };
 
 async function open() {
   rpc.lesson.get.mockResolvedValue(lesson);
+  rpc.lesson.previewDocument.mockResolvedValue({ tree: { format: 1, nodes: [] }, problems: [] });
   const wrapper = await mountSuspended(LessonPage, { route: "/author/courses/22222222-2222-4222-8222-222222222222/lessons/11111111-1111-4111-8111-111111111111" });
   await flushPromises();
   return wrapper;

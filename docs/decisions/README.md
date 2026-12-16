@@ -20,7 +20,7 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0014](0014-cloudflare-email-sending.md) | Account emails through Cloudflare Email Sending | Accepted |
 | [0015](0015-one-api-error-format.md) | One error format for every API error, with the request id | Accepted |
 | [0016](0016-author-content-delete-then-soft-remove.md) | Author content is deleted while unused, soft-removed once learners used it | Accepted |
-| [0017](0017-document-lessons-sanitized-editor-json.md) | Document lessons are editor JSON, rebuilt from an allowlist on save | Accepted |
+| [0017](0017-document-lessons-sanitized-editor-json.md) | Document lessons are editor JSON, rebuilt from an allowlist on save | Superseded by [0046](0046-markdown-document-lessons.md) |
 | [0018](0018-reload-once-on-stale-chunks.md) | Reload once when a JS chunk from an old build is gone | Accepted |
 | [0019](0019-author-uploads-checked-by-bytes-in-private-r2.md) | Author uploads go through oRPC, are checked by their bytes and served by the Worker | Accepted |
 | [0020](0020-course-slug-locked-at-first-publish.md) | A course slug is locked once the course is first published | Accepted (for review) |
@@ -49,3 +49,5 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0043](0043-signed-in-hint-before-paint.md) | A signed-in hint set before paint keeps the account links from jumping on load | Accepted |
 | [0044](0044-forms-use-uform-and-valibot.md) | Forms use UForm with Valibot schemas from shared/, never the browser's own checks | Accepted |
 | [0045](0045-author-link-hint-before-paint.md) | The author's account links to the author area on every page, with a hint set before paint | Accepted |
+| [0046](0046-markdown-document-lessons.md) | Document lessons are Markdown, refused (not stripped) by an allowlist, highlighted on save | Accepted |
+| [0047](0047-lesson-slugs-lock-once-public.md) | Lessons have a slug, unique per course, locked once set | Accepted |

@@ -1,103 +1,53 @@
 import { describe, expect, it } from "vitest";
-import { documentImageKeys, sanitizeDocument, safeLinkHref } from "#server/features/courses/document.rules";
+import { DOCUMENT_TREE_FORMAT, documentTreeKey, isAllowedLinkHref, lessonFileKeys, markdownImageKeys } from "#server/features/courses/document.rules";
 import { fileKey, parseFileName, sniffImage, sniffPdf } from "#server/features/courses/files.rules";
 import { sameIds } from "#server/features/courses/order.rules";
 
 const LESSON = "0190a000-0000-7000-8000-000000000001";
 const IMAGE = `/files/lesson-images/${LESSON}/0190a000-0000-7000-8000-0000000000aa.webp`;
 
-function sanitize(content: unknown[]) {
-  return sanitizeDocument({ input: { type: "doc", content }, lessonId: LESSON });
-}
+const OTHER = "0190a000-0000-7000-8000-000000000002";
 
-describe("sanitizeDocument", () => {
-  it("keeps the allowed nodes, marks and attributes", () => {
-    const content = [
-      { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Title" }] },
-      { type: "paragraph", content: [
-        { type: "text", text: "Bold", marks: [{ type: "bold" }, { type: "italic" }] },
-        { type: "hardBreak" },
-        { type: "text", text: "link", marks: [{ type: "link", attrs: { href: "https://example.com/a", target: "_blank", onclick: "x" } }] },
-      ] },
-      { type: "bulletList", content: [{ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "one" }] }] }] },
-      { type: "orderedList", attrs: { start: 3 }, content: [{ type: "listItem", content: [{ type: "paragraph" }] }] },
-      { type: "codeBlock", attrs: { language: "sql" }, content: [{ type: "text", text: "select 1", marks: [{ type: "bold" }] }] },
-      { type: "blockquote", content: [{ type: "paragraph", content: [{ type: "text", text: "q" }] }] },
-      { type: "horizontalRule" },
-      { type: "image", attrs: { src: IMAGE, alt: "A", title: "T", onerror: "x" } },
-    ];
-    expect(sanitize(content).content).toEqual([
-      { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Title" }] },
-      { type: "paragraph", content: [
-        { type: "text", text: "Bold", marks: [{ type: "bold" }, { type: "italic" }] },
-        { type: "hardBreak" },
-        { type: "text", text: "link", marks: [{ type: "link", attrs: { href: "https://example.com/a" } }] },
-      ] },
-      { type: "bulletList", content: [{ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "one" }] }] }] },
-      { type: "orderedList", attrs: { start: 3 }, content: [{ type: "listItem", content: [{ type: "paragraph" }] }] },
-      { type: "codeBlock", attrs: { language: "sql" }, content: [{ type: "text", text: "select 1" }] },
-      { type: "blockquote", content: [{ type: "paragraph", content: [{ type: "text", text: "q" }] }] },
-      { type: "horizontalRule" },
-      { type: "image", attrs: { src: IMAGE, alt: "A", title: "T" } },
+describe("markdownImageKeys", () => {
+  it("reads only this lesson's image paths, with the strict pattern", () => {
+    const markdown = [
+      `![a](${IMAGE})`,
+      `![again](${IMAGE} "same file")`,
+      `![other](/files/lesson-images/${OTHER}/0190a000-0000-7000-8000-0000000000bb.png)`,
+      `![svg](/files/lesson-images/${LESSON}/0190a000-0000-7000-8000-0000000000cc.svg)`,
+      `![longer](/files/lesson-images/${LESSON}/0190a000-0000-7000-8000-0000000000dd.png.html)`,
+      `![pdf](/files/lesson-pdfs/${LESSON}/0190a000-0000-7000-8000-0000000000ee.pdf)`,
+    ].join("\n\n");
+    expect(markdownImageKeys({ lessonId: LESSON, markdown })).toEqual([IMAGE.slice("/files/".length)]);
+    expect(markdownImageKeys({ lessonId: LESSON, markdown: null })).toEqual([]);
+    expect(markdownImageKeys({ lessonId: LESSON, markdown: "" })).toEqual([]);
+  });
+});
+
+describe("lessonFileKeys", () => {
+  it("lists a document's PDF, images and the render tree of its version", () => {
+    expect(lessonFileKeys({ id: LESSON, version: 3, pdfKey: "lesson-pdfs/x/y.pdf", documentBody: `![a](${IMAGE})` })).toEqual([
+      IMAGE.slice("/files/".length),
+      "lesson-pdfs/x/y.pdf",
+      `lesson-documents/${LESSON}/3.f${DOCUMENT_TREE_FORMAT}.json`,
     ]);
+    expect(documentTreeKey({ lessonId: LESSON, version: 3 })).toBe(`lesson-documents/${LESSON}/3.f${DOCUMENT_TREE_FORMAT}.json`);
   });
 
-  it("drops script, html and unknown nodes with everything inside them", () => {
-    const result = sanitize([
-      { type: "script", content: [{ type: "text", text: "alert(1)" }] },
-      { type: "html", attrs: { html: "<script>alert(1)</script>" } },
-      { type: "iframe", attrs: { src: "https://evil.example" } },
-      { type: "paragraph", content: [{ type: "mention", attrs: { id: "x" } }, { type: "text", text: "ok" }] },
-      { type: "__proto__" },
-      { type: "constructor" },
-    ]);
-    expect(result.content).toEqual([{ type: "paragraph", content: [{ type: "text", text: "ok" }] }]);
-    expect(JSON.stringify(result)).not.toMatch(/alert|iframe|mention/);
+  it("lists nothing for a video or quiz lesson", () => {
+    expect(lessonFileKeys({ id: LESSON, version: 1, pdfKey: null, documentBody: null })).toEqual([]);
   });
+});
 
-  it("keeps text that looks like HTML as plain text (escaped when rendered)", () => {
-    const result = sanitize([{ type: "paragraph", content: [{ type: "text", text: "<script>alert(1)</script>" }] }]);
-    expect(result.content).toEqual([{ type: "paragraph", content: [{ type: "text", text: "<script>alert(1)</script>" }] }]);
-  });
-
-  it("drops unsafe links and foreign images", () => {
-    const result = sanitize([
-      { type: "paragraph", content: [{ type: "text", text: "a", marks: [{ type: "link", attrs: { href: "javascript:alert(1)" } }] }] },
-      { type: "paragraph", content: [{ type: "text", text: "b", marks: [{ type: "link", attrs: { href: "data:text/html,x" } }] }] },
-      { type: "image", attrs: { src: "https://evil.example/x.png" } },
-      { type: "image", attrs: { src: `${IMAGE}?x=1` } },
-      { type: "image", attrs: { src: `/files/lesson-images/${LESSON}/../covers/x.png` } },
-    ]);
-    expect(result.content).toEqual([
-      { type: "paragraph", content: [{ type: "text", text: "a" }] },
-      { type: "paragraph", content: [{ type: "text", text: "b" }] },
-    ]);
-  });
-
-  it("fixes structure: wrong children dropped, empty lists dropped, empty docs get a paragraph", () => {
-    expect(sanitize([{ type: "bulletList", content: [{ type: "paragraph" }] }]).content).toEqual([{ type: "paragraph" }]);
-    expect(sanitize([{ type: "paragraph", content: [{ type: "paragraph" }, { type: "text", text: "" }] }]).content).toEqual([{ type: "paragraph" }]);
-    expect(sanitize([{ type: "heading", attrs: { level: 9 } }]).content).toEqual([{ type: "heading", attrs: { level: 2 } }]);
-    expect(sanitizeDocument({ input: "nope", lessonId: LESSON })).toEqual({ type: "doc", content: [{ type: "paragraph" }] });
-  });
-
-  it("refuses documents past the limits", () => {
-    let deep: Record<string, unknown> = { type: "paragraph" };
-    for (let index = 0; index < 40; index += 1) deep = { type: "blockquote", content: [deep] };
-    expect(() => sanitize([deep])).toThrow(expect.objectContaining({ code: "DOCUMENT_TOO_LARGE" }));
-    const long = Array.from({ length: 30_000 }, () => ({ type: "horizontalRule" }));
-    expect(() => sanitize(long)).toThrow(expect.objectContaining({ code: "DOCUMENT_TOO_LARGE" }));
-  });
-
-  it("lists the image keys a document shows", () => {
-    expect(documentImageKeys(sanitize([{ type: "image", attrs: { src: IMAGE } }]))).toEqual([IMAGE.slice("/files/".length)]);
-  });
-
-  it("safeLinkHref allows http, https and mailto only", () => {
-    expect(safeLinkHref("https://a.example/x")).toBe("https://a.example/x");
-    expect(safeLinkHref("mailto:a@example.com")).toBe("mailto:a@example.com");
-    expect(safeLinkHref(" JavaScript:alert(1)")).toBeNull();
-    expect(safeLinkHref("/relative")).toBeNull();
+describe("isAllowedLinkHref", () => {
+  it("allows http, https, mailto and site paths under /courses/ only", () => {
+    for (const href of ["https://a.example/x", "http://a.example", "mailto:a@example.com", "/courses/web", "/courses/web/lesson?x=1"]) {
+      expect(isAllowedLinkHref(href), href).toBe(true);
+    }
+    for (const href of [" https://a.example", "javascript:alert(1)", "JavaScript:alert(1)", "data:text/html,x", "vbscript:x", "file:///etc/passwd",
+      "ftp://a.example", "//evil.example", "/\\evil.example", "/admin", "/courses/../admin", "/courses//evil.example", "#top", "relative", "", "x".repeat(2001)]) {
+      expect(isAllowedLinkHref(href), href).toBe(false);
+    }
   });
 });
 

@@ -10,7 +10,7 @@ import { findCourse, updateCourseStatement } from "./courses.repository";
 import { getCourseView } from "./courses.service";
 import type { AuthorContext } from "./courses.types";
 import { sameIds } from "./order.rules";
-import { storedDocumentImageKeys } from "./document.rules";
+import { documentTreeKey, lessonFileKeys } from "./document.rules";
 import { r2DeleteSteps } from "./files.service";
 import { listLessonFilesOfSection, softRemoveLessonsOfSectionStatement } from "./lessons.repository";
 import { countLiveExamPool, softRemoveQuestionsOfSectionStatement } from "./questions.repository";
@@ -129,8 +129,15 @@ export async function removeSection(options: RemoveSectionOptions) {
   }
 
   const lessonFiles = await listLessonFilesOfSection({ db, sectionId: id });
-  const keys = lessonFiles.flatMap((lesson) => [lesson.pdfKey, ...storedDocumentImageKeys(lesson.documentBody)]);
+  const keys = lessonFiles.flatMap(lessonFileKeys);
   const r2 = r2DeleteSteps({ db, keys, now });
+  // A soft-removed lesson keeps its files (learners' history may point at them), but not the render tree of a
+  // version that will never be read again (the same as removeLesson).
+  const trees = r2DeleteSteps({
+    db,
+    keys: lessonFiles.filter((lesson) => lesson.documentBody !== null).map((lesson) => documentTreeKey({ lessonId: lesson.id, version: lesson.version })),
+    now,
+  });
   const audit = (mode: "deleted" | "removed") => auditEventStatement({
     db, actorId, action: "section.remove", targetType: "section", targetId: id, metadata: { courseId: section.courseId, mode }, requestId, now,
   });
@@ -156,8 +163,10 @@ export async function removeSection(options: RemoveSectionOptions) {
           { statement: softRemoveQuestionsOfSectionStatement({ db, sectionId: id, now }) },
           { statement: softRemoveLessonsOfSectionStatement({ db, sectionId: id, now }) },
           { statement: audit("removed") },
+          ...trees.steps,
         ],
       });
+      afterCommit(trees.ids);
     } catch (softError) {
       if (isBatchGuardError(softError)) throw await explain();
       throw softError;

@@ -35,7 +35,7 @@ async function imageInDocument(options: { saved: boolean }) {
     await updateLesson({
       ...context,
       files: store,
-      input: { id: course.documentId, expectedVersion: lesson.version, title: "Reading", durationSeconds: 600, documentBody: { type: "doc", content: [{ type: "image", attrs: { src } }] } },
+      input: { id: course.documentId, expectedVersion: lesson.version, title: "Reading", durationSeconds: 600, documentBody: `![A diagram](${src})` },
     });
   }
   return src;
@@ -68,7 +68,7 @@ describe("lesson files for learners", () => {
     const src = await imageInDocument({ saved: true });
     const starter = await newLearner(db, "starter");
     const stranger = await newLearner(db, "stranger");
-    await openLesson({ db, actor: starter, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
+    await openLesson({ files: createMemoryFileStore().store, db, actor: starter, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
     await unpublish(db, course.courseId);
 
     const stored = await findStoredFile({ db, ...partsOf(src) });

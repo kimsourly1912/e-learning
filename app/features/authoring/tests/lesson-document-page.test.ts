@@ -1,0 +1,125 @@
+import { mockNuxtImport, mountSuspended } from "@nuxt/test-utils/runtime";
+import { flushPromises } from "@vue/test-utils";
+import { ORPCError } from "@orpc/client";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import LessonPage from "~/pages/author/courses/[id]/lessons/[lessonId].vue";
+
+const rpc = vi.hoisted(() => ({ lesson: { get: vi.fn(), update: vi.fn(), previewDocument: vi.fn() }, question: { list: vi.fn() } }));
+vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));
+const toast = vi.hoisted(() => ({ add: vi.fn() }));
+mockNuxtImport("useToast", () => () => toast);
+
+const LESSON_ID = "11111111-1111-4111-8111-111111111111";
+const lesson = {
+  id: LESSON_ID,
+  type: "document",
+  title: "Reading",
+  slug: "reading",
+  slugLocked: false,
+  description: "",
+  durationSeconds: 600,
+  version: 3,
+  video: null,
+  pdfUrl: null,
+  documentBody: "## Hello\n",
+};
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  rpc.lesson.get.mockResolvedValue(lesson);
+  rpc.lesson.previewDocument.mockResolvedValue({ tree: { format: 1, nodes: [] }, problems: [] });
+});
+
+async function open(view: object = lesson) {
+  rpc.lesson.get.mockResolvedValue(view);
+  const wrapper = await mountSuspended(LessonPage, { route: `/author/courses/22222222-2222-4222-8222-222222222222/lessons/${LESSON_ID}` });
+  await flushPromises();
+  return wrapper;
+}
+
+async function submit(wrapper: Awaited<ReturnType<typeof open>>) {
+  await wrapper.get("form").trigger("submit");
+  await flushPromises();
+}
+
+describe("lesson page: a document", () => {
+  it("fills the slug, description and Markdown from the lesson", async () => {
+    const wrapper = await open({ ...lesson, description: "About this lesson" });
+    expect((wrapper.get("[data-testid=lesson-slug]").element as HTMLInputElement).value).toBe("reading");
+    expect((wrapper.get("[data-testid=lesson-description]").element as HTMLTextAreaElement).value).toBe("About this lesson");
+    expect((wrapper.get("[data-testid=markdown-text]").element as HTMLTextAreaElement).value).toBe("## Hello\n");
+    expect(wrapper.text()).toContain("17 / 160");
+  });
+
+  it("locks the slug with the reason once the course was published", async () => {
+    const wrapper = await open({ ...lesson, slugLocked: true });
+    expect((wrapper.get("[data-testid=lesson-slug]").element as HTMLInputElement).disabled).toBe(true);
+    expect(wrapper.text()).toContain("can't change after the course was first published");
+  });
+
+  it("saves the slug, description and Markdown with the version it loaded", async () => {
+    rpc.lesson.update.mockResolvedValue({ ...lesson, version: 4, slug: "new-slug" });
+    const wrapper = await open();
+    await wrapper.get("[data-testid=lesson-slug]").setValue("new-slug");
+    await wrapper.get("[data-testid=lesson-description]").setValue("Short text");
+    await wrapper.get("[data-testid=markdown-text]").setValue("# Changed\n");
+    await submit(wrapper);
+    expect(rpc.lesson.update).toHaveBeenCalledWith({
+      id: LESSON_ID,
+      expectedVersion: 3,
+      title: "Reading",
+      durationSeconds: 600,
+      slug: "new-slug",
+      description: "Short text",
+      documentBody: "# Changed\n",
+    });
+    expect(toast.add).toHaveBeenCalledWith({ title: "Lesson saved" });
+  });
+
+  it("shows a slug the form rejects without calling the server", async () => {
+    const wrapper = await open();
+    await wrapper.get("[data-testid=lesson-slug]").setValue("Not A Slug");
+    await submit(wrapper);
+    expect(rpc.lesson.update).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain("Use lower-case letters, numbers and single hyphens");
+  });
+
+  it("lists every problem of a refused save, keeps the typed text and saves nothing", async () => {
+    rpc.lesson.update.mockRejectedValue(new ORPCError("DOCUMENT_INVALID", {
+      status: 400,
+      data: { problems: [{ code: "ELEMENT_NOT_ALLOWED", element: "chart" }, { code: "LINK_NOT_ALLOWED", element: "a", detail: "//evil.example" }] },
+    }));
+    const wrapper = await open();
+    await wrapper.get("[data-testid=markdown-text]").setValue("::chart\n::\n\n[x](//evil.example)\n");
+    await submit(wrapper);
+    expect(wrapper.findAll("[data-testid=document-problem]")).toHaveLength(2);
+    expect(toast.add).toHaveBeenCalledWith(expect.objectContaining({ color: "error", title: expect.stringContaining("nothing was saved") }));
+    expect((wrapper.get("[data-testid=markdown-text]").element as HTMLTextAreaElement).value).toBe("::chart\n::\n\n[x](//evil.example)\n");
+    expect(rpc.lesson.update).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the typed Markdown after a 409 from an older tab, and replaces it only when the author chooses", async () => {
+    rpc.lesson.update.mockRejectedValue(new ORPCError("VERSION_CONFLICT", { status: 409 }));
+    const wrapper = await open();
+    rpc.lesson.get.mockResolvedValue({ ...lesson, version: 4, documentBody: "Newer text\n" });
+    await wrapper.get("[data-testid=markdown-text]").setValue("My long edit\n");
+    await submit(wrapper);
+    expect(wrapper.find("[data-testid=version-conflict]").exists()).toBe(true);
+    expect((wrapper.get("[data-testid=markdown-text]").element as HTMLTextAreaElement).value).toBe("My long edit\n");
+
+    await wrapper.get("[data-testid=version-conflict] button").trigger("click");
+    await flushPromises();
+    expect((wrapper.get("[data-testid=markdown-text]").element as HTMLTextAreaElement).value).toBe("Newer text\n");
+  });
+});
+
+describe("lesson page: other lesson types", () => {
+  it("shows no slug, description or Markdown for a video, and sends none", async () => {
+    rpc.lesson.update.mockResolvedValue({ ...lesson, type: "video", version: 4 });
+    const wrapper = await open({ ...lesson, type: "video", documentBody: null, video: { source: "youtube", ref: "dQw4w9WgXcQ" } });
+    expect(wrapper.find("[data-testid=lesson-slug]").exists()).toBe(false);
+    expect(wrapper.find("[data-testid=markdown-editor]").exists()).toBe(false);
+    await submit(wrapper);
+    expect(rpc.lesson.update).toHaveBeenCalledWith({ id: LESSON_ID, expectedVersion: 3, title: "Reading", durationSeconds: 600, video: { source: "youtube", ref: "dQw4w9WgXcQ" } });
+  });
+});

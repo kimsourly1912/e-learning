@@ -1,4 +1,5 @@
 import type { LessonPageView, MyLearningCourse, MyPoints } from "#shared/contracts/progress";
+import type { DocumentTree } from "#shared/documents";
 import type { PlayerCourse, PlayerLessonContent, PlayerOutline } from "#server/features/courses";
 import type { PointsSummary } from "#server/features/points";
 import type { PlayerMode } from "./progress.rules";
@@ -12,22 +13,29 @@ function needsAccount(type: "video" | "document" | "quiz") {
   return type !== "video";
 }
 
+/** A visitor on a lesson that needs an account gets no content, only the sign-up prompt. */
+export function isLessonLocked(options: { mode: PlayerMode; type: "video" | "document" | "quiz" }) {
+  return options.mode === "visitor" && needsAccount(options.type);
+}
+
 export interface LessonPageParts {
   mode: PlayerMode;
   course: PlayerCourse;
   outline: PlayerOutline;
   lessonId: string;
   content: PlayerLessonContent;
+  /** The document's render tree, read only when it isn't locked. */
+  document: DocumentTree | null;
   completedIds: ReadonlySet<string>;
   positionSeconds: number;
 }
 
 export function toLessonPageView(parts: LessonPageParts): LessonPageView {
-  const { mode, course, outline, lessonId, content, completedIds, positionSeconds } = parts;
+  const { mode, course, outline, lessonId, content, document, completedIds, positionSeconds } = parts;
   const flat = outline.sections.flatMap((section) => section.lessons);
   const index = flat.findIndex((lesson) => lesson.id === lessonId);
   const lesson = flat[index]!;
-  const locked = mode === "visitor" && needsAccount(lesson.type);
+  const locked = isLessonLocked({ mode, type: lesson.type });
   const completedCount = flat.filter((item) => completedIds.has(item.id)).length;
   return {
     mode,
@@ -53,7 +61,7 @@ export function toLessonPageView(parts: LessonPageParts): LessonPageView {
       durationSeconds: lesson.durationSeconds,
       locked,
       video: content.type === "video" ? content.video : null,
-      document: content.type === "document" && !locked ? content.document : null,
+      document: content.type === "document" && !locked ? document : null,
       hasPdf: content.type === "document" && !locked && content.hasPdf,
       positionSeconds,
       completed: completedIds.has(lesson.id),

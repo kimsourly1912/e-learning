@@ -9,6 +9,12 @@ None right now.
 
 ## Answered
 
+### Should a `::prompt` block show its text? (answered 2026-12-16, M15 part B)
+
+Yes. The lesson page shows the text inside `::prompt` under the card, as well as the Copy button, so a learner can read a
+prompt before copying it. Recorded in [markdown-lessons.md](markdown-lessons.md); the test is in
+`app/features/documents/tests/LessonDocument.test.ts`.
+
 ### Consent link and docs formatting (answered 2026-12-16, before M15)
 
 (1) "Privacy and cookie settings" shows only on pages that show ads, which after M16 includes document lesson pages.

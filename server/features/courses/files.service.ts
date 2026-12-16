@@ -6,7 +6,7 @@ import type { FileStore, StoredFileInfo } from "#server/utils/file-store";
 import { logError } from "#server/utils/log";
 import { findCourse, listCourseCoversByIds } from "./courses.repository";
 import { fileTypeNotAllowedError, imageMissingError } from "./courses.errors";
-import { storedDocumentImageKeys } from "./document.rules";
+import { markdownImageKeys } from "./document.rules";
 import { FILE_FOLDERS, fileUrl, isFileKeySaved, parseFileKey, parseFileName, UNSAVED_UPLOAD_KEEP_MS } from "./files.rules";
 import type { FileKind, FileOwnerRows } from "./files.rules";
 import { findLesson, listLessonFilesByIds } from "./lessons.repository";
@@ -155,7 +155,7 @@ export async function deleteUnsavedUploads(options: DeleteUnsavedUploadsOptions)
     ]);
     const owners: FileOwnerRows = {
       covers: new Map(covers.map((row) => [row.id, row.coverKey])),
-      lessons: new Map(lessonFiles.map((row) => [row.id, { pdfKey: row.pdfKey, imageKeys: storedDocumentImageKeys(row.documentBody) }])),
+      lessons: new Map(lessonFiles.map((row) => [row.id, { pdfKey: row.pdfKey, imageKeys: markdownImageKeys({ lessonId: row.id, markdown: row.documentBody }) }])),
     };
     return candidates.filter((file) => !isFileKeySaved(file.key, file.parsed, owners)).map((file) => file.key);
   }

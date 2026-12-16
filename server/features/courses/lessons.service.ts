@@ -3,6 +3,7 @@ import type {
   LessonImageInput,
   LessonMoveInput,
   LessonPdfInput,
+  LessonPreviewDocumentInput,
   LessonReorderInput,
   LessonUpdateInput,
   LessonVersionInput,
@@ -12,12 +13,17 @@ import type { AuditMetadata } from "#server/features/audit";
 import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { BatchStep } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
-import { isForeignKeyViolation } from "#server/utils/db-errors";
+import { isForeignKeyViolation, isTriggerAbort, isUniqueViolation } from "#server/utils/db-errors";
 import type { FileStore } from "#server/utils/file-store";
 import { newId } from "#server/utils/ids";
+import { uniqueSlugFromTitle } from "#shared/courses";
+import type { DocumentTree } from "#shared/documents";
+import { logError } from "#server/utils/log";
 import {
   lessonFieldsDontFitError,
   lessonNotFoundError,
+  lessonSlugLockedError,
+  lessonSlugTakenError,
   sectionNotFoundError,
   staleOrderError,
   versionConflictError,
@@ -25,13 +31,16 @@ import {
 import { toLessonView } from "./courses.mappers";
 import { getCourseView } from "./courses.service";
 import type { AuthorContext } from "./courses.types";
-import { EMPTY_DOCUMENT, sanitizeDocument, storedDocumentImageKeys } from "./document.rules";
+import { documentTreeKey, lessonFileKeys, markdownImageKeys } from "./document.rules";
+import { loadDocumentTree, prepareDocument, requireValidDocument, storeDocumentTree } from "./document.service";
+import type { PreparedDocument } from "./document.service";
 import { fileKey, fileUrl, sniffImage, sniffPdf } from "./files.rules";
 import { r2DeleteSteps, readUpload, requireStoredImages, withStoredFile } from "./files.service";
 import {
   deleteLessonStatement,
   findLesson,
   insertLessonStatement,
+  listLessonSlugsOfCourse,
   listLiveLessonIdsOfSection,
   setLessonOrderStatement,
   softRemoveLessonStatement,
@@ -53,6 +62,43 @@ async function requireLiveSection(db: Db, id: string) {
   const section = await findSection({ db, id });
   if (!section || section.removedAt !== null) throw sectionNotFoundError();
   return section;
+}
+
+/** The unique slug index and the slug lock trigger, as API errors. Undefined for any other error. */
+function slugError(error: unknown) {
+  if (isUniqueViolation(error, "lessons.slug")) return lessonSlugTakenError();
+  if (isTriggerAbort(error, "LESSON_SLUG_LOCKED")) return lessonSlugLockedError();
+  return undefined;
+}
+
+/**
+ * The old render tree of a document lesson whose version a write bumps: deleted once the write commits (the tree is
+ * keyed by version, so it would never be read again).
+ */
+function oldTreeKeys(lesson: LessonRow) {
+  return lesson.type === "document" ? [documentTreeKey({ lessonId: lesson.id, version: lesson.version })] : [];
+}
+
+/**
+ * The render tree of a document lesson at its current version, read before a write that bumps the version without
+ * changing the Markdown (title, slug, PDF, move). Stored again under the new version after the commit
+ * (`keepTree`), so the first learner doesn't pay the highlight (270 to 680 ms). Never fails the write: a tree that
+ * can't be read or rebuilt is only rebuilt on the first read.
+ */
+async function treeBeforeWrite(options: { files: FileStore; lesson: LessonRow; requestId?: string }) {
+  const { files, lesson, requestId } = options;
+  if (lesson.type !== "document") return undefined;
+  try {
+    return await loadDocumentTree({ files, lessonId: lesson.id, version: lesson.version, markdown: lesson.documentBody ?? "", persist: false, requestId });
+  } catch (error) {
+    logError("document tree carry-over failed", error, { requestId, lessonId: lesson.id });
+    return undefined;
+  }
+}
+
+async function keepTree(options: { files: FileStore; lesson: LessonRow; tree: DocumentTree | undefined; requestId?: string }) {
+  const { files, lesson, tree, requestId } = options;
+  if (tree) await storeDocumentTree({ files, lessonId: lesson.id, version: lesson.version + 1, tree, requestId });
 }
 
 async function lessonConflictOrMissing(db: Db, id: string) {
@@ -85,6 +131,8 @@ export async function createLesson(options: CreateLessonOptions) {
   const { db, now } = context;
   const section = await requireLiveSection(db, input.sectionId);
   const id = newId();
+  const taken = new Set((await listLessonSlugsOfCourse({ db, courseId: section.courseId })).map((row) => row.slug));
+  const slug = uniqueSlugFromTitle({ title: input.title, taken });
 
   try {
     await runBatch({
@@ -99,10 +147,11 @@ export async function createLesson(options: CreateLessonOptions) {
             sectionId: section.id,
             type: input.type,
             title: input.title,
+            slug,
             durationSeconds: input.durationSeconds,
             videoSource: input.type === "video" ? input.video.source : null,
             videoRef: input.type === "video" ? input.video.ref : null,
-            documentBody: input.type === "document" ? JSON.stringify(EMPTY_DOCUMENT) : null,
+            documentBody: input.type === "document" ? "" : null,
             now,
           }),
         },
@@ -111,7 +160,7 @@ export async function createLesson(options: CreateLessonOptions) {
     });
   } catch (error) {
     if (isBatchGuardError(error)) throw sectionNotFoundError();
-    throw error;
+    throw slugError(error) ?? error; // Another author tab took the same slug in between.
   }
   return getLesson({ db, id });
 }
@@ -140,7 +189,7 @@ async function saveLessonChanges(options: SaveLessonOptions) {
     });
   } catch (error) {
     if (isBatchGuardError(error)) throw await lessonConflictOrMissing(db, lesson.id);
-    throw error;
+    throw slugError(error) ?? error;
   }
 }
 
@@ -151,37 +200,46 @@ export interface UpdateLessonOptions extends AuthorContext {
 }
 
 /**
- * Saves a lesson's title, length and its type's own content: a video's host and id, or a document's body
- * (sanitized here before it is saved, decision 0017). Fields of another type are refused. Progress points at the
- * lesson id, so fixing text or swapping a video keeps every learner's progress (spec). Images that the old body
- * showed and the new one doesn't are queued for deletion from R2 in the same batch, so they stop being served.
- * Images it adds must still be stored (409 IMAGE_MISSING otherwise; the daily job removes uploads unsaved for 7 days).
+ * Saves a lesson's title, length, slug, description and its type's own content: a video's host and id, or a
+ * document's Markdown. The Markdown is checked against the allowlist (decision 0046): anything not allowed refuses the
+ * save with 400 DOCUMENT_INVALID listing every problem; the stored text is the canonical form (`#` becomes `##`).
+ * Fields of another type are refused. A slug locked by the lesson's first public view can't change (409 SLUG_LOCKED,
+ * the trigger is the final guard); one another lesson of the course has is 409 SLUG_TAKEN. Progress points at the
+ * lesson id, so fixing text or swapping a video keeps every learner's progress (spec). Images the old body showed and
+ * the new one doesn't, and the old version's render tree, are queued for deletion from R2 in the same batch. Images it
+ * adds must still be stored (409 IMAGE_MISSING otherwise). The new tree is stored after the commit.
  */
 export async function updateLesson(options: UpdateLessonOptions) {
   const { input, files, ...context } = options;
-  const { db, now, afterCommit } = context;
+  const { db, now, afterCommit, requestId } = context;
   const lesson = await requireLiveLesson(db, input.id);
   if (lesson.version !== input.expectedVersion) throw versionConflictError(lesson.version);
   if (input.video !== undefined && lesson.type !== "video") throw lessonFieldsDontFitError();
   if (input.documentBody !== undefined && lesson.type !== "document") throw lessonFieldsDontFitError();
+  if (input.slug !== undefined && input.slug !== lesson.slug && lesson.slugLockedAt !== null) throw lessonSlugLockedError();
 
   const changes: LessonChanges = { title: input.title, durationSeconds: input.durationSeconds };
+  if (input.slug !== undefined) changes.slug = input.slug;
+  if (input.description !== undefined) changes.description = input.description;
   if (input.video) {
     changes.videoSource = input.video.source;
     changes.videoRef = input.video.ref;
   }
   let removedImages: string[] = [];
+  let document: PreparedDocument | undefined;
   if (input.documentBody !== undefined) {
-    changes.documentBody = JSON.stringify(sanitizeDocument({ input: input.documentBody, lessonId: lesson.id }));
-    const savedKeys = storedDocumentImageKeys(changes.documentBody);
-    const oldKeys = storedDocumentImageKeys(lesson.documentBody);
+    document = await requireValidDocument({ markdown: input.documentBody, lessonId: lesson.id });
+    changes.documentBody = document.markdown;
+    const savedKeys = markdownImageKeys({ lessonId: lesson.id, markdown: document.markdown });
+    const oldKeys = markdownImageKeys({ lessonId: lesson.id, markdown: lesson.documentBody });
     const kept = new Set(savedKeys);
     removedImages = oldKeys.filter((key) => !kept.has(key));
     const shown = new Set(oldKeys);
     await requireStoredImages({ files, keys: savedKeys.filter((key) => !shown.has(key)) });
   }
 
-  const r2 = r2DeleteSteps({ db, keys: removedImages, now });
+  const carried = document ? undefined : await treeBeforeWrite({ files, lesson, requestId });
+  const r2 = r2DeleteSteps({ db, keys: [...removedImages, ...oldTreeKeys(lesson)], now });
   await saveLessonChanges({
     ...context,
     lesson,
@@ -191,23 +249,45 @@ export async function updateLesson(options: UpdateLessonOptions) {
     extraSteps: r2.steps,
   });
   afterCommit(r2.ids);
+  if (document) await storeDocumentTree({ files, lessonId: lesson.id, version: input.expectedVersion + 1, tree: document.tree, requestId });
+  else await keepTree({ files, lesson, tree: carried, requestId });
   return getLesson({ db, id: lesson.id });
 }
 
+export interface PreviewLessonDocumentOptions {
+  db: Db;
+  input: LessonPreviewDocumentInput;
+}
+
+/**
+ * The author's preview: unsaved Markdown checked and rendered exactly as a save would, with every problem listed
+ * (refused parts left out of the tree). Stores nothing; images are checked against this lesson's uploads.
+ */
+export async function previewLessonDocument(options: PreviewLessonDocumentOptions) {
+  const { db, input } = options;
+  const lesson = await requireLiveLesson(db, input.id);
+  if (lesson.type !== "document") throw lessonFieldsDontFitError();
+  const { tree, problems } = await prepareDocument({ markdown: input.documentBody, lessonId: lesson.id });
+  return { tree, problems };
+}
+
 export interface MoveLessonOptions extends AuthorContext {
+  files: FileStore;
   input: LessonMoveInput;
 }
 
 /** Moves a lesson to the end of another live section of the same course. */
 export async function moveLesson(options: MoveLessonOptions) {
-  const { input, ...context } = options;
-  const { db, now } = context;
+  const { input, files, ...context } = options;
+  const { db, now, requestId } = context;
   const lesson = await requireLiveLesson(db, input.id);
   if (lesson.version !== input.expectedVersion) throw versionConflictError(lesson.version);
   const target = await requireLiveSection(db, input.sectionId);
   if (target.courseId !== lesson.courseId) throw sectionNotFoundError();
   if (target.id === lesson.sectionId) return getCourseView({ db, id: lesson.courseId });
 
+  const carried = await treeBeforeWrite({ files, lesson, requestId });
+  const r2 = r2DeleteSteps({ db, keys: oldTreeKeys(lesson), now });
   try {
     await runBatch({
       db,
@@ -218,6 +298,7 @@ export async function moveLesson(options: MoveLessonOptions) {
           expectRows: 1,
         },
         { statement: auditLesson(context, { action: "lesson.move", lessonId: lesson.id, metadata: { from: lesson.sectionId, to: target.id } }) },
+        ...r2.steps,
       ],
     });
   } catch (error) {
@@ -225,6 +306,8 @@ export async function moveLesson(options: MoveLessonOptions) {
     await requireLiveSection(db, target.id);
     throw await lessonConflictOrMissing(db, lesson.id);
   }
+  context.afterCommit(r2.ids);
+  await keepTree({ files, lesson, tree: carried, requestId });
   return getCourseView({ db, id: lesson.courseId });
 }
 
@@ -289,7 +372,7 @@ export async function removeLesson(options: RemoveLessonOptions) {
   const lesson = await requireLiveLesson(db, id);
   if (lesson.version !== expectedVersion) throw versionConflictError(lesson.version);
 
-  const r2 = r2DeleteSteps({ db, keys: [lesson.pdfKey, ...storedDocumentImageKeys(lesson.documentBody)], now });
+  const r2 = r2DeleteSteps({ db, keys: lessonFileKeys(lesson), now });
   try {
     await runBatch({
       db,
@@ -303,6 +386,9 @@ export async function removeLesson(options: RemoveLessonOptions) {
   } catch (error) {
     if (isBatchGuardError(error)) throw await lessonConflictOrMissing(db, id);
     if (!isForeignKeyViolation(error)) throw error;
+    // Removed lessons keep their files (learners' history may point at them), but not the render tree of a version
+    // that will never be read again.
+    const trees = r2DeleteSteps({ db, keys: oldTreeKeys(lesson), now });
     try {
       await runBatch({
         db,
@@ -310,8 +396,10 @@ export async function removeLesson(options: RemoveLessonOptions) {
           { statement: softRemoveLessonStatement({ db, id, expectedVersion, now }), expectRows: 1 },
           { statement: softRemoveQuestionsOfLessonStatement({ db, lessonId: id, now }) },
           { statement: auditLesson(context, { action: "lesson.remove", lessonId: id, metadata: { mode: "removed" } }) },
+          ...trees.steps,
         ],
       });
+      afterCommit(trees.ids);
     } catch (softError) {
       if (isBatchGuardError(softError)) throw await lessonConflictOrMissing(db, id);
       throw softError;
@@ -335,7 +423,8 @@ export async function uploadLessonPdf(options: UploadLessonPdfOptions) {
 
   const { bytes, kind } = await readUpload({ file: input.file, sniff: sniffPdf });
   const key = fileKey({ folder: "lessonPdf", ownerId: lesson.id, fileId: newId(), kind });
-  const r2 = r2DeleteSteps({ db, keys: [lesson.pdfKey], now });
+  const carried = await treeBeforeWrite({ files, lesson, requestId });
+  const r2 = r2DeleteSteps({ db, keys: [lesson.pdfKey, ...oldTreeKeys(lesson)], now });
   await withStoredFile({
     files,
     key,
@@ -353,21 +442,24 @@ export async function uploadLessonPdf(options: UploadLessonPdfOptions) {
     }),
   });
   context.afterCommit(r2.ids);
+  await keepTree({ files, lesson, tree: carried, requestId });
   return getLesson({ db, id: lesson.id });
 }
 
 export interface RemoveLessonPdfOptions extends AuthorContext {
+  files: FileStore;
   input: LessonVersionInput;
 }
 
 export async function removeLessonPdf(options: RemoveLessonPdfOptions) {
-  const { input, ...context } = options;
-  const { db, now } = context;
+  const { input, files, ...context } = options;
+  const { db, now, requestId } = context;
   const lesson = await requireLiveLesson(db, input.id);
   if (lesson.version !== input.expectedVersion) throw versionConflictError(lesson.version);
   if (lesson.pdfKey === null) return toLessonView(lesson);
 
-  const r2 = r2DeleteSteps({ db, keys: [lesson.pdfKey], now });
+  const carried = await treeBeforeWrite({ files, lesson, requestId });
+  const r2 = r2DeleteSteps({ db, keys: [lesson.pdfKey, ...oldTreeKeys(lesson)], now });
   await saveLessonChanges({
     ...context,
     lesson,
@@ -377,6 +469,7 @@ export async function removeLessonPdf(options: RemoveLessonPdfOptions) {
     extraSteps: r2.steps,
   });
   context.afterCommit(r2.ids);
+  await keepTree({ files, lesson, tree: carried, requestId });
   return getLesson({ db, id: lesson.id });
 }
 

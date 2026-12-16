@@ -7,13 +7,15 @@ import {
   lessonImageFileSchema,
   lessonPdfFileSchema,
   lessonTitleSchema,
+  slugSchema,
   videoSchema,
 } from "#shared/courses";
+import { documentProblemSchema, documentTreeSchema, lessonDescriptionSchema } from "#shared/documents";
 import { contractBase } from "./base";
 import { courseViewSchema } from "./course";
 
-// Lessons, author-only. The type is chosen at creation and never changes. Document bodies are editor JSON; the
-// server keeps only the nodes, marks and attributes it allows (decision 0017).
+// Lessons, author-only. The type is chosen at creation and never changes. Document bodies are Markdown (Comark
+// syntax), checked against the allowlist on every save and preview (decision 0046, shared/documents.ts).
 
 export const lessonViewSchema = v.object({
   id: v.string(),
@@ -21,10 +23,16 @@ export const lessonViewSchema = v.object({
   sectionId: v.string(),
   type: v.picklist(LESSON_TYPES),
   title: v.string(),
+  /** The lesson's address in its course (M16 serves it). Set from the title at creation, unique per course. */
+  slug: v.string(),
+  /** True once the lesson was first public (M16): the slug can't change any more. */
+  slugLocked: v.boolean(),
+  /** Search snippet, up to 160 characters; empty means the first paragraph. */
+  description: v.string(),
   durationSeconds: v.number(),
   video: v.nullable(v.object({ source: v.picklist(["youtube", "vimeo", "stream"]), ref: v.string() })),
-  /** Editor JSON (a "doc" node) for document lessons, else null. */
-  documentBody: v.nullable(v.unknown()),
+  /** The stored Markdown of a document lesson (canonical form), else null. */
+  documentBody: v.nullable(v.string()),
   pdfUrl: v.nullable(v.string()),
   version: v.number(),
 });
@@ -54,16 +62,32 @@ export const lessonCreateInputSchema = v.variant("type", [
 ]);
 
 /**
- * Fields that don't fit the lesson's type are refused by the service (400 LESSON_FIELDS_DONT_FIT). A document that
- * adds an image no longer stored is refused with 409 IMAGE_MISSING, data `{ srcs }` (M13: unsaved uploads go after 7 days).
+ * Fields that don't fit the lesson's type are refused by the service (400 LESSON_FIELDS_DONT_FIT). A document with
+ * anything not on the allowlist is refused with 400 DOCUMENT_INVALID, data `{ problems }` (every problem), one over
+ * 100,000 characters (or too deep or too many parts) with 400 DOCUMENT_TOO_LARGE. A document that adds an image no
+ * longer stored is refused with 409 IMAGE_MISSING, data `{ srcs }` (M13: unsaved uploads go after 7 days). A slug
+ * change after the lesson was first public is 409 SLUG_LOCKED; one another lesson of the course has is 409 SLUG_TAKEN.
+ * Leaving `slug`, `description` or `documentBody` out keeps the stored value.
  */
 export const lessonUpdateInputSchema = v.strictObject({
   id: idSchema,
   expectedVersion: expectedVersionSchema,
   title: lessonTitleSchema,
   durationSeconds: durationSecondsSchema,
+  slug: v.optional(slugSchema),
+  description: v.optional(lessonDescriptionSchema),
   video: v.optional(videoSchema),
-  documentBody: v.optional(v.unknown()),
+  /** Markdown. */
+  documentBody: v.optional(v.string()),
+});
+
+/** The author's unsaved Markdown, checked and rendered exactly as a save would (nothing is stored). */
+export const lessonPreviewDocumentInputSchema = v.strictObject({ id: idSchema, documentBody: v.string() });
+
+/** The render tree (refused parts left out) and every problem a save would be refused for (empty: it may be saved). */
+export const lessonPreviewDocumentViewSchema = v.object({
+  tree: documentTreeSchema,
+  problems: v.array(documentProblemSchema),
 });
 
 export const lessonVersionInputSchema = v.strictObject({ id: idSchema, expectedVersion: expectedVersionSchema });
@@ -98,6 +122,8 @@ export type LessonMoveInput = v.InferOutput<typeof lessonMoveInputSchema>;
 export type LessonReorderInput = v.InferOutput<typeof lessonReorderInputSchema>;
 export type LessonPdfInput = v.InferOutput<typeof lessonPdfInputSchema>;
 export type LessonImageInput = v.InferOutput<typeof lessonImageInputSchema>;
+export type LessonPreviewDocumentInput = v.InferOutput<typeof lessonPreviewDocumentInputSchema>;
+export type LessonPreviewDocumentView = v.InferOutput<typeof lessonPreviewDocumentViewSchema>;
 
 export const lessonContract = {
   get: contractBase.meta({ policy: "lesson.get" }).input(lessonGetInputSchema).output(lessonViewSchema),
@@ -108,6 +134,11 @@ export const lessonContract = {
   remove: contractBase.meta({ policy: "lesson.remove" }).input(lessonVersionInputSchema).output(courseViewSchema),
   uploadPdf: contractBase.meta({ policy: "lesson.uploadPdf" }).input(lessonPdfInputSchema).output(lessonViewSchema),
   removePdf: contractBase.meta({ policy: "lesson.removePdf" }).input(lessonVersionInputSchema).output(lessonViewSchema),
+  /** Checks and renders unsaved Markdown as a save would; stores nothing. 400 DOCUMENT_TOO_LARGE past the limits. */
+  previewDocument: contractBase
+    .meta({ policy: "lesson.previewDocument" })
+    .input(lessonPreviewDocumentInputSchema)
+    .output(lessonPreviewDocumentViewSchema),
   /** Stores an image for the lesson's document and returns its URL for the editor. Changes no lesson field. */
   uploadImage: contractBase
     .meta({ policy: "lesson.uploadImage" })

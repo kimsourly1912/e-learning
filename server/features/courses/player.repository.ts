@@ -84,6 +84,7 @@ export function findVisibleLessonContent(options: { db: Db; courseId: string; le
       videoRef: lessons.videoRef,
       documentBody: lessons.documentBody,
       pdfKey: lessons.pdfKey,
+      version: lessons.version,
     })
     .from(lessons)
     .innerJoin(sections, eq(sections.id, lessons.sectionId))

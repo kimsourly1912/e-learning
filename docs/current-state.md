@@ -1,6 +1,6 @@
 # Current state
 
-Rewritten at the end of each milestone. Last update: author course editor (2026-12-16). Keep under 12 KB. The full record up to M11
+Rewritten at the end of each milestone. Last update: M15 Markdown document lessons (2026-12-16). Keep under 12 KB. The full record up to M11
 (every feature in detail, each milestone's owner items, every guard proven by removal) is in
 [history.md](history.md), an archive: grep it only when you need old detail.
 
@@ -18,7 +18,7 @@ Rewritten at the end of each milestone. Last update: author course editor (2026-
   user (fail open); auth endpoints 20/60 s per IP (fail closed). Strict CSP with hashes per page (0011); Turnstile
   pages and `/learn/**` (YouTube, Vimeo) get their own.
 - **Utils and infra (M2):** `runBatch` with in-SQL guards (0012), ids, Cambodia day and week helpers, JSON logs,
-  `isUniqueViolation`, `isForeignKeyViolation`, `isTriggerAbort`, crypto `randomInt`/`shuffled`/`randomToken`.
+  `isUniqueViolation`, `isForeignKeyViolation`, `isTriggerAbort`, crypto helpers.
   `runJob` with fenced lock; outbox written in the batch, sent after commit, retried every 5 minutes.
 - **Auth and profiles (M3):** Better Auth used directly (0013): Google + email/password, verification, reset;
   DB sessions idle 7 d, absolute 30 d (enforced on `/api/auth/*` and `/rpc`). `user.is_author` set by hand.
@@ -28,7 +28,7 @@ Rewritten at the end of each milestone. Last update: author course editor (2026-
 - **Authoring (M4, M5):** categories, courses, sections, lessons (video, document, quiz), questions (six types,
   content and answer key apart, 0021; only listed files read keys, `test/unit/answer-keys.test.ts`). Every edit takes
   `expectedVersion` (409 `VERSION_CONFLICT`); deletes fall back to soft remove (0016); audit event per write; R2
-  deletes through the outbox. Documents are sanitized TipTap JSON (0017); uploads checked by bytes in private R2
+  deletes through the outbox. Documents are Markdown (M15 below); uploads checked by bytes in private R2
   (0019), served by `/files/<folder>/<ownerId>/<file>`. Publish rules in service and SQL; slug locked at first
   publish (trigger, 0020). Author pages under `/author` (SPA).
 - **Public pages (M6):** `/`, `/courses` (category, title search with `instr`, 0022), `/courses/<slug>`; SSR as
@@ -42,46 +42,43 @@ Rewritten at the end of each milestone. Last update: author course editor (2026-
 - **Lesson quizzes (M9):** grading beside the answer key (0027); all or nothing per question, 70% pass, first pass
   pays 20; stale quiz 409 `QUIZ_CHANGED`; max 100 questions.
 - **Final exam (M10):** tries copy their questions and keys (0028); one open try, 60 s per question, 30 s grace,
-  3 tries then 24 h, no retake after pass, section scores only; 5-minute sweep closes expired tries. A pass writes
-  the certificate (22-character random id) and `course_done` in one batch; a waiting certificate (unverified email,
-  sweep close) is issued on the next exam page read.
-- **Certificates (M11):** `server/features/certificates/`, `app/features/certificates/`. `/verify/<id>` is SSR and
-  shows course, name, date, status; `noindex` meta + `X-Robots-Tag` (0031); an unknown id is a 404 "Certificate not
-  found" (not cached). PDF (pdf-lib, Lora fonts, QR to the verify page) for the owner only, cached in R2 as
-  `certificates/<id>.pdf`; a name fix during a build leaves no stale copy. The author's `fixName` form on `/author`
-  takes the verify link or id (0032): version-guarded, updates the profile name if it still held the typo, deletes
-  the cached PDF through the outbox, writes an audit event. Failed exam saves retry every 5 s (60 s after a 429; 0030).
-- **Leaderboards, badges and reports (M12):** `server/features/{leaderboard,reports}/`, `app/features/{leaderboard,reports}/`.
-  Weekly (Monday 00:00 Cambodia) and all-time boards, top 50 plus your rank, hidden learners left out at once (0035),
-  last week's top 3; `weekly_top_10` badges by a Monday job. One daily cap of 20 lessons (0033); points earned before
-  verifying are paid once on verify (0034). Pages: `/leaderboard` (SPA), points and badges on `/my-learning`,
-  `/author/reports`. Spec: `test/e2e/leaderboard.spec.ts`. Page-level detail: [history.md](history.md#m12-and-m13-detail).
-- **Account deletion, cleanup and stats (M13):** `server/features/{accounts,cleanup,stats}/`, `app/features/{accounts,stats}/`
-  ([0036](decisions/0036-account-deletion-cleanup-and-stats.md)). `account.delete` (one batch; needs a sign-in within
-  24 h, never the author), task `cleanup:daily`, `stats.overview`. Pages: delete section on `/settings`,
-  `/author/stats`. `/verify/**` is `private, max-age=60`. Specs: `account-deletion.spec.ts`, `smoke.spec.ts`.
+  3 tries then 24 h, no retake after pass; a 5-minute sweep closes expired tries. A pass writes the certificate and
+  `course_done` in one batch; a waiting certificate is issued on the next exam page read.
+- **Certificates (M11):** `server/features/certificates/`, `app/features/certificates/`. `/verify/<id>` is SSR (name,
+  course, date, status), `noindex` (0031); an unknown id is a 404. PDF (pdf-lib, QR to the verify page) for the owner
+  only, cached in R2 as `certificates/<id>.pdf`. The author's `fixName` form on `/author` (0032) fixes a typo, deletes
+  the cached PDF through the outbox and audits. Failed exam saves retry every 5 s (60 s after a 429; 0030).
+- **Leaderboards, badges and reports (M12):** `{server,app}/features/{leaderboard,reports}/`. Weekly (Monday 00:00
+  Cambodia) and all-time boards, top 50 plus your rank, hidden learners left out at once (0035); `weekly_top_10`
+  badges by a Monday job; daily cap of 20 lessons (0033); points before verifying paid once on verify (0034). Pages:
+  `/leaderboard` (SPA), `/my-learning`, `/author/reports`. Spec: `leaderboard.spec.ts`. Detail: [history.md](history.md#m12-and-m13-detail).
+- **Account deletion, cleanup and stats (M13):** `{server,app}/features/{accounts,cleanup,stats}/`
+  ([0036](decisions/0036-account-deletion-cleanup-and-stats.md)). `account.delete` (one batch; sign-in within 24 h,
+  never the author), task `cleanup:daily`, `stats.overview`; `/settings` delete section, `/author/stats`. Specs:
+  `account-deletion.spec.ts`, `smoke.spec.ts`.
 - **Ads, legal pages and launch (M14):** [0037](decisions/0037-ad-pages-get-a-nonce-csp.md) to
   [0039](decisions/0039-legal-pages-show-the-owners-text-and-ads-use-one-unit.md); [launch.md](launch.md) is the owner's
-  setup list and restore runbook. Server: nonce CSP on ad pages while `NUXT_PUBLIC_ADSENSE_CLIENT` is set, `noindex`
-  unless `NUXT_SEARCH_INDEXING=true`, `/ads.txt`, backup Worker (`server/backup/`), `deploy-production.yml`. UI:
-  `/privacy` and `/terms` (`app/features/legal`, unlinked), `SiteFooter` is only the consent link on ad pages, one
-  `AdUnit` on home, catalog and course pages (`app/features/ads`), loader never on a 404, `ad-boundary` plugin; e2e
-  never resolves Google's ad hosts. Specs: `launch.spec.ts` (also sign-up to "Valid"), `smoke.spec.ts`.
-- **Header:** sticky; below `md` the links are in a menu (chip hidden under 400px); hints set before paint stop it
-  jumping (0043, 0045). Sign-in or sign-out resets the summary.
-- **Redesign:** done, parts 1-6 (every screen), dark mode (0042), confirm modals, page-shaped skeletons, `CoverImage`
-  fade-in, and the [NEW] items that need no server call. Group 2 (0041): `me.summary` and its UI (`app/features/me`,
-  asked once per page in the browser; e2e `signed-in-ui.spec.ts`). Still skipped: QR panel and course box on verify.
-- **Author course editor:** tabs Outline, Details, Final exam (`?tab=`); publish checklist with fix links; on a small
-  screen publishing and a cover card (modal, `CoverPanel`) come first. Outline moves show at once and reach the server
-  one at a time in click order; phones get one `⋯` menu per row. Specs: `author.spec.ts`, `publish.spec.ts`.
-- **Learner UI:** home, catalog, My learning and leaderboard show empty, loading and retry states.
-- **Error page:** `app/error.vue`, illustrated HTTP errors (SVGs in `public/errors/`) with a home link; e2e `launch.spec.ts`.
+  setup list and restore runbook. Nonce CSP on ad pages while `NUXT_PUBLIC_ADSENSE_CLIENT` is set, `noindex` unless
+  `NUXT_SEARCH_INDEXING=true`, `/ads.txt`, backup Worker (`server/backup/`), `deploy-production.yml`. UI: `/privacy`,
+  `/terms` (`app/features/legal`, unlinked), one `AdUnit` on home, catalog and course pages (`app/features/ads`);
+  e2e never resolves Google's ad hosts. Specs: `launch.spec.ts`, `smoke.spec.ts`.
+- **Header:** sticky; menu below `md`; hints set before paint stop it jumping (0043, 0045).
+- **Redesign:** done (every screen), dark mode (0042), confirm modals, page-shaped skeletons. `me.summary` and its UI
+  (0041, `app/features/me`, e2e `signed-in-ui.spec.ts`). Still skipped: QR panel and course box on verify.
+- **Author course editor:** tabs Outline, Details, Final exam (`?tab=`); publish checklist with fix links. Outline
+  moves show at once and reach the server one at a time in click order. Specs: `author.spec.ts`, `publish.spec.ts`.
+- **Error page:** `app/error.vue` (SVGs in `public/errors/`); e2e `launch.spec.ts`.
 - **UI:** [design/ui-standard.md](design/ui-standard.md) (Nuxt UI, tokens, 0044), checked by `ui-standard.test`.
 - **Tests and CI:** Vitest projects unit, server (SQLite), d1 (local D1), nuxt (components); Playwright on the built
   staging Worker (one spec per milestone "done when"). CI: lint, typecheck, audit, tests, staging build, Worker
   config check, e2e. `deploy-staging.yml` runs after CI on main. Every guard is proven by removing it once.
-- **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0012` in `server/db/migrations/sqlite/`.
+- **Markdown documents (M15, PR #36, not merged):** [0046](decisions/0046-markdown-document-lessons.md) (replaces
+  0017), [0047](decisions/0047-lesson-slugs-lock-once-public.md). Server: `markdown.rules.ts` (Comark; refuses
+  anything off the allowlist, lists every problem), Shiki tree in R2 kept under each version, `lesson.previewDocument`,
+  slugs, migration 0013. UI: `app/features/documents` (`LessonDocument`: Nuxt UI prose, own code block, click-to-load
+  video, Mermaid in the browser only; `modules/prose-not-global.ts`), `MarkdownEditor`, slug and description fields.
+  Spec: `markdown-lessons.spec.ts`.
+- **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0013` in `server/db/migrations/sqlite/`.
 
 ## Waiting on the owner
 
@@ -98,6 +95,10 @@ Rewritten at the end of each milestone. Last update: author course editor (2026-
    [0036](decisions/0036-account-deletion-cleanup-and-stats.md): older report audit rows lose whom they were about, and a
    narrow upload race (between a save's image check and its commit) is accepted.
 6. Earlier milestones' staging checks and reviews, if not done yet: listed in [history.md](history.md).
+7. M14: everything in [launch.md](launch.md) (production resources, secrets, legal texts, AdSense, the ad unit id),
+   then one backup restore.
+8. M15, before merging PR #36: run `pnpm db:m15-values staging` (staging only: production still has a placeholder database id; needs wrangler login) and commit its
+   output; then the CPU checks on staging (warm render under 30 ms, cold under 150 ms, preview under 300 ms).
 
 ## Known gaps and notes
 
@@ -126,10 +127,9 @@ Rules and traps:
   limit could both pass it.
 - Not run in the build container: Google sign-in, real email send, the real YouTube player (CI uses a stand-in).
 - Settings doesn't show the certificate name yet; it is set on the exam page.
-
-7. M14: everything in [launch.md](launch.md) (production resources, secrets, `production` environment, your legal
-   texts, AdSense, the ad unit id), then one backup restore. Questions in [open-questions.md](open-questions.md).
+- Documents: video blocks show a play button, not a thumbnail, until M16 allows the thumbnail host in the CSP. The
+  author's Preview shows a video as a label (the author page has no player frames).
 
 ## Next
 
-M15 "Markdown document lessons", then M16 "Public document lessons" (docs/plan.md, docs/markdown-lessons.md).
+Merge M15 (Waiting, item 8), then M16 "Public document lessons" (docs/plan.md, docs/markdown-lessons.md).

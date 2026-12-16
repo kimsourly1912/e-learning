@@ -5,6 +5,7 @@ import { lessons } from "#server/db/schema/courses";
 import { outboxMessages } from "#server/db/schema/outbox";
 import { createTestDb } from "#server/testing/db";
 import { createMemoryFileStore } from "#server/testing/files";
+import { isTriggerAbort } from "#server/utils/db-errors";
 import type { Db } from "#server/utils/db";
 import { getCourseView } from "#server/features/courses/courses.service";
 import {
@@ -39,9 +40,23 @@ describe("creating lessons", () => {
     expect(view.sections[0]?.lessons.map((lesson) => lesson.type)).toEqual(["video", "document", "quiz"]);
   });
 
-  it("a new document starts as an empty editor document", async () => {
-    const { documentId } = await buildCourse(db);
-    expect((await getLesson({ db, id: documentId })).documentBody).toEqual({ type: "doc", content: [{ type: "paragraph" }] });
+  it("a new document starts as empty Markdown, and each lesson gets a slug from its title, unique in the course", async () => {
+    const { documentId, sectionId } = await buildCourse(db);
+    expect(await getLesson({ db, id: documentId })).toMatchObject({ documentBody: "", description: "", slugLocked: false });
+    const context = authorContext(db);
+    const first = await createLesson({ ...context, input: { type: "quiz", sectionId, title: "Check: HTML!", durationSeconds: 60 } });
+    const second = await createLesson({ ...context, input: { type: "quiz", sectionId, title: "Check  html", durationSeconds: 60 } });
+    const khmer = await createLesson({ ...context, input: { type: "quiz", sectionId, title: "មេរៀន", durationSeconds: 60 } });
+    expect([first.slug, second.slug, khmer.slug]).toEqual(["check-html", "check-html-2", "lesson"]);
+  });
+
+  it("keeps a removed lesson's slug taken, so an old address never points at another lesson", async () => {
+    const context = authorContext(db);
+    const { sectionId } = await buildCourse(db);
+    const first = await createLesson({ ...context, input: { type: "quiz", sectionId, title: "Recap", durationSeconds: 60 } });
+    await db.update(lessons).set({ removedAt: 1 }).where(eq(lessons.id, first.id));
+    const second = await createLesson({ ...context, input: { type: "quiz", sectionId, title: "Recap", durationSeconds: 60 } });
+    expect(second.slug).toBe("recap-2");
   });
 
   it("refuses a removed or missing section", async () => {
@@ -76,34 +91,110 @@ describe("editing lessons", () => {
   it("refuses fields of another lesson type", async () => {
     const context = authorContext(db);
     const { videoId, documentId } = await buildCourse(db);
-    const body = await errorOf(updateLesson({ ...context, files: noFiles, input: { id: videoId, expectedVersion: 1, title: "A", durationSeconds: 1, documentBody: { type: "doc" } } }));
+    const body = await errorOf(updateLesson({ ...context, files: noFiles, input: { id: videoId, expectedVersion: 1, title: "A", durationSeconds: 1, documentBody: "Text" } }));
     expect(body).toMatchObject({ code: "LESSON_FIELDS_DONT_FIT", status: 400 });
     const video = await errorOf(updateLesson({ ...context, files: noFiles, input: { id: documentId, expectedVersion: 1, title: "A", durationSeconds: 1, video: { source: "youtube", ref: "dQw4w9WgXcQ" } } }));
     expect(video).toMatchObject({ code: "LESSON_FIELDS_DONT_FIT" });
   });
 
-  it("strips a script from a document before saving it", async () => {
+  it("refuses a document with anything not on the allowlist, listing every problem, and saves nothing", async () => {
     const { documentId } = await buildCourse(db);
-    const documentBody = {
-      type: "doc",
-      content: [
-        { type: "paragraph", content: [{ type: "text", text: "Hello" }] },
-        { type: "script", content: [{ type: "text", text: "alert(1)" }] },
-        { type: "paragraph", attrs: { onclick: "alert(1)" }, content: [{ type: "text", text: "<script>x</script>", marks: [{ type: "link", attrs: { href: "javascript:alert(1)" } }] }] },
-      ],
-    };
-    const saved = await updateLesson({ ...authorContext(db), files: noFiles, input: { id: documentId, expectedVersion: 1, title: "Reading", durationSeconds: 600, documentBody } });
-    expect(saved.documentBody).toEqual({
-      type: "doc",
-      content: [
-        { type: "paragraph", content: [{ type: "text", text: "Hello" }] },
-        { type: "paragraph", content: [{ type: "text", text: "<script>x</script>" }] },
-      ],
+    const documentBody = "Hello\n\n::chart\n::\n\n[x](//evil.example)\n\n```python\nprint(1)\n```\n";
+    const error = await errorOf(updateLesson({ ...authorContext(db), files: noFiles, input: { id: documentId, expectedVersion: 1, title: "Reading", durationSeconds: 600, documentBody } }));
+    expect(error).toMatchObject({ code: "DOCUMENT_INVALID", status: 400 });
+    expect((error as { data: { problems: { code: string }[] } }).data.problems.map((problem) => problem.code).sort()).toEqual([
+      "CODE_LANGUAGE_NOT_ALLOWED", "ELEMENT_NOT_ALLOWED", "LINK_NOT_ALLOWED",
+    ]);
+    expect(await getLesson({ db, id: documentId })).toMatchObject({ version: 1, documentBody: "" });
+  });
+
+  it("refuses a body over 100,000 characters with 400 DOCUMENT_TOO_LARGE", async () => {
+    const { documentId } = await buildCourse(db);
+    const error = await errorOf(updateLesson({ ...authorContext(db), files: noFiles, input: { id: documentId, expectedVersion: 1, title: "Reading", durationSeconds: 600, documentBody: "a".repeat(100_001) } }));
+    expect(error).toMatchObject({ code: "DOCUMENT_TOO_LARGE", status: 400 });
+  });
+
+  it("keeps raw HTML as text, stores the canonical Markdown (# becomes ##) and its render tree in R2", async () => {
+    const { documentId } = await buildCourse(db);
+    const { store, files } = createMemoryFileStore();
+    const saved = await updateLesson({
+      ...authorContext(db),
+      files: store,
+      input: { id: documentId, expectedVersion: 1, title: "Reading", durationSeconds: 600, documentBody: "# Title\n\n<script>alert(1)</script>\n\n```js\nlet a = 1;\n```\n" },
     });
-    const [row] = await db.select().from(lessons).where(eq(lessons.id, documentId)).all();
-    expect(row?.documentBody).not.toContain("script\"");
-    expect(row?.documentBody).not.toContain("javascript");
-    expect(row?.documentBody).not.toContain("onclick");
+    expect(saved.documentBody).toBe("## Title\n\n\\<script>alert(1)\\</script>\n\n```js\nlet a = 1;\n```\n");
+    const stored = files.get(`lesson-documents/${documentId}/2.f1.json`);
+    const tree = JSON.parse(new TextDecoder().decode(stored?.body)) as { format: number; nodes: unknown[] };
+    expect(tree.format).toBe(1);
+    expect(tree.nodes.slice(0, 2)).toEqual([["h2", {}, "Title"], ["p", {}, "<script>alert(1)</script>"]]);
+  });
+
+  it("queues the old version's render tree for deletion on every save of a document", async () => {
+    const context = authorContext(db);
+    const { documentId } = await buildCourse(db);
+    await updateLesson({ ...context, files: noFiles, input: { id: documentId, expectedVersion: 1, title: "Reading", durationSeconds: 600, documentBody: "One" } });
+    await updateLesson({ ...context, files: noFiles, input: { id: documentId, expectedVersion: 2, title: "Renamed", durationSeconds: 600 } });
+    const keys = (await db.select().from(outboxMessages).all()).map((row) => (JSON.parse(row.payloadJson) as { key: string }).key);
+    expect(keys).toEqual([`lesson-documents/${documentId}/1.f1.json`, `lesson-documents/${documentId}/2.f1.json`]);
+  });
+
+  it("stores the tree again under the new version after a title, slug or PDF save and a move, so no reader rebuilds it", async () => {
+    const context = authorContext(db);
+    const { courseId, documentId } = await buildCourse(db);
+    const { store, files } = createMemoryFileStore();
+    const treeKey = (version: number) => `lesson-documents/${documentId}/${version}.f1.json`;
+    const body = (key: string) => new TextDecoder().decode(files.get(key)?.body);
+    await updateLesson({ ...context, files: store, input: { id: documentId, expectedVersion: 1, title: "Reading", durationSeconds: 600, documentBody: "```js\nlet a = 1;\n```\n" } });
+    const first = body(treeKey(2));
+    expect(first).toContain("--shiki-light");
+
+    await updateLesson({ ...context, files: store, input: { id: documentId, expectedVersion: 2, title: "Renamed", durationSeconds: 600 } });
+    expect(body(treeKey(3))).toBe(first);
+    await updateLesson({ ...context, files: store, input: { id: documentId, expectedVersion: 3, title: "Renamed", durationSeconds: 600, slug: "new-slug" } });
+    expect(body(treeKey(4))).toBe(first);
+    await uploadLessonPdf({ ...context, files: store, input: { id: documentId, expectedVersion: 4, file: fileOf(PDF_BYTES, "a.pdf", "application/pdf") } });
+    expect(body(treeKey(5))).toBe(first);
+    await removeLessonPdf({ ...context, files: store, input: { id: documentId, expectedVersion: 5 } });
+    expect(body(treeKey(6))).toBe(first);
+    const withSecond = await createSection({ ...context, input: { courseId, title: "Second" } });
+    await moveLesson({ ...context, files: store, input: { id: documentId, expectedVersion: 6, sectionId: withSecond.sections[1]!.id } });
+    expect(body(treeKey(7))).toBe(first);
+  });
+
+  it("keeps a lesson save working when the old tree is missing: it is rebuilt from the Markdown and stored", async () => {
+    const context = authorContext(db);
+    const { documentId } = await buildCourse(db);
+    const { store, files } = createMemoryFileStore();
+    await updateLesson({ ...context, files: store, input: { id: documentId, expectedVersion: 1, title: "Reading", durationSeconds: 600, documentBody: "Text" } });
+    files.delete(`lesson-documents/${documentId}/2.f1.json`);
+    await updateLesson({ ...context, files: store, input: { id: documentId, expectedVersion: 2, title: "Renamed", durationSeconds: 600 } });
+    expect(files.has(`lesson-documents/${documentId}/3.f1.json`)).toBe(true);
+  });
+
+  it("changes the slug and description, refuses a slug another lesson has, and a locked slug", async () => {
+    const context = authorContext(db);
+    const { documentId, videoId } = await buildCourse(db);
+    const video = await getLesson({ db, id: videoId });
+    const saved = await updateLesson({ ...context, files: noFiles, input: { id: documentId, expectedVersion: 1, title: "Reading", durationSeconds: 600, slug: "reading-notes", description: "What to read first." } });
+    expect(saved).toMatchObject({ slug: "reading-notes", description: "What to read first." });
+    expect(await errorOf(updateLesson({ ...context, files: noFiles, input: { id: documentId, expectedVersion: 2, title: "Reading", durationSeconds: 600, slug: video.slug } })))
+      .toMatchObject({ code: "SLUG_TAKEN", status: 409 });
+
+    // M16 sets slug_locked_at when the lesson is first public.
+    await db.update(lessons).set({ slugLockedAt: 1 }).where(eq(lessons.id, documentId));
+    expect(await errorOf(updateLesson({ ...context, files: noFiles, input: { id: documentId, expectedVersion: 2, title: "Reading", durationSeconds: 600, slug: "other" } })))
+      .toMatchObject({ code: "SLUG_LOCKED", status: 409 });
+    // The same slug is no change: the save goes through.
+    expect((await updateLesson({ ...context, files: noFiles, input: { id: documentId, expectedVersion: 2, title: "Reading 2", durationSeconds: 600, slug: "reading-notes" } })).version).toBe(3);
+  });
+
+  it("the slug lock trigger refuses a slug change and an unlock the service didn't stop", async () => {
+    const { documentId } = await buildCourse(db);
+    await db.update(lessons).set({ slugLockedAt: 1 }).where(eq(lessons.id, documentId));
+    const locked = (error: unknown) => isTriggerAbort(error, "LESSON_SLUG_LOCKED");
+    expect(locked(await errorOf(db.update(lessons).set({ slug: "changed" }).where(eq(lessons.id, documentId))))).toBe(true);
+    expect(locked(await errorOf(db.update(lessons).set({ slugLockedAt: null }).where(eq(lessons.id, documentId))))).toBe(true);
+    await db.update(lessons).set({ title: "Still editable" }).where(eq(lessons.id, documentId));
   });
 });
 
@@ -126,7 +217,7 @@ describe("ordering and moving", () => {
     const withSecond = await createSection({ ...context, input: { courseId, title: "Second" } });
     const second = withSecond.sections[1]!;
     await createLesson({ ...context, input: { type: "quiz", sectionId: second.id, title: "Quiz", durationSeconds: 60 } });
-    const view = await moveLesson({ ...context, input: { id: videoId, expectedVersion: 1, sectionId: second.id } });
+    const view = await moveLesson({ ...context, files: noFiles, input: { id: videoId, expectedVersion: 1, sectionId: second.id } });
     expect(view.sections[0]?.lessons.map((lesson) => lesson.title)).toEqual(["Reading"]);
     expect(view.sections[1]?.lessons.map((lesson) => lesson.title)).toEqual(["Quiz", "Welcome"]);
   });
@@ -135,13 +226,13 @@ describe("ordering and moving", () => {
     const context = authorContext(db);
     const first = await buildCourse(db, "first");
     const other = await buildCourse(db, "other");
-    const across = await errorOf(moveLesson({ ...context, input: { id: first.videoId, expectedVersion: 1, sectionId: other.sectionId } }));
+    const across = await errorOf(moveLesson({ ...context, files: noFiles, input: { id: first.videoId, expectedVersion: 1, sectionId: other.sectionId } }));
     expect(across).toMatchObject({ code: "SECTION_NOT_FOUND" });
 
     const withSecond = await createSection({ ...context, input: { courseId: first.courseId, title: "Second" } });
     const second = withSecond.sections[1]!;
     await removeSection({ ...context, input: { id: second.id, expectedVersion: 1 } });
-    const removed = await errorOf(moveLesson({ ...context, input: { id: first.videoId, expectedVersion: 1, sectionId: second.id } }));
+    const removed = await errorOf(moveLesson({ ...context, files: noFiles, input: { id: first.videoId, expectedVersion: 1, sectionId: second.id } }));
     expect(removed).toMatchObject({ code: "SECTION_NOT_FOUND" });
   });
 });
@@ -156,7 +247,12 @@ describe("removing lessons", () => {
     expect(view.sections[0]?.lessons.map((lesson) => lesson.title)).toEqual(["Welcome"]);
     expect(await db.select().from(lessons).where(eq(lessons.id, documentId)).all()).toHaveLength(0);
     const queued = await db.select().from(outboxMessages).all();
-    expect(queued.map((row) => JSON.parse(row.payloadJson))).toEqual([{ key: [...files.keys()][0] }]);
+    // The PDF, and the render tree of the version that was deleted.
+    expect(queued.map((row) => JSON.parse(row.payloadJson))).toEqual([
+      { key: `lesson-documents/${documentId}/1.f1.json` },
+      { key: [...files.keys()].find((key) => key.startsWith("lesson-pdfs/")) },
+      { key: `lesson-documents/${documentId}/2.f1.json` },
+    ]);
     expect((await getCourseView({ db, id: courseId })).sections[0]?.lessons).toHaveLength(1);
   });
 
@@ -186,7 +282,7 @@ describe("lesson files", () => {
 
     const saved = await uploadLessonPdf({ ...context, files: store, input: { id: documentId, expectedVersion: 1, file: pdf } });
     expect(saved.pdfUrl).toMatch(new RegExp(`^/files/lesson-pdfs/${documentId}/[0-9a-f-]{36}\\.pdf$`));
-    const removed = await removeLessonPdf({ ...context, input: { id: documentId, expectedVersion: 2 } });
+    const removed = await removeLessonPdf({ ...context, files: store, input: { id: documentId, expectedVersion: 2 } });
     expect(removed).toMatchObject({ pdfUrl: null, version: 3 });
   });
 
@@ -197,16 +293,14 @@ describe("lesson files", () => {
     const { src } = await uploadLessonImage({ ...context, files: store, input: { id: documentId, file: fileOf(PNG_BYTES, "a.png", "image/png") } });
     expect(src).toMatch(new RegExp(`^/files/lesson-images/${documentId}/[0-9a-f-]{36}\\.png$`));
 
-    const documentBody = {
-      type: "doc",
-      content: [
-        { type: "image", attrs: { src, alt: "Diagram" } },
-        { type: "image", attrs: { src: "https://evil.example/x.png" } },
-        { type: "image", attrs: { src: src.replace(documentId, videoId) } },
-      ],
-    };
-    const saved = await updateLesson({ ...context, files: store, input: { id: documentId, expectedVersion: 1, title: "Reading", durationSeconds: 600, documentBody } });
-    expect(saved.documentBody).toEqual({ type: "doc", content: [{ type: "image", attrs: { src, alt: "Diagram", title: null } }] });
+    const refused = await errorOf(updateLesson({
+      ...context,
+      files: store,
+      input: { id: documentId, expectedVersion: 1, title: "Reading", durationSeconds: 600, documentBody: `![Diagram](${src})\n\n![x](https://evil.example/x.png)\n\n![y](${src.replace(documentId, videoId)})\n` },
+    }));
+    expect(refused).toMatchObject({ code: "DOCUMENT_INVALID" });
+    const saved = await updateLesson({ ...context, files: store, input: { id: documentId, expectedVersion: 1, title: "Reading", durationSeconds: 600, documentBody: `![Diagram](${src})` } });
+    expect(saved.documentBody).toBe(`![Diagram](${src})\n`);
     expect(await errorOf(uploadLessonImage({ ...context, files: store, input: { id: videoId, file: fileOf(PNG_BYTES, "a.png", "image/png") } }))).toMatchObject({ code: "LESSON_FIELDS_DONT_FIT" });
   });
 
@@ -216,19 +310,21 @@ describe("lesson files", () => {
     const { store } = createMemoryFileStore();
     const first = await uploadLessonImage({ ...context, files: store, input: { id: documentId, file: fileOf(PNG_BYTES, "a.png", "image/png") } });
     const second = await uploadLessonImage({ ...context, files: store, input: { id: documentId, file: fileOf(PNG_BYTES, "b.png", "image/png") } });
-    const image = (src: string) => ({ type: "image", attrs: { src } });
-    const save = (expectedVersion: number, content: unknown[]) =>
-      updateLesson({ ...context, files: store, input: { id: documentId, expectedVersion, title: "Reading", durationSeconds: 600, documentBody: { type: "doc", content } } });
+    const image = (src: string) => `![An image](${src})`;
+    const save = (expectedVersion: number, content: string[]) =>
+      updateLesson({ ...context, files: store, input: { id: documentId, expectedVersion, title: "Reading", durationSeconds: 600, documentBody: content.join("\n\n") } });
+    const imageDeletes = async () => (await db.select().from(outboxMessages).all())
+      .map((row) => JSON.parse(row.payloadJson) as { key: string })
+      .filter((payload) => payload.key.startsWith("lesson-images/"));
 
     await save(1, [image(first.src), image(second.src)]);
-    expect(await db.select().from(outboxMessages).all()).toHaveLength(0);
+    expect(await imageDeletes()).toHaveLength(0);
 
     await save(2, [image(second.src)]);
-    const queued = await db.select().from(outboxMessages).all();
-    expect(queued.map((row) => JSON.parse(row.payloadJson))).toEqual([{ key: first.src.replace(/^\/files\//, "") }]);
+    expect(await imageDeletes()).toEqual([{ key: first.src.replace(/^\/files\//, "") }]);
 
     await updateLesson({ ...context, files: store, input: { id: documentId, expectedVersion: 3, title: "Renamed", durationSeconds: 600 } });
-    expect(await db.select().from(outboxMessages).all()).toHaveLength(1);
+    expect(await imageDeletes()).toHaveLength(1);
   });
 
   it("refuses a save that adds an image no longer stored (409 IMAGE_MISSING), and checks only the images it adds", async () => {
@@ -237,9 +333,9 @@ describe("lesson files", () => {
     const { store, files } = createMemoryFileStore();
     const kept = await uploadLessonImage({ ...context, files: store, input: { id: documentId, file: fileOf(PNG_BYTES, "a.png", "image/png") } });
     const swept = await uploadLessonImage({ ...context, files: store, input: { id: documentId, file: fileOf(PNG_BYTES, "b.png", "image/png") } });
-    const image = (src: string) => ({ type: "image", attrs: { src } });
-    const save = (expectedVersion: number, content: unknown[]) =>
-      updateLesson({ ...context, files: store, input: { id: documentId, expectedVersion, title: "Reading", durationSeconds: 600, documentBody: { type: "doc", content } } });
+    const image = (src: string) => `![An image](${src})`;
+    const save = (expectedVersion: number, content: string[]) =>
+      updateLesson({ ...context, files: store, input: { id: documentId, expectedVersion, title: "Reading", durationSeconds: 600, documentBody: content.join("\n\n") } });
 
     await save(1, [image(kept.src)]);
     // The daily job removed the unsaved image while the editor stayed open (M13).
@@ -249,6 +345,6 @@ describe("lesson files", () => {
 
     // An image the saved document already shows isn't checked again: a text edit still saves.
     files.delete(kept.src.replace(/^\/files\//, ""));
-    expect((await save(2, [image(kept.src), { type: "paragraph", content: [{ type: "text", text: "More" }] }])).version).toBe(3);
+    expect((await save(2, [image(kept.src), "More"])).version).toBe(3);
   });
 });

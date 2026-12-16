@@ -2,24 +2,26 @@
 import type { FormSubmitEvent } from "@nuxt/ui";
 import type { LessonView } from "#shared/contracts/lesson";
 import { parseVideoLink } from "#shared/courses";
-import type { DocumentJson } from "#shared/courses";
+import { LESSON_DESCRIPTION_MAX } from "#shared/documents";
+import type { DocumentProblem } from "#shared/documents";
 import {
-  DocumentEditor,
   FilePickButton,
   LESSON_TYPE_ICONS,
   LessonQuizEditor,
+  MarkdownEditor,
   authoringErrorMessage,
-  lessonFormSchema,
+  lessonEditFormSchema,
   missingImageNumbers,
   missingImageSrcs,
   useAuthorErrors,
 } from "~/features/authoring";
-import type { LessonFormData } from "~/features/authoring";
+import type { LessonEditFormData } from "~/features/authoring";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
 // One lesson in the author area. The form remembers the lesson version it was filled from. A save from an older
 // tab gets 409: the page keeps the author's title, length, video and document text as typed, and replaces them with
-// the latest version only when the author chooses to, so a long document is never thrown away.
+// the latest version only when the author chooses to, so a long document is never thrown away. A document is Markdown
+// text: the editor shows what the server will keep, and a save with anything not allowed is refused with the list.
 
 definePageMeta({ layout: "author" });
 useSeoMeta({ title: "Edit lesson · E-learning", robots: "noindex" });
@@ -34,8 +36,9 @@ const lesson = ref<LessonView | null>(null);
 const blocked = ref<string | null>(null);
 const saving = ref(false);
 const uploading = ref(false);
-const form = reactive({ title: "", minutes: 0, seconds: 0, videoLink: "" });
-const documentBody = ref<DocumentJson | null>(null);
+const form = reactive({ title: "", minutes: 0, seconds: 0, videoLink: "", slug: "", description: "" });
+const documentBody = ref("");
+const editor = useTemplateRef<InstanceType<typeof MarkdownEditor>>("editor");
 const formVersion = ref(0);
 /** True after a 409 while the form still holds edits made on an older version. */
 const conflict = ref(false);
@@ -44,7 +47,7 @@ const missingSrcs = ref<string[]>([]);
 /** Where those images sit in the document now; empty once the author has deleted them all. */
 const missingNumbers = computed(() => missingImageNumbers(documentBody.value, missingSrcs.value));
 
-const schema = computed(() => lessonFormSchema(lesson.value?.type ?? "document"));
+const schema = computed(() => lessonEditFormSchema(lesson.value?.type ?? "document"));
 const VIDEO_LINKS = { youtube: "https://www.youtube.com/watch?v=", vimeo: "https://vimeo.com/", stream: "" } as const;
 
 function fill(view: LessonView) {
@@ -53,8 +56,9 @@ function fill(view: LessonView) {
   form.minutes = Math.floor(view.durationSeconds / 60);
   form.seconds = view.durationSeconds % 60;
   form.videoLink = view.video ? `${VIDEO_LINKS[view.video.source]}${view.video.ref}` : "";
-  // Sanitized by the server before it was saved, so it has the editor JSON shape.
-  documentBody.value = view.documentBody as DocumentJson | null;
+  form.slug = view.slug;
+  form.description = view.description;
+  documentBody.value = view.documentBody ?? "";
   formVersion.value = view.version;
 }
 
@@ -84,9 +88,9 @@ function loadLatest() {
   conflict.value = false;
 }
 
-async function save(event: FormSubmitEvent<LessonFormData>) {
+async function save(event: FormSubmitEvent<LessonEditFormData>) {
   if (!lesson.value) return;
-  const { title, minutes, seconds, videoLink } = event.data;
+  const { title, minutes, seconds, videoLink, slug, description } = event.data;
   const video = lesson.value.type === "video" ? parseVideoLink(videoLink) : null;
   if (lesson.value.type === "video" && !video) return;
   saving.value = true;
@@ -98,7 +102,7 @@ async function save(event: FormSubmitEvent<LessonFormData>) {
       title,
       durationSeconds: minutes * 60 + seconds,
       ...(video ? { video } : {}),
-      ...(lesson.value.type === "document" ? { documentBody: documentBody.value } : {}),
+      ...(lesson.value.type === "document" ? { slug, description, documentBody: documentBody.value } : {}),
     });
     fill(view);
     conflict.value = false;
@@ -113,9 +117,16 @@ async function save(event: FormSubmitEvent<LessonFormData>) {
     }
     const code = await report(error);
     if (code === "VERSION_CONFLICT") await showLatestAfterConflict();
+    if (code === "DOCUMENT_INVALID") editor.value?.showProblems(refusedProblems(error));
   } finally {
     saving.value = false;
   }
+}
+
+/** The problems a refused save lists (400 DOCUMENT_INVALID, `data.problems`). */
+function refusedProblems(error: unknown) {
+  const problems = (error as { data?: { problems?: unknown } }).data?.problems;
+  return Array.isArray(problems) ? (problems as DocumentProblem[]) : [];
 }
 
 /**
@@ -247,6 +258,35 @@ onMounted(load);
             />
           </UFormField>
 
+          <template v-if="lesson.type === 'document'">
+            <UFormField
+              label="Slug"
+              name="slug"
+              :help="lesson.slugLocked ? 'The slug can\'t change after the course was first published, so old links keep working.' : 'The address of this lesson in the course. Lower-case letters, numbers and hyphens.'"
+            >
+              <UInput
+                v-model="form.slug"
+                maxlength="80"
+                :disabled="lesson.slugLocked"
+                class="w-full"
+                data-testid="lesson-slug"
+              />
+            </UFormField>
+            <UFormField
+              label="Description (optional)"
+              name="description"
+              :help="`${form.description.length} / ${LESSON_DESCRIPTION_MAX}. Shown under the title in search results.`"
+            >
+              <UTextarea
+                v-model="form.description"
+                :rows="2"
+                :maxlength="LESSON_DESCRIPTION_MAX"
+                class="w-full"
+                data-testid="lesson-description"
+              />
+            </UFormField>
+          </template>
+
           <UFormField
             v-if="lesson.type === 'video'"
             label="YouTube or Vimeo link"
@@ -311,12 +351,11 @@ onMounted(load);
               role="alert"
               data-testid="missing-images"
             />
-            <UFormField label="Text">
-              <DocumentEditor
-                v-model="documentBody"
-                :lesson-id="lessonId"
-              />
-            </UFormField>
+            <MarkdownEditor
+              ref="editor"
+              v-model="documentBody"
+              :lesson-id="lessonId"
+            />
           </section>
 
           <section class="space-y-3 border border-default bg-default p-5">

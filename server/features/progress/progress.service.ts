@@ -7,6 +7,7 @@ import {
   findPlayerLessonPdfKey,
   findPlayerLessons,
   getPlayerLessonContent,
+  loadDocumentTree,
   getPlayerOutline,
   lessonNotFoundError,
   listPlayerCourses,
@@ -21,7 +22,7 @@ import type { Db } from "#server/utils/db";
 import type { FileStore } from "#server/utils/file-store";
 import { logError } from "#server/utils/log";
 import { pdfNotFoundError, progressChangedError } from "./progress.errors";
-import { toLessonPageView, toMyLearningCourse, toMyPoints } from "./progress.mappers";
+import { isLessonLocked, toLessonPageView, toMyLearningCourse, toMyPoints } from "./progress.mappers";
 import {
   CARRYOVER_ROWS_PER_STATEMENT,
   carryoverStatement,
@@ -55,6 +56,8 @@ function isPreview(actor: Actor) {
 
 export interface OpenLessonOptions {
   db: Db;
+  /** R2: a document's render tree. */
+  files: FileStore;
   actor: Actor;
   courseSlug: string;
   lessonId: string;
@@ -68,7 +71,7 @@ export interface OpenLessonOptions {
  * started, is 404 COURSE_NOT_FOUND, the same as a missing slug; a removed or hidden lesson is 404 LESSON_NOT_FOUND.
  */
 export async function openLesson(options: OpenLessonOptions) {
-  const { db, actor, courseSlug, lessonId, now } = options;
+  const { db, files, actor, courseSlug, lessonId, now } = options;
   const course = await findPlayerCourse({ db, slug: courseSlug });
   if (!course) throw courseNotFoundError();
   const learnerId = savingLearnerId(actor);
@@ -95,7 +98,11 @@ export async function openLesson(options: OpenLessonOptions) {
     positionSeconds = lessonRow?.videoPositionSeconds ?? 0;
     await runBatch({ db, steps: [{ statement: courseActivityStatement({ db, userId: learnerId, courseId: course.id, lessonId, now }) }] });
   }
-  return toLessonPageView({ mode, course, outline, lessonId, content, completedIds, positionSeconds });
+  // A document's tree is read (or rebuilt) only when it will be sent: never for a visitor's locked page.
+  const document = content.type === "document" && !isLessonLocked({ mode, type: "document" })
+    ? await loadDocumentTree({ files, ...content.document })
+    : null;
+  return toLessonPageView({ mode, course, outline, lessonId, content, document, completedIds, positionSeconds });
 }
 
 interface LearnerLesson {

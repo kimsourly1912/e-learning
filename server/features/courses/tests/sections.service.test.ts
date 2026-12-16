@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { auditEvents } from "#server/db/schema/audit";
 import { lessons, sections } from "#server/db/schema/courses";
+import { outboxMessages } from "#server/db/schema/outbox";
 import { createTestDb } from "#server/testing/db";
 import type { Db } from "#server/utils/db";
 import { createCourse, getCourseView } from "#server/features/courses/courses.service";
@@ -79,7 +80,7 @@ describe("sections", () => {
 
   it("soft-removes the section and its lessons once a learner row points at one of them", async () => {
     const context = authorContext(db);
-    const { courseId, sectionId, videoId } = await buildCourse(db);
+    const { courseId, sectionId, videoId, documentId } = await buildCourse(db);
     await addLearnerRowFor(videoId);
 
     const view = await removeSection({ ...context, input: { id: sectionId, expectedVersion: 1 } });
@@ -91,6 +92,9 @@ describe("sections", () => {
     expect(rows.every((lesson) => lesson.removedAt !== null)).toBe(true);
     const [event] = await db.select().from(auditEvents).where(eq(auditEvents.action, "section.remove")).all();
     expect(JSON.parse(event!.metadataJson)).toEqual({ courseId, mode: "removed" });
+    // Only the render tree of the document goes; the removed lessons keep their other files.
+    const queued = (await db.select().from(outboxMessages).all()).map((row) => (JSON.parse(row.payloadJson) as { key: string }).key);
+    expect(queued).toEqual([`lesson-documents/${documentId}/1.f1.json`]);
     // A removed section is gone for the author's edits too.
     expect(await errorOf(updateSection({ ...context, input: { id: sectionId, expectedVersion: 2, title: "X" } }))).toMatchObject({ code: "SECTION_NOT_FOUND" });
     expect((await getCourseView({ db, id: courseId })).sections).toEqual([]);

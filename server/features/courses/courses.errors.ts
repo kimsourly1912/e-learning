@@ -68,6 +68,24 @@ export function fileTypeNotAllowedError() {
   return appError("FILE_TYPE_NOT_ALLOWED", { status: 400, message: "This file type is not allowed" });
 }
 
+/**
+ * A document save with anything not on the allowlist (decision 0046). `data.problems` lists every problem
+ * (shared/documents.ts DocumentProblem); nothing is removed quietly.
+ */
+export function documentInvalidError(problems: readonly { code: string; element: string; detail?: string }[]) {
+  return appError("DOCUMENT_INVALID", { status: 400, message: "The document has parts that aren't allowed", data: { problems } });
+}
+
+/** A lesson's slug is locked once the lesson first became public (decision 0047). */
+export function lessonSlugLockedError() {
+  return appError("SLUG_LOCKED", { status: 409, message: "The slug can't change after the lesson was first public" });
+}
+
+/** Another lesson of the course (removed ones too) has this slug. Caught from the unique index. */
+export function lessonSlugTakenError() {
+  return appError("SLUG_TAKEN", { status: 409, message: "Another lesson of this course uses that slug" });
+}
+
 export function documentTooLargeError() {
   return appError("DOCUMENT_TOO_LARGE", { status: 400, message: "The document is too large" });
 }

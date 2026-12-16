@@ -11,6 +11,7 @@ import { getMyProfile } from "#server/features/profiles";
 import { createTestDb } from "#server/testing/db";
 import { insertTestUser } from "#server/testing/users";
 import type { Db } from "#server/utils/db";
+import { createMemoryFileStore } from "#server/testing/files";
 
 // The signed-in summary: every number is the owning feature's (My learning, the exam page), for the session user only,
 // and the asked-for slugs are only a filter.
@@ -60,7 +61,7 @@ describe("getMeSummary", () => {
   it("shows the same progress, Continue lesson and points as My learning", async () => {
     const course = await buildLearnerCourse(db, { slug: "intro" });
     const learner = await newLearner(db, "learner-1");
-    await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
+    await openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
     await completeDocument({ db, actor: learner, lessonId: course.documentId, now: T0 + 1000 });
 
     const view = await signedIn(learner, [course.slug], T0 + 2000);
@@ -96,8 +97,8 @@ describe("getMeSummary", () => {
     const notStarted = await buildLearnerCourse(db, { slug: "not-started" });
     const learner = await newLearner(db, "learner-1");
     const other = await newLearner(db, "learner-2");
-    await openLesson({ db, actor: learner, courseSlug: mine.slug, lessonId: mine.videoId, now: T0 });
-    await openLesson({ db, actor: other, courseSlug: theirs.slug, lessonId: theirs.videoId, now: T0 });
+    await openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseSlug: mine.slug, lessonId: mine.videoId, now: T0 });
+    await openLesson({ files: createMemoryFileStore().store, db, actor: other, courseSlug: theirs.slug, lessonId: theirs.videoId, now: T0 });
 
     const view = await signedIn(learner, [draft.slug, theirs.slug, notStarted.slug, "no-such-course", mine.slug]);
     expect(view.courses.map((item) => item.slug)).toEqual([mine.slug]);
@@ -115,8 +116,8 @@ describe("getMeSummary", () => {
     const first = await buildLearnerCourse(db, { slug: "first" });
     const second = await buildLearnerCourse(db, { slug: "second" });
     const learner = await newLearner(db, "learner-1");
-    await openLesson({ db, actor: learner, courseSlug: first.slug, lessonId: first.videoId, now: T0 });
-    await openLesson({ db, actor: learner, courseSlug: second.slug, lessonId: second.videoId, now: T0 + 1000 });
+    await openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseSlug: first.slug, lessonId: first.videoId, now: T0 });
+    await openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseSlug: second.slug, lessonId: second.videoId, now: T0 + 1000 });
     await unpublish(db, first.courseId);
 
     const view = await signedIn(learner, [first.slug, second.slug, first.slug], T0 + 2000);
@@ -128,7 +129,7 @@ describe("getMeSummary", () => {
   it("follows the exam page's state: ready once lessons are done, passed after a pass, and Continue moves on", async () => {
     const { course, learner, userId } = await newExamLearner(db, { slug: "exam-course", userId: "learner-1" });
     const other = await buildLearnerCourse(db, { slug: "other" });
-    await openLesson({ db, actor: learner, courseSlug: other.slug, lessonId: other.videoId, now: T0 });
+    await openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseSlug: other.slug, lessonId: other.videoId, now: T0 });
     await finishLessons(db, { actor: learner, course, now: T0 + 1000 });
 
     const ready = await signedIn(learner, [course.slug], T0 + 2000);
@@ -149,7 +150,7 @@ describe("getMeSummary", () => {
   it("writes nothing: no owed points paid, no missing profile made; My learning still pays them", async () => {
     const course = await buildLearnerCourse(db, { slug: "intro" });
     const unverified = await newLearner(db, "learner-1", false);
-    await openLesson({ db, actor: unverified, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
+    await openLesson({ files: createMemoryFileStore().store, db, actor: unverified, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
     await completeDocument({ db, actor: unverified, lessonId: course.documentId, now: T0 + 1000 });
     // The learner verifies their email: points earned before are owed, and no profile row exists yet.
     const verified = learnerActor("learner-1", true);
@@ -170,7 +171,7 @@ describe("getMeSummary", () => {
   it("gives the author no points and no courses", async () => {
     const course = await buildLearnerCourse(db, { slug: "intro" });
     await insertTestUser({ db, id: AUTHOR.kind === "user" ? AUTHOR.userId : "", emailVerified: true });
-    await openLesson({ db, actor: AUTHOR, courseSlug: course.slug, lessonId: course.videoId, now: T0 });
+    await openLesson({ files: createMemoryFileStore().store, db, actor: AUTHOR, courseSlug: course.slug, lessonId: course.videoId, now: T0 });
     expect(await signedIn(AUTHOR, [course.slug])).toMatchObject({ isAuthor: true, points: null, continueLearning: null, courses: [] });
   });
 });

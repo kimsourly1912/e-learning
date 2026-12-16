@@ -29,7 +29,8 @@ export default defineNuxtConfig({
   // Light and dark (decision 0042): Nuxt UI's color-mode module follows the device until the visitor uses the header
   // button. No @nuxt/fonts: it fetches from font APIs at build time; Inter comes from @fontsource-variable/inter in
   // main.css instead (decision 0040).
-  ui: { fonts: false },
+  // prose: the themes of the prose components document lessons render (modules/prose-not-global.ts keeps them non-global).
+  ui: { fonts: false, prose: true },
 
   // The owner's legal texts are written in docs/legal and shown by the /privacy and /terms pages.
   // An absolute path: the dev server resolves a relative one from the importing page's folder.

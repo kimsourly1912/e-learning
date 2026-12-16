@@ -1,5 +1,6 @@
 import * as v from "valibot";
 import { idSchema, LESSON_TYPES, slugSchema } from "#shared/courses";
+import { documentTreeSchema } from "#shared/documents";
 import { BADGE_IDS } from "#shared/points";
 import { COURSE_STATUSES } from "./course";
 import { contractBase } from "./base";
@@ -37,8 +38,8 @@ export const playerLessonSchema = v.object({
   /** A visitor on a document or quiz: no content is sent, only the sign-up prompt. */
   locked: v.boolean(),
   video: v.nullable(v.object({ source: v.picklist(["youtube", "vimeo", "stream"]), ref: v.string() })),
-  /** The sanitized editor JSON of a document lesson (decision 0017), else null. */
-  document: v.nullable(v.unknown()),
+  /** A document lesson's render tree (decision 0046, shared/documents.ts DocumentTree), else null (also when locked). */
+  document: v.nullable(documentTreeSchema),
   hasPdf: v.boolean(),
   /** Highest video position the server credited, to resume from. */
   positionSeconds: v.number(),

@@ -179,9 +179,10 @@ too ([decision 0031](decisions/0031-verify-page-is-noindex.md)), and no sitemap 
   (`server/utils/request-body.ts`).
 - Uploads are checked by their bytes (PNG, JPEG, WebP, PDF magic numbers), not the browser's type or name, and
   by size (cover and lesson image 2 MB, PDF 10 MB) ([decision 0019](decisions/0019-author-uploads-checked-by-bytes-in-private-r2.md)).
-- Document lessons store editor JSON cleaned by an allowlist on the server: unknown nodes and marks are dropped,
-  links must be `http`, `https` or `mailto`, images must be that lesson's own uploads
-  ([decision 0017](decisions/0017-document-lessons-sanitized-editor-json.md)).
+- Document lessons store Markdown checked by an allowlist on the server: a save with an unknown element, prop, link
+  (only `http`, `https`, `mailto` and `/courses/` paths), image (only that lesson's own uploads, with alt text) or code
+  language is refused with every problem listed. HTML stays text. Learners get a render tree, never HTML
+  ([decision 0046](decisions/0046-markdown-document-lessons.md)).
 - Certificate PDFs are cached in R2 as `certificates/<id>.pdf`; only the certificate's owner can download one
   (`certificate.download` finds the row by certificate id and session user id, so another learner's id gives the
   same 404 as an unknown one). The verify page (`certificate.verify`) is public and shows the course, name, date and

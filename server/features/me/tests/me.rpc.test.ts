@@ -8,6 +8,7 @@ import { router } from "#server/orpc/router";
 import { createTestDb } from "#server/testing/db";
 import { callRpc, testContext } from "#server/testing/rpc";
 import type { Db } from "#server/utils/db";
+import { createMemoryFileStore } from "#server/testing/files";
 
 // me.summary through the real router and policies: open to visitors with a signed-out answer, bounded input, and the
 // user always the session's.
@@ -45,7 +46,7 @@ describe("me.summary", () => {
     const course = await buildLearnerCourse(db, { slug: "intro" });
     const learner = await newLearner(db, "learner-1");
     const other = await newLearner(db, "learner-2");
-    await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.videoId, now: Date.now() });
+    await openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseSlug: course.slug, lessonId: course.videoId, now: Date.now() });
 
     const mine = await callRpc({ handler, context: testContext({ db, actor: learner }), path: "me/summary", input: { courseSlugs: [course.slug] } });
     expect(mine.body).toMatchObject({ signedIn: true, courses: [{ slug: course.slug, percentDone: 0 }] });
