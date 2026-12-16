@@ -18,19 +18,19 @@ describe("loadDocumentTree", () => {
   it("rebuilds a missing tree from the Markdown and stores it, then reads the stored one", async () => {
     const { store, files } = createMemoryFileStore();
     const tree = await loadDocumentTree({ files: store, lessonId: LESSON, version: 4, markdown: "# Hi\n" });
-    expect(tree).toEqual({ format: 1, nodes: [["h2", {}, "Hi"]] });
-    const key = `lesson-documents/${LESSON}/4.f1.json`;
+    expect(tree).toEqual({ format: 2, nodes: [["h2", { id: "section-hi" }, "Hi"]] });
+    const key = `lesson-documents/${LESSON}/4.f2.json`;
     expect(files.has(key)).toBe(true);
 
     // The stored copy wins over the Markdown (proves the read path skips the parser).
-    files.set(key, { body: new TextEncoder().encode(JSON.stringify({ format: 1, nodes: ["stored"] })), contentType: "application/json", uploadedAt: 0 });
-    expect(await loadDocumentTree({ files: store, lessonId: LESSON, version: 4, markdown: "# Hi\n" })).toEqual({ format: 1, nodes: ["stored"] });
+    files.set(key, { body: new TextEncoder().encode(JSON.stringify({ format: 2, nodes: ["stored"] })), contentType: "application/json", uploadedAt: 0 });
+    expect(await loadDocumentTree({ files: store, lessonId: LESSON, version: 4, markdown: "# Hi\n" })).toEqual({ format: 2, nodes: ["stored"] });
   });
 
   it("rebuilds a stored tree of another format or one that isn't JSON", async () => {
     const { store, files } = createMemoryFileStore();
-    const key = `lesson-documents/${LESSON}/1.f1.json`;
-    files.set(key, { body: new TextEncoder().encode(JSON.stringify({ format: 0, nodes: ["old"] })), contentType: "application/json", uploadedAt: 0 });
+    const key = `lesson-documents/${LESSON}/1.f2.json`;
+    files.set(key, { body: new TextEncoder().encode(JSON.stringify({ format: 1, nodes: ["old"] })), contentType: "application/json", uploadedAt: 0 });
     expect((await loadDocumentTree({ files: store, lessonId: LESSON, version: 1, markdown: "Text" })).nodes).toEqual([["p", {}, "Text"]]);
     files.set(key, { body: new TextEncoder().encode("{broken"), contentType: "application/json", uploadedAt: 0 });
     expect((await loadDocumentTree({ files: store, lessonId: LESSON, version: 1, markdown: "Text" })).nodes).toEqual([["p", {}, "Text"]]);
@@ -53,7 +53,7 @@ describe("previewLessonDocument", () => {
   it("returns the tree and every problem, and stores nothing", async () => {
     const { documentId } = await buildCourse(db);
     const preview = await previewLessonDocument({ db, input: { id: documentId, documentBody: "## Hi\n\n::chart\n::\n\n```python\nx\n```\n" } });
-    expect(preview.tree.nodes[0]).toEqual(["h2", {}, "Hi"]);
+    expect(preview.tree.nodes[0]).toEqual(["h2", { id: "section-hi" }, "Hi"]);
     expect(preview.problems.map((problem) => problem.code).sort()).toEqual(["CODE_LANGUAGE_NOT_ALLOWED", "ELEMENT_NOT_ALLOWED"]);
     // The lesson didn't change.
     const saved = await updateLesson({ ...authorContext(db), files: createMemoryFileStore().store, input: { id: documentId, expectedVersion: 1, title: "Reading", durationSeconds: 60 } });

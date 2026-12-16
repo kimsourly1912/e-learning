@@ -50,4 +50,32 @@ describe("buildDocumentTree", () => {
     expect(JSON.parse(JSON.stringify(built))).toEqual(built);
     expect(JSON.stringify(built)).not.toMatch(/[{,]"(\$|:[a-z])|"class":"(task-list|contains-task|language-)/);
   });
+
+  it("gives h2 to h4 a section-<slug> id from their text, with -2, -3 on a repeat", async () => {
+    const { nodes } = await tree("# Intro\n\n## Select **basics**\n\n### Select basics\n\n#### Select basics\n\n## Select basics 2\n\n## Café & `SQL`!\n\n## ខ្មែរ\n");
+    expect(nodes.map((node) => (node as [string, Record<string, unknown>])[1].id)).toEqual([
+      "section-intro",
+      "section-select-basics",
+      "section-select-basics-2",
+      "section-select-basics-3",
+      // "Select basics 2" as written would clash with the repeat above, so it moves on.
+      "section-select-basics-2-2",
+      "section-cafe-sql",
+      // No Latin letters or digits: no id.
+      undefined,
+    ]);
+  });
+
+  it("cuts a long heading's slug at 80 characters so its id stays a valid anchor", async () => {
+    const { nodes } = await tree(`## ${"word ".repeat(40)}\n`);
+    const id = (nodes[0] as [string, { id: string }])[1].id;
+    expect(id.length).toBeLessThanOrEqual("section-".length + 80);
+    expect(id).toMatch(/^section-word(-word)*$/);
+  });
+
+  it("points a #slug link at the heading's id and leaves other links as written", async () => {
+    const { nodes } = await tree("## Joins\n\nSee [joins](#joins), [docs](https://example.com/#joins) and [next](/courses/sql/next).\n");
+    const links = (nodes[1] as unknown[]).slice(2).filter((child): child is [string, { href: string }] => Array.isArray(child));
+    expect(links.map((link) => link[1].href)).toEqual(["#section-joins", "https://example.com/#joins", "/courses/sql/next"]);
+  });
 });

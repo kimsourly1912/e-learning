@@ -63,6 +63,9 @@ describe("MarkdownEditor: checking while typing", () => {
     expect(items[1]!.text()).toContain("python");
     expect(items[1]!.text()).toContain("CODE_LANGUAGE_NOT_ALLOWED");
     expect(wrapper.get("[data-testid=document-problems]").text()).toContain("2 things to fix");
+    // Found while typing: read out politely at the next pause, not as an alert.
+    expect(wrapper.get("[data-testid=document-problems]").attributes("role")).toBeUndefined();
+    expect(wrapper.get("[data-testid=document-check-status]").attributes("aria-live")).toBe("polite");
   });
 
   it("keeps the text and says so when the check itself fails", async () => {
@@ -71,6 +74,7 @@ describe("MarkdownEditor: checking while typing", () => {
     expect(wrapper.get("[data-testid=document-check-error]").text()).toContain("too large");
     expect(text(wrapper)).toBe("x");
     expect(toast.add).not.toHaveBeenCalled();
+    expect(wrapper.get("[data-testid=document-check-error]").attributes("role")).toBeUndefined();
   });
 
   it("uses only the newest answer when an older check arrives late", async () => {
@@ -91,6 +95,14 @@ describe("MarkdownEditor: checking while typing", () => {
     (wrapper.vm as unknown as { showProblems: (list: unknown[]) => void }).showProblems([{ code: "LINK_NOT_ALLOWED", element: "a", detail: "//evil.example" }]);
     await flushPromises();
     expect(wrapper.get("[data-testid=document-problem]").text()).toContain("//evil.example");
+    // A refused save is the one alert.
+    expect(wrapper.get("[data-testid=document-problems]").attributes("role")).toBe("alert");
+    // The next check while typing makes it a polite list again.
+    rpc.lesson.previewDocument.mockResolvedValue({ tree: { format: 1, nodes: [] }, problems: [{ code: "LINK_NOT_ALLOWED", element: "a" }] });
+    await wrapper.get("textarea").setValue("y");
+    await vi.advanceTimersByTimeAsync(700);
+    await flushPromises();
+    expect(wrapper.get("[data-testid=document-problems]").attributes("role")).toBeUndefined();
   });
 });
 

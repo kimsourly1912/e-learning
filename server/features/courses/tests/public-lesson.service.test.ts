@@ -5,9 +5,10 @@ import { createTestDb } from "#server/testing/db";
 import { createMemoryFileStore } from "#server/testing/files";
 import type { Db } from "#server/utils/db";
 import { findLessonRedirect, getPublicLesson, listSitemapEntries } from "#server/features/courses/catalog.service";
-import { publishCourse, unpublishCourse } from "#server/features/courses/courses.service";
+import { getCourseView, publishCourse, unpublishCourse } from "#server/features/courses/courses.service";
 import { documentSnippet } from "#server/features/courses/document.rules";
 import { createLesson, getLesson, removeLesson, updateLesson } from "#server/features/courses/lessons.service";
+import { createSection, removeSection } from "#server/features/courses/sections.service";
 import { authorContext, buildPublishableCourse, errorOf } from "./fixtures";
 
 // The public document lesson page (M16): published courses only, documents only, the visitor view with no learner
@@ -47,7 +48,7 @@ describe("lesson.getPublic", () => {
       previous: { title: "Welcome", type: "video", href: `/learn/sql/${course.videoId}` },
       next: { title: "Extra", type: "document", href: "/courses/sql/extra" },
     });
-    expect(page.lesson.document.nodes[0]).toEqual(["h2", {}, "Select"]);
+    expect(page.lesson.document.nodes[0]).toEqual(["h2", { id: "section-select" }, "Select"]);
     expect(page.sections[0]?.lessons.map((lesson) => lesson.href)).toEqual([`/learn/sql/${course.videoId}`, "/courses/sql/reading", "/courses/sql/extra"]);
     // Nothing about a learner, a version or the Markdown leaves the server.
     expect(JSON.stringify(page)).not.toMatch(/"(completed|version|documentBody|markdown|pdfKey)"/);
@@ -80,8 +81,8 @@ describe("lesson.getPublic", () => {
 describe("lesson address redirects", () => {
   it("301s an old player address of a public document, 302s a video's public address to the player, keeps the query", async () => {
     const course = await publishedCourse();
-    expect(await findLessonRedirect({ db, path: `/learn/sql/${course.readingId}?ref=mail` })).toEqual({ status: 301, location: "/courses/sql/reading?ref=mail" });
-    expect(await findLessonRedirect({ db, path: "/courses/sql/welcome" })).toEqual({ status: 302, location: `/learn/sql/${course.videoId}` });
+    expect(await findLessonRedirect({ db, path: `/learn/sql/${course.readingId}?ref=mail` })).toEqual({ status: 301, location: "/courses/sql/reading?ref=mail", cacheControl: "public, max-age=3600" });
+    expect(await findLessonRedirect({ db, path: "/courses/sql/welcome" })).toEqual({ status: 302, location: `/learn/sql/${course.videoId}`, cacheControl: "private, no-cache" });
     // The page serves these as they are.
     for (const path of ["/courses/sql/reading", `/learn/sql/${course.videoId}`, "/courses/sql/nope", "/learn/sql/exam", "/courses/sql", `/learn/other/${course.readingId}`]) {
       expect(await findLessonRedirect({ db, path }), path).toBeNull();
@@ -104,6 +105,27 @@ describe("sitemap entries", () => {
     await buildPublishableCourse(db, { slug: "draft" });
     const paths = (await listSitemapEntries(db)).map((entry) => entry.path);
     expect(paths).toEqual(["/", "/courses", "/courses/sql", "/courses/sql/reading", "/courses/sql/extra"]);
+  });
+
+  it("leave out removed lessons, removed sections and unpublished courses", async () => {
+    const context = authorContext(db);
+    const course = await publishedCourse();
+    // A second section with its own document, then the section is removed.
+    const withSection = await createSection({ ...context, input: { courseId: course.courseId, title: "Later" } });
+    const later = withSection.sections.at(-1)!;
+    const inLater = await createLesson({ ...context, input: { type: "document", sectionId: later.id, title: "Later reading", durationSeconds: 60 } });
+    expect((await listSitemapEntries(db)).map((entry) => entry.path)).toContain(`/courses/sql/${inLater.slug}`);
+    const laterVersion = (await getCourseView({ db, id: course.courseId })).sections.find((section) => section.id === later.id)!.version;
+    await removeSection({ ...context, input: { id: later.id, expectedVersion: laterVersion } });
+    // A removed lesson.
+    const extra = await getLesson({ db, id: course.extraId });
+    await removeLesson({ ...context, input: { id: extra.id, expectedVersion: extra.version } });
+    // A course that was published and then unpublished.
+    const gone = await publishedCourse("git");
+    await unpublishCourse({ ...context, input: { id: gone.courseId, expectedVersion: gone.version } });
+
+    const paths = (await listSitemapEntries(db)).map((entry) => entry.path);
+    expect(paths).toEqual(["/", "/courses", "/courses/sql", "/courses/sql/reading"]);
   });
 });
 

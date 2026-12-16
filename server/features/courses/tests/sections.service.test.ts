@@ -94,7 +94,7 @@ describe("sections", () => {
     expect(JSON.parse(event!.metadataJson)).toEqual({ courseId, mode: "removed" });
     // Only the render tree of the document goes; the removed lessons keep their other files.
     const queued = (await db.select().from(outboxMessages).all()).map((row) => (JSON.parse(row.payloadJson) as { key: string }).key);
-    expect(queued).toEqual([`lesson-documents/${documentId}/1.f1.json`]);
+    expect(queued).toEqual([`lesson-documents/${documentId}/1.f2.json`]);
     // A removed section is gone for the author's edits too.
     expect(await errorOf(updateSection({ ...context, input: { id: sectionId, expectedVersion: 2, title: "X" } }))).toMatchObject({ code: "SECTION_NOT_FOUND" });
     expect((await getCourseView({ db, id: courseId })).sections).toEqual([]);

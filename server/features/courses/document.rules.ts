@@ -10,8 +10,11 @@ import { FILE_FOLDERS } from "./files.rules";
 /** Limits that keep one save cheap to check and one page cheap to render. */
 export const DOCUMENT_LIMITS = { maxLength: DOCUMENT_MAX_LENGTH, maxDepth: 24, maxNodes: 20_000 } as const;
 
-/** Raised when the render tree's shape changes. Stored trees of another format are never read; they are rebuilt. */
-export const DOCUMENT_TREE_FORMAT = 1;
+/**
+ * Raised when the render tree's shape changes. Stored trees of another format are never read; they are rebuilt.
+ * 2 (M16): headings get `section-<slug>` ids and `#slug` links point at them.
+ */
+export const DOCUMENT_TREE_FORMAT = 2;
 
 /** R2 folder of the highlighted render trees. Never served by /files: the tree goes out through the player read. */
 export const DOCUMENT_TREE_FOLDER = "lesson-documents";
