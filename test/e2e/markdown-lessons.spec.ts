@@ -154,7 +154,9 @@ test("an author writes Markdown, previews and saves it, and a learner sees highl
   await expect(learner.locator("iframe[src*='youtube-nocookie.com/embed/dQw4w9WgXcQ']")).toBeVisible();
 
   // No hydration warning, CSP violation or script error on the page.
-  expect(withoutBlockedRequests(problems).filter((problem) => !/youtube|favicon/i.test(problem))).toEqual([]);
+  // The reading's aborted ad request logs "error: Failed to load resource: net::ERR_FAILED"; the helper takes the bare text.
+  const errorsAndWarnings = withoutBlockedRequests(problems.map((problem) => problem.replace(/^error: /, "")));
+  expect(errorsAndWarnings.filter((problem) => !/youtube|favicon/i.test(problem))).toEqual([]);
   await learner.context().close();
 });
 

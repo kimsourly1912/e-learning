@@ -264,6 +264,8 @@ test("done when: sign up, study, pass a quiz, pass the exam and open the verify 
   await expect(learner.getByTestId("document-done")).toBeVisible();
   await learner.getByTestId(`outline-lesson-${course.quizId}`).click();
   await learner.waitForURL((url) => url.pathname === `/learn/${course.slug}/${course.quizId}`);
+  // The reading's own ad request ends here: nothing after it may ask Google for an ad.
+  const readingAdRequests = googleRequests.length;
   await learner.getByTestId("quiz-question-1").getByRole("radio", { name: "False" }).click();
   await learner.getByTestId("quiz-submit").click();
   await expect(learner.getByTestId("quiz-score")).toContainText("Passed: 100%");
@@ -296,7 +298,7 @@ test("done when: sign up, study, pass a quiz, pass the exam and open the verify 
     await expectNoAds(learner, path);
   }
 
-  expect(googleRequests).toEqual([]);
+  expect(googleRequests.slice(readingAdRequests)).toEqual([]);
   expect(withoutHandledConflicts(withoutBlockedRequests(problems))).toEqual([]);
   await learnerContext.close();
 });
