@@ -108,11 +108,18 @@ describe("checkMarkdown: refusals list every problem", () => {
   it("refuses javascript:, data:, protocol-relative and other site links", async () => {
     // javascript: and data: never parse as links (Markdown refuses them), so they stay text.
     expect(await problems("[x](javascript:alert(1)) [y](data:text/html,hi)")).toEqual([]);
-    const list = await problems("[a](//evil.example) [b](/admin) [c](/courses/../admin) [d](ftp://x.example) [e](#top)");
-    for (const href of ["//evil.example", "/admin", "/courses/../admin", "ftp://x.example", "#top"]) {
+    const list = await problems("[a](//evil.example) [b](/admin) [c](/courses/../admin) [d](ftp://x.example) [e](#Top) [f](#a_b)");
+    for (const href of ["//evil.example", "/admin", "/courses/../admin", "ftp://x.example", "#Top", "#a_b"]) {
       has(list, { code: "LINK_NOT_ALLOWED", element: "a", detail: href });
     }
-    expect(list).toHaveLength(5);
+    expect(list).toHaveLength(6);
+  });
+
+  it("keeps a same-page anchor link to a heading (#slug)", async () => {
+    const { nodes, problems: list, markdown } = await check("## Select basics\n\nSee [the basics](#select-basics).\n");
+    expect(list).toEqual([]);
+    expect(nodes[1]).toEqual(["p", {}, "See ", ["a", { href: "#select-basics" }, "the basics"], "."]);
+    expect(markdown).toContain("[the basics](#select-basics)");
   });
 
   it("refuses a link title, which Markdown can only write back as an attribute", async () => {

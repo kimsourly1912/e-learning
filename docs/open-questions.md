@@ -9,6 +9,12 @@ None right now.
 
 ## Answered
 
+### May document links point to a heading on the same page? (answered 2026-12-16, M16 part A)
+
+Yes. The shared link rule (`isAllowedLinkHref` in `shared/documents.ts`, used on save and on the page) allows `#` plus a
+simple slug (`#select-basics`). `javascript:`, `data:` and anything else stay refused. Part B gives headings ids so these
+links work. Recorded in [spec.md](spec.md) under "Document lessons".
+
 ### Do player addresses use the lesson slug in M16? (answered 2026-12-16, M16 part A)
 
 No. The address table in [markdown-lessons.md](markdown-lessons.md#public-access-sign-up-prompts-and-seo) says the lesson

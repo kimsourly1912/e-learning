@@ -124,6 +124,7 @@ Points, streaks and badges are earned along the way.
 
 - **Format (agreed Dec 11):** written in the site as text with images. You can attach a PDF for download when useful. PDFs get short-lived links for signed-in learners only.
 - **Done when (agreed Dec 11):** the learner presses "Mark as complete" at the end of the page.
+- **Links (decided Dec 16, M16):** https, http, mailto, paths under `/courses/`, and same-page anchors `#` plus a simple slug (`#select-basics`), which jump to a heading (the page gives headings ids). `javascript:`, `data:` and anything else are refused on save.
 
 ### Quizzes
 
