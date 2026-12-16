@@ -72,10 +72,6 @@ test("signed-in extras: header chip and avatar, card bar, Continue on home, asid
   await expect(learner.getByTestId("continue-learning-percent")).toHaveText("50% done");
   await expect(learner.getByTestId("home-streak")).toContainText("Streak: 1 day");
   await expect(learner.getByTestId("continue-learning-link")).toHaveAttribute("href", resumePath);
-  await learner.getByTestId("continue-learning-link").click();
-  await learner.waitForURL(`${HOST}${resumePath}`);
-
-  // Course page aside: counts and exam state, then again after every lesson is done.
   // TEMP DEBUG (fix-main-after-m16): what the course page asks and gets.
   const debugLines: string[] = [];
   learner.on("request", (request) => {
@@ -87,6 +83,19 @@ test("signed-in extras: header chip and avatar, card bar, Continue on home, asid
     }
   });
   learner.on("console", (message) => debugLines.push(`console ${message.type()} ${message.text()}`));
+  await learner.addInitScript(() => {
+    console.log(`page start ${location.pathname} hint=${localStorage.getItem("auth:signed-in")}`);
+    const remove = Storage.prototype.removeItem;
+    Storage.prototype.removeItem = function (key: string) {
+      console.log(`hint removed ${location.pathname} ${key} ${new Error("at").stack?.split("\n").slice(1, 6).join(" | ")}`);
+      return remove.call(this, key);
+    };
+  });
+  await learner.getByTestId("continue-learning-link").click();
+  await learner.waitForURL(`${HOST}${resumePath}`);
+
+  // Course page aside: counts and exam state, then again after every lesson is done.
+  debugLines.push(`lesson page settled; course page next`);
   debugLines.push(`hint before: ${await learner.evaluate(() => localStorage.getItem("auth:signed-in"))}`);
   await learner.goto(`${HOST}/courses/${course.slug}`);
   await learner.waitForTimeout(3000);

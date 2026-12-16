@@ -1,7 +1,8 @@
+import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { flushPromises } from "@vue/test-utils";
 import { ORPCError } from "@orpc/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { requestMeSummary, showSavedProfile, useMeSummary } from "~/features/me";
+import { requestMeSummary, resetMeSummary, showSavedProfile, useMeCourses, useMeSummary } from "~/features/me";
 
 const rpc = vi.hoisted(() => ({ me: { summary: vi.fn() } }));
 vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));
@@ -123,5 +124,35 @@ describe("showSavedProfile", () => {
     await flushPromises();
     expect(rpc.me.summary).toHaveBeenCalledTimes(1);
     expect(useMeSummary().me.value?.profile?.avatarId).toBe("fox");
+  });
+});
+
+describe("resetMeSummary", () => {
+  // The page's course is asked for again: a sign-in check that changes the account after the page asked (main's e2e
+  // failure after M16) left the course page with no progress panel.
+  it("asks again for the course slugs of the pages on screen, and forgets them once a page is gone", async () => {
+    rpc.me.summary.mockResolvedValue(signedIn([progress("a")]));
+    const CoursePage = defineComponent({
+      setup() {
+        const { progressOf } = useMeCourses(() => ["a"]);
+        return () => h("p", progressOf("a") ? "started" : "not started");
+      },
+    });
+    const wrapper = await mountSuspended(CoursePage);
+    await flushPromises();
+    expect(rpc.me.summary).toHaveBeenLastCalledWith({ courseSlugs: ["a"] });
+    expect(wrapper.text()).toBe("started");
+
+    resetMeSummary();
+    expect(wrapper.text()).toBe("started");
+    await flushPromises();
+    expect(rpc.me.summary).toHaveBeenCalledTimes(2);
+    expect(rpc.me.summary).toHaveBeenLastCalledWith({ courseSlugs: ["a"] });
+    expect(wrapper.text()).toBe("started");
+
+    wrapper.unmount();
+    resetMeSummary();
+    await flushPromises();
+    expect(rpc.me.summary).toHaveBeenLastCalledWith({ courseSlugs: [] });
   });
 });
