@@ -46,8 +46,13 @@ test("an author builds a draft course and a stale tab gets a clear conflict", as
   await expect(first.getByRole("link", { name: "Intro video" })).toBeVisible();
 
   await first.getByRole("button", { name: "Add lesson" }).click();
-  await first.getByLabel("Type").click();
-  await page.getByRole("option", { name: "Document" }).click();
+  // An empty submit shows the title message; picking another type clears it (other type, other rules).
+  await first.getByRole("button", { name: "Add lesson" }).click();
+  await expect(first.getByText("Enter a title")).toBeVisible();
+  // The type is a row of cards: click the card's label, as a person would (the radio itself is visually hidden).
+  await first.getByText("Document", { exact: true }).click();
+  await expect(first.getByRole("radio", { name: "Document" })).toBeChecked();
+  await expect(first.getByText("Enter a title")).toHaveCount(0);
   await first.getByLabel("Title").fill("Reading");
   await first.getByRole("button", { name: "Add lesson" }).click();
   await first.getByRole("link", { name: "Reading" }).click();
@@ -67,15 +72,18 @@ test("an author builds a draft course and a stale tab gets a clear conflict", as
 
   // An older tab: open it now, save from the newer one, then save from the older one.
   const older = await context.newPage();
-  await older.goto(courseUrl);
+  // The open tab is in the address, so a link can open the details directly.
+  await older.goto(`${courseUrl}?tab=details`);
   await expect(older.getByLabel("Title")).toHaveValue(`Course ${suffix}`);
 
+  await page.getByRole("tab", { name: "Details" }).click();
+  await expect(page).toHaveURL(/[?&]tab=details/);
   await page.getByLabel("Title").fill(`Course ${suffix} renamed`);
-  await page.getByRole("button", { name: "Save details" }).click();
+  await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Course ${suffix} renamed`);
 
   await older.getByLabel("Summary").fill("Written in the older tab");
-  await older.getByRole("button", { name: "Save details" }).click();
+  await older.getByRole("button", { name: "Save changes" }).click();
   await expect(older.getByRole("region", { name: /Notifications/ }).getByText("This changed in another tab or window.")).toBeVisible();
   await expect(older.getByRole("heading", { level: 1 })).toHaveText(`Course ${suffix} renamed`);
   // What was typed in the older tab is kept until the author chooses to load the latest version.

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="320" viewBox="0 0 480 320" role="img" aria-labelledby="title">
+  <title id="title">A lesson player showing a broken signal</title>
+  <defs>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M0 24V0h24" fill="none" stroke="#e7d6c4"/>
+    </pattern>
+  </defs>
+  <path fill="#fbf3e9" d="M0 0h480v320H0z"/>
+  <path fill="url(#grid)" d="M48 32h384v256H48z"/>
+  <path d="M48 50V32h18m348 0h18v18M48 270v18h18m348 0h18v-18" fill="none" stroke="#b68b71" stroke-width="1.5"/>
+  <path d="M87 245h306" stroke="#b68b71" stroke-width="1.5"/>
+  <g stroke="#352b28" stroke-width="2.5" stroke-linejoin="round">
+    <path d="M119 95h242v124H119z" fill="#ebc6ac"/>
+    <path d="M131 107h218v99H131z" fill="#fffaf3"/>
+    <path d="M119 219h242l23 15v8H96v-8z" fill="#ebc6ac"/>
+    <path d="M97 234h286m-164-7h42m-116-41h186" fill="none"/>
+    <path d="m151 194 10 4-10 4z" fill="#352b28" stroke="none"/>
+    <path d="M168 198h66" stroke="#b24d2b"/>
+  </g>
+  <circle cx="240" cy="149" r="23" fill="#f7e4d5" stroke="#b24d2b" stroke-width="2.5"/>
+  <path d="m227 141 7 12 6-8 4 15 10-18m-96 16h38l9-9m117 9h-38l-9-9M94 136h16m-8-8v16m270-56h18m-9-9v18" fill="none" stroke="#b24d2b" stroke-width="2.5" stroke-linejoin="round"/>
+</svg>

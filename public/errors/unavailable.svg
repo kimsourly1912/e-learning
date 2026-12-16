@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="320" viewBox="0 0 480 320" role="img" aria-labelledby="title">
+  <title id="title">Two disconnected plugs beside a course book</title>
+  <defs>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M0 24V0h24" fill="none" stroke="#e7d6c4"/>
+    </pattern>
+  </defs>
+  <path fill="#fbf3e9" d="M0 0h480v320H0z"/>
+  <path fill="url(#grid)" d="M48 32h384v256H48z"/>
+  <path d="M48 50V32h18m348 0h18v18M48 270v18h18m348 0h18v-18" fill="none" stroke="#b68b71" stroke-width="1.5"/>
+  <path d="M87 245h306" stroke="#b68b71" stroke-width="1.5"/>
+  <g stroke="#352b28" stroke-width="2.5" stroke-linejoin="round">
+    <path d="M156 152h151v83H155a16 16 0 0 1-16-16v-51c0-9 7-16 17-16z" fill="#ebc6ac"/>
+    <path d="M157 146h148v67H156c-10 0-17 6-17 13v-63c0-10 7-17 18-17z" fill="#fffaf3"/>
+    <path d="M158 146v67m-5 12h145m-115-59h92m-92 13h51" fill="none"/>
+    <path d="M196 214v-22h19v37l-10-7-9 7z" fill="#b24d2b"/>
+    <path d="M95 178h16c17 0 26-12 26-24v-18c0-15 10-25 24-25h18m125 0h15c15 0 25 10 25 25v37c0 18 12 28 27 28h17" fill="none" stroke-width="3"/>
+    <path d="M177 99h37v24h-37zm104-4h27v32h-27z" fill="#ebc6ac"/>
+    <path d="M214 104h14m-14 14h14m53-14h8m-8 14h8" stroke-width="3"/>
+  </g>
+  <path d="m239 87-8-11m22 7 3-13m7 25 13-7m-19 39 10 11m-26-13-5 12m134-33h18m-9-9v18" fill="none" stroke="#b24d2b" stroke-width="2.5"/>
+</svg>

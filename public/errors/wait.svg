@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="320" viewBox="0 0 480 320" role="img" aria-labelledby="title">
+  <title id="title">An hourglass beside a stack of course books</title>
+  <defs>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M0 24V0h24" fill="none" stroke="#e7d6c4"/>
+    </pattern>
+  </defs>
+  <path fill="#fbf3e9" d="M0 0h480v320H0z"/>
+  <path fill="url(#grid)" d="M48 32h384v256H48z"/>
+  <path d="M48 50V32h18m348 0h18v18M48 270v18h18m348 0h18v-18" fill="none" stroke="#b68b71" stroke-width="1.5"/>
+  <path d="M87 245h306" stroke="#b68b71" stroke-width="1.5"/>
+  <g stroke="#352b28" stroke-width="2.5" stroke-linejoin="round">
+    <path d="M126 209h147v28H126a14 14 0 0 1 0-28z" fill="#fffaf3"/>
+    <path d="M125 181h129v28H125z" fill="#ebc6ac"/>
+    <path d="M139 174h100v7H139a14 14 0 0 1 0-28h100v7h-99a7 7 0 0 0 0 14z" fill="#b24d2b"/>
+    <path d="M138 192h47m-47 28h79m-79 8h68" fill="none"/>
+    <path d="M240 79h88v27c0 24-19 35-37 46 18 11 37 22 37 46v29h-88v-29c0-24 19-35 37-46-18-11-37-22-37-46z" fill="#fffaf3"/>
+    <path d="M230 76h108v11H230zm0 148h108v11H230z" fill="#ebc6ac"/>
+  </g>
+  <path d="M251 117h66c-5 13-20 22-33 31-13-9-28-18-33-31zm-3 96 36-24 36 24z" fill="#b24d2b"/>
+  <path d="M284 154v26" stroke="#b24d2b" stroke-width="2.5" stroke-dasharray="3 4"/>
+  <path d="M108 111h18m-9-9v18m248 24h20m-10-10v20" fill="none" stroke="#b24d2b" stroke-width="2.5"/>
+</svg>

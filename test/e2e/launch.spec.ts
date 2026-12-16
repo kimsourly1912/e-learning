@@ -160,8 +160,25 @@ test("with no answer from Google the consent link stays hidden, and a missing co
   // A course page that doesn't exist: a 404 with no AdSense loader and no ad box (AdSense keeps ads off error pages).
   const missing = await page.goto(`${HOST}/courses/no-such-course-${Date.now().toString(36)}`, { waitUntil: "load" });
   expect(missing?.status()).toBe(404);
+  await expect(page.getByRole("heading", { name: "Course not found" })).toBeVisible();
   await expect(page.locator("script[src*='adsbygoogle.js']")).toHaveCount(0);
   await expect(page.getByTestId("ad-unit")).toHaveCount(0);
+});
+
+test.describe("error page without JavaScript", () => {
+  test.use({ javaScriptEnabled: false, viewport: { width: 360, height: 640 } });
+
+  test("an unknown route shows the 404 illustration and links back home", async ({ page }) => {
+    await blockGoogleAds(page);
+    const response = await page.goto(`${HOST}/authora`);
+
+    expect(response?.status()).toBe(404);
+    await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+    await expect(page.locator('main img[src="/errors/not-found.svg"]')).toHaveJSProperty("naturalWidth", 480);
+
+    await page.getByRole("link", { name: "Go back home" }).click();
+    await expect(page).toHaveURL(`${HOST}/`);
+  });
 });
 
 test("the privacy policy and the terms render with the strict CSP, no errors", async ({ page, goto }) => {

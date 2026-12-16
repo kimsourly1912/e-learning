@@ -30,8 +30,8 @@ test("an author writes questions, publishes a course and unpublishes it", async 
   await page.getByRole("button", { name: "Add section" }).click();
   const section = page.getByTestId("section-0");
   await section.getByRole("button", { name: "Add lesson" }).click();
-  await section.getByLabel("Type").click();
-  await page.getByRole("option", { name: "Quiz" }).click();
+  await section.getByText("Quiz", { exact: true }).click();
+  await expect(section.getByRole("radio", { name: "Quiz" })).toBeChecked();
   await section.getByLabel("Title").fill("Check yourself");
   await section.getByRole("button", { name: "Add lesson" }).click();
   await expect(section.getByText("No questions yet")).toBeVisible();

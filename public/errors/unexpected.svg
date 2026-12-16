@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="320" viewBox="0 0 480 320" role="img" aria-labelledby="title">
+  <title id="title">A question mark above a book with a bookmark</title>
+  <defs>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M0 24V0h24" fill="none" stroke="#e7d6c4"/>
+    </pattern>
+  </defs>
+  <path fill="#fbf3e9" d="M0 0h480v320H0z"/>
+  <path fill="url(#grid)" d="M48 32h384v256H48z"/>
+  <path d="M48 50V32h18m348 0h18v18M48 270v18h18m348 0h18v-18" fill="none" stroke="#b68b71" stroke-width="1.5"/>
+  <path d="M87 245h306" stroke="#b68b71" stroke-width="1.5"/>
+  <g stroke="#352b28" stroke-width="2.5" stroke-linejoin="round">
+    <path d="M123 163h234v61H266c-10 0-19 4-26 11-7-7-16-11-26-11h-91z" fill="#ebc6ac"/>
+    <path d="M134 148h73c14 0 24 5 33 13 9-8 19-13 33-13h73v64h-73c-14 0-24 5-33 13-9-8-19-13-33-13h-73z" fill="#fffaf3"/>
+    <path d="M240 161v64m-86-55h58m-58 16h48m65-16h56m-56 16h43" fill="none"/>
+    <path d="M285 212h17v27l-8-7-9 7z" fill="#b24d2b"/>
+    <path d="M206 70h68v53h-23l-11 12-11-12h-23z" fill="#f7e4d5"/>
+  </g>
+  <path d="M230 89c0-6 4-9 10-9s10 3 10 8c0 9-10 8-10 16" fill="none" stroke="#b24d2b" stroke-width="3"/>
+  <circle cx="240" cy="113" r="2" fill="#b24d2b"/>
+  <path d="M106 114h22m-11-11v22m233-21h18m-9-9v18m-199-19h12m142 21h10" fill="none" stroke="#b24d2b" stroke-width="2.5"/>
+</svg>

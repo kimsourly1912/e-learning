@@ -1,6 +1,6 @@
 # Current state
 
-Rewritten at the end of each milestone. Last update: redesign group 2 part B (2026-12-14). Keep under 12 KB. The full record up to M11
+Rewritten at the end of each milestone. Last update: author course editor (2026-12-16). Keep under 12 KB. The full record up to M11
 (every feature in detail, each milestone's owner items, every guard proven by removal) is in
 [history.md](history.md), an archive: grep it only when you need old detail.
 
@@ -62,26 +62,22 @@ Rewritten at the end of each milestone. Last update: redesign group 2 part B (20
   `/author/stats`. `/verify/**` is `private, max-age=60`. Specs: `account-deletion.spec.ts`, `smoke.spec.ts`.
 - **Ads, legal pages and launch (M14):** [0037](decisions/0037-ad-pages-get-a-nonce-csp.md) to
   [0039](decisions/0039-legal-pages-show-the-owners-text-and-ads-use-one-unit.md); [launch.md](launch.md) is the owner's
-  setup list and restore runbook. Server (part A): nonce CSP on ad pages while `NUXT_PUBLIC_ADSENSE_CLIENT` is set,
-  `noindex` unless `NUXT_SEARCH_INDEXING=true`, `/ads.txt`, backup Worker (`wrangler.backup.jsonc`, `server/backup/`),
-  `deploy-production.yml`. UI (part B): `/privacy` and `/terms` (`app/features/legal`, text from `docs/legal` below the
-  marker, "being written" until the owner writes it), no footer, nothing links to them (`app/components/SiteFooter.vue` is only the consent
-  link only on ad pages, for visitors Google's EU message applies to), one
-  `AdUnit` box on home, catalog and course pages (`app/features/ads`, needs `NUXT_PUBLIC_ADSENSE_SLOT`), loader tag from
-  the server only and never on a 404 course page, `ad-boundary` plugin makes ad/non-ad moves full page loads; e2e
-  browsers never resolve Google's ad hosts (`playwright.config.ts`). Specs: `test/e2e/launch.spec.ts`
-  (also the full sign-up to "Valid" flow), `smoke.spec.ts`.
-- **Header:** sticky; below `md` the links are in a menu (chip hidden under 400px, big totals shortened); hints set before paint keep it from jumping (0043, 0045). Sign-in or sign-out resets the summary (skeleton avatar until it answers).
-- **Redesign:** done, parts 1-6 (tokens, header, home, catalog, course, player, quiz, exam, my learning, leaderboard,
-  certificate and verify pages, auth, settings, author pages), dark mode (0042), confirm modals in place of the
-  browser's confirm, page-shaped loading skeletons (ui-standard.md, Feedback), covers that fade in from a skeleton
-  (`CoverImage`) and lazy lesson images, plus the [NEW] items that need no server call
-  (player note, exam low-time line, reset link, author sub-bar, stats tiles, "Continue learning"). Group 2 (decision
-  0041): `me.summary` (server) and its UI (`app/features/me`: `useMeSummary`/`useMeCourses` ask once per page in the
-  browser; header chip and preset avatar, card bars, home Continue and streak, course aside progress panel; e2e
-  `signed-in-ui.spec.ts`). Still skipped: QR panel and course box on the verify page (docs/design/new-look.md).
+  setup list and restore runbook. Server: nonce CSP on ad pages while `NUXT_PUBLIC_ADSENSE_CLIENT` is set, `noindex`
+  unless `NUXT_SEARCH_INDEXING=true`, `/ads.txt`, backup Worker (`server/backup/`), `deploy-production.yml`. UI:
+  `/privacy` and `/terms` (`app/features/legal`, unlinked), `SiteFooter` is only the consent link on ad pages, one
+  `AdUnit` on home, catalog and course pages (`app/features/ads`), loader never on a 404, `ad-boundary` plugin; e2e
+  never resolves Google's ad hosts. Specs: `launch.spec.ts` (also sign-up to "Valid"), `smoke.spec.ts`.
+- **Header:** sticky; below `md` the links are in a menu (chip hidden under 400px); hints set before paint stop it
+  jumping (0043, 0045). Sign-in or sign-out resets the summary.
+- **Redesign:** done, parts 1-6 (every screen), dark mode (0042), confirm modals, page-shaped skeletons, `CoverImage`
+  fade-in, and the [NEW] items that need no server call. Group 2 (0041): `me.summary` and its UI (`app/features/me`,
+  asked once per page in the browser; e2e `signed-in-ui.spec.ts`). Still skipped: QR panel and course box on verify.
+- **Author course editor:** tabs Outline, Details, Final exam (`?tab=`); publish checklist with fix links; on a small
+  screen publishing and a cover card (modal, `CoverPanel`) come first. Outline moves show at once and reach the server
+  one at a time in click order; phones get one `⋯` menu per row. Specs: `author.spec.ts`, `publish.spec.ts`.
 - **Learner UI:** home, catalog, My learning and leaderboard show empty, loading and retry states.
-- **UI:** [design/ui-standard.md](design/ui-standard.md) (Nuxt UI, tokens, `UForm`, 0044), checked by `ui-standard.test`.
+- **Error page:** `app/error.vue`, illustrated HTTP errors (SVGs in `public/errors/`) with a home link; e2e `launch.spec.ts`.
+- **UI:** [design/ui-standard.md](design/ui-standard.md) (Nuxt UI, tokens, 0044), checked by `ui-standard.test`.
 - **Tests and CI:** Vitest projects unit, server (SQLite), d1 (local D1), nuxt (components); Playwright on the built
   staging Worker (one spec per milestone "done when"). CI: lint, typecheck, audit, tests, staging build, Worker
   config check, e2e. `deploy-staging.yml` runs after CI on main. Every guard is proven by removing it once.
