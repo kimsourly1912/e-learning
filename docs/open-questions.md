@@ -5,17 +5,16 @@ When the owner answers, move the answer into the right doc (spec, data model or 
 
 ## Waiting on the owner
 
-### Ad boxes and the consent link (M14 part B)
-
-I built the smallest version; say if you want it different. (The ad box item was answered on Dec 16, see below.)
-
-1. **"Privacy and cookie settings"** is in the footer on the three ad pages only, because Google's consent message is
-   loaded by the AdSense code, which only those pages load. On other pages there is no such link; your privacy policy
-   should say how to change the choice (open the home page, use the footer link). Recommendation: keep it so, to stay
-   inside decision 0037's "no ad code on any other page". Since the part B review it also shows only to visitors
-   Google's message applies to (the EEA, the UK, Switzerland), so nobody else sees a link that does nothing.
+None right now.
 
 ## Answered
+
+### Consent link and docs formatting (answered 2026-12-16, before M15)
+
+(1) "Privacy and cookie settings" shows only on pages that show ads, which after M16 includes document lesson pages.
+Pages without ads never load Google's consent script, so a link there would do nothing. (2) Several docs files fail
+Prettier, on main too; they stay as they are in the spike PR. Later, a separate small chore formats the docs and adds
+docs to the lint check.
 
 ### Markdown document lessons and the ad box (answered 2026-12-16, before M15)
 
