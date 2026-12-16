@@ -9,6 +9,15 @@ const target = useTemplateRef<HTMLElement>("target");
 const failed = ref(false);
 const colorMode = useColorMode();
 
+/**
+ * Loads Mermaid. `import.meta.client` is false when the server bundle is built, so the bundler drops the import and
+ * Mermaid (about 1 MB of diagram code) never reaches the Worker.
+ */
+async function loadMermaid() {
+  if (!import.meta.client) throw new Error("Mermaid runs in the browser only");
+  return (await import("mermaid")).default;
+}
+
 async function draw() {
   const element = target.value;
   if (!element) return;
@@ -16,7 +25,7 @@ async function draw() {
   element.removeAttribute("data-processed");
   failed.value = false;
   try {
-    const { default: mermaid } = await import("mermaid");
+    const mermaid = await loadMermaid();
     mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: colorMode.value === "dark" ? "dark" : "default" });
     await mermaid.run({ nodes: [element], suppressErrors: false });
   } catch {

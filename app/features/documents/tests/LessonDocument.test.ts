@@ -182,6 +182,9 @@ describe("LessonDocument: video", () => {
     expect(frame.attributes("src")).toBe("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0&autoplay=1");
     expect(frame.attributes("title")).toBe("Writing a spec");
     expect(frame.attributes("sandbox")).toContain("allow-scripts");
+    // `allow` already grants fullscreen; the old `allowfullscreen` attribute next to it makes Chrome warn.
+    expect(frame.attributes("allow")).toContain("fullscreen");
+    expect(frame.attributes("allowfullscreen")).toBeUndefined();
   });
 
   it("uses Vimeo's player for a Vimeo video, and the id is never an HTML id", async () => {

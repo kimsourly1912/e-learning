@@ -30,7 +30,6 @@ const src = computed(() =>
       :title="heading"
       class="aspect-video w-full border border-default"
       allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
-      allowfullscreen
       referrerpolicy="strict-origin-when-cross-origin"
       sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
     />
