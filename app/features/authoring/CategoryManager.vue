@@ -212,6 +212,9 @@ onMounted(load);
             <UInputNumber
               v-model="editing.sortOrder"
               :min="0"
+              :max="10000"
+              maxlength="5"
+              :format-options="{ useGrouping: false }"
               class="w-full"
             />
           </UFormField>

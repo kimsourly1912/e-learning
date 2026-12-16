@@ -260,30 +260,41 @@ onMounted(load);
             />
           </UFormField>
 
-          <div class="flex flex-wrap items-end gap-3">
-            <UFormField
-              :label="lesson.type === 'video' ? 'Video length: minutes' : 'Estimated time: minutes'"
-              name="minutes"
-            >
-              <UInputNumber
-                v-model="form.minutes"
-                :min="0"
-                :max="1440"
-                class="w-32"
-              />
-            </UFormField>
-            <UFormField
-              label="Seconds"
-              name="seconds"
-            >
-              <UInputNumber
-                v-model="form.seconds"
-                :min="0"
-                :max="59"
-                class="w-28"
-              />
-            </UFormField>
-          </div>
+          <fieldset>
+            <legend class="mb-1.5 text-sm font-medium">
+              {{ lesson.type === 'video' ? 'Video length' : 'Estimated time' }}
+            </legend>
+            <div class="grid grid-cols-2 gap-3 sm:flex">
+              <UFormField
+                label="Minutes"
+                name="minutes"
+                :ui="{ label: 'text-xs text-muted' }"
+              >
+                <UInputNumber
+                  v-model="form.minutes"
+                  :min="0"
+                  :max="1440"
+                  maxlength="4"
+                  :format-options="{ useGrouping: false }"
+                  class="w-full sm:w-32"
+                />
+              </UFormField>
+              <UFormField
+                label="Seconds"
+                name="seconds"
+                :ui="{ label: 'text-xs text-muted' }"
+              >
+                <UInputNumber
+                  v-model="form.seconds"
+                  :min="0"
+                  :max="59"
+                  maxlength="2"
+                  :format-options="{ useGrouping: false }"
+                  class="w-full sm:w-32"
+                />
+              </UFormField>
+            </div>
+          </fieldset>
         </section>
 
         <template v-if="lesson.type === 'document'">

@@ -43,6 +43,18 @@ const PUBLISH_PROBLEM_MESSAGES: Record<PublishProblem, string> = {
   EXAM_POOL_TOO_SMALL: "The final exam pool needs at least twice the questions per try.",
 };
 
+const PUBLISH_CHECK_DONE_MESSAGES: Record<PublishProblem, string> = {
+  CATEGORY_MISSING: "A category is chosen.",
+  NO_LESSONS: "The course has lessons.",
+  QUIZ_WITHOUT_QUESTIONS: "Every quiz has questions.",
+  EXAM_POOL_TOO_SMALL: "The final exam pool is full.",
+};
+
+/** The publish check, worded as done: the course no longer has this problem. */
+export function publishCheckDoneMessage(problem: PublishProblem) {
+  return PUBLISH_CHECK_DONE_MESSAGES[problem];
+}
+
 /** What the author must still do before publishing (codes from the server's publish rules). */
 export function publishProblemMessage(problem: PublishProblem) {
   return PUBLISH_PROBLEM_MESSAGES[problem];
