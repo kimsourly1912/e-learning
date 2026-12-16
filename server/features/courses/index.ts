@@ -12,7 +12,8 @@ export {
   listSectionTitles,
   listVisibleLessonIds,
 } from "./player.service";
-export type { PlayerCourse, PlayerLesson, PlayerLessonContent, PlayerOutline } from "./player.service";
+export type { PlayerCourse, PlayerDocument, PlayerLesson, PlayerLessonContent, PlayerOutline } from "./player.service";
+export { loadDocumentTree } from "./document.service";
 export { lessonNotFoundError, courseNotFoundError } from "./courses.errors";
 export { getQuizQuestions, gradeQuizAnswers } from "./quiz.service";
 export type { QuizGrade, SubmittedAnswer } from "./quiz.service";

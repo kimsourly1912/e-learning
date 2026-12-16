@@ -1,0 +1,83 @@
+import * as v from "valibot";
+
+// Document lessons (M15, decision 0046): the author writes Markdown (Comark syntax: Markdown plus `::component`
+// blocks). The server checks every save against an allowlist and refuses anything else, listing every problem; the
+// browser only renders the tree the server built. These are the values and shapes both sides need.
+
+/** Longest document body, in characters (the table CHECK is the final guard). */
+export const DOCUMENT_MAX_LENGTH = 100_000;
+export const LESSON_DESCRIPTION_MAX = 160;
+
+/**
+ * Code block languages. Each has a highlighter grammar except `text` (shown plain) and `mermaid` (a diagram, drawn in
+ * the browser). A fence with no language shows as plain text too. Any other language is refused.
+ */
+export const CODE_LANGUAGES = [
+  "ts", "typescript", "js", "javascript", "vue", "html", "css", "json", "bash", "sh", "shell",
+  "sql", "yaml", "yml", "diff", "md", "markdown", "text", "mermaid",
+] as const;
+export type CodeLanguage = (typeof CODE_LANGUAGES)[number];
+
+/** Why a save or preview was refused. `element` is the tag or component, `detail` the attribute, value or language. */
+export const DOCUMENT_PROBLEM_CODES = [
+  /** A tag or component not on the allowlist (`::chart`), or one in a place it can't be (`tabs-item` outside tabs). */
+  "ELEMENT_NOT_ALLOWED",
+  /** `#####` or `######`: headings go from `##` to `####` (`#` is turned into `##`). */
+  "HEADING_LEVEL_NOT_ALLOWED",
+  /** An attribute the element doesn't take (`class`, `style`, `id`, `:binding`, ...). */
+  "ATTRIBUTE_NOT_ALLOWED",
+  /** An allowed attribute with a wrong value (a tab label over 40 characters, a wrong video id, ...). */
+  "ATTRIBUTE_INVALID",
+  /** A required attribute is missing (a tab's label, a video's provider or id). */
+  "ATTRIBUTE_MISSING",
+  /** Only https, http, mailto and site paths starting /courses/. */
+  "LINK_NOT_ALLOWED",
+  /** Images may only show this lesson's own uploads. */
+  "IMAGE_NOT_ALLOWED",
+  "IMAGE_ALT_MISSING",
+  "CODE_LANGUAGE_NOT_ALLOWED",
+] as const;
+export type DocumentProblemCode = (typeof DOCUMENT_PROBLEM_CODES)[number];
+
+export const documentProblemSchema = v.object({
+  code: v.picklist(DOCUMENT_PROBLEM_CODES),
+  element: v.string(),
+  detail: v.optional(v.string()),
+});
+export type DocumentProblem = v.InferOutput<typeof documentProblemSchema>;
+
+/**
+ * One node of the render tree: text, or `[tag, props, ...children]` (Comark's shape). Tags and props are only those
+ * the allowlist keeps, rebuilt by the server:
+ * - Markdown: h2 to h4, p, strong, em, del, code, a {href, title?}, br, ul, ol {start?}, li, input {type: "checkbox",
+ *   disabled: true, checked: boolean} (first child of a task list item), blockquote, hr, table, thead, tbody, tr,
+ *   th and td {style?: "text-align:left|center|right"}, img {src, alt, title?}.
+ * - pre {language?, filename?, highlights?: number[], code: string} with one `code` child. Its children are line
+ *   spans `["span", {class: "line"} or {class: "line highlight"}, ...tokens]` joined by "\n" text, each token a
+ *   `["span", {style: "--shiki-light:#..;--shiki-dark:#.."}, text]` or plain text. A `mermaid` block holds the
+ *   diagram source as plain text and is drawn in the browser.
+ * - Components: note, tip, warning, caution, tabs > tabs-item {label}, code-group > pre, steps {level?: "2"|"3"|"4"},
+ *   prompt {description?}, collapsible {name?}, video-embed {provider: "youtube"|"vimeo", id, title?}. `id` here is
+ *   the video id, a prop of the video component, never an HTML id.
+ */
+export type DocumentTreeNode = string | DocumentTreeElement;
+export type DocumentTreeElement = [string, Record<string, unknown>, ...DocumentTreeNode[]];
+
+/** The render tree. `format` goes up when the shape changes; stored trees of an older format are rebuilt. */
+export interface DocumentTree {
+  format: number;
+  nodes: DocumentTreeNode[];
+}
+
+/** A light shape check only: the tree is built by the server, never sent by a client. */
+export const documentTreeSchema = v.custom<DocumentTree>(
+  (value) => typeof value === "object" && value !== null && Array.isArray((value as { nodes?: unknown }).nodes),
+  "Not a document tree",
+);
+
+/** The lesson's search snippet (M16). Empty means the first paragraph is used. */
+export const lessonDescriptionSchema = v.pipe(
+  v.string(),
+  v.trim(),
+  v.maxLength(LESSON_DESCRIPTION_MAX, `A description has at most ${LESSON_DESCRIPTION_MAX} characters`),
+);

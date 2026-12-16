@@ -26,6 +26,7 @@ import {
   updateLesson,
   uploadLessonImage,
   uploadLessonPdf,
+  previewLessonDocument,
 } from "./lessons.service";
 import { createQuestion, getExamPool, getLessonQuiz, removeQuestion, reorderQuestions, updateQuestion } from "./questions.service";
 import { createSection, removeSection, reorderSections, updateSection } from "./sections.service";
@@ -89,6 +90,7 @@ export const lessonProcedures = {
   uploadPdf: os.lesson.uploadPdf.handler(async ({ context, input }) =>
     uploadLessonPdf({ ...authorContext(context), files: context.files, input })),
   removePdf: os.lesson.removePdf.handler(async ({ context, input }) => removeLessonPdf({ ...authorContext(context), input })),
+  previewDocument: os.lesson.previewDocument.handler(async ({ context, input }) => previewLessonDocument({ db: context.db, input })),
   uploadImage: os.lesson.uploadImage.handler(async ({ context, input }) =>
     uploadLessonImage({ ...authorContext(context), files: context.files, input })),
 };

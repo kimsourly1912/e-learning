@@ -117,7 +117,14 @@ export const lessons = sqliteTable(
     durationSeconds: integer("duration_seconds").notNull(),
     videoSource: text("video_source", { enum: VIDEO_SOURCES }),
     videoRef: text("video_ref"),
-    // Editor JSON, sanitized on the server before it is saved (decision 0017).
+    // Lesson address inside its course (/courses/<course>/<slug>, M16). Unique per course, removed lessons too, so
+    // an old address never points at another lesson.
+    slug: text("slug").notNull(),
+    // Set when the lesson first becomes public (M16). From then on the slug can't change (trigger in 0013).
+    slugLockedAt: integer("slug_locked_at"),
+    // Search snippet, up to 160 characters. Empty means the first paragraph is used.
+    description: text("description").notNull().default(""),
+    // Markdown (Comark syntax), checked against the allowlist on every save (markdown.rules.ts, decision 0046).
     documentBody: text("document_body"),
     // R2 key of the optional PDF (lesson-pdfs/<lessonId>/<id>.pdf). Private: served by the Worker after a check.
     pdfKey: text("pdf_key"),
@@ -146,11 +153,14 @@ export const lessons = sqliteTable(
       sql`(${table.type} = 'video') = (${table.videoSource} is not null and ${table.videoRef} is not null)`,
     ),
     check("lessons_document_fields", sql`(${table.type} = 'document') = (${table.documentBody} is not null)`),
-    check("lessons_document_body_json", sql`${table.documentBody} is null or json_valid(${table.documentBody})`),
+    check("lessons_document_body_length", sql`${table.documentBody} is null or length(${table.documentBody}) <= 100000`),
+    check("lessons_slug_format", slugCheck(table.slug)),
+    check("lessons_description_length", sql`length(${table.description}) <= 160`),
     check("lessons_pdf_document_only", sql`${table.pdfKey} is null or ${table.type} = 'document'`),
     check("lessons_version", sql`${table.version} >= 1`),
     // Target of the questions' two-column key.
     unique("lessons_course_id_unique").on(table.courseId, table.id),
+    uniqueIndex("lessons_course_slug_unique").on(table.courseId, table.slug),
     index("lessons_section_sort_idx").on(table.sectionId, table.sortOrder).where(sql`${table.removedAt} is null`),
     index("lessons_course_live_idx").on(table.courseId).where(sql`${table.removedAt} is null`),
   ],

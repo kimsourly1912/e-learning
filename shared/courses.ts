@@ -29,6 +29,21 @@ export function slugFromTitle(title: string) {
     .replace(/-+$/g, "");
 }
 
+/**
+ * A slug from the title that isn't in `taken`: "intro", then "intro-2", "intro-3". A title with no Latin letters or
+ * digits (Khmer, for example) gives "lesson". Lesson slugs are unique per course, removed lessons included.
+ */
+export function uniqueSlugFromTitle(options: { title: string; taken: ReadonlySet<string> }) {
+  const { title, taken } = options;
+  const base = slugFromTitle(title) || "lesson";
+  if (!taken.has(base)) return base;
+  for (let number = 2; ; number += 1) {
+    const suffix = `-${number}`;
+    const candidate = `${base.slice(0, SLUG_MAX - suffix.length).replace(/-+$/g, "")}${suffix}`;
+    if (!taken.has(candidate)) return candidate;
+  }
+}
+
 function textSchema(label: string, max: number) {
   return v.pipe(
     v.string(),

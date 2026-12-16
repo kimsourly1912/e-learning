@@ -40,7 +40,7 @@ export function listLiveLessonIdsOfSection(options: { db: Db; sectionId: string 
     .all();
 }
 
-const fileColumns = { pdfKey: lessons.pdfKey, documentBody: lessons.documentBody };
+const fileColumns = { id: lessons.id, version: lessons.version, pdfKey: lessons.pdfKey, documentBody: lessons.documentBody };
 
 /** Files of every lesson in a section, removed ones too (for deleting them from R2 with the section). */
 export function listLessonFilesOfSection(options: { db: Db; sectionId: string }) {
@@ -58,7 +58,13 @@ export function listLessonFilesOfCourse(options: { db: Db; courseId: string }) {
 export async function listLessonFilesByIds(options: { db: Db; ids: string[] }) {
   const { db, ids } = options;
   if (ids.length === 0) return [];
-  return db.select({ id: lessons.id, ...fileColumns }).from(lessons).where(inArray(lessons.id, ids)).all();
+  return db.select(fileColumns).from(lessons).where(inArray(lessons.id, ids)).all();
+}
+
+/** Every slug in the course, removed lessons too (an old address must never point at another lesson). */
+export function listLessonSlugsOfCourse(options: { db: Db; courseId: string }) {
+  const { db, courseId } = options;
+  return db.select({ slug: lessons.slug }).from(lessons).where(eq(lessons.courseId, courseId)).all();
 }
 
 export function findLesson(options: { db: Db; id: string }) {
@@ -77,6 +83,7 @@ export interface InsertLessonOptions {
   sectionId: string;
   type: LessonRow["type"];
   title: string;
+  slug: string;
   durationSeconds: number;
   videoSource: LessonRow["videoSource"];
   videoRef: string | null;
@@ -86,13 +93,14 @@ export interface InsertLessonOptions {
 
 /** Adds the lesson at the end of its section. The two-column key refuses a section of another course. */
 export function insertLessonStatement(options: InsertLessonOptions) {
-  const { db, id, courseId, sectionId, type, title, durationSeconds, videoSource, videoRef, documentBody, now } = options;
+  const { db, id, courseId, sectionId, type, title, slug, durationSeconds, videoSource, videoRef, documentBody, now } = options;
   return db.insert(lessons).values({
     id,
     courseId,
     sectionId,
     type,
     title,
+    slug,
     durationSeconds,
     videoSource,
     videoRef,
@@ -117,6 +125,8 @@ export function touchLiveQuizLessonStatement(options: { db: Db; id: string; cour
 
 export interface LessonChanges {
   title?: string;
+  slug?: string;
+  description?: string;
   durationSeconds?: number;
   videoSource?: LessonRow["videoSource"];
   videoRef?: string;

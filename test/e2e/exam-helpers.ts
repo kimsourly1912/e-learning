@@ -57,7 +57,7 @@ export async function publishExamCourse(page: Page, goto: (url: string, options:
       expectedVersion: lesson.version,
       title: `Read ${index + 1}`,
       durationSeconds: 60,
-      documentBody: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Reading." }] }] },
+      documentBody: "Reading.\n",
     });
     lessonIds.push(lesson.id);
     for (let n = index * 10 + 1; n <= index * 10 + 10; n += 1) {

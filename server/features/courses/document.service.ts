@@ -1,0 +1,89 @@
+import type { DocumentProblem, DocumentTree } from "#shared/documents";
+import type { FileStore } from "#server/utils/file-store";
+import { logError } from "#server/utils/log";
+import { documentInvalidError } from "./courses.errors";
+import { DOCUMENT_TREE_FORMAT, documentTreeKey } from "./document.rules";
+
+// Document lessons' Markdown and render trees (decision 0046). A save and a preview parse, check and highlight; the
+// highlighted tree is kept in R2 keyed by lesson id, version and format, so a page render only reads JSON. The parser
+// and Shiki are imported here on first use only, so a Worker isolate that only renders pages never loads them
+// (their first use costs hundreds of ms CPU, docs/spikes/markdown-documents.md).
+
+export interface PreparedDocument {
+  /** The canonical Markdown to store. */
+  markdown: string;
+  tree: DocumentTree;
+  problems: DocumentProblem[];
+}
+
+/** Checks the Markdown and builds its render tree (refused parts left out of the tree). */
+export async function prepareDocument(options: { markdown: string; lessonId: string }): Promise<PreparedDocument> {
+  const [{ checkMarkdown }, { buildDocumentTree }] = await Promise.all([import("./markdown.rules"), import("./document-tree.rules")]);
+  const checked = await checkMarkdown(options);
+  return { markdown: checked.markdown, tree: buildDocumentTree(checked.nodes), problems: checked.problems };
+}
+
+/** For a save: the checked document, or 400 DOCUMENT_INVALID with every problem (`data.problems`). */
+export async function requireValidDocument(options: { markdown: string; lessonId: string }) {
+  const prepared = await prepareDocument(options);
+  if (prepared.problems.length > 0) throw documentInvalidError(prepared.problems);
+  return prepared;
+}
+
+export interface StoreDocumentTreeOptions {
+  files: FileStore;
+  lessonId: string;
+  version: number;
+  tree: DocumentTree;
+  requestId?: string;
+}
+
+/**
+ * Stores a render tree after its save committed. Best effort: a failed put only costs a rebuild on the next read, so
+ * it is logged, never thrown. Written after the commit, so a save that lost a version race never writes a tree.
+ */
+export async function storeDocumentTree(options: StoreDocumentTreeOptions) {
+  const { files, lessonId, version, tree, requestId } = options;
+  const key = documentTreeKey({ lessonId, version });
+  try {
+    await files.put(key, new TextEncoder().encode(JSON.stringify(tree)), "application/json");
+  } catch (error) {
+    logError("document tree put failed", error, { requestId, key });
+  }
+}
+
+function isTree(value: unknown): value is DocumentTree {
+  return typeof value === "object" && value !== null && (value as DocumentTree).format === DOCUMENT_TREE_FORMAT
+    && Array.isArray((value as DocumentTree).nodes);
+}
+
+export interface LoadDocumentTreeOptions {
+  files: FileStore;
+  lessonId: string;
+  version: number;
+  /** The stored Markdown of that version, to rebuild from when the tree is missing. */
+  markdown: string;
+  requestId?: string;
+}
+
+/**
+ * The render tree of a lesson version: read from R2, or rebuilt from its Markdown (and stored) when missing or of
+ * another format. A rebuilt tree comes from the same allowlist; if a stricter allowlist now finds problems in old
+ * Markdown, the refused parts are left out, never shown.
+ */
+export async function loadDocumentTree(options: LoadDocumentTreeOptions): Promise<DocumentTree> {
+  const { files, lessonId, version, markdown, requestId } = options;
+  const key = documentTreeKey({ lessonId, version });
+  try {
+    const blob = await files.get(key);
+    if (blob) {
+      const stored: unknown = JSON.parse(await blob.text());
+      if (isTree(stored)) return stored;
+    }
+  } catch (error) {
+    logError("document tree read failed", error, { requestId, key });
+  }
+  const { tree } = await prepareDocument({ markdown, lessonId });
+  await storeDocumentTree({ files, lessonId, version, tree, requestId });
+  return tree;
+}

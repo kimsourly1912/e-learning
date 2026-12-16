@@ -90,9 +90,12 @@ export function toLessonView(row: LessonRow): LessonView {
     sectionId: row.sectionId,
     type: row.type,
     title: row.title,
+    slug: row.slug,
+    slugLocked: row.slugLockedAt !== null,
+    description: row.description,
     durationSeconds: row.durationSeconds,
     video: row.videoSource && row.videoRef ? { source: row.videoSource, ref: row.videoRef } : null,
-    documentBody: row.documentBody === null ? null : (JSON.parse(row.documentBody) as unknown),
+    documentBody: row.documentBody,
     pdfUrl: row.pdfKey ? fileUrl(row.pdfKey) : null,
     version: row.version,
   };

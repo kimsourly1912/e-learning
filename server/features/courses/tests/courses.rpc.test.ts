@@ -21,12 +21,12 @@ beforeEach(async () => {
   ({ db } = await createTestDb());
 });
 
-function clientFor(files = createMemoryFileStore()) {
+function clientFor(files = createMemoryFileStore(), actor: Parameters<typeof testContext>[0]["actor"] = owner) {
   const handler = createRpcHandler({ router, policies: POLICIES });
   const link = new RPCLink({
     url: "http://localhost/rpc",
     fetch: async (request) => {
-      const { response } = await handler.handle(request as Request, { prefix: "/rpc", context: testContext({ db, actor: owner, files: files.store }) });
+      const { response } = await handler.handle(request as Request, { prefix: "/rpc", context: testContext({ db, actor, files: files.store }) });
       return response ?? new Response(null, { status: 404 });
     },
   });
@@ -53,6 +53,29 @@ describe("author procedures over RPC", () => {
       ["Queries", ["Select"]],
       ["Basics", ["Welcome"]],
     ]);
+  });
+
+  it("previews and saves Markdown; a refused save lists every problem the client can read; learners can't preview", async () => {
+    const { client } = clientFor();
+    const course = await client.course.create({ title: "SQL", slug: "sql" });
+    const { sections } = await client.section.create({ courseId: course.id, title: "Basics" });
+    const lesson = await client.lesson.create({ type: "document", sectionId: sections[0]!.id, title: "Select", durationSeconds: 600 });
+    expect(lesson).toMatchObject({ slug: "select", documentBody: "" });
+
+    const markdown = "# Select\n\n::chart\n::\n";
+    const preview = await client.lesson.previewDocument({ id: lesson.id, documentBody: markdown });
+    expect(preview).toEqual({ tree: { format: 1, nodes: [["h2", {}, "Select"]] }, problems: [{ code: "ELEMENT_NOT_ALLOWED", element: "chart" }] });
+    const input = { id: lesson.id, expectedVersion: 1, title: "Select", durationSeconds: 600 };
+    await expect(client.lesson.update({ ...input, documentBody: markdown })).rejects.toMatchObject({
+      code: "DOCUMENT_INVALID",
+      status: 400,
+      data: { problems: [{ code: "ELEMENT_NOT_ALLOWED", element: "chart" }] },
+    });
+    expect(await client.lesson.update({ ...input, documentBody: "# Select\n" })).toMatchObject({ documentBody: "## Select\n", version: 2 });
+
+    const learner = { kind: "user", userId: "learner-1", emailVerified: true, isAuthor: false } as const;
+    await expect(clientFor(createMemoryFileStore(), learner).client.lesson.previewDocument({ id: lesson.id, documentBody: "x" }))
+      .rejects.toMatchObject({ status: 403 });
   });
 
   it("an older tab's save gets a 409 the client can read", async () => {

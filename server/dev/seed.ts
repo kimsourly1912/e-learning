@@ -10,6 +10,7 @@ import type { AuthorContext } from "#server/features/courses/courses.types";
 import { createLesson, updateLesson } from "#server/features/courses/lessons.service";
 import { createQuestion } from "#server/features/courses/questions.service";
 import { createSection } from "#server/features/courses/sections.service";
+import { documentJsonToMarkdown } from "#server/features/courses/tiptap-markdown.rules";
 import { getMyProfile, updateMyProfile } from "#server/features/profiles";
 import type { Db } from "#server/utils/db";
 import { newId } from "#server/utils/ids";
@@ -86,7 +87,7 @@ async function seedCourse(options: SeedCourseOptions) {
       }
       const created = await createLesson({ ...context, input: { ...base, type: lesson.type } });
       if (lesson.type === "document") {
-        const input = { id: created.id, expectedVersion: created.version, title: lesson.title, durationSeconds: lesson.seconds, documentBody: lesson.body };
+        const input = { id: created.id, expectedVersion: created.version, title: lesson.title, durationSeconds: lesson.seconds, documentBody: await documentJsonToMarkdown(lesson.body) };
         await updateLesson({ ...context, files, input });
         continue;
       }

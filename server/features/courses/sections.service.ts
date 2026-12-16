@@ -10,7 +10,7 @@ import { findCourse, updateCourseStatement } from "./courses.repository";
 import { getCourseView } from "./courses.service";
 import type { AuthorContext } from "./courses.types";
 import { sameIds } from "./order.rules";
-import { storedDocumentImageKeys } from "./document.rules";
+import { lessonFileKeys } from "./document.rules";
 import { r2DeleteSteps } from "./files.service";
 import { listLessonFilesOfSection, softRemoveLessonsOfSectionStatement } from "./lessons.repository";
 import { countLiveExamPool, softRemoveQuestionsOfSectionStatement } from "./questions.repository";
@@ -129,7 +129,7 @@ export async function removeSection(options: RemoveSectionOptions) {
   }
 
   const lessonFiles = await listLessonFilesOfSection({ db, sectionId: id });
-  const keys = lessonFiles.flatMap((lesson) => [lesson.pdfKey, ...storedDocumentImageKeys(lesson.documentBody)]);
+  const keys = lessonFiles.flatMap(lessonFileKeys);
   const r2 = r2DeleteSteps({ db, keys, now });
   const audit = (mode: "deleted" | "removed") => auditEventStatement({
     db, actorId, action: "section.remove", targetType: "section", targetId: id, metadata: { courseId: section.courseId, mode }, requestId, now,

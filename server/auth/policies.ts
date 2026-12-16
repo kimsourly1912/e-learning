@@ -103,6 +103,7 @@ export const POLICIES = {
   "lesson.uploadPdf": author,
   "lesson.removePdf": author,
   "lesson.uploadImage": author,
+  "lesson.previewDocument": author,
   // Questions (M5): the author only. Answers are part of these payloads.
   "question.listForLesson": author,
   "question.examPool": author,

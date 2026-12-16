@@ -89,7 +89,7 @@ async function publishCourse(page: Page, goto: (url: string, options: { waitUnti
     expectedVersion: document.version,
     title: "Read this",
     durationSeconds: 120,
-    documentBody: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "The reading text." }] }] },
+    documentBody: "The reading text.\n",
   });
   course = await rpc.course.get({ id: course.id });
   course = await rpc.course.update({ id: course.id, expectedVersion: course.version, title, slug, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10 });

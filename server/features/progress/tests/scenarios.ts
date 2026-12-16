@@ -35,6 +35,7 @@ import {
 } from "./fixtures";
 import { quizAnswers } from "./quiz-answers";
 import type { BuiltCourse } from "./fixtures";
+import { createMemoryFileStore } from "#server/testing/files";
 
 const SECOND = 1000;
 
@@ -78,7 +79,7 @@ function beat(options: BeatOptions) {
 /** Opens the video, then plays it at 1x with a beat every 20 s until `until` seconds. Returns the last beat's time. */
 async function watch(options: { db: Db; actor: Actor; course: BuiltCourse; until: number; start?: number }) {
   const { db, actor, course, until, start = T0 } = options;
-  await openLesson({ db, actor, courseSlug: course.slug, lessonId: course.videoId, now: start });
+  await openLesson({ files: createMemoryFileStore().store, db, actor, courseSlug: course.slug, lessonId: course.videoId, now: start });
   let at = start;
   for (let position = 0; position <= until; position += 20) {
     at = start + position * SECOND;
@@ -99,29 +100,30 @@ export function defineProgressTests(getDb: () => Db) {
 
   it("opening any visible lesson starts the course; a visitor's open writes nothing", async () => {
     const { db, course, learner, userId } = await setup();
-    const visitorPage = await openLesson({ db, actor: VISITOR, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
+    const visitorPage = await openLesson({ files: createMemoryFileStore().store, db, actor: VISITOR, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
     expect(visitorPage.mode).toBe("visitor");
     // A visitor gets no document content, only the lock.
     expect(visitorPage.lesson).toMatchObject({ locked: true, document: null, hasPdf: false });
 
-    const page = await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
+    const page = await openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
     expect(page.mode).toBe("learner");
     expect(page.lesson.locked).toBe(false);
-    expect(page.lesson.document).toMatchObject({ type: "doc" });
+    // The render tree (rebuilt from the Markdown, as no save stored one here).
+    expect(page.lesson.document).toMatchObject({ format: 1, nodes: expect.any(Array) });
     expect((await progressRowsOf(db, userId)).courses).toEqual([
       { userId, courseId: course.courseId, startedAt: T0, lastLessonId: course.documentId, lastActivityAt: T0, completedAt: null },
     ]);
 
     // Opening another lesson later keeps the start time and moves "continue" and the activity time forward.
-    await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.videoId, now: T0 + 60 * SECOND });
+    await openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseSlug: course.slug, lessonId: course.videoId, now: T0 + 60 * SECOND });
     // A late request (stamped earlier) never moves the activity time back.
-    await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.videoId, now: T0 + 30 * SECOND });
+    await openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseSlug: course.slug, lessonId: course.videoId, now: T0 + 30 * SECOND });
     expect((await progressRowsOf(db, userId)).courses[0]).toMatchObject({ startedAt: T0, lastLessonId: course.videoId, lastActivityAt: T0 + 60 * SECOND });
   });
 
   it("a skip ahead credits only the real time since the last beat (up to 2x), never the jump", async () => {
     const { db, course, learner, userId } = await setup();
-    await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.videoId, now: T0 });
+    await openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseSlug: course.slug, lessonId: course.videoId, now: T0 });
     // First beat: nothing to measure from, so only the 5 s margin, even when the player claims 280 s.
     expect(await beat({ db, actor: learner, lessonId: course.videoId, at: T0, position: 280 })).toMatchObject({ positionSeconds: 5, completed: false });
     // 20 s later the player claims 290 s: credited 2 x 20 + 5 = 45 (the margin counts once per lesson, not per beat).
@@ -134,7 +136,7 @@ export function defineProgressTests(getDb: () => Db) {
 
   it("beats sent every 200 ms credit no more than 2x the real time since the first beat", async () => {
     const { db, course, learner, userId } = await setup();
-    await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.videoId, now: T0 });
+    await openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseSlug: course.slug, lessonId: course.videoId, now: T0 });
     // 21 s of beats 200 ms apart, each claiming the end. Without the per-lesson cap each beat would add the 5 s
     // margin and the 300 s video would be done (270 s) after about 11 s.
     let result = await beat({ db, actor: learner, lessonId: course.videoId, at: T0, position: 300 });
@@ -148,7 +150,7 @@ export function defineProgressTests(getDb: () => Db) {
 
   it("watching at 2x completes the lesson in about half its length", async () => {
     const { db, course, learner, userId } = await setup();
-    await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.videoId, now: T0 });
+    await openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseSlug: course.slug, lessonId: course.videoId, now: T0 });
     let result = await beat({ db, actor: learner, lessonId: course.videoId, at: T0, position: 0 });
     for (let elapsed = 20; !result.completed && elapsed <= 200; elapsed += 20) {
       result = await beat({ db, actor: learner, lessonId: course.videoId, at: T0 + elapsed * SECOND, position: elapsed * 2 });
@@ -160,7 +162,7 @@ export function defineProgressTests(getDb: () => Db) {
 
   it("two tabs don't add up: their beats share one clock, and a beat that raced another is refused whole", async () => {
     const { db, course, learner, userId } = await setup();
-    await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.videoId, now: T0 });
+    await openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseSlug: course.slug, lessonId: course.videoId, now: T0 });
     await beat({ db, actor: learner, lessonId: course.videoId, at: T0, position: 0 });
     // Tab A and tab B both play from 0. Tab A beats at 20 s; tab B, one second later, can add only 1 s of real time.
     await beat({ db, actor: learner, lessonId: course.videoId, at: T0 + 20 * SECOND, position: 20 });
@@ -197,7 +199,7 @@ export function defineProgressTests(getDb: () => Db) {
 
   it("marks a document complete once and pays once; a double click is answered as done", async () => {
     const { db, course, learner, userId } = await setup();
-    await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
+    await openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
     const results = await Promise.all([
       completeDocument({ db, actor: learner, lessonId: course.documentId, now: T0 + SECOND }),
       completeDocument({ db, actor: learner, lessonId: course.documentId, now: T0 + SECOND }),
@@ -228,7 +230,7 @@ export function defineProgressTests(getDb: () => Db) {
     counter += 1;
     const other = await buildLearnerCourse(db, { slug: `progress-course-${counter}` });
     for (const actor of [learner, VISITOR]) {
-      expect(await errorOf(openLesson({ db, actor, courseSlug: course.slug, lessonId: other.documentId, now: T0 }))).toMatchObject({ code: "LESSON_NOT_FOUND" });
+      expect(await errorOf(openLesson({ files: createMemoryFileStore().store, db, actor, courseSlug: course.slug, lessonId: other.documentId, now: T0 }))).toMatchObject({ code: "LESSON_NOT_FOUND" });
     }
     expect(await progressRowsOf(db, userId)).toEqual({ courses: [], lessons: [] });
   });
@@ -273,37 +275,37 @@ export function defineProgressTests(getDb: () => Db) {
 
   it("a removed lesson and an empty quiz are hidden and leave the finish rule", async () => {
     const { db, course, learner } = await setup();
-    const page = await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.videoId, now: T0 });
+    const page = await openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseSlug: course.slug, lessonId: course.videoId, now: T0 });
     // Video, document and the quiz with a question; the empty quiz is hidden.
     expect(page.sections.flatMap((section) => section.lessons.map((lesson) => lesson.id))).toEqual([course.videoId, course.documentId, course.quizId]);
     expect(page.lessonCount).toBe(3);
-    expect(await errorOf(openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.emptyQuizId, now: T0 }))).toMatchObject({ code: "LESSON_NOT_FOUND", status: 404 });
+    expect(await errorOf(openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseSlug: course.slug, lessonId: course.emptyQuizId, now: T0 }))).toMatchObject({ code: "LESSON_NOT_FOUND", status: 404 });
 
     await completeDocument({ db, actor: learner, lessonId: course.documentId, now: T0 });
-    expect((await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.documentId, now: T0 })).percentDone).toBe(33);
+    expect((await openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseSlug: course.slug, lessonId: course.documentId, now: T0 })).percentDone).toBe(33);
 
     // The author removes the video (soft remove: the learner's progress row points at it).
-    await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.videoId, now: T0 });
+    await openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseSlug: course.slug, lessonId: course.videoId, now: T0 });
     await beat({ db, actor: learner, lessonId: course.videoId, at: T0, position: 0 });
     await removeLessonAsAuthor(db, course.videoId);
-    const after = await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
+    const after = await openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
     expect(after).toMatchObject({ lessonCount: 2, completedCount: 1, percentDone: 50 });
-    expect(await errorOf(openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.videoId, now: T0 }))).toMatchObject({ code: "LESSON_NOT_FOUND" });
+    expect(await errorOf(openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseSlug: course.slug, lessonId: course.videoId, now: T0 }))).toMatchObject({ code: "LESSON_NOT_FOUND" });
     expect(await errorOf(beat({ db, actor: learner, lessonId: course.videoId, at: T0 + 20 * SECOND, position: 20 }))).toMatchObject({ code: "LESSON_NOT_FOUND" });
   });
 
   it("an unpublished course stays open to learners who started it, and only to them", async () => {
     const { db, course, learner, userId } = await setup();
     const stranger = await newLearner(db, `${userId}-stranger`);
-    await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.videoId, now: T0 });
+    await openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseSlug: course.slug, lessonId: course.videoId, now: T0 });
     await unpublish(db, course.courseId);
 
-    expect((await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.documentId, now: T0 })).course.status).toBe("unpublished");
+    expect((await openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseSlug: course.slug, lessonId: course.documentId, now: T0 })).course.status).toBe("unpublished");
     expect(await completeDocument({ db, actor: learner, lessonId: course.documentId, now: T0 })).toEqual({ completed: true, saved: true });
     expect(await beat({ db, actor: learner, lessonId: course.videoId, at: T0, position: 0 })).toMatchObject({ saved: true });
 
     for (const actor of [stranger, VISITOR]) {
-      expect(await errorOf(openLesson({ db, actor, courseSlug: course.slug, lessonId: course.videoId, now: T0 }))).toMatchObject({ code: "COURSE_NOT_FOUND", status: 404 });
+      expect(await errorOf(openLesson({ files: createMemoryFileStore().store, db, actor, courseSlug: course.slug, lessonId: course.videoId, now: T0 }))).toMatchObject({ code: "COURSE_NOT_FOUND", status: 404 });
     }
     expect(await errorOf(beat({ db, actor: stranger, lessonId: course.videoId, at: T0, position: 0 }))).toMatchObject({ code: "LESSON_NOT_FOUND" });
     expect(await errorOf(completeDocument({ db, actor: stranger, lessonId: course.documentId, now: T0 }))).toMatchObject({ code: "LESSON_NOT_FOUND" });
@@ -313,11 +315,11 @@ export function defineProgressTests(getDb: () => Db) {
   it("a draft is 404 to learners and visitors; the author previews it and nothing is saved or paid", async () => {
     const { db, course, learner } = await setup({ publish: false });
     for (const actor of [learner, VISITOR]) {
-      expect(await errorOf(openLesson({ db, actor, courseSlug: course.slug, lessonId: course.videoId, now: T0 }))).toMatchObject({ code: "COURSE_NOT_FOUND" });
+      expect(await errorOf(openLesson({ files: createMemoryFileStore().store, db, actor, courseSlug: course.slug, lessonId: course.videoId, now: T0 }))).toMatchObject({ code: "COURSE_NOT_FOUND" });
     }
     expect(await errorOf(beat({ db, actor: learner, lessonId: course.videoId, at: T0, position: 0 }))).toMatchObject({ code: "LESSON_NOT_FOUND" });
 
-    const preview = await openLesson({ db, actor: AUTHOR, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
+    const preview = await openLesson({ files: createMemoryFileStore().store, db, actor: AUTHOR, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
     expect(preview).toMatchObject({ mode: "preview", lesson: { locked: false } });
     expect(await beat({ db, actor: AUTHOR, lessonId: course.videoId, at: T0, position: 290 })).toEqual({ positionSeconds: 0, completed: false, saved: false });
     expect(await completeDocument({ db, actor: AUTHOR, lessonId: course.documentId, now: T0 })).toEqual({ completed: false, saved: false });
@@ -328,7 +330,7 @@ export function defineProgressTests(getDb: () => Db) {
 
   it("the author's preview of a published course saves nothing, carryover included", async () => {
     const { db, course } = await setup();
-    const preview = await openLesson({ db, actor: AUTHOR, courseSlug: course.slug, lessonId: course.videoId, now: T0 });
+    const preview = await openLesson({ files: createMemoryFileStore().store, db, actor: AUTHOR, courseSlug: course.slug, lessonId: course.videoId, now: T0 });
     expect(preview).toMatchObject({ mode: "preview" });
     expect(await beat({ db, actor: AUTHOR, lessonId: course.videoId, at: T0, position: 290 })).toEqual({ positionSeconds: 0, completed: false, saved: false });
     expect(await completeDocument({ db, actor: AUTHOR, lessonId: course.documentId, now: T0 })).toEqual({ completed: false, saved: false });
@@ -339,7 +341,7 @@ export function defineProgressTests(getDb: () => Db) {
   it("an unverified learner keeps progress but earns no points", async () => {
     const { db, course } = await setup();
     const unverified = await newLearner(db, `unverified-${counter}`, false);
-    await openLesson({ db, actor: unverified, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
+    await openLesson({ files: createMemoryFileStore().store, db, actor: unverified, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
     expect(await completeDocument({ db, actor: unverified, lessonId: course.documentId, now: T0 })).toEqual({ completed: true, saved: true });
     expect(await lessonRow(db, `unverified-${counter}`, course.documentId)).toMatchObject({ completedVia: "document" });
     expect(await ledgerOf(db, `unverified-${counter}`)).toEqual([]);
@@ -348,10 +350,10 @@ export function defineProgressTests(getDb: () => Db) {
   it("keeps each learner's progress apart", async () => {
     const { db, course, learner, userId } = await setup();
     const other = await newLearner(db, `${userId}-other`);
-    await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
+    await openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
     await completeDocument({ db, actor: learner, lessonId: course.documentId, now: T0 });
 
-    const theirPage = await openLesson({ db, actor: other, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
+    const theirPage = await openLesson({ files: createMemoryFileStore().store, db, actor: other, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
     expect(theirPage).toMatchObject({ completedCount: 0, percentDone: 0, lesson: { completed: false } });
     expect((await getMyLearning({ db, actor: other, now: T0 })).inProgress.map((item) => item.completedCount)).toEqual([0]);
     expect((await getMyLearning({ db, actor: learner, now: T0 })).inProgress.map((item) => item.completedCount)).toEqual([1]);
@@ -361,9 +363,9 @@ export function defineProgressTests(getDb: () => Db) {
     const { db, course, learner } = await setup();
     counter += 1;
     const second = await buildLearnerCourse(db, { slug: `progress-course-${counter}` });
-    await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
+    await openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
     await completeDocument({ db, actor: learner, lessonId: course.documentId, now: T0 + SECOND });
-    await openLesson({ db, actor: learner, courseSlug: second.slug, lessonId: second.videoId, now: T0 + 2 * SECOND });
+    await openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseSlug: second.slug, lessonId: second.videoId, now: T0 + 2 * SECOND });
     await unpublish(db, second.courseId);
 
     const view = await getMyLearning({ db, actor: learner, now: T0 });
@@ -434,14 +436,14 @@ export function defineProgressTests(getDb: () => Db) {
 
     expect((await getMyLearning({ db, actor: verified, now: NEXT_DAY })).points).toMatchObject({ totalPoints: 5 });
     await getMyLearning({ db, actor: verified, now: NEXT_DAY + SECOND });
-    await openLesson({ db, actor: verified, courseSlug: course.slug, lessonId: course.videoId, now: NEXT_DAY + 2 * SECOND });
+    await openLesson({ files: createMemoryFileStore().store, db, actor: verified, courseSlug: course.slug, lessonId: course.videoId, now: NEXT_DAY + 2 * SECOND });
     expect((await ledgerOf(db, userId)).map((row) => [row.reason, row.itemKey])).toEqual([["lesson_done", course.documentId]]);
 
     // A learner with nothing earned before verifying is marked too, so later reads don't run the replay again.
     const other = `replay-nothing-${counter}`;
     await newLearner(db, other, false);
     await db.update(user).set({ emailVerified: true }).where(eq(user.id, other));
-    await openLesson({ db, actor: learnerActor(other), courseSlug: course.slug, lessonId: course.videoId, now: NEXT_DAY });
+    await openLesson({ files: createMemoryFileStore().store, db, actor: learnerActor(other), courseSlug: course.slug, lessonId: course.videoId, now: NEXT_DAY });
     expect(await isReplayOwed({ db, actor: learnerActor(other) })).toBe(false);
   });
 
@@ -461,7 +463,7 @@ export function defineProgressTests(getDb: () => Db) {
     for (let lesson = 0; lesson < LESSON_AWARDS_PER_DAY; lesson += 1) {
       await runBatch({ db, steps: pointAwardSteps({ db, actor: learner, reason: "lesson_done", itemKey: `elsewhere-${lesson}`, now: T0 }) });
     }
-    await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
+    await openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
     expect(await completeDocument({ db, actor: learner, lessonId: course.documentId, now: T0 + SECOND })).toEqual({ completed: true, saved: true });
     expect(await completeDocument({ db, actor: learner, lessonId: course.documentId, now: NEXT_DAY })).toEqual({ completed: true, saved: true });
     expect(await lessonRow(db, userId, course.documentId)).toMatchObject({ completedVia: "document" });

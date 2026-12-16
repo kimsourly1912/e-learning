@@ -31,7 +31,7 @@ import {
 } from "./courses.repository";
 import type { CourseChanges, CourseRow } from "./courses.repository";
 import type { AuthorContext } from "./courses.types";
-import { storedDocumentImageKeys } from "./document.rules";
+import { lessonFileKeys } from "./document.rules";
 import { fileKey, sniffImage } from "./files.rules";
 import { r2DeleteSteps, readUpload, withStoredFile } from "./files.service";
 import { listLessonFilesOfCourse, listLiveLessonSummaries } from "./lessons.repository";
@@ -279,7 +279,7 @@ export async function deleteCourse(options: DeleteCourseOptions) {
   if (course.version !== expectedVersion) throw versionConflictError(course.version);
 
   const lessonFiles = await listLessonFilesOfCourse({ db, courseId: id });
-  const keys = [course.coverKey, ...lessonFiles.flatMap((lesson) => [lesson.pdfKey, ...storedDocumentImageKeys(lesson.documentBody)])];
+  const keys = [course.coverKey, ...lessonFiles.flatMap(lessonFileKeys)];
   const r2 = r2DeleteSteps({ db, keys, now });
   try {
     await runBatch({

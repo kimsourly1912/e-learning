@@ -24,13 +24,8 @@ interface RawD1 {
 
 const NOW = Date.UTC(2026, 11, 12, 20, 0, 0);
 // 400,000 characters of valid JSON: four times D1's statement limit, with quotes, Khmer, emoji and line breaks.
-const LONG_DOCUMENT = JSON.stringify({
-  type: "doc",
-  content: Array.from({ length: 2_000 }, (_, index) => ({
-    type: "paragraph",
-    text: `Lesson ${index}: it's "quoted"; -- not SQL\nខ្មែរ 😀 ${"x".repeat(120)}`,
-  })),
-});
+// Markdown just under the 100,000-character limit, and over the dump's 90,000-byte statement limit.
+const LONG_DOCUMENT = Array.from({ length: 560 }, (_, index) => `Lesson ${index}: it's "quoted"; -- not SQL ខ្មែរ 😀 ${"x".repeat(120)}`).join("\n\n");
 
 const source = await createLocalD1Db();
 const sourceD1 = source.d1 as unknown as RawD1;
@@ -73,8 +68,8 @@ async function seed() {
     NOW,
   );
   await run(
-    "INSERT INTO lessons (id, course_id, section_id, type, title, duration_seconds, document_body, created_at, updated_at) " +
-      "VALUES (?, ?, ?, 'document', ?, ?, ?, ?, ?)",
+    "INSERT INTO lessons (id, course_id, section_id, type, title, slug, duration_seconds, document_body, created_at, updated_at) " +
+      "VALUES (?, ?, ?, 'document', ?, 'a-long-lesson', ?, ?, ?, ?)",
     "lesson-doc",
     "course-1",
     "section-1",

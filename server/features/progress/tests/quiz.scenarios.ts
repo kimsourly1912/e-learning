@@ -12,6 +12,7 @@ import { getQuiz, submitQuiz } from "#server/features/progress/quiz.service";
 import type { Db } from "#server/utils/db";
 import { addAllTypesQuiz, ALL_TYPE_QUESTIONS, AUTHOR, buildLearnerCourse, errorOf, newLearner, NEXT_DAY, removeLessonAsAuthor, T0, unpublish, VISITOR } from "./fixtures";
 import { quizAnswers } from "./quiz-answers";
+import { createMemoryFileStore } from "#server/testing/files";
 
 const SECOND = 1000;
 
@@ -75,7 +76,7 @@ export function defineQuizTests(getDb: () => Db) {
     expect(await db.select({ badge: userBadges.badge }).from(userBadges).where(eq(userBadges.userId, userId)).all()).toEqual([{ badge: "first_lesson" }]);
 
     // The lesson ticks in the player.
-    const page = await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: quizId, now: T0 + 2 * SECOND });
+    const page = await openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseSlug: course.slug, lessonId: quizId, now: T0 + 2 * SECOND });
     expect(page.lesson.completed).toBe(true);
     expect(page.sections[0]!.lessons.find((lesson) => lesson.id === quizId)?.completed).toBe(true);
     expect((await getQuiz({ db, actor: learner, lessonId: quizId })).completed).toBe(true);
@@ -178,7 +179,7 @@ export function defineQuizTests(getDb: () => Db) {
     expect(await errorOf(submitQuiz({ db, actor: VISITOR, input: { lessonId: quizId, answers }, now: T0 }))).toMatchObject({ code: "UNAUTHENTICATED" });
 
     const stranger = await newLearner(db, `${userId}-stranger`);
-    await openLesson({ db, actor: learner, courseSlug: course.slug, lessonId: quizId, now: T0 });
+    await openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseSlug: course.slug, lessonId: quizId, now: T0 });
     await unpublish(db, course.courseId);
     expect((await getQuiz({ db, actor: learner, lessonId: quizId })).questions).toHaveLength(6);
     expect(await submitQuiz({ db, actor: learner, input: { lessonId: quizId, answers }, now: T0 })).toMatchObject({ passed: true, saved: true });

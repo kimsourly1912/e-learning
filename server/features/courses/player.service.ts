@@ -1,6 +1,5 @@
 import type { Db } from "#server/utils/db";
-import type { DocNode } from "./document.rules";
-import { documentImageKeys } from "./document.rules";
+import { markdownImageKeys } from "./document.rules";
 import { buildOutline } from "./catalog.rules";
 import { listVisibleLessonsOfCourse } from "./catalog.repository";
 import { fileUrl } from "./files.rules";
@@ -94,16 +93,23 @@ export async function findPlayerLessons(options: { db: Db; ids: string[] }): Pro
 
 export type PlayerLessonContent =
   | { type: "video"; video: { source: "youtube" | "vimeo" | "stream"; ref: string } }
-  | { type: "document"; document: DocNode; hasPdf: boolean }
+  | { type: "document"; document: PlayerDocument; hasPdf: boolean }
   | { type: "quiz" };
 
-/** A visible lesson's content, or undefined. The document is the sanitized editor JSON saved by the author. */
+/** What the player needs to load a document's render tree (loadDocumentTree), only when it may be shown. */
+export interface PlayerDocument {
+  lessonId: string;
+  version: number;
+  markdown: string;
+}
+
+/** A visible lesson's content, or undefined. A document's tree is read only once access allows it (progress). */
 export async function getPlayerLessonContent(options: { db: Db; courseId: string; lessonId: string }): Promise<PlayerLessonContent | undefined> {
   const row = await findVisibleLessonContent(options);
   if (!row) return undefined;
   if (row.type === "video" && row.videoSource && row.videoRef) return { type: "video", video: { source: row.videoSource, ref: row.videoRef } };
   if (row.type === "document" && row.documentBody !== null) {
-    return { type: "document", document: JSON.parse(row.documentBody) as DocNode, hasPdf: row.pdfKey !== null };
+    return { type: "document", document: { lessonId: row.id, version: row.version, markdown: row.documentBody }, hasPdf: row.pdfKey !== null };
   }
   return { type: "quiz" };
 }
@@ -119,7 +125,7 @@ export async function playerLessonShowsImage(options: { db: Db; courseId: string
   const { key, ...rest } = options;
   const row = await findVisibleLessonContent(rest);
   if (row?.type !== "document" || row.documentBody === null) return false;
-  return documentImageKeys(JSON.parse(row.documentBody) as DocNode).includes(key);
+  return markdownImageKeys({ lessonId: row.id, markdown: row.documentBody }).includes(key);
 }
 
 /** Section titles by id, in outline order, removed sections too (exam section scores, M10). */

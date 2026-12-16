@@ -11,6 +11,7 @@ import { session, user } from "#server/db/schema/auth";
 import type { EmailPayload } from "#server/features/outbox";
 import { createTestDb } from "#server/testing/db";
 import type { Db } from "#server/utils/db";
+import { createMemoryFileStore } from "#server/testing/files";
 
 // The real Better Auth config (createAuth) on SQLite built from the real migrations.
 
@@ -122,7 +123,7 @@ describe("sign-up", () => {
     const actor = await actorFromHeaders({ auth, headers, now: Date.now() });
     if (actor.kind !== "user") throw new Error("expected a user");
     const course = await buildLearnerCourse(db, { slug: "verify-replay" });
-    await openLesson({ db, actor, courseSlug: course.slug, lessonId: course.documentId, now: Date.now() });
+    await openLesson({ files: createMemoryFileStore().store, db, actor, courseSlug: course.slug, lessonId: course.documentId, now: Date.now() });
     await completeDocument({ db, actor, lessonId: course.documentId, now: Date.now() });
     expect(await db.select().from(pointEvents).all()).toEqual([]);
 

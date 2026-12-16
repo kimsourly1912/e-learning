@@ -78,7 +78,8 @@ describe("courses", () => {
     expect(await db.select().from(courses).all()).toHaveLength(0);
     expect(await db.select().from(sections).all()).toHaveLength(0);
     expect(await db.select().from(lessons).all()).toHaveLength(0);
-    expect(await r2DeleteKeys()).toEqual([...files.keys()].sort());
+    // The cover, the PDF and the document's render trees: version 1's when the PDF upload bumped it, then the last.
+    expect(await r2DeleteKeys()).toEqual([...files.keys(), `lesson-documents/${documentId}/1.f1.json`, `lesson-documents/${documentId}/${lesson.version}.f1.json`].sort());
     expect(lesson.pdfUrl).toMatch(/^\/files\/lesson-pdfs\//);
     expect(context.afterCommit).toHaveBeenLastCalledWith(expect.arrayContaining([expect.any(String), expect.any(String)]));
     const audit = await db.select().from(auditEvents).where(eq(auditEvents.targetId, courseId)).all();

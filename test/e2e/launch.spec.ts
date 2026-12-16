@@ -64,7 +64,7 @@ async function publishLaunchCourse(page: Page, goto: (url: string, options: { wa
     expectedVersion: reading.version,
     title: "Read this",
     durationSeconds: 60,
-    documentBody: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "The reading text." }] }] },
+    documentBody: "The reading text.\n",
   });
   const quiz = await rpc.lesson.create({ type: "quiz", sectionId, title: "Check it", durationSeconds: 60 });
   await rpc.question.create({ pool: "lesson", lessonId: quiz.id, question: { type: "true_false", prompt: "A primary key may repeat.", explanation: "A primary key is unique.", correct: false } });
