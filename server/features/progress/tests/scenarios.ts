@@ -379,10 +379,19 @@ export function defineProgressTests(getDb: () => Db) {
       { slug: second.slug, unpublished: true, lessonCount: 3, completedCount: 0, percentDone: 0, continueLessonId: second.videoId },
       { slug: course.slug, unpublished: false, lessonCount: 3, completedCount: 1, percentDone: 33, continueLessonId: course.documentId },
     ]);
+    // "Continue" links where the lesson is served: a video in the player, a reading of a published course on its
+    // public page (no redirect hop).
+    expect(view.inProgress[0]!.continueHref).toBe(`/learn/${second.slug}/${second.videoId}`);
+    expect(view.inProgress[1]!.continueHref).toMatch(new RegExp(`^/courses/${course.slug}/[a-z0-9-]+$`));
 
     // The last lesson removed: "continue" goes to the first lesson not done yet.
     await removeLessonAsAuthor(db, second.videoId);
-    expect((await getMyLearning({ db, actor: learner, now: T0 })).inProgress[0]).toMatchObject({ lessonCount: 2, continueLessonId: second.documentId });
+    // A reading of an unpublished course stays in the player.
+    expect((await getMyLearning({ db, actor: learner, now: T0 })).inProgress[0]).toMatchObject({
+      lessonCount: 2,
+      continueLessonId: second.documentId,
+      continueHref: `/learn/${second.slug}/${second.documentId}`,
+    });
   });
 
   it("refuses a visitor on every progress write", async () => {

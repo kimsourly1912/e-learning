@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { rpcAs, seedAuthor, seedLearner, verifyEmailLocally } from "./author-helpers";
-import { blockGoogleAds, withoutBlockedRequests } from "./ads-helpers";
+import { blockGoogleAds, blockGoogleAdsByPage, withoutBlockedRequests } from "./ads-helpers";
 import { answerAll, collectProblems, HOST, signIn, withoutHandledConflicts } from "./exam-helpers";
 
 // M14 part B on the built Worker. e2e:serve sets a test AdSense publisher id and ad unit id, so ad pages run with the
@@ -233,7 +233,7 @@ test("done when: sign up, study, pass a quiz, pass the exam and open the verify 
   const learnerContext = await browser.newContext();
   const learner = await learnerContext.newPage();
   const problems = collectProblems(learner);
-  const googleRequests = await blockGoogleAds(learner);
+  const googleRequests = await blockGoogleAdsByPage(learner);
 
   // Sign up. Turnstile's test secret still calls Cloudflare, so the real sign-up runs only with internet (CI sets
   // E2E_NETWORK=1); without it a seeded learner stands in, and the rest of the flow is the same.
@@ -262,10 +262,10 @@ test("done when: sign up, study, pass a quiz, pass the exam and open the verify 
   await expect(learner.getByText("The reading text.")).toBeVisible();
   await learner.getByTestId("mark-complete").click();
   await expect(learner.getByTestId("document-done")).toBeVisible();
+  // The reading is an ad page, so it may ask Google for an ad; every request is recorded with the page that made it.
+  expect(googleRequests.every((request) => request.from === lessonPath)).toBe(true);
   await learner.getByTestId(`outline-lesson-${course.quizId}`).click();
   await learner.waitForURL((url) => url.pathname === `/learn/${course.slug}/${course.quizId}`);
-  // The reading's own ad request ends here: nothing after it may ask Google for an ad.
-  const readingAdRequests = googleRequests.length;
   await learner.getByTestId("quiz-question-1").getByRole("radio", { name: "False" }).click();
   await learner.getByTestId("quiz-submit").click();
   await expect(learner.getByTestId("quiz-score")).toContainText("Passed: 100%");
@@ -298,7 +298,8 @@ test("done when: sign up, study, pass a quiz, pass the exam and open the verify 
     await expectNoAds(learner, path);
   }
 
-  expect(googleRequests.slice(readingAdRequests)).toEqual([]);
+  // No page but the reading asked for an ad: not the quiz, exam, verify, settings, legal or My learning page.
+  expect(googleRequests.filter((request) => request.from !== lessonPath)).toEqual([]);
   expect(withoutHandledConflicts(withoutBlockedRequests(problems))).toEqual([]);
   await learnerContext.close();
 });

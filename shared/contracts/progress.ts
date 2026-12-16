@@ -94,6 +94,8 @@ export const myLearningCourseSchema = v.object({
   percentDone: v.number(),
   /** Where "Continue" goes; null when the course has no lessons now. */
   continueLessonId: v.nullable(v.string()),
+  /** That lesson's address: a reading's public page, else the player. Null with continueLessonId. */
+  continueHref: v.nullable(v.string()),
   startedAt: v.number(),
   lastActivityAt: v.number(),
   /** Set when the final exam was passed (M10). */

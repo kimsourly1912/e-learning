@@ -2,7 +2,7 @@ import type { LessonPageView, LessonStateView, MyLearningCourse, MyPoints } from
 import type { DocumentTree } from "#shared/documents";
 import { lessonHref } from "#shared/utils/lesson-pages";
 import { lessonNeedsAccount } from "#server/features/courses";
-import type { PlayerCourse, PlayerLessonContent, PlayerOutline } from "#server/features/courses";
+import type { PlayerCourse, PlayerLessonContent, PlayerOutline, VisibleLessonRef } from "#server/features/courses";
 import type { PointsSummary } from "#server/features/points";
 import type { PlayerMode } from "./progress.rules";
 import { continueLessonId, percentDone } from "./progress.rules";
@@ -98,13 +98,16 @@ export function toLessonStateView(parts: LessonStateParts): LessonStateView {
 export interface MyLearningCourseParts {
   course: PlayerCourse;
   progress: { startedAt: number; lastActivityAt: number; lastLessonId: string | null; completedAt: number | null };
-  /** Visible lesson ids in outline order. */
-  lessonIds: readonly string[];
+  /** Visible lessons in outline order. */
+  lessons: readonly VisibleLessonRef[];
   completedIds: ReadonlySet<string>;
 }
 
 export function toMyLearningCourse(parts: MyLearningCourseParts): MyLearningCourse {
-  const { course, progress, lessonIds, completedIds } = parts;
+  const { course, progress, lessons, completedIds } = parts;
+  const lessonIds = lessons.map((lesson) => lesson.id);
+  const continueId = continueLessonId({ lessonIds, completedIds, lastLessonId: progress.lastLessonId });
+  const continueLesson = lessons.find((lesson) => lesson.id === continueId);
   const completedCount = lessonIds.filter((id) => completedIds.has(id)).length;
   return {
     slug: course.slug,
@@ -114,7 +117,11 @@ export function toMyLearningCourse(parts: MyLearningCourseParts): MyLearningCour
     lessonCount: lessonIds.length,
     completedCount,
     percentDone: percentDone({ completed: completedCount, total: lessonIds.length }),
-    continueLessonId: continueLessonId({ lessonIds, completedIds, lastLessonId: progress.lastLessonId }),
+    continueLessonId: continueId,
+    // A reading of a published course opens on its public page; any other lesson in the player (no redirect hop).
+    continueHref: continueLesson
+      ? lessonHref({ courseSlug: course.slug, coursePublished: course.status === "published", lesson: continueLesson })
+      : null,
     startedAt: progress.startedAt,
     lastActivityAt: progress.lastActivityAt,
     completedAt: progress.completedAt,

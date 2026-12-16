@@ -35,6 +35,8 @@ export const meContinueSchema = v.object({
   title: v.string(),
   coverUrl: v.nullable(v.string()),
   lessonId: v.string(),
+  /** The lesson's address: a reading's public page, else the player. */
+  href: v.string(),
   percentDone: v.number(),
 });
 

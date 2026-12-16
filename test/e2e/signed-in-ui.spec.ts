@@ -71,6 +71,7 @@ test("signed-in extras: header chip and avatar, card bar, Continue on home, asid
   await expect(learner.getByTestId("home-hero-image")).toHaveCount(0);
   await expect(learner.getByTestId("continue-learning-percent")).toHaveText("50% done");
   await expect(learner.getByTestId("home-streak")).toContainText("Streak: 1 day");
+  await expect(learner.getByTestId("continue-learning-link")).toHaveAttribute("href", resumePath);
   await learner.getByTestId("continue-learning-link").click();
   await learner.waitForURL(`${HOST}${resumePath}`);
 

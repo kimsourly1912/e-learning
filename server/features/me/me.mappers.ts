@@ -39,8 +39,15 @@ export function toMeSummary(parts: MeSummaryParts): MeSummaryView {
     profile: profile ? { nickname: profile.nickname, avatarId: profile.avatarId } : null,
     points: learning.points ? { totalPoints: learning.points.totalPoints, currentStreak: learning.points.currentStreak } : null,
     continueLearning:
-      resume && resume.continueLessonId !== null
-        ? { slug: resume.slug, title: resume.title, coverUrl: resume.coverUrl, lessonId: resume.continueLessonId, percentDone: resume.percentDone }
+      resume && resume.continueLessonId !== null && resume.continueHref !== null
+        ? {
+            slug: resume.slug,
+            title: resume.title,
+            coverUrl: resume.coverUrl,
+            lessonId: resume.continueLessonId,
+            href: resume.continueHref,
+            percentDone: resume.percentDone,
+          }
         : null,
     courses,
   };

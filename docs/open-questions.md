@@ -12,6 +12,12 @@ keep this progress." Part B kept the count and changed the second sentence: "You
 save your progress." Recommendation: keep the count, since it tells the visitor what they would lose. If you want the
 spec's sentence alone, it is one line in `app/pages/learn/[courseSlug]/[lessonId].vue` and one in `test/e2e/learn.spec.ts`.
 
+### Later: a saved reading link after its course is unpublished (M16 part B review)
+
+The public page of a reading then answers 404, and the 404 page has no way back for a learner who started the course
+(they can still read it in the player). Suggested fix: a link to My learning on that 404. The owner chose to leave it
+for later (Dec 16).
+
 ## Answered
 
 ### May document links point to a heading on the same page? (answered 2026-12-16, M16 part A)
