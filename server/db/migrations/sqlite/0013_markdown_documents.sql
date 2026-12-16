@@ -23,6 +23,147 @@ CREATE TABLE `_m15_lesson_values` (
 );
 --> statement-breakpoint
 -- m15-values:begin
+INSERT INTO `_m15_lesson_values` (`id`, `version`, `slug`, `markdown`) VALUES ('01a278d2-6896-7555-9a14-918a473aedd9', 1, 'welcome-to-the-course', NULL);
+--> statement-breakpoint
+INSERT INTO `_m15_lesson_values` (`id`, `version`, `slug`, `markdown`) VALUES ('01a278d2-6899-702c-ab53-43e176b90bf6', 2, 'your-first-html-page', '## What is HTML?
+
+HTML describes what is on a page: headings, text, links, images and forms. The browser reads it and draws the page.
+
+```html
+<!doctype html>
+<html>
+  <body>
+    <h1>Hello</h1>
+    <p>My first page.</p>
+  </body>
+</html>
+```
+
+## Tags you will use most
+
+- h1 to h6 for headings
+- p for a paragraph
+- a for a link
+- img for an image
+- ul, ol and li for lists
+');
+--> statement-breakpoint
+INSERT INTO `_m15_lesson_values` (`id`, `version`, `slug`, `markdown`) VALUES ('01a278d2-689c-701b-9244-a36e2ee25004', 1, 'check-html', NULL);
+--> statement-breakpoint
+INSERT INTO `_m15_lesson_values` (`id`, `version`, `slug`, `markdown`) VALUES ('01a278d2-68b4-7480-bbe6-4e6e4b039f5e', 1, 'colors-and-layout', NULL);
+--> statement-breakpoint
+INSERT INTO `_m15_lesson_values` (`id`, `version`, `slug`, `markdown`) VALUES ('01a278d2-68b5-7650-8d94-b609f1cab56d', 2, 'selectors-and-the-box-model', '## Selectors
+
+A CSS rule picks elements with a selector, then sets their properties.
+
+```css
+.card {
+  padding: 16px;
+  border: 1px solid #ddd;
+  color: #222;
+}
+```
+
+## The box model
+
+- content: the text or image
+- padding: space inside the border
+- border: the line around the box
+- margin: space outside the border
+');
+--> statement-breakpoint
+INSERT INTO `_m15_lesson_values` (`id`, `version`, `slug`, `markdown`) VALUES ('01a278d2-68b7-76bd-9123-5ce5f4a16907', 1, 'check-css', NULL);
+--> statement-breakpoint
+INSERT INTO `_m15_lesson_values` (`id`, `version`, `slug`, `markdown`) VALUES ('01a278d2-68c6-7477-b5fd-1430ff128b48', 1, 'making-a-page-react', NULL);
+--> statement-breakpoint
+INSERT INTO `_m15_lesson_values` (`id`, `version`, `slug`, `markdown`) VALUES ('01a278d2-68c7-744d-949a-c2a5962dfdee', 2, 'variables-and-events', '## A click handler
+
+JavaScript can listen for what the visitor does and change the page.
+
+```js
+const button = document.querySelector("button");
+let count = 0;
+button.addEventListener("click", () => {
+  count += 1;
+  button.textContent = `Clicked ${count} times`;
+});
+```
+
+- const: a name you don''t reassign
+- let: a name you can change
+- addEventListener: run code when something happens
+');
+--> statement-breakpoint
+INSERT INTO `_m15_lesson_values` (`id`, `version`, `slug`, `markdown`) VALUES ('01a278d2-68c8-7444-8078-f12c4ed10e26', 2, 'check-javascript', NULL);
+--> statement-breakpoint
+INSERT INTO `_m15_lesson_values` (`id`, `version`, `slug`, `markdown`) VALUES ('01a278d2-68e0-719d-9373-01508e4045a8', 1, 'what-is-a-database', NULL);
+--> statement-breakpoint
+INSERT INTO `_m15_lesson_values` (`id`, `version`, `slug`, `markdown`) VALUES ('01a278d2-68e1-74c1-aa7a-e9fc5570520d', 2, 'rows-columns-and-keys', '## Rows, columns and keys
+
+A table stores rows. Each row has the same columns.
+
+A primary key gives every row its own id, so you can point at it from other tables.
+');
+--> statement-breakpoint
+INSERT INTO `_m15_lesson_values` (`id`, `version`, `slug`, `markdown`) VALUES ('01a278d2-68e3-7576-a300-da470527c9cd', 1, 'check-tables', NULL);
+--> statement-breakpoint
+INSERT INTO `_m15_lesson_values` (`id`, `version`, `slug`, `markdown`) VALUES ('01a278d2-68f7-7756-bad6-ac8abda2196d', 1, 'joining-two-tables', NULL);
+--> statement-breakpoint
+INSERT INTO `_m15_lesson_values` (`id`, `version`, `slug`, `markdown`) VALUES ('01a278d2-68f8-7249-ac32-87a0192876b3', 2, 'group-by-in-plain-words', '## GROUP BY in plain words
+
+GROUP BY puts rows with the same value together.
+
+Then COUNT, SUM or AVG gives one number per group.
+');
+--> statement-breakpoint
+INSERT INTO `_m15_lesson_values` (`id`, `version`, `slug`, `markdown`) VALUES ('01a278d2-68fa-7295-92a5-7cc942c07363', 1, 'check-joins', NULL);
+--> statement-breakpoint
+INSERT INTO `_m15_lesson_values` (`id`, `version`, `slug`, `markdown`) VALUES ('01a278d2-6912-74c4-8a91-169f1ab24db9', 1, 'why-version-control', NULL);
+--> statement-breakpoint
+INSERT INTO `_m15_lesson_values` (`id`, `version`, `slug`, `markdown`) VALUES ('01a278d2-6912-74c4-8a91-1c92ce86b631', 2, 'add-commit-log', '## add, commit, log
+
+git add picks the changes to save.
+
+git commit saves them with a message. git log shows the history.
+');
+--> statement-breakpoint
+INSERT INTO `_m15_lesson_values` (`id`, `version`, `slug`, `markdown`) VALUES ('01a278d2-6914-75b3-9bc9-489001f7c74b', 1, 'check-commits', NULL);
+--> statement-breakpoint
+INSERT INTO `_m15_lesson_values` (`id`, `version`, `slug`, `markdown`) VALUES ('01a278d2-6926-7033-9bca-d8828d523743', 1, 'branches-in-practice', NULL);
+--> statement-breakpoint
+INSERT INTO `_m15_lesson_values` (`id`, `version`, `slug`, `markdown`) VALUES ('01a278d2-6927-7241-aebe-d7ff0321cf96', 2, 'pull-requests', '## Pull requests
+
+A pull request asks to merge one branch into another.
+
+Others can review the changes and leave comments before the merge.
+');
+--> statement-breakpoint
+INSERT INTO `_m15_lesson_values` (`id`, `version`, `slug`, `markdown`) VALUES ('01a278d2-6929-762c-b54e-b240012625d6', 1, 'check-branches', NULL);
+--> statement-breakpoint
+INSERT INTO `_m15_lesson_values` (`id`, `version`, `slug`, `markdown`) VALUES ('01a278d2-6940-708e-bb97-ce33939adb36', 1, 'who-are-you-selling-to', NULL);
+--> statement-breakpoint
+INSERT INTO `_m15_lesson_values` (`id`, `version`, `slug`, `markdown`) VALUES ('01a278d2-6941-71c9-b912-ec3a39b199cf', 2, 'simple-customer-profiles', '## Simple customer profiles
+
+Write down who buys from you: age, place, what they need.
+
+Use this profile to choose where and how you post.
+');
+--> statement-breakpoint
+INSERT INTO `_m15_lesson_values` (`id`, `version`, `slug`, `markdown`) VALUES ('01a278d2-6942-77b8-803c-a0d71f8f6b61', 1, 'check-customers', NULL);
+--> statement-breakpoint
+INSERT INTO `_m15_lesson_values` (`id`, `version`, `slug`, `markdown`) VALUES ('01a278d2-6953-7536-a1c3-a218c533d594', 1, 'reading-your-numbers', NULL);
+--> statement-breakpoint
+INSERT INTO `_m15_lesson_values` (`id`, `version`, `slug`, `markdown`) VALUES ('01a278d2-6953-7536-a1c3-aa88eccc1d15', 2, 'clicks-reach-and-sales', '## Clicks, reach and sales
+
+Reach is how many people saw a post. Clicks show interest.
+
+Sales tell you what really worked. Compare them each week.
+');
+--> statement-breakpoint
+INSERT INTO `_m15_lesson_values` (`id`, `version`, `slug`, `markdown`) VALUES ('01a278d2-6955-7419-9370-9da1f7bb00fc', 1, 'check-numbers', NULL);
+--> statement-breakpoint
+INSERT INTO `_m15_lesson_values` (`id`, `version`, `slug`, `markdown`) VALUES ('01a27cff-059c-743a-a714-bfe541c8e8f2', 1, 'qwe', '');
+--> statement-breakpoint
 -- m15-values:end
 INSERT INTO `batch_guard` (`name`, `expected`, `actual`)
 SELECT 'm15_lesson_values',
