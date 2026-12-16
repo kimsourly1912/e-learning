@@ -61,6 +61,7 @@ interface PublishedCourse {
   slug: string;
   videoId: string;
   documentId: string;
+  documentSlug: string;
 }
 
 /** A published course built through the author API: a 12 s YouTube video and a document, and a pool of 20. */
@@ -97,7 +98,7 @@ async function publishCourse(page: Page, goto: (url: string, options: { waitUnti
     await rpc.question.create({ pool: "exam", sectionId, question: { type: "true_false", prompt: `Claim ${n}`, explanation: null, correct: n % 2 === 0 } });
   }
   await rpc.course.publish({ id: course.id, expectedVersion: course.version });
-  return { slug, videoId: video.id, documentId: document.id };
+  return { slug, videoId: video.id, documentId: document.id, documentSlug: document.slug };
 }
 
 async function signIn(page: Page, email: string, password: string) {
@@ -140,6 +141,8 @@ test("a signed-in learner's video completes at 90% from real-time heartbeats, an
   await useYouTubeStandIn(context);
   const learner = await context.newPage();
   const problems = collectProblems(learner);
+  // The reading's public page is an ad page (M16): its ad script must not reach Google from here.
+  await blockGoogleAds(learner);
 
   const lessonPath = `/learn/${course.slug}/${course.videoId}`;
   await learner.goto(`${HOST}/sign-in?returnTo=${encodeURIComponent(lessonPath)}`);
@@ -155,7 +158,9 @@ test("a signed-in learner's video completes at 90% from real-time heartbeats, an
   await expect(learner.getByTestId("course-percent")).toContainText("1 of 2 done · 50%");
   await expect(learner.getByTestId("video-90-note")).toHaveCount(0);
 
+  // The reading opens on its public page (M16), a full page load, with Mark as complete once the learner's state loads.
   await outlineLesson(learner, course.documentId).click();
+  await waitForPath(learner, `/courses/${course.slug}/${course.documentSlug}`);
   await expect(learner.getByText("The reading text.")).toBeVisible();
   await learner.getByTestId("mark-complete").click();
   await expect(learner.getByTestId("document-done")).toBeVisible();
@@ -163,7 +168,7 @@ test("a signed-in learner's video completes at 90% from real-time heartbeats, an
 
   await learner.getByRole("link", { name: "My learning" }).click();
   await expect(learner.getByTestId(`my-course-${course.slug}`)).toContainText("All lessons done");
-  expect(problems).toEqual([]);
+  expect(withoutBlockedRequests(problems)).toEqual([]);
   await context.close();
 });
 
@@ -195,7 +200,7 @@ test("a visitor watches a video, gets the prompts, signs in and lands back on th
 
   // Prompt 4 after a reload; once closed it stays closed on this page for this visit.
   await visitor.reload();
-  const hint = visitor.getByTestId("sign-up-prompt").filter({ hasText: "You watched 1 of 1 video. Sign up to keep this progress." });
+  const hint = visitor.getByTestId("sign-up-prompt").filter({ hasText: "You watched 1 of 1 video. Sign up free to save your progress." });
   await expect(hint).toBeVisible();
   await hint.getByRole("button", { name: "Close" }).click();
   await expect(hint).toHaveCount(0);
@@ -203,10 +208,11 @@ test("a visitor watches a video, gets the prompts, signs in and lands back on th
   await expect(visitor.getByTestId("lesson-outline")).toBeVisible();
   await expect(visitor.getByTestId("sign-up-prompt")).toHaveCount(0);
 
-  // M16: documents are open to visitors (no lock). Their public page and its end card are part B's (M16).
+  // M16: documents are open to visitors (no lock), on their public page with the sign-up card at the end.
   await outlineLesson(visitor, course.documentId).click();
+  await waitForPath(visitor, `/courses/${course.slug}/${course.documentSlug}`);
   await expect(visitor.getByText("The reading text.")).toBeVisible();
-  await expect(visitor.getByText("Sign up free to open this reading.")).toHaveCount(0);
+  await expect(visitor.getByTestId("sign-up-prompt")).toContainText("Sign up free to save your progress, take the quiz and earn a certificate.");
 
   // Prompt 7: sign in and come back to the video lesson, with the video carried over.
   await visitor.goto(`${HOST}/sign-in?returnTo=${encodeURIComponent(lessonPath)}`);

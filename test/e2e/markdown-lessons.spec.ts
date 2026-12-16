@@ -1,5 +1,6 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { GOOGLE_AD_HOSTS, withoutBlockedRequests } from "./ads-helpers";
 import { rpcAs, seedAuthor, seedLearner } from "./author-helpers";
 
 // M15 part B's "done when" on the built Worker: an author writes Markdown (a code block, a diagram, a video, an image),
@@ -64,7 +65,7 @@ async function draftCourse(page: Page, suffix: string) {
   course = await rpc.section.create({ courseId: course.id, title: "Start here" });
   const sectionId = course.sections[0]?.id ?? "";
   const lesson = await rpc.lesson.create({ type: "document", sectionId, title: "Read this", durationSeconds: 120 });
-  return { rpc, course: { courseId: course.id, slug, title, sectionId, lessonId: lesson.id, lessonUrl: `/author/courses/${course.id}/lessons/${lesson.id}` } };
+  return { rpc, course: { courseId: course.id, slug, title, sectionId, lessonId: lesson.id, lessonSlug: lesson.slug, lessonUrl: `/author/courses/${course.id}/lessons/${lesson.id}` } };
 }
 
 type Rpc = Awaited<ReturnType<typeof draftCourse>>["rpc"];
@@ -88,13 +89,15 @@ async function publish(rpc: Rpc, course: { courseId: string; slug: string; title
   await rpc.course.publish({ id: course.courseId, expectedVersion: view.version });
 }
 
-/** A learner in a fresh browser context; the players' hosts answer with an empty page (no network in CI). */
+/** A learner in a fresh browser context; the players' hosts answer with an empty page and Google's ad hosts are blocked (no network in CI). */
 async function learnerPage(browser: import("@playwright/test").Browser, suffix: string, lessonPath: string) {
   const email = `md-learner-${suffix}@example.com`;
   const password = "learner password long enough";
   await seedLearner(email, password);
   const context: BrowserContext = await browser.newContext();
   await context.route("https://www.youtube-nocookie.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>player</title>" }));
+  // A published reading is an ad page (M16): its ad script never reaches Google from a test.
+  await context.route(GOOGLE_AD_HOSTS, (route) => route.abort());
   const page = await context.newPage();
   await signIn(page, email, password, lessonPath);
   return page;
@@ -120,9 +123,16 @@ test("an author writes Markdown, previews and saves it, and a learner sees highl
   await expect(page.getByText("Lesson saved", { exact: true })).toBeVisible();
   await publish(rpc, course, suffix);
 
-  const learner = await learnerPage(browser, suffix, `/learn/${course.slug}/${course.lessonId}`);
+  // A published reading has its own public page (M16); its old player address sends the browser there with a 301
+  // that is kept an hour at most.
+  const publicPath = `/courses/${course.slug}/${course.lessonSlug}`;
+  const learner = await learnerPage(browser, suffix, publicPath);
   const problems = collectProblems(learner);
-  await learner.goto(`${HOST}/learn/${course.slug}/${course.lessonId}`, { waitUntil: "networkidle" });
+  const response = await learner.goto(`${HOST}/learn/${course.slug}/${course.lessonId}`, { waitUntil: "networkidle" });
+  expect(new URL(learner.url()).pathname).toBe(publicPath);
+  const redirect = await response?.request().redirectedFrom()?.response();
+  expect(redirect?.status()).toBe(301);
+  expect(redirect?.headers()["cache-control"]).toBe("public, max-age=3600");
   const document = learner.getByTestId("lesson-document");
   await expect(document.getByText("The reading text.")).toBeVisible();
 
@@ -144,7 +154,7 @@ test("an author writes Markdown, previews and saves it, and a learner sees highl
   await expect(learner.locator("iframe[src*='youtube-nocookie.com/embed/dQw4w9WgXcQ']")).toBeVisible();
 
   // No hydration warning, CSP violation or script error on the page.
-  expect(problems.filter((problem) => !/youtube|favicon/i.test(problem))).toEqual([]);
+  expect(withoutBlockedRequests(problems).filter((problem) => !/youtube|favicon/i.test(problem))).toEqual([]);
   await learner.context().close();
 });
 
@@ -212,8 +222,9 @@ test("an author uploads an image, saves, and the learner sees it", async ({ page
   await expect(page.getByText("Lesson saved", { exact: true })).toBeVisible();
   await publish(rpc, course, suffix);
 
-  const learner = await learnerPage(browser, suffix, `/learn/${course.slug}/${course.lessonId}`);
-  await learner.goto(`${HOST}/learn/${course.slug}/${course.lessonId}`, { waitUntil: "networkidle" });
+  const publicPath = `/courses/${course.slug}/${course.lessonSlug}`;
+  const learner = await learnerPage(browser, suffix, publicPath);
+  await learner.goto(`${HOST}${publicPath}`, { waitUntil: "networkidle" });
   const image = learner.getByTestId("lesson-document").getByRole("img", { name: "A single pixel" });
   await expect(image).toBeVisible();
   await expect.poll(() => image.evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);

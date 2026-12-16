@@ -5,7 +5,12 @@ When the owner answers, move the answer into the right doc (spec, data model or 
 
 ## Waiting on the owner
 
-None right now.
+### Does the progress hint keep the video count? (M16 part B)
+
+Spec prompt 4 now reads "Sign up free to save your progress." The player showed "You watched 1 of 3 videos. Sign up to
+keep this progress." Part B kept the count and changed the second sentence: "You watched 1 of 3 videos. Sign up free to
+save your progress." Recommendation: keep the count, since it tells the visitor what they would lose. If you want the
+spec's sentence alone, it is one line in `app/pages/learn/[courseSlug]/[lessonId].vue` and one in `test/e2e/learn.spec.ts`.
 
 ## Answered
 
