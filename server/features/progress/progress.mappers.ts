@@ -1,5 +1,7 @@
-import type { LessonPageView, MyLearningCourse, MyPoints } from "#shared/contracts/progress";
+import type { LessonPageView, LessonStateView, MyLearningCourse, MyPoints } from "#shared/contracts/progress";
 import type { DocumentTree } from "#shared/documents";
+import { lessonHref } from "#shared/utils/lesson-pages";
+import { lessonNeedsAccount } from "#server/features/courses";
 import type { PlayerCourse, PlayerLessonContent, PlayerOutline } from "#server/features/courses";
 import type { PointsSummary } from "#server/features/points";
 import type { PlayerMode } from "./progress.rules";
@@ -8,14 +10,9 @@ import { continueLessonId, percentDone } from "./progress.rules";
 // What leaves the server for the lesson player and My learning. Listed fields only: no user ids, no section ids, no
 // files but the cover, nothing about questions or the exam, and no content for a visitor's locked lesson.
 
-/** Documents and quizzes need an account; videos are open to visitors (spec "Visitors and sign-up"). */
-function needsAccount(type: "video" | "document" | "quiz") {
-  return type !== "video";
-}
-
-/** A visitor on a lesson that needs an account gets no content, only the sign-up prompt. */
+/** A visitor on a lesson that needs an account (a quiz, M16) gets no content, only the sign-up prompt. */
 export function isLessonLocked(options: { mode: PlayerMode; type: "video" | "document" | "quiz" }) {
-  return options.mode === "visitor" && needsAccount(options.type);
+  return options.mode === "visitor" && lessonNeedsAccount(options.type);
 }
 
 export interface LessonPageParts {
@@ -47,8 +44,9 @@ export function toLessonPageView(parts: LessonPageParts): LessonPageView {
         type: item.type,
         title: item.title,
         durationSeconds: item.durationSeconds,
-        needsAccount: needsAccount(item.type),
+        needsAccount: lessonNeedsAccount(item.type),
         completed: completedIds.has(item.id),
+        href: lessonHref({ courseSlug: course.slug, coursePublished: course.status === "published", lesson: item }),
       })),
     })),
     lessonCount: flat.length,
@@ -62,12 +60,38 @@ export function toLessonPageView(parts: LessonPageParts): LessonPageView {
       locked,
       video: content.type === "video" ? content.video : null,
       document: content.type === "document" && !locked ? document : null,
-      hasPdf: content.type === "document" && !locked && content.hasPdf,
+      // The PDF needs an account (owner's decision, Dec 16): a visitor reads the document but gets no download.
+      hasPdf: content.type === "document" && mode !== "visitor" && content.hasPdf,
       positionSeconds,
       completed: completedIds.has(lesson.id),
     },
     previousLessonId: flat[index - 1]?.id ?? null,
     nextLessonId: flat[index + 1]?.id ?? null,
+  };
+}
+
+export interface LessonStateParts {
+  mode: "learner" | "preview";
+  outline: PlayerOutline;
+  lessonId: string;
+  completedIds: ReadonlySet<string>;
+  /** The lesson has a PDF (the caller is signed in, so they may download it). */
+  hasPdf: boolean;
+}
+
+/** The signed-in caller's state of a lesson and its course, for a public lesson page after load. */
+export function toLessonStateView(parts: LessonStateParts): LessonStateView {
+  const { mode, outline, lessonId, completedIds, hasPdf } = parts;
+  const ids = outline.sections.flatMap((section) => section.lessons.map((lesson) => lesson.id));
+  const completedLessonIds = ids.filter((id) => completedIds.has(id));
+  return {
+    mode,
+    completed: completedIds.has(lessonId),
+    pdfAllowed: hasPdf,
+    completedLessonIds,
+    lessonCount: ids.length,
+    completedCount: completedLessonIds.length,
+    percentDone: percentDone({ completed: completedLessonIds.length, total: ids.length }),
   };
 }
 

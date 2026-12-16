@@ -238,7 +238,7 @@ describe("covers", () => {
     expect(await read()).toMatchObject({ isPublic: false });
   });
 
-  it("lesson files are never public", async () => {
+  it("an image no saved document shows is never public", async () => {
     const course = await publishedCourse({ slug: "pdf-course" });
     const [row] = await db.select({ status: courses.status }).from(courses).where(eq(courses.id, course.courseId));
     expect(row?.status).toBe("published");

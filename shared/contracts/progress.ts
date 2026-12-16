@@ -19,10 +19,15 @@ export const playerLessonSummarySchema = v.object({
   type: v.picklist(LESSON_TYPES),
   title: v.string(),
   durationSeconds: v.number(),
-  /** Documents and quizzes need an account; videos are open to visitors. */
+  /** Only quizzes need an account (M16); videos and documents are open to visitors. */
   needsAccount: v.boolean(),
   /** Done by this learner (always false for visitors and the author's preview). */
   completed: v.boolean(),
+  /**
+   * Where a link to it goes (shared/utils/lesson-pages.ts lessonHref): a document of a published course opens its
+   * public page (a full page load, it has its own CSP), anything else the player.
+   */
+  href: v.string(),
 });
 
 export const playerSectionSchema = v.object({
@@ -35,11 +40,12 @@ export const playerLessonSchema = v.object({
   type: v.picklist(LESSON_TYPES),
   title: v.string(),
   durationSeconds: v.number(),
-  /** A visitor on a document or quiz: no content is sent, only the sign-up prompt. */
+  /** A visitor on a quiz: no content is sent, only the sign-up prompt. */
   locked: v.boolean(),
   video: v.nullable(v.object({ source: v.picklist(["youtube", "vimeo", "stream"]), ref: v.string() })),
-  /** A document lesson's render tree (decision 0046, shared/documents.ts DocumentTree), else null (also when locked). */
+  /** A document lesson's render tree (decision 0046, shared/documents.ts DocumentTree), else null. Visitors get it too (M16). */
   document: v.nullable(documentTreeSchema),
+  /** The lesson has a PDF and the caller may download it (signed in). Always false for a visitor. */
   hasPdf: v.boolean(),
   /** Highest video position the server credited, to resume from. */
   positionSeconds: v.number(),
@@ -60,6 +66,22 @@ export const lessonPageViewSchema = v.object({
 });
 
 export const openLessonInputSchema = v.strictObject({ courseSlug: slugSchema, lessonId: idSchema });
+
+export const lessonStateInputSchema = v.strictObject({ courseSlug: slugSchema, lessonSlug: slugSchema });
+
+/** The signed-in caller's state of one lesson, read by the public document page after load (M16). */
+export const lessonStateViewSchema = v.object({
+  /** learner: progress is saved; preview: the author, nothing is saved (no Mark as complete). */
+  mode: v.picklist(["learner", "preview"]),
+  completed: v.boolean(),
+  /** The lesson has a PDF and this caller may download it (document.download). */
+  pdfAllowed: v.boolean(),
+  /** Done lessons of the course, for the outline's ticks. */
+  completedLessonIds: v.array(v.string()),
+  lessonCount: v.number(),
+  completedCount: v.number(),
+  percentDone: v.number(),
+});
 
 export const myLearningCourseSchema = v.object({
   slug: v.string(),
@@ -128,6 +150,7 @@ export const carryoverViewSchema = v.object({
 export const documentDownloadInputSchema = v.strictObject({ courseSlug: slugSchema, lessonId: idSchema });
 
 export type LessonPageView = v.InferOutput<typeof lessonPageViewSchema>;
+export type LessonStateView = v.InferOutput<typeof lessonStateViewSchema>;
 export type PlayerSection = v.InferOutput<typeof playerSectionSchema>;
 export type PlayerLessonSummary = v.InferOutput<typeof playerLessonSummarySchema>;
 export type MyLearningView = v.InferOutput<typeof myLearningViewSchema>;
@@ -139,12 +162,18 @@ export type CarryoverInput = v.InferOutput<typeof carryoverInputSchema>;
 
 export const learnContract = {
   /**
-   * Anyone: a lesson page. Visitors get the outline and videos; documents and quizzes come back locked. A signed-in
+   * Anyone: a lesson page. Visitors get the outline, videos and documents (M16; no PDF); quizzes come back locked. A signed-in
    * learner also starts the course (no enroll step) and records where they are. The author previews any course and
    * nothing is saved. 404 COURSE_NOT_FOUND for a draft or an unpublished course the caller didn't start, 404
    * LESSON_NOT_FOUND for a removed or hidden lesson.
    */
   openLesson: contractBase.meta({ policy: "learn.openLesson" }).input(openLessonInputSchema).output(lessonPageViewSchema),
+  /**
+   * Signed in: the caller's state of a lesson, for the public document page after load (M16). A learner's call is a
+   * lesson open: it starts the course and updates "Continue", like openLesson. POST (it writes). 404 COURSE_NOT_FOUND
+   * for a course the caller may not open, 404 LESSON_NOT_FOUND for a slug that isn't a visible lesson of it.
+   */
+  lessonState: contractBase.meta({ policy: "learn.lessonState" }).input(lessonStateInputSchema).output(lessonStateViewSchema),
   /** Signed in: the learner's courses in progress and finished. */
   myLearning: contractBase.meta({ policy: "learn.myLearning" }).output(myLearningViewSchema),
 };

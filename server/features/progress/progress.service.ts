@@ -22,7 +22,7 @@ import type { Db } from "#server/utils/db";
 import type { FileStore } from "#server/utils/file-store";
 import { logError } from "#server/utils/log";
 import { pdfNotFoundError, progressChangedError } from "./progress.errors";
-import { isLessonLocked, toLessonPageView, toMyLearningCourse, toMyPoints } from "./progress.mappers";
+import { isLessonLocked, toLessonPageView, toLessonStateView, toMyLearningCourse, toMyPoints } from "./progress.mappers";
 import {
   CARRYOVER_ROWS_PER_STATEMENT,
   carryoverStatement,
@@ -65,8 +65,8 @@ export interface OpenLessonOptions {
 }
 
 /**
- * A lesson page. Anyone may call it: a visitor gets the outline and videos, with documents and quizzes locked (no
- * content sent). A signed-in learner starts the course here if it isn't started yet (any visible lesson starts it,
+ * A lesson page. Anyone may call it: a visitor gets the outline, videos and documents (M16, without the PDF), with
+ * quizzes locked (no content sent). A signed-in learner starts the course here if it isn't started yet (any visible lesson starts it,
  * owner's decision Dec 11) and records the lesson for "continue". A draft, or an unpublished course the learner never
  * started, is 404 COURSE_NOT_FOUND, the same as a missing slug; a removed or hidden lesson is 404 LESSON_NOT_FOUND.
  */
@@ -86,23 +86,77 @@ export async function openLesson(options: OpenLessonOptions) {
   ]);
   if (!content) throw lessonNotFoundError();
 
-  let completedIds = new Set<string>();
-  let positionSeconds = 0;
-  if (mode === "learner" && learnerId) {
-    await payOwedReplay({ db, actor, now });
-    const [completed, lessonRow] = await Promise.all([
-      listCompletedLessons({ db, userId: learnerId, courseId: course.id }),
-      findLessonProgress({ db, userId: learnerId, lessonId }),
-    ]);
-    completedIds = new Set(completed.map((row) => row.lessonId));
-    positionSeconds = lessonRow?.videoPositionSeconds ?? 0;
-    await runBatch({ db, steps: [{ statement: courseActivityStatement({ db, userId: learnerId, courseId: course.id, lessonId, now }) }] });
-  }
-  // A document's tree is read (or rebuilt) only when it will be sent: never for a visitor's locked page.
+  const { completedIds, positionSeconds } = mode === "learner" && learnerId
+    ? await recordLessonVisit({ db, actor, userId: learnerId, courseId: course.id, lessonId, now })
+    : { completedIds: new Set<string>(), positionSeconds: 0 };
+  // A document's tree is read (or rebuilt) only when it will be sent.
   const document = content.type === "document" && !isLessonLocked({ mode, type: "document" })
     ? await loadDocumentTree({ files, ...content.document })
     : null;
   return toLessonPageView({ mode, course, outline, lessonId, content, document, completedIds, positionSeconds });
+}
+
+interface RecordLessonVisitOptions {
+  db: Db;
+  actor: Actor;
+  /** The saving learner (savingLearnerId), never the author. */
+  userId: string;
+  courseId: string;
+  lessonId: string;
+  now: number;
+}
+
+/**
+ * A learner opened a lesson (the player, or a public document page after load): pays points still owed from before
+ * email verification, starts the course if needed and records the lesson for "Continue" (courseActivityStatement).
+ * Returns the course's completed lesson ids and this lesson's credited video position.
+ */
+async function recordLessonVisit(options: RecordLessonVisitOptions) {
+  const { db, actor, userId, courseId, lessonId, now } = options;
+  await payOwedReplay({ db, actor, now });
+  const [completed, lessonRow] = await Promise.all([
+    listCompletedLessons({ db, userId, courseId }),
+    findLessonProgress({ db, userId, lessonId }),
+  ]);
+  await runBatch({ db, steps: [{ statement: courseActivityStatement({ db, userId, courseId, lessonId, now }) }] });
+  return { completedIds: new Set(completed.map((row) => row.lessonId)), positionSeconds: lessonRow?.videoPositionSeconds ?? 0 };
+}
+
+export interface GetLessonStateOptions {
+  db: Db;
+  actor: Actor;
+  courseSlug: string;
+  lessonSlug: string;
+  now: number;
+}
+
+/**
+ * The signed-in caller's state of one lesson, asked by the public document page after it loads (M16, like me.summary
+ * in decision 0041: the page itself is the same for everyone). For a learner it is a lesson open: it starts the course
+ * and updates "Continue" exactly as openLesson does (docs/markdown-lessons.md, "Changed by the spike" item 13). The
+ * author's preview saves nothing. The same access as the player: 404 COURSE_NOT_FOUND for a course the caller may not
+ * open, 404 LESSON_NOT_FOUND for a slug that isn't a visible lesson of it.
+ */
+export async function getLessonState(options: GetLessonStateOptions) {
+  const { db, actor, courseSlug, lessonSlug, now } = options;
+  requireUserId(actor);
+  const course = await findPlayerCourse({ db, slug: courseSlug });
+  if (!course) throw courseNotFoundError();
+  const learnerId = savingLearnerId(actor);
+  const started = learnerId ? await findCourseProgress({ db, userId: learnerId, courseId: course.id }) : undefined;
+  const mode = playerAccess({ courseStatus: course.status, actor, started: started !== undefined });
+  if (mode !== "learner" && mode !== "preview") throw courseNotFoundError();
+
+  const outline = await getPlayerOutline({ db, courseId: course.id });
+  const lesson = outline.sections.flatMap((section) => section.lessons).find((item) => item.slug === lessonSlug);
+  if (!lesson) throw lessonNotFoundError();
+  const [pdfKey, visit] = await Promise.all([
+    findPlayerLessonPdfKey({ db, courseId: course.id, lessonId: lesson.id }),
+    mode === "learner" && learnerId
+      ? recordLessonVisit({ db, actor, userId: learnerId, courseId: course.id, lessonId: lesson.id, now })
+      : { completedIds: new Set<string>(), positionSeconds: 0 },
+  ]);
+  return toLessonStateView({ mode, outline, lessonId: lesson.id, completedIds: visit.completedIds, hasPdf: pdfKey !== null });
 }
 
 interface LearnerLesson {
@@ -391,7 +445,8 @@ export interface MayReadCourseFilesOptions {
 
 /**
  * Whether the caller may read a course's learner files (images a visible document shows): the author always, a
- * signed-in learner if the course is published or they started it. Visitors never (documents need an account).
+ * signed-in learner if the course is published or they started it. A visitor reads only public files (a published
+ * course's document images, decided by findStoredFile's isPublic, M16), never through this check.
  */
 export async function mayReadCourseFiles(options: MayReadCourseFilesOptions) {
   const { db, actor, course } = options;

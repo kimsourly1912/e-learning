@@ -52,18 +52,19 @@ beforeEach(async () => {
 
 describe("progress procedures", () => {
   it("refuse a visitor with 401 on every progress, My learning and document call, before reading input", async () => {
-    for (const path of ["progress/heartbeat", "progress/completeDocument", "progress/carryover", "learn/myLearning", "document/download"]) {
+    for (const path of ["progress/heartbeat", "progress/completeDocument", "progress/carryover", "learn/myLearning", "learn/lessonState", "document/download"]) {
       const result = await callRpc({ handler, context: testContext({ db }), path, input: { lessonId: "not-an-id" } });
       expect([path, result.status, result.body.code]).toEqual([path, 401, "UNAUTHENTICATED"]);
     }
   });
 
-  it("let a visitor open a video lesson, and send a locked document without its content", async () => {
+  it("let a visitor open a video and a document lesson (M16) but not the document's PDF", async () => {
     const rpc = clientAs(VISITOR);
     const video = await rpc.learn.openLesson({ courseSlug: course.slug, lessonId: course.videoId });
     expect(video).toMatchObject({ mode: "visitor", lesson: { type: "video", locked: false, video: { source: "youtube", ref: "dQw4w9WgXcQ" } } });
     const document = await rpc.learn.openLesson({ courseSlug: course.slug, lessonId: course.documentId });
-    expect(document.lesson).toMatchObject({ locked: true, document: null, hasPdf: false });
+    expect(document.lesson).toMatchObject({ locked: false, document: { format: 1 }, hasPdf: false });
+    expect(await errorOf(rpc.document.download({ courseSlug: course.slug, lessonId: course.documentId }))).toMatchObject({ code: "UNAUTHENTICATED", status: 401 });
   });
 
   it("refuse a client-sent user id or position beyond a day (strict input)", async () => {
@@ -142,5 +143,34 @@ describe("quiz procedures", () => {
 
     expect(await rpc.quiz.submit({ lessonId: course.quizId, answers })).toMatchObject({ passed: true, scorePercent: 100, completed: true, saved: true });
     expect((await rpc.learn.openLesson({ courseSlug: course.slug, lessonId: course.quizId })).lesson.completed).toBe(true);
+  });
+
+  it("learn.lessonState: a learner's read starts the course and updates Continue; ticks and the PDF follow", async () => {
+    const learner = await newLearner(db, "state");
+    const rpc = clientAs(learner);
+    const first = await rpc.learn.lessonState({ courseSlug: course.slug, lessonSlug: "reading" });
+    expect(first).toMatchObject({ mode: "learner", completed: false, pdfAllowed: false, completedLessonIds: [], completedCount: 0, percentDone: 0 });
+    const [started] = await rpc.learn.myLearning().then((view) => view.inProgress);
+    expect(started).toMatchObject({ slug: course.slug, continueLessonId: course.documentId });
+
+    await rpc.progress.completeDocument({ lessonId: course.documentId });
+    await attachPdf(course.documentId);
+    const after = await rpc.learn.lessonState({ courseSlug: course.slug, lessonSlug: "reading" });
+    expect(after).toMatchObject({ completed: true, pdfAllowed: true, completedLessonIds: [course.documentId], completedCount: 1 });
+    expect(after.lessonCount).toBeGreaterThan(1);
+  });
+
+  it("learn.lessonState: the author previews and nothing is saved; a stranger to an unpublished course gets 404", async () => {
+    const preview = await clientAs(AUTHOR).learn.lessonState({ courseSlug: course.slug, lessonSlug: "reading" });
+    expect(preview).toMatchObject({ mode: "preview", completed: false });
+    expect((await clientAs(AUTHOR).learn.myLearning()).inProgress).toEqual([]);
+
+    const starter = await newLearner(db, "starter");
+    const stranger = await newLearner(db, "stranger");
+    await clientAs(starter).learn.lessonState({ courseSlug: course.slug, lessonSlug: "reading" });
+    expect(await errorOf(clientAs(starter).learn.lessonState({ courseSlug: course.slug, lessonSlug: "no-such-lesson" }))).toMatchObject({ code: "LESSON_NOT_FOUND", status: 404 });
+    await unpublish(db, course.courseId);
+    expect(await clientAs(starter).learn.lessonState({ courseSlug: course.slug, lessonSlug: "reading" })).toMatchObject({ mode: "learner" });
+    expect(await errorOf(clientAs(stranger).learn.lessonState({ courseSlug: course.slug, lessonSlug: "reading" }))).toMatchObject({ code: "COURSE_NOT_FOUND", status: 404 });
   });
 });

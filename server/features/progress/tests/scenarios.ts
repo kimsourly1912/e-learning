@@ -102,8 +102,13 @@ export function defineProgressTests(getDb: () => Db) {
     const { db, course, learner, userId } = await setup();
     const visitorPage = await openLesson({ files: createMemoryFileStore().store, db, actor: VISITOR, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
     expect(visitorPage.mode).toBe("visitor");
-    // A visitor gets no document content, only the lock.
-    expect(visitorPage.lesson).toMatchObject({ locked: true, document: null, hasPdf: false });
+    // A visitor reads the document (M16), never the PDF; a quiz still comes back locked with no content.
+    expect(visitorPage.lesson).toMatchObject({ locked: false, document: { format: 1, nodes: expect.any(Array) }, hasPdf: false });
+    expect(visitorPage.sections.flatMap((section) => section.lessons).map((lesson) => [lesson.type, lesson.needsAccount])).toEqual(
+      expect.arrayContaining([["video", false], ["document", false], ["quiz", true]]),
+    );
+    const visitorQuiz = await openLesson({ files: createMemoryFileStore().store, db, actor: VISITOR, courseSlug: course.slug, lessonId: course.quizId, now: T0 });
+    expect(visitorQuiz.lesson).toMatchObject({ locked: true, document: null });
 
     const page = await openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
     expect(page.mode).toBe("learner");
