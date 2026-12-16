@@ -31,6 +31,11 @@ function useMeState() {
 }
 
 let waiting: Set<string> | null = null;
+/**
+ * The course slugs of each page on screen (useMeCourses), so a reset asks for them again. Without this, a sign-in
+ * check that changes the account after the page asked would leave the page with no progress (the course page's panel).
+ */
+const pageCourseSlugs = new Set<() => readonly string[]>();
 /** Counts the resets (sign-in, sign-out): an answer to a call sent before the last one is for the old account. */
 let epoch = 0;
 
@@ -82,15 +87,16 @@ export async function requestMeSummary(options: { courseSlugs?: readonly string[
 }
 
 /**
- * Forgets the answer after the account changes (sign-in, sign-out) and asks again. Until the new answer arrives the
- * summary is pending, so the header holds its chip and avatar space and the hints pick its link, instead of showing a
- * member with the previous account's answer (a visitor's: no avatar, the learner link). The header calls it.
+ * Forgets the answer after the account changes (sign-in, sign-out) and asks again, with the course slugs of the pages
+ * on screen. Until the new answer arrives the summary is pending, so the header holds its chip and avatar space and the
+ * hints pick its link, instead of showing a member with the previous account's answer (a visitor's: no avatar, the
+ * learner link). The header calls it.
  */
 export function resetMeSummary() {
   if (import.meta.server) return;
   epoch += 1;
   useMeState().value = { status: "loading", summary: null, courses: {}, switching: true };
-  void requestMeSummary();
+  void requestMeSummary({ courseSlugs: [...pageCourseSlugs].flatMap((courseSlugs) => courseSlugs()) });
 }
 
 /**
@@ -124,6 +130,7 @@ export function useMeSummary() {
  */
 export function useMeCourses(courseSlugs: () => readonly string[]) {
   onMounted(() => {
+    pageCourseSlugs.add(courseSlugs);
     void requestMeSummary({ courseSlugs: courseSlugs() });
     watch(
       courseSlugs,
@@ -132,5 +139,6 @@ export function useMeCourses(courseSlugs: () => readonly string[]) {
       },
     );
   });
+  onBeforeUnmount(() => pageCourseSlugs.delete(courseSlugs));
   return useMeSummary();
 }
