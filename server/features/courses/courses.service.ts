@@ -34,7 +34,7 @@ import type { AuthorContext } from "./courses.types";
 import { lessonFileKeys } from "./document.rules";
 import { fileKey, sniffImage } from "./files.rules";
 import { r2DeleteSteps, readUpload, withStoredFile } from "./files.service";
-import { listLessonFilesOfCourse, listLiveLessonSummaries } from "./lessons.repository";
+import { listLessonFilesOfCourse, listLiveLessonSummaries, lockLessonSlugsOfCourseStatement } from "./lessons.repository";
 import { canPublish, canUnpublish, isSlugLocked, publishProblems } from "./publish.rules";
 import { countLiveExamPool, countLiveQuestionsByLesson } from "./questions.repository";
 import { listLiveSections } from "./sections.repository";
@@ -196,7 +196,8 @@ export interface ChangeCourseStatusOptions extends AuthorContext {
  * Publishes a draft or unpublished course. The publish rules (a category, a live lesson, questions in every quiz
  * lesson, an exam pool of at least 2 x questions per try) are checked here for a clear 409 COURSE_NOT_READY, and
  * again inside the update's SQL, so a question removed by another tab in between can't slip through. The first
- * publish sets published_at, which also locks the slug (decision 0020).
+ * publish sets published_at, which also locks the slug (decision 0020); every publish locks the slugs of the course's
+ * live lessons that aren't locked yet (decision 0047), in the same batch.
  */
 export async function publishCourse(options: ChangeCourseStatusOptions) {
   const { input, ...context } = options;
@@ -214,6 +215,8 @@ export async function publishCourse(options: ChangeCourseStatusOptions) {
       db,
       steps: [
         { statement: publishCourseStatement({ db, id, expectedVersion, now }), expectRows: 1 },
+        // Its lessons become public pages now: their addresses must never change again (decision 0047).
+        { statement: lockLessonSlugsOfCourseStatement({ db, courseId: id, now }) },
         {
           statement: auditEventStatement({
             db, actorId, action: "course.publish", targetType: "course", targetId: id, metadata: { firstPublish: course.publishedAt === null }, requestId, now,

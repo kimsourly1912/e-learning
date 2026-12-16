@@ -3,10 +3,11 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { auditEvents } from "#server/db/schema/audit";
 import { courses, questions } from "#server/db/schema/courses";
 import { createTestDb } from "#server/testing/db";
+import { createMemoryFileStore } from "#server/testing/files";
 import type { Db } from "#server/utils/db";
 import { isTriggerAbort } from "#server/utils/db-errors";
 import { createCourse, getCourseView, publishCourse, unpublishCourse, updateCourse } from "#server/features/courses/courses.service";
-import { createLesson, removeLesson } from "#server/features/courses/lessons.service";
+import { createLesson, getLesson, removeLesson, updateLesson } from "#server/features/courses/lessons.service";
 import { createQuestion, removeQuestion } from "#server/features/courses/questions.service";
 import { createSection, removeSection } from "#server/features/courses/sections.service";
 import { authorContext, buildPublishableCourse, errorOf, NOW, singleChoice } from "./fixtures";
@@ -215,5 +216,44 @@ describe("slug lock (decision 0020)", () => {
     expect(isTriggerAbort(refused, "COURSE_SLUG_LOCKED")).toBe(true);
     // Writing the same slug again is fine (the course update sends every field).
     await db.update(courses).set({ slug: "free-while-draft", title: "T" }).where(eq(courses.id, course.courseId));
+  });
+});
+
+describe("lesson slug lock (decision 0047)", () => {
+  const noFiles = createMemoryFileStore().store;
+
+  it("publishing locks the slugs of the course's live lessons", async () => {
+    const context = authorContext(db);
+    const course = await buildPublishableCourse(db);
+    const before = await getLesson({ db, id: course.videoId });
+    expect(before.slugLocked).toBe(false);
+
+    await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: (await getCourseView({ db, id: course.courseId })).version } });
+    const after = await getLesson({ db, id: course.videoId });
+    // The version is left alone, so an open author tab still saves; only a slug change is refused.
+    expect(after).toMatchObject({ slugLocked: true, version: before.version });
+    const refused = await errorOf(updateLesson({ ...context, files: noFiles, input: { id: after.id, expectedVersion: after.version, title: after.title, durationSeconds: after.durationSeconds, slug: "moved" } }));
+    expect(refused).toMatchObject({ code: "SLUG_LOCKED", status: 409 });
+  });
+
+  it("a lesson added to a published course is locked at once; one added while unpublished is locked at the next publish", async () => {
+    const context = authorContext(db);
+    const course = await buildPublishableCourse(db);
+    const published = await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: course.version } });
+    const added = await createLesson({ ...context, input: { type: "document", sectionId: course.sectionId, title: "Notes", durationSeconds: 60 } });
+    expect(added.slugLocked).toBe(true);
+
+    const unpublished = await unpublishCourse({ ...context, input: { id: course.courseId, expectedVersion: published.version } });
+    const later = await createLesson({ ...context, input: { type: "document", sectionId: course.sectionId, title: "Later", durationSeconds: 60 } });
+    expect(later.slugLocked).toBe(false);
+    await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: unpublished.version } });
+    expect((await getLesson({ db, id: later.id })).slugLocked).toBe(true);
+  });
+
+  it("a lesson added to a draft is not locked", async () => {
+    const context = authorContext(db);
+    const course = await buildPublishableCourse(db);
+    const added = await createLesson({ ...context, input: { type: "document", sectionId: course.sectionId, title: "Draft notes", durationSeconds: 60 } });
+    expect(added.slugLocked).toBe(false);
   });
 });

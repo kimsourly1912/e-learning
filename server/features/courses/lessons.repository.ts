@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { lessons } from "#server/db/schema/courses";
+import { courses, lessons } from "#server/db/schema/courses";
 import type { Db } from "#server/utils/db";
 
 // Reads run; writes return statements for runBatch. Writes to a lesson only touch live ones (removed_at null).
@@ -91,7 +91,11 @@ export interface InsertLessonOptions {
   now: number;
 }
 
-/** Adds the lesson at the end of its section. The two-column key refuses a section of another course. */
+/**
+ * Adds the lesson at the end of its section. The two-column key refuses a section of another course. A lesson added to
+ * a published course is public at once, so its slug is locked in the same statement (decision 0047): the course's
+ * status is read inside the SQL, so a publish in another request can't slip between a read and this write.
+ */
 export function insertLessonStatement(options: InsertLessonOptions) {
   const { db, id, courseId, sectionId, type, title, slug, durationSeconds, videoSource, videoRef, documentBody, now } = options;
   return db.insert(lessons).values({
@@ -101,6 +105,7 @@ export function insertLessonStatement(options: InsertLessonOptions) {
     type,
     title,
     slug,
+    slugLockedAt: sql<number | null>`(select case when ${courses.status} = 'published' then ${now} end from ${courses} where ${courses.id} = ${courseId})`,
     durationSeconds,
     videoSource,
     videoRef,
@@ -199,4 +204,17 @@ export function softRemoveLessonsOfSectionStatement(options: { db: Db; sectionId
     .update(lessons)
     .set({ removedAt: now, version: sql`${lessons.version} + 1`, updatedAt: now })
     .where(and(eq(lessons.sectionId, sectionId), isNull(lessons.removedAt)));
+}
+
+/**
+ * Locks the slug of every live lesson of the course that isn't locked yet (decision 0047). Put in the publish batch:
+ * from then on the lessons are public at /courses/<course>/<lesson>. The version is left as it is, so an open author
+ * tab keeps working; a slug change from it is refused with 409 SLUG_LOCKED (the service, then the trigger).
+ */
+export function lockLessonSlugsOfCourseStatement(options: { db: Db; courseId: string; now: number }) {
+  const { db, courseId, now } = options;
+  return db
+    .update(lessons)
+    .set({ slugLockedAt: now })
+    .where(and(eq(lessons.courseId, courseId), isNull(lessons.removedAt), isNull(lessons.slugLockedAt)));
 }

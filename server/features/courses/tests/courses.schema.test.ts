@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
+import { basename } from "node:path";
 import type { Client } from "@libsql/client";
 import { beforeEach, describe, expect, it } from "vitest";
-import { createTestDb } from "#server/testing/db";
+import { createTestDb, migrationFiles } from "#server/testing/db";
 
 // The database is the last guard: these constraints hold even if the service had a bug. Raw SQL on purpose.
 
@@ -154,5 +156,28 @@ describe("questions", () => {
     await run(`update courses set status = 'unpublished' where id = 'c1'`);
     await expect(run(`update courses set slug = 'moved' where id = 'c1'`)).rejects.toThrow(/COURSE_SLUG_LOCKED/);
     await run(`update courses set slug = 'renamed', title = 'Same slug' where id = 'c1'`);
+  });
+});
+
+describe("migration 0014 (lesson slugs of published courses lock at deploy)", () => {
+  it("locks live lessons of published courses only, keeps an existing lock and is safe to run again", async () => {
+    const migration = readFileSync(migrationFiles().find((file) => basename(file).startsWith("0014_"))!, "utf8");
+    await run(`insert into categories (id, name, slug, created_at, updated_at) values ('k1', 'Data', 'data', ${NOW}, ${NOW})`);
+    await run(`update courses set category_id = 'k1', status = 'published', published_at = ${NOW} where id = 'c1'`);
+    await insertLesson(`'live', 'c1', 's1', 'quiz', 'Q', 60, null, null, null, null`);
+    await insertLesson(`'kept', 'c1', 's1', 'quiz', 'Q', 60, null, null, null, null`);
+    await run(`update lessons set slug_locked_at = 5 where id = 'kept'`);
+    await insertLesson(`'gone', 'c1', 's1', 'quiz', 'Q', 60, null, null, null, null`);
+    await run(`update lessons set removed_at = ${NOW} where id = 'gone'`);
+    await insertLesson(`'draft', 'c2', 's2', 'quiz', 'Q', 60, null, null, null, null`);
+
+    const before = Date.now();
+    await client.executeMultiple(migration);
+    await client.executeMultiple(migration);
+    const rows = (await run(`select id, slug_locked_at as lockedAt from lessons order by id`)).rows;
+    const lockedAt = Object.fromEntries(rows.map((row) => [row.id, row.lockedAt]));
+    expect(lockedAt).toMatchObject({ kept: 5, gone: null, draft: null });
+    expect(Number(lockedAt.live)).toBeGreaterThanOrEqual(before - 1000);
+    expect(Number(lockedAt.live)).toBeLessThanOrEqual(Date.now() + 1000);
   });
 });
