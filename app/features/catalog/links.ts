@@ -1,6 +1,6 @@
 // Links from the public pages into the learner side.
 
-/** The lesson page (built in M8: /learn/<course slug>/<lesson id>). */
+/** The player address of a lesson (/learn/<course slug>/<lesson id>). The server sends a published document on to its public page (301). */
 export function lessonPath(courseSlug: string, lessonId: string) {
   return `/learn/${courseSlug}/${lessonId}`;
 }

@@ -5,9 +5,33 @@ When the owner answers, move the answer into the right doc (spec, data model or 
 
 ## Waiting on the owner
 
-None right now.
+### Does the progress hint keep the video count? (M16 part B)
+
+Spec prompt 4 now reads "Sign up free to save your progress." The player showed "You watched 1 of 3 videos. Sign up to
+keep this progress." Part B kept the count and changed the second sentence: "You watched 1 of 3 videos. Sign up free to
+save your progress." Recommendation: keep the count, since it tells the visitor what they would lose. If you want the
+spec's sentence alone, it is one line in `app/pages/learn/[courseSlug]/[lessonId].vue` and one in `test/e2e/learn.spec.ts`.
+
+### Later: a saved reading link after its course is unpublished (M16 part B review)
+
+The public page of a reading then answers 404, and the 404 page has no way back for a learner who started the course
+(they can still read it in the player). Suggested fix: a link to My learning on that 404. The owner chose to leave it
+for later (Dec 16).
 
 ## Answered
+
+### May document links point to a heading on the same page? (answered 2026-12-16, M16 part A)
+
+Yes. The shared link rule (`isAllowedLinkHref` in `shared/documents.ts`, used on save and on the page) allows `#` plus a
+simple slug (`#select-basics`). `javascript:`, `data:` and anything else stay refused. Part B gives headings ids so these
+links work. Recorded in [spec.md](spec.md) under "Document lessons".
+
+### Do player addresses use the lesson slug in M16? (answered 2026-12-16, M16 part A)
+
+No. The address table in [markdown-lessons.md](markdown-lessons.md#public-access-sign-up-prompts-and-seo) says the lesson
+slug replaces the id in `/learn/<course>/<lesson>`, but M16's scope doesn't include it. The owner decided to keep lesson
+ids in player addresses for M16, since the player is `noindex`; readable player addresses are left for a later milestone.
+Recorded in [decision 0047](decisions/0047-lesson-slugs-lock-once-public.md).
 
 ### Should a `::prompt` block show its text? (answered 2026-12-16, M15 part B)
 

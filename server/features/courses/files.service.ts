@@ -84,7 +84,10 @@ export interface StoredFileRequest {
 export interface StoredFile {
   key: string;
   kind: FileKind;
-  /** Anyone may read it: the cover of a published course (plan M6). */
+  /**
+   * Anyone may read it: the cover of a published course (plan M6), and an image that a visible document lesson of a
+   * published course shows in its saved text (M16: document lessons are public pages).
+   */
   isPublic: boolean;
   /**
    * Signed-in learners who may open this course may read it too (plan M8): an image that a visible document
@@ -97,8 +100,8 @@ export interface StoredFile {
 /**
  * The stored file a URL names, or null if there is none. Only the file a row really points at is served (an old
  * cover or PDF that was replaced is not), and images only under their own lesson. Who may read is checked by the
- * caller: anyone for a public file (a published course's cover), learners of the course for `learnerCourse`, and
- * the author for everything.
+ * caller: anyone for a public file (a published course's cover, a public document's image), learners of the course
+ * for `learnerCourse` (an unpublished course they started), and the author for everything. A PDF is never public.
  */
 export async function findStoredFile(options: StoredFileRequest): Promise<StoredFile | null> {
   const { db, folder, ownerId, fileName } = options;
@@ -120,7 +123,12 @@ export async function findStoredFile(options: StoredFileRequest): Promise<Stored
     if (lesson?.type !== "document") return null;
     const shown = await playerLessonShowsImage({ db, courseId: lesson.courseId, lessonId: lesson.id, key });
     const course = shown ? await findCourse({ db, id: lesson.courseId }) : undefined;
-    return { key, kind: parsed.kind, isPublic: false, learnerCourse: course ? { id: course.id, status: course.status } : null };
+    return {
+      key,
+      kind: parsed.kind,
+      isPublic: course?.status === "published",
+      learnerCourse: course ? { id: course.id, status: course.status } : null,
+    };
   }
   return null;
 }

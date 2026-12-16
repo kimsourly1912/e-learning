@@ -109,6 +109,19 @@ describe("htmlCsp on lesson player pages", () => {
     const csp = htmlCsp({ scriptHashes: [] });
     expect(csp).not.toContain("youtube");
     expect(csp).not.toContain("vimeo");
+    expect(csp).not.toContain("ytimg");
+    expect(csp).toContain("img-src 'self' data:;");
+  });
+});
+
+describe("htmlCsp on public document lesson pages (M16, ads off)", () => {
+  it("allows the player frames and YouTube thumbnails, but no player script", () => {
+    const csp = htmlCsp({ scriptHashes: ["sha256-abc"], lessonPage: true });
+    expect(csp).toContain("frame-src https://www.youtube-nocookie.com https://player.vimeo.com");
+    expect(csp).toContain("img-src 'self' data: https://i.ytimg.com");
+    expect(csp).toContain("script-src 'self' 'sha256-abc'");
+    expect(csp).not.toContain("https://www.youtube.com");
+    expect(csp).not.toMatch(/script-src[^;]*unsafe/);
   });
 });
 

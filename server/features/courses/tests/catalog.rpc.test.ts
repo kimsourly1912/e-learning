@@ -52,7 +52,10 @@ describe("public procedures", () => {
     expect(catalog.courses.map((course) => course.slug)).toEqual(["open-course"]);
     const page = await rpc.course.getPublic({ slug: "open-course" });
     expect(page.title).toBe("Intro to SQL");
-    expect(methods).toEqual(["GET", "GET"]);
+    // M16: a document lesson's public page, for a visitor too.
+    const lesson = await rpc.lesson.getPublic({ courseSlug: "open-course", lessonSlug: "reading" });
+    expect(lesson).toMatchObject({ canonicalPath: "/courses/open-course/reading", lesson: { title: "Reading" } });
+    expect(methods).toEqual(["GET", "GET", "GET"]);
   });
 
   it("refuses a 41-character search and accepts 40", async () => {

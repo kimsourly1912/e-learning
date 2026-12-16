@@ -2,13 +2,15 @@ import { describe, expect, it } from "vitest";
 import { adsenseSlot, crossesAdBoundary, isAdPage, needsFullLoad } from "#shared/utils/ad-pages";
 
 describe("ad pages", () => {
-  it("are home, the catalog and a course page only", () => {
+  it("are home, the catalog, a course page and a public document lesson page only", () => {
     expect(isAdPage("/")).toBe(true);
     expect(isAdPage("/?q=sql")).toBe(true);
     expect(isAdPage("/courses")).toBe(true);
     expect(isAdPage("/courses?category=data")).toBe(true);
     expect(isAdPage("/courses/intro-sql")).toBe(true);
     expect(isAdPage("/courses/intro-sql#reviews")).toBe(true);
+    expect(isAdPage("/courses/intro-sql/select-basics")).toBe(true);
+    expect(isAdPage("/courses/intro-sql/select-basics?x=1#joins")).toBe(true);
   });
 
   it("never include learning, verify, legal or signed-in pages", () => {
@@ -23,7 +25,7 @@ describe("ad pages", () => {
       "/settings",
       "/sign-in",
       "/author",
-      "/courses/intro-sql/extra",
+      "/courses/intro-sql/lesson/extra",
       "/courses/",
       "/coursesx",
     ]) {
@@ -36,6 +38,9 @@ describe("ad pages", () => {
     expect(crossesAdBoundary("/leaderboard", "/")).toBe(true);
     expect(crossesAdBoundary("/", "/courses/a")).toBe(false);
     expect(crossesAdBoundary("/my-learning", "/leaderboard")).toBe(false);
+    // M16: the public lesson page and the player are on opposite sides.
+    expect(crossesAdBoundary("/courses/a/notes", "/learn/a/0190a1b2-0000-7000-8000-000000000000")).toBe(true);
+    expect(crossesAdBoundary("/courses/a", "/courses/a/notes")).toBe(false);
   });
 
   it("load a new document when ads are on and the move crosses the boundary, never on the first load", () => {

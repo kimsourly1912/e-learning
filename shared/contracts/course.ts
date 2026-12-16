@@ -102,11 +102,17 @@ export const courseCoverInputSchema = v.strictObject({
 /** One lesson in the public outline. Never carries content, questions, files or author fields. */
 export const publicLessonViewSchema = v.object({
   id: v.string(),
+  slug: v.string(),
   type: v.picklist(LESSON_TYPES),
   title: v.string(),
   durationSeconds: v.number(),
-  /** Documents and quizzes need an account (spec "Visitors and sign-up"); videos are open to visitors. */
+  /** Only quizzes need an account (M16); videos and documents are open to visitors. */
   needsAccount: v.boolean(),
+  /**
+   * Where the outline links (shared/utils/lesson-pages.ts lessonHref): a document's public page
+   * (/courses/<course>/<lesson>, a plain link search engines follow), else the player (/learn/<course>/<id>).
+   */
+  href: v.string(),
 });
 
 export const publicSectionViewSchema = v.object({

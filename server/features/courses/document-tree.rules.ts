@@ -15,6 +15,8 @@ import yaml from "@shikijs/langs-precompiled/yaml";
 import githubDark from "shiki/themes/github-dark.mjs";
 import githubLight from "shiki/themes/github-light.mjs";
 import type { ElementNode, Node as ComarkNode } from "comark";
+import { slugFromTitle } from "#shared/courses";
+import { isAllowedLinkHref } from "#shared/documents";
 import type { CodeLanguage, DocumentTree, DocumentTreeElement, DocumentTreeNode } from "#shared/documents";
 import { DOCUMENT_TREE_FORMAT } from "./document.rules";
 
@@ -105,22 +107,76 @@ function checkboxNode(node: ElementNode): DocumentTreeElement {
 /** Props Comark writes for Markdown round trips that the browser doesn't need. */
 const MARKDOWN_ONLY_PROPS: Record<string, string[]> = { ul: ["class"], li: ["class"] };
 
-function toTreeNode(node: ComarkNode): DocumentTreeNode | null {
+/** Heading levels that get an id, so a `#slug` link can jump to them. */
+const HEADING_TAGS = new Set(["h2", "h3", "h4"]);
+
+/** Heading ids start with this, so they never clash with an id the page itself uses. */
+export const HEADING_ID_PREFIX = "section-";
+
+/** Heading slugs are cut here, so `#section-<slug>-<n>` stays inside the link rule's 100 characters. */
+const HEADING_SLUG_MAX = 80;
+
+/** The text of a node and its children, in order. */
+function textOf(node: ComarkNode): string {
+  if (typeof node === "string") return node;
+  const [, , ...children] = node;
+  return children.map(textOf).join("");
+}
+
+/** The slug of a heading's text, the same rule as lesson slugs (`## Select basics` -> `select-basics`), cut at 80. */
+export function headingSlug(text: string) {
+  return slugFromTitle(text).slice(0, HEADING_SLUG_MAX).replace(/-+$/g, "");
+}
+
+/** Per tree: the heading ids given so far, so a repeat gets `-2`, `-3`. */
+interface TreeContext {
+  headingIds: Set<string>;
+}
+
+function headingId(node: ElementNode, context: TreeContext) {
+  const slug = headingSlug(textOf(node));
+  if (!slug) return undefined;
+  const base = `${HEADING_ID_PREFIX}${slug}`;
+  let id = base;
+  for (let count = 2; context.headingIds.has(id); count += 1) id = `${base}-${count}`;
+  context.headingIds.add(id);
+  return id;
+}
+
+/**
+ * A same-page link `#select-basics` points at the heading id `section-select-basics`. One that would grow past the
+ * link rule (an anchor too long for any heading id) is left as written: it jumps nowhere, as before.
+ */
+function linkHref(href: unknown) {
+  if (typeof href !== "string" || !href.startsWith("#")) return href;
+  const rewritten = `#${HEADING_ID_PREFIX}${href.slice(1)}`;
+  return isAllowedLinkHref(rewritten) ? rewritten : href;
+}
+
+function toTreeNode(node: ComarkNode, context: TreeContext): DocumentTreeNode | null {
   if (typeof node === "string") return node;
   const [tag, props, ...children] = node;
   if (tag === null) return null;
   if (tag === "pre") return codeBlockNode(node);
   if (tag === "input") return checkboxNode(node);
   const dropped = new Set(["$", ...(MARKDOWN_ONLY_PROPS[tag] ?? [])]);
-  const treeProps = Object.fromEntries(Object.entries(props).filter(([key]) => !dropped.has(key)));
-  const treeChildren = children.map(toTreeNode).filter((child): child is DocumentTreeNode => child !== null);
+  const treeProps: Record<string, unknown> = Object.fromEntries(Object.entries(props).filter(([key]) => !dropped.has(key)));
+  if (HEADING_TAGS.has(tag)) {
+    // The server names headings, never the author (markdown.rules.ts drops Comark's own ids).
+    delete treeProps.id;
+    const id = headingId(node, context);
+    if (id) treeProps.id = id;
+  }
+  if (tag === "a" && "href" in treeProps) treeProps.href = linkHref(treeProps.href);
+  const treeChildren = children.map((child) => toTreeNode(child, context)).filter((child): child is DocumentTreeNode => child !== null);
   return [tag, treeProps, ...treeChildren];
 }
 
 /** The render tree of a checked document (markdown.rules.ts checkMarkdown's `nodes`). */
 export function buildDocumentTree(nodes: readonly ComarkNode[]): DocumentTree {
+  const context: TreeContext = { headingIds: new Set() };
   return {
     format: DOCUMENT_TREE_FORMAT,
-    nodes: nodes.map(toTreeNode).filter((node): node is DocumentTreeNode => node !== null),
+    nodes: nodes.map((node) => toTreeNode(node, context)).filter((node): node is DocumentTreeNode => node !== null),
   };
 }

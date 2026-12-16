@@ -1,5 +1,6 @@
+import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { buildLessonValues, valuesSql, VALUES_BEGIN, VALUES_END, withValues } from "#server/db/m15-values";
+import { buildLessonValues, valuesSql, VALUES_BEGIN, VALUES_END, withValues, wranglerCommand } from "#server/db/m15-values";
 import type { LessonRow } from "#server/db/m15-values";
 
 const doc = (...content: unknown[]) => JSON.stringify({ type: "doc", content });
@@ -62,5 +63,15 @@ describe("valuesSql and withValues", () => {
   it("refuses a statement D1 can't run or the test helpers would split", () => {
     expect(() => valuesSql([{ id: "01", version: 1, slug: "a", markdown: "x".repeat(100_000) }])).toThrow("over 100000 bytes");
     expect(() => valuesSql([{ id: "01", version: 1, slug: "a", markdown: "--> statement-breakpoint" }])).toThrow("holds");
+  });
+});
+
+describe("wranglerCommand", () => {
+  it("runs wrangler's bin script with Node itself, so no shell or pnpm.cmd is needed on Windows", () => {
+    const command = wranglerCommand(["d1", "execute", "DB", "--command", "SELECT id, title FROM lessons"]);
+    expect(command.file).toBe(process.execPath);
+    expect(existsSync(command.args[0]!)).toBe(true);
+    expect(command.args[0]).toMatch(/wrangler[\\/]bin[\\/]wrangler\.js$/);
+    expect(command.args.slice(1)).toEqual(["d1", "execute", "DB", "--command", "SELECT id, title FROM lessons"]);
   });
 });

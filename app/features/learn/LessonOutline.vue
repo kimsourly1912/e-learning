@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import type { PlayerMode, PlayerSection } from "#shared/contracts/progress";
 import { formatDuration } from "#shared/courses";
-import { examPath, lessonPath } from "~/features/catalog";
+import { crossesPlayerBoundary } from "#shared/utils/player-pages";
+import { examPath } from "~/features/catalog";
 
-// The course outline beside a lesson: ticks for done lessons and percent done (worked out on the server on each
-// read), the current lesson marked, a lock on documents and quizzes for visitors (sign-up prompt 1), and the final
-// exam for signed-in users. Moving between lessons stays inside the player pages, so it is client-side navigation.
+// The course outline beside a lesson, in the player and on a public document page (M16): ticks for done lessons and
+// percent done (worked out on the server), the current lesson marked, a lock on quizzes for visitors (sign-up prompt
+// 1), and the final exam for signed-in users. Each lesson links to its `href` from the server: a move between two
+// player pages is client-side, a move between the player and a public document page (an ad page with its own CSP)
+// is a full page load.
 
 const props = defineProps<{
   courseSlug: string;
@@ -17,12 +20,17 @@ const props = defineProps<{
   percentDone: number;
 }>();
 
+const route = useRoute();
 const TYPE_ICONS = { video: "i-lucide-circle-play", document: "i-lucide-file-text", quiz: "i-lucide-list-checks" } as const;
 
 function iconOf(lesson: PlayerSection["lessons"][number]) {
   if (lesson.completed) return "i-lucide-circle-check";
   if (props.mode === "visitor" && lesson.needsAccount) return "i-lucide-lock";
   return TYPE_ICONS[lesson.type];
+}
+
+function isFullLoad(href: string) {
+  return crossesPlayerBoundary(route.path, href);
 }
 </script>
 
@@ -61,7 +69,8 @@ function iconOf(lesson: PlayerSection["lessons"][number]) {
           :key="lesson.id"
         >
           <NuxtLink
-            :to="lessonPath(courseSlug, lesson.id)"
+            :to="lesson.href"
+            :external="isFullLoad(lesson.href)"
             class="flex items-center gap-2 border-l-2 px-2 py-2 text-sm hover:bg-elevated"
             :class="lesson.id === currentLessonId ? 'border-inverted bg-elevated font-medium' : 'border-transparent'"
             :aria-current="lesson.id === currentLessonId ? 'page' : undefined"
@@ -84,6 +93,7 @@ function iconOf(lesson: PlayerSection["lessons"][number]) {
     <NuxtLink
       v-if="mode !== 'visitor'"
       :to="examPath(courseSlug)"
+      :external="isFullLoad(examPath(courseSlug))"
       class="mt-4 flex items-center gap-2 border-t border-default px-2 pt-4 text-sm font-medium hover:bg-elevated"
       data-testid="outline-exam"
     >

@@ -2,7 +2,7 @@
 import type { MyCertificate } from "#shared/contracts/certificate";
 import type { MyLearningCourse, MyLearningView } from "#shared/contracts/progress";
 import { setSignedIn } from "~/features/auth";
-import { lessonPath, signInPath } from "~/features/catalog";
+import { signInPath } from "~/features/catalog";
 import { MyCertificates } from "~/features/certificates";
 import { carryOverWatchedVideos } from "~/features/learn";
 import { MyPoints } from "~/features/leaderboard";
@@ -92,7 +92,7 @@ watch(data, async (result) => {
 }, { immediate: true });
 
 function continuePath(course: MyLearningCourse) {
-  return course.continueLessonId ? lessonPath(course.slug, course.continueLessonId) : `/courses/${course.slug}`;
+  return course.continueHref ?? `/courses/${course.slug}`;
 }
 </script>
 

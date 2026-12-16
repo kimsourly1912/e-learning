@@ -99,6 +99,13 @@
       "when": 1797402580143,
       "tag": "0013_markdown_documents",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1797410803687,
+      "tag": "0014_lock_published_lesson_slugs",
+      "breakpoints": true
     }
   ]
 }

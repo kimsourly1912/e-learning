@@ -12,15 +12,16 @@ import { sendApiError } from "#server/utils/send-api-error";
 const files = createBlobFileStore();
 
 // Uploaded course files from the private R2 bucket: /files/<folder>/<course or lesson id>/<file id>.<ext>.
-// The cover of a published course is public (M6: catalog and course pages). An image that a visible document lesson
-// shows in its saved text is open to signed-in learners who may open that course (M8: published, or unpublished and
-// started). Everything else (covers of drafts and unpublished courses, lesson PDFs, images the saved text doesn't
+// The cover of a published course is public (M6: catalog and course pages), and so is an image that a visible
+// document lesson of a published course shows in its saved text (M16: public lesson pages). Such an image in an
+// unpublished course is open to signed-in learners who started it (M8). Everything else (covers of drafts and unpublished courses, lesson PDFs, images the saved text doesn't
 // show) is the author's only; learners get PDFs through document.download. A file someone may not read and a missing
 // one both answer 401/403, so the route never tells a stranger whether a file exists.
 // The content type comes from the checked extension, never from stored metadata; the global security headers add
 // nosniff and a `default-src 'none'` CSP, so a file can never run as a page.
-// File names are new for every upload, so a stored file never changes. A public cover may sit in shared caches for
-// an hour (after an unpublish or a new cover it can still show there that long). A private cover (a draft or an
+// File names are new for every upload, so a stored file never changes. A public cover or lesson image may sit in
+// shared caches for an hour (after an unpublish, a new cover or an edit that drops the image it can still show there
+// that long). A private cover (a draft or an
 // unpublished course) is only ever the author's, so their browser keeps it a year. Lesson PDFs and images stay an
 // hour: a learner who loses access to the course should lose the cached copy soon too.
 function fileCacheControl(stored: StoredFile, folder: string | undefined) {

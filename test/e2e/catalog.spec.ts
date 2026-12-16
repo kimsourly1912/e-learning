@@ -125,13 +125,12 @@ test("a visitor finds a published course by category and by title, and never a d
   await expect(outline).toContainText("Welcome video");
   await expect(outline).toContainText("Reading notes");
   await expect(outline).not.toContainText("Empty quiz");
-  const locks = outline.getByTestId("lesson-locked");
-  await expect(locks).toHaveCount(1);
-  await expect(locks).toHaveAttribute("href", /^\/sign-up\?returnTo=%2Flearn%2F/);
+  // M16: only quizzes need an account, and this course's only quiz is empty (hidden), so nothing is locked.
+  await expect(outline.getByTestId("lesson-locked")).toHaveCount(0);
 
   const html = await (await visitorContext.request.get(`${HOST}/courses/${slug}`)).text();
   expect(html).toContain(title);
-  expect(html).toContain("Sign up free to open");
+  expect(html).not.toContain("Sign up free to open");
   expect(html).toContain(`<link rel="canonical" href="${HOST}/courses/${slug}">`);
   expect(html).toContain(`<meta property="og:image" content="${HOST}${coverUrl}">`);
 

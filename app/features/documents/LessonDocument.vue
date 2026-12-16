@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { MarkdownDocument } from "@comark/vue";
 import type { DocumentTree } from "#shared/documents";
-import { EMBEDS_ALLOWED } from "./embeds";
+import { AUTHOR_VIEW, EMBEDS_ALLOWED } from "./embeds";
 import { DOCUMENT_COMPONENTS } from "./prose-components";
 import { safeTree } from "./tree";
 
@@ -14,9 +14,12 @@ const props = withDefaults(defineProps<{
   tree: DocumentTree;
   /** Video blocks may load their player (the lesson player). False in the author's page, whose CSP has no frames. */
   embeds?: boolean;
-}>(), { embeds: true });
+  /** The author's editor preview: shows notes for the author (a diagram that can't be drawn). */
+  authorView?: boolean;
+}>(), { embeds: true, authorView: false });
 
 provide(EMBEDS_ALLOWED, props.embeds);
+provide(AUTHOR_VIEW, props.authorView);
 const safe = computed(() => safeTree(props.tree));
 </script>
 

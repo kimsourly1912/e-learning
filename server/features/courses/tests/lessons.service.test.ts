@@ -123,10 +123,10 @@ describe("editing lessons", () => {
       input: { id: documentId, expectedVersion: 1, title: "Reading", durationSeconds: 600, documentBody: "# Title\n\n<script>alert(1)</script>\n\n```js\nlet a = 1;\n```\n" },
     });
     expect(saved.documentBody).toBe("## Title\n\n\\<script>alert(1)\\</script>\n\n```js\nlet a = 1;\n```\n");
-    const stored = files.get(`lesson-documents/${documentId}/2.f1.json`);
+    const stored = files.get(`lesson-documents/${documentId}/2.f2.json`);
     const tree = JSON.parse(new TextDecoder().decode(stored?.body)) as { format: number; nodes: unknown[] };
-    expect(tree.format).toBe(1);
-    expect(tree.nodes.slice(0, 2)).toEqual([["h2", {}, "Title"], ["p", {}, "<script>alert(1)</script>"]]);
+    expect(tree.format).toBe(2);
+    expect(tree.nodes.slice(0, 2)).toEqual([["h2", { id: "section-title" }, "Title"], ["p", {}, "<script>alert(1)</script>"]]);
   });
 
   it("queues the old version's render tree for deletion on every save of a document", async () => {
@@ -135,14 +135,14 @@ describe("editing lessons", () => {
     await updateLesson({ ...context, files: noFiles, input: { id: documentId, expectedVersion: 1, title: "Reading", durationSeconds: 600, documentBody: "One" } });
     await updateLesson({ ...context, files: noFiles, input: { id: documentId, expectedVersion: 2, title: "Renamed", durationSeconds: 600 } });
     const keys = (await db.select().from(outboxMessages).all()).map((row) => (JSON.parse(row.payloadJson) as { key: string }).key);
-    expect(keys).toEqual([`lesson-documents/${documentId}/1.f1.json`, `lesson-documents/${documentId}/2.f1.json`]);
+    expect(keys).toEqual([`lesson-documents/${documentId}/1.f2.json`, `lesson-documents/${documentId}/2.f2.json`]);
   });
 
   it("stores the tree again under the new version after a title, slug or PDF save and a move, so no reader rebuilds it", async () => {
     const context = authorContext(db);
     const { courseId, documentId } = await buildCourse(db);
     const { store, files } = createMemoryFileStore();
-    const treeKey = (version: number) => `lesson-documents/${documentId}/${version}.f1.json`;
+    const treeKey = (version: number) => `lesson-documents/${documentId}/${version}.f2.json`;
     const body = (key: string) => new TextDecoder().decode(files.get(key)?.body);
     await updateLesson({ ...context, files: store, input: { id: documentId, expectedVersion: 1, title: "Reading", durationSeconds: 600, documentBody: "```js\nlet a = 1;\n```\n" } });
     const first = body(treeKey(2));
@@ -166,9 +166,9 @@ describe("editing lessons", () => {
     const { documentId } = await buildCourse(db);
     const { store, files } = createMemoryFileStore();
     await updateLesson({ ...context, files: store, input: { id: documentId, expectedVersion: 1, title: "Reading", durationSeconds: 600, documentBody: "Text" } });
-    files.delete(`lesson-documents/${documentId}/2.f1.json`);
+    files.delete(`lesson-documents/${documentId}/2.f2.json`);
     await updateLesson({ ...context, files: store, input: { id: documentId, expectedVersion: 2, title: "Renamed", durationSeconds: 600 } });
-    expect(files.has(`lesson-documents/${documentId}/3.f1.json`)).toBe(true);
+    expect(files.has(`lesson-documents/${documentId}/3.f2.json`)).toBe(true);
   });
 
   it("changes the slug and description, refuses a slug another lesson has, and a locked slug", async () => {
@@ -249,9 +249,9 @@ describe("removing lessons", () => {
     const queued = await db.select().from(outboxMessages).all();
     // The PDF, and the render tree of the version that was deleted.
     expect(queued.map((row) => JSON.parse(row.payloadJson))).toEqual([
-      { key: `lesson-documents/${documentId}/1.f1.json` },
+      { key: `lesson-documents/${documentId}/1.f2.json` },
       { key: [...files.keys()].find((key) => key.startsWith("lesson-pdfs/")) },
-      { key: `lesson-documents/${documentId}/2.f1.json` },
+      { key: `lesson-documents/${documentId}/2.f2.json` },
     ]);
     expect((await getCourseView({ db, id: courseId })).sections[0]?.lessons).toHaveLength(1);
   });

@@ -1,6 +1,6 @@
 # Current state
 
-Rewritten at the end of each milestone. Last update: M15 Markdown document lessons (2026-12-16). Keep under 12 KB. The full record up to M11
+Rewritten at the end of each milestone. Last update: M16 public document lessons (2026-12-16). Keep under 12 KB. The full record up to M11
 (every feature in detail, each milestone's owner items, every guard proven by removal) is in
 [history.md](history.md), an archive: grep it only when you need old detail.
 
@@ -72,13 +72,14 @@ Rewritten at the end of each milestone. Last update: M15 Markdown document lesso
 - **Tests and CI:** Vitest projects unit, server (SQLite), d1 (local D1), nuxt (components); Playwright on the built
   staging Worker (one spec per milestone "done when"). CI: lint, typecheck, audit, tests, staging build, Worker
   config check, e2e. `deploy-staging.yml` runs after CI on main. Every guard is proven by removing it once.
-- **Markdown documents (M15, PR #36, not merged):** [0046](decisions/0046-markdown-document-lessons.md) (replaces
-  0017), [0047](decisions/0047-lesson-slugs-lock-once-public.md). Server: `markdown.rules.ts` (Comark; refuses
-  anything off the allowlist, lists every problem), Shiki tree in R2 kept under each version, `lesson.previewDocument`,
-  slugs, migration 0013. UI: `app/features/documents` (`LessonDocument`: Nuxt UI prose, own code block, click-to-load
-  video, Mermaid in the browser only; `modules/prose-not-global.ts`), `MarkdownEditor`, slug and description fields.
-  Spec: `markdown-lessons.spec.ts`.
-- **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0013` in `server/db/migrations/sqlite/`.
+- **Markdown documents (M15, PR #36):** [0046](decisions/0046-markdown-document-lessons.md),
+  [0047](decisions/0047-lesson-slugs-lock-once-public.md). `markdown.rules.ts` (Comark allowlist), Shiki tree in R2 per
+  version, `lesson.previewDocument`; UI in `app/features/documents` and `MarkdownEditor`. Spec: `markdown-lessons.spec.ts`.
+- **Public document lessons (M16, PR #37, not merged):** a reading of a published course is a server-rendered ad page
+  at `/courses/<course>/<lesson slug>` (`lesson.getPublic`, `pages/courses/[slug]/[lessonSlug].vue`); signed-in state
+  after load (`learn.lessonState`); 301 from the old player address, 302 for a video or quiz slug
+  (`middleware/25.lesson-addresses.ts`); sitemap; heading ids (tree format 2); migration 0014. Spec: `public-lessons.spec.ts`.
+- **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0014` in `server/db/migrations/sqlite/`.
 
 ## Waiting on the owner
 
@@ -97,19 +98,20 @@ Rewritten at the end of each milestone. Last update: M15 Markdown document lesso
 6. Earlier milestones' staging checks and reviews, if not done yet: listed in [history.md](history.md).
 7. M14: everything in [launch.md](launch.md) (production resources, secrets, legal texts, AdSense, the ad unit id),
    then one backup restore.
-8. M15, before merging PR #36: run `pnpm db:m15-values staging` (staging only: production still has a placeholder database id; needs wrangler login) and commit its
-   output; then the CPU checks on staging (warm render under 30 ms, cold under 150 ms, preview under 300 ms).
+8. M15 and M16 on staging: the CPU checks (warm render under 30 ms, cold under 150 ms, preview under 300 ms). After
+   M16 merges, open a reading signed out by its address, and answer [open-questions.md](open-questions.md).
 
 ## Known gaps and notes
 
 - A waiting certificate is issued only on the learner's next exam page read, not by a job (0028).
-- The catalog is not paginated (fine below about 100 courses).
+- The catalog is not paginated (fine below 100 courses).
 
 Rules and traps:
 
 - drizzle-orm 0.45's D1 batch crashes on raw SQL with bound parameters (0012): use query builders.
 - Keep `absoluteSessionLimit` and `readSession` if Better Auth is upgraded (it has no absolute limit).
-- A page keeps the CSP it loaded with: links to Turnstile pages and into `/learn/**` are full page loads. Nuxt HTML
+- A page keeps the CSP it loaded with: links to Turnstile pages, and between `/learn/**` and any other page
+  (`crossesPlayerBoundary`), are full page loads. Nuxt HTML
   streaming would break the CSP hashes (0011).
 - Any new file that reads answer keys goes in `test/unit/answer-keys.test.ts` with its reason.
 - `outbox.senders.ts` is imported directly by Worker entry points, not through the outbox `index.ts`.
@@ -126,10 +128,11 @@ Rules and traps:
 - Small races, accepted: a double quiz submit saves two tries (pays once); two author tabs at the 100-question
   limit could both pass it.
 - Not run in the build container: Google sign-in, real email send, the real YouTube player (CI uses a stand-in).
-- Settings doesn't show the certificate name yet; it is set on the exam page.
-- Documents: video blocks show a play button, not a thumbnail, until M16 allows the thumbnail host in the CSP. The
-  author's Preview shows a video as a label (the author page has no player frames).
+- Settings doesn't show the certificate name; it is set on the exam page.
+- Documents: video blocks show a play button, not a thumbnail. The author's Preview shows a video as a label.
+
+- M16: format 1 trees in R2 are left unread. An M15 reading with the placeholder image text loses that image on rebuild.
 
 ## Next
 
-Merge M15 (Waiting, item 8), then M16 "Public document lessons" (docs/plan.md, docs/markdown-lessons.md).
+Merge part B into PR #37, then PR #37 (Waiting, item 8).

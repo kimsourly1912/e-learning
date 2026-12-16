@@ -80,7 +80,7 @@ describe("courses", () => {
     expect(await db.select().from(sections).all()).toHaveLength(0);
     expect(await db.select().from(lessons).all()).toHaveLength(0);
     // Everything stored (the cover, the PDF, the current tree) and version 1's tree, queued when the PDF upload bumped it.
-    expect(await r2DeleteKeys()).toEqual([...files.keys(), `lesson-documents/${documentId}/1.f1.json`].sort());
+    expect(await r2DeleteKeys()).toEqual([...files.keys(), `lesson-documents/${documentId}/1.f2.json`].sort());
     expect(lesson.pdfUrl).toMatch(/^\/files\/lesson-pdfs\//);
     expect(context.afterCommit).toHaveBeenLastCalledWith(expect.arrayContaining([expect.any(String), expect.any(String)]));
     const audit = await db.select().from(auditEvents).where(eq(auditEvents.targetId, courseId)).all();

@@ -36,14 +36,16 @@ export const POLICIES = {
   // Account deletion (M13): the caller's own account only. The service refuses the author and a session that signed in
   // more than 24 hours ago (owner's decision, M13).
   "account.delete": signedIn,
-  // Public catalog and course pages (M6): published courses only, no question data.
+  // Public catalog, course pages (M6) and document lesson pages (M16): published courses only, no question data.
   "catalog.list": anyone,
   "course.getPublic": anyone,
-  // Lesson player and progress (M8). Visitors open lessons (videos only; documents and quizzes come back locked);
-  // everything that reads or writes a learner's own progress, or a document's PDF, needs an account. An unverified
+  "lesson.getPublic": anyone,
+  // Lesson player and progress (M8). Visitors open videos and documents (M16); quizzes come back locked. Everything
+  // that reads or writes a learner's own progress, or a document's PDF, needs an account. An unverified
   // learner keeps progress too; only points wait for verification (pointAwardSteps).
   "learn.openLesson": anyone,
   "learn.myLearning": signedIn,
+  "learn.lessonState": signedIn,
   "progress.heartbeat": signedIn,
   "progress.completeDocument": signedIn,
   "progress.carryover": signedIn,

@@ -11,13 +11,17 @@ export {
   listPlayerCourses,
   listSectionTitles,
   listVisibleLessonIds,
+  listVisibleLessons,
 } from "./player.service";
-export type { PlayerCourse, PlayerDocument, PlayerLesson, PlayerLessonContent, PlayerOutline } from "./player.service";
+export type { PlayerCourse, PlayerDocument, PlayerLesson, PlayerLessonContent, PlayerOutline, VisibleLessonRef } from "./player.service";
 export { loadDocumentTree } from "./document.service";
 export { lessonNotFoundError, courseNotFoundError } from "./courses.errors";
+export { lessonNeedsAccount } from "./catalog.rules";
 export { getQuizQuestions, gradeQuizAnswers } from "./quiz.service";
 export type { QuizGrade, SubmittedAnswer } from "./quiz.service";
 export { quizScore } from "./grading.rules";
 export { drawExamQuestions, gradeCopiedAnswers, parseCopiedQuestion } from "./exam.service";
 export type { CopiedAnswer, CopiedQuestion, ExamQuestionCopy } from "./exam.service";
 export { listCourses } from "./courses.service";
+export { findLessonRedirect, listSitemapEntries } from "./catalog.service";
+export type { LessonRedirect, SitemapEntry } from "./catalog.service";

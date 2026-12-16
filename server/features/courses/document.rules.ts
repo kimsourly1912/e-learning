@@ -1,4 +1,5 @@
 import { DOCUMENT_MAX_LENGTH } from "#shared/documents";
+import type { DocumentTree, DocumentTreeNode } from "#shared/documents";
 import { FILE_FOLDERS } from "./files.rules";
 
 // Document lessons are Markdown (decision 0046). This file holds the light rules every lesson read and delete needs:
@@ -9,8 +10,11 @@ import { FILE_FOLDERS } from "./files.rules";
 /** Limits that keep one save cheap to check and one page cheap to render. */
 export const DOCUMENT_LIMITS = { maxLength: DOCUMENT_MAX_LENGTH, maxDepth: 24, maxNodes: 20_000 } as const;
 
-/** Raised when the render tree's shape changes. Stored trees of another format are never read; they are rebuilt. */
-export const DOCUMENT_TREE_FORMAT = 1;
+/**
+ * Raised when the render tree's shape changes. Stored trees of another format are never read; they are rebuilt.
+ * 2 (M16): headings get `section-<slug>` ids and `#slug` links point at them.
+ */
+export const DOCUMENT_TREE_FORMAT = 2;
 
 /** R2 folder of the highlighted render trees. Never served by /files: the tree goes out through the player read. */
 export const DOCUMENT_TREE_FOLDER = "lesson-documents";
@@ -66,17 +70,37 @@ export function lessonFileKeys(row: LessonFileRow) {
   return keys;
 }
 
-/** Only absolute http(s) and mailto links, and paths on this site under /courses/. Everything else is refused. */
-export function isAllowedLinkHref(value: unknown) {
-  if (typeof value !== "string" || value.length === 0 || value.length > 2000 || value.trim() !== value) return false;
-  if (value.startsWith("/")) {
-    return value.startsWith("/courses/") && !value.includes("..") && !value.includes("\\") && !value.includes("//");
+/** Longest search snippet taken from a lesson's text (docs/markdown-lessons.md "SEO"). */
+export const DOCUMENT_SNIPPET_MAX = 155;
+
+/** Elements whose text isn't prose: code, diagrams and embeds never become the snippet. */
+const NOT_PROSE = new Set(["pre", "code-group", "video-embed"]);
+
+function collectText(nodes: readonly DocumentTreeNode[], inParagraph: boolean, out: { paragraphs: string[]; other: string[] }) {
+  for (const node of nodes) {
+    if (typeof node === "string") {
+      (inParagraph ? out.paragraphs : out.other).push(node);
+      continue;
+    }
+    const [tag, , ...children] = node;
+    if (NOT_PROSE.has(tag)) continue;
+    collectText(children, inParagraph || tag === "p", out);
+    // Block boundaries become spaces, so words of two paragraphs never run together.
+    (inParagraph ? out.paragraphs : out.other).push(" ");
   }
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    return false;
-  }
-  return url.protocol === "https:" || url.protocol === "http:" || url.protocol === "mailto:";
+}
+
+/**
+ * The search snippet of a lesson without a description: the text of its paragraphs (else of any prose), spaces
+ * collapsed, cut at a word to at most `max` characters with "…" when longer. Pure; reads the render tree only.
+ */
+export function documentSnippet(tree: DocumentTree, max = DOCUMENT_SNIPPET_MAX) {
+  const out = { paragraphs: [] as string[], other: [] as string[] };
+  collectText(tree.nodes, false, out);
+  const clean = (parts: string[]) => parts.join("").replace(/\s+/g, " ").trim();
+  const text = clean(out.paragraphs) || clean(out.other);
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max - 1);
+  const atWord = cut.lastIndexOf(" ");
+  return `${(atWord > max / 2 ? cut.slice(0, atWord) : cut).trimEnd()}…`;
 }

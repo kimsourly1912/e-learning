@@ -64,7 +64,7 @@ describe("author procedures over RPC", () => {
 
     const markdown = "# Select\n\n::chart\n::\n";
     const preview = await client.lesson.previewDocument({ id: lesson.id, documentBody: markdown });
-    expect(preview).toEqual({ tree: { format: 1, nodes: [["h2", {}, "Select"]] }, problems: [{ code: "ELEMENT_NOT_ALLOWED", element: "chart" }] });
+    expect(preview).toEqual({ tree: { format: 2, nodes: [["h2", { id: "section-select" }, "Select"]] }, problems: [{ code: "ELEMENT_NOT_ALLOWED", element: "chart" }] });
     const input = { id: lesson.id, expectedVersion: 1, title: "Select", durationSeconds: 600 };
     await expect(client.lesson.update({ ...input, documentBody: markdown })).rejects.toMatchObject({
       code: "DOCUMENT_INVALID",

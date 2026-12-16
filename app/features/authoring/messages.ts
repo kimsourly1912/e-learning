@@ -68,9 +68,10 @@ const DOCUMENT_PROBLEM_MESSAGES: Record<DocumentProblemCode, string> = {
   ATTRIBUTE_NOT_ALLOWED: "doesn't take this setting.",
   ATTRIBUTE_INVALID: "has a setting with a wrong value.",
   ATTRIBUTE_MISSING: "needs a setting that is missing.",
-  LINK_NOT_ALLOWED: "A link can start with https://, http://, mailto: or /courses/.",
+  LINK_NOT_ALLOWED: "A link can start with https://, http://, mailto: or /courses/, or be #heading-name for a heading on this page.",
   IMAGE_NOT_ALLOWED: "An image can only be one uploaded to this lesson.",
   IMAGE_ALT_MISSING: "An image needs a description between the brackets: ![description](…).",
+  IMAGE_ALT_PLACEHOLDER: "Replace \"Describe the image\" with a short description of what the image shows.",
   CODE_LANGUAGE_NOT_ALLOWED: "This code language isn't on the list. Use text for plain code.",
 };
 

@@ -49,10 +49,14 @@ const facts = computed(() => {
 // After the page loads in the browser: this learner's progress in the course, if they started it.
 const { progressOf } = useMeCourses(() => (course.value ? [course.value.slug] : []));
 const progress = computed(() => (course.value ? progressOf(course.value.slug) : null));
+// The lesson's own address from the outline (a document's public page, else the player); the player address for a
+// lesson the outline doesn't list, which the server sends on if it has moved.
 const startPath = computed(() => {
   if (!course.value) return null;
   const lessonId = progress.value?.continueLessonId ?? course.value.firstLessonId;
-  return lessonId ? lessonPath(course.value.slug, lessonId) : null;
+  if (!lessonId) return null;
+  const listed = course.value.sections.flatMap((section) => section.lessons).find((lesson) => lesson.id === lessonId);
+  return listed?.href ?? lessonPath(course.value.slug, lessonId);
 });
 
 const pageUrl = computed(() => `${siteUrl}/courses/${slug.value}`);
@@ -117,7 +121,6 @@ useHead({ link: [{ rel: "canonical", href: () => pageUrl.value }] });
           </h2>
           <PublicOutline
             class="mt-4"
-            :course-slug="course.slug"
             :sections="course.sections"
             :signed-in="known ? signedIn : null"
           />
@@ -136,7 +139,7 @@ useHead({ link: [{ rel: "canonical", href: () => pageUrl.value }] });
             Pass the final exam ({{ EXAM_PASS_PERCENT }}% or more) to earn a certificate.
           </p>
           <div class="mt-4">
-            <!-- The lesson player has its own CSP (YouTube and Vimeo), so it loads as a full page. -->
+            <!-- The lesson player has its own CSP (YouTube and Vimeo), so this is a full page load. -->
             <UButton
               v-if="startPath"
               :href="startPath"

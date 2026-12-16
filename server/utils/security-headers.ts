@@ -34,6 +34,11 @@ export interface HtmlCspOptions {
   turnstile?: boolean;
   /** Allow the YouTube and Vimeo players (their iframes, and the YouTube IFrame API script). Only on player pages. */
   player?: boolean;
+  /**
+   * A public document lesson page (M16) while ads are off: a `video-embed` block loads the YouTube (no-cookie) or
+   * Vimeo player frame on click, and shows a YouTube thumbnail. No player script: the embed is a plain iframe.
+   */
+  lessonPage?: boolean;
 }
 
 const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
@@ -42,6 +47,9 @@ const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
 // an iframe the app makes, so Vimeo needs only its player frame.
 const YOUTUBE_SCRIPT_ORIGIN = "https://www.youtube.com";
 const PLAYER_FRAME_ORIGINS = ["https://www.youtube-nocookie.com", "https://player.vimeo.com"];
+// YouTube video thumbnails (i.ytimg.com/vi/<id>/hqdefault.jpg), shown by a document's video block before it is
+// clicked. Vimeo has no thumbnail address that works without an API call, so its block shows a plain play button.
+const VIDEO_THUMBNAIL_ORIGINS = ["https://i.ytimg.com"];
 
 // Pages that show the Turnstile widget; the list is shared with the app, which must load them fully.
 export { TURNSTILE_PAGES } from "#shared/utils/turnstile-pages";
@@ -49,19 +57,22 @@ export { TURNSTILE_PAGES } from "#shared/utils/turnstile-pages";
 /**
  * The strict default CSP for pages (decision 0011). Inline scripts are allowed only by their exact
  * hash, so an injected script never runs. Inline styles are allowed: Nuxt UI sets them, and styles
- * cannot run code. Lesson player pages (M8) also allow the YouTube and Vimeo players. Ad pages use adPageCsp()
+ * cannot run code. Lesson player pages (M8) also allow the YouTube and Vimeo players, and public document lesson pages
+ * (M16) their frames and YouTube thumbnails. Ad pages use adPageCsp()
  * instead (decision 0037). No upgrade-insecure-requests: HSTS covers https, and it would break local http.
  */
 export function htmlCsp(options: HtmlCspOptions) {
-  const { scriptHashes, turnstile = false, player = false } = options;
+  const { scriptHashes, turnstile = false, player = false, lessonPage = false } = options;
+  const videos = player || lessonPage;
   const extra = [...(turnstile ? [TURNSTILE_ORIGIN] : []), ...(player ? [YOUTUBE_SCRIPT_ORIGIN] : [])];
-  const frames = [...(turnstile ? [TURNSTILE_ORIGIN] : []), ...(player ? PLAYER_FRAME_ORIGINS : [])];
+  const frames = [...(turnstile ? [TURNSTILE_ORIGIN] : []), ...(videos ? PLAYER_FRAME_ORIGINS : [])];
+  const images = ["'self'", "data:", ...(videos ? VIDEO_THUMBNAIL_ORIGINS : [])];
   const scriptSources = ["'self'", ...extra, ...scriptHashes.map((hash) => `'${hash}'`)].join(" ");
   return [
     "default-src 'self'",
     `script-src ${scriptSources}`,
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data:",
+    `img-src ${images.join(" ")}`,
     "font-src 'self'",
     "connect-src 'self'",
     frames.length > 0 ? `frame-src ${frames.join(" ")}` : "frame-src 'none'",
@@ -78,7 +89,7 @@ export interface AdPageCspOptions {
 }
 
 /**
- * The CSP for ad pages (home, catalog, course page) when AdSense is on (decision 0037, amends 0011). AdSense supports
+ * The CSP for ad pages (home, catalog, course page, public document lesson page) when AdSense is on (decision 0037, amends 0011). AdSense supports
  * only a strict nonce CSP: its domains change, so it can't be allowed by host. Scripts run only with this response's
  * nonce, and 'strict-dynamic' trusts what those scripts load (Nuxt's chunks, the AdSense code). 'unsafe-eval' is
  * Google's requirement. 'unsafe-inline' and https: are fallbacks for old browsers only: a browser that knows nonces

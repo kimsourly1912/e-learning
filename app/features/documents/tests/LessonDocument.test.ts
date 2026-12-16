@@ -26,7 +26,7 @@ function codeBlock(options: { code: string; language?: string; filename?: string
   return ["pre", { code, ...(language ? { language } : {}), ...(filename ? { filename } : {}) }, ["code", language ? { class: `language-${language}` } : {}, ...children]];
 }
 
-async function render(document: DocumentTree, props: { embeds?: boolean } = {}) {
+async function render(document: DocumentTree, props: { embeds?: boolean; authorView?: boolean } = {}) {
   const wrapper = await mountSuspended(LessonDocument, { props: { tree: document, ...props } });
   await flushPromises();
   return wrapper;
@@ -214,11 +214,39 @@ describe("LessonDocument: diagrams", () => {
     expect(wrapper.find("[data-testid=code-block]").exists()).toBe(false);
   });
 
-  it("keeps the text and says so when a diagram can't be drawn", async () => {
+  it("keeps the text when a diagram can't be drawn, and tells only the author", async () => {
     mermaid.run.mockRejectedValue(new Error("Parse error"));
-    const wrapper = await render(tree(codeBlock({ code: "not a diagram", language: "mermaid" })));
-    await vi.waitFor(() => expect(wrapper.find("[role=alert]").exists()).toBe(true));
-    expect(wrapper.get("[data-testid=mermaid]").text()).toContain("not a diagram");
+    const learner = await render(tree(codeBlock({ code: "not a diagram", language: "mermaid" })));
+    await vi.waitFor(() => expect(mermaid.run).toHaveBeenCalledTimes(1));
+    await flushPromises();
+    expect(learner.get("[data-testid=mermaid]").text()).toContain("not a diagram");
+    expect(learner.find("[data-testid=mermaid-failed]").exists()).toBe(false);
+
+    const author = await render(tree(codeBlock({ code: "not a diagram", language: "mermaid" })), { embeds: false, authorView: true });
+    await vi.waitFor(() => expect(author.find("[data-testid=mermaid-failed]").exists()).toBe(true));
+    expect(author.find("[role=alert]").exists()).toBe(false);
+  });
+
+  it("gives screen readers the diagram's text as its label, not the drawing", async () => {
+    const wrapper = await render(tree(codeBlock({ code: "graph TD\n  A --> B", language: "mermaid" })));
+    expect(wrapper.get("[data-testid=mermaid-label]").text()).toBe("Diagram: graph TD\n  A --> B");
+    expect(wrapper.get("[data-testid=mermaid] pre").attributes("aria-hidden")).toBe("true");
+  });
+
+  it("draws only the newest text when it changes while a draw is running", async () => {
+    let finishFirst: () => void = () => {};
+    mermaid.run.mockImplementationOnce(() => new Promise<void>((resolve) => { finishFirst = resolve; }));
+    const { default: LessonMermaid } = await import("~/features/documents/LessonMermaid.vue");
+    const wrapper = await mountSuspended(LessonMermaid, { props: { source: "graph TD\n  A" } });
+    await vi.waitFor(() => expect(mermaid.run).toHaveBeenCalledTimes(1));
+    await wrapper.setProps({ source: "graph TD\n  B" });
+    await wrapper.setProps({ source: "graph TD\n  C" });
+    finishFirst();
+    await vi.waitFor(() => expect(mermaid.run).toHaveBeenCalledTimes(2));
+    await flushPromises();
+    expect(mermaid.run).toHaveBeenCalledTimes(2);
+    const [{ nodes }] = mermaid.run.mock.calls[1] as [{ nodes: HTMLElement[] }];
+    expect(nodes[0]?.textContent).toBe("graph TD\n  C");
   });
 
   it("never loads Mermaid for a page without a diagram", async () => {

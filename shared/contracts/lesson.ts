@@ -12,9 +12,9 @@ import {
 } from "#shared/courses";
 import { documentProblemSchema, documentTreeSchema, lessonDescriptionSchema } from "#shared/documents";
 import { contractBase } from "./base";
-import { courseViewSchema } from "./course";
+import { courseViewSchema, publicLessonViewSchema } from "./course";
 
-// Lessons, author-only. The type is chosen at creation and never changes. Document bodies are Markdown (Comark
+// Lessons, author-only, except lesson.getPublic (anyone, M16). The type is chosen at creation and never changes. Document bodies are Markdown (Comark
 // syntax), checked against the allowlist on every save and preview (decision 0046, shared/documents.ts).
 
 export const lessonViewSchema = v.object({
@@ -114,6 +114,38 @@ export const lessonPdfInputSchema = v.strictObject({
 
 export const lessonImageInputSchema = v.strictObject({ id: idSchema, file: lessonImageFileSchema });
 
+export const lessonPublicInputSchema = v.strictObject({ courseSlug: slugSchema, lessonSlug: slugSchema });
+
+/** A link to the lesson before or after this one, in outline order (`href` as in the outline). */
+const lessonNeighbourSchema = v.nullable(v.object({ title: v.string(), type: v.picklist(LESSON_TYPES), href: v.string() }));
+
+/**
+ * The public page of a document lesson (M16): the visitor view, the same for everyone (decision 0023). Nothing about
+ * the caller: whether they finished it, may download the PDF or see ticks comes from learn.lessonState after load.
+ */
+export const publicLessonPageViewSchema = v.object({
+  course: v.object({ slug: v.string(), title: v.string(), coverUrl: v.nullable(v.string()) }),
+  lesson: v.object({
+    id: v.string(),
+    slug: v.string(),
+    title: v.string(),
+    durationSeconds: v.number(),
+    /** For the description meta tag: the lesson's own description, else the start of its text (at most 155 characters). */
+    description: v.string(),
+    /** The lesson has a PDF. Downloading it needs an account (document.download). */
+    hasPdf: v.boolean(),
+    /** The render tree (shared/documents.ts DocumentTree). */
+    document: documentTreeSchema,
+  }),
+  /** The page's own address, for the canonical link: /courses/<course>/<lesson>. */
+  canonicalPath: v.string(),
+  /** The course outline, as on the course page. */
+  sections: v.array(v.object({ title: v.string(), lessons: v.array(publicLessonViewSchema) })),
+  lessonCount: v.number(),
+  previous: lessonNeighbourSchema,
+  next: lessonNeighbourSchema,
+});
+
 export type LessonView = v.InferOutput<typeof lessonViewSchema>;
 export type LessonCreateInput = v.InferOutput<typeof lessonCreateInputSchema>;
 export type LessonUpdateInput = v.InferOutput<typeof lessonUpdateInputSchema>;
@@ -124,6 +156,8 @@ export type LessonPdfInput = v.InferOutput<typeof lessonPdfInputSchema>;
 export type LessonImageInput = v.InferOutput<typeof lessonImageInputSchema>;
 export type LessonPreviewDocumentInput = v.InferOutput<typeof lessonPreviewDocumentInputSchema>;
 export type LessonPreviewDocumentView = v.InferOutput<typeof lessonPreviewDocumentViewSchema>;
+export type LessonPublicInput = v.InferOutput<typeof lessonPublicInputSchema>;
+export type PublicLessonPageView = v.InferOutput<typeof publicLessonPageViewSchema>;
 
 export const lessonContract = {
   get: contractBase.meta({ policy: "lesson.get" }).input(lessonGetInputSchema).output(lessonViewSchema),
@@ -144,4 +178,15 @@ export const lessonContract = {
     .meta({ policy: "lesson.uploadImage" })
     .input(lessonImageInputSchema)
     .output(v.object({ src: v.string() })),
+  /**
+   * Anyone: a document lesson of a published course by course slug and lesson slug, for its public page (M16). 404
+   * COURSE_NOT_FOUND for a missing, draft or unpublished course; 404 LESSON_NOT_FOUND for a missing, removed or hidden
+   * lesson, and for a video or quiz lesson (their /courses/ address is a 302 to the player before any page renders).
+   * GET, like course.getPublic, so the server-rendered page can call it.
+   */
+  getPublic: contractBase
+    .meta({ policy: "lesson.getPublic" })
+    .route({ method: "GET" })
+    .input(lessonPublicInputSchema)
+    .output(publicLessonPageViewSchema),
 };

@@ -55,11 +55,12 @@ There is no "become author" screen. The client never sends a role.
 - **Unknown policy:** a typo is an internal error, not a quiet allow.
 - **Order:** session check, then policy, then input validation.
 - **Ownership:** every learner query takes `userId` from the session. The client never sends its own user id.
-- **Public reads (M6):** `catalog.list` and `course.getPublic` use `anyone`, read published courses only, and are
-  the only GET procedures; oRPC refuses GET for every other procedure, so writes keep the origin check
+- **Public reads (M6, M16):** `catalog.list`, `course.getPublic` and `lesson.getPublic` use `anyone`, read published
+  courses only, and are the only GET procedures; oRPC refuses GET for every other procedure, so writes keep the origin check
   ([decision 0023](decisions/0023-public-pages-read-through-get-procedures.md)).
-- **Lesson player (M8):** `learn.openLesson` uses `anyone` (visitors watch videos; documents and quizzes come back
-  locked with no content). `learn.myLearning`, `progress.*` and `document.download` use `signedIn`. Progress is
+- **Lesson player (M8, M16):** `learn.openLesson` uses `anyone` (visitors watch videos and read documents; quizzes
+  come back locked with no content; a visitor never gets a PDF). `learn.myLearning`, `learn.lessonState`, `progress.*`
+  and `document.download` use `signedIn`. Progress is
   credited by the server from real time ([decision 0025](decisions/0025-heartbeat-credit-compare-and-set.md)); the
   client's position is only an upper bound. Carryover of a visitor's watched videos pays no points. An author's
   preview saves nothing and the points engine pays an author nothing.
@@ -164,12 +165,12 @@ too ([decision 0031](decisions/0031-verify-page-is-noindex.md)), and no sitemap 
 
 - R2 buckets are private. Files are served only by `server/routes/files/[folder]/[ownerId]/[file].get.ts`
   after a session check, never by a public R2 link. The cover of a published course is served to everyone (M6).
-  A lesson image is served to a signed-in learner who may open the course (published, or unpublished and started)
-  only while the lesson's saved text shows it (M8). Everything else is author-only. A non-public or missing file
+  A lesson image is served only while a visible document's saved text shows it: to everyone when the course is
+  published (M16), else to a signed-in learner who started the unpublished course (M8). Everything else is author-only. A non-public or missing file
   gets the same 401/403 for anyone but the author.
 - Lesson PDFs go through the `signedIn` procedure `document.download`, after the same course check; the key comes
   from the lesson row, never from the client ([decision 0026](decisions/0026-learner-files-through-the-worker.md)).
-  Visitors get no document text and no PDF (401).
+  Visitors get no PDF (401); document text and its images are public for published courses (M16).
 - A file key is `<folder>/<ownerId>/<uuid>.<ext>` and is served only while a row still points at it, so a
   replaced or removed file stops being served at once even before the outbox deletes it. A document image is
   queued for deletion when a save drops it from the lesson's text.

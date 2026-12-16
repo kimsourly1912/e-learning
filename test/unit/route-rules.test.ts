@@ -1,0 +1,28 @@
+import { beforeAll, describe, expect, it } from "vitest";
+
+// The route rules in nuxt.config.ts that no e2e run can see: e2e runs the staging build, which sends `noindex` on
+// every response, so a rule that adds `noindex` in production only shows here.
+
+interface RouteRule {
+  ssr?: boolean;
+  headers?: Record<string, string>;
+}
+
+let routeRules: Record<string, RouteRule>;
+
+beforeAll(async () => {
+  // nuxt.config.ts calls Nuxt's global defineNuxtConfig, which only exists inside Nuxt: here it returns the object.
+  (globalThis as unknown as { defineNuxtConfig: (config: unknown) => unknown }).defineNuxtConfig = (config) => config;
+  ({ routeRules } = (await import("../../nuxt.config")).default as unknown as { routeRules: Record<string, RouteRule> });
+});
+
+describe("route rules", () => {
+  it("send noindex on every player and exam address, in production too", () => {
+    expect(routeRules["/learn/**"]).toEqual({ ssr: false, headers: { "x-robots-tag": "noindex" } });
+  });
+
+  it("leave the course and public lesson pages indexable, cached a minute by browsers", () => {
+    expect(routeRules["/courses/**"]?.headers).toEqual({ "cache-control": "public, max-age=60" });
+    expect(routeRules["/courses/**"]?.ssr).not.toBe(false);
+  });
+});

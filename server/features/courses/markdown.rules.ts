@@ -4,10 +4,10 @@ import { markdownItComponents } from "comark/plugins/components";
 import taskList from "comark/plugins/task-list";
 import { renderMarkdown } from "comark/render";
 import { VIMEO_ID_PATTERN, YOUTUBE_ID_PATTERN } from "#shared/courses";
-import { CODE_LANGUAGES } from "#shared/documents";
+import { CODE_LANGUAGES, IMAGE_ALT_PLACEHOLDER, isAllowedLinkHref } from "#shared/documents";
 import type { DocumentProblem, DocumentProblemCode } from "#shared/documents";
 import { documentTooLargeError } from "./courses.errors";
-import { DOCUMENT_LIMITS, isAllowedLinkHref, isOwnLessonImage } from "./document.rules";
+import { DOCUMENT_LIMITS, isOwnLessonImage } from "./document.rules";
 
 // The document allowlist (decision 0046). Every save and preview parses the author's Markdown with Comark, walks the
 // tree and rebuilds it from the rules below: an element keeps only the props its rule returns, rebuilt by the server,
@@ -136,7 +136,12 @@ const RULES: Record<string, ElementRule> = {
     noChildren: true,
     props: {
       src: (value, context) => (isOwnLessonImage(value, context.state.lessonId) ? { keep: value } : "IMAGE_NOT_ALLOWED"),
-      alt: (value) => (isShortText(value, 300) ? { keep: value } : typeof value === "string" && value.trim() === "" ? "IMAGE_ALT_MISSING" : "ATTRIBUTE_INVALID"),
+      alt: (value) => {
+        if (typeof value === "string" && value.trim() === "") return "IMAGE_ALT_MISSING";
+        // The editor's Insert image fills this in and selects it: saved unchanged, a screen reader would read it out.
+        if (value === IMAGE_ALT_PLACEHOLDER) return "IMAGE_ALT_PLACEHOLDER";
+        return isShortText(value, 300) ? { keep: value } : "ATTRIBUTE_INVALID";
+      },
       title: textProp(300),
     },
   },

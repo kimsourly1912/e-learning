@@ -1,3 +1,4 @@
+import type { LessonType } from "#shared/courses";
 import type { Db } from "#server/utils/db";
 import { markdownImageKeys } from "./document.rules";
 import { buildOutline } from "./catalog.rules";
@@ -68,18 +69,30 @@ export async function getPlayerOutline(options: { db: Db; courseId: string }) {
 export type PlayerOutline = Awaited<ReturnType<typeof getPlayerOutline>>;
 
 /** Visible lesson ids per course: the lessons each course's finish rule and percent done count. */
-export async function listVisibleLessonIds(options: { db: Db; courseIds: string[] }) {
+export interface VisibleLessonRef {
+  id: string;
+  slug: string;
+  type: LessonType;
+}
+
+/** Visible lessons of each course in outline order, with what a link to them needs (lessonHref). */
+export async function listVisibleLessons(options: { db: Db; courseIds: string[] }) {
   const { db, courseIds } = options;
   const pieces = await Promise.all(
     inPieces([...new Set(courseIds)]).map((piece) => listVisibleLessonIdsOfCourses({ db, courseIds: piece })),
   );
-  const byCourse = new Map<string, string[]>();
+  const byCourse = new Map<string, VisibleLessonRef[]>();
   for (const row of pieces.flat()) {
     const list = byCourse.get(row.courseId) ?? [];
-    list.push(row.id);
+    list.push({ id: row.id, slug: row.slug, type: row.type });
     byCourse.set(row.courseId, list);
   }
   return byCourse;
+}
+
+export async function listVisibleLessonIds(options: { db: Db; courseIds: string[] }) {
+  const byCourse = await listVisibleLessons(options);
+  return new Map([...byCourse].map(([courseId, list]) => [courseId, list.map((lesson) => lesson.id)]));
 }
 
 export type PlayerLesson = VisiblePlayerLessonRow;
