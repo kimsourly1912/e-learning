@@ -73,3 +73,20 @@ html.is-author .learner-only {
     @apply bg-muted text-sm dark:bg-neutral-950;
   }
 }
+
+/* Highlighted code (decision 0046). The server writes each token's two colours into its style (--shiki-light and
+   --shiki-dark); the page picks one, so the code block follows light and dark mode with no script. A highlighted line
+   (`{1,3}` in the fence) fills the width. */
+.shiki-code span {
+  color: var(--shiki-light);
+}
+
+.dark .shiki-code span {
+  color: var(--shiki-dark);
+}
+
+.shiki-code .highlight {
+  display: inline-block;
+  width: 100%;
+  background-color: var(--ui-bg-accented);
+}

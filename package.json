@@ -28,6 +28,7 @@
     "db:m15-values": "node --import ./server/db/ts-resolve.ts server/db/m15-values-cli.ts"
   },
   "dependencies": {
+    "@comark/vue": "0.10.1",
     "@fontsource-variable/inter": "5.3.2",
     "@nuxt/ui": "4.13.1",
     "@nuxthub/core": "0.10.15",
@@ -41,6 +42,7 @@
     "better-auth": "1.7.30",
     "comark": "0.10.1",
     "drizzle-orm": "0.45.4",
+    "mermaid": "12.4.1",
     "nuxt": "4.7.1",
     "pdf-lib": "1.17.1",
     "shiki": "4.6.1",

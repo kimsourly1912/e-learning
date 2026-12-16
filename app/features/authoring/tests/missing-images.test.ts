@@ -2,16 +2,16 @@ import { ORPCError } from "@orpc/client";
 import { describe, expect, it } from "vitest";
 import { missingImageNumbers, missingImageSrcs } from "~/features/authoring/missing-images";
 
-const image = (src: string) => ({ type: "image", attrs: { src, alt: "" } });
-const body = {
-  type: "doc",
-  content: [
-    { type: "paragraph", content: [{ type: "text", text: "Intro" }] },
-    image("/files/a.png"),
-    { type: "bulletList", content: [{ type: "listItem", content: [image("/files/b.png")] }] },
-    image("/files/c.png"),
-  ],
-};
+const body = [
+  "Intro",
+  "",
+  "![First](/files/a.png)",
+  "",
+  "- ![Second](/files/b.png)",
+  "",
+  '![Third](/files/c.png "A title")',
+  "",
+].join("\n");
 
 describe("missingImageSrcs", () => {
   it("reads the addresses from an IMAGE_MISSING error", () => {
@@ -28,15 +28,20 @@ describe("missingImageSrcs", () => {
 });
 
 describe("missingImageNumbers", () => {
-  it("counts images from the top, nested ones included", () => {
+  it("counts images from the top, nested ones and ones with a title included", () => {
     expect(missingImageNumbers(body, ["/files/b.png", "/files/c.png"])).toEqual([2, 3]);
     expect(missingImageNumbers(body, ["/files/a.png"])).toEqual([1]);
   });
 
-  it("drops an image the author already deleted, and handles an empty or missing body", () => {
-    const withoutB = { ...body, content: [body.content[0], body.content[1], body.content[3]] };
+  it("drops an image the author already deleted, and handles empty text", () => {
+    const withoutB = body.replace("- ![Second](/files/b.png)", "");
     expect(missingImageNumbers(withoutB, ["/files/b.png"])).toEqual([]);
-    expect(missingImageNumbers(null, ["/files/b.png"])).toEqual([]);
+    expect(missingImageNumbers(withoutB, ["/files/c.png"])).toEqual([2]);
+    expect(missingImageNumbers("", ["/files/b.png"])).toEqual([]);
     expect(missingImageNumbers(body, [])).toEqual([]);
+  });
+
+  it("ignores a link that isn't an image", () => {
+    expect(missingImageNumbers("[a](/files/a.png)", ["/files/a.png"])).toEqual([]);
   });
 });
