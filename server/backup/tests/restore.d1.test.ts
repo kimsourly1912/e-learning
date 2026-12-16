@@ -80,8 +80,8 @@ async function seed() {
     NOW,
   );
   await run(
-    "INSERT INTO lessons (id, course_id, section_id, type, title, duration_seconds, video_source, video_ref, created_at, updated_at) " +
-      "VALUES (?, ?, ?, 'video', ?, ?, 'youtube', ?, ?, ?)",
+    "INSERT INTO lessons (id, course_id, section_id, type, title, slug, duration_seconds, video_source, video_ref, created_at, updated_at) " +
+      "VALUES (?, ?, ?, 'video', ?, 'a-video', ?, 'youtube', ?, ?, ?)",
     "lesson-video",
     "course-1",
     "section-1",

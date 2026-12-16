@@ -219,6 +219,9 @@ Title search uses `instr(lower(title), lower(?)) > 0`, a full scan of a small ta
 | `id` | `TEXT` | Primary key. |
 | `course_id` | `TEXT NOT NULL` | Foreign key to `courses.id`, **on delete cascade** (only a draft course can be deleted). |
 | `title` | `TEXT NOT NULL` |  |
+| `slug` | `TEXT NOT NULL` | Course slug format, unique per course `(course_id, slug)`, removed lessons included. Filled from the title on create ([decision 0047](decisions/0047-lesson-slugs-lock-once-public.md)). |
+| `slug_locked_at` | `INTEGER` | Set when the lesson first becomes public (M16). Trigger `lessons_slug_locked` refuses a slug change or unlock once set. |
+| `description` | `TEXT NOT NULL DEFAULT ''` | At most 160 characters, for the search snippet. |
 | `sort_order` | `INTEGER NOT NULL DEFAULT 0` |  |
 | `removed_at` | `INTEGER` | Set instead of deleting once learners exist. |
 | `version`, `created_at`, `updated_at` | `INTEGER NOT NULL` | `version` also covers the order of its lessons. |
@@ -236,11 +239,14 @@ One table for all three lesson types. Check constraints make each type carry exa
 | `section_id` | `TEXT NOT NULL` | Foreign key `(course_id, section_id)` to `sections(course_id, id)`, **on delete cascade**. A lesson can move between sections of the same course only. |
 | `type` | `TEXT NOT NULL` | `CHECK (type in ('video', 'document', 'quiz'))`. Never changes after creation. |
 | `title` | `TEXT NOT NULL` |  |
+| `slug` | `TEXT NOT NULL` | Course slug format, unique per course `(course_id, slug)`, removed lessons included. Filled from the title on create ([decision 0047](decisions/0047-lesson-slugs-lock-once-public.md)). |
+| `slug_locked_at` | `INTEGER` | Set when the lesson first becomes public (M16). Trigger `lessons_slug_locked` refuses a slug change or unlock once set. |
+| `description` | `TEXT NOT NULL DEFAULT ''` | At most 160 characters, for the search snippet. |
 | `sort_order` | `INTEGER NOT NULL DEFAULT 0` |  |
 | `duration_seconds` | `INTEGER NOT NULL` | `CHECK (duration_seconds > 0)`. Video: its real length, used for the 90% rule and the heartbeat time cap. Others: estimated time. The catalog's "estimated time" is the sum. |
 | `video_source` | `TEXT` | `CHECK (video_source in ('youtube', 'vimeo', 'stream'))`. Agreed: the host is data, not code. The author form offers YouTube and Vimeo only until Stream is set up. |
 | `video_ref` | `TEXT` | The video id on that host. |
-| `document_body` | `TEXT` | Editor JSON, `json_valid`. Rendered and sanitized on the server. |
+| `document_body` | `TEXT` | Canonical Markdown, checked by the allowlist on every save; at most 100,000 characters. The highlighted render tree lives in R2, not here ([decision 0046](decisions/0046-markdown-document-lessons.md)). |
 | `pdf_key` | `TEXT` | R2 key of the optional PDF, private bucket. |
 | `removed_at` | `INTEGER` | Agreed: a removed lesson leaves the finish rule; points stay. |
 | `version`, `created_at`, `updated_at` | `INTEGER NOT NULL` | Fixing text or swapping a video keeps progress (agreed), because progress points at the lesson id, not its content. |
@@ -250,9 +256,10 @@ Table checks:
 - `CHECK ((type = 'video') = (video_source is not null and video_ref is not null))`
 - `CHECK ((type = 'document') = (document_body is not null))`
 - `CHECK (pdf_key is null or type = 'document')`
-- `CHECK (document_body is null or json_valid(document_body))`
+- `CHECK (document_body is null or length(document_body) <= 100000)`
+- `CHECK` on the slug format and `length(description) <= 160`
 
-Keys and indexes: unique `(course_id, id)`; `lessons_section_sort_idx` on `(section_id, sort_order)` where `removed_at is null`; `lessons_course_live_idx` on `(course_id)` where `removed_at is null` (the finish rule counts these).
+Keys and indexes: unique `(course_id, id)`; unique `lessons_course_slug_unique` on `(course_id, slug)`; `lessons_section_sort_idx` on `(section_id, sort_order)` where `removed_at is null`; `lessons_course_live_idx` on `(course_id)` where `removed_at is null` (the finish rule counts these).
 
 ### `questions`
 

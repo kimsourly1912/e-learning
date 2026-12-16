@@ -1,6 +1,6 @@
 # 0017: Document lessons are editor JSON, rebuilt from an allowlist on save
 
-Status: accepted (2026-12-11, M4).
+Status: superseded by [0046](0046-markdown-document-lessons.md) (2026-12-16, M15). Accepted 2026-12-11, M4.
 
 ## Context
 

@@ -111,9 +111,8 @@ function toTreeNode(node: ComarkNode): DocumentTreeNode | null {
   if (tag === null) return null;
   if (tag === "pre") return codeBlockNode(node);
   if (tag === "input") return checkboxNode(node);
-  const treeProps: Record<string, unknown> = { ...props };
-  delete treeProps.$;
-  for (const key of MARKDOWN_ONLY_PROPS[tag] ?? []) delete treeProps[key];
+  const dropped = new Set(["$", ...(MARKDOWN_ONLY_PROPS[tag] ?? [])]);
+  const treeProps = Object.fromEntries(Object.entries(props).filter(([key]) => !dropped.has(key)));
   const treeChildren = children.map(toTreeNode).filter((child): child is DocumentTreeNode => child !== null);
   return [tag, treeProps, ...treeChildren];
 }

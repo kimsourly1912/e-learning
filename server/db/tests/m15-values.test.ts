@@ -29,8 +29,9 @@ describe("buildLessonValues", () => {
     const image = { type: "image", attrs: { src: "/files/lesson-images/01/00000000-0000-4000-8000-000000000000.png", alt: "" } };
     const link = { type: "text", text: "x", marks: [{ type: "link", attrs: { href: "javascript:alert(1)" } }, { type: "highlight" }] };
     const rows = [row({ id: "01", type: "document", document_body: doc({ type: "paragraph", content: [link, image] }), title: "A" }), row({ id: "02", type: "document", document_body: doc(image, { type: "table" }) })];
-    const error = await buildLessonValues(rows).catch((caught: unknown) => caught as Error);
-    expect(error.message.split("\n")).toEqual([
+    const error: unknown = await buildLessonValues(rows).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message.split("\n")).toEqual([
       "6 problem(s) to fix before the migration:",
       'Lesson 01 ("A"): link "javascript:alert(1)" is not allowed',
       'Lesson 01 ("A"): mark "highlight" has no Markdown form',
