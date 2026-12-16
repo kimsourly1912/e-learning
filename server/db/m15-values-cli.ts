@@ -1,13 +1,13 @@
-// Writes migration 0013's values (decision 0046, docs/markdown-lessons.md). Production deploys the same commit as
-// staging, so one run writes the values of every environment the commit will reach; the guard of each database only
-// looks at its own lesson ids.
-//   pnpm db:m15-values staging production             reads each environment's lessons with wrangler (--remote)
+// Writes migration 0013's values (decision 0046, docs/markdown-lessons.md). It was run for staging only: production
+// had no database yet, and an empty database passes the guard. With several environments, one run writes the values
+// of each; the guard of each database only looks at its own lesson ids.
+//   pnpm db:m15-values staging                         reads each named environment's lessons with wrangler (--remote)
 //   pnpm db:m15-values --input <lessons.json> ...      reads `wrangler d1 execute --json` output saved to files
 // Run it, commit, and merge just before the deploy. A lesson saved after the run changes its version: that
 // environment's guard then stops its deploy (nothing is changed), and the script is run again.
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
-import { buildLessonValues, withValues } from "./m15-values.ts";
+import { buildLessonValues, withValues, wranglerCommand } from "./m15-values.ts";
 import type { LessonRow, LessonValues } from "./m15-values.ts";
 
 const MIGRATION = new URL("./migrations/sqlite/0013_markdown_documents.sql", import.meta.url);
@@ -24,7 +24,8 @@ function readSources(args: string[]) {
   if (args[0] === "--input" && args.length > 1) return args.slice(1).map((file) => ({ name: file, rows: parseRows(readFileSync(file, "utf8")) }));
   if (args.length > 0 && args.every((name) => ENVIRONMENTS.includes(name))) {
     return args.map((name) => {
-      const output = execFileSync("pnpm", ["exec", "wrangler", "d1", "execute", "DB", "--remote", "--env", name, "--json", "--command", QUERY], {
+      const wrangler = wranglerCommand(["d1", "execute", "DB", "--remote", "--env", name, "--json", "--command", QUERY]);
+      const output = execFileSync(wrangler.file, wrangler.args, {
         encoding: "utf8",
         maxBuffer: 256 * 1024 * 1024,
         stdio: ["ignore", "pipe", "inherit"],

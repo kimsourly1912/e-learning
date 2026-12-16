@@ -1,6 +1,6 @@
 import type { ElementNode, Node as ComarkNode } from "comark";
 import { renderMarkdown } from "comark/render";
-import { isAllowedLinkHref } from "./document.rules";
+import { isAllowedLinkHref } from "#shared/documents";
 
 // The one-off converter for M15's migration: a document saved as editor JSON (TipTap, decision 0017) becomes
 // Markdown. The old allowlist limited the JSON to 13 node types (doc, paragraph, heading 1 to 4, bulletList,

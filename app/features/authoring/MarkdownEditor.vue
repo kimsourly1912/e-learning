@@ -3,6 +3,7 @@ import type { DropdownMenuItem } from "@nuxt/ui";
 import { IMAGE_MIME_TYPES } from "#shared/courses";
 import { DOCUMENT_SNIPPETS } from "#shared/document-snippets";
 import type { DocumentSnippetId } from "#shared/document-snippets";
+import { IMAGE_ALT_PLACEHOLDER } from "#shared/documents";
 import type { DocumentProblem, DocumentTree } from "#shared/documents";
 import { LessonDocument } from "~/features/documents";
 import { useRpc } from "~/utils/rpc";
@@ -118,7 +119,6 @@ const items: DropdownMenuItem[] = SNIPPET_ITEMS.map(({ id, label, icon }) => ({
   onSelect: () => insert(DOCUMENT_SNIPPETS[id]),
 }));
 
-const IMAGE_ALT_PLACEHOLDER = "Describe the image";
 
 async function insertImage(file: File) {
   uploading.value = true;

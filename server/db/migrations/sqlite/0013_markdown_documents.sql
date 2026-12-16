@@ -10,8 +10,8 @@
 --
 -- The values: the converted Markdown and the slugs come from JavaScript (server/features/courses/
 -- tiptap-markdown.rules.ts and shared/courses.ts), so they are written in below as literal values by
--- `pnpm db:m15-values staging production` (server/db/m15-values-cli.ts) just before the merge: production deploys
--- the same commit, so the block holds both environments' rows, keyed by lesson id. The batch_guard row stops the
+-- `pnpm db:m15-values staging` (server/db/m15-values-cli.ts) just before the merge. Production had no database yet
+-- (an empty one passes, see below), so the block holds staging's rows, keyed by lesson id. The batch_guard row stops the
 -- migration (and D1 rolls it back) unless every lesson of this database has a values row and every document lesson's
 -- version still matches the one its Markdown was built from. On a failure: run the script again and redeploy.
 -- An empty database (local dev, e2e) passes with any block.

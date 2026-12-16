@@ -18,6 +18,9 @@ export const CODE_LANGUAGES = [
 ] as const;
 export type CodeLanguage = (typeof CODE_LANGUAGES)[number];
 
+/** The image description the editor's Insert image writes for the author to replace. A save with it is refused. */
+export const IMAGE_ALT_PLACEHOLDER = "Describe the image";
+
 /** Why a save or preview was refused. `element` is the tag or component, `detail` the attribute, value or language. */
 export const DOCUMENT_PROBLEM_CODES = [
   /** A tag or component not on the allowlist (`::chart`), or one in a place it can't be (`tabs-item` outside tabs). */
@@ -35,6 +38,8 @@ export const DOCUMENT_PROBLEM_CODES = [
   /** Images may only show this lesson's own uploads. */
   "IMAGE_NOT_ALLOWED",
   "IMAGE_ALT_MISSING",
+  /** The image description is still the editor's placeholder (IMAGE_ALT_PLACEHOLDER). */
+  "IMAGE_ALT_PLACEHOLDER",
   "CODE_LANGUAGE_NOT_ALLOWED",
 ] as const;
 export type DocumentProblemCode = (typeof DOCUMENT_PROBLEM_CODES)[number];
@@ -81,3 +86,22 @@ export const lessonDescriptionSchema = v.pipe(
   v.trim(),
   v.maxLength(LESSON_DESCRIPTION_MAX, `A description has at most ${LESSON_DESCRIPTION_MAX} characters`),
 );
+
+/**
+ * The link rule for document lessons: only absolute http(s) and mailto links, and paths on this site under /courses/.
+ * Everything else (javascript:, data:, protocol-relative, #anchors, other site paths) is refused. The server refuses a
+ * save with any other link; the page checks the stored tree with the same rule before it draws a link.
+ */
+export function isAllowedLinkHref(value: unknown) {
+  if (typeof value !== "string" || value.length === 0 || value.length > 2000 || value.trim() !== value) return false;
+  if (value.startsWith("/")) {
+    return value.startsWith("/courses/") && !value.includes("..") && !value.includes("\\") && !value.includes("//");
+  }
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  return url.protocol === "https:" || url.protocol === "http:" || url.protocol === "mailto:";
+}

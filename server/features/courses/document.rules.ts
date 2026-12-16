@@ -65,18 +65,3 @@ export function lessonFileKeys(row: LessonFileRow) {
   if (row.documentBody !== null) keys.push(documentTreeKey({ lessonId: row.id, version: row.version }));
   return keys;
 }
-
-/** Only absolute http(s) and mailto links, and paths on this site under /courses/. Everything else is refused. */
-export function isAllowedLinkHref(value: unknown) {
-  if (typeof value !== "string" || value.length === 0 || value.length > 2000 || value.trim() !== value) return false;
-  if (value.startsWith("/")) {
-    return value.startsWith("/courses/") && !value.includes("..") && !value.includes("\\") && !value.includes("//");
-  }
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    return false;
-  }
-  return url.protocol === "https:" || url.protocol === "http:" || url.protocol === "mailto:";
-}

@@ -157,6 +157,15 @@ describe("checkMarkdown: refusals list every problem", () => {
     expect(allTagsAndKeys(nodes)).not.toContain("img");
   });
 
+  it("refuses an image whose description is still the editor's placeholder, and keeps one the author wrote", async () => {
+    const { nodes, problems: list } = await check(`![Describe the image](${IMAGE})
+`);
+    expect(list).toEqual([{ code: "IMAGE_ALT_PLACEHOLDER", element: "img", detail: "Describe the image" }]);
+    expect(allTagsAndKeys(nodes)).not.toContain("img");
+    expect((await check(`![Describe the image: a cat](${IMAGE})
+`)).problems).toEqual([]);
+  });
+
   it("refuses an unknown code language and keeps the code as plain text in the tree", async () => {
     const { nodes, problems: list } = await check("```python\nprint(1)\n```\n");
     expect(list).toEqual([{ code: "CODE_LANGUAGE_NOT_ALLOWED", element: "pre", detail: "python" }]);
