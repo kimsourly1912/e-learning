@@ -9,6 +9,13 @@ None right now.
 
 ## Answered
 
+### Do player addresses use the lesson slug in M16? (answered 2026-12-16, M16 part A)
+
+No. The address table in [markdown-lessons.md](markdown-lessons.md#public-access-sign-up-prompts-and-seo) says the lesson
+slug replaces the id in `/learn/<course>/<lesson>`, but M16's scope doesn't include it. The owner decided to keep lesson
+ids in player addresses for M16, since the player is `noindex`; readable player addresses are left for a later milestone.
+Recorded in [decision 0047](decisions/0047-lesson-slugs-lock-once-public.md).
+
 ### Should a `::prompt` block show its text? (answered 2026-12-16, M15 part B)
 
 Yes. The lesson page shows the text inside `::prompt` under the card, as well as the Copy button, so a learner can read a

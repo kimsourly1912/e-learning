@@ -1,6 +1,6 @@
 # 0023: Public pages read through GET procedures inside the Worker, and are cached as the visitor view
 
-Status: accepted (2026-12-11, M6).
+Status: accepted (2026-12-11, M6). Extended 2026-12-16 (M16) to public document lesson pages: see "M16" below.
 
 ## Context
 
@@ -51,3 +51,15 @@ Home, catalog and course pages are server-rendered for search engines and ads, a
 - Cloudflare does not cache Worker responses by default, so `max-age=60` helps browsers only. Edge caching (Cache
   API or a Cache Rule) can come later without changing the pages.
 - A new public read must be GET to be usable while rendering; a POST from a server-rendered page fails loudly.
+
+## M16: public document lesson pages
+
+- `lesson.getPublic` (GET, anyone) serves `/courses/<course>/<lesson>` the same way: the visitor view of a document
+  lesson of a published course, with its render tree read from R2 (decision 0046), and nothing about the caller. The
+  route falls under the `/courses/**` rule (`public, max-age=60`); with ads on it is an ad page and gets
+  `private, max-age=60` (0037).
+- The learner's part comes from the browser after load, like `me.summary` (0041): `learn.lessonState` (POST, signed
+  in) returns done or not, whether the PDF may be downloaded and the outline's ticks. For a learner it is a lesson open
+  (it starts the course and updates "Continue", as `openLesson` does), so it is a write and must not be a GET.
+- Images that a public document shows are public files (`public, max-age=3600`), like published covers. After an
+  unpublish, or an edit that drops an image, a shared cache can still serve it for up to an hour.

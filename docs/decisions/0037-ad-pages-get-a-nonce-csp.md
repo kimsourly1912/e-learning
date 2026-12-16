@@ -1,6 +1,7 @@
 # 0037: Ad pages get a nonce CSP; every other page keeps the hash CSP
 
 Status: accepted (2026-12-12, M14 part A). The owner decided it. Amends [0011](0011-csp-hashes-for-inline-scripts.md).
+Amended 2026-12-16 (M16): public document lesson pages are ad pages; see "M16" below.
 
 ## Context
 
@@ -47,3 +48,18 @@ the AdSense loader), and `'strict-dynamic'` turns off `'self'`, so the two can't
 - AdSense code must add no inline script: the `adsbygoogle.push({})` call runs from component code, and the loader is
   added with `useHead` so that it lands in the head and gets the nonce.
 - e2e runs with a test publisher id, so the smoke test checks that Nuxt hydrates under the nonce CSP.
+
+## M16: document lessons become ad pages (owner, Dec 16)
+
+- `isAdPage()` adds `/courses/<course>/<lesson>` (`isPublicLessonPage` in `shared/utils/lesson-pages.ts`). Only a
+  document lesson of a published course renders there: a video or quiz lesson's address is a 302 to the player and a
+  document's old player address (`/learn/<course>/<lesson id>`) a 301 to it, both sent by
+  `server/middleware/25.lesson-addresses.ts` before any page renders. So no ad script ever loads for the player, and a
+  move between the lesson page and the player is always a full page load (also ads off: the player has its own CSP).
+- With ads off, the hash CSP for these pages adds the YouTube (no-cookie) and Vimeo player frames and YouTube's
+  thumbnail host `i.ytimg.com` (a document's video block loads its player on click); no player script. Player pages
+  allow the thumbnail host too. Vimeo has no thumbnail address that works without an API call, so its block shows a
+  plain play button. With ads on, `adPageCsp` already allows any `https:` frame and image.
+- A Mermaid diagram writes inline `style`, which `style-src 'unsafe-inline'` allows on both CSPs; Mermaid itself is
+  part of the app's own chunks, so `'strict-dynamic'` covers it under the nonce CSP (checked by part B's e2e).
+- One ad box per lesson page, after the text and before Previous and Next (owner, Dec 16).

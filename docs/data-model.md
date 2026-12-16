@@ -220,7 +220,7 @@ Title search uses `instr(lower(title), lower(?)) > 0`, a full scan of a small ta
 | `course_id` | `TEXT NOT NULL` | Foreign key to `courses.id`, **on delete cascade** (only a draft course can be deleted). |
 | `title` | `TEXT NOT NULL` |  |
 | `slug` | `TEXT NOT NULL` | Course slug format, unique per course `(course_id, slug)`, removed lessons included. Filled from the title on create ([decision 0047](decisions/0047-lesson-slugs-lock-once-public.md)). |
-| `slug_locked_at` | `INTEGER` | Set when the lesson first becomes public (M16). Trigger `lessons_slug_locked` refuses a slug change or unlock once set. |
+| `slug_locked_at` | `INTEGER` | Set when the lesson first becomes public (M16): its course's publish, its creation in a published course, or migration 0014 for courses published before (decision 0047). Trigger `lessons_slug_locked` refuses a slug change or unlock once set. |
 | `description` | `TEXT NOT NULL DEFAULT ''` | At most 160 characters, for the search snippet. |
 | `sort_order` | `INTEGER NOT NULL DEFAULT 0` |  |
 | `removed_at` | `INTEGER` | Set instead of deleting once learners exist. |
@@ -240,7 +240,7 @@ One table for all three lesson types. Check constraints make each type carry exa
 | `type` | `TEXT NOT NULL` | `CHECK (type in ('video', 'document', 'quiz'))`. Never changes after creation. |
 | `title` | `TEXT NOT NULL` |  |
 | `slug` | `TEXT NOT NULL` | Course slug format, unique per course `(course_id, slug)`, removed lessons included. Filled from the title on create ([decision 0047](decisions/0047-lesson-slugs-lock-once-public.md)). |
-| `slug_locked_at` | `INTEGER` | Set when the lesson first becomes public (M16). Trigger `lessons_slug_locked` refuses a slug change or unlock once set. |
+| `slug_locked_at` | `INTEGER` | Set when the lesson first becomes public (M16): its course's publish, its creation in a published course, or migration 0014 for courses published before (decision 0047). Trigger `lessons_slug_locked` refuses a slug change or unlock once set. |
 | `description` | `TEXT NOT NULL DEFAULT ''` | At most 160 characters, for the search snippet. |
 | `sort_order` | `INTEGER NOT NULL DEFAULT 0` |  |
 | `duration_seconds` | `INTEGER NOT NULL` | `CHECK (duration_seconds > 0)`. Video: its real length, used for the 90% rule and the heartbeat time cap. Others: estimated time. The catalog's "estimated time" is the sum. |

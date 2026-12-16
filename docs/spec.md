@@ -42,13 +42,17 @@ The server decides what each role can do. Hiding a button in the page is never t
 
 ## Visitors and sign-up
 
-**Agreed (Dec 11):** visitors can watch lesson videos without an account. Documents, quizzes, the final exam, progress, points and certificates need an account.
+**Agreed (Dec 11), changed for documents (Dec 16, M16):** visitors can watch lesson videos and read document lessons
+without an account. Document lessons of published courses are public pages at `/courses/<course>/<lesson>`
+([markdown-lessons.md](markdown-lessons.md#public-access-sign-up-prompts-and-seo)). Lesson PDFs, quizzes, the final
+exam, progress, points and certificates need an account.
 
 | Feature | Visitor | Learner |
 | --- | --- | --- |
 | Catalog and course pages | Yes | Yes |
 | Lesson videos | Yes | Yes |
-| Documents | Locked | Yes |
+| Documents (text, images, embeds) | Yes (M16) | Yes |
+| Document PDF download | No | Yes |
 | Lesson quizzes and final exam | Locked | Yes |
 | Progress, points, streaks, badges | No | Yes |
 | Certificate | No | Yes |
@@ -61,22 +65,24 @@ In v1, anyone with an unlisted YouTube link can watch the video anyway. So letti
 
 Each prompt appears when a visitor reaches a real limit, so the reason to sign up is clear at that moment.
 
-1. **Locked items in the outline:** documents and quizzes show a lock and "Sign up free to open". Visitors see the whole course and what they are missing.
+1. **Locked items in the outline (reworded M16):** only quizzes show a lock: "Sign up free to take this quiz." Documents have no lock. Visitors see the whole course and what they are missing.
 2. **When a video ends:** a short card says "Sign up free to save your progress and take the quiz." Never in the middle of a video.
 3. **Course page:** show what an account gets (certificate, points, badges, saved progress). The main button says "Start learning free".
-4. **Progress hint:** "You watched 3 of 12 videos. Sign up to keep this progress." This needs the browser memory described below.
+4. **Progress hint (reworded M16):** "Sign up free to save your progress." Read documents are not remembered in the browser and don't carry over: a document is only done when "Mark as complete" is pressed.
 5. **Leaderboard:** visitors see the top of the weekly board with a "Join this week" button.
 6. **Certificate verify page:** a line "Earn your own certificate" with a link to the course.
-7. **Back to the same place:** after sign-up, the learner returns to the lesson they were on, and the action they tried (open the document, start the quiz) continues.
+7. **Back to the same place (reworded M16):** after sign-up, the learner returns to the lesson they were on and "Mark as complete" is ready (nothing is marked for them); the action they tried (start the quiz) continues.
 8. **Quick sign-up:** as few fields as possible. Google sign-in gives a one-tap option.
+9. **End of a document lesson (new, M16, visitors):** where "Mark as complete" would be, a card says "Sign up free to save your progress, take the quiz and earn a certificate." Never in the middle of the text.
 
 ### Rules for visitor access (agreed Dec 11)
 
 - No pop-up in the middle of a video, quiz or reading. No countdowns or fake urgency.
 - One prompt at a time. A visitor can close it, and it does not come back on that page during the same visit.
 - Before sign-up, watched videos are remembered only in the browser. They earn no points. At sign-up they carry over to the new account as watched (agreed Dec 11). Points start at sign-up. The carryover also runs after a sign-in, then the browser list is cleared; carried-over videos pay no points or streak day, but count as done (agreed Dec 11, M8).
-- The server checks for a signed-in learner on every document, quiz, exam and progress request. Hiding a button is not protection.
-- If documents are uploaded files, never give them public, permanent links. Use short-lived links for signed-in learners only.
+- The server checks for a signed-in learner on every PDF, quiz, exam and progress request. Hiding a button is not protection.
+- Lesson PDFs never get public, permanent links: they are streamed through the Worker to signed-in learners only.
+  Images that a public document lesson shows are public, like course covers (M16).
 - Paid courses later will change this: their videos will be locked for visitors and for learners without access.
 - To measure: the share of visitors who sign up, and which prompt they signed up from.
 
@@ -200,7 +206,8 @@ Lessons pay the least, because their progress is easiest to fake.
 ### Ads
 
 - Display ads (Google AdSense or similar) on the home page, catalog and course pages. **Decided (Dec 12, M14):** not on the verify page or the legal pages ([decision 0037](decisions/0037-ad-pages-get-a-nonce-csp.md)).
-- No ads in the lesson player, quizzes or exams.
+- **Decided (Dec 16, M16):** public document lesson pages are ad pages too, with one ad box after the lesson text and before the Previous and Next links, never inside the text.
+- No ads in the lesson player (videos, and documents of unpublished courses), quizzes or exams.
 
 **Legal pages (agreed Dec 11):** a privacy policy and terms of use, written before applying for AdSense. A consent message for visitors from Europe, the UK and Switzerland, if Google's current rules require it (check before launch). **Checked (Dec 12, M14):** Google requires a Google-certified consent tool that uses IAB TCF for personalized ads there (EEA and UK since 16 Jan 2024, Switzerland since 31 Jul 2024). The owner chose Google's own European regulations message (AdSense > Privacy & messaging); the site adds only a link to reopen the choices.
 
@@ -248,7 +255,7 @@ Every rule in this section is agreed (most on Dec 11). Lines marked **known risk
 ### Privacy
 
 - **Agreed:** the leaderboard never shows an email or real name.
-- **Agreed:** ads never appear in lessons, quizzes or exams.
+- **Agreed, changed Dec 16 (M16):** ads never appear in the lesson player, quizzes or exams. Public document lesson pages show one ad box after the text.
 
 ## Video hosting: cost vs ad income
 
