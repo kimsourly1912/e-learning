@@ -3,13 +3,13 @@ import { buildOutline, lessonNeedsAccount } from "#server/features/courses/catal
 import type { OutlineLesson } from "#server/features/courses/catalog.rules";
 
 function lesson(id: string, sectionId: string, durationSeconds = 60): OutlineLesson {
-  return { id, type: "video", title: id, durationSeconds, sectionId, sectionTitle: `Section ${sectionId}` };
+  return { id, slug: id, type: "video", title: id, durationSeconds, sectionId, sectionTitle: `Section ${sectionId}` };
 }
 
 describe("lessonNeedsAccount", () => {
   it("opens videos to visitors and locks documents and quizzes", () => {
     expect(lessonNeedsAccount("video")).toBe(false);
-    expect(lessonNeedsAccount("document")).toBe(true);
+    expect(lessonNeedsAccount("document")).toBe(false);
     expect(lessonNeedsAccount("quiz")).toBe(true);
   });
 });

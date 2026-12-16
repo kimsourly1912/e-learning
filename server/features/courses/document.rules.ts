@@ -1,4 +1,5 @@
 import { DOCUMENT_MAX_LENGTH } from "#shared/documents";
+import type { DocumentTree, DocumentTreeNode } from "#shared/documents";
 import { FILE_FOLDERS } from "./files.rules";
 
 // Document lessons are Markdown (decision 0046). This file holds the light rules every lesson read and delete needs:
@@ -64,4 +65,39 @@ export function lessonFileKeys(row: LessonFileRow) {
   if (row.pdfKey) keys.push(row.pdfKey);
   if (row.documentBody !== null) keys.push(documentTreeKey({ lessonId: row.id, version: row.version }));
   return keys;
+}
+
+/** Longest search snippet taken from a lesson's text (docs/markdown-lessons.md "SEO"). */
+export const DOCUMENT_SNIPPET_MAX = 155;
+
+/** Elements whose text isn't prose: code, diagrams and embeds never become the snippet. */
+const NOT_PROSE = new Set(["pre", "code-group", "video-embed"]);
+
+function collectText(nodes: readonly DocumentTreeNode[], inParagraph: boolean, out: { paragraphs: string[]; other: string[] }) {
+  for (const node of nodes) {
+    if (typeof node === "string") {
+      (inParagraph ? out.paragraphs : out.other).push(node);
+      continue;
+    }
+    const [tag, , ...children] = node;
+    if (NOT_PROSE.has(tag)) continue;
+    collectText(children, inParagraph || tag === "p", out);
+    // Block boundaries become spaces, so words of two paragraphs never run together.
+    (inParagraph ? out.paragraphs : out.other).push(" ");
+  }
+}
+
+/**
+ * The search snippet of a lesson without a description: the text of its paragraphs (else of any prose), spaces
+ * collapsed, cut at a word to at most `max` characters with "…" when longer. Pure; reads the render tree only.
+ */
+export function documentSnippet(tree: DocumentTree, max = DOCUMENT_SNIPPET_MAX) {
+  const out = { paragraphs: [] as string[], other: [] as string[] };
+  collectText(tree.nodes, false, out);
+  const clean = (parts: string[]) => parts.join("").replace(/\s+/g, " ").trim();
+  const text = clean(out.paragraphs) || clean(out.other);
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max - 1);
+  const atWord = cut.lastIndexOf(" ");
+  return `${(atWord > max / 2 ? cut.slice(0, atWord) : cut).trimEnd()}…`;
 }

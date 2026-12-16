@@ -83,6 +83,7 @@ export function findVisibleLessonContent(options: { db: Db; courseId: string; le
       videoSource: lessons.videoSource,
       videoRef: lessons.videoRef,
       documentBody: lessons.documentBody,
+      description: lessons.description,
       pdfKey: lessons.pdfKey,
       version: lessons.version,
     })

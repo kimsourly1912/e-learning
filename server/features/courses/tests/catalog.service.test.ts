@@ -139,7 +139,7 @@ describe("course.getPublic", () => {
     }
   });
 
-  it("shows the outline in order; documents and quizzes need an account, videos don't", async () => {
+  it("shows the outline in order with each lesson's link; only quizzes need an account", async () => {
     const course = await publishedCourse({ slug: "outline" });
     const context = authorContext(db);
     const withSecond = await createSection({ ...context, input: { courseId: course.courseId, title: "Practice" } });
@@ -153,11 +153,11 @@ describe("course.getPublic", () => {
       {
         title: "Basics",
         lessons: [
-          { id: course.videoId, type: "video", title: "Welcome", durationSeconds: 300, needsAccount: false },
-          { id: course.documentId, type: "document", title: "Reading", durationSeconds: 600, needsAccount: true },
+          { id: course.videoId, slug: "welcome", type: "video", title: "Welcome", durationSeconds: 300, needsAccount: false, href: `/learn/outline/${course.videoId}` },
+          { id: course.documentId, slug: "reading", type: "document", title: "Reading", durationSeconds: 600, needsAccount: false, href: "/courses/outline/reading" },
         ],
       },
-      { title: "Practice", lessons: [{ id: quiz.id, type: "quiz", title: "Check", durationSeconds: 120, needsAccount: true }] },
+      { title: "Practice", lessons: [{ id: quiz.id, slug: "check", type: "quiz", title: "Check", durationSeconds: 120, needsAccount: true, href: `/learn/outline/${quiz.id}` }] },
     ]);
   });
 

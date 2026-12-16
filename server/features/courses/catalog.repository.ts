@@ -115,6 +115,7 @@ export function listVisibleLessonsOfCourse(options: { db: Db; courseId: string }
   return db
     .select({
       id: lessons.id,
+      slug: lessons.slug,
       type: lessons.type,
       title: lessons.title,
       durationSeconds: lessons.durationSeconds,

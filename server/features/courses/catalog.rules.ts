@@ -3,13 +3,17 @@ import type { LessonType } from "#shared/courses";
 // Pure rules for the public course page (plan M6). Which lessons are visible is decided in SQL
 // (catalog.repository.ts), so the catalog's counts and the outline agree; these rules shape what is left.
 
-/** Documents and quizzes need an account; videos are open to visitors (spec "Visitors and sign-up"). */
+/**
+ * Only quizzes need an account; videos and documents are open to visitors (spec "Visitors and sign-up", M16). A
+ * document's PDF, progress, the exam and points still need one; those are checked where they are served.
+ */
 export function lessonNeedsAccount(type: LessonType) {
-  return type !== "video";
+  return type === "quiz";
 }
 
 export interface OutlineLesson {
   id: string;
+  slug: string;
   type: LessonType;
   title: string;
   durationSeconds: number;

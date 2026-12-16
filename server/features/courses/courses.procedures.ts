@@ -2,7 +2,7 @@ import { requireUserId } from "#server/auth/actor";
 import { os } from "#server/orpc/base";
 import type { RpcContext } from "#server/orpc/context";
 import { deliverOutboxAfterCommit } from "#server/orpc/outbox";
-import { getPublicCourse, listCatalog } from "./catalog.service";
+import { getPublicCourse, getPublicLesson, listCatalog } from "./catalog.service";
 import { createCategory, deleteCategory, listCategories, updateCategory } from "./categories.service";
 import {
   createCourse,
@@ -31,8 +31,8 @@ import {
 import { createQuestion, getExamPool, getLessonQuiz, removeQuestion, reorderQuestions, updateQuestion } from "./questions.service";
 import { createSection, removeSection, reorderSections, updateSection } from "./sections.service";
 
-// Course authoring and questions, plus the public catalog and course page (catalog.list and course.getPublic, open
-// to anyone; they read published courses only). Every other procedure's policy is the author-only one of the same name (shared/contracts and
+// Course authoring and questions, plus the public catalog, course page and document lesson page (catalog.list,
+// course.getPublic and lesson.getPublic, open to anyone; they read published courses only). Every other procedure's policy is the author-only one of the same name (shared/contracts and
 // server/auth/policies.ts); the handler applies it before input is validated. oRPC has already read the body by
 // then, so the RPC route caps body size and refuses uploads from anyone but the author first
 // (server/utils/request-body.ts). The actor id comes from the session.
@@ -93,6 +93,8 @@ export const lessonProcedures = {
   previewDocument: os.lesson.previewDocument.handler(async ({ context, input }) => previewLessonDocument({ db: context.db, input })),
   uploadImage: os.lesson.uploadImage.handler(async ({ context, input }) =>
     uploadLessonImage({ ...authorContext(context), files: context.files, input })),
+  getPublic: os.lesson.getPublic.handler(async ({ context, input }) =>
+    getPublicLesson({ db: context.db, files: context.files, courseSlug: input.courseSlug, lessonSlug: input.lessonSlug, requestId: context.requestId })),
 };
 
 export const questionProcedures = {
