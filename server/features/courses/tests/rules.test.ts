@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DOCUMENT_TREE_FORMAT, documentTreeKey, lessonFileKeys, markdownImageKeys } from "#server/features/courses/document.rules";
 import { fileKey, parseFileName, sniffImage, sniffPdf } from "#server/features/courses/files.rules";
-import { sameIds } from "#server/features/courses/order.rules";
+import { sameIds, sectionsWithNewLessons } from "#server/features/courses/order.rules";
 
 const LESSON = "0190a000-0000-7000-8000-000000000001";
 const IMAGE = `/files/lesson-images/${LESSON}/0190a000-0000-7000-8000-0000000000aa.webp`;
@@ -66,5 +66,14 @@ describe("sameIds", () => {
     expect(sameIds(["a", "b"], ["a"])).toBe(false);
     expect(sameIds(["a", "b"], ["a", "a"])).toBe(false);
     expect(sameIds(["a", "b"], ["a", "c"])).toBe(false);
+  });
+});
+
+describe("sectionsWithNewLessons", () => {
+  it("names the sections whose lessons or lesson order changed", () => {
+    const current = [{ id: "s1", lessonIds: ["a", "b"] }, { id: "s2", lessonIds: ["c"] }, { id: "s3", lessonIds: [] }];
+    expect(sectionsWithNewLessons(current, [{ id: "s2", lessonIds: ["c"] }, { id: "s1", lessonIds: ["a", "b"] }, { id: "s3", lessonIds: [] }])).toEqual([]);
+    expect(sectionsWithNewLessons(current, [{ id: "s1", lessonIds: ["b", "a"] }, { id: "s2", lessonIds: ["c"] }, { id: "s3", lessonIds: [] }])).toEqual(["s1"]);
+    expect(sectionsWithNewLessons(current, [{ id: "s1", lessonIds: ["a"] }, { id: "s2", lessonIds: ["c"] }, { id: "s3", lessonIds: ["b"] }])).toEqual(["s1", "s3"]);
   });
 });

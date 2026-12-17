@@ -65,8 +65,8 @@ Rewritten at the end of each milestone. Last update: M16 public document lessons
 - **Header:** sticky; menu below `md`; hints set before paint stop it jumping (0043, 0045).
 - **Redesign:** done (every screen), dark mode (0042), confirm modals, page-shaped skeletons. `me.summary` and its UI
   (0041, `app/features/me`, e2e `signed-in-ui.spec.ts`). Still skipped: QR panel and course box on verify.
-- **Author course editor:** tabs Outline, Details, Final exam (`?tab=`); publish checklist with fix links. Outline
-  moves show at once and reach the server one at a time in click order. Specs: `author.spec.ts`, `publish.spec.ts`.
+- **Author editor:** URL tabs, leave warnings (0049), publish review, batched reorder (0048), exam pool ordering and
+  conflict recovery. E2e `author.spec.ts`, `publish.spec.ts`.
 - **Error page:** `app/error.vue` (SVGs in `public/errors/`); e2e `launch.spec.ts`.
 - **UI:** [design/ui-standard.md](design/ui-standard.md) (Nuxt UI, tokens, 0044), checked by `ui-standard.test`.
 - **Tests and CI:** Vitest projects unit, server (SQLite), d1 (local D1), nuxt (components); Playwright on the built
@@ -75,10 +75,10 @@ Rewritten at the end of each milestone. Last update: M16 public document lessons
 - **Markdown documents (M15, PR #36):** [0046](decisions/0046-markdown-document-lessons.md),
   [0047](decisions/0047-lesson-slugs-lock-once-public.md). `markdown.rules.ts` (Comark allowlist), Shiki tree in R2 per
   version, `lesson.previewDocument`; UI in `app/features/documents` and `MarkdownEditor`. Spec: `markdown-lessons.spec.ts`.
-- **Public document lessons (M16, PR #37, not merged):** a reading of a published course is a server-rendered ad page
-  at `/courses/<course>/<lesson slug>` (`lesson.getPublic`, `pages/courses/[slug]/[lessonSlug].vue`); signed-in state
-  after load (`learn.lessonState`); 301 from the old player address, 302 for a video or quiz slug
-  (`middleware/25.lesson-addresses.ts`); sitemap; heading ids (tree format 2); migration 0014. Spec: `public-lessons.spec.ts`.
+- **Public document lessons (M16, PR #37, not merged):** server-rendered readings at `/courses/<course>/<lesson slug>`
+  (`lesson.getPublic`), with full-column content, one ad below and a scrollable desktop outline. Signed-in state loads
+  via `learn.lessonState`. Old player URLs redirect (301), as do video and quiz slugs (302). Sitemap, heading ids (tree
+  format 2), migration 0014. Spec: `public-lessons.spec.ts`.
 - **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0014` in `server/db/migrations/sqlite/`.
 
 ## Waiting on the owner
@@ -136,3 +136,5 @@ Rules and traps:
 ## Next
 
 Merge part B into PR #37, then PR #37 (Waiting, item 8).
+
+Private course updates (0050).

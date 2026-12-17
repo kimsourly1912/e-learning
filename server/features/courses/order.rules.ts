@@ -9,3 +9,14 @@ export function sameIds(current: readonly string[], proposed: readonly string[])
   const known = new Set(current);
   return proposed.every((id) => known.has(id));
 }
+
+export interface SectionLessons {
+  id: string;
+  lessonIds: readonly string[];
+}
+
+/** The sections whose lesson list (which lessons, or their order) differs between the current and the proposed outline. */
+export function sectionsWithNewLessons(current: readonly SectionLessons[], proposed: readonly SectionLessons[]) {
+  const before = new Map(current.map((section) => [section.id, section.lessonIds.join(",")]));
+  return proposed.filter((section) => before.get(section.id) !== section.lessonIds.join(",")).map((section) => section.id);
+}

@@ -1,3 +1,4 @@
+import * as v from "valibot";
 import type { PublishProblem } from "#shared/courses";
 import type { DocumentProblem, DocumentProblemCode } from "#shared/documents";
 
@@ -36,6 +37,15 @@ const MESSAGES: Record<string, string> = {
 
 export function authoringErrorMessage(code: string) {
   return MESSAGES[code] ?? "Something went wrong. Try again.";
+}
+
+/**
+ * Why a picked file can't be uploaded (too large or the wrong type), from the schema the server checks it with, or
+ * null when it may be sent. Checking first saves sending a file the server would refuse with a generic error.
+ */
+export function uploadProblem(schema: v.GenericSchema<File>, file: File) {
+  const result = v.safeParse(schema, file);
+  return result.success ? null : (result.issues[0]?.message ?? authoringErrorMessage("VALIDATION_FAILED"));
 }
 
 const PUBLISH_PROBLEM_MESSAGES: Record<PublishProblem, string> = {

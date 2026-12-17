@@ -97,7 +97,7 @@ useHead({ link: [{ rel: "canonical", href: () => pageUrl.value }] });
         </p>
 
         <article
-          class="mt-6 border border-default bg-default p-6"
+          class="mt-6"
           data-testid="document-lesson"
         >
           <PdfDownloadButton

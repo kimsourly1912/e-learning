@@ -7,7 +7,8 @@ import { outboxMessages } from "#server/db/schema/outbox";
 import { createTestDb } from "#server/testing/db";
 import type { Db } from "#server/utils/db";
 import { createCourse, getCourseView } from "#server/features/courses/courses.service";
-import { createSection, removeSection, reorderSections, updateSection } from "#server/features/courses/sections.service";
+import { arrangeOutline, createSection, removeSection, reorderSections, updateSection } from "#server/features/courses/sections.service";
+import { reorderLessons } from "#server/features/courses/lessons.service";
 import { authorContext, buildCourse, errorOf } from "./fixtures";
 
 let db: Db;
@@ -98,5 +99,94 @@ describe("sections", () => {
     // A removed section is gone for the author's edits too.
     expect(await errorOf(updateSection({ ...context, input: { id: sectionId, expectedVersion: 2, title: "X" } }))).toMatchObject({ code: "SECTION_NOT_FOUND" });
     expect((await getCourseView({ db, id: courseId })).sections).toEqual([]);
+  });
+});
+
+describe("arrangeOutline", () => {
+  /** Two sections: Basics (video, document) and More (empty). */
+  async function twoSections() {
+    const context = authorContext(db);
+    const built = await buildCourse(db);
+    const view = await createSection({ ...context, input: { courseId: built.courseId, title: "More" } });
+    return { context, ...built, moreId: view.sections[1]!.id, view };
+  }
+
+  it("puts sections and lessons in a new order at once, a lesson into another section", async () => {
+    const { context, courseId, sectionId, moreId, videoId, documentId, view } = await twoSections();
+    const arranged = await arrangeOutline({
+      ...context,
+      input: { courseId, expectedVersion: view.version, sections: [{ id: moreId, lessonIds: [documentId] }, { id: sectionId, lessonIds: [videoId] }] },
+    });
+    expect(arranged.sections.map((section) => [section.title, section.lessons.map((lesson) => lesson.title)])).toEqual([
+      ["More", ["Reading"]],
+      ["Basics", ["Welcome"]],
+    ]);
+    expect(arranged.version).toBe(view.version + 1);
+    // Both sections' lessons changed: their versions move on, so a lesson reorder from an older tab is refused.
+    expect(arranged.sections.map((section) => section.version)).toEqual([view.sections[1]!.version + 1, view.sections[0]!.version + 1]);
+    const stale = await errorOf(reorderLessons({ ...context, input: { sectionId, expectedVersion: view.sections[0]!.version, lessonIds: [videoId] } }));
+    expect(stale).toMatchObject({ code: "VERSION_CONFLICT" });
+    // A move is not an edit: the lesson keeps its version.
+    expect(arranged.sections[0]!.lessons[0]!.version).toBe(view.sections[0]!.lessons[1]!.version);
+    const [event] = await db.select().from(auditEvents).where(eq(auditEvents.action, "outline.arrange")).all();
+    expect(event).toMatchObject({ targetId: courseId });
+  });
+
+  it("moves only the course version for a section order change", async () => {
+    const { context, courseId, sectionId, moreId, videoId, documentId, view } = await twoSections();
+    const arranged = await arrangeOutline({
+      ...context,
+      input: { courseId, expectedVersion: view.version, sections: [{ id: moreId, lessonIds: [] }, { id: sectionId, lessonIds: [videoId, documentId] }] },
+    });
+    expect(arranged.sections.map((section) => section.title)).toEqual(["More", "Basics"]);
+    expect(arranged.sections.map((section) => section.version)).toEqual([view.sections[1]!.version, view.sections[0]!.version]);
+  });
+
+  it("writes nothing when the order is the same", async () => {
+    const { context, courseId, sectionId, moreId, videoId, documentId, view } = await twoSections();
+    const same = await arrangeOutline({
+      ...context,
+      input: { courseId, expectedVersion: view.version, sections: [{ id: sectionId, lessonIds: [videoId, documentId] }, { id: moreId, lessonIds: [] }] },
+    });
+    expect(same.version).toBe(view.version);
+    expect(await db.select().from(auditEvents).where(eq(auditEvents.action, "outline.arrange")).all()).toHaveLength(0);
+  });
+
+  it("refuses an older course version", async () => {
+    const { context, courseId, sectionId, moreId, videoId, documentId, view } = await twoSections();
+    const error = await errorOf(arrangeOutline({
+      ...context,
+      input: { courseId, expectedVersion: view.version - 1, sections: [{ id: moreId, lessonIds: [] }, { id: sectionId, lessonIds: [videoId, documentId] }] },
+    }));
+    expect(error).toMatchObject({ code: "VERSION_CONFLICT", status: 409 });
+  });
+
+  it("refuses lists that are not exactly the live sections and lessons", async () => {
+    const { context, courseId, sectionId, moreId, videoId, documentId, view } = await twoSections();
+    const other = await buildCourse(db, "other-course");
+    const missing = "0190a000-0000-7000-8000-000000000000";
+    const wrongOutlines = [
+      [{ id: sectionId, lessonIds: [videoId, documentId] }],
+      [{ id: sectionId, lessonIds: [videoId] }, { id: moreId, lessonIds: [] }],
+      [{ id: sectionId, lessonIds: [videoId, documentId, videoId] }, { id: moreId, lessonIds: [] }],
+      [{ id: sectionId, lessonIds: [videoId, documentId, other.videoId] }, { id: moreId, lessonIds: [] }],
+      [{ id: sectionId, lessonIds: [videoId, documentId] }, { id: other.sectionId, lessonIds: [] }],
+      [{ id: sectionId, lessonIds: [videoId, documentId] }, { id: moreId, lessonIds: [missing] }],
+    ];
+    for (const sections of wrongOutlines) {
+      const error = await errorOf(arrangeOutline({ ...context, input: { courseId, expectedVersion: view.version, sections } }));
+      expect(error).toMatchObject({ code: "VERSION_CONFLICT" });
+    }
+    // Nothing moved, in this course or the other one.
+    expect((await getCourseView({ db, id: courseId })).sections.map((section) => section.lessons.length)).toEqual([2, 0]);
+    expect((await getCourseView({ db, id: other.courseId })).sections[0]!.lessons).toHaveLength(2);
+  });
+
+  it("refuses a missing course", async () => {
+    const error = await errorOf(arrangeOutline({
+      ...authorContext(db),
+      input: { courseId: "0190a000-0000-7000-8000-000000000000", expectedVersion: 1, sections: [{ id: "0190a000-0000-7000-8000-000000000001", lessonIds: [] }] },
+    }));
+    expect(error).toMatchObject({ code: "COURSE_NOT_FOUND", status: 404 });
   });
 });

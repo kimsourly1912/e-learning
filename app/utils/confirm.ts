@@ -4,6 +4,7 @@ export interface ConfirmOptions {
   title: string;
   description?: string;
   confirmLabel?: string;
+  cancelLabel?: string;
   icon?: string;
   danger?: boolean;
 }

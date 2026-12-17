@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from "@nuxt/ui";
-import { IMAGE_MIME_TYPES } from "#shared/courses";
+import { IMAGE_MIME_TYPES, lessonImageFileSchema } from "#shared/courses";
 import { DOCUMENT_SNIPPETS } from "#shared/document-snippets";
 import type { DocumentSnippetId } from "#shared/document-snippets";
 import { IMAGE_ALT_PLACEHOLDER } from "#shared/documents";
@@ -19,7 +19,7 @@ import { useAuthorErrors } from "./useAuthorErrors";
 
 const props = defineProps<{ lessonId: string }>();
 const model = defineModel<string>({ required: true });
-const { messageFor, report } = useAuthorErrors();
+const { checkUpload, messageFor, report } = useAuthorErrors();
 
 const PREVIEW_DELAY_MS = 600;
 const tab = ref<"write" | "preview">("write");
@@ -125,6 +125,7 @@ const items: DropdownMenuItem[] = SNIPPET_ITEMS.map(({ id, label, icon }) => ({
 
 
 async function insertImage(file: File) {
+  if (!checkUpload(lessonImageFileSchema, file)) return;
   uploading.value = true;
   try {
     const { src } = await useRpc().lesson.uploadImage({ id: props.lessonId, file });

@@ -1,5 +1,7 @@
+import type * as v from "valibot";
+import { useAuthorLeaveGuard } from "~/utils/author-leave";
 import { rpcErrorCode, rpcRequestId } from "~/utils/rpc";
-import { authoringErrorMessage } from "./messages";
+import { authoringErrorMessage, uploadProblem } from "./messages";
 
 /**
  * Turns an author API error into a message, and sends a signed-out author to sign in. The server decides who is
@@ -8,6 +10,7 @@ import { authoringErrorMessage } from "./messages";
 export function useAuthorErrors() {
   const route = useRoute();
   const toast = useToast();
+  const leaveGuard = useAuthorLeaveGuard();
 
   function messageFor(error: unknown) {
     const code = rpcErrorCode(error);
@@ -23,12 +26,20 @@ export function useAuthorErrors() {
   async function report(error: unknown) {
     const code = rpcErrorCode(error);
     if (code === "UNAUTHENTICATED") {
-      await navigateTo({ path: "/sign-in", query: { returnTo: route.fullPath } });
+      const signIn = async () => navigateTo({ path: "/sign-in", query: { returnTo: route.fullPath } });
+      await (leaveGuard ? leaveGuard.withoutPrompt(signIn) : signIn());
       return code;
     }
     toast.add({ title: messageFor(error), color: "error" });
     return code;
   }
 
-  return { messageFor, report };
+  /** Checks a picked file before it is sent; shows why it can't be uploaded and returns false. */
+  function checkUpload(schema: v.GenericSchema<File>, file: File) {
+    const problem = uploadProblem(schema, file);
+    if (problem) toast.add({ title: problem, color: "error" });
+    return !problem;
+  }
+
+  return { checkUpload, messageFor, report };
 }

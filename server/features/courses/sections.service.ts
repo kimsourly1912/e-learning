@@ -1,4 +1,10 @@
-import type { SectionCreateInput, SectionRemoveInput, SectionReorderInput, SectionUpdateInput } from "#shared/contracts/section";
+import type {
+  SectionArrangeInput,
+  SectionCreateInput,
+  SectionRemoveInput,
+  SectionReorderInput,
+  SectionUpdateInput,
+} from "#shared/contracts/section";
 import { auditEventStatement } from "#server/features/audit";
 import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
@@ -9,10 +15,10 @@ import { courseNotFoundError, examPoolTooSmallError, sectionNotFoundError, stale
 import { findCourse, updateCourseStatement } from "./courses.repository";
 import { getCourseView } from "./courses.service";
 import type { AuthorContext } from "./courses.types";
-import { sameIds } from "./order.rules";
+import { sameIds, sectionsWithNewLessons } from "./order.rules";
 import { documentTreeKey, lessonFileKeys } from "./document.rules";
 import { r2DeleteSteps } from "./files.service";
-import { listLessonFilesOfSection, softRemoveLessonsOfSectionStatement } from "./lessons.repository";
+import { listLessonFilesOfSection, listLiveLessonSummaries, placeLessonStatement, softRemoveLessonsOfSectionStatement } from "./lessons.repository";
 import { countLiveExamPool, softRemoveQuestionsOfSectionStatement } from "./questions.repository";
 import {
   deleteSectionStatement,
@@ -202,6 +208,68 @@ export async function reorderSections(options: ReorderSectionsOptions) {
         {
           statement: auditEventStatement({
             db, actorId, action: "section.reorder", targetType: "course", targetId: courseId, metadata: { sections: sectionIds.length }, requestId, now,
+          }),
+        },
+      ],
+    });
+  } catch (error) {
+    if (isBatchGuardError(error)) throw staleOrderError();
+    throw error;
+  }
+  return getCourseView({ db, id: courseId });
+}
+
+export interface ArrangeOutlineOptions extends AuthorContext {
+  input: SectionArrangeInput;
+}
+
+/**
+ * Puts the whole outline in the given order at once (the reorder board): the sections, and the lessons inside each,
+ * where a lesson may change section. The lists must hold exactly the live sections and lessons, and the course
+ * version must match: otherwise 409, and the author reloads. Each section whose lessons changed moves its version on,
+ * so a lesson reorder from an older tab is refused too. Lesson versions stay (their content did not change).
+ */
+export async function arrangeOutline(options: ArrangeOutlineOptions) {
+  const { db, actorId, requestId, now, input } = options;
+  const { courseId, expectedVersion } = input;
+  const course = await findCourse({ db, id: courseId });
+  if (!course) throw courseNotFoundError();
+  if (course.version !== expectedVersion) throw versionConflictError(course.version);
+
+  const [liveSections, liveLessons] = await Promise.all([listLiveSections({ db, courseId }), listLiveLessonSummaries({ db, courseId })]);
+  const sectionIds = input.sections.map((section) => section.id);
+  const lessonIds = input.sections.flatMap((section) => section.lessonIds);
+  if (!sameIds(liveSections.map((section) => section.id), sectionIds) || !sameIds(liveLessons.map((lesson) => lesson.id), lessonIds)) {
+    throw staleOrderError();
+  }
+
+  const current = liveSections.map((section) => ({
+    id: section.id,
+    lessonIds: liveLessons.filter((lesson) => lesson.sectionId === section.id).map((lesson) => lesson.id),
+  }));
+  const changed = new Set(sectionsWithNewLessons(current, input.sections));
+  const sameSectionOrder = liveSections.every((section, index) => section.id === sectionIds[index]);
+  if (sameSectionOrder && changed.size === 0) return getCourseView({ db, id: courseId });
+
+  const versions = new Map(liveSections.map((section) => [section.id, section.version]));
+  const moved = input.sections.filter((section) => changed.has(section.id));
+  try {
+    await runBatch({
+      db,
+      steps: [
+        { statement: updateCourseStatement({ db, id: courseId, expectedVersion, changes: {}, now }), expectRows: 1 },
+        ...sectionIds.map((id, sortOrder) => ({ statement: setSectionOrderStatement({ db, id, courseId, sortOrder }), expectRows: 1 })),
+        ...moved.map((section) => ({
+          statement: updateSectionStatement({ db, id: section.id, expectedVersion: versions.get(section.id) ?? 0, now }),
+          expectRows: 1,
+        })),
+        ...moved.flatMap((section) => section.lessonIds.map((id, sortOrder) => ({
+          statement: placeLessonStatement({ db, id, courseId, sectionId: section.id, sortOrder }),
+          expectRows: 1,
+        }))),
+        {
+          statement: auditEventStatement({
+            db, actorId, action: "outline.arrange", targetType: "course", targetId: courseId, metadata: { sections: moved.length }, requestId, now,
           }),
         },
       ],

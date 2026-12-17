@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useAuthorDraft, useConfirmDiscard } from "~/utils/author-leave";
 import type { LessonQuizView, QuestionView } from "#shared/contracts/question";
 import type { QuestionInput } from "#shared/questions";
 import { QUESTION_TYPE_LABELS } from "#shared/questions";
@@ -15,6 +16,7 @@ import { useAuthorErrors } from "./useAuthorErrors";
 
 const props = defineProps<{ lessonId: string }>();
 const askConfirm = useConfirm();
+const askDiscard = useConfirmDiscard();
 const emit = defineEmits<{ lessonVersion: [previous: number, next: number] }>();
 const { report } = useAuthorErrors();
 
@@ -23,6 +25,10 @@ const busy = ref(false);
 /** The question being edited ("new" for a new one), with the version its form was opened at. */
 const editing = ref<{ id: string; version: number } | "new" | null>(null);
 const conflict = ref(false);
+const questionForms = useTemplateRef<InstanceType<typeof QuestionForm>[]>("questionForms");
+const newQuestionForm = useTemplateRef<InstanceType<typeof QuestionForm>>("newQuestionForm");
+const questionDirty = computed(() => newQuestionForm.value?.dirty || questionForms.value?.some((form) => form.dirty));
+useAuthorDraft(() => !!questionDirty.value);
 
 async function load() {
   try {
@@ -40,6 +46,10 @@ function open(question: QuestionView | "new") {
 function close() {
   editing.value = null;
   conflict.value = false;
+}
+
+async function requestClose() {
+  if (!busy.value && (!questionDirty.value || await askDiscard())) close();
 }
 
 async function save(question: QuestionInput) {
@@ -155,11 +165,12 @@ onMounted(load);
       >
         <QuestionForm
           v-if="editing !== null && editing !== 'new' && editing.id === item.id"
+          ref="questionForms"
           :initial="item.question"
           pool="lesson"
           :saving="busy"
           @save="save"
-          @cancel="close"
+          @cancel="requestClose"
         />
         <div
           v-else
@@ -230,11 +241,12 @@ onMounted(load);
         class="border border-default bg-default p-4"
       >
         <QuestionForm
+          ref="newQuestionForm"
           pool="lesson"
           :saving="busy"
           submit-label="Add question"
           @save="save"
-          @cancel="close"
+          @cancel="requestClose"
         />
       </div>
       <UButton

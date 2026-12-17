@@ -43,8 +43,13 @@ describe("slugs", () => {
 });
 
 describe("formatDuration", () => {
-  it("shows minutes and seconds", () => {
-    expect(formatDuration(300)).toBe("5 min");
-    expect(formatDuration(90)).toBe("1 min 30 s");
+  it("shows hours, minutes and seconds, leaving out the parts that are 0", () => {
+    expect(formatDuration(300)).toBe("5m");
+    expect(formatDuration(90)).toBe("1m 30s");
+    expect(formatDuration(45)).toBe("45s");
+    expect(formatDuration(30_001)).toBe("8h 20m 1s");
+    expect(formatDuration(3600)).toBe("1h");
+    expect(formatDuration(3605)).toBe("1h 5s");
+    expect(formatDuration(86_400)).toBe("24h");
   });
 });
