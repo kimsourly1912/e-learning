@@ -5,9 +5,10 @@ import { defineComponent, h, reactive } from "vue";
 import { UForm } from "#components";
 import DurationInput from "~/features/authoring/DurationInput.vue";
 import { lessonFormSchema } from "~/features/authoring/form-schemas";
+import type { DOMWrapper } from "@vue/test-utils";
 
 function boxes(wrapper: Awaited<ReturnType<typeof mountSuspended>>) {
-  return wrapper.findAll("input").map((input) => (input.element as HTMLInputElement).value);
+  return wrapper.findAll("input").map((input: DOMWrapper<HTMLInputElement>) => input.element.value);
 }
 
 describe("DurationInput", () => {
