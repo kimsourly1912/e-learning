@@ -175,6 +175,26 @@ export function setLessonOrderStatement(options: SetLessonOrderOptions) {
     .where(and(eq(lessons.id, id), eq(lessons.sectionId, sectionId), isNull(lessons.removedAt)));
 }
 
+export interface PlaceLessonOptions {
+  db: Db;
+  id: string;
+  courseId: string;
+  sectionId: string;
+  sortOrder: number;
+}
+
+/**
+ * Puts a live lesson of the course at a place in a section, which may be another one (the reorder board). The
+ * lesson's version stays: its content did not change, and a tab editing it must not get a conflict for a move.
+ */
+export function placeLessonStatement(options: PlaceLessonOptions) {
+  const { db, id, courseId, sectionId, sortOrder } = options;
+  return db
+    .update(lessons)
+    .set({ sectionId, sortOrder })
+    .where(and(eq(lessons.id, id), eq(lessons.courseId, courseId), isNull(lessons.removedAt)));
+}
+
 export interface LessonVersionOptions {
   db: Db;
   id: string;

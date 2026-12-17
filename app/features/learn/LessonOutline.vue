@@ -37,7 +37,7 @@ function isFullLoad(href: string) {
 <template>
   <nav
     aria-label="Course outline"
-    class="border border-default bg-default p-4 lg:sticky lg:top-20"
+    class="border border-default bg-default p-4 lg:sticky lg:top-20 lg:max-h-lesson-outline lg:overflow-y-auto"
     data-testid="lesson-outline"
   >
     <div
@@ -90,18 +90,22 @@ function isFullLoad(href: string) {
       </ul>
     </section>
     <!-- The final exam (M10). Its page says whether it is open; the server decides. -->
-    <NuxtLink
+    <div
       v-if="mode !== 'visitor'"
-      :to="examPath(courseSlug)"
-      :external="isFullLoad(examPath(courseSlug))"
-      class="mt-4 flex items-center gap-2 border-t border-default px-2 pt-4 text-sm font-medium hover:bg-elevated"
-      data-testid="outline-exam"
+      class="mt-5 border-t border-default pt-2"
     >
-      <UIcon
-        name="i-lucide-graduation-cap"
-        class="size-4 shrink-0 text-muted"
-      />
-      <span class="min-w-0 flex-1 truncate">Final exam</span>
-    </NuxtLink>
+      <NuxtLink
+        :to="examPath(courseSlug)"
+        :external="isFullLoad(examPath(courseSlug))"
+        class="flex items-center gap-2 px-2 py-2 text-sm font-medium hover:bg-elevated"
+        data-testid="outline-exam"
+      >
+        <UIcon
+          name="i-lucide-graduation-cap"
+          class="size-4 shrink-0 text-muted"
+        />
+        <span class="min-w-0 flex-1 truncate">Final exam</span>
+      </NuxtLink>
+    </div>
   </nav>
 </template>

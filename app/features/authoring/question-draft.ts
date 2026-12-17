@@ -13,7 +13,7 @@ export interface QuestionDraft {
   correct: boolean;
   acceptedAnswers: string[];
   pairs: { left: string; right: string }[];
-  items: string[];
+  items: { id: number; text: string }[];
 }
 
 export function emptyDraft(): QuestionDraft {
@@ -25,7 +25,7 @@ export function emptyDraft(): QuestionDraft {
     correct: true,
     acceptedAnswers: [""],
     pairs: [{ left: "", right: "" }, { left: "", right: "" }],
-    items: ["", ""],
+    items: [{ id: 0, text: "" }, { id: 1, text: "" }],
   };
 }
 
@@ -47,7 +47,7 @@ export function draftFrom(question: QuestionInput): QuestionDraft {
       draft.pairs = question.pairs.map((pair) => ({ ...pair }));
       break;
     case "ordering":
-      draft.items = [...question.items];
+      draft.items = question.items.map((text, id) => ({ id, text }));
       break;
   }
   return draft;
@@ -68,12 +68,17 @@ export function toQuestionInput(draft: QuestionDraft, options: { withExplanation
     case "matching":
       return { type: "matching", prompt, explanation, pairs: draft.pairs };
     case "ordering":
-      return { type: "ordering", prompt, explanation, items: draft.items };
+      return { type: "ordering", prompt, explanation, items: draft.items.map(({ text }) => text) };
   }
 }
 
 /** The first problem the shared schema finds, for a message under the form; null when it looks right. */
 export function firstProblem(input: QuestionInput) {
+  return questionProblems(input)[0]?.message ?? null;
+}
+
+/** Maps server schema paths to the inputs and answer groups in the editor. */
+export function questionProblems(input: QuestionInput) {
   const result = v.safeParse(questionInputSchema, input);
-  return result.success ? null : (result.issues[0]?.message ?? "Check the question");
+  return (result.issues ?? []).map((issue) => ({ name: v.getDotPath(issue) ?? "prompt", message: issue.message }));
 }

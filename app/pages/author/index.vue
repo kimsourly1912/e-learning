@@ -3,6 +3,7 @@ import type { CourseSummaryView } from "#shared/contracts/course";
 import { CategoryManager, NewCourseForm, useAuthorErrors } from "~/features/authoring";
 import { FixCertificateName } from "~/features/certificates";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
+import { useConfirmDiscard } from "~/utils/author-leave";
 
 // The author area's home. Wide screen: courses and categories on the left; the new-course form, links to stats and
 // reports, and the certificate name fix on the right. Narrow screen: one column led by the courses; "New course"
@@ -17,6 +18,13 @@ const courses = ref<CourseSummaryView[]>([]);
 const loading = ref(true);
 const blocked = ref<string | null>(null);
 const newCourseOpen = ref(false);
+const newCourseForm = useTemplateRef("newCourseForm");
+const askDiscard = useConfirmDiscard();
+
+async function updateNewCourseOpen(open: boolean) {
+  if (newCourseForm.value?.creating) return;
+  if (open || !newCourseForm.value?.dirty || await askDiscard()) newCourseOpen.value = open;
+}
 
 const countLine = computed(() => {
   const total = courses.value.length;
@@ -278,12 +286,13 @@ onMounted(load);
     </div>
 
     <UModal
-      v-model:open="newCourseOpen"
+      :open="newCourseOpen"
       title="New course"
       description="It starts as a draft only you can see."
+      @update:open="updateNewCourseOpen"
     >
       <template #body>
-        <NewCourseForm autofocus />
+        <NewCourseForm ref="newCourseForm" autofocus />
       </template>
     </UModal>
   </UContainer>

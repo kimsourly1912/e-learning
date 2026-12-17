@@ -39,6 +39,51 @@ test("an author builds a draft course and a stale tab gets a clear conflict", as
   }
 
   const first = page.getByTestId("section-0");
+  const rename = first.getByRole("button", { name: "Rename section" });
+  const title = first.getByRole("textbox", { name: "Section title" });
+  const discardDialog = page.getByRole("dialog", { name: "Discard unsaved changes?" });
+  const statsLink = page.getByTestId("author-tab-stats");
+  const blocksReload = () => page.evaluate(() => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })));
+
+  await rename.click();
+  await title.focus();
+  await title.blur();
+  expect(await blocksReload()).toBe(false);
+  await title.fill("Unpublished section name");
+  expect(await blocksReload()).toBe(true);
+  const reloadPrompt = page.waitForEvent("dialog");
+  await page.evaluate(() => window.setTimeout(() => window.location.reload(), 0));
+  const reload = await reloadPrompt;
+  expect(reload.type()).toBe("beforeunload");
+  await reload.dismiss();
+  await expect(title).toHaveValue("Unpublished section name");
+
+  await page.getByRole("tab", { name: "Details" }).click();
+  await expect(page).toHaveURL(/\?tab=details$/);
+  await page.getByRole("tab", { name: "Outline" }).click();
+  await expect(title).toHaveValue("Unpublished section name");
+
+  await page.evaluate(() => window.history.back());
+  await discardDialog.getByRole("button", { name: "Keep editing" }).click();
+  await expect(page).toHaveURL(courseUrl);
+  await expect(title).toHaveValue("Unpublished section name");
+
+  await statsLink.click();
+  await discardDialog.getByRole("button", { name: "Keep editing" }).click();
+  await expect(page).toHaveURL(courseUrl);
+  await expect(title).toHaveValue("Unpublished section name");
+  await statsLink.click();
+  await discardDialog.getByRole("button", { name: "Discard changes" }).click();
+  await page.waitForURL("**/author/stats");
+  await page.goBack();
+  await expect(first.getByRole("heading", { name: "First section" })).toBeVisible();
+  await rename.click();
+  await title.fill("Unpublished section name");
+  await title.fill("First section");
+  expect(await blocksReload()).toBe(false);
+  await first.getByRole("button", { name: "Cancel" }).click();
+  await expect(discardDialog).toHaveCount(0);
+
   await first.getByRole("button", { name: "Add lesson" }).click();
   await first.getByLabel("Title").fill("Intro video");
   await first.getByLabel("YouTube or Vimeo link").fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
@@ -64,11 +109,28 @@ test("an author builds a draft course and a stale tab gets a clear conflict", as
   await goto(courseUrl, { waitUntil: "hydration" });
   await expect(page.getByTestId("section-0").getByText("PDF", { exact: true })).toBeVisible();
 
-  // Reorder: lessons inside the first section, then the sections.
-  await page.getByTestId("section-0").getByRole("button", { name: "Move lesson up" }).nth(1).click();
-  await expect(page.getByTestId("section-0").getByRole("link").first()).toHaveText("Reading");
-  await page.getByTestId("section-0").getByRole("button", { name: "Move section down" }).click();
-  await expect(page.getByTestId("section-0").getByRole("heading")).toHaveText("1. Second section");
+  // The list has no move buttons: every move happens on the reorder board, saved once. With the arrow keys: "Reading"
+  // up inside its section, the first section down, then "Reading" up past the top of its section into the empty one.
+  await expect(page.getByTestId("section-0").getByRole("button", { name: /^Move/ })).toHaveCount(0);
+  await page.getByTestId("open-reorder-board").click();
+  const board = page.getByTestId("reorder-board");
+  const reading = board.getByRole("button", { name: "Move lesson Reading" });
+  await reading.focus();
+  await page.keyboard.press("ArrowUp");
+  await expect(board.getByTestId("board-section-0").getByRole("listitem")).toHaveText(["Reading", "Intro video"]);
+  await board.getByRole("button", { name: "Move section First section" }).focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(board.getByTestId("board-section-0")).toContainText("1. Second section");
+  await reading.focus();
+  await page.keyboard.press("ArrowUp");
+  await expect(board.getByTestId("board-section-0").getByText("Reading")).toBeVisible();
+  await expect(reading).toBeFocused();
+  await page.getByTestId("save-order").click();
+  await expect(board).toHaveCount(0);
+  await expect(page.getByTestId("section-0").getByRole("link")).toHaveText(["Reading"]);
+  await goto(courseUrl, { waitUntil: "hydration" });
+  await expect(page.getByTestId("section-0").getByRole("link")).toHaveText(["Reading"]);
+  await expect(page.getByTestId("section-1").getByRole("link")).toHaveText(["Intro video"]);
 
   // An older tab: open it now, save from the newer one, then save from the older one.
   const older = await context.newPage();

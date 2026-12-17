@@ -60,8 +60,9 @@ async function save(event: FormSubmitEvent<v.InferOutput<typeof schema>>) {
    (add a category, add a section) uses `:validate-on="['input']"` and calls the form's `clear()`, so the emptied
    field doesn't shout "Enter a name" on the next blur.
 8. **Rules across fields** go in the schema: `v.forward(v.check(...), ["field"])` puts the message under one field
-   (lesson length under minutes). A draft whose shape differs from the server's schema (the question editor) uses
-   `:validate` and runs the shared schema on the built value.
+   (none in use now; an input made of parts, like `DurationInput`, binds one total instead). A draft whose shape
+   differs from the server's schema (the question editor) uses `:validate` and runs the shared schema on the built
+   value.
 9. **Turnstile** stays outside the schema: check `turnstile.token` at the top of the submit handler.
 10. **No JavaScript:** a server-rendered form that must work without it keeps `action` and `method="get"` on the
     `UForm` (they replace UForm's `method="post"`) and `name` on the inputs (catalog search).
@@ -155,6 +156,7 @@ Use these names. Each one is right in light and dark mode, so a class never need
 | Warning | `text-warning` |
 | Uppercase label (11px) | `text-2xs font-medium uppercase tracking-label text-muted` |
 | Auth card title (22px) | `text-auth-title font-semibold` |
+| Height limit for the sticky lesson outline | `max-h-lesson-outline` |
 
 Type scale (body is `text-sm`, 14px):
 

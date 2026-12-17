@@ -22,8 +22,16 @@ interface PublicCourse {
   quizId: string;
 }
 
+interface PublishPublicCourseOptions {
+  page: Page;
+  goto: (url: string, options: { waitUntil: "hydration" }) => Promise<unknown>;
+  suffix: string;
+  extraVideos?: number;
+}
+
 /** A published course built through the author API: a video, a reading with a description, and a one-question quiz. */
-async function publishPublicCourse(page: Page, goto: (url: string, options: { waitUntil: "hydration" }) => Promise<unknown>, suffix: string): Promise<PublicCourse> {
+async function publishPublicCourse(options: PublishPublicCourseOptions): Promise<PublicCourse> {
+  const { page, goto, suffix, extraVideos = 0 } = options;
   const email = `public-author-${suffix}@example.com`;
   const password = "author password long enough";
   await seedAuthor(email, password);
@@ -50,6 +58,9 @@ async function publishPublicCourse(page: Page, goto: (url: string, options: { wa
   });
   const quiz = await rpc.lesson.create({ type: "quiz", sectionId, title: "Check it", durationSeconds: 60 });
   await rpc.question.create({ pool: "lesson", lessonId: quiz.id, question: { type: "true_false", prompt: "A row is one record.", explanation: null, correct: true } });
+  for (let n = 1; n <= extraVideos; n += 1) {
+    await rpc.lesson.create({ type: "video", sectionId, title: `Practice video ${n}`, durationSeconds: 30, video: { source: "youtube", ref: "ddddddddddd" } });
+  }
   for (let n = 1; n <= 20; n += 1) {
     await rpc.question.create({ pool: "exam", sectionId, question: { type: "true_false", prompt: `Claim ${n}`, explanation: null, correct: n % 2 === 0 } });
   }
@@ -62,13 +73,13 @@ async function publishPublicCourse(page: Page, goto: (url: string, options: { wa
 test("done when: a visitor reads a lesson by its address with no sign-up, sees the card at the end and comes back to it after signing in", async ({ page, goto, browser }) => {
   test.setTimeout(120_000);
   const suffix = `p${Date.now().toString(36)}`;
-  const course = await publishPublicCourse(page, goto, suffix);
+  const course = await publishPublicCourse({ page, goto, suffix, extraVideos: 24 });
   const readingPath = `/courses/${course.slug}/${course.readingSlug}`;
   const email = `public-learner-${suffix}@example.com`;
   const password = "learner password long enough";
   await seedLearner(email, password);
 
-  const context = await browser.newContext();
+  const context = await browser.newContext({ viewport: { width: 1200, height: 650 } });
   const visitor = await context.newPage();
   const problems = collectProblems(visitor);
   await blockGoogleAds(visitor);
@@ -98,6 +109,24 @@ test("done when: a visitor reads a lesson by its address with no sign-up, sees t
   await expect(visitor.getByTestId(`outline-lesson-${course.readingId}`)).toHaveAttribute("data-completed", "false");
   await expect(visitor.getByTestId("sign-up-prompt")).toHaveCount(0);
 
+  const outline = visitor.getByRole("navigation", { name: "Course outline" });
+  const exam = outline.getByRole("link", { name: "Final exam" });
+  await expect(outline).toBeInViewport({ ratio: 1 });
+  await expect(exam).not.toBeInViewport();
+  await outline.hover();
+  const scrollY = await visitor.evaluate(() => window.scrollY);
+  const distance = await outline.evaluate((element) => element.scrollHeight - element.clientHeight);
+  expect(distance).toBeGreaterThan(0);
+  await visitor.mouse.wheel(0, distance);
+  await expect(exam).toBeInViewport({ ratio: 1 });
+  expect(await visitor.evaluate(() => window.scrollY)).toBe(scrollY);
+
+  await visitor.setViewportSize({ width: 375, height: 650 });
+  expect(await outline.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0);
+  await exam.scrollIntoViewIfNeeded();
+  await expect(exam).toBeInViewport({ ratio: 1 });
+  expect(await visitor.evaluate(() => window.scrollY)).toBeGreaterThan(scrollY);
+
   expect(withoutBlockedRequests(problems)).toEqual([]);
   await context.close();
 });
@@ -105,7 +134,7 @@ test("done when: a visitor reads a lesson by its address with no sign-up, sees t
 test("the reading is in the sitemap and linked from the course page; a video's address is a 302 to the noindex player", async ({ page, goto, request }) => {
   test.setTimeout(90_000);
   const suffix = `q${Date.now().toString(36)}`;
-  const course = await publishPublicCourse(page, goto, suffix);
+  const course = await publishPublicCourse({ page, goto, suffix });
   const readingPath = `/courses/${course.slug}/${course.readingSlug}`;
 
   const sitemap = await (await request.get(`${HOST}/sitemap.xml`)).text();
@@ -141,7 +170,7 @@ test("the reading is in the sitemap and linked from the course page; a video's a
 test("from the player, the outline opens a reading as a full page load, and the quiz stays in the player with no ads", async ({ page, goto, browser }) => {
   test.setTimeout(90_000);
   const suffix = `r${Date.now().toString(36)}`;
-  const course = await publishPublicCourse(page, goto, suffix);
+  const course = await publishPublicCourse({ page, goto, suffix });
   const context = await browser.newContext();
   await context.route("https://www.youtube.com/**", (route) => route.fulfill({ status: 200, contentType: "text/javascript", body: "" }));
   const visitor = await context.newPage();

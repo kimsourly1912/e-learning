@@ -51,3 +51,6 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0045](0045-author-link-hint-before-paint.md) | The author's account links to the author area on every page, with a hint set before paint | Accepted |
 | [0046](0046-markdown-document-lessons.md) | Document lessons are Markdown, refused (not stripped) by an allowlist, highlighted on save | Accepted |
 | [0047](0047-lesson-slugs-lock-once-public.md) | Lessons have a slug, unique per course, locked once set | Accepted |
+| [0048](0048-reorder-board-saves-whole-outline.md) | The reorder board saves the whole outline in one write (section.arrange) | Accepted |
+| [0049](0049-warn-on-unsaved-author-edits.md) | Warn when leaving would lose unsaved author edits | Accepted |
+| [0050](0050-review-private-course-updates-before-publishing.md) | Review private course updates before publishing them together | Accepted |

@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { useAuthorDraft } from "~/utils/author-leave";
 import type { FormSubmitEvent } from "@nuxt/ui";
 import type { LessonView } from "#shared/contracts/lesson";
-import { parseVideoLink } from "#shared/courses";
+import { lessonPdfFileSchema, parseVideoLink } from "#shared/courses";
 import { LESSON_DESCRIPTION_MAX } from "#shared/documents";
 import type { DocumentProblem } from "#shared/documents";
 import {
+  DurationInput,
   FilePickButton,
   LESSON_TYPE_ICONS,
   LessonQuizEditor,
@@ -29,15 +31,18 @@ useSeoMeta({ title: "Edit lesson · E-learning", robots: "noindex" });
 const route = useRoute();
 const courseId = String(route.params.id);
 const lessonId = String(route.params.lessonId);
-const { report, messageFor } = useAuthorErrors();
+const { checkUpload, report, messageFor } = useAuthorErrors();
 const toast = useToast();
 
 const lesson = ref<LessonView | null>(null);
 const blocked = ref<string | null>(null);
 const saving = ref(false);
 const uploading = ref(false);
-const form = reactive({ title: "", minutes: 0, seconds: 0, videoLink: "", slug: "", description: "" });
+const form = reactive({ title: "", durationSeconds: 0, videoLink: "", slug: "", description: "" });
 const documentBody = ref("");
+const savedForm = ref("");
+const currentForm = computed(() => JSON.stringify({ ...form, documentBody: documentBody.value }));
+useAuthorDraft(() => !!savedForm.value && currentForm.value !== savedForm.value);
 const editor = useTemplateRef<InstanceType<typeof MarkdownEditor>>("editor");
 const formVersion = ref(0);
 /** True after a 409 while the form still holds edits made on an older version. */
@@ -53,13 +58,13 @@ const VIDEO_LINKS = { youtube: "https://www.youtube.com/watch?v=", vimeo: "https
 function fill(view: LessonView) {
   lesson.value = view;
   form.title = view.title;
-  form.minutes = Math.floor(view.durationSeconds / 60);
-  form.seconds = view.durationSeconds % 60;
+  form.durationSeconds = view.durationSeconds;
   form.videoLink = view.video ? `${VIDEO_LINKS[view.video.source]}${view.video.ref}` : "";
   form.slug = view.slug;
   form.description = view.description;
   documentBody.value = view.documentBody ?? "";
   formVersion.value = view.version;
+  savedForm.value = currentForm.value;
 }
 
 async function load() {
@@ -90,7 +95,7 @@ function loadLatest() {
 
 async function save(event: FormSubmitEvent<LessonEditFormData>) {
   if (!lesson.value) return;
-  const { title, minutes, seconds, videoLink, slug, description } = event.data;
+  const { title, durationSeconds, videoLink, slug, description } = event.data;
   const video = lesson.value.type === "video" ? parseVideoLink(videoLink) : null;
   if (lesson.value.type === "video" && !video) return;
   saving.value = true;
@@ -100,7 +105,7 @@ async function save(event: FormSubmitEvent<LessonEditFormData>) {
       id: lessonId,
       expectedVersion: formVersion.value,
       title,
-      durationSeconds: minutes * 60 + seconds,
+      durationSeconds,
       ...(video ? { video } : {}),
       ...(lesson.value.type === "document" ? { slug, description, documentBody: documentBody.value } : {}),
     });
@@ -146,7 +151,7 @@ function applyPdfChange(view: LessonView) {
 }
 
 async function uploadPdf(file: File) {
-  if (!lesson.value) return;
+  if (!lesson.value || !checkUpload(lessonPdfFileSchema, file)) return;
   uploading.value = true;
   try {
     applyPdfChange(await useRpc().lesson.uploadPdf({ id: lessonId, expectedVersion: lesson.value.version, file }));
@@ -300,41 +305,10 @@ onMounted(load);
             />
           </UFormField>
 
-          <fieldset>
-            <legend class="mb-1.5 text-sm font-medium">
-              {{ lesson.type === 'video' ? 'Video length' : 'Estimated time' }}
-            </legend>
-            <div class="grid grid-cols-2 gap-3 sm:flex">
-              <UFormField
-                label="Minutes"
-                name="minutes"
-                :ui="{ label: 'text-xs text-muted' }"
-              >
-                <UInputNumber
-                  v-model="form.minutes"
-                  :min="0"
-                  :max="1440"
-                  maxlength="4"
-                  :format-options="{ useGrouping: false }"
-                  class="w-full sm:w-32"
-                />
-              </UFormField>
-              <UFormField
-                label="Seconds"
-                name="seconds"
-                :ui="{ label: 'text-xs text-muted' }"
-              >
-                <UInputNumber
-                  v-model="form.seconds"
-                  :min="0"
-                  :max="59"
-                  maxlength="2"
-                  :format-options="{ useGrouping: false }"
-                  class="w-full sm:w-32"
-                />
-              </UFormField>
-            </div>
-          </fieldset>
+          <DurationInput
+            v-model="form.durationSeconds"
+            :legend="lesson.type === 'video' ? 'Video length' : 'Estimated time'"
+          />
         </section>
 
         <template v-if="lesson.type === 'document'">

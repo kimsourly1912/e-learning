@@ -20,7 +20,7 @@ describe("question drafts", () => {
   it("keep other types' fields when the type changes", () => {
     const draft = { ...draftFrom(ordering), type: "true_false" as const };
     expect(toQuestionInput(draft, { withExplanation: true })).toEqual({ type: "true_false", prompt: "Order", explanation: "Because", correct: true });
-    expect(draft.items).toEqual(["a", "b", "c"]);
+    expect(draft.items.map(({ text }) => text)).toEqual(["a", "b", "c"]);
   });
 
   it("name the first problem with the shared schema's message", () => {

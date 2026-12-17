@@ -7,9 +7,10 @@ withDefaults(defineProps<{
   title: string;
   description?: string;
   confirmLabel?: string;
+  cancelLabel?: string;
   icon?: string;
   danger?: boolean;
-}>(), { description: undefined, confirmLabel: "Remove", icon: "i-lucide-trash-2", danger: true });
+}>(), { description: undefined, confirmLabel: "Remove", cancelLabel: "Cancel", icon: "i-lucide-trash-2", danger: true });
 
 const emit = defineEmits<{ close: [confirmed: boolean] }>();
 </script>
@@ -24,7 +25,7 @@ const emit = defineEmits<{ close: [confirmed: boolean] }>();
       <UButton
         color="neutral"
         variant="outline"
-        label="Cancel"
+        :label="cancelLabel"
         data-testid="confirm-cancel"
         @click="emit('close', false)"
       />

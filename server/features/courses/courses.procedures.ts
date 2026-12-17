@@ -29,7 +29,7 @@ import {
   previewLessonDocument,
 } from "./lessons.service";
 import { createQuestion, getExamPool, getLessonQuiz, removeQuestion, reorderQuestions, updateQuestion } from "./questions.service";
-import { createSection, removeSection, reorderSections, updateSection } from "./sections.service";
+import { arrangeOutline, createSection, removeSection, reorderSections, updateSection } from "./sections.service";
 
 // Course authoring and questions, plus the public catalog, course page and document lesson page (catalog.list,
 // course.getPublic and lesson.getPublic, open to anyone; they read published courses only). Every other procedure's policy is the author-only one of the same name (shared/contracts and
@@ -77,6 +77,7 @@ export const sectionProcedures = {
   update: os.section.update.handler(async ({ context, input }) => updateSection({ ...authorContext(context), input })),
   remove: os.section.remove.handler(async ({ context, input }) => removeSection({ ...authorContext(context), input })),
   reorder: os.section.reorder.handler(async ({ context, input }) => reorderSections({ ...authorContext(context), input })),
+  arrange: os.section.arrange.handler(async ({ context, input }) => arrangeOutline({ ...authorContext(context), input })),
 };
 
 export const lessonProcedures = {

@@ -96,6 +96,8 @@ export const POLICIES = {
   "section.update": author,
   "section.remove": author,
   "section.reorder": author,
+  // The reorder board: the whole outline in one write.
+  "section.arrange": author,
   "lesson.get": author,
   "lesson.create": author,
   "lesson.update": author,

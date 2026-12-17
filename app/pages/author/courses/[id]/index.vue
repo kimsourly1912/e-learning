@@ -8,6 +8,7 @@ import {
   COURSE_SUMMARY_MAX,
   PUBLISH_PROBLEMS,
   courseDescriptionSchema,
+  coverFileSchema,
   courseSummarySchema,
   courseTitleSchema,
   slugSchema,
@@ -23,6 +24,7 @@ import {
 } from "~/features/authoring";
 import { lessonPath } from "~/features/catalog";
 import { useConfirm } from "~/utils/confirm";
+import { useAuthorDraft, useAuthorLeaveGuard } from "~/utils/author-leave";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
 // One course in the author area: tabs for the outline, the details and the final exam, and an aside with publishing,
@@ -84,9 +86,10 @@ function showFormError(event: FormErrorEvent) {
   const onlyExam = event.errors.every((error) => error.name === "examQuestionsPerTry");
   void setTab(onlyExam ? "exam" : "details");
 }
-const { report, messageFor } = useAuthorErrors();
+const { checkUpload, report, messageFor } = useAuthorErrors();
 const toast = useToast();
 const askConfirm = useConfirm();
+const leaveGuard = useAuthorLeaveGuard();
 
 const course = ref<CourseView | null>(null);
 // "Preview as learner" opens the first lesson a learner would see (a quiz with no question is hidden from them).
@@ -112,6 +115,8 @@ const uploading = ref(false);
 /** The cover modal, on a small screen. */
 const coverOpen = ref(false);
 const publishing = ref(false);
+const reviewing = ref(false);
+const hasUnsavedChanges = computed(() => leaveGuard?.hasUnsavedChanges.value ?? dirty.value);
 // The same field schemas the server uses, for early messages only.
 const detailsSchema = v.object({
   title: courseTitleSchema,
@@ -133,7 +138,8 @@ const categoryItems = computed(() => [
   { label: "No category yet", value: NO_CATEGORY },
   ...categories.value.map((category) => ({ label: category.name, value: category.id })),
 ]);
-const dirty = computed(() => JSON.stringify(form) !== formSnapshot.value);
+const dirty = computed(() => !!formSnapshot.value && JSON.stringify(form) !== formSnapshot.value);
+useAuthorDraft(() => dirty.value);
 
 function fillForm(view: CourseView) {
   Object.assign(form, {
@@ -211,7 +217,7 @@ async function saveDetails(event: FormSubmitEvent<v.InferOutput<typeof detailsSc
 }
 
 async function uploadCover(file: File) {
-  if (!course.value) return;
+  if (!course.value || !checkUpload(coverFileSchema, file)) return;
   uploading.value = true;
   try {
     applyCourse(await useRpc().course.uploadCover({ id: courseId, expectedVersion: course.value.version, file }), true);
@@ -239,6 +245,7 @@ async function removeCover() {
 /** Publish or unpublish. Guarded by the course version this tab holds, so the details form may adopt the new one. */
 async function changeStatus(to: "published" | "unpublished") {
   if (!course.value) return;
+  if (to === "published" && (hasUnsavedChanges.value || uploading.value || course.value.publishProblems.length > 0)) return;
   if (to === "unpublished") {
     const confirmed = await askConfirm({
       title: "Unpublish this course?",
@@ -253,6 +260,7 @@ async function changeStatus(to: "published" | "unpublished") {
     const input = { id: courseId, expectedVersion: course.value.version };
     const view = to === "published" ? await useRpc().course.publish(input) : await useRpc().course.unpublish(input);
     applyCourse(view, true);
+    reviewing.value = false;
     toast.add({ title: to === "published" ? "Course published" : "Course unpublished" });
   } catch (error) {
     const code = await report(error);
@@ -272,7 +280,8 @@ async function deleteCourse() {
   if (!confirmed || !course.value) return;
   try {
     await useRpc().course.delete({ id: courseId, expectedVersion: course.value.version });
-    await navigateTo("/author");
+    const leave = async () => navigateTo("/author");
+    await (leaveGuard ? leaveGuard.withoutPrompt(leave) : leave());
   } catch (error) {
     const code = await report(error);
     if (code === "VERSION_CONFLICT") await showLatestAfterConflict();
@@ -387,8 +396,9 @@ onMounted(load);
             color="neutral"
             variant="outline"
             icon="i-lucide-eye"
-            label="Preview as learner"
+            :label="course.status === 'draft' ? 'Preview draft' : 'Preview as learner'"
             data-testid="preview-as-learner"
+            @click="leaveGuard?.followDocumentLink($event)"
           />
         </template>
       </AuthorPageHeader>
@@ -436,9 +446,6 @@ onMounted(load);
             v-show="tab === 'outline'"
             class="mt-4"
           >
-            <p class="mb-3 text-sm text-muted">
-              Sections hold the lessons in the order learners take them. Open a lesson to edit its content.
-            </p>
             <CourseOutline
               :course="course"
               @update="applyCourse"
@@ -679,22 +686,69 @@ onMounted(load);
                 </li>
               </ul>
               <p
-                v-if="course.publishProblems.length === 0"
+                v-if="hasUnsavedChanges"
+                class="mb-4 text-sm text-warning"
+                role="status"
+              >
+                Save or discard your open edits before reviewing this course.
+              </p>
+              <p
+                v-else-if="course.publishProblems.length === 0"
                 class="mb-4 text-sm text-muted"
               >
-                Ready to publish. The slug locks at the first publish.
+                Ready for review.
               </p>
               <div class="sm:max-lg:flex sm:max-lg:justify-end">
                 <UButton
-                  icon="i-lucide-check"
+                  icon="i-lucide-list-checks"
                   class="w-full justify-center sm:max-lg:w-auto sm:max-lg:px-8"
                   :loading="publishing"
-                  :disabled="course.publishProblems.length > 0"
-                  @click="changeStatus('published')"
+                  :disabled="hasUnsavedChanges || uploading || course.publishProblems.length > 0"
+                  @click="reviewing = true"
                 >
-                  {{ course.status === "draft" ? "Publish" : "Publish again" }}
+                  Review &amp; publish
                 </UButton>
               </div>
+              <UModal
+                v-model:open="reviewing"
+                title="Review course before publishing"
+                :description="course.status === 'draft' ? 'Publishing adds the course to the catalog and locks its address.' : 'Publishing adds the course back to the catalog.'"
+                :dismissible="!publishing"
+                :close="!publishing"
+              >
+                <template #body>
+                  <div class="space-y-3">
+                    <div>
+                      <p class="font-semibold">{{ course.title }}</p>
+                      <p class="break-all text-sm text-muted">/courses/{{ course.slug }}</p>
+                    </div>
+                    <ul class="space-y-2 text-sm">
+                      <li>{{ outlineLine }}</li>
+                      <li>{{ course.examQuestionsPerTry }} questions per exam try</li>
+                      <li>{{ course.coverUrl ? 'Cover image added' : 'No cover image' }}</li>
+                    </ul>
+                    <UAlert
+                      v-if="course.publishProblems.length > 0"
+                      color="warning"
+                      variant="subtle"
+                      title="The course needs changes before it can be published."
+                      description="Go back to see the publishing checklist."
+                    />
+                  </div>
+                </template>
+                <template #footer>
+                  <UButton color="neutral" variant="outline" :disabled="publishing" @click="reviewing = false">
+                    Keep editing
+                  </UButton>
+                  <UButton
+                    :loading="publishing"
+                    :disabled="hasUnsavedChanges || uploading || course.publishProblems.length > 0"
+                    @click="changeStatus('published')"
+                  >
+                    {{ course.status === 'draft' ? 'Publish course' : 'Publish again' }}
+                  </UButton>
+                </template>
+              </UModal>
             </template>
             <div
               v-else
@@ -705,7 +759,7 @@ onMounted(load);
                   name="i-lucide-globe"
                   class="mt-0.5 size-4 shrink-0 text-success"
                 />
-                <span>The course is in the catalog. Unpublishing takes it out; learners who started it can still finish it.</span>
+                <span>Saved edits are visible to learners. Unpublishing removes the course from the catalog. Learners who started it can still finish it.</span>
               </p>
               <UButton
                 color="warning"

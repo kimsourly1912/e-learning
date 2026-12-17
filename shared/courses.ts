@@ -162,23 +162,49 @@ export const LESSON_IMAGE_MAX_BYTES = 2 * 1024 * 1024;
 export const LESSON_PDF_MAX_BYTES = 10 * 1024 * 1024;
 export const IMAGE_MIME_TYPES = ["image/png", "image/jpeg", "image/webp"] as const;
 
-function fileSchema(maxBytes: number, mimeTypes: readonly `${string}/${string}`[], kind: string) {
+interface FileSchemaOptions {
+  maxBytes: number;
+  mimeTypes: readonly `${string}/${string}`[];
+  /** What the file is: "image" or "PDF". */
+  kind: string;
+  /** The allowed types, for the messages: "a PNG, JPEG or WebP image". */
+  allowed: string;
+}
+
+/** Bytes as megabytes with one decimal, for messages: "3.4 MB". */
+export function formatMegabytes(bytes: number) {
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+// The app checks a picked file with these schemas before sending it and shows the message as it is.
+function fileSchema(options: FileSchemaOptions) {
+  const { maxBytes, mimeTypes, kind, allowed } = options;
+  const limit = `${Math.round(maxBytes / 1024 / 1024)} MB`;
   return v.pipe(
-    v.file(`Choose a ${kind}`),
-    v.mimeType(mimeTypes, `This ${kind} type is not allowed`),
-    v.maxSize(maxBytes, `The ${kind} is larger than ${Math.round(maxBytes / 1024 / 1024)} MB`),
+    v.file(`Choose ${allowed}.`),
+    v.mimeType(mimeTypes, `This file type is not allowed. Choose ${allowed}.`),
+    v.maxSize(maxBytes, (issue) => `This ${kind} is ${formatMegabytes(Number(issue.received))}. It can be at most ${limit}: choose a smaller one.`),
   );
 }
 
-export const coverFileSchema = fileSchema(COVER_MAX_BYTES, IMAGE_MIME_TYPES, "image");
-export const lessonImageFileSchema = fileSchema(LESSON_IMAGE_MAX_BYTES, IMAGE_MIME_TYPES, "image");
-export const lessonPdfFileSchema = fileSchema(LESSON_PDF_MAX_BYTES, ["application/pdf"], "PDF");
+const IMAGE_TYPES_TEXT = "a PNG, JPEG or WebP image";
+export const coverFileSchema = fileSchema({ maxBytes: COVER_MAX_BYTES, mimeTypes: IMAGE_MIME_TYPES, kind: "image", allowed: IMAGE_TYPES_TEXT });
+export const lessonImageFileSchema = fileSchema({
+  maxBytes: LESSON_IMAGE_MAX_BYTES,
+  mimeTypes: IMAGE_MIME_TYPES,
+  kind: "image",
+  allowed: IMAGE_TYPES_TEXT,
+});
+export const lessonPdfFileSchema = fileSchema({ maxBytes: LESSON_PDF_MAX_BYTES, mimeTypes: ["application/pdf"], kind: "PDF", allowed: "a PDF" });
 
-/** Lesson length as minutes and seconds, for lists. */
+/** Lesson length for lists: "1h 23m 10s", "5m", "45s". Parts that are 0 are left out. */
 export function formatDuration(seconds: number) {
-  const minutes = Math.floor(seconds / 60);
-  const rest = seconds % 60;
-  return rest === 0 ? `${minutes} min` : `${minutes} min ${rest} s`;
+  const parts = [
+    [Math.floor(seconds / 3600), "h"],
+    [Math.floor(seconds / 60) % 60, "m"],
+    [seconds % 60, "s"],
+  ] as const;
+  return parts.filter(([value]) => value > 0).map(([value, unit]) => `${value}${unit}`).join(" ") || "0s";
 }
 
 /**
