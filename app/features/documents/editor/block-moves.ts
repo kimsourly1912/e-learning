@@ -27,6 +27,15 @@ function swapPair(options: BlockAt) {
   return { node, sibling: $pos.parent.child(siblingIndex) };
 }
 
+/** Where the block at `pos` would start after the move, or null when it can't move that way. */
+export function moveTarget(options: BlockAt) {
+  const { pos, direction } = options;
+  const pair = swapPair(options);
+  if (!pair) return null;
+  // Up: the block goes where its sibling started. Down: after the sibling, which moves back by the block's size.
+  return direction === "up" ? pos - pair.sibling.nodeSize : pos + pair.sibling.nodeSize;
+}
+
 export interface MoveBlockOptions {
   /** The command's transaction: the move is added to it. */
   tr: Transaction;
@@ -37,12 +46,10 @@ export interface MoveBlockOptions {
 /** Swaps the block at `pos` with its sibling in `tr`; false (and `tr` untouched) at the start or end of its parent. */
 export function moveBlock(options: MoveBlockOptions) {
   const { tr, pos, direction } = options;
-  const pair = swapPair({ doc: tr.doc, pos, direction });
-  if (!pair) return false;
-  const { node, sibling } = pair;
+  const node = tr.doc.nodeAt(pos);
+  const target = moveTarget({ doc: tr.doc, pos, direction });
+  if (!node || target === null) return false;
   const end = pos + node.nodeSize;
-  // Up: the block goes where its sibling started. Down: after the sibling, which moves back by the block's size.
-  const target = direction === "up" ? pos - sibling.nodeSize : pos + sibling.nodeSize;
   const { selection } = tr;
   tr.delete(pos, end).insert(target, node);
   if (selection instanceof NodeSelection && selection.from === pos) {

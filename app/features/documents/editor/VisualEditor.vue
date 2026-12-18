@@ -7,6 +7,8 @@ import { IMAGE_MIME_TYPES } from "#shared/courses";
 import { EMBEDS_ALLOWED, AUTHOR_VIEW } from "~/features/documents/embeds";
 import type { EditorProblem } from "./block-problems";
 import { locateProblems } from "./block-problems";
+import { moveTarget } from "./block-moves";
+import type { MoveDirection } from "./block-moves";
 import { editorBehaviour } from "./editor-behaviour";
 import { componentElements, documentExtensions } from "./extensions";
 import { normalizeDocument } from "./normalize-document";
@@ -279,12 +281,21 @@ function blockMenu(options: { editor: Editor }): DropdownMenuItem[][] {
   if (pos === undefined) return [];
   return [
     [
-      { label: "Move up", icon: "i-lucide-arrow-up", kbds: ["alt", "shift", "arrowup"], onSelect: () => editor.chain().focus().moveBlock({ direction: "up", pos }).run() },
-      { label: "Move down", icon: "i-lucide-arrow-down", kbds: ["alt", "shift", "arrowdown"], onSelect: () => editor.chain().focus().moveBlock({ direction: "down", pos }).run() },
+      { label: "Move up", icon: "i-lucide-arrow-up", kbds: ["alt", "shift", "arrowup"], onSelect: () => move({ editor, pos, direction: "up" }) },
+      { label: "Move down", icon: "i-lucide-arrow-down", kbds: ["alt", "shift", "arrowdown"], onSelect: () => move({ editor, pos, direction: "down" }) },
       { label: "Duplicate", icon: "i-lucide-copy", onSelect: () => duplicate({ editor, pos }) },
     ],
     [{ label: "Delete", icon: "i-lucide-trash-2", color: "error", onSelect: () => remove({ editor, pos }) }],
   ];
+}
+
+function move(options: { editor: Editor; pos: number; direction: MoveDirection }) {
+  const { editor, pos, direction } = options;
+  const target = moveTarget({ doc: editor.state.doc, pos, direction });
+  if (target === null || !editor.chain().focus().moveBlock({ direction, pos }).run()) return;
+  // The handle reports only a node it hasn't seen, and the moved block is the same node: its new place is set here, so
+  // the menu's next action acts on it and not on the block that took its old place.
+  selectedNode.value = { pos: target };
 }
 
 function duplicate(options: { editor: Editor; pos: number }) {
