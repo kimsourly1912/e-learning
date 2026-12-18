@@ -1,6 +1,6 @@
 # 0020: A course slug is locked once the course is first published
 
-Status: accepted for review (2026-12-11, M5). The owner may reverse it in the M5 review; the undo steps are below.
+Status: Superseded by [0054](0054-addresses-use-row-ids.md) (2026-12-18, M20). Was: accepted for review (2026-12-11, M5). The owner may reverse it in the M5 review; the undo steps are below.
 
 ## Context
 

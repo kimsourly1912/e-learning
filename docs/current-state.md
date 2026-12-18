@@ -91,20 +91,19 @@ Rewritten at the end of each milestone. Last update: M18 public lesson format (2
 ## Waiting on the owner
 
 1. Set `E2E_YOUTUBE_VIDEO_ID` (an unlisted test video) and run the opt-in check with `E2E_YOUTUBE=1` (plan M8).
-2. Confirm or reverse the slug lock ([decision 0020](decisions/0020-course-slug-locked-at-first-publish.md)).
-3. M11 on staging: pass an exam, download the PDF, scan its QR. Review decisions 0029 to 0032.
-4. M12 on staging: two accounts on both boards, report and reset a nickname. Review 0033 (quizzes share the cap of
+2. M11 on staging: pass an exam, download the PDF, scan its QR. Review decisions 0029 to 0032.
+3. M12 on staging: two accounts on both boards, report and reset a nickname. Review 0033 (quizzes share the cap of
    20), 0034 and 0035.
-5. M13 on staging: delete a test account that holds a certificate and open its verify link. Review
+4. M13 on staging: delete a test account that holds a certificate and open its verify link. Review
    [0036](decisions/0036-account-deletion-cleanup-and-stats.md): older report audit rows lose whom they were about; a
    narrow upload race (save check to commit) is accepted.
-6. Earlier milestones' staging checks and reviews, if not done yet: listed in [history.md](history.md).
-7. M14: everything in [launch.md](launch.md) (production resources, secrets, legal texts, AdSense, the ad unit id),
+5. Earlier milestones' staging checks and reviews, if not done yet: listed in [history.md](history.md).
+6. M14: everything in [launch.md](launch.md) (production resources, secrets, legal texts; ads stay off, M20),
    then one backup restore.
-8. M15 and M16 on staging: the CPU checks (warm render under 30 ms, cold under 150 ms, preview under 300 ms). Then
+7. M15 and M16 on staging: the CPU checks (warm render under 30 ms, cold under 150 ms, preview under 300 ms). Then
    open a reading signed out by its address, and answer [open-questions.md](open-questions.md).
-9. M17 on staging: edit the real lessons visually and compare the Markdown; try a phone and a screen reader.
-10. M18 on staging: export a real lesson, edit it with an agent, import it; run the check from `curl`. Review 0052.
+8. M17 on staging: edit the real lessons visually and compare the Markdown; try a phone and a screen reader.
+9. M18 on staging: export a real lesson, edit it with an agent, import it; run the check from `curl`. Review 0052.
 
 ## Known gaps and notes
 

@@ -1,6 +1,6 @@
 # 0047: Lessons have a slug, unique per course, locked once set
 
-Status: accepted (2026-12-16, M15). Follows [0020](0020-course-slug-locked-at-first-publish.md) for lessons.
+Status: Superseded by [0054](0054-addresses-use-row-ids.md) (2026-12-18, M20). Was: accepted (2026-12-16, M15). Follows [0020](0020-course-slug-locked-at-first-publish.md) for lessons.
 
 ## Decision
 
