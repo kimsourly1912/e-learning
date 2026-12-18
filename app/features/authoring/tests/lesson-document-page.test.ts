@@ -183,6 +183,30 @@ describe("lesson page: Import .md", () => {
     expect(wrapper.text()).toContain("Load the latest version");
   });
 
+  it("saves a file newer than the page against the page's version, so older kept fields can't overwrite newer ones", async () => {
+    rpc.lesson.update.mockRejectedValue(new ORPCError("VERSION_CONFLICT", { status: 409 }));
+    const wrapper = await open();
+    await importFile(wrapper, { title: "Reading", version: 7 }, "## Newer\n");
+    await submit(wrapper);
+    expect(rpc.lesson.update).toHaveBeenCalledWith(expect.objectContaining({ expectedVersion: 3, documentBody: "## Newer\n" }));
+    expect(wrapper.find("[data-testid=version-conflict]").exists()).toBe(true);
+  });
+
+  it("turns Import off while a save is on its way and loads nothing then", async () => {
+    let finish: (value: unknown) => void = () => {};
+    rpc.lesson.update.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const wrapper = await open();
+    await wrapper.get("[data-testid=markdown-text]").setValue("## Typed\n");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(wrapper.findComponent(LessonFileTools).props("disabled")).toBe(true);
+    await importFile(wrapper, { title: "From the file", slug: "from-the-file" }, "## From the file\n");
+    expect((wrapper.get("[data-testid=lesson-slug]").element as HTMLInputElement).value).toBe("reading");
+    finish({ ...lesson, version: 4, documentBody: "## Typed\n" });
+    await flushPromises();
+    expect(wrapper.findComponent(LessonFileTools).props("disabled")).toBe(false);
+  });
+
   it("saves a file with no version against the version the page loaded", async () => {
     rpc.lesson.update.mockResolvedValue({ ...lesson, version: 4 });
     const wrapper = await open();

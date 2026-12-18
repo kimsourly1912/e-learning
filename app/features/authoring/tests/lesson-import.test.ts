@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeImport, importedFields } from "../lesson-import";
+import { describeImport, importVersion, importedFields, versionNote } from "../lesson-import";
 
 const current = { title: "Reading", slug: "reading", description: "Old text", durationSeconds: 90, savedDurationSeconds: 90, body: "## Hello\n" };
 
@@ -44,5 +44,32 @@ describe("describeImport", () => {
   it("calls an identical body the same", () => {
     const rows = describeImport({ frontMatter: { format: "lesson/v1", title: "Reading", slug: "reading", minutes: 2 }, body: current.body, current });
     expect(rows.every((row) => row.status !== "changed")).toBe(true);
+  });
+});
+
+describe("importVersion", () => {
+  it("saves a file with no version against the page's version", () => {
+    expect(importVersion({ fileVersion: undefined, loadedVersion: 5 })).toBe(5);
+  });
+
+  it("saves against the lower of the file's version and the page's, so both the body and the kept fields are guarded", () => {
+    expect(importVersion({ fileVersion: 2, loadedVersion: 5 })).toBe(2);
+    expect(importVersion({ fileVersion: 7, loadedVersion: 5 })).toBe(5);
+    expect(importVersion({ fileVersion: 5, loadedVersion: 5 })).toBe(5);
+  });
+});
+
+describe("versionNote", () => {
+  it("says nothing when the versions match or the file has none", () => {
+    expect(versionNote({ fileVersion: 5, loadedVersion: 5 })).toBeNull();
+    expect(versionNote({ fileVersion: undefined, loadedVersion: 5 })).toBeNull();
+  });
+
+  it("tells how to replace newer changes with an older file", () => {
+    expect(versionNote({ fileVersion: 2, loadedVersion: 5 })).toContain("remove the version line");
+  });
+
+  it("asks for a reload when the file is newer than the page", () => {
+    expect(versionNote({ fileVersion: 7, loadedVersion: 5 })).toContain("reload the page");
   });
 });

@@ -36,6 +36,34 @@ export function importedFields(options: ImportOptions) {
   };
 }
 
+export interface ImportVersionOptions {
+  /** The file's `version`, if it has one. */
+  fileVersion: number | undefined;
+  /** The version the page was filled from. */
+  loadedVersion: number;
+}
+
+/**
+ * The version Save sends after an import (expectedVersion). The file's version guards its body. The fields the file
+ * leaves out keep the page's values, so the page's version must guard them too: the lower of the two. A file from an
+ * older version gets the 409; so does a file newer than the page, which would otherwise put the page's older slug,
+ * description or length back over the newer ones without a word.
+ */
+export function importVersion(options: ImportVersionOptions) {
+  const { fileVersion, loadedVersion } = options;
+  return fileVersion === undefined ? loadedVersion : Math.min(fileVersion, loadedVersion);
+}
+
+/** What the review says about the file's version, or null when it matches the page (or the file has none). */
+export function versionNote(options: ImportVersionOptions) {
+  const { fileVersion, loadedVersion } = options;
+  if (fileVersion === undefined || fileVersion === loadedVersion) return null;
+  if (fileVersion < loadedVersion) {
+    return `This file was exported from version ${fileVersion}; the lesson is at version ${loadedVersion}. Save will be refused, so the newer changes aren't lost. To replace them with this file, remove the version line from the file and import it again.`;
+  }
+  return `This file was exported from version ${fileVersion}, newer than this page (version ${loadedVersion}). Save will be refused if the lesson changed since the page opened: reload the page, then import the file again.`;
+}
+
 export type ImportStatus = "changed" | "same" | "kept";
 
 export interface ImportRow {

@@ -82,6 +82,28 @@ describe("Import .md", () => {
     expect(body().textContent).toContain('The slug is locked, so Save will refuse "other"');
   });
 
+  it("offers no load while the page is saving", async () => {
+    const wrapper = await mountTools({ disabled: true });
+    await pick(wrapper, "---\nformat: lesson/v1\ntitle: New title\nversion: 3\n---\n\nText\n");
+    const accept = body().querySelector<HTMLButtonElement>("[data-testid=lesson-file-load]")!;
+    expect(accept.disabled).toBe(true);
+    accept.click();
+    await flushPromises();
+    expect(onLoad).not.toHaveBeenCalled();
+  });
+
+  it("says when a file can't be read instead of failing quietly", async () => {
+    const wrapper = await mountTools();
+    const input = wrapper.get("[data-testid=lesson-file-input]").element as HTMLInputElement;
+    const broken = new File(["x"], "broken.md");
+    Object.defineProperty(broken, "text", { value: () => Promise.reject(new Error("read failed")) });
+    Object.defineProperty(input, "files", { value: [broken], configurable: true });
+    await wrapper.get("[data-testid=lesson-file-input]").trigger("change");
+    await flushPromises();
+    expect(wrapper.get("[data-testid=lesson-file-note]").text()).toContain("broken.md couldn't be read");
+    expect(body().querySelector("[data-testid=lesson-file-review]")).toBeNull();
+  });
+
   it("says when a file is too large and never reads it", async () => {
     const wrapper = await mountTools();
     const input = wrapper.get("[data-testid=lesson-file-input]").element as HTMLInputElement;
@@ -106,6 +128,8 @@ describe("Export .md", () => {
     expect(rpc.lesson.exportDocument).toHaveBeenCalledWith({ id: "l1" });
     expect(create).toHaveBeenCalledOnce();
     expect(click).toHaveBeenCalledOnce();
+    // The address stays until the download has started (Firefox cancels it if revoked during the click).
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
     click.mockRestore();
   });
 });

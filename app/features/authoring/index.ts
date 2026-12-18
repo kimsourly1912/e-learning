@@ -12,7 +12,7 @@ export { default as MarkdownEditor } from "./MarkdownEditor.vue";
 export { default as NewCourseForm } from "./NewCourseForm.vue";
 export { default as QuestionForm } from "./QuestionForm.vue";
 export { lessonEditFormSchema, lessonFormSchema } from "./form-schemas";
-export { importedFields } from "./lesson-import";
+export { importVersion, importedFields } from "./lesson-import";
 export type { ImportCurrent } from "./lesson-import";
 export { LESSON_TYPE_ICONS } from "./lesson-types";
 export type { LessonEditFormData, LessonFormData } from "./form-schemas";

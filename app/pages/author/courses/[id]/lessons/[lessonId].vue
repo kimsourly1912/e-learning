@@ -14,6 +14,7 @@ import {
   LessonFileTools,
   LessonQuizEditor,
   authoringErrorMessage,
+  importVersion,
   importedFields,
   lessonEditFormSchema,
   missingImageNumbers,
@@ -172,13 +173,15 @@ const hasUnsavedChanges = computed(() => currentForm.value !== savedForm.value |
 
 /**
  * Import .md, after the author confirmed the review: the file's values fill the form and its body goes into the editor,
- * all unsaved. A field the file leaves out keeps its value. The file's own version (else the one the form was filled
- * from) is what Save sends as expectedVersion, so a file from an older version gets the 409 and "Load the latest version".
+ * all unsaved. A field the file leaves out keeps its value. Save sends the lower of the file's version and the page's
+ * (importVersion), so a file from an older version, or one newer than the page, gets the 409.
  */
 async function loadLessonFile(file: { frontMatter: LessonFrontMatter; body: string }) {
   const { frontMatter, body } = file;
+  // A save on its way would fill the form from the server when it returns, over the file's title and fields.
+  if (saving.value) return;
   Object.assign(form, importedFields({ frontMatter, body, current: importCurrent.value }));
-  formVersion.value = frontMatter.version ?? filledVersion.value;
+  formVersion.value = importVersion({ fileVersion: frontMatter.version, loadedVersion: filledVersion.value });
   missingSrcs.value = [];
   await editor.value?.importText({ text: body });
   toast.add({ title: "File loaded. Nothing is saved until you press Save lesson." });
@@ -387,7 +390,7 @@ onMounted(load);
               :loaded-version="filledVersion"
               :slug-locked="lesson.slugLocked"
               :unsaved="hasUnsavedChanges"
-              :disabled="!editor?.ready"
+              :disabled="!editor?.ready || saving"
               @load="loadLessonFile"
             />
             <LessonBodyEditor

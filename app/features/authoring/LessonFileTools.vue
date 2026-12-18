@@ -2,7 +2,7 @@
 import { LESSON_FORMAT_CHECK_MAX_BYTES, parseLessonFile } from "#shared/documents/lesson-file";
 import type { LessonFileProblem, LessonFrontMatter } from "#shared/documents/lesson-file";
 import { useRpc } from "~/utils/rpc";
-import { describeImport } from "./lesson-import";
+import { describeImport, versionNote } from "./lesson-import";
 import type { ImportCurrent, ImportRow } from "./lesson-import";
 import { lessonFileProblemMessage } from "./messages";
 import { useAuthorErrors } from "./useAuthorErrors";
@@ -41,6 +41,7 @@ interface Review {
   rows: ImportRow[];
 }
 const review = ref<Review | null>(null);
+const EXPORT_URL_LIFETIME_MS = 30_000;
 const reviewOpen = computed({
   get: () => review.value !== null,
   set: (open: boolean) => {
@@ -58,7 +59,8 @@ async function exportFile() {
     link.href = url;
     link.download = file.fileName;
     link.click();
-    URL.revokeObjectURL(url);
+    // Revoked a little later: Firefox can cancel a download whose address is revoked during the click.
+    setTimeout(() => URL.revokeObjectURL(url), EXPORT_URL_LIFETIME_MS);
     toast.add({ title: `Exported ${file.fileName}` });
   } catch (error) {
     await report(error);
@@ -73,14 +75,19 @@ async function readFile(file: File) {
     note.value = `${file.name} is too large to import (256 KB at most).`;
     return;
   }
-  const parsed = await parseLessonFile({ text: await file.text() });
-  review.value = {
-    fileName: file.name,
-    problems: parsed.problems,
-    frontMatter: parsed.frontMatter,
-    body: parsed.body,
-    rows: parsed.frontMatter ? describeImport({ frontMatter: parsed.frontMatter, body: parsed.body, current: props.current }) : [],
-  };
+  try {
+    const parsed = await parseLessonFile({ text: await file.text() });
+    review.value = {
+      fileName: file.name,
+      problems: parsed.problems,
+      frontMatter: parsed.frontMatter,
+      body: parsed.body,
+      rows: parsed.frontMatter ? describeImport({ frontMatter: parsed.frontMatter, body: parsed.body, current: props.current }) : [],
+    };
+  } catch {
+    // The file couldn't be read, or the reader's code didn't load (a dropped connection).
+    note.value = `${file.name} couldn't be read. Check the connection and try again.`;
+  }
 }
 
 function onPick(event: Event) {
@@ -104,17 +111,14 @@ const slugWarning = computed(() => {
     : null;
 });
 
-/** A file made from an older version: loading it is allowed, and Save then offers the latest version instead. */
-const staleNote = computed(() => {
-  const version = review.value?.frontMatter?.version;
-  return version !== undefined && version !== props.loadedVersion
-    ? `This file was exported from version ${version}; the lesson is at version ${props.loadedVersion}. Save will be refused and offer to load the latest version.`
-    : null;
-});
+/** A file from another version than the page's: say now what Save will do (importVersion). */
+const staleNote = computed(() =>
+  review.value?.frontMatter ? versionNote({ fileVersion: review.value.frontMatter.version, loadedVersion: props.loadedVersion }) : null,
+);
 
 function confirmLoad() {
   const loaded = review.value;
-  if (!loaded?.frontMatter) return;
+  if (!loaded?.frontMatter || props.disabled) return;
   emit("load", { frontMatter: loaded.frontMatter, body: loaded.body });
   review.value = null;
 }
@@ -259,6 +263,7 @@ const hasVersion = computed(() => review.value?.frontMatter?.version !== undefin
         <UButton
           v-if="review?.frontMatter"
           :label="hasVersion ? 'Load into the editor' : 'Replace the current text'"
+          :disabled="disabled"
           data-testid="lesson-file-load"
           @click="confirmLoad"
         />

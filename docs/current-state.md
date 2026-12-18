@@ -50,21 +50,22 @@ Rewritten at the end of each milestone. Last update: M18 public lesson format (2
 - **Leaderboards, badges and reports (M12):** `{server,app}/features/{leaderboard,reports}/`. Weekly (Monday 00:00
   Cambodia) and all-time boards, top 50 plus your rank (0035); `weekly_top_10` badges by a Monday job; daily cap of 20
   lessons (0033); points before verifying paid once on verify (0034). Pages: `/leaderboard`, `/my-learning`,
-  `/author/reports`. Detail: [history.md](history.md#m12-and-m13-detail).
+  `/author/reports`. Spec: `leaderboard.spec.ts`. Detail: [history.md](history.md#m12-and-m13-detail).
 - **Account deletion, cleanup and stats (M13):** `{server,app}/features/{accounts,cleanup,stats}/`
   ([0036](decisions/0036-account-deletion-cleanup-and-stats.md)). `account.delete` (one batch; sign-in within 24 h,
-  never the author), task `cleanup:daily`, `stats.overview`; `/settings` delete section, `/author/stats`.
+  never the author), task `cleanup:daily`, `stats.overview`; `/settings` delete section, `/author/stats`. Specs:
+  `account-deletion.spec.ts`, `smoke.spec.ts`.
 - **Ads, legal pages and launch (M14):** [0037](decisions/0037-ad-pages-get-a-nonce-csp.md) to
   [0039](decisions/0039-legal-pages-show-the-owners-text-and-ads-use-one-unit.md); [launch.md](launch.md) is the owner's
   setup list and restore runbook. Nonce CSP on ad pages while `NUXT_PUBLIC_ADSENSE_CLIENT` is set, `noindex` unless
   `NUXT_SEARCH_INDEXING=true`, `/ads.txt`, backup Worker (`server/backup/`), `deploy-production.yml`. `/privacy`,
-  `/terms`, one `AdUnit` per page. e2e never resolves Google's ad hosts.
+  `/terms`, one `AdUnit` per page. e2e never resolves Google's ad hosts. Specs: `launch.spec.ts`, `smoke.spec.ts`.
 - **Header:** sticky; menu below `md` (0043, 0045).
 - **Redesign:** done (every screen), dark mode (0042), confirm modals, page-shaped skeletons. `me.summary` and its UI
   (0041, `app/features/me`, e2e `signed-in-ui.spec.ts`). Still skipped: QR panel and course box on verify.
 - **Author editor:** URL tabs, leave warnings (0049), publish review, batched reorder (0048), exam pool ordering and
   conflict recovery. E2e `author.spec.ts`, `publish.spec.ts`.
-- **Error page:** `app/error.vue` (SVGs in `public/errors/`).
+- **Error page:** `app/error.vue` (SVGs in `public/errors/`); e2e `launch.spec.ts`.
 - **UI:** [design/ui-standard.md](design/ui-standard.md) (Nuxt UI, tokens, 0044), checked by `ui-standard.test`.
 - **Tests and CI:** Vitest projects unit, server (SQLite), d1 (local D1), nuxt (components); Playwright on the built
   staging Worker. CI: lint, typecheck, audit, tests, build, Worker config check, e2e. `deploy-staging.yml` runs after CI
@@ -72,19 +73,20 @@ Rewritten at the end of each milestone. Last update: M18 public lesson format (2
 - **Markdown documents (M15, PR #36):** [0046](decisions/0046-markdown-document-lessons.md),
   [0047](decisions/0047-lesson-slugs-lock-once-public.md). `markdown.rules.ts` (Comark allowlist), Shiki tree in R2 per
   version, `lesson.previewDocument`; UI in `app/features/documents` and `MarkdownEditor`. Spec: `markdown-lessons.spec.ts`.
-- **Public document lessons (M16, PR #37, not merged):** server-rendered readings at `/courses/<course>/<lesson slug>`
-  (`lesson.getPublic`), with full-column content, one ad below and a scrollable desktop outline. Signed-in state loads
+- **Public document lessons (M16, PR #37):** server-rendered readings at `/courses/<course>/<lesson slug>`
+  (`lesson.getPublic`), with one ad below and a scrollable desktop outline. Signed-in state loads
   via `learn.lessonState`. Old player URLs redirect (301), video and quiz slugs too (302). Sitemap, heading ids, migration 0014.
-- **Visual lesson editor (M17, PR #41, not merged):** [0051](decisions/0051-visual-lesson-editor.md). Block catalog in
+  Spec: `public-lessons.spec.ts`.
+- **Visual lesson editor (M17, PR #41):** [0051](decisions/0051-visual-lesson-editor.md). Block catalog in
   `shared/documents/blocks/`; editor in `app/features/documents/editor/` (Comark the only parser), loaded lazily by
   `LessonBodyEditor` on the author lesson page. A lesson that doesn't round-trip opens in the Markdown box with the
-  reason. No change, no request. New block: [markdown-lessons.md](markdown-lessons.md#how-to-add-a-block).
+  reason. No change, no request; typing during a save is kept. New block:
+  [markdown-lessons.md](markdown-lessons.md#how-to-add-a-block). Spec: `visual-editor.spec.ts`.
 - **Public lesson format (M18, PR #42, not merged):** [0052](decisions/0052-public-lesson-format-v1.md).
   `shared/documents/lesson-file.ts` reads and writes `lesson/v1`; `POST /api/lesson-format/v1/check` (anyone, 20/min per
-  IP); `pnpm format:build` writes `public/lesson-format/*` and `llms.txt`. `/lesson-format` (SSR, no ads, in the sitemap;
-  `app/features/lesson-format`) lists the format from `v1.json` and has a "Check a file" box. The lesson page has
-  Export .md and Import .md (`LessonFileTools`): a review, then the file loads unsaved; Save is the normal `lesson.update`
-  with the file's version (else the loaded one) and only `parsed.body`. Specs: `lesson-file`, `lesson-format`.
+  IP); `pnpm format:build` writes `public/lesson-format/*` and `llms.txt`. `/lesson-format` (no ads, in the sitemap) has
+  a "Check a file" box. `LessonFileTools` exports and imports .md on the lesson page: the file loads unsaved, and Save
+  sends only its body, with the lower of the file's and the page's version. Specs: `lesson-file`, `lesson-format`.
 - **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0014` in `server/db/migrations/sqlite/`.
 
 ## Waiting on the owner
@@ -100,14 +102,14 @@ Rewritten at the end of each milestone. Last update: M18 public lesson format (2
 6. Earlier milestones' staging checks and reviews, if not done yet: listed in [history.md](history.md).
 7. M14: everything in [launch.md](launch.md) (production resources, secrets, legal texts, AdSense, the ad unit id),
    then one backup restore.
-8. M15 and M16 on staging: the CPU checks (warm render under 30 ms, cold under 150 ms, preview under 300 ms). After
-   M16 merges, open a reading signed out by its address, and answer [open-questions.md](open-questions.md).
+8. M15 and M16 on staging: the CPU checks (warm render under 30 ms, cold under 150 ms, preview under 300 ms). Then
+   open a reading signed out by its address, and answer [open-questions.md](open-questions.md).
 9. M17 on staging: edit the real lessons visually and compare the Markdown; try a phone and a screen reader.
 10. M18 on staging: export a real lesson, edit it with an agent, import it; run the check from `curl`. Review 0052.
 
 ## Known gaps and notes
 
-- A waiting certificate is issued on the learner's next exam page read, not by a job (0028). The catalog isn't paginated.
+- The catalog isn't paginated.
 
 Rules and traps:
 
@@ -124,13 +126,15 @@ Rules and traps:
 - e2e helpers write the local D1 file with their own short SQLite transaction (`test/e2e/author-helpers.ts`). A Worker
   write inside it (about 0.2 ms) can fail with 500 `SQLITE_BUSY`: rare, CI's retry covers it. Test-only.
 - e2e specs import `test` from `test/e2e/fixtures.ts` (per-test `cf-connecting-ip`).
+- `max-age=60` helps browsers only; Cloudflare doesn't cache Worker responses.
 - Small races, accepted: a double quiz submit saves two tries (pays once); two tabs at the 100-question limit.
 - Not run in the build container: Google sign-in, real email, the real YouTube player (CI uses a stand-in).
+- Settings doesn't show the certificate name (set on the exam page). Document videos have no thumbnail.
 - M16: format 1 trees in R2 are left unread. An M15 reading with the placeholder image text loses that image on rebuild.
-- M18: a body problem has no line number yet (open-questions.md); Import shows it on its block, front matter problems with their line.
+- M18: body problems have no line number yet (open-questions.md).
 
 ## Next
 
-Review and merge PR #41 (item 9) after PR #37 (item 8), then PR #42 (item 10).
+Review and merge PR #42 (item 10).
 
 Private course updates (0050).
