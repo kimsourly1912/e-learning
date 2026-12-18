@@ -135,4 +135,7 @@ Rules and traps:
 
 Review and merge the lesson page and single editor PR (0053).
 
+M20 automatic addresses (0054): part A (server, addresses by id, migration 0015) is in review; part B (author screens,
+import window, migration 0016 dropping `lessons.slug_locked_at`) follows its handoff in the part A PR.
+
 Private course updates (0050).
