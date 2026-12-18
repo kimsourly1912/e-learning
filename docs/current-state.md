@@ -28,14 +28,13 @@ Rewritten at the end of each milestone. Last update: M18 public lesson format (2
   content and answer key apart, 0021; only listed files read keys, `test/unit/answer-keys.test.ts`). Every edit takes
   `expectedVersion` (409 `VERSION_CONFLICT`); deletes fall back to soft remove (0016); audit event per write; R2
   deletes through the outbox. Documents are Markdown (M15 below); uploads checked by bytes in private R2
-  (0019), served by `/files/<folder>/<ownerId>/<file>`. Publish rules in service and SQL; slug locked at first
-  publish (trigger, 0020). Author pages under `/author` (SPA).
-- **Public pages (M6):** `/`, `/courses` (category, title search with `instr`, 0022), `/courses/<slug>`; SSR as
+  (0019), served by `/files/<folder>/<ownerId>/<file>`. Publish rules in service and SQL. Addresses use ids (M20). Author pages under `/author` (SPA).
+- **Public pages (M6):** `/`, `/courses` (category, title search, 0022), `/courses/<course id>`; SSR as
   visitor, `public, max-age=60`; `useRpc()` calls the API in the Worker as a visitor (0023).
 - **Points (M7):** `pointAwardSteps` returns batch steps for `lesson_done` 5, `quiz_first_pass` 20, `course_done`
   100, streak day 5 and badges; totals follow the ledger row (0024); nothing for unverified learners or authors.
   Rebuild script `scripts/rebuild-point-totals.sql` (change it with any award rule).
-- **Player and progress (M8):** `/learn/<slug>/<lessonId>`, `/my-learning`. Heartbeat credit at most 2x real time,
+- **Player and progress (M8):** `/learn/<course id>/<lesson id>`, `/my-learning`. Heartbeat credit at most 2x real time,
   compare-and-set (0025), 90% completes; "Mark as complete" for documents; visitors watch videos and carry them over
   after sign-up or sign-in (no points). Files to learners through the Worker (0026).
 - **Lesson quizzes (M9):** grading beside the answer key (0027); all or nothing per question, 70% pass, first pass
@@ -73,9 +72,9 @@ Rewritten at the end of each milestone. Last update: M18 public lesson format (2
 - **Markdown documents (M15, PR #36):** [0046](decisions/0046-markdown-document-lessons.md),
   [0047](decisions/0047-lesson-slugs-lock-once-public.md). `markdown.rules.ts` (Comark allowlist), Shiki tree in R2 per
   version, `lesson.previewDocument`; UI in `app/features/documents`. Spec: `markdown-lessons.spec.ts`.
-- **Public document lessons (M16, PR #37):** server-rendered readings at `/courses/<course>/<lesson slug>`
+- **Public document lessons (M16, PR #37):** server-rendered readings at `/courses/<course id>/<lesson id>`
   (`lesson.getPublic`), one ad below, a desktop outline. Signed-in state loads
-  via `learn.lessonState`. Old player URLs redirect (301), video and quiz slugs too (302). Sitemap, heading ids, migration 0014.
+  via `learn.lessonState`. Old player URLs redirect (301), video and quiz addresses too (302). Sitemap, heading ids, migration 0014.
   Spec: `public-lessons.spec.ts`.
 - **Visual lesson editor (M17, PR #41):** [0051](decisions/0051-visual-lesson-editor.md), the only editor since
   [0053](decisions/0053-one-visual-lesson-editor.md) (no Markdown box). Catalog in `shared/documents/blocks/`; editor in
@@ -86,7 +85,9 @@ Rewritten at the end of each milestone. Last update: M18 public lesson format (2
   `shared/documents/lesson-file.ts` reads/writes `lesson/v1`; `POST /api/lesson-format/v1/check` (anyone, 20/min per
   IP); `pnpm format:build` writes `public/lesson-format/*`, `llms.txt`; `/lesson-format` has a check box.
   `LessonFileTools`: Export/Import .md (loads unsaved; Save uses the lower version). Specs: `lesson-file`, `lesson-format`.
-- **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0014` in `server/db/migrations/sqlite/`.
+- **Automatic addresses (M20, PR #44):** [0054](decisions/0054-addresses-use-row-ids.md). Addresses use ids
+  (`lesson-pages.ts`), slugs hidden. `AuthorAddress` shows them. Import: **Replace anyway**. Migration 0016.
+- **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0016` in `server/db/migrations/sqlite/`.
 
 ## Waiting on the owner
 
@@ -135,7 +136,6 @@ Rules and traps:
 
 Review and merge the lesson page and single editor PR (0053).
 
-M20 automatic addresses (0054): part A (server, addresses by id, migration 0015) is in review; part B (author screens,
-import window, migration 0016 dropping `lessons.slug_locked_at`) follows its handoff in the part A PR.
+M20 (0054): parts A and B are in PR #44; merge it, then M19.
 
 Private course updates (0050).
