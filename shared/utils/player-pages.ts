@@ -1,6 +1,6 @@
 import { isTurnstilePage } from "./turnstile-pages";
 
-// The lesson player pages (/learn/<course slug>/<lesson id>). The server gives them a CSP that also allows the
+// The lesson player pages (/learn/<course id>/<lesson id>). The server gives them a CSP that also allows the
 // YouTube and Vimeo players (server/plugins/csp.ts); every other page keeps frame-src 'none'. A page keeps the CSP
 // of the document it was loaded with, so moving to a player page from any other page must be a full page load.
 
