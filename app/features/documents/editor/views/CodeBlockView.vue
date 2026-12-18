@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { NodeViewContent, NodeViewWrapper, nodeViewProps } from "@tiptap/vue-3";
 import LessonMermaid from "~/features/documents/LessonMermaid.vue";
-import { problemsOf } from "../block-problems";
+import { problemsOf } from "~/features/documents/editor/block-problems";
+import type { PropChange } from "~/features/documents/editor/block-fields";
 import BlockFrame from "./BlockFrame.vue";
 import BlockProps from "./BlockProps.vue";
 
@@ -28,8 +29,8 @@ watch(
 );
 onBeforeUnmount(() => clearTimeout(timer));
 
-function update(key: string, value: unknown) {
-  props.updateAttributes({ [key]: value });
+function update(change: PropChange) {
+  props.updateAttributes({ [change.key]: change.value });
 }
 </script>
 

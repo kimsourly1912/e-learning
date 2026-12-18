@@ -80,7 +80,7 @@ Rewritten at the end of each milestone. Last update: M17 visual lesson editor (2
 - **Visual lesson editor (M17, PR #41, not merged):** [0051](decisions/0051-visual-lesson-editor.md). Block catalog in
   `shared/documents/blocks/`; editor and node views in `app/features/documents/editor/` (UEditor, our converters,
   Comark the only parser), loaded lazily by `LessonBodyEditor` on the author lesson page only. A lesson that doesn't
-  round-trip opens in the Markdown box with the reason. No change, no request. Problems show on their block (polite
+  round-trip opens in the Markdown box with the reason. No change, no request; typing during a save is kept. Problems show on their block (polite
   live region). New block: [markdown-lessons.md](markdown-lessons.md#how-to-add-a-block). Spec: `visual-editor.spec.ts`.
 - **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0014` in `server/db/migrations/sqlite/`.
 

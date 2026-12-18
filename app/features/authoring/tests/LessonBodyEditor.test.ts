@@ -2,6 +2,7 @@ import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { flushPromises } from "@vue/test-utils";
 import { describe, expect, it, vi } from "vitest";
 import { defineComponent } from "vue";
+import type { Editor } from "@tiptap/core";
 import { LessonBodyEditor } from "~/features/authoring";
 
 // The wrapper around the visual editor (M17): which editor a lesson opens in, and what it tells the page. The visual
@@ -12,6 +13,22 @@ vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typ
 // The real page sits inside UApp, which provides the tooltip context; here a tooltip just shows its trigger.
 const TooltipStub = defineComponent({ render() { return this.$slots.default?.(); } });
 const LESSON_ID = "11111111-1111-4111-8111-111111111111";
+
+interface BodyEditor {
+  collect: () => Promise<{ ok: boolean; markdown?: string }>;
+  rebase: (text: string) => Promise<void>;
+  visualDirty: boolean;
+}
+
+/** The TipTap editor inside the visual editor, once it is drawn. */
+async function tiptapOf(wrapper: Awaited<ReturnType<typeof open>>) {
+  let editor: Editor | undefined;
+  await vi.waitFor(() => {
+    editor = (wrapper.findComponent({ name: "UEditor" }).vm as unknown as { editor?: Editor } | undefined)?.editor;
+    expect(editor).toBeDefined();
+  });
+  return editor as Editor;
+}
 
 async function open(text: string) {
   rpc.lesson.previewDocument.mockResolvedValue({ tree: { format: 1, nodes: [] }, problems: [] });
@@ -53,6 +70,35 @@ describe("LessonBodyEditor", () => {
     await wrapper.get("[data-testid=markdown-text]").setValue("Fixed text.\n");
     const collect = (wrapper.vm as unknown as { collect: () => Promise<unknown> }).collect;
     expect(await collect()).toEqual({ ok: true, markdown: "Fixed text.\n" });
+  });
+
+  it("keeps what the author types while a save is on its way, and counts it as unsaved", async () => {
+    const wrapper = await open("Some text.\n");
+    const editor = await tiptapOf(wrapper);
+    const body = wrapper.vm as unknown as BodyEditor;
+    editor.commands.insertContentAt(editor.state.doc.content.size, { type: "paragraph", content: [{ type: "text", text: "Saved line." }] });
+    const collected = await body.collect();
+    expect(collected).toEqual({ ok: true, markdown: "Some text.\n\nSaved line.\n" });
+
+    // Typed after the save left, before the server answered.
+    editor.commands.insertContentAt(editor.state.doc.content.size, { type: "paragraph", content: [{ type: "text", text: "Typed while saving." }] });
+    await body.rebase("Some text.\n\nSaved line.\n");
+    await flushPromises();
+    expect(editor.getText()).toContain("Typed while saving.");
+    expect(body.visualDirty).toBe(true);
+  });
+
+  it("is clean after a save when nothing was typed meanwhile", async () => {
+    const wrapper = await open("Some text.\n");
+    const editor = await tiptapOf(wrapper);
+    const body = wrapper.vm as unknown as BodyEditor;
+    editor.commands.insertContentAt(editor.state.doc.content.size, { type: "paragraph", content: [{ type: "text", text: "Saved line." }] });
+    const collected = await body.collect();
+    expect(collected.ok).toBe(true);
+    await body.rebase("Some text.\n\nSaved line.\n");
+    await flushPromises();
+    expect(editor.getText()).toContain("Saved line.");
+    expect(body.visualDirty).toBe(false);
   });
 
   it("passes a server refusal to the Markdown box's list when the lesson is open as text", async () => {

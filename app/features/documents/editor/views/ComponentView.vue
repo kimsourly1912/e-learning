@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { NodeViewContent, NodeViewWrapper, nodeViewProps } from "@tiptap/vue-3";
 import { DOCUMENT_BLOCKS } from "#shared/documents/blocks";
-import { blockFields } from "../block-fields";
-import { problemsOf } from "../block-problems";
+import { blockFields } from "~/features/documents/editor/block-fields";
+import { problemsOf } from "~/features/documents/editor/block-problems";
+import type { PropChange } from "~/features/documents/editor/block-fields";
 import BlockFrame from "./BlockFrame.vue";
 import BlockProps from "./BlockProps.vue";
 
@@ -17,8 +18,8 @@ const icon = computed(() => block.value?.insert?.icon ?? "i-lucide-square");
 const hasFields = computed(() => blockFields(props.node.type.name).length > 0);
 const problems = computed(() => problemsOf(props.decorations));
 
-function update(key: string, value: unknown) {
-  props.updateAttributes({ [key]: value });
+function update(change: PropChange) {
+  props.updateAttributes({ [change.key]: change.value });
 }
 </script>
 

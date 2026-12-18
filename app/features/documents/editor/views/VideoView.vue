@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { NodeViewWrapper, nodeViewProps } from "@tiptap/vue-3";
 import { parseVideoLink } from "#shared/courses";
-import { problemsOf } from "../block-problems";
+import { problemsOf } from "~/features/documents/editor/block-problems";
+import type { PropChange } from "~/features/documents/editor/block-fields";
 import BlockFrame from "./BlockFrame.vue";
 import BlockProps from "./BlockProps.vue";
 
@@ -14,7 +15,8 @@ const props = defineProps(nodeViewProps);
 const problems = computed(() => problemsOf(props.decorations));
 const heading = computed(() => String(props.node.attrs.title || `${props.node.attrs.provider === "vimeo" ? "Vimeo" : "YouTube"} video`));
 
-function update(key: string, value: unknown) {
+function update(change: PropChange) {
+  const { key, value } = change;
   const link = key === "id" && typeof value === "string" ? parseVideoLink(value) : null;
   props.updateAttributes(link ? { provider: link.source, id: link.ref } : { [key]: value });
 }

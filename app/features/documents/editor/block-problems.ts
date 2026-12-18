@@ -35,7 +35,8 @@ const LIST_TAGS: Record<string, string> = { ul: "bulletList", ol: "orderedList",
 const TABLE_TAGS: Record<string, string> = { table: "table", thead: "table", tbody: "table", tr: "tableRow", th: "tableHeader", td: "tableCell" };
 
 /** Does this node (or, for a link or inline code, a text inside it) stand for the tag? */
-function matchesTag(node: ProseMirrorNode, tag: string) {
+function matchesTag(options: { node: ProseMirrorNode; tag: string }) {
+  const { node, tag } = options;
   const heading = HEADING_TAG.exec(tag);
   if (heading) return node.type.name === "heading" && node.attrs.level === Number(heading[1]);
   const listName = LIST_TAGS[tag];
@@ -54,8 +55,8 @@ function matchesTag(node: ProseMirrorNode, tag: string) {
   return name === tag;
 }
 
-function add(map: Map<number, BlockProblems>, found: { from: number; node: ProseMirrorNode; message: string }) {
-  const { from, node, message } = found;
+function add(options: { map: Map<number, BlockProblems>; from: number; node: ProseMirrorNode; message: string }) {
+  const { map, from, node, message } = options;
   const entry = map.get(from) ?? { from, to: from + node.nodeSize, messages: [] };
   if (!entry.messages.includes(message)) entry.messages.push(message);
   map.set(from, entry);
@@ -72,20 +73,20 @@ export function locateProblems(options: { doc: ProseMirrorNode; problems: Editor
       if (index >= 0 && index < doc.childCount) {
         let from = 0;
         for (let at = 0; at < index; at += 1) from += doc.child(at).nodeSize;
-        add(map, { from, node: doc.child(index), message: problem.message });
+        add({ map, from, node: doc.child(index), message: problem.message });
         continue;
       }
     } else if (problem.element) {
       const tag = problem.element;
       const candidates: { from: number; node: ProseMirrorNode }[] = [];
       doc.descendants((node, from) => {
-        if (matchesTag(node, tag)) candidates.push({ from, node });
+        if (matchesTag({ node, tag })) candidates.push({ from, node });
         return true;
       });
       const failing = candidates.filter(({ node }) => invalidFields({ node: node.type.name, attrs: node.attrs }).length > 0);
       const targets = failing.length > 0 ? failing : candidates;
       if (targets.length > 0) {
-        for (const target of targets) add(map, { ...target, message: problem.message });
+        for (const target of targets) add({ map, ...target, message: problem.message });
         continue;
       }
     }

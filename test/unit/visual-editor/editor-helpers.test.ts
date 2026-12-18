@@ -67,11 +67,11 @@ describe("the props form comes from the block catalog", () => {
   it("turns highlighted lines to text and back", () => {
     const field = { kind: "lines" } as const;
     expect(fieldText([1, 3, 5])).toBe("1, 3, 5");
-    expect(fieldValue(field, "1, 3  5")).toEqual([1, 3, 5]);
-    expect(fieldValue(field, " ")).toBeNull();
-    expect(fieldValue(field, "a")).toEqual([Number.NaN]);
+    expect(fieldValue({ field, text: "1, 3  5" })).toEqual([1, 3, 5]);
+    expect(fieldValue({ field, text: " " })).toBeNull();
+    expect(fieldValue({ field, text: "a" })).toEqual([Number.NaN]);
     expect(checkField({ node: "codeBlock", key: "highlights", value: [Number.NaN] })).not.toBeNull();
-    expect(fieldValue({ kind: "text" }, "  hi ")).toBe("hi");
+    expect(fieldValue({ field: { kind: "text" }, text: "  hi " })).toBe("hi");
   });
 });
 

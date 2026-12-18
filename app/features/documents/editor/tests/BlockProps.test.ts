@@ -1,6 +1,6 @@
 import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { describe, expect, it } from "vitest";
-import BlockProps from "../views/BlockProps.vue";
+import BlockProps from "~/features/documents/editor/views/BlockProps.vue";
 
 // The generic props form (M17): its fields come from the block catalog, so a test per block isn't needed; these check
 // the form itself with a component that has text, choice and optional-choice props.
@@ -35,9 +35,9 @@ describe("BlockProps", () => {
     await wrapper.find("input[data-testid=prop-highlights]").setValue("1, 3");
     await wrapper.find("input[data-testid=prop-filename]").setValue("");
     expect(wrapper.emitted("update")).toEqual([
-      ["filename", "b.ts"],
-      ["highlights", [1, 3]],
-      ["filename", null],
+      [{ key: "filename", value: "b.ts" }],
+      [{ key: "highlights", value: [1, 3] }],
+      [{ key: "filename", value: null }],
     ]);
   });
 

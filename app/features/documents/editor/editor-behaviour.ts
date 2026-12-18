@@ -4,6 +4,7 @@ import { Dropcursor, Gapcursor, TrailingNode } from "@tiptap/extensions";
 import { ListKeymap } from "@tiptap/extension-list";
 import { Plugin } from "@tiptap/pm/state";
 import { parseDocumentMarkdown } from "#shared/documents/markdown";
+import { BlockMovesExtension } from "./block-moves";
 import { BlockProblemsExtension } from "./block-problems";
 import { comarkToTiptap } from "./comark-to-tiptap";
 
@@ -92,6 +93,7 @@ export function editorBehaviour(options: PasteMarkdownOptions): AnyExtension[] {
     ListKeymap,
     CalloutShortcuts,
     pasteMarkdown(options),
+    BlockMovesExtension,
     BlockProblemsExtension,
   ];
 }

@@ -59,8 +59,15 @@ export function fieldText(value: unknown) {
   return Array.isArray(value) ? value.join(", ") : String(value);
 }
 
+/** One change from the props form: the prop's key and its new value (null when emptied). */
+export interface PropChange {
+  key: string;
+  value: string | number[] | null;
+}
+
 /** What an input's text means for the attribute: empty is null, lines are a list of numbers (NaN stays, to be refused). */
-export function fieldValue(field: Pick<BlockField, "kind">, text: string): string | number[] | null {
+export function fieldValue(options: { field: Pick<BlockField, "kind">; text: string }): string | number[] | null {
+  const { field, text } = options;
   const trimmed = text.trim();
   if (trimmed === "") return null;
   if (field.kind !== "lines") return trimmed;

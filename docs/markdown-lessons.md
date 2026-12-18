@@ -192,10 +192,12 @@ explains why UEditor's own Markdown mode is not used.
 
 **Built (M17 part B):** UEditor with our own node views (callouts, tabs, video, code and Mermaid, image with a required
 description; every other component gets the generic view with a props form from the catalog), a slash menu and an Insert
-menu from the catalog, a drag handle (drag, move up and down, duplicate, delete), a bubble toolbar (no underline), Markdown
+menu from the catalog, a drag handle (drag, move up and down, duplicate, delete; Alt+Shift+Up and Down move the block with the cursor
+from the keyboard), a bubble toolbar (no underline), Markdown
 shortcuts (`## `, `- `, a fence, `::tip `) and pasted Markdown (through Comark, as plain text with a notice if it holds
 something a lesson can't). "Edit as Markdown" shows the text box; a lesson that doesn't round-trip opens there with the
-reason. A save with no change sends nothing; there is no auto-save. A server problem or a save-check refusal shows on
+reason. A save with no change sends nothing; there is no auto-save. Text typed in the visual editor while a save is on its
+way is kept and counts as unsaved (the form's fields and the Markdown box are locked during a save). A server problem or a save-check refusal shows on
 its block, in a polite live region (`role="alert"` is not used while the author is editing).
 
 Decided (owner, Dec 16): a Markdown source editor with a live preview, not UEditor's visual Markdown mode.

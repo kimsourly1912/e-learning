@@ -2,7 +2,9 @@
 // Markdown parser load only on the author's lesson page, lazily, never on learner pages (a test checks the import).
 
 export { blockFields, checkField, fieldText, fieldValue, invalidFields, nodeTag } from "./block-fields";
-export type { BlockField, BlockFieldKind } from "./block-fields";
+export type { BlockField, BlockFieldKind, PropChange } from "./block-fields";
+export { BlockMovesExtension, moveBlock, topLevelBlockAt } from "./block-moves";
+export type { MoveBlockOptions, MoveDirection } from "./block-moves";
 export { BlockProblemsExtension, locateProblems, problemsOf } from "./block-problems";
 export type { BlockProblems, EditorProblem, LocatedProblems } from "./block-problems";
 export { comarkToTiptap } from "./comark-to-tiptap";

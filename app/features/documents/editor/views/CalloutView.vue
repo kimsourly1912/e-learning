@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { NodeViewContent, NodeViewWrapper, nodeViewProps } from "@tiptap/vue-3";
-import { problemsOf } from "../block-problems";
+import { problemsOf } from "~/features/documents/editor/block-problems";
 import BlockFrame from "./BlockFrame.vue";
 
 // note, tip, warning and caution (M17): the same four the lesson page draws, here with the text editable inside.

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { NodeViewWrapper, nodeViewProps } from "@tiptap/vue-3";
-import { checkField } from "../block-fields";
-import { problemsOf } from "../block-problems";
+import { checkField } from "~/features/documents/editor/block-fields";
+import { problemsOf } from "~/features/documents/editor/block-problems";
 
 // An image (M17): an inline node, as Markdown has it, shown with a field for its description under it. The
 // description is required: it is what a screen reader says and what shows if the picture can't load. The placeholder

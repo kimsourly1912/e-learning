@@ -37,9 +37,14 @@ const visual = useTemplateRef<{
   showProblems: (problems: { message: string; element?: string }[]) => void;
   matches: (content: JSONContent) => boolean;
   replace: (content: JSONContent) => void;
-  markClean: () => void;
+  current: () => string;
+  snapshotOf: (content: JSONContent) => string;
+  setBaseline: (saved: string) => void;
 }>("visual");
 const markdown = useTemplateRef<InstanceType<typeof MarkdownEditor>>("markdown");
+
+/** The visual editor's document as the last `collect()` handed it to a save, so `rebase` can tell later typing apart. */
+let sent: string | null = null;
 
 let core: Promise<typeof import("~/features/documents/editor")> | undefined;
 
@@ -108,6 +113,7 @@ async function collect(): Promise<CollectResult> {
   if (!editor) return { ok: false };
   // Problems from an earlier attempt are about text the author may have changed since: each save starts clean.
   editor.clearProblems();
+  sent = editor.current();
   if (!editor.isDirty()) return { ok: true, markdown: model.value };
   const result = await editor.toMarkdown();
   return result.ok ? { ok: true, markdown: result.markdown } : { ok: false };
@@ -115,18 +121,27 @@ async function collect(): Promise<CollectResult> {
 
 /**
  * After a save: `text` is the server's Markdown (the page's v-model catches up a moment later, so it is passed in). The
- * editor's baseline moves to it, and the document is replaced only if the server's version reads differently.
+ * editor's "saved" mark moves to it. The author may have kept typing while the save was on its way: that text stays and
+ * counts as unsaved. The document is replaced only when the server's version reads differently from what was sent and
+ * the author typed nothing since, so a save never throws away a word.
  */
 async function rebase(text: string) {
+  const handed = sent;
+  sent = null;
   if (mode.value !== "visual" || !visual.value) return;
   const result = await openText(text);
+  const editor = visual.value;
+  if (!editor) return;
   if (!result.ok) {
+    // The server's text can't open here. Keep the editor if the author typed since the save; else show the text.
+    if (handed === null ? editor.isDirty() : editor.current() !== handed) return;
     reasons.value = result.problems;
     mode.value = "markdown";
     return;
   }
-  if (visual.value.matches(result.content)) visual.value.markClean();
-  else visual.value.replace(result.content);
+  const saved = editor.snapshotOf(result.content);
+  if (handed !== null && saved !== handed && editor.current() === handed) editor.replace(result.content);
+  else editor.setBaseline(saved);
 }
 
 /** The server refused a save (400 DOCUMENT_INVALID): the problems go on their blocks, or into the box's list. */

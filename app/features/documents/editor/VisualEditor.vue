@@ -87,22 +87,32 @@ function snapshot(doc: JSONContent) {
   return JSON.stringify(normalizeDocument({ doc }));
 }
 
+/** The document as a save would write it, now. */
+function current() {
+  return snapshot(currentEditor().getJSON());
+}
+
+/** Moves the "saved" mark to a document (as `snapshotOf` gives it): what differs from it counts as unsaved. */
+function setBaseline(saved: string) {
+  baseline = saved;
+  dirty.value = current() !== baseline;
+}
+
 function markClean() {
-  baseline = snapshot(currentEditor().getJSON());
-  dirty.value = false;
+  setBaseline(current());
 }
 
 /** The exact answer now, for a save or a switch right after typing (the flag above trails the typing by a moment). */
 function isDirty() {
   clearTimeout(dirtyTimer);
-  dirty.value = snapshot(currentEditor().getJSON()) !== baseline;
+  dirty.value = current() !== baseline;
   return dirty.value;
 }
 
 function checkDirty() {
   clearTimeout(dirtyTimer);
   dirtyTimer = setTimeout(() => {
-    dirty.value = snapshot(currentEditor().getJSON()) !== baseline;
+    dirty.value = current() !== baseline;
   }, DIRTY_DELAY_MS);
 }
 
@@ -146,11 +156,11 @@ function replace(content: JSONContent) {
   markClean();
 }
 
-function matches(content: JSONContent) {
-  return snapshot(currentEditor().getJSON()) === snapshot(content);
+function snapshotOf(content: JSONContent) {
+  return snapshot(content);
 }
 
-defineExpose({ dirty, isDirty, toMarkdown, showProblems, clearProblems, replace, matches, markClean });
+defineExpose({ dirty, isDirty, toMarkdown, showProblems, clearProblems, replace, current, snapshotOf, setBaseline });
 
 // ---- Slash menu, Insert menu: the same items, from the block catalog.
 const contents = new Map<string, JSONContent[]>();
@@ -260,47 +270,31 @@ const bubbleItems: EditorToolbarItem[][] = [
   ],
 ];
 
-// ---- The drag handle: drag to move; its menu moves with the keyboard, duplicates and deletes.
+// ---- The drag handle: drag to move; its menu moves (also Alt+Shift+Up and Down, see block-moves.ts), duplicates and deletes.
 const selectedNode = ref<{ pos: number } | null>(null);
 
 function blockMenu(options: { editor: Editor }): DropdownMenuItem[][] {
   const { editor } = options;
   const pos = selectedNode.value?.pos;
-  const run = (kind: "moveUp" | "moveDown" | "duplicate" | "delete") => {
-    if (pos === undefined) return;
-    const handler = { moveUp: moveUp, moveDown: moveDown, duplicate, delete: remove }[kind];
-    handler(editor, pos);
-  };
+  if (pos === undefined) return [];
   return [
     [
-      { label: "Move up", icon: "i-lucide-arrow-up", onSelect: () => run("moveUp") },
-      { label: "Move down", icon: "i-lucide-arrow-down", onSelect: () => run("moveDown") },
-      { label: "Duplicate", icon: "i-lucide-copy", onSelect: () => run("duplicate") },
+      { label: "Move up", icon: "i-lucide-arrow-up", kbds: ["alt", "shift", "arrowup"], onSelect: () => editor.chain().focus().moveBlock({ direction: "up", pos }).run() },
+      { label: "Move down", icon: "i-lucide-arrow-down", kbds: ["alt", "shift", "arrowdown"], onSelect: () => editor.chain().focus().moveBlock({ direction: "down", pos }).run() },
+      { label: "Duplicate", icon: "i-lucide-copy", onSelect: () => duplicate({ editor, pos }) },
     ],
-    [{ label: "Delete", icon: "i-lucide-trash-2", color: "error", onSelect: () => run("delete") }],
+    [{ label: "Delete", icon: "i-lucide-trash-2", color: "error", onSelect: () => remove({ editor, pos }) }],
   ];
 }
 
-function moveUp(editor: Editor, pos: number) {
-  const node = editor.state.doc.nodeAt(pos);
-  const before = editor.state.doc.resolve(pos).nodeBefore;
-  if (!node || !before) return;
-  editor.chain().focus().deleteRange({ from: pos, to: pos + node.nodeSize }).insertContentAt(pos - before.nodeSize, node.toJSON()).run();
-}
-
-function moveDown(editor: Editor, pos: number) {
-  const node = editor.state.doc.nodeAt(pos);
-  const after = node ? editor.state.doc.nodeAt(pos + node.nodeSize) : null;
-  if (!node || !after) return;
-  editor.chain().focus().deleteRange({ from: pos, to: pos + node.nodeSize }).insertContentAt(pos + after.nodeSize, node.toJSON()).run();
-}
-
-function duplicate(editor: Editor, pos: number) {
+function duplicate(options: { editor: Editor; pos: number }) {
+  const { editor, pos } = options;
   const node = editor.state.doc.nodeAt(pos);
   if (node) editor.chain().focus().insertContentAt(pos + node.nodeSize, node.toJSON()).run();
 }
 
-function remove(editor: Editor, pos: number) {
+function remove(options: { editor: Editor; pos: number }) {
+  const { editor, pos } = options;
   const node = editor.state.doc.nodeAt(pos);
   if (node) editor.chain().focus().deleteRange({ from: pos, to: pos + node.nodeSize }).run();
 }
