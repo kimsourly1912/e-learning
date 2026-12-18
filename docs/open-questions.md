@@ -5,16 +5,6 @@ When the owner answers, move the answer into the right doc (spec, data model or 
 
 ## Waiting on the owner
 
-### What does Open do on a draft course's Address? (M20 part B)
-
-The Address box on course settings and lesson settings has Copy and Open, and on a draft course says the address goes
-live at publish. A visitor (and the author at `/courses/<course id>`) gets 404 on a draft course's public pages; only
-the player address works for the author (that is what "Preview draft" uses). Recommendation: on a draft course show
-the address and Copy, say "This address goes live when you publish the course", and leave Open off for the course
-and for document lessons (their address is the public one after publish). On a video or quiz lesson, Open goes to the
-player, which the author can read on a draft. On a published course Open always works. Alternative: show Open
-everywhere and let it 404 on a draft (simpler, but looks broken).
-
 ### Does the progress hint keep the video count? (M16 part B)
 
 Spec prompt 4 now reads "Sign up free to save your progress." The player showed "You watched 1 of 3 videos. Sign up to
@@ -36,6 +26,13 @@ mean reading markdown-it's tokens beside Comark's tree. `line` is an optional fi
 lesson/v1 without breaking files or agents. Not needed for M18 (agents fix by code, element and detail).
 
 ## Answered
+
+### What does Open do on a draft course's Address? (answered 2026-12-18, M20 part B)
+
+The recommendation: on a draft course, the course page and a document lesson show the address with Copy and "This
+address goes live when you publish the course", with no Open. On a draft video or quiz lesson Open goes to the player.
+On a published course Open always works. Recorded in [decision 0054](decisions/0054-addresses-use-row-ids.md); the
+rule is `app/features/authoring/address.ts`.
 
 ### May document links point to a heading on the same page? (answered 2026-12-16, M16 part A)
 

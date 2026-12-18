@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import type { Client } from "@libsql/client";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestDb, migrationFiles } from "#server/testing/db";
 
 // The database is the last guard: these constraints hold even if the service had a bug. Raw SQL on purpose.
@@ -14,8 +14,11 @@ async function run(sql: string) {
   return client.execute(sql);
 }
 
+/** Migration 0016 drops lessons.slug_locked_at; the tests of migrations 0014 and 0015 need the database as it was before. */
+let before: string | undefined;
+
 beforeEach(async () => {
-  ({ client } = await createTestDb());
+  ({ client } = await createTestDb({ before }));
   await run(`insert into courses (id, slug, title, created_at, updated_at) values ('c1', 'one', 'One', ${NOW}, ${NOW}), ('c2', 'two', 'Two', ${NOW}, ${NOW})`);
   await run(`insert into sections (id, course_id, title, created_at, updated_at) values ('s1', 'c1', 'S1', ${NOW}, ${NOW}), ('s2', 'c2', 'S2', ${NOW}, ${NOW})`);
 });
@@ -147,6 +150,15 @@ describe("questions", () => {
     const left = await run(`select id from questions`);
     expect(left.rows).toEqual([]);
   });
+});
+
+describe("migration 0015 (slugs are hidden and free)", () => {
+  beforeAll(() => {
+    before = "0016_";
+  });
+  afterAll(() => {
+    before = undefined;
+  });
 
   it("slugs are hidden and free: they change after publish and may repeat (migration 0015, decision 0054)", async () => {
     const gone = await run(
@@ -168,6 +180,13 @@ describe("questions", () => {
 });
 
 describe("migration 0014 (lesson slugs of published courses lock at deploy)", () => {
+  beforeAll(() => {
+    before = "0016_";
+  });
+  afterAll(() => {
+    before = undefined;
+  });
+
   it("locks live lessons of published courses only, keeps an existing lock and is safe to run again", async () => {
     const migration = readFileSync(migrationFiles().find((file) => basename(file).startsWith("0014_"))!, "utf8");
     await run(`insert into categories (id, name, slug, created_at, updated_at) values ('k1', 'Data', 'data', ${NOW}, ${NOW})`);
@@ -187,5 +206,15 @@ describe("migration 0014 (lesson slugs of published courses lock at deploy)", ()
     expect(lockedAt).toMatchObject({ kept: 5, gone: null, draft: null });
     expect(Number(lockedAt.live)).toBeGreaterThanOrEqual(before - 1000);
     expect(Number(lockedAt.live)).toBeLessThanOrEqual(Date.now() + 1000);
+  });
+});
+
+describe("migration 0016 (lessons.slug_locked_at is dropped)", () => {
+  it("leaves no slug_locked_at column and keeps the lessons", async () => {
+    await insertLesson(`'kept', 'c1', 's1', 'quiz', 'Q', 60, null, null, null, null`);
+    const columns = (await run(`select name from pragma_table_info('lessons')`)).rows.map((row) => row.name);
+    expect(columns).not.toContain("slug_locked_at");
+    expect(columns).toContain("slug");
+    expect((await run(`select id from lessons`)).rows.map((row) => row.id)).toEqual(["kept"]);
   });
 });

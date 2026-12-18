@@ -19,7 +19,7 @@ export const COURSE_STATUSES = ["draft", "published", "unpublished"] as const;
 
 export const courseSummaryViewSchema = v.object({
   id: v.string(),
-  /** Hidden, made from the title; not an address (decision 0054). Part B stops showing it. */
+  /** Hidden, made from the title; not an address (decision 0054). */
   slug: v.string(),
   title: v.string(),
   status: v.picklist(COURSE_STATUSES),
@@ -50,7 +50,7 @@ export const sectionViewSchema = v.object({
 /** One course with its live sections and lessons, in order. Removed ones are left out. */
 export const courseViewSchema = v.object({
   id: v.string(),
-  /** Hidden, made from the title; not an address (decision 0054). Part B stops showing it. */
+  /** Hidden, made from the title; not an address (decision 0054). */
   slug: v.string(),
   title: v.string(),
   summary: v.string(),

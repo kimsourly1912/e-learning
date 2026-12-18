@@ -23,7 +23,7 @@ export const lessonViewSchema = v.object({
   sectionId: v.string(),
   type: v.picklist(LESSON_TYPES),
   title: v.string(),
-  /** Hidden, made from the title; not an address (decision 0054). Part B stops showing it. */
+  /** Hidden, made from the title; not an address (decision 0054). */
   slug: v.string(),
   /** Search snippet, up to 160 characters; empty means the first paragraph. */
   description: v.string(),

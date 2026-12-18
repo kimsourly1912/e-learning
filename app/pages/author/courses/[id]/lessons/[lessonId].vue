@@ -8,6 +8,7 @@ import { lessonPdfFileSchema, parseVideoLink } from "#shared/courses";
 import { LESSON_DESCRIPTION_MAX } from "#shared/documents";
 import type { DocumentProblem } from "#shared/documents";
 import {
+  AuthorAddress,
   DurationInput,
   FilePickButton,
   LESSON_TYPE_ICONS,
@@ -16,6 +17,7 @@ import {
   LessonFileTools,
   LessonQuizEditor,
   authoringErrorMessage,
+  lessonAddress,
   importVersion,
   importedFields,
   lessonEditFormSchema,
@@ -34,7 +36,7 @@ import { rpcErrorCode, useRpc } from "~/utils/rpc";
 //
 // Layout (writing first, its own `lesson-editor` layout with no site navigation): the page's header stays at the top
 // with the back link, the lesson's name, the save state and Save (also Ctrl/Cmd+S). Under it is the text. The lesson's
-// fields (title, slug, description, time, PDF) are in the settings panel: a column on the right on a wide screen, which
+// fields (title, address, description, time, PDF) are in the settings panel: a column on the right on a wide screen, which
 // the author can hide, and a dialog opened from the header on a narrow one.
 
 definePageMeta({ layout: "lesson-editor" });
@@ -50,7 +52,7 @@ const lesson = ref<LessonView | null>(null);
 const blocked = ref<string | null>(null);
 const saving = ref(false);
 const uploading = ref(false);
-const form = reactive({ title: "", durationSeconds: 0, videoLink: "", slug: "", description: "" });
+const form = reactive({ title: "", durationSeconds: 0, videoLink: "", description: "" });
 /** The lesson's Markdown: as last saved, or as typed in the Markdown box. The visual editor holds its own document. */
 const documentBody = ref("");
 /** The Markdown the server has (what a save without changes would send). */
@@ -79,7 +81,7 @@ const dialogOpen = ref(false);
 const settingsShown = computed(() => (wide.value ? panelOpen.value : dialogOpen.value));
 const [DefineFields, LessonFields] = createReusableTemplate();
 const [DefinePdf, LessonPdf] = createReusableTemplate();
-const SETTINGS_FIELDS = new Set(["title", "slug", "description", "durationSeconds"]);
+const SETTINGS_FIELDS = new Set(["title", "description", "durationSeconds"]);
 
 function toggleSettings() {
   if (wide.value) panelOpen.value = !panelOpen.value;
@@ -97,6 +99,8 @@ const formVersion = ref(0);
 const filledVersion = ref(0);
 /** True after a 409 while the form still holds edits made on an older version. */
 const conflict = ref(false);
+/** The form holds a loaded file (Import .md), so a 409 is worded for it. Cleared when the page is filled again. */
+const fromFile = ref(false);
 /** Addresses from a 409 IMAGE_MISSING: the save added images the daily cleanup removed. The edits stay as typed. */
 const missingSrcs = ref<string[]>([]);
 /** Where those images sit in the document now; empty once the author has deleted them all. */
@@ -110,17 +114,34 @@ function fill(view: LessonView) {
   form.title = view.title;
   form.durationSeconds = view.durationSeconds;
   form.videoLink = view.video ? `${VIDEO_LINKS[view.video.source]}${view.video.ref}` : "";
-  form.slug = view.slug;
   form.description = view.description;
   documentBody.value = view.documentBody ?? "";
   savedBody.value = documentBody.value;
   savedFields.value = currentFields.value;
   formVersion.value = view.version;
   filledVersion.value = view.version;
+  fromFile.value = false;
   savedForm.value = currentForm.value;
 }
 
+/** Whether the course is published decides what the Address says. Unknown (null) until it is read: no Address shows. */
+const coursePublished = ref<boolean | null>(null);
+const address = computed(() =>
+  lesson.value && coursePublished.value !== null
+    ? lessonAddress({ courseId, published: coursePublished.value, lesson: lesson.value })
+    : null,
+);
+
+async function loadCourseStatus() {
+  try {
+    coursePublished.value = (await useRpc().course.get({ id: courseId })).status === "published";
+  } catch {
+    // The Address is a convenience: without the course's status it stays hidden. The page's own errors come from load().
+  }
+}
+
 async function load() {
+  void loadCourseStatus();
   try {
     fill(await useRpc().lesson.get({ id: lessonId }));
   } catch (error) {
@@ -214,7 +235,6 @@ defineShortcuts({
 /** What Import .md compares a file with: the form as it is now, and the length the lesson has saved. */
 const importCurrent = computed(() => ({
   title: form.title,
-  slug: form.slug,
   description: form.description,
   durationSeconds: form.durationSeconds,
   savedDurationSeconds: lesson.value?.durationSeconds ?? form.durationSeconds,
@@ -227,12 +247,13 @@ const hasUnsavedChanges = computed(() => currentForm.value !== savedForm.value |
  * all unsaved. A field the file leaves out keeps its value. Save sends the lower of the file's version and the page's
  * (importVersion), so a file from an older version, or one newer than the page, gets the 409.
  */
-async function loadLessonFile(file: { frontMatter: LessonFrontMatter; body: string }) {
-  const { frontMatter, body } = file;
+async function loadLessonFile(file: { frontMatter: LessonFrontMatter; body: string; replaceAnyway: boolean }) {
+  const { frontMatter, body, replaceAnyway } = file;
   // A save on its way would fill the form from the server when it returns, over the file's title and fields.
   if (saving.value) return;
   Object.assign(form, importedFields({ frontMatter, body, current: importCurrent.value }));
-  formVersion.value = importVersion({ fileVersion: frontMatter.version, loadedVersion: filledVersion.value });
+  formVersion.value = importVersion({ fileVersion: frontMatter.version, loadedVersion: filledVersion.value, replaceAnyway });
+  fromFile.value = true;
   missingSrcs.value = [];
   await editor.value?.importText({ text: body });
   toast.add({ title: "File loaded. Nothing is saved until you press Save lesson." });
@@ -317,18 +338,6 @@ onMounted(load);
         </UFormField>
         <template v-if="lesson.type === 'document'">
           <UFormField
-            label="Slug"
-            name="slug"
-            help="Made from the title when you save. The lesson address uses its id, so it never changes."
-          >
-            <UInput
-              v-model="form.slug"
-              disabled
-              class="w-full"
-              data-testid="lesson-slug"
-            />
-          </UFormField>
-          <UFormField
             label="Description (optional)"
             name="description"
             :help="`${form.description.length} / ${LESSON_DESCRIPTION_MAX}. Shown under the title in search results.`"
@@ -365,6 +374,11 @@ onMounted(load);
         >
           Questions save on their own, below.
         </p>
+        <AuthorAddress
+          v-if="address"
+          :address="address"
+          label="Lesson address"
+        />
       </div>
     </DefineFields>
 
@@ -528,8 +542,10 @@ onMounted(load);
               <UAlert
                 color="warning"
                 variant="subtle"
-                title="This lesson changed in another tab or window"
-                description="Your unsaved changes are still below, but they can't be saved over the newer version. Copy anything you want to keep, then load the latest version."
+                :title="fromFile ? 'The lesson changed after you opened this page' : 'This lesson changed in another tab or window'"
+                :description="fromFile
+                  ? 'The file you loaded is still below, but it can\'t be saved over the newer lesson. Copy anything you want to keep, then load the latest version and import the file again.'
+                  : 'Your unsaved changes are still below, but they can\'t be saved over the newer version. Copy anything you want to keep, then load the latest version.'"
               />
               <UButton
                 type="button"
@@ -554,7 +570,6 @@ onMounted(load);
                 :lesson-id="lessonId"
                 :current="importCurrent"
                 :loaded-version="filledVersion"
-                :slug-locked="false"
                 :unsaved="hasUnsavedChanges"
                 :disabled="!editor?.ready || saving"
                 @load="loadLessonFile"

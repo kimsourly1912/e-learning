@@ -29,8 +29,8 @@ what a slug is.
   / `lesson` for a title with no Latin letters or digits) on create and on every title change, in the same versioned
   statement. No address, view or form shows them. They are not unique.
 - **Migration 0015** drops the triggers `courses_slug_locked` and `lessons_slug_locked` and the unique indexes
-  `courses_slug_unique` and `lessons_course_slug_unique`. `lessons.slug_locked_at` is no longer read or written, and
-  is dropped in a later migration (part B, 0016): migrations run before the new code, and the code live during 0015
+  `courses_slug_unique` and `lessons_course_slug_unique`. `lessons.slug_locked_at` stopped being read or written, and
+  migration 0016 (part B) dropped it, one deploy later: migrations run before the new code, and the code live during 0015
   still writes that column (server/AGENTS.md).
 - **Lesson file v1:** the front matter `slug` field stays valid (v1 is additions only, 0052) and is ignored, whatever
   its value. Export no longer writes it. The generated format files mark it deprecated.
@@ -55,4 +55,11 @@ what a slug is.
   The site has not launched, so only test links are affected.
 - `isSlugLocked`, `lockLessonSlugsOfCourseStatement`, `uniqueSlugFromTitle`, `SLUG_LOCKED` and `SLUG_TAKEN` are gone,
   and `course.create`, `course.update` and `lesson.update` take no slug. Category slugs are unchanged.
-- An agent's lesson file may still carry `slug:`; it saves, and the import window (part B) says the line is ignored.
+- An agent's lesson file may still carry `slug:`; it saves, and the import window says once that the line is ignored.
+- **Author screens show no slug.** New course, course settings and the lesson settings panel have no slug box. Each
+  course and lesson has a read-only Address with Copy and Open. On a draft course the box says the address goes live
+  when the course is published, and leaves Open off, except for a video or quiz lesson, whose player address the
+  author can read on a draft (owner, Dec 18).
+- **Replace anyway.** An import file written from an older version of the lesson is not loaded by default, because
+  Save would get 409. Replace anyway loads it against the page's own version, so Save still gets 409 if the lesson
+  changed after the page opened. The author chooses; nothing newer is lost behind their back.

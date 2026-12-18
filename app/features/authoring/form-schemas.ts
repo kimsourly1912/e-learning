@@ -19,14 +19,13 @@ export type LessonFormData = v.InferOutput<ReturnType<typeof lessonFormSchema>>;
 
 /**
  * The edit-lesson fields: the add fields plus the description, which only a document checks (it is the one lesson type
- * with a public page, M16). The slug is shown only, never sent (decision 0054; part B removes it).
+ * with a public page, M16).
  */
 export function lessonEditFormSchema(type: LessonType) {
   return v.object({
     title: lessonTitleSchema,
     videoLink: type === "video" ? videoLinkSchema : v.string(),
     durationSeconds: durationSecondsSchema,
-    slug: v.string(),
     description: type === "document" ? lessonDescriptionSchema : v.string(),
   });
 }

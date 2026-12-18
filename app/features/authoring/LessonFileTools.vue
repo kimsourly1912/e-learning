@@ -2,7 +2,7 @@
 import { LESSON_FORMAT_CHECK_MAX_BYTES, parseLessonFile } from "#shared/documents/lesson-file";
 import type { LessonFileProblem, LessonFrontMatter } from "#shared/documents/lesson-file";
 import { useRpc } from "~/utils/rpc";
-import { describeImport, versionNote } from "./lesson-import";
+import { IGNORED_SLUG_NOTE, describeImport, hasSlugLine, isOlderFile, versionNote } from "./lesson-import";
 import type { ImportCurrent, ImportRow } from "./lesson-import";
 import { lessonFileProblemMessage } from "./messages";
 import { useAuthorErrors } from "./useAuthorErrors";
@@ -18,12 +18,12 @@ const props = defineProps<{
   current: ImportCurrent;
   /** The version the page holds: what a file with no version of its own is saved against. */
   loadedVersion: number;
-  slugLocked: boolean;
   /** The form or the text has edits that loading a file would replace. */
   unsaved: boolean;
   disabled: boolean;
 }>();
-const emit = defineEmits<{ load: [file: { frontMatter: LessonFrontMatter; body: string }] }>();
+/** `replaceAnyway`: an older file the author chose to put over the lesson; the page loads it against its own version. */
+const emit = defineEmits<{ load: [file: { frontMatter: LessonFrontMatter; body: string; replaceAnyway: boolean }] }>();
 
 const { report } = useAuthorErrors();
 const toast = useToast();
@@ -103,23 +103,23 @@ function onDrop(event: DragEvent) {
   if (file && !props.disabled) void readFile(file);
 }
 
-/** The slug can't change once the lesson was public: say so now, not as a refusal at Save. */
-const slugWarning = computed(() => {
-  const slug = review.value?.frontMatter?.slug;
-  return props.slugLocked && slug !== undefined && slug !== props.current.slug
-    ? `The slug is locked, so Save will refuse "${slug}". Remove the slug line from the file or keep "${props.current.slug}".`
-    : null;
-});
+/** A slug line is read and ignored: say so once, quietly, so the author isn't left wondering. */
+const slugNote = computed(() => (review.value?.frontMatter && hasSlugLine(review.value.frontMatter) ? IGNORED_SLUG_NOTE : null));
 
 /** A file from another version than the page's: say now what Save will do (importVersion). */
 const staleNote = computed(() =>
   review.value?.frontMatter ? versionNote({ fileVersion: review.value.frontMatter.version, loadedVersion: props.loadedVersion }) : null,
 );
 
-function confirmLoad() {
+/** The file was written from an older version of the lesson than this page holds. */
+const olderFile = computed(() =>
+  review.value?.frontMatter ? isOlderFile({ fileVersion: review.value.frontMatter.version, loadedVersion: props.loadedVersion }) : false,
+);
+
+function confirmLoad(replaceAnyway = false) {
   const loaded = review.value;
   if (!loaded?.frontMatter || props.disabled) return;
-  emit("load", { frontMatter: loaded.frontMatter, body: loaded.body });
+  emit("load", { frontMatter: loaded.frontMatter, body: loaded.body, replaceAnyway });
   review.value = null;
 }
 
@@ -224,24 +224,26 @@ const hasVersion = computed(() => review.value?.frontMatter?.version !== undefin
                 >{{ row.status === "same" ? "no change" : "kept: not in the file" }}</span>
               </li>
             </ul>
-            <UAlert
-              v-if="slugWarning"
-              color="warning"
-              variant="subtle"
-              :title="slugWarning"
-            />
+            <p
+              v-if="slugNote"
+              class="text-sm text-muted"
+              data-testid="lesson-file-slug-note"
+            >
+              {{ slugNote }}
+            </p>
             <UAlert
               v-if="staleNote"
               color="warning"
               variant="subtle"
               :title="staleNote"
+              data-testid="lesson-file-stale"
             />
             <UAlert
               v-if="!hasVersion"
               color="warning"
               variant="subtle"
-              title="This file has no version"
-              description="It can't tell whether the lesson changed since it was written, so saving it replaces the lesson's current text."
+              title="This file can't tell if the lesson changed"
+              description="It doesn't say when it was written, so saving it replaces the lesson's current text."
             />
             <p
               v-if="unsaved"
@@ -262,10 +264,19 @@ const hasVersion = computed(() => review.value?.frontMatter?.version !== undefin
         />
         <UButton
           v-if="review?.frontMatter"
+          :color="olderFile ? 'neutral' : 'primary'"
+          :variant="olderFile ? 'outline' : 'solid'"
           :label="hasVersion ? 'Load into the editor' : 'Replace the current text'"
           :disabled="disabled"
           data-testid="lesson-file-load"
-          @click="confirmLoad"
+          @click="confirmLoad()"
+        />
+        <UButton
+          v-if="olderFile"
+          label="Replace anyway"
+          :disabled="disabled"
+          data-testid="lesson-file-replace-anyway"
+          @click="confirmLoad(true)"
         />
       </template>
     </UModal>

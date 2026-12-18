@@ -3,8 +3,9 @@ import { expect, test } from "./fixtures";
 import { rpcAs, seedAuthor } from "./author-helpers";
 
 // M18 part B's "done when" for the editor on the built Worker: Export .md and Import .md. An exported file imports back
-// to the same lesson and Save sends nothing; a file from an older version gets the 409 and "Load the latest version";
-// a file with an unknown block shows its problem and saves nothing. The public /lesson-format page is in
+// to the same lesson and Save sends nothing; a file from an older version gets the 409 and "Load the latest version",
+// or, with Replace anyway (M20), is loaded against the page's own version, so only a change after the page opened gets
+// the 409; a file with an unknown block shows its problem and saves nothing. The public /lesson-format page is in
 // lesson-format.spec.ts.
 
 const HOST = "http://127.0.0.1:8787";
@@ -127,7 +128,7 @@ test("a file exported from an older version gets the 409 and Load the latest ver
   await expect(page.getByTestId("lesson-file-import")).toBeEnabled();
 
   await importText(page, file.text.replace("The first paragraph.", "The old file's paragraph."));
-  await expect(page.getByTestId("lesson-file-review")).toContainText(`exported from version ${lesson.version}`);
+  await expect(page.getByTestId("lesson-file-review")).toContainText("This file is older than the lesson");
   await page.getByTestId("lesson-file-load").click();
   await page.getByRole("button", { name: "Save lesson" }).click();
 
@@ -143,13 +144,58 @@ test("a file exported from an older version gets the 409 and Load the latest ver
   await expect(page.getByTestId("visual-editor")).toContainText("Added by someone else.");
 });
 
+test("Replace anyway loads an older file over the lesson, and a lesson changed after the page opened still gets the 409", async ({ page }) => {
+  test.setTimeout(120_000);
+  const { rpc, lesson, url } = await draftLesson(page, `g${Date.now().toString(36)}`);
+  await openLesson(page, url);
+  const file = await exportFile(page);
+
+  // Someone else saves a newer version after the file was exported; this page opens after that.
+  const newer = await rpc.lesson.update({ id: lesson.id, expectedVersion: lesson.version, title: lesson.title, durationSeconds: 90, description: "", documentBody: `${BODY}\nAdded by someone else.\n` });
+  await page.reload();
+  await expect(page.getByTestId("lesson-file-import")).toBeEnabled();
+
+  // A slug line in the file is ignored, said once and quietly.
+  const older = file.text.replace("format: lesson/v1", "format: lesson/v1\nslug: some-old-address").replace("The first paragraph.", "The old file's paragraph.");
+  await importText(page, older);
+  await expect(page.getByTestId("lesson-file-review")).toContainText("This file is older than the lesson");
+  await expect(page.getByTestId("lesson-file-review")).not.toContainText(/version \d/);
+  await expect(page.getByTestId("lesson-file-slug-note")).toHaveText("The slug line is ignored: the site makes the address.");
+  await expect(page.getByTestId("lesson-file-row-slug")).toHaveCount(0);
+  await page.getByTestId("lesson-file-replace-anyway").click();
+  await expect(page.getByTestId("visual-editor")).toContainText("The old file's paragraph.");
+  // Nothing is stored until Save.
+  expect((await rpc.lesson.get({ id: lesson.id })).version).toBe(newer.version);
+
+  // The page's own version is current, so Save works and the file replaces the newer text.
+  await page.getByRole("button", { name: "Save lesson" }).click();
+  await expect(toast(page, "Lesson saved")).toBeVisible();
+  const replaced = await rpc.lesson.get({ id: lesson.id });
+  expect(replaced.version).toBeGreaterThan(newer.version);
+  expect(replaced.documentBody).toContain("The old file's paragraph.");
+  expect(replaced.documentBody).not.toContain("Added by someone else.");
+  expect(replaced.documentBody).not.toContain("some-old-address");
+
+  // Now the lesson changes after this page opened: the same flow gets the 409, in plain words.
+  const changed = await rpc.lesson.update({ id: lesson.id, expectedVersion: replaced.version, title: lesson.title, durationSeconds: 90, description: "", documentBody: `${BODY}\nChanged after the page opened.\n` });
+  await importText(page, older.replace("The old file's paragraph.", "The old file's second try."));
+  await page.getByTestId("lesson-file-replace-anyway").click();
+  await page.getByRole("button", { name: "Save lesson" }).click();
+  const conflict = page.getByTestId("version-conflict");
+  await expect(conflict).toContainText("The lesson changed after you opened this page");
+  await expect(conflict).not.toContainText(/VERSION_CONFLICT|version \d/);
+  const after = await rpc.lesson.get({ id: lesson.id });
+  expect(after.version).toBe(changed.version);
+  expect(after.documentBody).toContain("Changed after the page opened.");
+});
+
 test("a file with no version asks to replace the current text; an unknown block shows its problem and saves nothing", async ({ page }) => {
   test.setTimeout(90_000);
   const { rpc, lesson, url } = await draftLesson(page, `d${Date.now().toString(36)}`);
   await openLesson(page, url);
 
   await importText(page, "---\nformat: lesson/v1\ntitle: Unknown block\n---\n\n## Chart\n\n::chart\nA chart.\n::\n");
-  await expect(page.getByTestId("lesson-file-review")).toContainText("This file has no version");
+  await expect(page.getByTestId("lesson-file-review")).toContainText("This file can't tell if the lesson changed");
   await page.getByRole("button", { name: "Replace the current text" }).click();
 
   // The block can't open in the visual editor, so it is locked (decision 0053), with the server's problem listed.
@@ -173,7 +219,7 @@ test("front matter problems show with their line and nothing is loaded", async (
   const items = page.getByTestId("lesson-file-problem");
   await expect(items).toHaveCount(2);
   await expect(items.nth(0)).toContainText("Line 4");
-  await expect(items.nth(0)).toContainText("author");
+  await expect(items.nth(0)).toContainText('"author" isn\'t a lesson field');
   await expect(items.nth(1)).toContainText("Line 5");
   await expect(page.getByTestId("lesson-file-load")).toHaveCount(0);
   await page.getByTestId("lesson-file-cancel").click();

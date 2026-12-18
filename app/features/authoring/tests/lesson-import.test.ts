@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { describeImport, importVersion, importedFields, versionNote } from "../lesson-import";
+import { IGNORED_SLUG_NOTE, describeImport, hasSlugLine, importVersion, importedFields, isOlderFile, versionNote } from "../lesson-import";
 
-const current = { title: "Reading", slug: "reading", description: "Old text", durationSeconds: 90, savedDurationSeconds: 90, body: "## Hello\n" };
+const current = { title: "Reading", description: "Old text", durationSeconds: 90, savedDurationSeconds: 90, body: "## Hello\n" };
 
 describe("importedFields", () => {
   it("keeps the form's value for a field the file leaves out", () => {
@@ -38,7 +38,6 @@ describe("describeImport", () => {
     });
     expect(rows.map((row) => [row.label, row.status])).toEqual([
       ["Title", "same"],
-      ["Slug", "kept"],
       ["Description", "changed"],
       ["Length", "changed"],
       ["Text", "changed"],
@@ -47,7 +46,7 @@ describe("describeImport", () => {
   });
 
   it("calls an identical body the same", () => {
-    const rows = describeImport({ frontMatter: { format: "lesson/v1", title: "Reading", slug: "reading", minutes: 2 }, body: current.body, current });
+    const rows = describeImport({ frontMatter: { format: "lesson/v1", title: "Reading", minutes: 2 }, body: current.body, current });
     expect(rows.every((row) => row.status !== "changed")).toBe(true);
   });
 });
@@ -64,17 +63,51 @@ describe("importVersion", () => {
   });
 });
 
+describe("describeImport rows", () => {
+  it("has no Slug row, even when the file has a slug line", () => {
+    const rows = describeImport({ frontMatter: { format: "lesson/v1", title: "Reading", slug: "another-lesson" }, body: current.body, current });
+    expect(rows.map((row) => row.label)).toEqual(["Title", "Description", "Length", "Text"]);
+  });
+});
+
+describe("Replace anyway", () => {
+  it("loads an older file against the page's own version, not the file's", () => {
+    expect(importVersion({ fileVersion: 2, loadedVersion: 5, replaceAnyway: true })).toBe(5);
+    expect(importVersion({ fileVersion: 2, loadedVersion: 5, replaceAnyway: false })).toBe(2);
+  });
+
+  it("knows an older file, and only an older one", () => {
+    expect(isOlderFile({ fileVersion: 2, loadedVersion: 5 })).toBe(true);
+    expect(isOlderFile({ fileVersion: 5, loadedVersion: 5 })).toBe(false);
+    expect(isOlderFile({ fileVersion: 7, loadedVersion: 5 })).toBe(false);
+    expect(isOlderFile({ fileVersion: undefined, loadedVersion: 5 })).toBe(false);
+  });
+});
+
+describe("the slug line", () => {
+  it("is noticed when present, whatever its value, and the note says it is ignored", () => {
+    expect(hasSlugLine({ format: "lesson/v1", title: "T", slug: "" })).toBe(true);
+    expect(hasSlugLine({ format: "lesson/v1", title: "T", slug: "intro" })).toBe(true);
+    expect(hasSlugLine({ format: "lesson/v1", title: "T" })).toBe(false);
+    expect(IGNORED_SLUG_NOTE).toBe("The slug line is ignored: the site makes the address.");
+  });
+});
+
 describe("versionNote", () => {
   it("says nothing when the versions match or the file has none", () => {
     expect(versionNote({ fileVersion: 5, loadedVersion: 5 })).toBeNull();
     expect(versionNote({ fileVersion: undefined, loadedVersion: 5 })).toBeNull();
   });
 
-  it("tells how to replace newer changes with an older file", () => {
-    expect(versionNote({ fileVersion: 2, loadedVersion: 5 })).toContain("remove the version line");
+  it("points an older file to Replace anyway, in plain words with no numbers", () => {
+    const note = versionNote({ fileVersion: 2, loadedVersion: 5 })!;
+    expect(note).toContain("Replace anyway");
+    expect(note).not.toMatch(/\d|version/i);
   });
 
   it("asks for a reload when the file is newer than the page", () => {
-    expect(versionNote({ fileVersion: 7, loadedVersion: 5 })).toContain("reload the page");
+    const note = versionNote({ fileVersion: 7, loadedVersion: 5 })!;
+    expect(note).toContain("reload the page");
+    expect(note).not.toMatch(/\d/);
   });
 });

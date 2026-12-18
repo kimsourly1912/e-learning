@@ -15,8 +15,10 @@ import {
 import type { PublishProblem } from "#shared/courses";
 import { EXAM_QUESTIONS_PER_TRY_MAX, EXAM_QUESTIONS_PER_TRY_MIN, examQuestionsPerTrySchema } from "#shared/questions";
 import {
+  AuthorAddress,
   CourseOutline,
   CoverPanel,
+  courseAddress,
   publishCheckDoneMessage,
   publishProblemMessage,
   useAuthorErrors,
@@ -119,14 +121,12 @@ const hasUnsavedChanges = computed(() => leaveGuard?.hasUnsavedChanges.value ?? 
 // The same field schemas the server uses, for early messages only.
 const detailsSchema = v.object({
   title: courseTitleSchema,
-  // Shown only, never sent: the hidden slug comes from the title (decision 0054). Part B removes the box.
-  slug: v.string(),
   summary: courseSummarySchema,
   description: courseDescriptionSchema,
   categoryId: v.string(),
   examQuestionsPerTry: examQuestionsPerTrySchema,
 });
-const form = reactive({ title: "", slug: "", summary: "", description: "", categoryId: "", examQuestionsPerTry: 20 });
+const form = reactive({ title: "", summary: "", description: "", categoryId: "", examQuestionsPerTry: 20 });
 /** The course version the details form was filled from. */
 const formVersion = ref(0);
 const formSnapshot = ref("");
@@ -144,7 +144,6 @@ useAuthorDraft(() => dirty.value);
 function fillForm(view: CourseView) {
   Object.assign(form, {
     title: view.title,
-    slug: view.slug,
     summary: view.summary,
     description: view.description,
     categoryId: view.categoryId ?? NO_CATEGORY,
@@ -483,18 +482,10 @@ onMounted(load);
                   class="w-full"
                 />
               </UFormField>
-              <UFormField
-                label="Slug"
-                name="slug"
-                help="Made from the title when you save. The course address uses its id, so it never changes."
-              >
-                <UInput
-                  v-model="form.slug"
-                  class="w-full"
-                  disabled
-                  data-testid="course-slug"
-                />
-              </UFormField>
+              <AuthorAddress
+                :address="courseAddress({ courseId: course.id, published: course.status === 'published' })"
+                label="Course address"
+              />
               <div
                 ref="categoryField"
                 class="md:col-span-2"
@@ -711,7 +702,7 @@ onMounted(load);
               <UModal
                 v-model:open="reviewing"
                 title="Review course before publishing"
-                :description="course.status === 'draft' ? 'Publishing adds the course to the catalog and locks its address.' : 'Publishing adds the course back to the catalog.'"
+                :description="course.status === 'draft' ? 'Publishing adds the course to the catalog and makes its address work.' : 'Publishing adds the course back to the catalog.'"
                 :dismissible="!publishing"
                 :close="!publishing"
               >
