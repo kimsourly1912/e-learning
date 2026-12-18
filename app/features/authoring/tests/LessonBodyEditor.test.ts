@@ -5,13 +5,22 @@ import { defineComponent } from "vue";
 import type { Editor } from "@tiptap/core";
 import { LessonBodyEditor } from "~/features/authoring";
 
-// The wrapper around the visual editor (M17): which editor a lesson opens in, and what it tells the page. The visual
-// editor itself is drawn in a real browser by test/e2e/visual-editor.spec.ts; here only the choice of editor is checked.
+// The wrapper around the visual editor (M17, decision 0052): every lesson opens in it, a part it can't hold is locked,
+// and a failed load can be retried. The editor itself is drawn in a real browser by test/e2e/visual-editor.spec.ts.
 
 const rpc = vi.hoisted(() => ({ lesson: { previewDocument: vi.fn(), uploadImage: vi.fn() } }));
 vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));
+const load = vi.hoisted(() => ({ fail: false }));
+vi.mock("~/features/documents/editor", async (importOriginal) => {
+  const real = await importOriginal<typeof import("~/features/documents/editor")>();
+  return {
+    ...real,
+    openDocument: (options: Parameters<typeof real.openDocument>[0]) =>
+      load.fail ? Promise.reject(new Error("offline")) : real.openDocument(options),
+  };
+});
 // The real page sits inside UApp, which provides the tooltip context; here a tooltip just shows its trigger.
-const TooltipStub = defineComponent({ render() { return this.$slots.default?.(); } });
+const TooltipStub = defineComponent({ inheritAttrs: false, render() { return this.$slots.default?.(); } });
 const LESSON_ID = "11111111-1111-4111-8111-111111111111";
 
 interface BodyEditor {
@@ -31,7 +40,6 @@ async function tiptapOf(wrapper: Awaited<ReturnType<typeof open>>) {
 }
 
 async function open(text: string) {
-  rpc.lesson.previewDocument.mockResolvedValue({ tree: { format: 1, nodes: [] }, problems: [] });
   const wrapper = await mountSuspended(LessonBodyEditor, {
     global: { stubs: { UTooltip: TooltipStub } },
     props: { lessonId: LESSON_ID, modelValue: text, "onUpdate:modelValue": (value: string) => wrapper.setProps({ modelValue: value }) },
@@ -41,42 +49,73 @@ async function open(text: string) {
   return wrapper;
 }
 
+function bodyOf(wrapper: Awaited<ReturnType<typeof open>>) {
+  return wrapper.vm as unknown as BodyEditor;
+}
+
 describe("LessonBodyEditor", () => {
-  it("opens a lesson the visual editor can hold in the visual editor, with the Markdown button", async () => {
+  it("opens a lesson in the visual editor, with no Markdown anywhere", async () => {
     const wrapper = await open("Some text.\n");
-    expect(wrapper.find("[data-testid=markdown-text]").exists()).toBe(false);
-    expect(wrapper.find("[data-testid=visual-unavailable]").exists()).toBe(false);
-    // The button sits in the visual editor's toolbar, which draws once the editor has loaded.
-    await vi.waitFor(() => expect(wrapper.get("[data-testid=editor-mode-toggle]").text()).toBe("Edit as Markdown"), { timeout: 5000 });
+    const editor = await tiptapOf(wrapper);
+    expect(editor.getText()).toBe("Some text.");
+    expect(wrapper.find("textarea").exists()).toBe(false);
+    expect(wrapper.find("[data-testid=locked-note]").exists()).toBe(false);
   });
 
-  it("opens a lesson it can't hold in the Markdown box, with the reason in a polite live region, and keeps the text", async () => {
-    const text = "::chart\nx\n::\n";
-    const wrapper = await open(text);
-    expect(wrapper.get("[data-testid=markdown-text]").element).toHaveProperty("value", text);
-    expect(wrapper.get("[data-testid=visual-unavailable-reason]").text()).toContain("chart");
-    expect(wrapper.get("[data-testid=editor-mode-status]").attributes("aria-live")).toBe("polite");
-    expect(wrapper.get("[data-testid=editor-mode-toggle]").text()).toBe("Edit visually");
+  it("locks a part it can't hold, says so in a polite live region, and saves that part exactly as written", async () => {
+    const wrapper = await open("Before.\n\n::chart\nx\n::\n");
+    const editor = await tiptapOf(wrapper);
+    expect(wrapper.get("[data-testid=editor-status]").attributes("aria-live")).toBe("polite");
+    expect(wrapper.get("[data-testid=locked-note]").text()).toContain("One part of this lesson can't be edited here");
+    await vi.waitFor(() => expect(wrapper.find("[data-testid=locked-block]").exists()).toBe(true));
+
+    editor.commands.insertContentAt(editor.state.doc.content.size, { type: "paragraph", content: [{ type: "text", text: "After." }] });
+    expect(await bodyOf(wrapper).collect()).toEqual({ ok: true, markdown: "Before.\n\n::chart\nx\n::\n\nAfter.\n" });
   });
 
-  it("stays in the Markdown box, with the reason, when asked for the visual editor on text it can't hold", async () => {
-    const wrapper = await open("::chart\nx\n::\n");
-    await wrapper.get("[data-testid=editor-mode-toggle]").trigger("click");
-    await vi.waitFor(() => expect(wrapper.find("[data-testid=visual-unavailable-reason]").exists()).toBe(true));
-    expect(wrapper.find("[data-testid=markdown-text]").exists()).toBe(true);
+  it("tells the author when the editor can't load, gives nothing to a save, and opens on Try again", async () => {
+    load.fail = true;
+    try {
+      const wrapper = await open("Some text.\n");
+      expect(wrapper.get("[data-testid=editor-failed]").text()).toContain("The editor couldn't load");
+      expect(await bodyOf(wrapper).collect()).toEqual({ ok: false });
+
+      load.fail = false;
+      const retry = wrapper.get("[data-testid=editor-failed]").findAll("button").find((button) => button.text() === "Try again");
+      await retry?.trigger("click");
+      expect((await tiptapOf(wrapper)).getText()).toBe("Some text.");
+    } finally {
+      load.fail = false;
+    }
   });
 
-  it("gives the typed text back to a save from the Markdown box, and nothing from a failed collect", async () => {
-    const wrapper = await open("::chart\nx\n::\n");
-    await wrapper.get("[data-testid=markdown-text]").setValue("Fixed text.\n");
-    const collect = (wrapper.vm as unknown as { collect: () => Promise<unknown> }).collect;
-    expect(await collect()).toEqual({ ok: true, markdown: "Fixed text.\n" });
+  it("shows a task as a checkbox the author can tick", async () => {
+    const wrapper = await open("- [ ] Read the brief\n");
+    await tiptapOf(wrapper);
+    await vi.waitFor(() => expect(wrapper.find("[data-testid=task-checkbox]").exists()).toBe(true));
+    await wrapper.get("[data-testid=task-checkbox]").trigger("click");
+    await flushPromises();
+    expect(await bodyOf(wrapper).collect()).toEqual({ ok: true, markdown: "- [x] Read the brief\n" });
+  });
+
+  it("starts a new, unticked task on Enter after a ticked one", async () => {
+    const wrapper = await open("- [x] Done\n");
+    const editor = await tiptapOf(wrapper);
+    // At the end of "Done" (the editor keeps an empty paragraph after the list, so "end" would land there).
+    let end = 0;
+    editor.state.doc.descendants((node, pos) => {
+      if (node.isText && node.text === "Done") end = pos + node.nodeSize;
+    });
+    editor.commands.setTextSelection(end);
+    editor.commands.keyboardShortcut("Enter");
+    editor.commands.insertContent("Next");
+    expect(await bodyOf(wrapper).collect()).toEqual({ ok: true, markdown: "- [x] Done\n- [ ] Next\n" });
   });
 
   it("keeps what the author types while a save is on its way, and counts it as unsaved", async () => {
     const wrapper = await open("Some text.\n");
     const editor = await tiptapOf(wrapper);
-    const body = wrapper.vm as unknown as BodyEditor;
+    const body = bodyOf(wrapper);
     editor.commands.insertContentAt(editor.state.doc.content.size, { type: "paragraph", content: [{ type: "text", text: "Saved line." }] });
     const collected = await body.collect();
     expect(collected).toEqual({ ok: true, markdown: "Some text.\n\nSaved line.\n" });
@@ -92,7 +131,7 @@ describe("LessonBodyEditor", () => {
   it("is clean after a save when nothing was typed meanwhile", async () => {
     const wrapper = await open("Some text.\n");
     const editor = await tiptapOf(wrapper);
-    const body = wrapper.vm as unknown as BodyEditor;
+    const body = bodyOf(wrapper);
     editor.commands.insertContentAt(editor.state.doc.content.size, { type: "paragraph", content: [{ type: "text", text: "Saved line." }] });
     const collected = await body.collect();
     expect(collected.ok).toBe(true);
@@ -100,12 +139,5 @@ describe("LessonBodyEditor", () => {
     await flushPromises();
     expect(editor.getText()).toContain("Saved line.");
     expect(body.visualDirty).toBe(false);
-  });
-
-  it("passes a server refusal to the Markdown box's list when the lesson is open as text", async () => {
-    const wrapper = await open("::chart\nx\n::\n");
-    (wrapper.vm as unknown as { showProblems: (problems: { code: string; element: string }[]) => void }).showProblems([{ code: "ELEMENT_NOT_ALLOWED", element: "chart" }]);
-    await flushPromises();
-    expect(wrapper.get("[data-testid=document-problems]").text()).toContain("chart");
   });
 });

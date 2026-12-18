@@ -72,16 +72,15 @@ Rewritten at the end of each milestone. Last update: M17 visual lesson editor (2
   runs after CI on main. Every guard is proven by removing it once.
 - **Markdown documents (M15, PR #36):** [0046](decisions/0046-markdown-document-lessons.md),
   [0047](decisions/0047-lesson-slugs-lock-once-public.md). `markdown.rules.ts` (Comark allowlist), Shiki tree in R2 per
-  version, `lesson.previewDocument`; UI in `app/features/documents` and `MarkdownEditor`. Spec: `markdown-lessons.spec.ts`.
+  version, `lesson.previewDocument`; UI in `app/features/documents`. Spec: `markdown-lessons.spec.ts`.
 - **Public document lessons (M16, PR #37, not merged):** server-rendered readings at `/courses/<course>/<lesson slug>`
   (`lesson.getPublic`), with full-column content, one ad below and a scrollable desktop outline. Signed-in state loads
   via `learn.lessonState`. Old player URLs redirect (301), as do video and quiz slugs (302). Sitemap, heading ids (tree
   format 2), migration 0014. Spec: `public-lessons.spec.ts`.
-- **Visual lesson editor (M17, PR #41):** [0051](decisions/0051-visual-lesson-editor.md). Block catalog in
-  `shared/documents/blocks/`; editor and node views in `app/features/documents/editor/` (UEditor, our converters,
-  Comark the only parser), loaded lazily by `LessonBodyEditor` on the author lesson page only. A lesson that doesn't
-  round-trip opens in the Markdown box with the reason. No change, no request; typing during a save is kept. Problems show on their block (polite
-  live region). New block: [markdown-lessons.md](markdown-lessons.md#how-to-add-a-block). Spec: `visual-editor.spec.ts`.
+- **Visual lesson editor (M17, PR #41):** [0051](decisions/0051-visual-lesson-editor.md), the only editor since
+  [0052](decisions/0052-one-visual-lesson-editor.md) (no Markdown box). Catalog in `shared/documents/blocks/`; editor in
+  `app/features/documents/editor/`, loaded lazily by `LessonBodyEditor`. A block it can't hold opens locked, kept exactly.
+  Preview as learner in the header. No change, no request; problems show on their block. New block: [markdown-lessons.md](markdown-lessons.md#how-to-add-a-block). Spec: `visual-editor.spec.ts`.
   Lesson page: own layout `lesson-editor` (header with Save, Ctrl/Cmd+S); fields in a side panel, a dialog when narrow.
 - **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0014` in `server/db/migrations/sqlite/`.
 

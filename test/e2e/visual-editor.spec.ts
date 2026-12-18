@@ -4,10 +4,10 @@ import { GOOGLE_AD_HOSTS } from "./ads-helpers";
 import { rpcAs, seedAuthor } from "./author-helpers";
 
 // M17 part B's "done when" on the built Worker: the visual lesson editor. An author opens a lesson with every block,
-// edits and saves it and sees the same Markdown after a reload; a lesson that can't round-trip opens in the Markdown
-// box with its reason; a stale tab gets the 409; every slash item saves with no problems; a server problem shows on its
-// block in a polite live region; pasted Markdown, shortcuts, the bubble toolbar, the drag handle and the image upload
-// work; and no learner page loads the editor.
+// edits and saves it and sees the same Markdown after a reload; a part the editor can't hold opens locked and is kept
+// exactly; a task is a checkbox and the preview shows the unsaved text; a stale tab gets the 409; every slash item
+// saves with no problems; a server problem shows on its block in a polite live region; pasted Markdown, shortcuts,
+// the bubble toolbar, the drag handle and the image upload work; and no learner page loads the editor.
 
 const HOST = "http://127.0.0.1:8787";
 const PNG_BYTES = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
@@ -202,32 +202,24 @@ test("an author opens a lesson with every block, edits it, saves, reloads and se
   expect((await rpc.lesson.get({ id: lesson.id })).documentBody).toBe(second.documentBody);
 });
 
-test("a lesson that can't round-trip opens in the Markdown box with its reason, and nothing is lost", async ({ page }) => {
+test("a part the editor can't hold opens locked and is saved exactly as written, while the rest stays editable", async ({ page }) => {
   test.setTimeout(90_000);
-  // Two marks over the same text, in the order the editor can't write (decision 0051, known gaps).
+  // Two marks over the same text, in the order the editor can't write (decision 0052).
   const { rpc, lesson, url } = await draftLesson(page, `r${Date.now().toString(36)}`, "Plain start.\n\n~~**struck bold**~~\n");
-  const stored = (await rpc.lesson.get({ id: lesson.id })).documentBody ?? "";
-  expect(stored).toContain("struck bold");
+  await openLesson(page, url);
 
-  await page.goto(`${HOST}${url}`);
-  const reason = page.getByTestId("visual-unavailable");
-  await expect(reason).toBeVisible();
-  await expect(reason.getByTestId("visual-unavailable-reason")).toContainText("the visual editor would change");
-  await expect(page.getByTestId("visual-editor")).toHaveCount(0);
-  await expect(page.getByTestId("markdown-text")).toHaveValue(stored);
-  // The reason is in a polite live region, not an alert.
-  await expect(page.getByTestId("editor-mode-status")).toHaveAttribute("aria-live", "polite");
+  const locked = page.getByTestId("locked-block");
+  await expect(locked).toContainText("struck bold");
+  // The note is in a polite live region, not an alert.
+  await expect(page.getByTestId("locked-note")).toContainText("One part of this lesson can't be edited here");
+  await expect(page.getByTestId("editor-status")).toHaveAttribute("aria-live", "polite");
 
-  // Asking for the visual editor again says the same and stays in the box.
-  await page.getByTestId("editor-mode-toggle").click();
-  await expect(page.getByTestId("visual-unavailable-reason")).toBeVisible();
-  await expect(page.getByTestId("markdown-text")).toBeVisible();
-
-  // The text can still be edited and saved here.
-  await page.getByTestId("markdown-text").fill(`${stored}\nA new line.\n`);
+  await editorOf(page).getByText("Plain start.").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" More.");
   await save(page);
   await expect(toast(page, "Lesson saved")).toBeVisible();
-  expect((await rpc.lesson.get({ id: lesson.id })).documentBody).toContain("A new line.");
+  expect((await rpc.lesson.get({ id: lesson.id })).documentBody).toBe("Plain start. More.\n\n~~**struck bold**~~\n");
 });
 
 test("a save from an older tab gets the conflict, keeps what was typed, and loads the latest on request", async ({ page, context }) => {
@@ -354,7 +346,7 @@ test("an image is uploaded from the slash menu, needs its description, and saves
   await expect(view.getByTestId("block-problem")).toBeVisible();
   expect((await rpc.lesson.get({ id: lesson.id })).version).toBe(lesson.version);
 
-  // The Markdown box's placeholder is refused here too.
+  // The upload's placeholder description is refused too.
   await alt.fill("Describe the image");
   await expect(view).toContainText("Describe the image");
   await expect(view.getByText(/Describe the image/).first()).toBeVisible();
@@ -476,26 +468,34 @@ test("the drag handle's menu duplicates, moves and deletes a block", async ({ pa
   expect((await rpc.lesson.get({ id: lesson.id })).documentBody).toBe("First block.\n\nFirst block.\n");
 });
 
-test("the Markdown toggle shows the text, and switching back reads it again", async ({ page }) => {
+test("a task is a checkbox in the editor, and Preview as learner shows the unsaved text with no bullet beside the box", async ({ page }) => {
   test.setTimeout(90_000);
-  const { url } = await draftLesson(page, `t${Date.now().toString(36)}`, "## Title\n\nSome text.\n");
+  const { rpc, lesson, url } = await draftLesson(page, `t${Date.now().toString(36)}`, "## Title\n\n- [ ] Read the brief\n");
   await openLesson(page, url);
-  await editorOf(page).getByText("Some text.").click();
+
+  const box = editorOf(page).getByTestId("task-checkbox");
+  await expect(box).toHaveAttribute("aria-label", "Not done");
+  await box.click();
+  await expect(box).toHaveAttribute("aria-label", "Done");
+  // Enter after the task starts a new, unticked one.
+  await editorOf(page).getByText("Read the brief").click();
   await page.keyboard.press("End");
-  await page.keyboard.type(" More.");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Take notes");
 
-  await page.getByTestId("editor-mode-toggle").click();
-  await expect(page.getByTestId("markdown-text")).toHaveValue("## Title\n\nSome text. More.\n");
-  await page.getByTestId("markdown-text").fill("## Title\n\nChanged in the box.\n");
-  await page.getByTestId("editor-mode-toggle").click();
-  await expect(editorOf(page)).toContainText("Changed in the box.");
+  await page.getByTestId("preview-toggle").click();
+  const preview = page.getByTestId("lesson-preview");
+  await expect(preview.getByText("Take notes")).toBeVisible();
+  const item = preview.locator("li").filter({ hasText: "Read the brief" });
+  await expect(item.getByRole("checkbox")).toBeChecked();
+  await expect.poll(() => item.evaluate((element) => getComputedStyle(element).listStyleType)).toBe("none");
+  // Nothing was saved by the preview.
+  expect((await rpc.lesson.get({ id: lesson.id })).version).toBe(lesson.version);
+  await page.keyboard.press("Escape");
 
-  // Text the visual editor can't hold stays in the box, with the problem.
-  await page.getByTestId("editor-mode-toggle").click();
-  await page.getByTestId("markdown-text").fill("::chart\n::\n");
-  await page.getByTestId("editor-mode-toggle").click();
-  await expect(page.getByTestId("visual-unavailable-reason")).toContainText("chart");
-  await expect(page.getByTestId("markdown-text")).toHaveValue("::chart\n::\n");
+  await save(page);
+  await expect(toast(page, "Lesson saved")).toBeVisible();
+  expect((await rpc.lesson.get({ id: lesson.id })).documentBody).toBe("## Title\n\n- [x] Read the brief\n- [ ] Take notes\n");
 });
 
 /** The JavaScript files a page loaded, with the first one that holds ProseMirror's own class names. */
@@ -586,11 +586,3 @@ test("a click in the empty part of the editor box, beside or under the text, put
   }
 });
 
-test("the Markdown box grows with a long text instead of scrolling inside", async ({ page }) => {
-  const { url } = await draftLesson(page, `g${Date.now().toString(36)}`, "Short.\n");
-  await openLesson(page, url);
-  await page.getByTestId("editor-mode-toggle").click();
-  const text = page.getByTestId("markdown-text");
-  await text.fill(Array.from({ length: 80 }, (_, n) => `Line ${n + 1}.`).join("\n\n"));
-  await expect.poll(() => text.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
-});

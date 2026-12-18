@@ -3,9 +3,10 @@ import { expect, test } from "./fixtures";
 import { GOOGLE_AD_HOSTS, withoutBlockedRequests } from "./ads-helpers";
 import { rpcAs, seedAuthor, seedLearner } from "./author-helpers";
 
-// M15 part B's "done when" on the built Worker: an author writes Markdown (a code block, a diagram, a video, an image),
-// previews and saves it and a learner sees the highlighted code, the diagram, the image and a video that loads on
-// click; a save with `::chart` lists the problem and saves nothing; a save from an older tab keeps the typed text.
+// M15 part B's "done when" on the built Worker, with the one visual editor (decision 0052): a lesson with a code block,
+// a diagram, a note and a video shows in Preview as learner, saves, and a learner sees the highlighted code, the
+// diagram and a video that loads on click; an uploaded image reaches the learner. The server's refusals and the stale
+// tab are in visual-editor.spec.ts.
 
 const HOST = "http://127.0.0.1:8787";
 // A 1x1 PNG, so the browser really draws the uploaded image.
@@ -34,12 +35,6 @@ const CODE_MARKDOWN = [
   "::",
   "",
 ].join("\n");
-
-/** A lesson opens in the visual editor (M17); these tests are about the Markdown box, so they switch to it first. */
-async function openMarkdownBox(page: Page) {
-  await page.getByTestId("editor-mode-toggle").click();
-  await expect(page.getByTestId("markdown-text")).toBeVisible();
-}
 
 function collectProblems(page: Page) {
   const problems: string[] = [];
@@ -109,22 +104,28 @@ async function learnerPage(browser: import("@playwright/test").Browser, suffix: 
   return page;
 }
 
-test("an author writes Markdown, previews and saves it, and a learner sees highlighted code, a diagram, a note and a video that loads on click", async ({ page, browser }) => {
+test("an author's lesson shows in Preview as learner, saves from the editor, and a learner sees highlighted code, a diagram, a note and a video that loads on click", async ({ page, browser }) => {
   test.setTimeout(150_000);
   const suffix = `m${Date.now().toString(36)}`;
   const { rpc, course } = await draftCourse(page, suffix);
+  const draft = await rpc.lesson.get({ id: course.lessonId });
+  await rpc.lesson.update({ id: draft.id, expectedVersion: draft.version, title: draft.title, durationSeconds: 120, slug: draft.slug, description: "", documentBody: CODE_MARKDOWN });
 
   await page.goto(`${HOST}${course.lessonUrl}`);
-  await openMarkdownBox(page);
-  await page.getByTestId("markdown-text").fill(CODE_MARKDOWN);
-  // The Preview tab shows what the server keeps: highlighted code, the note and the video as a label (the author's
-  // page has no player frames).
-  await page.getByRole("tab", { name: "Preview" }).click();
-  const preview = page.getByTestId("markdown-preview");
+  await expect(page.getByTestId("visual-editor")).toBeVisible();
+  // The author adds a line; the preview shows it before any save, as the server keeps it: highlighted code, the note
+  // and the video as a label (the author's page has no player frames).
+  await page.getByTestId("visual-editor").getByText("The reading text.").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" Read it twice.");
+  await page.getByTestId("preview-toggle").click();
+  const preview = page.getByTestId("lesson-preview");
+  await expect(preview.getByText("The reading text. Read it twice.")).toBeVisible();
   await expect(preview.locator(".shiki-code")).toBeVisible();
   await expect(preview.getByText("A note for the learner.")).toBeVisible();
   await expect(preview.getByTestId("video-embed-preview")).toBeVisible();
-  await expect(page.getByTestId("document-problems")).toHaveCount(0);
+  await expect(preview.getByTestId("document-problems")).toHaveCount(0);
+  await page.keyboard.press("Escape");
 
   await page.getByRole("button", { name: "Save lesson" }).click();
   await expect(page.getByText("Lesson saved", { exact: true })).toBeVisible();
@@ -167,71 +168,21 @@ test("an author writes Markdown, previews and saves it, and a learner sees highl
   await learner.context().close();
 });
 
-test("a save with ::chart lists the problem next to the text and saves nothing", async ({ page }) => {
-  test.setTimeout(90_000);
-  const suffix = `p${Date.now().toString(36)}`;
-  const { rpc, course } = await draftCourse(page, suffix);
-  await page.goto(`${HOST}${course.lessonUrl}`);
-  await openMarkdownBox(page);
-
-  await page.getByTestId("markdown-text").fill("Good text.\n\n::chart\n::\n");
-  // The list appears while typing (the server's check), before any save.
-  const list = page.getByTestId("document-problems");
-  await expect(list).toBeVisible();
-  await expect(list.getByTestId("document-problem")).toHaveCount(1);
-  await expect(list).toContainText("chart");
-
-  await page.getByRole("button", { name: "Save lesson" }).click();
-  // The toast, not its screen reader announcer (Nuxt UI copies the text there for a moment).
-  await expect(page.getByRole("region", { name: /Notifications/ }).getByText("nothing was saved")).toBeVisible();
-  await expect(list).toContainText("ELEMENT_NOT_ALLOWED");
-  // The text stays in the box, and the stored lesson is unchanged.
-  await expect(page.getByTestId("markdown-text")).toHaveValue("Good text.\n\n::chart\n::\n");
-  const stored = await rpc.lesson.get({ id: course.lessonId });
-  expect(stored).toMatchObject({ version: 1, documentBody: "" });
-});
-
-test("a save from an older tab gets a conflict and keeps the typed Markdown", async ({ page, context }) => {
-  test.setTimeout(90_000);
-  const suffix = `c${Date.now().toString(36)}`;
-  const { course } = await draftCourse(page, suffix);
-  await page.goto(`${HOST}${course.lessonUrl}`);
-  await openMarkdownBox(page);
-
-  const older = await context.newPage();
-  await older.goto(`${HOST}${course.lessonUrl}`);
-  await openMarkdownBox(older);
-
-  await page.getByTestId("markdown-text").fill("Written in the newer tab.\n");
-  await page.getByRole("button", { name: "Save lesson" }).click();
-  await expect(page.getByText("Lesson saved", { exact: true })).toBeVisible();
-
-  await older.getByTestId("markdown-text").fill("A long text written in the older tab.\n");
-  await older.getByRole("button", { name: "Save lesson" }).click();
-  await expect(older.getByTestId("version-conflict")).toBeVisible();
-  await expect(older.getByTestId("markdown-text")).toHaveValue("A long text written in the older tab.\n");
-
-  // Loading the latest version starts the editor again: the lesson opens visually, and the Markdown box shows the same text.
-  await older.getByTestId("version-conflict").getByRole("button", { name: "Load the latest version" }).click();
-  await expect(older.getByTestId("visual-editor")).toContainText("Written in the newer tab.");
-  await openMarkdownBox(older);
-  await expect(older.getByTestId("markdown-text")).toHaveValue("Written in the newer tab.\n");
-});
-
 test("an author uploads an image, saves, and the learner sees it", async ({ page, browser }) => {
   test.setTimeout(120_000);
   const suffix = `i${Date.now().toString(36)}`;
   const { rpc, course } = await draftCourse(page, suffix);
   await page.goto(`${HOST}${course.lessonUrl}`);
-  await openMarkdownBox(page);
+  const editor = page.getByTestId("visual-editor");
+  await expect(editor).toBeVisible();
 
-  await page.getByTestId("markdown-text").fill("Before the picture.\n");
-  await page.locator('input[type="file"][accept*="image"]').setInputFiles({ name: "pixel.png", mimeType: "image/png", buffer: PNG_BYTES });
-  const text = page.getByTestId("markdown-text");
-  await expect(text).toHaveValue(new RegExp(`!\\[Describe the image\\]\\(/files/lesson-images/${course.lessonId}/[0-9a-f-]{36}\\.(png|webp|jpg)\\)`));
-  // The author types over the description (a save needs one).
-  const withPlaceholder = await text.inputValue();
-  await text.fill(withPlaceholder.replace("Describe the image", "A single pixel"));
+  await editor.click();
+  await page.keyboard.type("Before the picture.");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("/image");
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("option", { name: "Image", exact: true }).click()]);
+  await chooser.setFiles({ name: "pixel.png", mimeType: "image/png", buffer: PNG_BYTES });
+  await page.getByTestId("image-view").getByTestId("prop-alt").fill("A single pixel");
   await page.getByRole("button", { name: "Save lesson" }).click();
   await expect(page.getByText("Lesson saved", { exact: true })).toBeVisible();
   await publish(rpc, course, suffix);

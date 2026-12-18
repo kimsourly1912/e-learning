@@ -5,39 +5,40 @@ import { documentSchema } from "./extensions";
 import { keptBlockIndexes, normalizeDocument } from "./normalize-document";
 import { tiptapToComark } from "./tiptap-to-comark";
 
-// The two doors of the visual editor's conversion (M17, decision 0051).
+// The two doors of the visual editor's conversion (M17, decision 0051; every lesson opens since decision 0052).
 //
-// Opening: the stored Markdown is the server's canonical form. The editor opens it only when it can give it back
-// unchanged: parse, convert, check against the editor's schema, convert back, write, and compare with the stored text
-// byte for byte. Anything the converters don't know, or any difference, keeps the lesson in the Markdown text box with
-// the reason. So the visual editor can never drop or quietly rewrite what an author wrote.
+// Opening: parse, convert, check against the editor's schema, convert back, write, and parse that again. The written
+// Markdown may be spelled differently (blank lines, `*` for `-`), but its parsed tree, which is what the server checks
+// and learners' pages are built from, must equal the stored one. A block that can't come back the same (one the
+// converters don't know, or that would change) opens as a locked block: it holds the parsed block exactly and a save
+// writes it back as it is, so the author can move or delete it but the editor never changes it. If the lesson still
+// wouldn't come back the same block by block, every block is locked. So every lesson opens, and the visual editor can
+// never drop or change what an author wrote. A lesson keeps its stored text until the author edits it (a save with no
+// changes sends nothing).
 //
 // Saving: the editor's document back to Markdown, checked the same way in reverse: the written Markdown is read back
 // and must give the same document (after normalizeDocument takes out what Markdown can't hold and nobody would miss).
 // Otherwise the save is refused with the reason, so a save can never quietly change what the author sees. The server
 // then checks it like any save.
 
-export type OpenDocumentResult = { ok: true; content: JSONContent } | { ok: false; problems: string[] };
+/** `locked` counts the blocks the author can't edit here (shown on each, with its reason). */
+export type OpenDocumentResult = { ok: true; content: JSONContent; locked: number } | { ok: false; problems: string[] };
 
 export interface OpenDocumentOptions {
   /** The lesson's stored Markdown (document_body), as the server wrote it. */
   markdown: string;
 }
 
-/** The first line where two texts differ, for the reason shown to the author. */
-function firstDifference(expected: string, actual: string) {
-  const a = expected.split("\n");
-  const b = actual.split("\n");
-  const line = a.findIndex((text, index) => text !== b[index]);
-  const index = line === -1 ? a.length : line;
-  return `line ${index + 1}: "${a[index] ?? ""}"`;
+type ComarkNodes = Awaited<ReturnType<typeof parseDocumentMarkdown>>["nodes"];
+
+/** Two parsed documents hold the same content: the same elements, props and text, in the same order. */
+function sameTree(a: unknown, b: unknown) {
+  return JSON.stringify(a) === JSON.stringify(b);
 }
 
-/** Markdown -> the editor's document, or why the visual editor can't open it. */
-export async function openDocument(options: OpenDocumentOptions): Promise<OpenDocumentResult> {
-  const { markdown } = options;
-  const tree = await parseDocumentMarkdown(markdown);
-  const converted = comarkToTiptap({ nodes: tree.nodes });
+/** Opens `nodes`, with the blocks in `locked` kept as they are, when the result gives back the same tree. */
+async function openNodes(nodes: ComarkNodes, locked?: ReadonlyMap<number, string>): Promise<OpenDocumentResult> {
+  const converted = comarkToTiptap({ nodes, locked });
   if (converted.problems.length > 0) return { ok: false, problems: converted.problems };
   let content: JSONContent;
   try {
@@ -45,12 +46,39 @@ export async function openDocument(options: OpenDocumentOptions): Promise<OpenDo
     node.check();
     content = node.toJSON() as JSONContent;
   } catch (error) {
-    return { ok: false, problems: [`the editor can't hold this lesson's structure (${error instanceof Error ? error.message : String(error)})`] };
+    return { ok: false, problems: [`the editor can't hold this part (${error instanceof Error ? error.message : String(error)})`] };
   }
   const back = await documentToMarkdown({ doc: content });
   if (!back.ok) return back;
-  if (back.markdown !== markdown) return { ok: false, problems: [`the visual editor would change ${firstDifference(markdown, back.markdown)}`] };
-  return { ok: true, content };
+  if (!sameTree(nodes, (await parseDocumentMarkdown(back.markdown)).nodes)) {
+    return { ok: false, problems: ["the visual editor would change how it is written"] };
+  }
+  return { ok: true, content, locked: locked?.size ?? 0 };
+}
+
+/** Markdown -> the editor's document. Every lesson opens; what can't be edited here is locked, never changed. */
+export async function openDocument(options: OpenDocumentOptions): Promise<OpenDocumentResult> {
+  const { markdown } = options;
+  const { nodes } = await parseDocumentMarkdown(markdown);
+  const whole = await openNodes(nodes);
+  if (whole.ok) return whole;
+
+  // Block by block: each top-level block that opens alone stays editable; the others are locked with their reason.
+  const locked = new Map<number, string>();
+  for (const [index, node] of nodes.entries()) {
+    const alone = await openNodes([node]);
+    if (!alone.ok) locked.set(index, alone.problems[0] ?? "the visual editor can't show this part");
+  }
+  if (locked.size > 0) {
+    const mixed = await openNodes(nodes, locked);
+    if (mixed.ok) return mixed;
+  }
+
+  // The blocks open alone but not together (or the mix still wouldn't come back the same): lock every block. A lesson
+  // that isn't edited is never written again, so it can't change.
+  const all = new Map(nodes.map((_, index) => [index, whole.problems[0] ?? "the visual editor can't show this part"]));
+  const content = comarkToTiptap({ nodes, locked: all }).content;
+  return { ok: true, content: documentSchema().nodeFromJSON(content).toJSON() as JSONContent, locked: all.size };
 }
 
 /** `block` is the 1-based top-level block a refusal names (a save that would change it), so the editor can mark it. */
@@ -93,7 +121,9 @@ export async function documentToMarkdown(options: DocumentToMarkdownOptions): Pr
   if (problems.length > 0) return { ok: false, problems };
   const markdown = await writeDocumentMarkdown(nodes);
   // Read back: the Markdown must open as the same document, or the save would change what the author sees.
-  const back = comarkToTiptap({ nodes: (await parseDocumentMarkdown(markdown)).nodes });
+  // A locked block is read back as the same locked block, so it compares by its exact parsed nodes.
+  const locked = new Map((doc.content ?? []).flatMap((block, index) => (block.type === "lockedBlock" ? [[index, String(block.attrs?.reason ?? "")] as const] : [])));
+  const back = comarkToTiptap({ nodes: (await parseDocumentMarkdown(markdown)).nodes, locked });
   let expected: JSONContent;
   let actual: JSONContent;
   try {

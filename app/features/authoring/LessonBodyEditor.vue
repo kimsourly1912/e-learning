@@ -3,97 +3,69 @@ import type { JSONContent } from "@tiptap/core";
 import { lessonImageFileSchema } from "#shared/courses";
 import type { DocumentProblem } from "#shared/documents";
 import { useRpc } from "~/utils/rpc";
-import MarkdownEditor from "./MarkdownEditor.vue";
 import { documentProblemMessage } from "./messages";
 import { useAuthorErrors } from "./useAuthorErrors";
 
-// The body of a document lesson (M17, decision 0051): the visual editor, with the Markdown box as the fallback. The
-// visual editor opens a lesson only when its Markdown comes back byte for byte (`openDocument`); otherwise the lesson
-// stays in the Markdown box with the reason, and nothing is changed or lost. TipTap and the Markdown parser are loaded
-// here, on demand, with `import()`: no other page pays for them (test/unit/visual-editor/lazy-load.test.ts).
+// The body of a document lesson: one visual editor (M17, decision 0051; decision 0052). Authors never see Markdown.
+// Every lesson opens here (`openDocument`): a part the editor can't edit without changing it opens as a locked block,
+// kept exactly. TipTap and the Markdown parser are loaded here, on demand, with `import()`: no other page pays for them
+// (test/unit/visual-editor/lazy-load.test.ts). If they can't load, the author is told and can try again.
 //
-// `model` is the lesson's Markdown as last saved or typed in the box. The visual editor never writes to it while the
-// author types; the page asks for the text at save time with `collect()`, which converts and checks the document.
+// `model` is the lesson's Markdown as last saved. The editor never writes to it while the author types; the page asks
+// for the text at save time with `collect()`, which converts and checks the document.
 
 const props = defineProps<{ lessonId: string; /** Put the cursor in the text when the editor opens. */ autofocus?: boolean }>();
 const model = defineModel<string>({ required: true });
 const { checkUpload, report } = useAuthorErrors();
 
-type Mode = "loading" | "visual" | "markdown";
+type Mode = "loading" | "ready" | "failed";
 type CollectResult = { ok: true; markdown: string } | { ok: false };
 
 const VisualEditor = defineAsyncComponent(() => import("~/features/documents/editor/VisualEditor.vue"));
 
 const mode = ref<Mode>("loading");
-/** Why the lesson is in the Markdown box, or why a switch to the visual editor was refused. */
-const reasons = ref<string[]>([]);
-const switchNote = ref<string | null>(null);
 const content = shallowRef<JSONContent | null>(null);
+/** How many parts of the lesson are locked (shown once, above the editor). */
+const locked = ref(0);
 const visual = useTemplateRef<{
   dirty: boolean;
   isDirty: () => boolean;
   clearProblems: () => void;
   toMarkdown: () => Promise<{ ok: true; markdown: string } | { ok: false; problems: string[] }>;
   showProblems: (problems: { message: string; element?: string }[]) => void;
-  matches: (content: JSONContent) => boolean;
   replace: (content: JSONContent) => void;
   current: () => string;
   snapshotOf: (content: JSONContent) => string;
   setBaseline: (saved: string) => void;
 }>("visual");
-const markdown = useTemplateRef<InstanceType<typeof MarkdownEditor>>("markdown");
 
-/** The visual editor's document as the last `collect()` handed it to a save, so `rebase` can tell later typing apart. */
+/** The editor's document as the last `collect()` handed it to a save, so `rebase` can tell later typing apart. */
 let sent: string | null = null;
 
 let core: Promise<typeof import("~/features/documents/editor")> | undefined;
 
-/** Opens the lesson's Markdown in the visual editor's terms, or says why not. A failed load is a reason too. */
-async function openText(text: string): Promise<{ ok: true; content: JSONContent } | { ok: false; problems: string[] }> {
+/** Opens the lesson's Markdown in the editor's terms, or null when the editor couldn't load. */
+async function openText(text: string) {
   try {
     core ??= import("~/features/documents/editor");
-    return await (await core).openDocument({ markdown: text });
+    const result = await (await core).openDocument({ markdown: text });
+    return result.ok ? result : null;
   } catch {
     core = undefined;
-    return { ok: false, problems: ["the visual editor couldn't load (check the connection and try again)"] };
+    return null;
   }
 }
 
 async function start() {
+  mode.value = "loading";
   const result = await openText(model.value);
-  if (result.ok) {
-    content.value = result.content;
-    mode.value = "visual";
-  } else {
-    reasons.value = result.problems;
-    mode.value = "markdown";
-  }
-}
-
-async function toMarkdownBox() {
-  switchNote.value = null;
-  const editor = visual.value;
-  if (editor?.isDirty()) {
-    const result = await editor.toMarkdown();
-    if (!result.ok) {
-      switchNote.value = "Can't switch yet: fix the marked blocks first.";
-      return;
-    }
-    model.value = result.markdown;
-  }
-  reasons.value = [];
-  mode.value = "markdown";
-}
-
-async function toVisual() {
-  const result = await openText(model.value);
-  if (!result.ok) {
-    reasons.value = result.problems;
+  if (!result) {
+    mode.value = "failed";
     return;
   }
   content.value = result.content;
-  reasons.value = [];
-  mode.value = "visual";
+  locked.value = result.locked;
+  mode.value = "ready";
 }
 
 async function uploadImage(file: File) {
@@ -108,9 +80,8 @@ async function uploadImage(file: File) {
 
 /** The Markdown to save. An editor with no changes gives back the saved text itself, so a save never rewrites a lesson. */
 async function collect(): Promise<CollectResult> {
-  if (mode.value !== "visual") return { ok: true, markdown: model.value };
   const editor = visual.value;
-  if (!editor) return { ok: false };
+  if (mode.value !== "ready" || !editor) return { ok: false };
   // Problems from an earlier attempt are about text the author may have changed since: each save starts clean.
   editor.clearProblems();
   sent = editor.current();
@@ -128,37 +99,30 @@ async function collect(): Promise<CollectResult> {
 async function rebase(text: string) {
   const handed = sent;
   sent = null;
-  if (mode.value !== "visual" || !visual.value) return;
+  if (mode.value !== "ready" || !visual.value) return;
   const result = await openText(text);
   const editor = visual.value;
-  if (!editor) return;
-  if (!result.ok) {
-    // The server's text can't open here. Keep the editor if the author typed since the save; else show the text.
-    if (handed === null ? editor.isDirty() : editor.current() !== handed) return;
-    reasons.value = result.problems;
-    mode.value = "markdown";
-    return;
-  }
+  if (!editor || !result) return;
   const saved = editor.snapshotOf(result.content);
-  if (handed !== null && saved !== handed && editor.current() === handed) editor.replace(result.content);
-  else editor.setBaseline(saved);
-}
-
-/** The server refused a save (400 DOCUMENT_INVALID): the problems go on their blocks, or into the box's list. */
-function showProblems(problems: DocumentProblem[]) {
-  if (mode.value === "visual") {
-    visual.value?.showProblems(
-      problems.map((problem) => ({
-        message: `${documentProblemMessage(problem)}${problem.detail ? ` (${problem.detail})` : ""}`,
-        element: problem.element,
-      })),
-    );
+  if (handed !== null && saved !== handed && editor.current() === handed) {
+    editor.replace(result.content);
+    locked.value = result.locked;
   } else {
-    markdown.value?.showProblems(problems);
+    editor.setBaseline(saved);
   }
 }
 
-defineExpose({ collect, rebase, showProblems, visualDirty: computed(() => mode.value === "visual" && visual.value?.dirty === true) });
+/** The server refused a save (400 DOCUMENT_INVALID): the problems go on their blocks, or into the editor's list. */
+function showProblems(problems: DocumentProblem[]) {
+  visual.value?.showProblems(
+    problems.map((problem) => ({
+      message: `${documentProblemMessage(problem)}${problem.detail ? ` (${problem.detail})` : ""}`,
+      element: problem.element,
+    })),
+  );
+}
+
+defineExpose({ collect, rebase, showProblems, visualDirty: computed(() => mode.value === "ready" && visual.value?.dirty === true) });
 
 onMounted(start);
 </script>
@@ -168,38 +132,18 @@ onMounted(start);
     class="space-y-3"
     data-testid="lesson-body-editor"
   >
-    <!-- Read out at the next pause: the reasons and notes appear while the author is working, they are not an alert. -->
+    <!-- Read out at the next pause: the note appears while the author is working, it is not an alert. -->
     <div
       aria-live="polite"
-      class="space-y-3"
-      data-testid="editor-mode-status"
+      data-testid="editor-status"
     >
       <UAlert
-        v-if="mode === 'markdown' && reasons.length > 0"
+        v-if="mode === 'ready' && locked > 0"
         color="info"
         variant="subtle"
-        title="This lesson is open as Markdown"
-        data-testid="visual-unavailable"
-      >
-        <template #description>
-          <p>The visual editor can't open it without changing it, so it stays as text and nothing is lost.</p>
-          <ul class="mt-1 list-disc space-y-1 pl-5">
-            <li
-              v-for="reason in reasons"
-              :key="reason"
-              data-testid="visual-unavailable-reason"
-            >
-              {{ reason }}
-            </li>
-          </ul>
-        </template>
-      </UAlert>
-      <UAlert
-        v-if="switchNote"
-        color="warning"
-        variant="subtle"
-        :title="switchNote"
-        data-testid="switch-note"
+        :title="locked === 1 ? 'One part of this lesson can\'t be edited here' : `${locked} parts of this lesson can't be edited here`"
+        description="They are marked with a lock and kept exactly as they were written. You can move or delete them."
+        data-testid="locked-note"
       />
     </div>
 
@@ -214,49 +158,21 @@ onMounted(start);
         textarea
       />
     </LoadingSkeleton>
+    <UAlert
+      v-else-if="mode === 'failed'"
+      color="warning"
+      variant="subtle"
+      title="The editor couldn't load"
+      description="Check the connection and try again. Nothing was changed."
+      :actions="[{ label: 'Try again', color: 'neutral', variant: 'outline', onClick: start }]"
+      data-testid="editor-failed"
+    />
     <VisualEditor
-      v-else-if="mode === 'visual' && content"
+      v-else-if="content"
       ref="visual"
       :content="content"
       :upload-image="uploadImage"
       :autofocus="autofocus"
-    >
-      <!-- The switch between the two editors sits in the toolbar of whichever one is open. On a phone it is an icon, so
-           the toolbar fits on one line; its name stays for screen readers. -->
-      <template #toolbar-end>
-        <UButton
-          color="neutral"
-          variant="ghost"
-          size="sm"
-          icon="i-lucide-file-code"
-          aria-label="Edit as Markdown"
-          data-testid="editor-mode-toggle"
-          @click="toMarkdownBox"
-        >
-          <span class="hidden sm:inline">Edit as Markdown</span>
-        </UButton>
-      </template>
-    </VisualEditor>
-    <MarkdownEditor
-      v-else-if="mode === 'markdown'"
-      ref="markdown"
-      v-model="model"
-      :lesson-id="lessonId"
-      :autofocus="autofocus"
-    >
-      <template #actions>
-        <UButton
-          color="neutral"
-          variant="ghost"
-          size="sm"
-          icon="i-lucide-pencil-line"
-          aria-label="Edit visually"
-          data-testid="editor-mode-toggle"
-          @click="toVisual"
-        >
-          <span class="hidden sm:inline">Edit visually</span>
-        </UButton>
-      </template>
-    </MarkdownEditor>
+    />
   </div>
 </template>

@@ -19,6 +19,8 @@ import CalloutView from "./views/CalloutView.vue";
 import CodeBlockView from "./views/CodeBlockView.vue";
 import ComponentView from "./views/ComponentView.vue";
 import ImageView from "./views/ImageView.vue";
+import ListItemView from "./views/ListItemView.vue";
+import LockedBlockView from "./views/LockedBlockView.vue";
 import TabsItemView from "./views/TabsItemView.vue";
 import TabsView from "./views/TabsView.vue";
 import VideoView from "./views/VideoView.vue";
@@ -51,6 +53,8 @@ const SPECIFIC_VIEWS = {
   videoEmbed: VideoView,
   codeBlock: CodeBlockView,
   image: ImageView,
+  listItem: ListItemView,
+  lockedBlock: LockedBlockView,
 } as const;
 /**
  * TipTap re-draws a node view only when its node changes. A problem is a decoration on a node that did not change, so
@@ -347,7 +351,6 @@ function remove(options: { editor: Editor; pos: number }) {
           :editor="editor"
           :items="toolbarItems"
         />
-        <slot name="toolbar-end" />
       </div>
       <UEditorToolbar
         :editor="editor"

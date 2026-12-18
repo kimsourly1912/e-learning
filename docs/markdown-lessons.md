@@ -187,17 +187,18 @@ Comark's own `security` plugin (allowed tags, blocked protocols) runs too, as a 
 ## Editor experience
 
 **Replaced (M17, [decision 0051](decisions/0051-visual-lesson-editor.md)):** a visual editor (UEditor, TipTap 3)
-fed from Comark's own tree, with the text box below kept as the "Markdown" fallback. The Dec 16 reasoning below still
-explains why UEditor's own Markdown mode is not used.
+fed from Comark's own tree. Since [decision 0052](decisions/0052-one-visual-lesson-editor.md) it is the only editor:
+no Markdown text box. The Dec 16 reasoning below still explains why UEditor's own Markdown mode is not used.
 
 **Built (M17 part B):** UEditor with our own node views (callouts, tabs, video, code and Mermaid, image with a required
 description; every other component gets the generic view with a props form from the catalog), a slash menu and an Insert
 menu from the catalog, a drag handle (drag, move up and down, duplicate, delete; Alt+Shift+Up and Down move the block with the cursor
 from the keyboard), a bubble toolbar (no underline), Markdown
 shortcuts (`## `, `- `, a fence, `::tip `) and pasted Markdown (through Comark, as plain text with a notice if it holds
-something a lesson can't). "Edit as Markdown" shows the text box; a lesson that doesn't round-trip opens there with the
-reason. A save with no change sends nothing; there is no auto-save. Text typed in the visual editor while a save is on its
-way is kept and counts as unsaved (the form's fields and the Markdown box are locked during a save). A server problem or a save-check refusal shows on
+something a lesson can't), task checkboxes. A lesson opens when it reads the same (same Comark tree, not same bytes); a
+block the editor can't hold opens locked and is saved exactly as written (decision 0052). "Preview as learner" in the
+header shows the unsaved text through the server's check. A save with no change sends nothing; there is no auto-save.
+Text typed while a save is on its way is kept and counts as unsaved (the form's fields are locked during a save). A server problem or a save-check refusal shows on
 its block, in a polite live region (`role="alert"` is not used while the author is editing).
 
 Decided (owner, Dec 16): a Markdown source editor with a live preview, not UEditor's visual Markdown mode.
@@ -225,7 +226,7 @@ For agents and authors of new components (M17). Every block lives in one catalog
 1. Add an entry to `markdown-blocks.ts` or `components.ts`: its tags (`elements`), each prop with a Valibot `schema`
    (the server keeps the prop only when it passes) and a `label` if the author sets it, `children`/`parents`/
    `noChildren`/`noText`, and for a component its TipTap `node` name (camelCase). Give it `insert` (icon, keywords,
-   snippet) to put it in the slash menu; `textMenu: true` also puts it in the text box's Insert menu. New icons go in
+   snippet) to put it in the slash menu and the Insert menu. New icons go in
    the icon list in `nuxt.config.ts`.
 2. Add the tag to `SERVER_RULES` in `server/features/courses/markdown.rules.ts` (`{}` when the catalog says it all).
    `document-blocks.test.ts` fails until both sides name the same tags.

@@ -12,10 +12,24 @@ import {
 } from "../../../app/features/documents/editor/index.ts";
 import { roundTrip } from "./round-trip";
 
-// The visual editor refuses what it can't keep (M17, decision 0051): a lesson stays in the Markdown text box with the
-// reason, and nothing is dropped or quietly rewritten.
+// The visual editor keeps what it can't edit (M17, decision 0051; decision 0052): every lesson opens, a block it can't
+// hold or would change opens as a locked block with the reason, and nothing is dropped or quietly rewritten.
 
 const LESSON = "0190a3b2-1c2d-7e3f-8a4b-5c6d7e8f9a0b";
+
+/** The locked blocks of an opened lesson: their reasons, in order. */
+function lockedReasons(result: Awaited<ReturnType<typeof openDocument>>) {
+  if (!result.ok) throw new Error(`didn't open: ${result.problems.join("; ")}`);
+  return (result.content.content ?? []).filter((block) => block.type === "lockedBlock").map((block) => String(block.attrs?.reason));
+}
+
+/** Opens `markdown`, adds a paragraph at the end as an author would, and saves. */
+async function openEditAndSave(markdown: string) {
+  const opened = await openDocument({ markdown });
+  if (!opened.ok) throw new Error("didn't open");
+  const doc = { ...opened.content, content: [...(opened.content.content ?? []), { type: "paragraph", content: [{ type: "text", text: "Added." }] }] };
+  return documentToMarkdown({ doc });
+}
 
 describe("unknown-block guard", () => {
   it("refuses an element the catalog doesn't have", () => {
@@ -36,31 +50,52 @@ describe("unknown-block guard", () => {
     expect(comarkToTiptap({ nodes: [[null, {}, "hidden"]] as never }).problems).toEqual(["a comment"]);
   });
 
-  it("refuses an element in a place the schema doesn't allow (a tab outside tabs)", async () => {
-    const result = await openDocument({ markdown: ':::tabs-item{label="Loose"}\nText\n:::\n' });
-    expect(result.ok).toBe(false);
+  it("locks an element in a place the schema doesn't allow (a tab outside tabs), and keeps the rest editable", async () => {
+    const markdown = '## Before\n\n:::tabs-item{label="Loose"}\nText\n:::\n\nAfter.\n';
+    const result = await openDocument({ markdown });
+    expect(lockedReasons(result)).toHaveLength(1);
+    expect(result).toMatchObject({ ok: true, locked: 1 });
+    expect(result.ok && result.content.content?.map((block) => block.type)).toEqual(["heading", "lockedBlock", "paragraph"]);
+    // Saved in the tidy spelling (`::` at the top level), the same content.
+    expect(await openEditAndSave(markdown)).toEqual({ ok: true, markdown: '## Before\n\n::tabs-item{label="Loose"}\nText\n::\n\nAfter.\n\nAdded.\n' });
   });
 });
 
 describe("schema guard", () => {
-  // TipTap's list item starts with a paragraph; Markdown can start one with a code block. Rare: it stays in Markdown.
-  it("refuses a list item that starts with a code block", async () => {
+  // TipTap's list item starts with a paragraph; Markdown can start one with a code block. Rare: it is locked.
+  it("locks a list item that starts with a code block", async () => {
     const markdown = "- ```ts\n  x\n  ```\n";
     expect((await checkMarkdown({ markdown, lessonId: LESSON })).markdown).toBe(markdown);
-    const result = await openDocument({ markdown });
-    expect(result).toEqual({ ok: false, problems: [expect.stringContaining("Invalid content for node listItem")] });
+    expect(lockedReasons(await openDocument({ markdown }))).toEqual([expect.stringContaining("Invalid content for node listItem")]);
+    expect(await openEditAndSave(markdown)).toEqual({ ok: true, markdown: `${markdown}\nAdded.\n` });
   });
 });
 
-describe("byte-for-byte guard", () => {
+describe("same-content guard", () => {
   // Two marks over exactly the same text: Comark keeps the order the author wrote, TipTap's flat marks can't. These
-  // stay in the Markdown text box (reported in the M17 pull request). Link opens outside bold, italic outside strike.
+  // are locked (the visual editor would write them the other way round). Link opens outside bold, italic outside strike.
   for (const markdown of ["~~**struck bold**~~\n", "**[bold link](https://example.com)**\n", "~~*a*~~\n"]) {
-    it(`refuses to open ${JSON.stringify(markdown)}, which it would rewrite`, async () => {
+    it(`locks ${JSON.stringify(markdown)}, which it would rewrite, and saves it unchanged`, async () => {
       const stored = (await checkMarkdown({ markdown, lessonId: LESSON })).markdown;
       expect(stored).toBe(markdown);
-      const result = await openDocument({ markdown: stored });
-      expect(result).toEqual({ ok: false, problems: [expect.stringContaining("the visual editor would change line 1")] });
+      expect(lockedReasons(await openDocument({ markdown: stored }))).toEqual(["the visual editor would change how it is written"]);
+      expect(await openEditAndSave(stored)).toEqual({ ok: true, markdown: `${stored}\nAdded.\n` });
+    });
+  }
+
+  // Spelling the editor would write differently, with the same parsed content: it opens, and the editor shows exactly
+  // what the canonical spelling shows (the stored text is kept until the author edits).
+  for (const [markdown, canonical] of [
+    ["## Hello World\n\n\n\nWrite here.\n\n\n- [ ] First task\n- [ ] Second task\n", "## Hello World\n\nWrite here.\n\n- [ ] First task\n- [ ] Second task\n"],
+    ["* one\n* two\n", "- one\n- two\n"],
+    ["Hello\n---\n", "## Hello\n"],
+    ["__bold__ and _italic_\n", "**bold** and *italic*\n"],
+  ] as const) {
+    it(`opens ${JSON.stringify(markdown)}, which only spells ${JSON.stringify(canonical)} differently`, async () => {
+      const opened = await openDocument({ markdown });
+      const reference = await openDocument({ markdown: canonical });
+      expect(opened).toMatchObject({ ok: true });
+      expect(opened).toEqual(reference);
     });
   }
 

@@ -11,6 +11,7 @@ import {
   FilePickButton,
   LESSON_TYPE_ICONS,
   LessonBodyEditor,
+  LessonPreview,
   LessonQuizEditor,
   authoringErrorMessage,
   lessonEditFormSchema,
@@ -56,6 +57,14 @@ const savedFields = ref("");
 const currentFields = computed(() => JSON.stringify(form));
 const currentForm = computed(() => JSON.stringify({ ...form, documentBody: documentBody.value }));
 const editor = useTemplateRef<InstanceType<typeof LessonBodyEditor>>("editor");
+const previewOpen = ref(false);
+
+/** The text the preview shows: the editor's current, unsaved Markdown (null when the editor refused a part). */
+async function previewText() {
+  if (!editor.value) return documentBody.value;
+  const collected = await editor.value.collect();
+  return collected.ok ? collected.markdown : null;
+}
 const formRef = useTemplateRef<{ submit: () => Promise<void> }>("lessonForm");
 const unsaved = computed(() => !!savedForm.value && (currentForm.value !== savedForm.value || editor.value?.visualDirty === true));
 useAuthorDraft(() => unsaved.value);
@@ -408,6 +417,16 @@ onMounted(load);
             type="button"
             color="neutral"
             variant="ghost"
+            icon="i-lucide-eye"
+            aria-label="Preview as learner"
+            data-testid="preview-toggle"
+            @click="previewOpen = true"
+          />
+          <UButton
+            v-if="lesson?.type === 'document'"
+            type="button"
+            color="neutral"
+            variant="ghost"
             icon="i-lucide-settings-2"
             :aria-label="wide && panelOpen ? 'Hide lesson settings' : 'Show lesson settings'"
             :aria-expanded="settingsShown"
@@ -554,6 +573,13 @@ onMounted(load);
             </div>
           </template>
         </UModal>
+
+        <LessonPreview
+          v-if="lesson.type === 'document'"
+          v-model:open="previewOpen"
+          :lesson-id="lessonId"
+          :read="previewText"
+        />
 
         <LessonQuizEditor
           v-if="lesson.type === 'quiz'"

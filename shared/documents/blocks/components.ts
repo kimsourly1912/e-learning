@@ -4,21 +4,21 @@ import type { DocumentBlock } from "./types";
 
 // Comark components: `::name{props}` blocks. Each is drawn by its own component on the lesson page.
 
-function callout(id: string, label: string, icon: string, textMenu: boolean): DocumentBlock {
+function callout(id: string, label: string, icon: string): DocumentBlock {
   return {
     id,
     label,
     kind: "component",
     elements: [{ tag: id, node: id }],
-    insert: { icon, keywords: ["callout", "alert", "box"], snippet: `::${id}\nWrite the ${id} here.\n::\n`, textMenu },
+    insert: { icon, keywords: ["callout", "alert", "box"], snippet: `::${id}\nWrite the ${id} here.\n::\n` },
   };
 }
 
 export const COMPONENT_BLOCKS: readonly DocumentBlock[] = [
-  callout("note", "Note", "i-lucide-info", true),
-  callout("tip", "Tip", "i-lucide-lightbulb", true),
-  callout("warning", "Warning", "i-lucide-triangle-alert", true),
-  callout("caution", "Caution", "i-lucide-octagon-alert", false),
+  callout("note", "Note", "i-lucide-info"),
+  callout("tip", "Tip", "i-lucide-lightbulb"),
+  callout("warning", "Warning", "i-lucide-triangle-alert"),
+  callout("caution", "Caution", "i-lucide-octagon-alert"),
   {
     id: "tabs",
     label: "Tabs",
@@ -42,7 +42,6 @@ export const COMPONENT_BLOCKS: readonly DocumentBlock[] = [
         "::",
         "",
       ].join("\n"),
-      textMenu: true,
     },
   },
   {
@@ -54,7 +53,6 @@ export const COMPONENT_BLOCKS: readonly DocumentBlock[] = [
       icon: "i-lucide-square-code",
       keywords: ["code", "tabs", "install"],
       snippet: ["::code-group", "```bash [npm]", "npm install", "```", "", "```bash [pnpm]", "pnpm install", "```", "::", ""].join("\n"),
-      textMenu: true,
     },
   },
   {
@@ -72,7 +70,6 @@ export const COMPONENT_BLOCKS: readonly DocumentBlock[] = [
       icon: "i-lucide-list-ordered",
       keywords: ["guide", "how to", "walkthrough"],
       snippet: ['::steps{level="3"}', "### First step", "", "What to do first.", "", "### Second step", "", "What to do next.", "::", ""].join("\n"),
-      textMenu: true,
     },
   },
   {
@@ -84,7 +81,6 @@ export const COMPONENT_BLOCKS: readonly DocumentBlock[] = [
       icon: "i-lucide-terminal",
       keywords: ["ai", "copy"],
       snippet: '::prompt{description="What this prompt does"}\nWrite the prompt here.\n::\n',
-      textMenu: true,
     },
   },
   {
@@ -96,7 +92,6 @@ export const COMPONENT_BLOCKS: readonly DocumentBlock[] = [
       icon: "i-lucide-chevrons-up-down",
       keywords: ["details", "toggle", "hidden", "more"],
       snippet: '::collapsible{name="More detail"}\nThe hidden text.\n::\n',
-      textMenu: true,
     },
   },
   {
@@ -122,7 +117,6 @@ export const COMPONENT_BLOCKS: readonly DocumentBlock[] = [
       keywords: ["youtube", "vimeo", "embed"],
       // Stored with the id as `#id` (Comark's own way to write it); `id="..."` is read the same.
       snippet: '::video-embed{provider="youtube" #dQw4w9WgXcQ title="Video title"}\n::\n',
-      textMenu: true,
     },
   },
 ];

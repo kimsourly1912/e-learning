@@ -34,7 +34,7 @@ export interface BlockElement {
   node?: string;
 }
 
-/** What the author can add from the slash menu (and, with `textMenu`, the Insert menu of the Markdown text box). */
+/** What the author can add from the visual editor's slash menu and Insert menu. */
 export interface BlockInsert {
   /** A lucide icon name (`i-lucide-...`); add new ones to the icon list in nuxt.config.ts. */
   icon: string;
@@ -42,8 +42,6 @@ export interface BlockInsert {
   keywords: readonly string[];
   /** Markdown the menu inserts. Ends with a newline. Passes the allowlist unchanged. None: the block needs an upload. */
   snippet?: string;
-  /** Also offered by the Markdown text box's Insert menu. */
-  textMenu?: boolean;
 }
 
 export interface DocumentBlock {
