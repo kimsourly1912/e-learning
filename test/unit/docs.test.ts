@@ -5,12 +5,15 @@ import { describe, expect, it } from "vitest";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const SKIP_DIRS = new Set(["node_modules", ".git", ".nuxt", ".output", ".data", ".wrangler", "dist", "coverage"]);
+/** Served site files (the generated lesson format files, M18): their links are site paths, not repository paths. */
+const SKIP_PATHS = new Set([join(ROOT, "public")]);
 
 function listMarkdownFiles(dir: string): string[] {
   const files: string[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (entry.isDirectory()) {
-      if (!SKIP_DIRS.has(entry.name)) files.push(...listMarkdownFiles(join(dir, entry.name)));
+      const path = join(dir, entry.name);
+      if (!SKIP_DIRS.has(entry.name) && !SKIP_PATHS.has(path)) files.push(...listMarkdownFiles(path));
     } else if (entry.name.endsWith(".md")) {
       files.push(join(dir, entry.name));
     }

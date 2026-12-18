@@ -78,6 +78,20 @@ describe("author procedures over RPC", () => {
       .rejects.toMatchObject({ status: 403 });
   });
 
+  it("exports a document lesson as a lesson file for the author (M18)", async () => {
+    const { client } = clientFor();
+    const course = await client.course.create({ title: "Intro to SQL", slug: "intro-sql" });
+    const section = (await client.section.create({ courseId: course.id, title: "Basics" })).sections[0]!;
+    const lesson = await client.lesson.create({ type: "document", sectionId: section.id, title: "Select", durationSeconds: 600 });
+    await client.lesson.update({ id: lesson.id, expectedVersion: 1, title: "Select", durationSeconds: 600, documentBody: "## Rows\n" });
+    expect(await client.lesson.exportDocument({ id: lesson.id })).toEqual({
+      format: "lesson/v1",
+      fileName: "select.md",
+      text: '---\nformat: lesson/v1\ntitle: "Select"\nslug: select\ndescription: ""\nminutes: 10\nversion: 2\n---\n\n## Rows\n',
+      version: 2,
+    });
+  });
+
   it("an older tab's save gets a 409 the client can read", async () => {
     const { client } = clientFor();
     const course = await client.course.create({ title: "SQL", slug: "sql" });

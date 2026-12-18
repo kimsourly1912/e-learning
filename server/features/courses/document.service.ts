@@ -23,6 +23,16 @@ export async function prepareDocument(options: { markdown: string; lessonId: str
   return { markdown: checked.markdown, tree: buildDocumentTree(checked.nodes), problems: checked.problems };
 }
 
+/**
+ * The allowlist's problems for a lesson file's body when there is no lesson (the public format check, M18). Same
+ * rules as a save, images checked by shape only. Builds no render tree (nothing is shown). Throws 400
+ * DOCUMENT_TOO_LARGE past the limits.
+ */
+export async function checkFormatDocument(options: { markdown: string }): Promise<DocumentProblem[]> {
+  const { checkFormatMarkdown } = await import("./markdown.rules");
+  return (await checkFormatMarkdown(options)).problems;
+}
+
 /** For a save: the checked document, or 400 DOCUMENT_INVALID with every problem (`data.problems`). */
 export async function requireValidDocument(options: { markdown: string; lessonId: string }) {
   const prepared = await prepareDocument(options);

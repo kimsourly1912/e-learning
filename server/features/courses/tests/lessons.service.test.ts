@@ -10,6 +10,7 @@ import type { Db } from "#server/utils/db";
 import { getCourseView } from "#server/features/courses/courses.service";
 import {
   createLesson,
+  exportLessonDocument,
   getLesson,
   moveLesson,
   removeLesson,
@@ -20,6 +21,7 @@ import {
   uploadLessonPdf,
 } from "#server/features/courses/lessons.service";
 import { createSection, removeSection } from "#server/features/courses/sections.service";
+import { parseLessonFile, secondsFromMinutes } from "#shared/documents/lesson-file";
 import { authorContext, buildCourse, errorOf, fileOf, PDF_BYTES, PNG_BYTES } from "./fixtures";
 
 let db: Db;
@@ -346,5 +348,68 @@ describe("lesson files", () => {
     // An image the saved document already shows isn't checked again: a text edit still saves.
     files.delete(kept.src.replace(/^\/files\//, ""));
     expect((await save(2, [image(kept.src), "More"])).version).toBe(3);
+  });
+});
+
+describe("lesson files: export and import (M18)", () => {
+  it("exports a document lesson as a lesson file that reads back to the same fields and body", async () => {
+    const { documentId } = await buildCourse(db);
+    const documentBody = "## Intro\n\n::tip\nRead the table first.\n::\n\n- [ ] Try it\n";
+    await updateLesson({
+      ...authorContext(db),
+      files: noFiles,
+      input: { id: documentId, expectedVersion: 1, title: "Reading: \"SELECT\"", durationSeconds: 90, description: "Learn SELECT.", documentBody },
+    });
+    const exported = await exportLessonDocument({ db, id: documentId });
+    expect(exported).toMatchObject({ format: "lesson/v1", fileName: "reading.md", version: 2 });
+    const parsed = await parseLessonFile({ text: exported.text });
+    expect(parsed.problems).toEqual([]);
+    expect(parsed.frontMatter).toEqual({
+      format: "lesson/v1", title: "Reading: \"SELECT\"", slug: "reading", description: "Learn SELECT.", minutes: 2, version: 2,
+    });
+    expect(parsed.body).toBe(documentBody);
+
+    // Imported unchanged, it saves with the exported version and keeps the lesson's own seconds.
+    const saved = await updateLesson({
+      ...authorContext(db),
+      files: noFiles,
+      input: {
+        id: documentId,
+        expectedVersion: parsed.frontMatter!.version!,
+        title: parsed.frontMatter!.title,
+        durationSeconds: secondsFromMinutes({ minutes: parsed.frontMatter!.minutes!, currentSeconds: 90 }),
+        documentBody: parsed.body,
+      },
+    });
+    expect(saved).toMatchObject({ version: 3, durationSeconds: 90, documentBody });
+  });
+
+  it("an exported file saved after someone else's save gets 409 VERSION_CONFLICT", async () => {
+    const { documentId } = await buildCourse(db);
+    const exported = await exportLessonDocument({ db, id: documentId });
+    await updateLesson({ ...authorContext(db), files: noFiles, input: { id: documentId, expectedVersion: 1, title: "Changed", durationSeconds: 600 } });
+    const { frontMatter, body } = await parseLessonFile({ text: exported.text });
+    const error = await errorOf(updateLesson({
+      ...authorContext(db),
+      files: noFiles,
+      input: { id: documentId, expectedVersion: frontMatter!.version!, title: frontMatter!.title, durationSeconds: 600, documentBody: body },
+    }));
+    expect(error).toMatchObject({ code: "VERSION_CONFLICT", status: 409 });
+  });
+
+  it("a video or quiz lesson, a missing one and a removed one have no file: 404 LESSON_NOT_FOUND", async () => {
+    const { videoId, documentId } = await buildCourse(db);
+    await db.update(lessons).set({ removedAt: 1 }).where(eq(lessons.id, documentId));
+    for (const id of [videoId, documentId, "0190a3b2-1c2d-7e3f-8a4b-5c6d7e8f9aff"]) {
+      expect(await errorOf(exportLessonDocument({ db, id })), id).toMatchObject({ code: "LESSON_NOT_FOUND", status: 404 });
+    }
+  });
+
+  it("refuses a body that still starts with a lesson file's front matter, and saves nothing", async () => {
+    const { documentId } = await buildCourse(db);
+    const documentBody = "---\nformat: lesson/v1\ntitle: Reading\n---\n\nText.\n";
+    const error = await errorOf(updateLesson({ ...authorContext(db), files: noFiles, input: { id: documentId, expectedVersion: 1, title: "Reading", durationSeconds: 600, documentBody } }));
+    expect(error).toMatchObject({ code: "DOCUMENT_INVALID", status: 400, data: { problems: [{ code: "FRONT_MATTER_IN_BODY", element: "front-matter" }] } });
+    expect(await getLesson({ db, id: documentId })).toMatchObject({ version: 1, documentBody: "" });
   });
 });

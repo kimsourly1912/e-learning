@@ -80,9 +80,11 @@ const DOCUMENT_PROBLEM_MESSAGES: Record<DocumentProblemCode, string> = {
   ATTRIBUTE_MISSING: "needs a setting that is missing.",
   LINK_NOT_ALLOWED: "A link can start with https://, http://, mailto: or /courses/, or be #heading-name for a heading on this page.",
   IMAGE_NOT_ALLOWED: "An image can only be one uploaded to this lesson.",
+  IMAGE_NOT_UPLOADED: "This image is a file path. Upload the image in the editor, then insert it.",
   IMAGE_ALT_MISSING: "An image needs a description between the brackets: ![description](…).",
   IMAGE_ALT_PLACEHOLDER: "Replace \"Describe the image\" with a short description of what the image shows.",
   CODE_LANGUAGE_NOT_ALLOWED: "This code language isn't on the list. Use text for plain code.",
+  FRONT_MATTER_IN_BODY: "The text starts with a lesson file's front matter (---, format: ...). Use Import .md to read a lesson file.",
 };
 
 /** One line for a problem the server found in the Markdown, for the list under the editor. */

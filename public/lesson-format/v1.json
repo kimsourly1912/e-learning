@@ -1,0 +1,892 @@
+{
+  "format": "lesson/v1",
+  "version": "lesson/v1",
+  "about": "A lesson is one Markdown (.md) file: a front matter block, then the body in Comark Markdown (Markdown plus ::component blocks). Only the blocks below are allowed.",
+  "versioning": "Inside lesson/v1 there are only additions: a new block, optional prop, optional front matter field, problem code or optional problem field. Anything that would make a passing file fail becomes lesson/v2.",
+  "check": {
+    "method": "POST",
+    "url": "https://learn.angder.app/api/lesson-format/v1/check",
+    "request": "application/json { \"file\": \"<the whole file>\" }, or the file itself as text/markdown",
+    "response": "{ ok, format, lesson, problems: [{ code, element, detail?, line? }] }",
+    "limits": {
+      "requestBytes": 262144,
+      "callsPerMinutePerIp": 20
+    },
+    "account": "none; stores nothing"
+  },
+  "frontMatter": {
+    "schema": "https://learn.angder.app/lesson-format/front-matter.schema.json",
+    "rules": "Flat key: value lines between two --- lines at the top. Unknown fields, nesting, lists, anchors and tags are refused. A field left out keeps the lesson's current value on import.",
+    "fields": [
+      {
+        "name": "format",
+        "required": true,
+        "const": "lesson/v1"
+      },
+      {
+        "name": "title",
+        "required": true,
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120
+      },
+      {
+        "name": "slug",
+        "required": false,
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80,
+        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+        "note": "The lesson's address in its course. Can't change once the lesson was public (409 SLUG_LOCKED)."
+      },
+      {
+        "name": "description",
+        "required": false,
+        "type": "string",
+        "maxLength": 160,
+        "note": "For search results. Empty: the start of the text is used."
+      },
+      {
+        "name": "minutes",
+        "required": false,
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 1440,
+        "note": "How long the lesson takes."
+      },
+      {
+        "name": "version",
+        "required": false,
+        "type": "integer",
+        "minimum": 1,
+        "note": "The lesson version the file was exported from (Export .md writes it). Import saves with it; a stale file is refused (409)."
+      }
+    ]
+  },
+  "body": {
+    "maxLength": 100000,
+    "headings": "## to ####. # is stored as ##.",
+    "links": "https://, http://, mailto:, /courses/... paths on this site and #heading-slug anchors only.",
+    "images": "Only images uploaded to the lesson in the editor. A relative path like images/a.png gives IMAGE_NOT_UPLOADED. Every image needs a description (alt text) that isn't \"Describe the image\".",
+    "codeLanguages": [
+      "ts",
+      "typescript",
+      "js",
+      "javascript",
+      "vue",
+      "html",
+      "css",
+      "json",
+      "bash",
+      "sh",
+      "shell",
+      "sql",
+      "yaml",
+      "yml",
+      "diff",
+      "md",
+      "markdown",
+      "text",
+      "mermaid"
+    ],
+    "html": "Raw HTML is not rendered; it is shown as text."
+  },
+  "blocks": [
+    {
+      "id": "paragraph",
+      "label": "Text",
+      "kind": "block",
+      "added": "2026-12-18",
+      "snippet": "Write here.\n",
+      "keywords": [
+        "paragraph",
+        "plain"
+      ],
+      "elements": [
+        {
+          "tag": "p"
+        }
+      ]
+    },
+    {
+      "id": "heading-2",
+      "label": "Heading 2",
+      "kind": "block",
+      "added": "2026-12-18",
+      "snippet": "## Heading\n",
+      "keywords": [
+        "title",
+        "h2",
+        "section"
+      ],
+      "elements": [
+        {
+          "tag": "h1"
+        },
+        {
+          "tag": "h2"
+        }
+      ]
+    },
+    {
+      "id": "heading-3",
+      "label": "Heading 3",
+      "kind": "block",
+      "added": "2026-12-18",
+      "snippet": "### Heading\n",
+      "keywords": [
+        "subtitle",
+        "h3"
+      ],
+      "elements": [
+        {
+          "tag": "h3"
+        }
+      ]
+    },
+    {
+      "id": "heading-4",
+      "label": "Heading 4",
+      "kind": "block",
+      "added": "2026-12-18",
+      "snippet": "#### Heading\n",
+      "keywords": [
+        "h4"
+      ],
+      "elements": [
+        {
+          "tag": "h4"
+        }
+      ]
+    },
+    {
+      "id": "bullet-list",
+      "label": "Bullet list",
+      "kind": "block",
+      "added": "2026-12-18",
+      "snippet": "- First point\n- Second point\n",
+      "keywords": [
+        "unordered",
+        "ul",
+        "points"
+      ],
+      "elements": [
+        {
+          "tag": "ul",
+          "props": {
+            "class": {
+              "values": [
+                "contains-task-list"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "numbered-list",
+      "label": "Numbered list",
+      "kind": "block",
+      "added": "2026-12-18",
+      "snippet": "1. First\n2. Second\n",
+      "keywords": [
+        "ordered",
+        "ol",
+        "1."
+      ],
+      "elements": [
+        {
+          "tag": "ol",
+          "props": {
+            "start": {
+              "type": "string",
+              "pattern": "^\\d{1,9}$",
+              "label": "Start at"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "list-item",
+      "label": "List item",
+      "kind": "block",
+      "added": "2026-12-18",
+      "elements": [
+        {
+          "tag": "li",
+          "props": {
+            "class": {
+              "values": [
+                "task-list-item"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "task-list",
+      "label": "Task list",
+      "kind": "block",
+      "added": "2026-12-18",
+      "snippet": "- [ ] First task\n- [ ] Second task\n",
+      "keywords": [
+        "todo",
+        "checkbox",
+        "check"
+      ],
+      "elements": [
+        {
+          "tag": "input",
+          "parents": [
+            "li"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "quote",
+      "label": "Quote",
+      "kind": "block",
+      "added": "2026-12-18",
+      "snippet": "> A quote.\n",
+      "keywords": [
+        "blockquote",
+        "citation"
+      ],
+      "elements": [
+        {
+          "tag": "blockquote"
+        }
+      ]
+    },
+    {
+      "id": "divider",
+      "label": "Divider",
+      "kind": "block",
+      "added": "2026-12-18",
+      "snippet": "---\n",
+      "keywords": [
+        "hr",
+        "line",
+        "separator"
+      ],
+      "elements": [
+        {
+          "tag": "hr",
+          "noChildren": true
+        }
+      ]
+    },
+    {
+      "id": "table",
+      "label": "Table",
+      "kind": "block",
+      "added": "2026-12-18",
+      "snippet": "| Column | Column |\n| ------ | ------ |\n| Cell   | Cell   |\n",
+      "keywords": [
+        "grid",
+        "columns",
+        "rows"
+      ],
+      "elements": [
+        {
+          "tag": "table",
+          "children": [
+            "thead",
+            "tbody"
+          ]
+        },
+        {
+          "tag": "thead",
+          "children": [
+            "tr"
+          ]
+        },
+        {
+          "tag": "tbody",
+          "children": [
+            "tr"
+          ]
+        },
+        {
+          "tag": "tr",
+          "children": [
+            "th",
+            "td"
+          ]
+        },
+        {
+          "tag": "th",
+          "props": {
+            "style": {
+              "type": "string",
+              "values": [
+                "text-align:left",
+                "text-align:center",
+                "text-align:right"
+              ]
+            }
+          }
+        },
+        {
+          "tag": "td",
+          "props": {
+            "style": {
+              "type": "string",
+              "values": [
+                "text-align:left",
+                "text-align:center",
+                "text-align:right"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "image",
+      "label": "Image",
+      "kind": "inline",
+      "added": "2026-12-18",
+      "keywords": [
+        "picture",
+        "photo",
+        "upload"
+      ],
+      "elements": [
+        {
+          "tag": "img",
+          "props": {
+            "src": {
+              "type": "string",
+              "pattern": "^\\/files\\/lesson-images\\/[0-9a-f-]{36}\\/[0-9a-f-]{36}\\.(?:png|jpg|webp)$"
+            },
+            "alt": {
+              "type": "string",
+              "rules": [
+                "Write something here",
+                "Keep it on one line",
+                "Describe the image"
+              ],
+              "maxLength": 300,
+              "label": "Description"
+            },
+            "title": {
+              "type": "string",
+              "rules": [
+                "Write something here",
+                "Keep it on one line"
+              ],
+              "maxLength": 300,
+              "label": "Title"
+            }
+          },
+          "required": [
+            "src",
+            "alt"
+          ],
+          "noChildren": true
+        }
+      ]
+    },
+    {
+      "id": "code-block",
+      "label": "Code block",
+      "kind": "block",
+      "added": "2026-12-18",
+      "snippet": "```ts\nconst answer = 42;\n```\n",
+      "keywords": [
+        "code",
+        "snippet",
+        "fence",
+        "```"
+      ],
+      "elements": [
+        {
+          "tag": "pre",
+          "props": {
+            "language": {
+              "type": "string",
+              "values": [
+                "ts",
+                "typescript",
+                "js",
+                "javascript",
+                "vue",
+                "html",
+                "css",
+                "json",
+                "bash",
+                "sh",
+                "shell",
+                "sql",
+                "yaml",
+                "yml",
+                "diff",
+                "md",
+                "markdown",
+                "text",
+                "mermaid"
+              ],
+              "label": "Language"
+            },
+            "filename": {
+              "type": "string",
+              "rules": [
+                "Write something here",
+                "Keep it on one line"
+              ],
+              "maxLength": 100,
+              "label": "File name"
+            },
+            "highlights": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "integer": true,
+                "minimum": 1,
+                "maximum": 100000
+              },
+              "maxLength": 1000,
+              "label": "Highlighted lines"
+            }
+          },
+          "children": [
+            "code"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "diagram",
+      "label": "Diagram",
+      "kind": "block",
+      "added": "2026-12-18",
+      "variantOf": "code-block",
+      "snippet": "```mermaid\nflowchart LR\n  A[Start] --> B[Finish]\n```\n",
+      "keywords": [
+        "mermaid",
+        "chart",
+        "flowchart"
+      ],
+      "elements": []
+    },
+    {
+      "id": "bold",
+      "label": "Bold",
+      "kind": "inline",
+      "added": "2026-12-18",
+      "elements": [
+        {
+          "tag": "strong"
+        }
+      ]
+    },
+    {
+      "id": "italic",
+      "label": "Italic",
+      "kind": "inline",
+      "added": "2026-12-18",
+      "elements": [
+        {
+          "tag": "em"
+        }
+      ]
+    },
+    {
+      "id": "strike",
+      "label": "Strikethrough",
+      "kind": "inline",
+      "added": "2026-12-18",
+      "elements": [
+        {
+          "tag": "del"
+        }
+      ]
+    },
+    {
+      "id": "inline-code",
+      "label": "Inline code",
+      "kind": "inline",
+      "added": "2026-12-18",
+      "elements": [
+        {
+          "tag": "code",
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "link",
+      "label": "Link",
+      "kind": "inline",
+      "added": "2026-12-18",
+      "elements": [
+        {
+          "tag": "a",
+          "props": {
+            "href": {
+              "rules": [
+                "Use an https, http or mailto link, a /courses/ path or a #anchor"
+              ],
+              "label": "Link"
+            }
+          },
+          "required": [
+            "href"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "line-break",
+      "label": "Line break",
+      "kind": "inline",
+      "added": "2026-12-18",
+      "elements": [
+        {
+          "tag": "br",
+          "noChildren": true
+        }
+      ]
+    },
+    {
+      "id": "note",
+      "label": "Note",
+      "kind": "component",
+      "added": "2026-12-18",
+      "snippet": "::note\nWrite the note here.\n::\n",
+      "keywords": [
+        "callout",
+        "alert",
+        "box"
+      ],
+      "elements": [
+        {
+          "tag": "note"
+        }
+      ]
+    },
+    {
+      "id": "tip",
+      "label": "Tip",
+      "kind": "component",
+      "added": "2026-12-18",
+      "snippet": "::tip\nWrite the tip here.\n::\n",
+      "keywords": [
+        "callout",
+        "alert",
+        "box"
+      ],
+      "elements": [
+        {
+          "tag": "tip"
+        }
+      ]
+    },
+    {
+      "id": "warning",
+      "label": "Warning",
+      "kind": "component",
+      "added": "2026-12-18",
+      "snippet": "::warning\nWrite the warning here.\n::\n",
+      "keywords": [
+        "callout",
+        "alert",
+        "box"
+      ],
+      "elements": [
+        {
+          "tag": "warning"
+        }
+      ]
+    },
+    {
+      "id": "caution",
+      "label": "Caution",
+      "kind": "component",
+      "added": "2026-12-18",
+      "snippet": "::caution\nWrite the caution here.\n::\n",
+      "keywords": [
+        "callout",
+        "alert",
+        "box"
+      ],
+      "elements": [
+        {
+          "tag": "caution"
+        }
+      ]
+    },
+    {
+      "id": "tabs",
+      "label": "Tabs",
+      "kind": "component",
+      "added": "2026-12-18",
+      "snippet": "::tabs\n  :::tabs-item{label=\"First\"}\n  Text of the first tab.\n  :::\n\n  :::tabs-item{label=\"Second\"}\n  Text of the second tab.\n  :::\n::\n",
+      "keywords": [
+        "tab",
+        "switch",
+        "options"
+      ],
+      "elements": [
+        {
+          "tag": "tabs",
+          "children": [
+            "tabs-item"
+          ],
+          "noText": true
+        },
+        {
+          "tag": "tabs-item",
+          "props": {
+            "label": {
+              "type": "string",
+              "rules": [
+                "Write something here",
+                "Keep it on one line"
+              ],
+              "maxLength": 40,
+              "label": "Tab label"
+            }
+          },
+          "required": [
+            "label"
+          ],
+          "parents": [
+            "tabs"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "code-group",
+      "label": "Code group",
+      "kind": "component",
+      "added": "2026-12-18",
+      "snippet": "::code-group\n```bash [npm]\nnpm install\n```\n\n```bash [pnpm]\npnpm install\n```\n::\n",
+      "keywords": [
+        "code",
+        "tabs",
+        "install"
+      ],
+      "elements": [
+        {
+          "tag": "code-group",
+          "children": [
+            "pre"
+          ],
+          "noText": true
+        }
+      ]
+    },
+    {
+      "id": "steps",
+      "label": "Steps",
+      "kind": "component",
+      "added": "2026-12-18",
+      "snippet": "::steps{level=\"3\"}\n### First step\n\nWhat to do first.\n\n### Second step\n\nWhat to do next.\n::\n",
+      "keywords": [
+        "guide",
+        "how to",
+        "walkthrough"
+      ],
+      "elements": [
+        {
+          "tag": "steps",
+          "props": {
+            "level": {
+              "type": "string",
+              "values": [
+                "2",
+                "3",
+                "4"
+              ],
+              "label": "Step heading level"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "prompt",
+      "label": "Prompt",
+      "kind": "component",
+      "added": "2026-12-18",
+      "snippet": "::prompt{description=\"What this prompt does\"}\nWrite the prompt here.\n::\n",
+      "keywords": [
+        "ai",
+        "copy"
+      ],
+      "elements": [
+        {
+          "tag": "prompt",
+          "props": {
+            "description": {
+              "type": "string",
+              "rules": [
+                "Write something here",
+                "Keep it on one line"
+              ],
+              "maxLength": 120,
+              "label": "Description"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "collapsible",
+      "label": "Collapsible",
+      "kind": "component",
+      "added": "2026-12-18",
+      "snippet": "::collapsible{name=\"More detail\"}\nThe hidden text.\n::\n",
+      "keywords": [
+        "details",
+        "toggle",
+        "hidden",
+        "more"
+      ],
+      "elements": [
+        {
+          "tag": "collapsible",
+          "props": {
+            "name": {
+              "type": "string",
+              "rules": [
+                "Write something here",
+                "Keep it on one line"
+              ],
+              "maxLength": 40,
+              "label": "Name"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "video",
+      "label": "Video",
+      "kind": "component",
+      "added": "2026-12-18",
+      "snippet": "::video-embed{provider=\"youtube\" #dQw4w9WgXcQ title=\"Video title\"}\n::\n",
+      "keywords": [
+        "youtube",
+        "vimeo",
+        "embed"
+      ],
+      "elements": [
+        {
+          "tag": "video-embed",
+          "props": {
+            "provider": {
+              "type": "string",
+              "values": [
+                "youtube",
+                "vimeo"
+              ],
+              "label": "Provider"
+            },
+            "id": {
+              "type": "string",
+              "rules": [
+                "Not a YouTube or Vimeo video id"
+              ],
+              "label": "Video id"
+            },
+            "title": {
+              "type": "string",
+              "rules": [
+                "Write something here",
+                "Keep it on one line"
+              ],
+              "maxLength": 120,
+              "label": "Title"
+            }
+          },
+          "required": [
+            "provider",
+            "id"
+          ],
+          "noChildren": true
+        }
+      ]
+    }
+  ],
+  "problems": [
+    {
+      "code": "ELEMENT_NOT_ALLOWED",
+      "fix": "Use only the blocks in the manifest, each where it may go (a tabs-item only inside tabs, a code block only in a code-group); raw HTML is shown as text."
+    },
+    {
+      "code": "HEADING_LEVEL_NOT_ALLOWED",
+      "fix": "Use ## to #### for headings; # is stored as ##."
+    },
+    {
+      "code": "ATTRIBUTE_NOT_ALLOWED",
+      "fix": "Remove the attribute: each block takes only the props the manifest lists (no class, style, id or :binding)."
+    },
+    {
+      "code": "ATTRIBUTE_INVALID",
+      "fix": "Give the prop a value that fits its rule in the manifest (detail names the prop and the value)."
+    },
+    {
+      "code": "ATTRIBUTE_MISSING",
+      "fix": "Add the required prop that detail names (a tab's label, a video's provider and id)."
+    },
+    {
+      "code": "LINK_NOT_ALLOWED",
+      "fix": "Link only to https://, http://, mailto:, a /courses/ path on this site or a #heading-slug on the page."
+    },
+    {
+      "code": "IMAGE_NOT_ALLOWED",
+      "fix": "Use only images uploaded to this lesson in the editor (/files/lesson-images/<lesson>/<file>)."
+    },
+    {
+      "code": "IMAGE_NOT_UPLOADED",
+      "fix": "Upload this image in the lesson editor, then insert it there; a lesson file can't carry image files."
+    },
+    {
+      "code": "IMAGE_ALT_MISSING",
+      "fix": "Describe the image between the brackets: ![What the image shows](...)."
+    },
+    {
+      "code": "IMAGE_ALT_PLACEHOLDER",
+      "fix": "Replace \"Describe the image\" with a short description of what the image shows."
+    },
+    {
+      "code": "CODE_LANGUAGE_NOT_ALLOWED",
+      "fix": "Use a code language from the manifest's list, or text for plain code."
+    },
+    {
+      "code": "FRONT_MATTER_IN_BODY",
+      "fix": "Keep exactly one front matter block, at the very top of the file."
+    },
+    {
+      "code": "FORMAT_MISSING",
+      "fix": "Start the file with front matter: a --- line, format: lesson/v1, title: ..., then a --- line."
+    },
+    {
+      "code": "FORMAT_UNSUPPORTED",
+      "fix": "Set format: lesson/v1, the only format this site reads."
+    },
+    {
+      "code": "FRONT_MATTER_INVALID",
+      "fix": "Write the front matter as flat key: value lines, one per line; quote a value that has \": \" in it."
+    },
+    {
+      "code": "FIELD_NOT_ALLOWED",
+      "fix": "Remove the field: the front matter takes only format, title, slug, description, minutes and version."
+    },
+    {
+      "code": "FIELD_MISSING",
+      "fix": "Add the field that detail names (title is required)."
+    },
+    {
+      "code": "FIELD_INVALID",
+      "fix": "Give the field that detail names a value that fits its rule in the manifest."
+    }
+  ]
+}

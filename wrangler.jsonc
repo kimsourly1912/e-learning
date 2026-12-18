@@ -50,7 +50,7 @@
       ],
       // server/middleware/20.rate-limit.ts. RPC: per user or client IP, generous. QUIZ: lesson quiz submits,
       // per learner (every try is stored). EXAM: exam answer saves, per learner and never per IP (decision 0030). AUTH: password and email endpoints, per client IP, strict; requests
-      // are refused if it is missing.
+      // are refused if it is missing. FORMAT: the public lesson format check (M18), per client IP, refused if missing.
       "ratelimits": [
         {
           "name": "RATE_LIMIT_RPC",
@@ -75,6 +75,11 @@
         {
           "name": "RATE_LIMIT_AUTH",
           "namespace_id": "1002",
+          "simple": { "limit": 20, "period": 60 }
+        },
+        {
+          "name": "RATE_LIMIT_FORMAT",
+          "namespace_id": "1006",
           "simple": { "limit": 20, "period": 60 }
         }
       ],
@@ -139,6 +144,11 @@
         {
           "name": "RATE_LIMIT_AUTH",
           "namespace_id": "2002",
+          "simple": { "limit": 20, "period": 60 }
+        },
+        {
+          "name": "RATE_LIMIT_FORMAT",
+          "namespace_id": "2006",
           "simple": { "limit": 20, "period": 60 }
         }
       ],

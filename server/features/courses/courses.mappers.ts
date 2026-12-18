@@ -1,8 +1,9 @@
 import type { CategoryView } from "#shared/contracts/category";
 import type { CourseSummaryView, CourseView, SectionView } from "#shared/contracts/course";
-import type { LessonView } from "#shared/contracts/lesson";
+import type { LessonExportDocumentView, LessonView } from "#shared/contracts/lesson";
 import type { QuestionView } from "#shared/contracts/question";
 import type { PublishProblem } from "#shared/courses";
+import { LESSON_FORMAT, minutesFromSeconds, writeLessonFile } from "#shared/documents/lesson-file";
 import { examPoolMinimum } from "#shared/questions";
 import type { CategoryRow } from "./categories.repository";
 import type { CourseRow } from "./courses.repository";
@@ -99,6 +100,21 @@ export function toLessonView(row: LessonRow): LessonView {
     pdfUrl: row.pdfKey ? fileUrl(row.pdfKey) : null,
     version: row.version,
   };
+}
+
+/** A document lesson as a lesson file (M18): the front matter of the row and its stored body. Author only. */
+export function toLessonFile(row: LessonRow): LessonExportDocumentView {
+  const text = writeLessonFile({
+    frontMatter: {
+      title: row.title,
+      slug: row.slug,
+      description: row.description,
+      minutes: minutesFromSeconds(row.durationSeconds),
+      version: row.version,
+    },
+    body: row.documentBody ?? "",
+  });
+  return { format: LESSON_FORMAT, fileName: `${row.slug}.md`, text, version: row.version };
 }
 
 /** Author only: the question with its correct answers, in the editor's shape. */
