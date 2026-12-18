@@ -1,0 +1,67 @@
+<script setup lang="ts">
+// The frame of a block in the visual editor (M17): its name, optional props form, the block's own content, and the
+// problems found on it. The problems sit in a polite live region that is always on the page, so a new one is read out
+// at the next pause and never cuts in (role="alert" is for a refused save elsewhere; here the author is still editing).
+
+defineProps<{
+  label: string;
+  icon: string;
+  problems: string[];
+  selected?: boolean;
+  /** Border colour token for the left edge (callouts). */
+  tone?: "default" | "success" | "warning" | "error";
+}>();
+</script>
+
+<template>
+  <div
+    class="my-3 border border-default bg-default"
+    :class="[
+      selected ? 'outline outline-2 outline-primary' : '',
+      tone === 'success' ? 'border-l-4 border-l-success' : '',
+      tone === 'warning' ? 'border-l-4 border-l-warning' : '',
+      tone === 'error' ? 'border-l-4 border-l-error' : '',
+    ]"
+    data-testid="block-frame"
+  >
+    <div
+      class="flex flex-wrap items-center gap-2 border-b border-default px-3 py-1.5 text-xs text-muted"
+      contenteditable="false"
+    >
+      <UIcon
+        :name="icon"
+        class="size-4"
+      />
+      <span class="font-medium">{{ label }}</span>
+      <slot name="actions" />
+    </div>
+    <div
+      v-if="$slots.fields"
+      class="border-b border-default p-3"
+      contenteditable="false"
+    >
+      <slot name="fields" />
+    </div>
+    <div class="p-3">
+      <slot />
+    </div>
+    <div
+      aria-live="polite"
+      contenteditable="false"
+      data-testid="block-problems"
+    >
+      <ul
+        v-if="problems.length > 0"
+        class="space-y-1 border-t border-error bg-error/10 px-3 py-2 text-xs text-error"
+      >
+        <li
+          v-for="problem in problems"
+          :key="problem"
+          data-testid="block-problem"
+        >
+          {{ problem }}
+        </li>
+      </ul>
+    </div>
+  </div>
+</template>

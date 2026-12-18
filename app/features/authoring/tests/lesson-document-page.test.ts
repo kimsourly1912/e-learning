@@ -34,6 +34,12 @@ async function open(view: object = lesson) {
   rpc.lesson.get.mockResolvedValue(view);
   const wrapper = await mountSuspended(LessonPage, { route: `/author/courses/22222222-2222-4222-8222-222222222222/lessons/${LESSON_ID}` });
   await flushPromises();
+  // The page opens the visual editor; these tests drive the Markdown box.
+  if (view === lesson || (view as { type?: string }).type !== "video") {
+    await vi.waitFor(() => expect(wrapper.find("[data-testid=editor-mode-toggle]").exists()).toBe(true));
+    await wrapper.get("[data-testid=editor-mode-toggle]").trigger("click");
+    await flushPromises();
+  }
   return wrapper;
 }
 
@@ -108,6 +114,10 @@ describe("lesson page: a document", () => {
     expect((wrapper.get("[data-testid=markdown-text]").element as HTMLTextAreaElement).value).toBe("My long edit\n");
 
     await wrapper.get("[data-testid=version-conflict] button").trigger("click");
+    await flushPromises();
+    // The editor restarts in visual mode on the newer text.
+    await vi.waitFor(() => expect(wrapper.find("[data-testid=editor-mode-toggle]").exists()).toBe(true));
+    await wrapper.get("[data-testid=editor-mode-toggle]").trigger("click");
     await flushPromises();
     expect((wrapper.get("[data-testid=markdown-text]").element as HTMLTextAreaElement).value).toBe("Newer text\n");
   });

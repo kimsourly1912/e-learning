@@ -115,3 +115,12 @@ export function normalizeDocument(options: NormalizeDocumentOptions): JSONConten
   const { doc } = options;
   return normalizeNode(doc);
 }
+
+/**
+ * The positions, in the editor's document, of its top-level blocks that normalizeDocument keeps (it drops the empty
+ * paragraphs and headings). A block number in the normalized document maps back to the editor's with this list.
+ */
+export function keptBlockIndexes(options: NormalizeDocumentOptions) {
+  const { doc } = options;
+  return (doc.content ?? []).flatMap((child, index) => (isEmptyTextBlock(normalizeNode(child)) ? [] : [index]));
+}

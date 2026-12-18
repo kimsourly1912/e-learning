@@ -1,9 +1,17 @@
 // The visual lesson editor's door (M17). Never re-exported from app/features/documents/index.ts: TipTap and the
 // Markdown parser load only on the author's lesson page, lazily, never on learner pages (a test checks the import).
 
+export { blockFields, checkField, fieldText, fieldValue, invalidFields, nodeTag } from "./block-fields";
+export type { BlockField, BlockFieldKind } from "./block-fields";
+export { BlockProblemsExtension, locateProblems, problemsOf } from "./block-problems";
+export type { BlockProblems, EditorProblem, LocatedProblems } from "./block-problems";
 export { comarkToTiptap } from "./comark-to-tiptap";
 export type { ComarkToTiptapOptions, ComarkToTiptapResult } from "./comark-to-tiptap";
+export { editorBehaviour, looksLikeMarkdown, markdownPaste } from "./editor-behaviour";
+export type { PasteMarkdownOptions } from "./editor-behaviour";
 export { documentExtensions, documentSchema } from "./extensions";
+export type { DocumentExtensionsOptions, NodeViews } from "./extensions";
+export { normalizeDocument } from "./normalize-document";
 export { documentToMarkdown, openDocument } from "./open-document";
 export type { DocumentToMarkdownResult, OpenDocumentResult } from "./open-document";
 export { SLASH_ITEMS, slashItemContent } from "./slash-items";

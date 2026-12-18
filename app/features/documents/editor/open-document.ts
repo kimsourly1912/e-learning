@@ -2,7 +2,7 @@ import type { JSONContent } from "@tiptap/core";
 import { parseDocumentMarkdown, writeDocumentMarkdown } from "#shared/documents/markdown";
 import { comarkToTiptap } from "./comark-to-tiptap";
 import { documentSchema } from "./extensions";
-import { normalizeDocument } from "./normalize-document";
+import { keptBlockIndexes, normalizeDocument } from "./normalize-document";
 import { tiptapToComark } from "./tiptap-to-comark";
 
 // The two doors of the visual editor's conversion (M17, decision 0051).
@@ -53,7 +53,8 @@ export async function openDocument(options: OpenDocumentOptions): Promise<OpenDo
   return { ok: true, content };
 }
 
-export type DocumentToMarkdownResult = { ok: true; markdown: string } | { ok: false; problems: string[] };
+/** `block` is the 1-based top-level block a refusal names (a save that would change it), so the editor can mark it. */
+export type DocumentToMarkdownResult = { ok: true; markdown: string } | { ok: false; problems: string[]; block?: number };
 
 export interface DocumentToMarkdownOptions {
   /** The editor's document (editor.getJSON()). */
@@ -81,7 +82,7 @@ function firstBlockDifference(expected: JSONContent, actual: JSONContent) {
   const index = a.findIndex((block, at) => JSON.stringify(block) !== JSON.stringify(b[at]));
   const at = index === -1 ? a.length : index;
   const text = blockText(a[at] ?? b[at]);
-  return `block ${at + 1}${text === "" ? "" : ` ("${text.length > 60 ? `${text.slice(0, 57)}...` : text}")`}`;
+  return { block: at + 1, label: `block ${at + 1}${text === "" ? "" : ` ("${text.length > 60 ? `${text.slice(0, 57)}...` : text}")`}` };
 }
 
 /** The editor's document -> Markdown to save, or what has no Markdown form or wouldn't come back the same. */
@@ -102,7 +103,10 @@ export async function documentToMarkdown(options: DocumentToMarkdownOptions): Pr
     return { ok: false, problems: [`the editor's document doesn't fit its schema (${error instanceof Error ? error.message : String(error)})`] };
   }
   if (back.problems.length > 0 || JSON.stringify(expected) !== JSON.stringify(actual)) {
-    return { ok: false, problems: [`saving would change ${firstBlockDifference(expected, actual)}`] };
+    const { block, label } = firstBlockDifference(expected, actual);
+    // The block number counts the normalized document; the editor's own list may hold empty paragraphs the save dropped.
+    const editorIndex = keptBlockIndexes({ doc: editorDoc })[block - 1];
+    return { ok: false, problems: [`saving would change ${label}`], ...(editorIndex === undefined ? {} : { block: editorIndex + 1 }) };
   }
   return { ok: true, markdown };
 }

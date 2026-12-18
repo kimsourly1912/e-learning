@@ -5,6 +5,7 @@ export { default as DurationInput } from "./DurationInput.vue";
 export { default as CoverPanel } from "./CoverPanel.vue";
 export { default as ExamQuestionPool } from "./ExamQuestionPool.vue";
 export { default as FilePickButton } from "./FilePickButton.vue";
+export { default as LessonBodyEditor } from "./LessonBodyEditor.vue";
 export { default as LessonQuizEditor } from "./LessonQuizEditor.vue";
 export { default as MarkdownEditor } from "./MarkdownEditor.vue";
 export { default as NewCourseForm } from "./NewCourseForm.vue";

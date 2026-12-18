@@ -148,11 +148,16 @@ describe("saving what the author typed", () => {
 
   // The read-back guard: removing it lets these save as text the author didn't write.
   it("refuses bold that Markdown can't write where it sits (it would read back as asterisks)", async () => {
-    expect(await save(paragraph(text("-", bold), text("a")))).toEqual({ ok: false, problems: ['saving would change block 1 ("-a")'] });
+    expect(await save(paragraph(text("-", bold), text("a")))).toEqual({ ok: false, problems: ['saving would change block 1 ("-a")'], block: 1 });
   });
 
   it("refuses italic inside a word (it would read back as underscores)", async () => {
-    expect(await save(paragraph(text("snake"), text("_case", [{ type: "italic" }])))).toEqual({ ok: false, problems: ['saving would change block 1 ("snake_case")'] });
+    expect(await save(paragraph(text("snake"), text("_case", [{ type: "italic" }])))).toEqual({ ok: false, problems: ['saving would change block 1 ("snake_case")'], block: 1 });
+  });
+
+  it("names the block by the editor's own count, though the save drops empty paragraphs before it", async () => {
+    const result = await documentToMarkdown({ doc: { type: "doc", content: [{ type: "paragraph" }, paragraph(text("-", bold), text("a"))] } as never });
+    expect(result).toEqual({ ok: false, problems: ['saving would change block 1 ("-a")'], block: 2 });
   });
 });
 

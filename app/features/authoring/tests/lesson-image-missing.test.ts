@@ -32,6 +32,10 @@ async function open() {
   rpc.lesson.previewDocument.mockResolvedValue({ tree: { format: 1, nodes: [] }, problems: [] });
   const wrapper = await mountSuspended(LessonPage, { route: "/author/courses/22222222-2222-4222-8222-222222222222/lessons/11111111-1111-4111-8111-111111111111" });
   await flushPromises();
+  // The Markdown box has no lazy part, so the save has a steady editor to read.
+  await vi.waitFor(() => expect(wrapper.find("[data-testid=editor-mode-toggle]").exists()).toBe(true));
+  await wrapper.get("[data-testid=editor-mode-toggle]").trigger("click");
+  await vi.waitFor(() => expect(wrapper.find("[data-testid=markdown-text]").exists()).toBe(true));
   return wrapper;
 }
 
@@ -63,9 +67,11 @@ describe("lesson page: a save that adds a removed image", () => {
     rpc.lesson.update.mockRejectedValueOnce(new ORPCError("IMAGE_MISSING", { status: 409, data: { srcs: ["/files/lesson-images/b.png"] } }));
     rpc.lesson.update.mockResolvedValueOnce({ ...lesson, version: 4 });
     const wrapper = await open();
+    await wrapper.get("input[type=text]").setValue("Typed title");
     await wrapper.get("form").trigger("submit");
     await flushPromises();
     expect(wrapper.find("[data-testid=missing-images]").exists()).toBe(true);
+    await wrapper.get("input[type=text]").setValue("Typed again");
     await wrapper.get("form").trigger("submit");
     await flushPromises();
     expect(wrapper.find("[data-testid=missing-images]").exists()).toBe(false);

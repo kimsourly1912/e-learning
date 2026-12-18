@@ -1,5 +1,5 @@
 import { Node, getSchema, mergeAttributes } from "@tiptap/core";
-import type { AnyExtension, Attributes } from "@tiptap/core";
+import type { AnyExtension, Attributes, NodeViewRenderer } from "@tiptap/core";
 import Blockquote from "@tiptap/extension-blockquote";
 import Bold from "@tiptap/extension-bold";
 import Code from "@tiptap/extension-code";
@@ -26,6 +26,19 @@ import type { BlockElement } from "#shared/documents/blocks";
 // `:starter-kit="false"`. So `documentExtensions()` is everything else, and the editor page uses
 // `<UEditor :starter-kit="false" :image="false" :mention="false" :extensions="documentExtensions()">`.
 // `documentSchema()` is that same schema, built here without Vue, for the converters' checks and tests.
+
+/** How a node is drawn in the browser: a Vue node view per node name (the editor page supplies them; tests need none). */
+export type NodeViews = Readonly<Record<string, NodeViewRenderer>>;
+
+export interface DocumentExtensionsOptions {
+  views?: NodeViews;
+}
+
+/** Adds the node's own view when the page has one; the node's schema doesn't change. */
+function drawn<T extends AnyExtension>(extension: T, name: string, views: NodeViews | undefined): T {
+  const view = views?.[name];
+  return (view ? (extension as unknown as { extend: (config: object) => T }).extend({ addNodeView: () => view }) : extension) as T;
+}
 
 /** Comark element tags with a hand-written node (the rest of the catalog's components get a generated one). */
 export const MARKDOWN_NODE_NAMES: Readonly<Record<string, string>> = { pre: "codeBlock" };
@@ -106,11 +119,11 @@ function nodeName(tag: string) {
 }
 
 /** One node per catalog component (note, tabs, video-embed, ...): its props become attributes, its children content. */
-function componentNode(element: BlockElement & { node: string }) {
+function componentNode(element: BlockElement & { node: string }, views: NodeViews | undefined) {
   const name = element.node;
   const leaf = element.noChildren === true;
   const content = leaf ? undefined : element.children ? `(${element.children.map(nodeName).join(" | ")})*` : "block+";
-  return Node.create({
+  return drawn(Node.create({
     name,
     group: element.parents ? undefined : "block",
     content,
@@ -128,7 +141,7 @@ function componentNode(element: BlockElement & { node: string }) {
       const attributes = mergeAttributes({ "data-type": name }, HTMLAttributes);
       return leaf ? ["div", attributes] : ["div", attributes, 0];
     },
-  });
+  }), name, views);
 }
 
 /** The catalog elements drawn by a generated component node, in catalog order. */
@@ -137,7 +150,8 @@ export function componentElements() {
 }
 
 /** Every node and mark of the document schema except the four UEditor always adds (see the file comment). */
-export function documentExtensions(): AnyExtension[] {
+export function documentExtensions(options: DocumentExtensionsOptions = {}): AnyExtension[] {
+  const { views } = options;
   return [
     Heading.configure({ levels: [2, 3, 4] }),
     Bold,
@@ -163,14 +177,14 @@ export function documentExtensions(): AnyExtension[] {
       },
     }),
     DocumentListItem,
-    DocumentCodeBlock,
+    drawn(DocumentCodeBlock, "codeBlock", views),
     // Inline, as Markdown has it: an image sits in a paragraph, a list item or a table cell, with or without text.
-    Image.configure({ inline: true, allowBase64: false }),
+    drawn(Image, "image", views).configure({ inline: true, allowBase64: false }),
     Table.configure({ resizable: false }),
     TableRow,
     documentCell(TableHeader),
     documentCell(TableCell),
-    ...componentElements().map(componentNode),
+    ...componentElements().map((element) => componentNode(element, views)),
   ];
 }
 

@@ -55,3 +55,15 @@ shown, on the same stack, that TipTap can be fed from Comark's own tree instead.
 - A new block is added in the catalog, its server rule, a fixture and (if it is a component) nothing else in the
   editor: see "How to add a block" in markdown-lessons.md.
 - The Worker grows by the catalog (about 2 KB gzip); learner pages don't change.
+
+## Part B (the screens)
+
+- The editor opens in `app/features/authoring/LessonBodyEditor.vue`, which loads TipTap, the parser and `VisualEditor.vue`
+  with `import()` only when a document lesson opens. A lesson that doesn't round-trip, or whose editor fails to load,
+  opens in the Markdown box with the reason. "Edit as Markdown" and back run the same checks as opening and saving.
+- The page asks the editor for the Markdown at save time (`collect()`): an untouched editor gives back the saved text, and
+  a save with no change in the fields or the text sends nothing (a toast says so). The Save button stays; no auto-save.
+- A server problem names an element, not a position, so it goes on the blocks of that tag (narrowed to the ones whose own
+  props fail the catalog's check); a save-check refusal names its top-level block by number. Both are decorations that
+  the node views read, shown in a polite live region on the block and counted in one under the editor.
+- Pasted Markdown that the lesson can't hold is pasted as plain text with a notice, so nothing is dropped.

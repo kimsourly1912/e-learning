@@ -190,6 +190,14 @@ Comark's own `security` plugin (allowed tags, blocked protocols) runs too, as a 
 fed from Comark's own tree, with the text box below kept as the "Markdown" fallback. The Dec 16 reasoning below still
 explains why UEditor's own Markdown mode is not used.
 
+**Built (M17 part B):** UEditor with our own node views (callouts, tabs, video, code and Mermaid, image with a required
+description; every other component gets the generic view with a props form from the catalog), a slash menu and an Insert
+menu from the catalog, a drag handle (drag, move up and down, duplicate, delete), a bubble toolbar (no underline), Markdown
+shortcuts (`## `, `- `, a fence, `::tip `) and pasted Markdown (through Comark, as plain text with a notice if it holds
+something a lesson can't). "Edit as Markdown" shows the text box; a lesson that doesn't round-trip opens there with the
+reason. A save with no change sends nothing; there is no auto-save. A server problem or a save-check refusal shows on
+its block, in a polite live region (`role="alert"` is not used while the author is editing).
+
 Decided (owner, Dec 16): a Markdown source editor with a live preview, not UEditor's visual Markdown mode.
 
 **Why (checked in @nuxt/ui 4.13.1):** `UEditor` with `content-type="markdown"` reads and writes Markdown through `@tiptap/markdown`, which uses the `marked` parser, not Comark. It has no idea what `::tip` or `::tabs` are. Each component would need its own TipTap node plus a Markdown tokenizer and writer, and anything it doesn't know is lost on save. A source editor can't lose anything.
@@ -222,7 +230,8 @@ For agents and authors of new components (M17). Every block lives in one catalog
 3. Draw it on the lesson page (`app/features/documents/prose-components.ts`) and bump the tree format if the render
    tree's shape changes (decision 0046).
 4. Add Markdown for it to `test/unit/visual-editor/block-fixtures.ts`. A component needs nothing else in the editor: its
-   node and converter mapping come from the catalog. A new plain-Markdown element needs a mapping in both converters
+   node, converter mapping, generic view and props form come from the catalog (a view of its own is only for what the
+   generic one can't do: `app/features/documents/editor/views/`, registered in `VisualEditor.vue`). A new plain-Markdown element needs a mapping in both converters
    (`app/features/documents/editor/`) and a node in `extensions.ts`.
 5. Run `pnpm vitest run test/unit/visual-editor server/features/courses/tests`. If a fixture can't come back byte for
    byte, report it: never make the converter drop or rewrite it.

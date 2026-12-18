@@ -1,8 +1,7 @@
 # Current state
 
-Rewritten at the end of each milestone. Last update: M16 public document lessons (2026-12-16). Keep under 12 KB. The full record up to M11
-(every feature in detail, each milestone's owner items, every guard proven by removal) is in
-[history.md](history.md), an archive: grep it only when you need old detail.
+Rewritten at the end of each milestone. Last update: M17 visual lesson editor (2026-12-18). Keep under 12 KB. The record up to M11 is in
+[history.md](history.md), an archive: grep it only for old detail.
 
 ## Built
 
@@ -14,9 +13,9 @@ Rewritten at the end of each milestone. Last update: M16 public document lessons
   `verifiedLearner`, `author` (`server/auth/policies.ts`). Only public reads are GET (decision 0023). Bodies capped
   and non-author uploads refused before oRPC reads them (`server/utils/request-body.ts`). One error format (0015).
 - **Middleware:** `00.request-id`, `05.security-headers` (`/rpc` is `no-store`), `10.origin-check`, `15.actor`,
-  `20.rate-limit`: RPC 300/60 s per user or IP (fails open); `quiz.submit` 10/60 s and `exam.saveAnswer` 60/60 s per
-  user (fail open); auth endpoints 20/60 s per IP (fail closed). Strict CSP with hashes per page (0011); Turnstile
-  pages and `/learn/**` (YouTube, Vimeo) get their own.
+  `20.rate-limit`: RPC 300/60 s per user or IP; `quiz.submit` 10/60 s, `exam.saveAnswer` 60/60 s per user (all fail
+  open); auth endpoints 20/60 s per IP (fail closed). CSP with hashes per page (0011); Turnstile pages and `/learn/**`
+  get their own.
 - **Utils and infra (M2):** `runBatch` with in-SQL guards (0012), ids, Cambodia day and week helpers, JSON logs,
   `isUniqueViolation`, `isForeignKeyViolation`, `isTriggerAbort`, crypto helpers.
   `runJob` with fenced lock; outbox written in the batch, sent after commit, retried every 5 minutes.
@@ -59,9 +58,8 @@ Rewritten at the end of each milestone. Last update: M16 public document lessons
 - **Ads, legal pages and launch (M14):** [0037](decisions/0037-ad-pages-get-a-nonce-csp.md) to
   [0039](decisions/0039-legal-pages-show-the-owners-text-and-ads-use-one-unit.md); [launch.md](launch.md) is the owner's
   setup list and restore runbook. Nonce CSP on ad pages while `NUXT_PUBLIC_ADSENSE_CLIENT` is set, `noindex` unless
-  `NUXT_SEARCH_INDEXING=true`, `/ads.txt`, backup Worker (`server/backup/`), `deploy-production.yml`. UI: `/privacy`,
-  `/terms` (`app/features/legal`, unlinked), one `AdUnit` on home, catalog and course pages (`app/features/ads`);
-  e2e never resolves Google's ad hosts. Specs: `launch.spec.ts`, `smoke.spec.ts`.
+  `NUXT_SEARCH_INDEXING=true`, `/ads.txt`, backup Worker (`server/backup/`), `deploy-production.yml`. `/privacy`,
+  `/terms`, one `AdUnit` per page. e2e never resolves Google's ad hosts. Specs: `launch.spec.ts`, `smoke.spec.ts`.
 - **Header:** sticky; menu below `md`; hints set before paint stop it jumping (0043, 0045).
 - **Redesign:** done (every screen), dark mode (0042), confirm modals, page-shaped skeletons. `me.summary` and its UI
   (0041, `app/features/me`, e2e `signed-in-ui.spec.ts`). Still skipped: QR panel and course box on verify.
@@ -70,8 +68,8 @@ Rewritten at the end of each milestone. Last update: M16 public document lessons
 - **Error page:** `app/error.vue` (SVGs in `public/errors/`); e2e `launch.spec.ts`.
 - **UI:** [design/ui-standard.md](design/ui-standard.md) (Nuxt UI, tokens, 0044), checked by `ui-standard.test`.
 - **Tests and CI:** Vitest projects unit, server (SQLite), d1 (local D1), nuxt (components); Playwright on the built
-  staging Worker (one spec per milestone "done when"). CI: lint, typecheck, audit, tests, staging build, Worker
-  config check, e2e. `deploy-staging.yml` runs after CI on main. Every guard is proven by removing it once.
+  staging Worker. CI: lint, typecheck, audit, tests, staging build, Worker config check, e2e. `deploy-staging.yml`
+  runs after CI on main. Every guard is proven by removing it once.
 - **Markdown documents (M15, PR #36):** [0046](decisions/0046-markdown-document-lessons.md),
   [0047](decisions/0047-lesson-slugs-lock-once-public.md). `markdown.rules.ts` (Comark allowlist), Shiki tree in R2 per
   version, `lesson.previewDocument`; UI in `app/features/documents` and `MarkdownEditor`. Spec: `markdown-lessons.spec.ts`.
@@ -79,27 +77,29 @@ Rewritten at the end of each milestone. Last update: M16 public document lessons
   (`lesson.getPublic`), with full-column content, one ad below and a scrollable desktop outline. Signed-in state loads
   via `learn.lessonState`. Old player URLs redirect (301), as do video and quiz slugs (302). Sitemap, heading ids (tree
   format 2), migration 0014. Spec: `public-lessons.spec.ts`.
+- **Visual lesson editor (M17, PR #41, not merged):** [0051](decisions/0051-visual-lesson-editor.md). Block catalog in
+  `shared/documents/blocks/`; editor and node views in `app/features/documents/editor/` (UEditor, our converters,
+  Comark the only parser), loaded lazily by `LessonBodyEditor` on the author lesson page only. A lesson that doesn't
+  round-trip opens in the Markdown box with the reason. No change, no request. Problems show on their block (polite
+  live region). New block: [markdown-lessons.md](markdown-lessons.md#how-to-add-a-block). Spec: `visual-editor.spec.ts`.
 - **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0014` in `server/db/migrations/sqlite/`.
 
 ## Waiting on the owner
 
 1. Set `E2E_YOUTUBE_VIDEO_ID` (an unlisted test video) and run the opt-in check with `E2E_YOUTUBE=1` (plan M8).
 2. Confirm or reverse the slug lock ([decision 0020](decisions/0020-course-slug-locked-at-first-publish.md)).
-3. M11 on staging after merge: pass an exam, download the PDF and scan its QR with your phone. Review decisions
-   [0029](decisions/0029-certificate-name-locks-at-first-certificate.md) to
-   [0032](decisions/0032-author-fixes-a-certificate-name-from-the-verify-link.md).
-4. M12 on staging after merge: two accounts on both boards, report and reset a nickname. Review decisions
-   [0033](decisions/0033-daily-lesson-points-cap.md) (amended: quizzes share the cap of 20),
-   [0034](decisions/0034-verify-replay-and-late-certificates-pay-no-streak-day.md) and
-   [0035](decisions/0035-boards-read-visible-learners-through-a-profiles-subquery.md).
-5. M13 on staging after merge: delete a test account that holds a certificate and open its verify link. Review
-   [0036](decisions/0036-account-deletion-cleanup-and-stats.md): older report audit rows lose whom they were about, and a
-   narrow upload race (between a save's image check and its commit) is accepted.
+3. M11 on staging: pass an exam, download the PDF, scan its QR. Review decisions 0029 to 0032.
+4. M12 on staging: two accounts on both boards, report and reset a nickname. Review 0033 (quizzes share the cap of
+   20), 0034 and 0035.
+5. M13 on staging: delete a test account that holds a certificate and open its verify link. Review
+   [0036](decisions/0036-account-deletion-cleanup-and-stats.md): older report audit rows lose whom they were about; a
+   narrow upload race (save check to commit) is accepted.
 6. Earlier milestones' staging checks and reviews, if not done yet: listed in [history.md](history.md).
 7. M14: everything in [launch.md](launch.md) (production resources, secrets, legal texts, AdSense, the ad unit id),
    then one backup restore.
 8. M15 and M16 on staging: the CPU checks (warm render under 30 ms, cold under 150 ms, preview under 300 ms). After
    M16 merges, open a reading signed out by its address, and answer [open-questions.md](open-questions.md).
+9. M17 on staging: edit the real lessons visually and compare the Markdown; try a phone and a screen reader.
 
 ## Known gaps and notes
 
@@ -119,7 +119,7 @@ Rules and traps:
 - `pnpm-workspace.yaml` overrides `tar` to 8.1.6 (remove once upstream moves). pnpm 12 refuses packages released
   less than a day ago; don't add `minimumReleaseAgeExclude` entries.
 - `profiles.certificate_name` has only a length check in SQL; `certificates.full_name` has the Latin rule.
-- `max-age=60` helps browsers only; Cloudflare doesn't cache Worker responses by default.
+- `max-age=60` helps browsers only; Cloudflare doesn't cache Worker responses.
 - e2e helpers write the local D1 file with their own short SQLite transaction (`test/e2e/author-helpers.ts`), not
   `wrangler d1 execute`. The Worker has no busy timeout, so a Worker write that starts inside a helper's write
   (about 0.2 ms) can still fail with 500 `SQLITE_BUSY`: rare, and CI's retry covers it. Test-only; D1 in production
@@ -127,14 +127,14 @@ Rules and traps:
 - e2e specs import `test` from `test/e2e/fixtures.ts` (per-test `cf-connecting-ip`).
 - Small races, accepted: a double quiz submit saves two tries (pays once); two author tabs at the 100-question
   limit could both pass it.
-- Not run in the build container: Google sign-in, real email send, the real YouTube player (CI uses a stand-in).
+- Not run in the build container: Google sign-in, real email, the real YouTube player (CI uses a stand-in).
 - Settings doesn't show the certificate name; it is set on the exam page.
-- Documents: video blocks show a play button, not a thumbnail. The author's Preview shows a video as a label.
+- Documents: videos show a play button, no thumbnail; the author's views show a label.
 
 - M16: format 1 trees in R2 are left unread. An M15 reading with the placeholder image text loses that image on rebuild.
 
 ## Next
 
-Merge part B into PR #37, then PR #37 (Waiting, item 8).
+Review and merge PR #41 (Waiting, item 9), after PR #37 (item 8).
 
 Private course updates (0050).
