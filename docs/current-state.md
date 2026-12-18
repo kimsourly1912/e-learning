@@ -29,7 +29,7 @@ Rewritten at the end of each milestone. Last update: M18 public lesson format (2
   `expectedVersion` (409 `VERSION_CONFLICT`); deletes fall back to soft remove (0016); audit event per write; R2
   deletes through the outbox. Documents are Markdown (M15 below); uploads checked by bytes in private R2
   (0019), served by `/files/<folder>/<ownerId>/<file>`. Publish rules in service and SQL. Addresses use ids (M20). Author pages under `/author` (SPA).
-- **Public pages (M6):** `/`, `/courses` (category, title search, 0022), `/courses/<course id>`; SSR as
+- **Public pages (M6):** `/`, `/courses` (category, title search 0022), `/courses/<course id>`; SSR as
   visitor, `public, max-age=60`; `useRpc()` calls the API in the Worker as a visitor (0023).
 - **Points (M7):** `pointAwardSteps` returns batch steps for `lesson_done` 5, `quiz_first_pass` 20, `course_done`
   100, streak day 5 and badges; totals follow the ledger row (0024); nothing for unverified learners or authors.
@@ -86,7 +86,7 @@ Rewritten at the end of each milestone. Last update: M18 public lesson format (2
   IP); `pnpm format:build` writes `public/lesson-format/*`, `llms.txt`; `/lesson-format` has a check box.
   `LessonFileTools`: Export/Import .md (loads unsaved; Save uses the lower version). Specs: `lesson-file`, `lesson-format`.
 - **Automatic addresses (M20, PR #44):** [0054](decisions/0054-addresses-use-row-ids.md). Addresses use ids
-  (`lesson-pages.ts`), slugs hidden. `AuthorAddress` shows them. Import: **Replace anyway**. Migration 0016.
+  (`lesson-pages.ts`), slugs hidden; `AuthorAddress`. Import: **Replace anyway**. Migration 0016.
 - **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0016` in `server/db/migrations/sqlite/`.
 
 ## Waiting on the owner
