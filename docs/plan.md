@@ -46,7 +46,7 @@ flowchart LR
 
 The app grows in one line from setup to launch. M15 and M16 were added on Dec 16, 2026, from
 [markdown-lessons.md](markdown-lessons.md); each is built in two sessions (part A server, part B UI) as that spec's
-session plan says. The points engine (M7) is built before lessons (M8), so every completion pays points in its own write from the start.
+session plan says. M20 (automatic addresses, Dec 18) runs before M19. The points engine (M7) is built before lessons (M8), so every completion pays points in its own write from the start.
 
 ## Milestone details
 
@@ -319,6 +319,52 @@ Spec: the access, sign-up prompts, SEO and ads sections of [markdown-lessons.md]
   the player are full page loads.
 - **Depends on:** M15. Updates decisions 0023 and 0037, and spec.md's visitor and ads sections and its Privacy rule
   "ads never appear in lessons, quizzes or exams".
+
+### M20. Automatic lesson and course addresses
+
+Goal: authors never see or think about slugs. Every course and lesson address uses the row's own UUID v7 id (from
+`newId()`). Re-importing a lesson .md file is never blocked by an address. Runs before M19.
+
+Owner's decisions (Dec 18, 2026): (1) the row id only in addresses; (2) a "Replace anyway" button for an older
+import file (part B); (3) ads stay off: the AdSense id stays empty, the ad code stays as is, AdSense leaves the launch
+to-do list; (4) this is M20 and runs before M19.
+
+- **Addresses:** `/courses/<course id>`, `/courses/<course id>/<lesson id>` (the lesson must belong to that course,
+  else 404), `/learn/<course id>/<lesson id>`, `/learn/<course id>/exam`. `shared/utils/lesson-pages.ts` builds them
+  (`courseHref`, `lessonHref`, `publicLessonPath`, `playerLessonPath`) from ids, and one parser per address kind
+  accepts only a well-formed UUID and lower-cases it. Every link in the server and the app is built with these. No
+  rename redirects exist: a title change never changes an address.
+- **Scope (part A, server and addresses):** decision 0054 (supersedes 0020 and 0047); migration 0015 drops the
+  triggers `courses_slug_locked` and `lessons_slug_locked` and the unique indexes `courses_slug_unique` and
+  `lessons_course_slug_unique`. Both slug columns stay (a CHECK names them): the server writes them from the title on
+  create and on every title change, in the same versioned statement; nobody sees them. `lessons.slug_locked_at` stops
+  being used in part A and is dropped by part B's migration 0016 (the deploy rule in server/AGENTS.md). The services
+  lose the slug lock, `SLUG_LOCKED`, `SLUG_TAKEN` and the slug inputs; `expectedVersion` with 409 and one `db.batch`
+  per use case stay. Reads by id: catalog course, the public lesson page, the player, the exam, verify, my learning,
+  progress and `me.summary`; unpublished courses and removed lessons still answer 404 to visitors. The pages move to
+  `app/pages/courses/[courseId]/index.vue`, `app/pages/courses/[courseId]/[lessonId].vue` and
+  `app/pages/learn/[courseId]/...`. The middleware keeps its two redirects, keyed by ids (301 with an hour's cache for
+  a public document at its player address, 302 to the player for a video or quiz at a `/courses/` address), both
+  keeping the query string. Sitemap entries and canonical links come from the builders. Lesson file v1: the front
+  matter `slug` stays valid and is ignored (v1 is additions only, so no v2); export stops writing it; the generated
+  format files mark it deprecated; the check adds no problem for it; an import no longer applies it. The dev seed,
+  the mock data scripts and the e2e fixtures use ids.
+- **Scope (part B, author UI):** no slug box in New course, course settings or the lesson settings panel; a read-only
+  Address with Copy and Open (a draft course says the address goes live at publish); the import window without the
+  Slug row, a quiet note for an ignored slug line, plain-word messages and a "Replace anyway" button that loads an
+  older file against the page's own version (Save still gets 409 if the lesson changed after the page opened);
+  per-field front matter messages with the closest field suggested; a plain save-conflict message after an import;
+  docs/markdown-lessons.md and the `/lesson-format` page text; migration 0016 drops `lessons.slug_locked_at`.
+- **Tables:** none new. `courses` and `lessons` lose their unique slug indexes and slug triggers.
+- **Tests:** builder and parser agree, the parser refuses a non-UUID and lowers upper case; the hidden slug from Latin,
+  Khmer and symbol-only titles; two lessons with the same title in one course both save; renaming a published course
+  and lesson passes; a stale `expectedVersion` still gets 409; the triggers and unique slug indexes are gone; a lesson
+  id under the wrong course, a malformed id and an unpublished course 404; both redirects keep the query string; a
+  file with a slug line, with another lesson's slug, and a re-imported edited export all save; e2e: rename a
+  published lesson and open its old address (same page, new title).
+- **Done when:** no address anywhere is built from a slug, renaming never changes an address, an import never fails
+  on an address, and `pnpm check`, the staging build and the full e2e pass.
+- **Depends on:** M18. Supersedes decisions 0020 and 0047.
 
 ## Handing a milestone to Claude Code
 
