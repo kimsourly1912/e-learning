@@ -5,7 +5,7 @@ import { useRpc } from "~/utils/rpc";
 
 // The signed-in summary, asked once per page from the browser (decision 0041). Public pages are cached for everyone,
 // so they render as a visitor sees them; this adds the learner's own numbers after the page is running. The header
-// and the page both ask: their slugs are gathered in the same tick and sent as one call (in pieces of 50). Any
+// and the page both ask: their course ids are gathered in the same tick and sent as one call (in pieces of 50). Any
 // failure leaves the signed-out look. Nothing here decides anything: the server did, and checks every request.
 
 export type SignedInSummary = Extract<MeSummaryView, { signedIn: true }>;
@@ -15,7 +15,7 @@ interface MeState {
   /** idle: not asked yet; loading: a call is on its way; ready: answered (visitor or learner); failed: any error. */
   status: "idle" | "loading" | "ready" | "failed";
   summary: SignedInSummary | null;
-  /** Progress by course slug, for the courses asked so far that the learner started. */
+  /** Progress by course id, for the courses asked so far that the learner started. */
   courses: Record<string, MeCourseProgress>;
   /**
    * The nickname and avatar the learner saved on this page (settings), and how many saves so far. An answer to a call
@@ -32,38 +32,38 @@ function useMeState() {
 
 let waiting: Set<string> | null = null;
 /**
- * The course slugs of each page on screen (useMeCourses), so a reset asks for them again. Without this, a sign-in
+ * The course ids of each page on screen (useMeCourses), so a reset asks for them again. Without this, a sign-in
  * check that changes the account after the page asked would leave the page with no progress (the course page's panel).
  */
-const pageCourseSlugs = new Set<() => readonly string[]>();
+const pageCourseIds = new Set<() => readonly string[]>();
 /** Counts the resets (sign-in, sign-out): an answer to a call sent before the last one is for the old account. */
 let epoch = 0;
 
-/** Joins the slugs of everyone asking in this tick into one call. Browser only: a server render never asks. */
-export async function requestMeSummary(options: { courseSlugs?: readonly string[] } = {}) {
+/** Joins the course ids of everyone asking in this tick into one call. Browser only: a server render never asks. */
+export async function requestMeSummary(options: { courseIds?: readonly string[] } = {}) {
   if (import.meta.server) return;
-  const { courseSlugs = [] } = options;
+  const { courseIds = [] } = options;
   const state = useMeState();
   const rpc = useRpc();
   if (waiting) {
-    for (const slug of courseSlugs) waiting.add(slug);
+    for (const id of courseIds) waiting.add(id);
     return;
   }
-  const slugs = new Set(courseSlugs);
-  waiting = slugs;
+  const ids = new Set(courseIds);
+  waiting = ids;
   if (state.value.status === "idle") state.value = { ...state.value, status: "loading" };
   await Promise.resolve();
   waiting = null;
   const savesAtSend = state.value.saved?.count ?? 0;
   const epochAtSend = epoch;
 
-  const asked = [...slugs];
+  const asked = [...ids];
   const pieces: string[][] = [];
   for (let start = 0; start === 0 || start < asked.length; start += ME_SUMMARY_MAX_COURSES) {
     pieces.push(asked.slice(start, start + ME_SUMMARY_MAX_COURSES));
   }
   try {
-    const answers = await Promise.all(pieces.map((courseSlugs) => rpc.me.summary({ courseSlugs })));
+    const answers = await Promise.all(pieces.map((courseIds) => rpc.me.summary({ courseIds })));
     if (epochAtSend !== epoch) return;
     const first = answers[0];
     writeAuthorHint(first?.signedIn === true && first.isAuthor);
@@ -73,9 +73,9 @@ export async function requestMeSummary(options: { courseSlugs?: readonly string[
     }
     // Keep earlier courses, except the ones asked now: those are replaced by what the answers hold (a course no
     // longer started is gone).
-    const courses = Object.fromEntries(Object.entries(state.value.courses).filter(([slug]) => !slugs.has(slug)));
+    const courses = Object.fromEntries(Object.entries(state.value.courses).filter(([id]) => !ids.has(id)));
     for (const answer of answers) {
-      if (answer.signedIn) for (const course of answer.courses) courses[course.slug] = course;
+      if (answer.signedIn) for (const course of answer.courses) courses[course.courseId] = course;
     }
     const { saved } = state.value;
     const summary = saved && saved.count !== savesAtSend ? { ...first, profile: saved.profile } : first;
@@ -87,7 +87,7 @@ export async function requestMeSummary(options: { courseSlugs?: readonly string[
 }
 
 /**
- * Forgets the answer after the account changes (sign-in, sign-out) and asks again, with the course slugs of the pages
+ * Forgets the answer after the account changes (sign-in, sign-out) and asks again, with the course ids of the pages
  * on screen. Until the new answer arrives the summary is pending, so the header holds its chip and avatar space and the
  * hints pick its link, instead of showing a member with the previous account's answer (a visitor's: no avatar, the
  * learner link). The header calls it.
@@ -96,7 +96,7 @@ export function resetMeSummary() {
   if (import.meta.server) return;
   epoch += 1;
   useMeState().value = { status: "loading", summary: null, courses: {}, switching: true };
-  void requestMeSummary({ courseSlugs: [...pageCourseSlugs].flatMap((courseSlugs) => courseSlugs()) });
+  void requestMeSummary({ courseIds: [...pageCourseIds].flatMap((courseIds) => courseIds()) });
 }
 
 /**
@@ -120,25 +120,25 @@ export function useMeSummary() {
     pending: computed(() => state.value.status === "idle" || state.value.status === "loading"),
     /** True from a sign-in or sign-out until the new answer: pending, and the author hint can't be trusted. */
     switching: computed(() => state.value.switching === true),
-    progressOf: (slug: string) => state.value.courses[slug] ?? null,
+    progressOf: (courseId: string) => state.value.courses[courseId] ?? null,
   };
 }
 
 /**
- * For a page: after it loads in the browser, adds its course slugs to the call, and again when they change (a new
+ * For a page: after it loads in the browser, adds its course ids to the call, and again when they change (a new
  * search). Returns the same helpers as `useMeSummary`.
  */
-export function useMeCourses(courseSlugs: () => readonly string[]) {
+export function useMeCourses(courseIds: () => readonly string[]) {
   onMounted(() => {
-    pageCourseSlugs.add(courseSlugs);
-    void requestMeSummary({ courseSlugs: courseSlugs() });
+    pageCourseIds.add(courseIds);
+    void requestMeSummary({ courseIds: courseIds() });
     watch(
-      courseSlugs,
-      (slugs, before) => {
-        if (slugs.join() !== before.join()) void requestMeSummary({ courseSlugs: slugs });
+      courseIds,
+      (ids, before) => {
+        if (ids.join() !== before.join()) void requestMeSummary({ courseIds: ids });
       },
     );
   });
-  onBeforeUnmount(() => pageCourseSlugs.delete(courseSlugs));
+  onBeforeUnmount(() => pageCourseIds.delete(courseIds));
   return useMeSummary();
 }

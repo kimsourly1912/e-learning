@@ -1,7 +1,7 @@
 <script setup lang="ts">
+import { parsePlayerLessonPath, playerLessonPath } from "#shared/utils/lesson-pages";
 import { crossesPlayerBoundary } from "#shared/utils/player-pages";
 import { useSignedIn } from "~/features/auth";
-import { lessonPath } from "~/features/catalog";
 import {
   carryOverWatchedVideos,
   closePrompt,
@@ -28,17 +28,20 @@ const route = useRoute();
 const rpc = useRpc();
 const toast = useToast();
 const signedIn = useSignedIn();
-const courseSlug = computed(() => String(route.params.courseSlug ?? ""));
-const lessonId = computed(() => String(route.params.lessonId ?? ""));
+// The ids from the address (decision 0054): well-formed UUIDs, lower-cased; anything else is a 404.
+const address = computed(() => parsePlayerLessonPath(route.path));
+const courseId = computed(() => address.value?.courseId ?? "");
+const lessonId = computed(() => address.value?.lessonId ?? "");
 
 const NOT_FOUND_CODES = ["COURSE_NOT_FOUND", "LESSON_NOT_FOUND", "VALIDATION_FAILED"];
 
 // Lazy: the page shows a skeleton of the player while the lesson loads (here and on Next/Previous), not a blank page.
 const { data: page, error, refresh } = useAsyncData(
-  () => `lesson:${courseSlug.value}:${lessonId.value}`,
+  () => `lesson:${courseId.value}:${lessonId.value}`,
   async () => {
+    if (!address.value) return null;
     try {
-      return await rpc.learn.openLesson({ courseSlug: courseSlug.value, lessonId: lessonId.value });
+      return await rpc.learn.openLesson(address.value);
     } catch (caught) {
       if (NOT_FOUND_CODES.includes(rpcErrorCode(caught))) return null;
       throw caught;
@@ -102,7 +105,7 @@ const LOCKED_MESSAGE = "Sign up free to take this quiz.";
 // public page (an ad page with its own CSP), so that move is a full page load.
 function hrefOf(lessonId: string) {
   const listed = page.value?.sections.flatMap((section) => section.lessons).find((lesson) => lesson.id === lessonId);
-  return listed?.href ?? lessonPath(courseSlug.value, lessonId);
+  return listed?.href ?? playerLessonPath({ courseId: courseId.value, lessonId });
 }
 
 function isFullLoad(href: string) {
@@ -168,7 +171,7 @@ watch(() => page.value?.mode, async (mode) => {
             <VideoLesson
               :key="page.lesson.id"
               :lesson="page.lesson"
-              :course-slug="page.course.slug"
+              :course-id="page.course.id"
               :mode="page.mode"
               @completed="onCompleted"
               @ended="videoEnded = true"
@@ -196,7 +199,7 @@ watch(() => page.value?.mode, async (mode) => {
           <DocumentLesson
             v-else-if="page.lesson.type === 'document'"
             :key="page.lesson.id"
-            :course-slug="page.course.slug"
+            :course-id="page.course.id"
             :lesson-id="page.lesson.id"
             :document="page.lesson.document"
             :has-pdf="page.lesson.hasPdf"
@@ -246,7 +249,7 @@ watch(() => page.value?.mode, async (mode) => {
 
       <aside class="lg:col-start-1 lg:row-start-1">
         <LessonOutline
-          :course-slug="page.course.slug"
+          :course-id="page.course.id"
           :sections="page.sections"
           :current-lesson-id="page.lesson.id"
           :mode="page.mode"

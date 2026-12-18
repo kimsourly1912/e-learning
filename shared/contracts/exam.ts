@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { idSchema, slugSchema } from "#shared/courses";
+import { idSchema } from "#shared/courses";
 import { EXAM_QUESTIONS_PER_TRY_MAX } from "#shared/questions";
 import { contractBase } from "./base";
 import { learnerQuestionSchema, quizAnswerSchema } from "./quiz";
@@ -58,7 +58,7 @@ export const examTryResultSchema = v.object({
 });
 
 export const examViewSchema = v.object({
-  course: v.object({ slug: v.string(), title: v.string() }),
+  course: v.object({ id: v.string(), title: v.string() }),
   status: v.picklist(EXAM_STATUSES),
   /** Visible lessons left before the exam opens. */
   lessonsLeft: v.number(),
@@ -81,7 +81,7 @@ export const examViewSchema = v.object({
   serverNow: v.number(),
 });
 
-export const examCourseInputSchema = v.strictObject({ courseSlug: slugSchema });
+export const examCourseInputSchema = v.strictObject({ courseId: idSchema });
 
 export const examSaveAnswerInputSchema = v.strictObject({
   tryId: idSchema,
@@ -92,7 +92,7 @@ export const examSaveAnswerInputSchema = v.strictObject({
 
 export const examSaveAnswerResultSchema = v.object({ savedAt: v.number() });
 
-export const examSubmitInputSchema = v.strictObject({ courseSlug: slugSchema, tryId: idSchema });
+export const examSubmitInputSchema = v.strictObject({ courseId: idSchema, tryId: idSchema });
 
 export type ExamQuestion = v.InferOutput<typeof examQuestionSchema>;
 export type ExamOpenTry = v.InferOutput<typeof examOpenTrySchema>;

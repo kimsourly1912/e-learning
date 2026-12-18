@@ -1,6 +1,6 @@
 import * as v from "valibot";
 import type { Pair } from "yaml";
-import { expectedVersionSchema, lessonTitleSchema, slugSchema } from "#shared/courses";
+import { expectedVersionSchema, lessonTitleSchema } from "#shared/courses";
 import { DOCUMENT_PROBLEM_CODES, lessonDescriptionSchema } from "#shared/documents";
 
 // The public lesson file format, lesson/v1 (M18, decision 0052): one `.md` file holding a short front matter block
@@ -57,8 +57,11 @@ export const lessonFrontMatterSchema = v.strictObject({
   format: v.literal(LESSON_FORMAT),
   /** The lesson title, 1 to 120 characters. */
   title: lessonTitleSchema,
-  /** The lesson's address in its course. Locked once the lesson was public: a change then is 409 SLUG_LOCKED. */
-  slug: v.optional(slugSchema),
+  /**
+   * Deprecated: ignored, the site makes the address (decision 0054). Any one-line text passes, so files written before
+   * M20 still pass (v1 only adds); an import never applies it and Export .md no longer writes it.
+   */
+  slug: v.optional(v.string()),
   /** The search snippet, up to 160 characters. Empty: the start of the text is used. */
   description: v.optional(lessonDescriptionSchema),
   /** How long the lesson takes, in whole minutes. */
@@ -115,7 +118,7 @@ export const LESSON_PROBLEM_FIXES: Record<LessonProblemCode, string> = {
   FORMAT_MISSING: "Start the file with front matter: a --- line, format: lesson/v1, title: ..., then a --- line.",
   FORMAT_UNSUPPORTED: "Set format: lesson/v1, the only format this site reads.",
   FRONT_MATTER_INVALID: "Write the front matter as flat key: value lines, one per line; quote a value that has \": \" in it.",
-  FIELD_NOT_ALLOWED: "Remove the field: the front matter takes only format, title, slug, description, minutes and version.",
+  FIELD_NOT_ALLOWED: "Remove the field: the front matter takes only format, title, description, minutes and version (a slug line is ignored).",
   FIELD_MISSING: "Add the field that detail names (title is required).",
   FIELD_INVALID: "Give the field that detail names a value that fits its rule in the manifest.",
 };
@@ -330,7 +333,7 @@ export async function parseLessonFile(options: { text: string }): Promise<Parsed
 /** One front matter line. Text values are written as JSON strings, which YAML reads as double-quoted scalars. */
 function fieldLine(options: { key: string; value: string | number }) {
   const { key, value } = options;
-  return `${key}: ${typeof value === "number" || key === "format" || key === "slug" ? value : JSON.stringify(value)}`;
+  return `${key}: ${typeof value === "number" || key === "format" ? value : JSON.stringify(value)}`;
 }
 
 /**

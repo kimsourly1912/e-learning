@@ -13,17 +13,14 @@ import type { AuditMetadata } from "#server/features/audit";
 import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { BatchStep } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
-import { isForeignKeyViolation, isTriggerAbort, isUniqueViolation } from "#server/utils/db-errors";
+import { isForeignKeyViolation } from "#server/utils/db-errors";
 import type { FileStore } from "#server/utils/file-store";
 import { newId } from "#server/utils/ids";
-import { uniqueSlugFromTitle } from "#shared/courses";
 import type { DocumentTree } from "#shared/documents";
 import { logError } from "#server/utils/log";
 import {
   lessonFieldsDontFitError,
   lessonNotFoundError,
-  lessonSlugLockedError,
-  lessonSlugTakenError,
   sectionNotFoundError,
   staleOrderError,
   versionConflictError,
@@ -40,7 +37,6 @@ import {
   deleteLessonStatement,
   findLesson,
   insertLessonStatement,
-  listLessonSlugsOfCourse,
   listLiveLessonIdsOfSection,
   setLessonOrderStatement,
   softRemoveLessonStatement,
@@ -64,13 +60,6 @@ async function requireLiveSection(db: Db, id: string) {
   return section;
 }
 
-/** The unique slug index and the slug lock trigger, as API errors. Undefined for any other error. */
-function slugError(error: unknown) {
-  if (isUniqueViolation(error, "lessons.slug")) return lessonSlugTakenError();
-  if (isTriggerAbort(error, "LESSON_SLUG_LOCKED")) return lessonSlugLockedError();
-  return undefined;
-}
-
 /**
  * The old render tree of a document lesson whose version a write bumps: deleted once the write commits (the tree is
  * keyed by version, so it would never be read again).
@@ -81,7 +70,7 @@ function oldTreeKeys(lesson: LessonRow) {
 
 /**
  * The render tree of a document lesson at its current version, read before a write that bumps the version without
- * changing the Markdown (title, slug, PDF, move). Stored again under the new version after the commit
+ * changing the Markdown (title, PDF, move). Stored again under the new version after the commit
  * (`keepTree`), so the first learner doesn't pay the highlight (270 to 680 ms). Never fails the write: a tree that
  * can't be read or rebuilt is only rebuilt on the first read.
  */
@@ -131,8 +120,6 @@ export async function createLesson(options: CreateLessonOptions) {
   const { db, now } = context;
   const section = await requireLiveSection(db, input.sectionId);
   const id = newId();
-  const taken = new Set((await listLessonSlugsOfCourse({ db, courseId: section.courseId })).map((row) => row.slug));
-  const slug = uniqueSlugFromTitle({ title: input.title, taken });
 
   try {
     await runBatch({
@@ -147,7 +134,6 @@ export async function createLesson(options: CreateLessonOptions) {
             sectionId: section.id,
             type: input.type,
             title: input.title,
-            slug,
             durationSeconds: input.durationSeconds,
             videoSource: input.type === "video" ? input.video.source : null,
             videoRef: input.type === "video" ? input.video.ref : null,
@@ -160,7 +146,7 @@ export async function createLesson(options: CreateLessonOptions) {
     });
   } catch (error) {
     if (isBatchGuardError(error)) throw sectionNotFoundError();
-    throw slugError(error) ?? error; // Another author tab took the same slug in between.
+    throw error;
   }
   return getLesson({ db, id });
 }
@@ -189,7 +175,7 @@ async function saveLessonChanges(options: SaveLessonOptions) {
     });
   } catch (error) {
     if (isBatchGuardError(error)) throw await lessonConflictOrMissing(db, lesson.id);
-    throw slugError(error) ?? error;
+    throw error;
   }
 }
 
@@ -200,11 +186,11 @@ export interface UpdateLessonOptions extends AuthorContext {
 }
 
 /**
- * Saves a lesson's title, length, slug, description and its type's own content: a video's host and id, or a
+ * Saves a lesson's title, length, description and its type's own content: a video's host and id, or a
  * document's Markdown. The Markdown is checked against the allowlist (decision 0046): anything not allowed refuses the
  * save with 400 DOCUMENT_INVALID listing every problem; the stored text is the canonical form (`#` becomes `##`).
- * Fields of another type are refused. A slug locked by the lesson's first public view can't change (409 SLUG_LOCKED,
- * the trigger is the final guard); one another lesson of the course has is 409 SLUG_TAKEN. Progress points at the
+ * Fields of another type are refused. A new title rewrites the hidden slug; the address (the id) never changes
+ * (decision 0054), so a published lesson can be renamed freely. Progress points at the
  * lesson id, so fixing text or swapping a video keeps every learner's progress (spec). Images the old body showed and
  * the new one doesn't, and the old version's render tree, are queued for deletion from R2 in the same batch. Images it
  * adds must still be stored (409 IMAGE_MISSING otherwise). The new tree is stored after the commit.
@@ -216,10 +202,8 @@ export async function updateLesson(options: UpdateLessonOptions) {
   if (lesson.version !== input.expectedVersion) throw versionConflictError(lesson.version);
   if (input.video !== undefined && lesson.type !== "video") throw lessonFieldsDontFitError();
   if (input.documentBody !== undefined && lesson.type !== "document") throw lessonFieldsDontFitError();
-  if (input.slug !== undefined && input.slug !== lesson.slug && lesson.slugLockedAt !== null) throw lessonSlugLockedError();
 
   const changes: LessonChanges = { title: input.title, durationSeconds: input.durationSeconds };
-  if (input.slug !== undefined) changes.slug = input.slug;
   if (input.description !== undefined) changes.description = input.description;
   if (input.video) {
     changes.videoSource = input.video.source;

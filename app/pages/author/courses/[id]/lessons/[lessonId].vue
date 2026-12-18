@@ -149,7 +149,7 @@ function loadLatest() {
 
 async function save(event: FormSubmitEvent<LessonEditFormData>) {
   if (!lesson.value) return;
-  const { title, durationSeconds, videoLink, slug, description } = event.data;
+  const { title, durationSeconds, videoLink, description } = event.data;
   const video = lesson.value.type === "video" ? parseVideoLink(videoLink) : null;
   if (lesson.value.type === "video" && !video) return;
   saving.value = true;
@@ -173,7 +173,7 @@ async function save(event: FormSubmitEvent<LessonEditFormData>) {
       title,
       durationSeconds,
       ...(video ? { video } : {}),
-      ...(lesson.value.type === "document" ? { slug, description, documentBody: body } : {}),
+      ...(lesson.value.type === "document" ? { description, documentBody: body } : {}),
     });
     fill(view);
     await editor.value?.rebase(view.documentBody ?? "");
@@ -319,12 +319,11 @@ onMounted(load);
           <UFormField
             label="Slug"
             name="slug"
-            :help="lesson.slugLocked ? 'The slug can\'t change after the course was first published, so old links keep working.' : 'The address of this lesson in the course. Lower-case letters, numbers and hyphens.'"
+            help="Made from the title when you save. The lesson address uses its id, so it never changes."
           >
             <UInput
               v-model="form.slug"
-              maxlength="80"
-              :disabled="lesson.slugLocked"
+              disabled
               class="w-full"
               data-testid="lesson-slug"
             />
@@ -555,7 +554,7 @@ onMounted(load);
                 :lesson-id="lessonId"
                 :current="importCurrent"
                 :loaded-version="filledVersion"
-                :slug-locked="lesson.slugLocked"
+                :slug-locked="false"
                 :unsaved="hasUnsavedChanges"
                 :disabled="!editor?.ready || saving"
                 @load="loadLessonFile"

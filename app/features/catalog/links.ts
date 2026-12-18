@@ -1,9 +1,5 @@
-// Links from the public pages into the learner side.
-
-/** The player address of a lesson (/learn/<course slug>/<lesson id>). The server sends a published document on to its public page (301). */
-export function lessonPath(courseSlug: string, lessonId: string) {
-  return `/learn/${courseSlug}/${lessonId}`;
-}
+// Links from the public pages into the learner side. Course and lesson addresses are built in
+// shared/utils/lesson-pages.ts (decision 0054).
 
 /**
  * Sign-up that comes back to `returnTo` afterwards (spec sign-up prompt 7). /sign-up shows Turnstile, so a link to
@@ -25,9 +21,4 @@ export function catalogPath(options: { category?: string; q?: string }) {
   if (q) params.set("q", q);
   const query = params.toString();
   return query ? `/courses?${query}` : "/courses";
-}
-
-/** The course's final exam page (M10: /learn/<course slug>/exam). Lesson ids are UUIDs, so never "exam". */
-export function examPath(courseSlug: string) {
-  return `/learn/${courseSlug}/exam`;
 }

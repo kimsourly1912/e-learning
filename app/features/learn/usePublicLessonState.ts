@@ -10,12 +10,12 @@ import { rpcErrorCode, useRpc } from "~/utils/rpc";
 export type PublicLessonStateStatus = "idle" | "loading" | "ready" | "failed";
 
 export interface PublicLessonStateOptions {
-  courseSlug: () => string;
-  lessonSlug: () => string;
+  courseId: () => string;
+  lessonId: () => string;
 }
 
 export function usePublicLessonState(options: PublicLessonStateOptions) {
-  const { courseSlug, lessonSlug } = options;
+  const { courseId, lessonId } = options;
   const rpc = useRpc();
   const signedIn = useSignedIn();
   const known = useSignedInKnown();
@@ -28,7 +28,7 @@ export function usePublicLessonState(options: PublicLessonStateOptions) {
     const call = ++latest;
     status.value = "loading";
     try {
-      const answer = await rpc.learn.lessonState({ courseSlug: courseSlug(), lessonSlug: lessonSlug() });
+      const answer = await rpc.learn.lessonState({ courseId: courseId(), lessonId: lessonId() });
       if (call !== latest) return;
       state.value = answer;
       status.value = "ready";
@@ -53,7 +53,7 @@ export function usePublicLessonState(options: PublicLessonStateOptions) {
 
   onMounted(() => {
     watch(
-      [() => known.value && signedIn.value, courseSlug, lessonSlug],
+      [() => known.value && signedIn.value, courseId, lessonId],
       ([isSignedIn]) => {
         if (isSignedIn) void load();
         else clear();

@@ -6,10 +6,10 @@ import { carryOver, completeDocument, downloadDocument, getLessonState, getMyLea
 
 export const learnProcedures = {
   openLesson: os.learn.openLesson.handler(async ({ context, input }) =>
-    openLesson({ db: context.db, files: context.files, actor: context.actor, courseSlug: input.courseSlug, lessonId: input.lessonId, now: Date.now() })),
+    openLesson({ db: context.db, files: context.files, actor: context.actor, courseId: input.courseId, lessonId: input.lessonId, now: Date.now() })),
   myLearning: os.learn.myLearning.handler(async ({ context }) => getMyLearning({ db: context.db, actor: context.actor, now: Date.now() })),
   lessonState: os.learn.lessonState.handler(async ({ context, input }) =>
-    getLessonState({ db: context.db, actor: context.actor, courseSlug: input.courseSlug, lessonSlug: input.lessonSlug, now: Date.now() })),
+    getLessonState({ db: context.db, actor: context.actor, courseId: input.courseId, lessonId: input.lessonId, now: Date.now() })),
 };
 
 export const progressProcedures = {
@@ -23,5 +23,5 @@ export const progressProcedures = {
 
 export const documentProcedures = {
   download: os.document.download.handler(async ({ context, input }) =>
-    downloadDocument({ db: context.db, actor: context.actor, files: context.files, courseSlug: input.courseSlug, lessonId: input.lessonId })),
+    downloadDocument({ db: context.db, actor: context.actor, files: context.files, courseId: input.courseId, lessonId: input.lessonId })),
 };

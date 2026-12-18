@@ -28,8 +28,8 @@ export type MockLesson =
   | { type: "quiz"; title: string; seconds: number; questions: QuestionInput[] };
 
 export interface MockCourse {
+  /** Also how the seed finds the course again: its address is the id the service gives it (decision 0054). */
   title: string;
-  slug: string;
   category: { name: string; slug: string };
   summary: string;
   description: string;
@@ -39,7 +39,6 @@ export interface MockCourse {
 export const MOCK_COURSES: MockCourse[] = [
   {
     title: "Web Development Basics",
-    slug: "web-development-basics",
     category: { name: "Programming", slug: "programming" },
     summary: "Build your first web page with HTML, CSS and a little JavaScript.",
     description: "A short beginner course: the structure of a page, how to style it and how to make it react to clicks. No experience needed.",

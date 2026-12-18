@@ -79,7 +79,7 @@ function isOpen(needsAccount: boolean) {
             v-if="isOpen(lesson.needsAccount)"
             :class="lesson.needsAccount && unknown ? 'signed-in-only' : undefined"
             :href="lesson.href"
-            :data-testid="`outline-open-${lesson.slug}`"
+            :data-testid="`outline-open-${lesson.id}`"
             class="shrink-0 text-sm text-default underline"
           >
             Open

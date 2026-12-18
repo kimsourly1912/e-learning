@@ -13,7 +13,8 @@ export const catalogCategoryViewSchema = v.object({
 });
 
 export const catalogCourseViewSchema = v.object({
-  slug: v.string(),
+  /** The course's id: its page is /courses/<id> (courseHref). */
+  id: v.string(),
   title: v.string(),
   summary: v.string(),
   coverUrl: v.nullable(v.string()),

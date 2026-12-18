@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { courseHref } from "#shared/utils/lesson-pages";
 import type { CourseSummaryView } from "#shared/contracts/course";
 import { CategoryManager, NewCourseForm, useAuthorErrors } from "~/features/authoring";
 import { FixCertificateName } from "~/features/certificates";
@@ -178,7 +179,7 @@ onMounted(load);
                   {{ course.title }}
                 </NuxtLink>
                 <p class="truncate text-xs text-muted sm:text-sm">
-                  /{{ course.slug }}
+                  {{ courseHref(course.id) }}
                 </p>
               </div>
               <CourseStatusBadge :status="course.status" />

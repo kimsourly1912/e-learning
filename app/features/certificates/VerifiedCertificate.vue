@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { courseHref } from "#shared/utils/lesson-pages";
 import type { CertificateVerifyView } from "#shared/contracts/certificate";
 import { formatIssuedOn } from "./format";
 
@@ -7,7 +8,7 @@ import { formatIssuedOn } from "./format";
 
 const props = defineProps<{ certificate: CertificateVerifyView }>();
 
-const courseLink = computed(() => (props.certificate.courseSlug ? `/courses/${props.certificate.courseSlug}` : "/courses"));
+const courseLink = computed(() => (props.certificate.courseId ? courseHref(props.certificate.courseId) : "/courses"));
 </script>
 
 <template>

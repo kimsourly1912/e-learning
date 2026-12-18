@@ -120,9 +120,9 @@ export const lessons = sqliteTable(
     videoRef: text("video_ref"),
     // Hidden, like courses.slug: written from the title, not unique, never shown (decision 0054).
     slug: text("slug").notNull(),
-    // Unused since M20 (decision 0054): nothing reads or writes it. Part B's migration 0016 drops it; it stays one
-    // deploy because migrations run before the new code (server/AGENTS.md).
-    slugLockedAt: integer("slug_locked_at"),
+    // The column slug_locked_at is still in the database but not here, so no query names it: part B's migration 0016
+    // drops it while this code is live (migrations run before the new code, server/AGENTS.md). The 0015 snapshot still
+    // lists it, so `pnpm db:generate` writes that drop.
     // Search snippet, up to 160 characters. Empty means the first paragraph is used.
     description: text("description").notNull().default(""),
     // Markdown (Comark syntax), checked against the allowlist on every save (markdown.rules.ts, decision 0046).

@@ -36,7 +36,6 @@ export function listPublishedCourseRows(options: ListPublishedCoursesOptions) {
   return db
     .select({
       id: courses.id,
-      slug: courses.slug,
       title: courses.title,
       summary: courses.summary,
       coverKey: courses.coverKey,
@@ -87,13 +86,12 @@ export function listVisibleLessonTotals(db: Db) {
     .all();
 }
 
-/** A published course by slug, with its category; undefined for a missing, draft or unpublished course. */
-export function findPublishedCourseBySlug(options: { db: Db; slug: string }) {
-  const { db, slug } = options;
+/** A published course by id, with its category; undefined for a missing, draft or unpublished course. */
+export function findPublishedCourse(options: { db: Db; id: string }) {
+  const { db, id } = options;
   return db
     .select({
       id: courses.id,
-      slug: courses.slug,
       title: courses.title,
       summary: courses.summary,
       description: courses.description,
@@ -103,11 +101,11 @@ export function findPublishedCourseBySlug(options: { db: Db; slug: string }) {
     })
     .from(courses)
     .innerJoin(categories, eq(categories.id, courses.categoryId))
-    .where(and(eq(courses.slug, slug), publishedCourse))
+    .where(and(eq(courses.id, id), publishedCourse))
     .get();
 }
 
-export type PublicCourseRow = NonNullable<Awaited<ReturnType<typeof findPublishedCourseBySlug>>>;
+export type PublicCourseRow = NonNullable<Awaited<ReturnType<typeof findPublishedCourse>>>;
 
 /** The course's visible lessons with their section, in outline order (section order, then lesson order). */
 export function listVisibleLessonsOfCourse(options: { db: Db; courseId: string }) {
@@ -115,7 +113,6 @@ export function listVisibleLessonsOfCourse(options: { db: Db; courseId: string }
   return db
     .select({
       id: lessons.id,
-      slug: lessons.slug,
       type: lessons.type,
       title: lessons.title,
       durationSeconds: lessons.durationSeconds,
@@ -133,44 +130,43 @@ export type VisibleLessonRow = Awaited<ReturnType<typeof listVisibleLessonsOfCou
 
 export interface PublishedLessonAddressOptions {
   db: Db;
-  courseSlug: string;
-  /** Find the lesson by its slug, or by its id (old player addresses). */
-  lesson: { slug: string } | { id: string };
+  courseId: string;
+  lessonId: string;
 }
 
 /**
- * A visible lesson of a published course, by course slug and the lesson's slug or id, with what its address needs.
- * One query, for the address redirects that run before a page renders (M16). Undefined for anything else.
+ * A visible lesson of this published course (the lesson must belong to it), with its type: what the address redirects
+ * need before a page renders (M16). One query. Undefined for anything else.
  */
 export function findPublishedLessonAddress(options: PublishedLessonAddressOptions) {
-  const { db, courseSlug, lesson } = options;
+  const { db, courseId, lessonId } = options;
   return db
-    .select({ id: lessons.id, slug: lessons.slug, type: lessons.type })
+    .select({ id: lessons.id, type: lessons.type })
     .from(lessons)
     .innerJoin(sections, eq(sections.id, lessons.sectionId))
     .innerJoin(courses, eq(courses.id, lessons.courseId))
-    .where(and(eq(courses.slug, courseSlug), publishedCourse, "slug" in lesson ? eq(lessons.slug, lesson.slug) : eq(lessons.id, lesson.id), visibleLessonSql()))
+    .where(and(eq(lessons.id, lessonId), eq(lessons.courseId, courseId), publishedCourse, visibleLessonSql()))
     .get();
 }
 
-/** Published courses' slugs and last change, newest publish first (the sitemap). */
-export function listPublishedCourseSlugs(db: Db) {
+/** Published courses' ids and last change, newest publish first (the sitemap). */
+export function listPublishedCourseIds(db: Db) {
   return db
-    .select({ slug: courses.slug, updatedAt: courses.updatedAt })
+    .select({ id: courses.id, updatedAt: courses.updatedAt })
     .from(courses)
     .where(publishedCourse)
     .orderBy(desc(courses.publishedAt), desc(courses.id))
     .all();
 }
 
-/** Visible document lessons of published courses with their slugs and last change, in outline order (the sitemap). */
+/** Visible document lessons of published courses with their ids and last change, in outline order (the sitemap). */
 export function listPublicDocumentLessons(db: Db) {
   return db
-    .select({ courseSlug: courses.slug, slug: lessons.slug, updatedAt: lessons.updatedAt })
+    .select({ courseId: courses.id, id: lessons.id, updatedAt: lessons.updatedAt })
     .from(lessons)
     .innerJoin(sections, eq(sections.id, lessons.sectionId))
     .innerJoin(courses, eq(courses.id, lessons.courseId))
     .where(and(publishedCourse, eq(lessons.type, "document"), visibleLessonSql()))
-    .orderBy(asc(courses.slug), asc(sections.sortOrder), asc(sections.id), asc(lessons.sortOrder), asc(lessons.id))
+    .orderBy(desc(courses.publishedAt), desc(courses.id), asc(sections.sortOrder), asc(sections.id), asc(lessons.sortOrder), asc(lessons.id))
     .all();
 }

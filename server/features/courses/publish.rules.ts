@@ -32,12 +32,3 @@ export function canPublish(status: CourseStatus) {
 export function canUnpublish(status: CourseStatus) {
   return status === "published";
 }
-
-/**
- * The slug is locked once the course was first published, also after an unpublish (decision 0020): old links and
- * search results keep working. To allow slug changes again, return false here and drop the courses_slug_locked
- * trigger (steps in decision 0020).
- */
-export function isSlugLocked(course: { publishedAt: number | null }) {
-  return course.publishedAt !== null;
-}

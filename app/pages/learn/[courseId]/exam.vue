@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { ExamView } from "#shared/contracts/exam";
+import { parseExamPath } from "#shared/utils/lesson-pages";
 import { useSignedIn } from "~/features/auth";
 import { signInPath } from "~/features/catalog";
 import { CertificateDownloadButton, verifyPath } from "~/features/certificates";
@@ -17,7 +18,8 @@ const route = useRoute();
 const rpc = useRpc();
 const toast = useToast();
 const signedIn = useSignedIn();
-const courseSlug = computed(() => String(route.params.courseSlug ?? ""));
+// The course id from the address (decision 0054): a well-formed UUID, lower-cased; anything else is a 404.
+const courseId = computed(() => parseExamPath(route.path)?.courseId ?? null);
 
 const view = ref<ExamView | null>(null);
 const loadFailed = ref(false);
@@ -30,8 +32,12 @@ const NOT_FOUND_CODES = ["COURSE_NOT_FOUND", "VALIDATION_FAILED"];
 
 async function load() {
   loadFailed.value = false;
+  if (!courseId.value) {
+    showError({ statusCode: 404, statusMessage: "Course not found" });
+    return;
+  }
   try {
-    view.value = await rpc.exam.get({ courseSlug: courseSlug.value });
+    view.value = await rpc.exam.get({ courseId: courseId.value });
     signedIn.value = true;
     await loadNameLock();
   } catch (caught) {
@@ -73,7 +79,7 @@ const START_MESSAGES: Record<string, string> = {
 async function start() {
   starting.value = true;
   try {
-    view.value = await rpc.exam.start({ courseSlug: courseSlug.value });
+    view.value = await rpc.exam.start({ courseId: courseId.value ?? "" });
     window.scrollTo({ top: 0 });
   } catch (caught) {
     const code = rpcErrorCode(caught);
@@ -150,7 +156,7 @@ const needsName = computed(() => view.value?.status === "ready" && (view.value.c
         <ExamTry
           v-if="view.status === 'open' && view.openTry"
           :key="view.openTry.id"
-          :course-slug="view.course.slug"
+          :course-id="view.course.id"
           :open-try="view.openTry"
           :server-now="view.serverNow"
           @finished="onFinished"

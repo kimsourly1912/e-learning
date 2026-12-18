@@ -9,7 +9,6 @@ import type { CategoryRow } from "./categories.repository";
 import type { CourseRow } from "./courses.repository";
 import { fileUrl } from "./files.rules";
 import type { LessonRow, LessonSummaryRow } from "./lessons.repository";
-import { isSlugLocked } from "./publish.rules";
 import type { QuestionRow } from "./questions.repository";
 import { decodeQuestion } from "./questions.rules";
 import type { SectionRow } from "./sections.repository";
@@ -78,7 +77,6 @@ export function toCourseView(parts: CourseViewParts): CourseView {
     examPoolMinimum: examPoolMinimum(course.examQuestionsPerTry),
     publishProblems,
     publishedAt: course.publishedAt,
-    slugLocked: isSlugLocked(course),
     version: course.version,
     sections: sectionViews,
   };
@@ -92,7 +90,6 @@ export function toLessonView(row: LessonRow): LessonView {
     type: row.type,
     title: row.title,
     slug: row.slug,
-    slugLocked: row.slugLockedAt !== null,
     description: row.description,
     durationSeconds: row.durationSeconds,
     video: row.videoSource && row.videoRef ? { source: row.videoSource, ref: row.videoRef } : null,
@@ -107,7 +104,6 @@ export function toLessonFile(row: LessonRow): LessonExportDocumentView {
   const text = writeLessonFile({
     frontMatter: {
       title: row.title,
-      slug: row.slug,
       description: row.description,
       minutes: minutesFromSeconds(row.durationSeconds),
       version: row.version,

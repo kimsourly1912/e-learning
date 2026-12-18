@@ -8,7 +8,6 @@ import {
   idSchema,
   LESSON_TYPES,
   PUBLISH_PROBLEMS,
-  slugSchema,
 } from "#shared/courses";
 import { examQuestionsPerTrySchema } from "#shared/questions";
 import { contractBase } from "./base";
@@ -20,6 +19,7 @@ export const COURSE_STATUSES = ["draft", "published", "unpublished"] as const;
 
 export const courseSummaryViewSchema = v.object({
   id: v.string(),
+  /** Hidden, made from the title; not an address (decision 0054). Part B stops showing it. */
   slug: v.string(),
   title: v.string(),
   status: v.picklist(COURSE_STATUSES),
@@ -50,6 +50,7 @@ export const sectionViewSchema = v.object({
 /** One course with its live sections and lessons, in order. Removed ones are left out. */
 export const courseViewSchema = v.object({
   id: v.string(),
+  /** Hidden, made from the title; not an address (decision 0054). Part B stops showing it. */
   slug: v.string(),
   title: v.string(),
   summary: v.string(),
@@ -66,8 +67,6 @@ export const courseViewSchema = v.object({
   /** Why the course can't be published yet; empty when it can. */
   publishProblems: v.array(v.picklist(PUBLISH_PROBLEMS)),
   publishedAt: v.nullable(v.number()),
-  /** True once the course was first published: the slug can't change (decision 0020). */
-  slugLocked: v.boolean(),
   version: v.number(),
   sections: v.array(sectionViewSchema),
 });
@@ -76,14 +75,12 @@ export const courseGetInputSchema = v.strictObject({ id: idSchema });
 
 export const courseCreateInputSchema = v.strictObject({
   title: courseTitleSchema,
-  slug: slugSchema,
 });
 
 export const courseUpdateInputSchema = v.strictObject({
   id: idSchema,
   expectedVersion: expectedVersionSchema,
   title: courseTitleSchema,
-  slug: slugSchema,
   summary: courseSummarySchema,
   description: courseDescriptionSchema,
   categoryId: v.nullable(idSchema),
@@ -102,7 +99,6 @@ export const courseCoverInputSchema = v.strictObject({
 /** One lesson in the public outline. Never carries content, questions, files or author fields. */
 export const publicLessonViewSchema = v.object({
   id: v.string(),
-  slug: v.string(),
   type: v.picklist(LESSON_TYPES),
   title: v.string(),
   durationSeconds: v.number(),
@@ -110,7 +106,7 @@ export const publicLessonViewSchema = v.object({
   needsAccount: v.boolean(),
   /**
    * Where the outline links (shared/utils/lesson-pages.ts lessonHref): a document's public page
-   * (/courses/<course>/<lesson>, a plain link search engines follow), else the player (/learn/<course>/<id>).
+   * (/courses/<course id>/<lesson id>, a plain link search engines follow), else the player (/learn/<course id>/<lesson id>).
    */
   href: v.string(),
 });
@@ -125,7 +121,7 @@ export const publicSectionViewSchema = v.object({
  * with no live questions are left out, and so are sections left with no lessons. No exam or question data.
  */
 export const publicCourseViewSchema = v.object({
-  slug: v.string(),
+  id: v.string(),
   title: v.string(),
   summary: v.string(),
   description: v.string(),
@@ -138,7 +134,7 @@ export const publicCourseViewSchema = v.object({
   sections: v.array(publicSectionViewSchema),
 });
 
-export const coursePublicInputSchema = v.strictObject({ slug: slugSchema });
+export const coursePublicInputSchema = v.strictObject({ id: idSchema });
 
 export type CourseSummaryView = v.InferOutput<typeof courseSummaryViewSchema>;
 export type CourseView = v.InferOutput<typeof courseViewSchema>;
@@ -168,7 +164,7 @@ export const courseContract = {
   /** published -> unpublished. Learners who started it can still finish it (from M8). */
   unpublish: contractBase.meta({ policy: "course.unpublish" }).input(courseVersionInputSchema).output(courseViewSchema),
   /**
-   * Anyone: a published course by slug, for its public page. 404 COURSE_NOT_FOUND for a missing, draft or
+   * Anyone: a published course by id, for its public page. 404 COURSE_NOT_FOUND for a missing, draft or
    * unpublished course. GET, like catalog.list, so server-rendered pages can call it.
    */
   getPublic: contractBase

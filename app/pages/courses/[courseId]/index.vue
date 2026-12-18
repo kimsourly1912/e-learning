@@ -3,9 +3,10 @@ import { formatEstimatedTime } from "#shared/catalog";
 import { EXAM_PASS_PERCENT } from "#shared/exams";
 import { AdUnit, useAdSense } from "~/features/ads";
 import { useAccountView, useSignedIn, useSignedInKnown } from "~/features/auth";
-import { AccountBenefits, catalogPath, lessonPath, PublicOutline } from "~/features/catalog";
+import { AccountBenefits, catalogPath, PublicOutline } from "~/features/catalog";
 import { CourseProgress, useMeCourses } from "~/features/me";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
+import { courseHref, parseCoursePath, playerLessonPath } from "#shared/utils/lesson-pages";
 
 // A course page (server-rendered, cached briefly): description, outline with locks, what an account gets and
 // "Start learning free" (spec "Catalog and course pages", sign-up prompts 1 and 3). Missing, draft and
@@ -20,15 +21,17 @@ const signedIn = useSignedIn();
 const { showMember, showVisitor, memberClass, visitorClass } = useAccountView();
 const known = useSignedInKnown();
 const rpc = useRpc();
-const slug = computed(() => String(route.params.slug ?? ""));
+// The course id from the address (decision 0054): a well-formed UUID, lower-cased; anything else is a 404.
+const courseId = computed(() => parseCoursePath(route.path)?.courseId ?? null);
 
-// Not found (missing, draft, unpublished or a malformed slug) comes back as null; useAsyncData wraps other errors
+// Not found (missing, draft, unpublished or a malformed id) comes back as null; useAsyncData wraps other errors
 // in its own error, which loses the API's code.
 const { data: course, error } = await useAsyncData(
-  () => `course:${slug.value}`,
+  () => `course:${courseId.value ?? ""}`,
   async () => {
+    if (!courseId.value) return null;
     try {
-      return await rpc.course.getPublic({ slug: slug.value });
+      return await rpc.course.getPublic({ id: courseId.value });
     } catch (caught) {
       if (["COURSE_NOT_FOUND", "VALIDATION_FAILED"].includes(rpcErrorCode(caught))) return null;
       throw caught;
@@ -47,8 +50,8 @@ const facts = computed(() => {
   return `${lessonCount === 1 ? "1 lesson" : `${lessonCount} lessons`} · about ${formatEstimatedTime(estimatedSeconds)}`;
 });
 // After the page loads in the browser: this learner's progress in the course, if they started it.
-const { progressOf } = useMeCourses(() => (course.value ? [course.value.slug] : []));
-const progress = computed(() => (course.value ? progressOf(course.value.slug) : null));
+const { progressOf } = useMeCourses(() => (course.value ? [course.value.id] : []));
+const progress = computed(() => (course.value ? progressOf(course.value.id) : null));
 // The lesson's own address from the outline (a document's public page, else the player); the player address for a
 // lesson the outline doesn't list, which the server sends on if it has moved.
 const startPath = computed(() => {
@@ -56,10 +59,10 @@ const startPath = computed(() => {
   const lessonId = progress.value?.continueLessonId ?? course.value.firstLessonId;
   if (!lessonId) return null;
   const listed = course.value.sections.flatMap((section) => section.lessons).find((lesson) => lesson.id === lessonId);
-  return listed?.href ?? lessonPath(course.value.slug, lessonId);
+  return listed?.href ?? playerLessonPath({ courseId: course.value.id, lessonId });
 });
 
-const pageUrl = computed(() => `${siteUrl}/courses/${slug.value}`);
+const pageUrl = computed(() => `${siteUrl}${courseHref(course.value?.id ?? courseId.value ?? "")}`);
 useSeoMeta({
   title: () => `${course.value?.title ?? "Course"} · E-learning`,
   description: () => course.value?.summary || course.value?.description.slice(0, 160) || "A free course on E-learning.",

@@ -5,7 +5,7 @@ import { rpcErrorCode, useRpc } from "~/utils/rpc";
 // never from a public link; the button is only shown where the server said the caller may have it.
 
 const props = defineProps<{
-  courseSlug: string;
+  courseId: string;
   lessonId: string;
 }>();
 
@@ -15,11 +15,12 @@ const downloading = ref(false);
 async function downloadPdf() {
   downloading.value = true;
   try {
-    const file = await useRpc().document.download({ courseSlug: props.courseSlug, lessonId: props.lessonId });
+    const file = await useRpc().document.download({ courseId: props.courseId, lessonId: props.lessonId });
     const url = URL.createObjectURL(file);
     const link = window.document.createElement("a");
     link.href = url;
-    link.download = `${props.courseSlug}.pdf`;
+    // The server names the file after the course title (document.download).
+    link.download = file.name || "lesson.pdf";
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
   } catch (error) {

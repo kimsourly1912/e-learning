@@ -4,10 +4,11 @@ import { findLessonRedirect } from "#server/features/courses";
 import { logError } from "#server/utils/log";
 import { isPublicLessonPage } from "#shared/utils/lesson-pages";
 
-// Lesson address redirects (M16), sent before any page renders:
-// - /learn/<course>/<lesson id> of a document in a published course: 301 to /courses/<course>/<lesson slug>.
-// - /courses/<course>/<lesson slug> of a video or quiz lesson: 302 to /learn/<course>/<lesson id>, so a player lesson
-//   never renders as an ad page (decision 0037).
+// Lesson address redirects (M16, keyed by ids since decision 0054), sent before any page renders:
+// - /learn/<course id>/<lesson id> of a document in a published course: 301 to /courses/<course id>/<lesson id>.
+// - /courses/<course id>/<lesson id> of a video or quiz lesson: 302 to /learn/<course id>/<lesson id>, so a player
+//   lesson never renders as an ad page (decision 0037).
+// Both keep the query string. There are no rename redirects: an id never changes.
 // Both are full page loads by nature, which the ad and player CSPs need. Anything else, and any failure of the lookup
 // (logged), goes on to the page, which shows its own 404 or the player. The service sets each redirect's cache time
 // (a 301 is kept an hour at most).

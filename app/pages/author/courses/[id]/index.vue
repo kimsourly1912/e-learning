@@ -11,7 +11,6 @@ import {
   coverFileSchema,
   courseSummarySchema,
   courseTitleSchema,
-  slugSchema,
 } from "#shared/courses";
 import type { PublishProblem } from "#shared/courses";
 import { EXAM_QUESTIONS_PER_TRY_MAX, EXAM_QUESTIONS_PER_TRY_MIN, examQuestionsPerTrySchema } from "#shared/questions";
@@ -22,7 +21,7 @@ import {
   publishProblemMessage,
   useAuthorErrors,
 } from "~/features/authoring";
-import { lessonPath } from "~/features/catalog";
+import { courseHref, playerLessonPath } from "#shared/utils/lesson-pages";
 import { useConfirm } from "~/utils/confirm";
 import { useAuthorDraft, useAuthorLeaveGuard } from "~/utils/author-leave";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
@@ -120,7 +119,8 @@ const hasUnsavedChanges = computed(() => leaveGuard?.hasUnsavedChanges.value ?? 
 // The same field schemas the server uses, for early messages only.
 const detailsSchema = v.object({
   title: courseTitleSchema,
-  slug: slugSchema,
+  // Shown only, never sent: the hidden slug comes from the title (decision 0054). Part B removes the box.
+  slug: v.string(),
   summary: courseSummarySchema,
   description: courseDescriptionSchema,
   categoryId: v.string(),
@@ -201,7 +201,10 @@ async function saveDetails(event: FormSubmitEvent<v.InferOutput<typeof detailsSc
     const view = await useRpc().course.update({
       id: courseId,
       expectedVersion: formVersion.value,
-      ...event.data,
+      title: event.data.title,
+      summary: event.data.summary,
+      description: event.data.description,
+      examQuestionsPerTry: event.data.examQuestionsPerTry,
       categoryId: event.data.categoryId === NO_CATEGORY ? null : event.data.categoryId,
     });
     course.value = view;
@@ -372,10 +375,10 @@ onMounted(load);
           <p class="mt-1 text-sm text-muted">
             <NuxtLink
               v-if="course.status === 'published'"
-              :to="`/courses/${course.slug}`"
+              :to="courseHref(course.id)"
               class="inline-flex items-center gap-0.5 break-all hover:text-highlighted hover:underline"
             >
-              /{{ course.slug }}
+              {{ courseHref(course.id) }}
               <UIcon
                 name="i-lucide-arrow-up-right"
                 class="size-3.5 shrink-0"
@@ -384,14 +387,14 @@ onMounted(load);
             <span
               v-else
               class="break-all"
-            >/{{ course.slug }}</span> · {{ outlineLine }}
+            >{{ courseHref(course.id) }}</span> · {{ outlineLine }}
           </p>
         </template>
         <template #actions>
           <!-- The lesson player has its own CSP (YouTube and Vimeo): a plain link, a full page load. -->
           <UButton
             v-if="previewLessonId"
-            :href="lessonPath(course.slug, previewLessonId)"
+            :href="playerLessonPath({ courseId: course.id, lessonId: previewLessonId })"
             external
             color="neutral"
             variant="outline"
@@ -483,16 +486,12 @@ onMounted(load);
               <UFormField
                 label="Slug"
                 name="slug"
-                :help="course.slugLocked
-                  ? 'Locked: the course was published, so its address stays the same and old links keep working.'
-                  : 'The course page address. It locks when the course is first published.'"
+                help="Made from the title when you save. The course address uses its id, so it never changes."
               >
                 <UInput
                   v-model="form.slug"
-                  maxlength="80"
                   class="w-full"
-                  :disabled="course.slugLocked"
-                  :leading-icon="course.slugLocked ? 'i-lucide-lock' : undefined"
+                  disabled
                   data-testid="course-slug"
                 />
               </UFormField>
@@ -720,7 +719,7 @@ onMounted(load);
                   <div class="space-y-3">
                     <div>
                       <p class="font-semibold">{{ course.title }}</p>
-                      <p class="break-all text-sm text-muted">/courses/{{ course.slug }}</p>
+                      <p class="break-all text-sm text-muted">{{ courseHref(course.id) }}</p>
                     </div>
                     <ul class="space-y-2 text-sm">
                       <li>{{ outlineLine }}</li>

@@ -10,7 +10,7 @@ const ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 /** Keeps the list small; a visitor rarely watches more before signing up. */
 const MAX_WATCHED = 500;
 
-/** Watched video lesson ids, each with its course slug. */
+/** Watched video lesson ids, each with its course id (a course slug in lists saved before M20; only the key is read). */
 export type WatchedVideos = Record<string, string>;
 
 function readJson(storage: Storage, key: string): unknown {
@@ -34,16 +34,16 @@ export function readWatchedVideos(): WatchedVideos {
   const value = readJson(localStorage, WATCHED_KEY);
   if (typeof value !== "object" || value === null) return {};
   const watched: WatchedVideos = {};
-  for (const [lessonId, courseSlug] of Object.entries(value)) {
-    if (ID_PATTERN.test(lessonId) && typeof courseSlug === "string") watched[lessonId] = courseSlug;
+  for (const [lessonId, courseId] of Object.entries(value)) {
+    if (ID_PATTERN.test(lessonId) && typeof courseId === "string") watched[lessonId] = courseId;
   }
   return watched;
 }
 
-export function rememberWatchedVideo(lessonId: string, courseSlug: string) {
+export function rememberWatchedVideo(lessonId: string, courseId: string) {
   const watched = readWatchedVideos();
-  if (watched[lessonId] === courseSlug || Object.keys(watched).length >= MAX_WATCHED) return;
-  watched[lessonId] = courseSlug;
+  if (watched[lessonId] === courseId || Object.keys(watched).length >= MAX_WATCHED) return;
+  watched[lessonId] = courseId;
   writeJson(localStorage, WATCHED_KEY, watched);
 }
 

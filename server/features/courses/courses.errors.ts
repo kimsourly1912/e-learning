@@ -23,7 +23,7 @@ export function lessonNotFoundError() {
   return appError("LESSON_NOT_FOUND", { status: 404, message: "Lesson not found" });
 }
 
-/** Another category or course already uses this slug. Caught from the unique index. */
+/** Another category already uses this slug. Caught from the unique index (course and lesson slugs aren't unique, 0054). */
 export function slugTakenError() {
   return appError("SLUG_TAKEN", { status: 409, message: "That slug is already used" });
 }
@@ -76,16 +76,6 @@ export function documentInvalidError(problems: readonly { code: string; element:
   return appError("DOCUMENT_INVALID", { status: 400, message: "The document has parts that aren't allowed", data: { problems } });
 }
 
-/** A lesson's slug is locked once the lesson first became public (decision 0047). */
-export function lessonSlugLockedError() {
-  return appError("SLUG_LOCKED", { status: 409, message: "The slug can't change after the lesson was first public" });
-}
-
-/** Another lesson of the course (removed ones too) has this slug. Caught from the unique index. */
-export function lessonSlugTakenError() {
-  return appError("SLUG_TAKEN", { status: 409, message: "Another lesson of this course uses that slug" });
-}
-
 export function documentTooLargeError() {
   return appError("DOCUMENT_TOO_LARGE", { status: 400, message: "The document is too large" });
 }
@@ -129,11 +119,6 @@ export function courseNotReadyError(problems: readonly string[]) {
 /** A wrong status change: publishing a published course, or unpublishing one that isn't published. */
 export function invalidCourseStateError(message: string) {
   return sharedError("INVALID_STATE", { message });
-}
-
-/** The slug is locked once the course was first published (decision 0020). */
-export function slugLockedError() {
-  return appError("SLUG_LOCKED", { status: 409, message: "The slug can't change after the course was first published" });
 }
 
 /**

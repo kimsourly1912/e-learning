@@ -22,12 +22,14 @@ export interface ImportOptions {
   current: ImportCurrent;
 }
 
-/** The values the form takes from the file. */
+/**
+ * The values the form takes from the file. A `slug` line is never applied: the site makes the address (decision 0054),
+ * so Save never sends one.
+ */
 export function importedFields(options: ImportOptions) {
   const { frontMatter, current } = options;
   return {
     title: frontMatter.title,
-    slug: frontMatter.slug ?? current.slug,
     description: frontMatter.description ?? current.description,
     durationSeconds:
       frontMatter.minutes === undefined
@@ -46,7 +48,7 @@ export interface ImportVersionOptions {
 /**
  * The version Save sends after an import (expectedVersion). The file's version guards its body. The fields the file
  * leaves out keep the page's values, so the page's version must guard them too: the lower of the two. A file from an
- * older version gets the 409; so does a file newer than the page, which would otherwise put the page's older slug,
+ * older version gets the 409; so does a file newer than the page, which would otherwise put the page's older
  * description or length back over the newer ones without a word.
  */
 export function importVersion(options: ImportVersionOptions) {
@@ -94,7 +96,8 @@ export function describeImport(options: ImportOptions): ImportRow[] {
   const text = (value: string) => (value === "" ? "(empty)" : value);
   return [
     row({ label: "Title", from: current.title, to: next.title, present: true }),
-    row({ label: "Slug", from: current.slug, to: next.slug, present: frontMatter.slug !== undefined }),
+    // The lesson always keeps its slug (an import never applies it). Part B removes this row.
+    row({ label: "Slug", from: current.slug, to: current.slug, present: false }),
     row({ label: "Description", from: text(current.description), to: text(next.description), present: frontMatter.description !== undefined }),
     row({ label: "Length", from: minutesText(current.durationSeconds), to: minutesText(next.durationSeconds), present: frontMatter.minutes !== undefined }),
     {

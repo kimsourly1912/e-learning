@@ -7,7 +7,6 @@ import {
   lessonImageFileSchema,
   lessonPdfFileSchema,
   lessonTitleSchema,
-  slugSchema,
   videoSchema,
 } from "#shared/courses";
 import { documentProblemSchema, documentTreeSchema, lessonDescriptionSchema } from "#shared/documents";
@@ -24,10 +23,8 @@ export const lessonViewSchema = v.object({
   sectionId: v.string(),
   type: v.picklist(LESSON_TYPES),
   title: v.string(),
-  /** The lesson's address in its course (M16 serves it). Set from the title at creation, unique per course. */
+  /** Hidden, made from the title; not an address (decision 0054). Part B stops showing it. */
   slug: v.string(),
-  /** True once the lesson was first public (M16): the slug can't change any more. */
-  slugLocked: v.boolean(),
   /** Search snippet, up to 160 characters; empty means the first paragraph. */
   description: v.string(),
   durationSeconds: v.number(),
@@ -66,16 +63,15 @@ export const lessonCreateInputSchema = v.variant("type", [
  * Fields that don't fit the lesson's type are refused by the service (400 LESSON_FIELDS_DONT_FIT). A document with
  * anything not on the allowlist is refused with 400 DOCUMENT_INVALID, data `{ problems }` (every problem), one over
  * 100,000 characters (or too deep or too many parts) with 400 DOCUMENT_TOO_LARGE. A document that adds an image no
- * longer stored is refused with 409 IMAGE_MISSING, data `{ srcs }` (M13: unsaved uploads go after 7 days). A slug
- * change after the lesson was first public is 409 SLUG_LOCKED; one another lesson of the course has is 409 SLUG_TAKEN.
- * Leaving `slug`, `description` or `documentBody` out keeps the stored value.
+ * longer stored is refused with 409 IMAGE_MISSING, data `{ srcs }` (M13: unsaved uploads go after 7 days). There is no
+ * slug input: the server writes the hidden slug from the title (decision 0054). Leaving `description` or `documentBody`
+ * out keeps the stored value.
  */
 export const lessonUpdateInputSchema = v.strictObject({
   id: idSchema,
   expectedVersion: expectedVersionSchema,
   title: lessonTitleSchema,
   durationSeconds: durationSecondsSchema,
-  slug: v.optional(slugSchema),
   description: v.optional(lessonDescriptionSchema),
   video: v.optional(videoSchema),
   /** Markdown. */
@@ -92,12 +88,12 @@ export const lessonPreviewDocumentViewSchema = v.object({
 });
 
 /**
- * A document lesson as a lesson file (format lesson/v1, M18): front matter (format, title, slug, description, minutes,
+ * A document lesson as a lesson file (format lesson/v1, M18): front matter (format, title, description, minutes,
  * version) and the stored body. Image paths stay as stored, so they work again only in the same lesson.
  */
 export const lessonExportDocumentViewSchema = v.object({
   format: v.literal(LESSON_FORMAT),
-  /** `<slug>.md`. */
+  /** The title as a file name (`<hidden slug>.md`); not an address. */
   fileName: v.string(),
   /** The whole file. */
   text: v.string(),
@@ -129,7 +125,7 @@ export const lessonPdfInputSchema = v.strictObject({
 
 export const lessonImageInputSchema = v.strictObject({ id: idSchema, file: lessonImageFileSchema });
 
-export const lessonPublicInputSchema = v.strictObject({ courseSlug: slugSchema, lessonSlug: slugSchema });
+export const lessonPublicInputSchema = v.strictObject({ courseId: idSchema, lessonId: idSchema });
 
 /** A link to the lesson before or after this one, in outline order (`href` as in the outline). */
 const lessonNeighbourSchema = v.nullable(v.object({ title: v.string(), type: v.picklist(LESSON_TYPES), href: v.string() }));
@@ -139,10 +135,9 @@ const lessonNeighbourSchema = v.nullable(v.object({ title: v.string(), type: v.p
  * the caller: whether they finished it, may download the PDF or see ticks comes from learn.lessonState after load.
  */
 export const publicLessonPageViewSchema = v.object({
-  course: v.object({ slug: v.string(), title: v.string(), coverUrl: v.nullable(v.string()) }),
+  course: v.object({ id: v.string(), title: v.string(), coverUrl: v.nullable(v.string()) }),
   lesson: v.object({
     id: v.string(),
-    slug: v.string(),
     title: v.string(),
     durationSeconds: v.number(),
     /** For the description meta tag: the lesson's own description, else the start of its text (at most 155 characters). */
@@ -152,7 +147,7 @@ export const publicLessonPageViewSchema = v.object({
     /** The render tree (shared/documents/index.ts DocumentTree). */
     document: documentTreeSchema,
   }),
-  /** The page's own address, for the canonical link: /courses/<course>/<lesson>. */
+  /** The page's own address, for the canonical link: /courses/<course id>/<lesson id>. */
   canonicalPath: v.string(),
   /** The course outline, as on the course page. */
   sections: v.array(v.object({ title: v.string(), lessons: v.array(publicLessonViewSchema) })),
@@ -203,9 +198,9 @@ export const lessonContract = {
     .input(lessonImageInputSchema)
     .output(v.object({ src: v.string() })),
   /**
-   * Anyone: a document lesson of a published course by course slug and lesson slug, for its public page (M16). 404
+   * Anyone: a document lesson of a published course by course id and lesson id, for its public page (M16). 404
    * COURSE_NOT_FOUND for a missing, draft or unpublished course; 404 LESSON_NOT_FOUND for a missing, removed or hidden
-   * lesson, and for a video or quiz lesson (their /courses/ address is a 302 to the player before any page renders).
+   * lesson, a lesson of another course, and for a video or quiz lesson (their /courses/ address is a 302 to the player before any page renders).
    * GET, like course.getPublic, so the server-rendered page can call it.
    */
   getPublic: contractBase

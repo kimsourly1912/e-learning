@@ -1,5 +1,6 @@
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { courses, lessons } from "#server/db/schema/courses";
+import { lessons } from "#server/db/schema/courses";
+import { hiddenSlugFromTitle } from "#shared/courses";
 import type { Db } from "#server/utils/db";
 
 // Reads run; writes return statements for runBatch. Writes to a lesson only touch live ones (removed_at null).
@@ -61,12 +62,6 @@ export async function listLessonFilesByIds(options: { db: Db; ids: string[] }) {
   return db.select(fileColumns).from(lessons).where(inArray(lessons.id, ids)).all();
 }
 
-/** Every slug in the course, removed lessons too (an old address must never point at another lesson). */
-export function listLessonSlugsOfCourse(options: { db: Db; courseId: string }) {
-  const { db, courseId } = options;
-  return db.select({ slug: lessons.slug }).from(lessons).where(eq(lessons.courseId, courseId)).all();
-}
-
 export function findLesson(options: { db: Db; id: string }) {
   const { db, id } = options;
   return db.select().from(lessons).where(eq(lessons.id, id)).get();
@@ -83,7 +78,6 @@ export interface InsertLessonOptions {
   sectionId: string;
   type: LessonRow["type"];
   title: string;
-  slug: string;
   durationSeconds: number;
   videoSource: LessonRow["videoSource"];
   videoRef: string | null;
@@ -92,20 +86,18 @@ export interface InsertLessonOptions {
 }
 
 /**
- * Adds the lesson at the end of its section. The two-column key refuses a section of another course. A lesson added to
- * a published course is public at once, so its slug is locked in the same statement (decision 0047): the course's
- * status is read inside the SQL, so a publish in another request can't slip between a read and this write.
+ * Adds the lesson at the end of its section. The two-column key refuses a section of another course. The hidden slug
+ * comes from the title (decision 0054); the lesson's address is its id.
  */
 export function insertLessonStatement(options: InsertLessonOptions) {
-  const { db, id, courseId, sectionId, type, title, slug, durationSeconds, videoSource, videoRef, documentBody, now } = options;
+  const { db, id, courseId, sectionId, type, title, durationSeconds, videoSource, videoRef, documentBody, now } = options;
   return db.insert(lessons).values({
     id,
     courseId,
     sectionId,
     type,
     title,
-    slug,
-    slugLockedAt: sql<number | null>`(select case when ${courses.status} = 'published' then ${now} end from ${courses} where ${courses.id} = ${courseId})`,
+    slug: hiddenSlugFromTitle({ title, fallback: "lesson" }),
     durationSeconds,
     videoSource,
     videoRef,
@@ -129,8 +121,8 @@ export function touchLiveQuizLessonStatement(options: { db: Db; id: string; cour
 }
 
 export interface LessonChanges {
+  /** A new title also rewrites the hidden slug, in the same statement. */
   title?: string;
-  slug?: string;
   description?: string;
   durationSeconds?: number;
   videoSource?: LessonRow["videoSource"];
@@ -154,9 +146,10 @@ export function updateLessonStatement(options: UpdateLessonOptions) {
   const { db, id, expectedVersion, changes, now } = options;
   const { moveToSectionId, ...fields } = changes;
   const move = moveToSectionId === undefined ? {} : { sectionId: moveToSectionId, sortOrder: nextSortOrder(moveToSectionId) };
+  const slug = fields.title === undefined ? {} : { slug: hiddenSlugFromTitle({ title: fields.title, fallback: "lesson" }) };
   return db
     .update(lessons)
-    .set({ ...fields, ...move, version: expectedVersion + 1, updatedAt: now })
+    .set({ ...fields, ...slug, ...move, version: expectedVersion + 1, updatedAt: now })
     .where(and(eq(lessons.id, id), eq(lessons.version, expectedVersion), isNull(lessons.removedAt)));
 }
 
@@ -224,17 +217,4 @@ export function softRemoveLessonsOfSectionStatement(options: { db: Db; sectionId
     .update(lessons)
     .set({ removedAt: now, version: sql`${lessons.version} + 1`, updatedAt: now })
     .where(and(eq(lessons.sectionId, sectionId), isNull(lessons.removedAt)));
-}
-
-/**
- * Locks the slug of every live lesson of the course that isn't locked yet (decision 0047). Put in the publish batch:
- * from then on the lessons are public at /courses/<course>/<lesson>. The version is left as it is, so an open author
- * tab keeps working; a slug change from it is refused with 409 SLUG_LOCKED (the service, then the trigger).
- */
-export function lockLessonSlugsOfCourseStatement(options: { db: Db; courseId: string; now: number }) {
-  const { db, courseId, now } = options;
-  return db
-    .update(lessons)
-    .set({ slugLockedAt: now })
-    .where(and(eq(lessons.courseId, courseId), isNull(lessons.removedAt), isNull(lessons.slugLockedAt)));
 }

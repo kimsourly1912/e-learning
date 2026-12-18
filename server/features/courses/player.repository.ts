@@ -11,19 +11,18 @@ import { visibleLessonSql } from "./catalog.repository";
 
 const playerCourseColumns = {
   id: courses.id,
-  slug: courses.slug,
   title: courses.title,
   status: courses.status,
   coverKey: courses.coverKey,
   examQuestionsPerTry: courses.examQuestionsPerTry,
 };
 
-export function findPlayerCourseBySlug(options: { db: Db; slug: string }) {
-  const { db, slug } = options;
-  return db.select(playerCourseColumns).from(courses).where(eq(courses.slug, slug)).get();
+export function findPlayerCourseById(options: { db: Db; id: string }) {
+  const { db, id } = options;
+  return db.select(playerCourseColumns).from(courses).where(eq(courses.id, id)).get();
 }
 
-export type PlayerCourseRow = NonNullable<Awaited<ReturnType<typeof findPlayerCourseBySlug>>>;
+export type PlayerCourseRow = NonNullable<Awaited<ReturnType<typeof findPlayerCourseById>>>;
 
 /** Courses by id, any status. The caller keeps the list under D1's 100 bound parameters. */
 export function listPlayerCoursesByIds(options: { db: Db; ids: string[] }) {
@@ -40,7 +39,7 @@ export function listVisibleLessonIdsOfCourses(options: { db: Db; courseIds: stri
   const { db, courseIds } = options;
   if (courseIds.length === 0) return Promise.resolve([]);
   return db
-    .select({ id: lessons.id, courseId: lessons.courseId, slug: lessons.slug, type: lessons.type })
+    .select({ id: lessons.id, courseId: lessons.courseId, type: lessons.type })
     .from(lessons)
     .innerJoin(sections, eq(sections.id, lessons.sectionId))
     .where(and(inArray(lessons.courseId, courseIds), visibleLessonSql()))
