@@ -9,8 +9,8 @@ import {
   DurationInput,
   FilePickButton,
   LESSON_TYPE_ICONS,
+  LessonBodyEditor,
   LessonQuizEditor,
-  MarkdownEditor,
   authoringErrorMessage,
   lessonEditFormSchema,
   missingImageNumbers,
@@ -22,8 +22,9 @@ import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
 // One lesson in the author area. The form remembers the lesson version it was filled from. A save from an older
 // tab gets 409: the page keeps the author's title, length, video and document text as typed, and replaces them with
-// the latest version only when the author chooses to, so a long document is never thrown away. A document is Markdown
-// text: the editor shows what the server will keep, and a save with anything not allowed is refused with the list.
+// the latest version only when the author chooses to, so a long document is never thrown away. A document is stored as
+// Markdown. The author edits it in the visual editor (M17) or, when a lesson can't open there without being changed, in
+// the Markdown box; a save with anything not allowed is refused, with each problem shown on its block or in the list.
 
 definePageMeta({ layout: "author" });
 useSeoMeta({ title: "Edit lesson · E-learning", robots: "noindex" });
@@ -39,11 +40,19 @@ const blocked = ref<string | null>(null);
 const saving = ref(false);
 const uploading = ref(false);
 const form = reactive({ title: "", durationSeconds: 0, videoLink: "", slug: "", description: "" });
+/** The lesson's Markdown: as last saved, or as typed in the Markdown box. The visual editor holds its own document. */
 const documentBody = ref("");
+/** The Markdown the server has (what a save without changes would send). */
+const savedBody = ref("");
 const savedForm = ref("");
+/** The fields next to the text (title, length, slug, description...), as filled and as typed. */
+const savedFields = ref("");
+const currentFields = computed(() => JSON.stringify(form));
 const currentForm = computed(() => JSON.stringify({ ...form, documentBody: documentBody.value }));
-useAuthorDraft(() => !!savedForm.value && currentForm.value !== savedForm.value);
-const editor = useTemplateRef<InstanceType<typeof MarkdownEditor>>("editor");
+const editor = useTemplateRef<InstanceType<typeof LessonBodyEditor>>("editor");
+useAuthorDraft(() => !!savedForm.value && (currentForm.value !== savedForm.value || editor.value?.visualDirty === true));
+/** Changes with each fresh start of the editor (loading the latest version), which opens it again from the saved text. */
+const editorKey = ref(0);
 const formVersion = ref(0);
 /** True after a 409 while the form still holds edits made on an older version. */
 const conflict = ref(false);
@@ -63,6 +72,8 @@ function fill(view: LessonView) {
   form.slug = view.slug;
   form.description = view.description;
   documentBody.value = view.documentBody ?? "";
+  savedBody.value = documentBody.value;
+  savedFields.value = currentFields.value;
   formVersion.value = view.version;
   savedForm.value = currentForm.value;
 }
@@ -90,6 +101,7 @@ async function showLatestAfterConflict() {
 /** The author chose to drop their edits and continue from the latest version. */
 function loadLatest() {
   if (lesson.value) fill(lesson.value);
+  editorKey.value += 1;
   conflict.value = false;
 }
 
@@ -101,15 +113,28 @@ async function save(event: FormSubmitEvent<LessonEditFormData>) {
   saving.value = true;
   missingSrcs.value = [];
   try {
+    // A document's text comes from the visual editor, converted and checked here (a refusal is shown on its block), or
+    // from the Markdown box as typed. Nothing changed anywhere: nothing is sent.
+    let body = documentBody.value;
+    if (lesson.value.type === "document" && editor.value) {
+      const collected = await editor.value.collect();
+      if (!collected.ok) return;
+      body = collected.markdown;
+    }
+    if (lesson.value.type === "document" && currentFields.value === savedFields.value && body === savedBody.value) {
+      toast.add({ title: "No changes to save" });
+      return;
+    }
     const view = await useRpc().lesson.update({
       id: lessonId,
       expectedVersion: formVersion.value,
       title,
       durationSeconds,
       ...(video ? { video } : {}),
-      ...(lesson.value.type === "document" ? { slug, description, documentBody: documentBody.value } : {}),
+      ...(lesson.value.type === "document" ? { slug, description, documentBody: body } : {}),
     });
     fill(view);
+    await editor.value?.rebase(view.documentBody ?? "");
     conflict.value = false;
     toast.add({ title: "Lesson saved" });
   } catch (error) {
@@ -325,7 +350,8 @@ onMounted(load);
               role="alert"
               data-testid="missing-images"
             />
-            <MarkdownEditor
+            <LessonBodyEditor
+              :key="editorKey"
               ref="editor"
               v-model="documentBody"
               :lesson-id="lessonId"

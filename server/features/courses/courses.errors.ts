@@ -70,7 +70,7 @@ export function fileTypeNotAllowedError() {
 
 /**
  * A document save with anything not on the allowlist (decision 0046). `data.problems` lists every problem
- * (shared/documents.ts DocumentProblem); nothing is removed quietly.
+ * (shared/documents/index.ts DocumentProblem); nothing is removed quietly.
  */
 export function documentInvalidError(problems: readonly { code: string; element: string; detail?: string }[]) {
   return appError("DOCUMENT_INVALID", { status: 400, message: "The document has parts that aren't allowed", data: { problems } });

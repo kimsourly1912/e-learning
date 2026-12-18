@@ -54,3 +54,4 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0048](0048-reorder-board-saves-whole-outline.md) | The reorder board saves the whole outline in one write (section.arrange) | Accepted |
 | [0049](0049-warn-on-unsaved-author-edits.md) | Warn when leaving would lose unsaved author edits | Accepted |
 | [0050](0050-review-private-course-updates-before-publishing.md) | Review private course updates before publishing them together | Accepted |
+| [0051](0051-visual-lesson-editor.md) | A visual lesson editor that reads and writes Markdown through Comark (replaces the source-editor-only choice) | Accepted |

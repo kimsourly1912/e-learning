@@ -1,11 +1,10 @@
-import { createMarkdownParser, defineComarkPlugin } from "comark";
+import * as v from "valibot";
 import type { ElementNode, Node as ComarkNode } from "comark";
-import { markdownItComponents } from "comark/plugins/components";
-import taskList from "comark/plugins/task-list";
-import { renderMarkdown } from "comark/render";
-import { VIMEO_ID_PATTERN, YOUTUBE_ID_PATTERN } from "#shared/courses";
-import { CODE_LANGUAGES, IMAGE_ALT_PLACEHOLDER, isAllowedLinkHref } from "#shared/documents";
+import { IMAGE_ALT_PLACEHOLDER } from "#shared/documents";
 import type { DocumentProblem, DocumentProblemCode } from "#shared/documents";
+import { DOCUMENT_ELEMENTS, VIDEO_ID_PATTERNS } from "#shared/documents/blocks";
+import type { BlockElement } from "#shared/documents/blocks";
+import { parseDocumentMarkdown, writeDocumentMarkdown } from "#shared/documents/markdown";
 import { documentTooLargeError } from "./courses.errors";
 import { DOCUMENT_LIMITS, isOwnLessonImage } from "./document.rules";
 
@@ -15,28 +14,10 @@ import { DOCUMENT_LIMITS, isOwnLessonImage } from "./document.rules";
 // automatic change is `#` to `##`. The rebuilt tree is written back to Markdown, so the database holds one canonical
 // form. Pure and tested without a database. Heavy (the parser): loaded only on a save, a preview or a missing tree.
 //
-// Why the parser is set up this way (docs/spikes/markdown-documents.md):
-// - Default plugins off: the `html` plugin would turn `<script>` into an element. Off, HTML stays text, as do
-//   `{.class}` attributes, `:binding` props on plain Markdown and YAML frontmatter (`---` becomes a divider).
-// - Components block-only: the inline rules would turn ordinary text like `arr[0]` or `:smile:` into components.
-// - No auto-close: a save must not quietly close an open `**`.
-
-const blockComponents = defineComarkPlugin(() => ({
-  name: "components",
-  markdownItPlugins: [
-    (md: Parameters<typeof markdownItComponents>[0]) => {
-      markdownItComponents(md);
-      md.inline.ruler.disable(["comark_inline_component", "comark_inline_span"]);
-    },
-  ],
-}));
-
-let parser: ReturnType<typeof createMarkdownParser> | undefined;
-
-function parse(markdown: string) {
-  parser ??= createMarkdownParser({ registerDefaultPlugins: false, autoClose: false, plugins: [blockComponents(), taskList()] });
-  return parser(markdown);
-}
+// What is allowed comes from the block catalog (shared/documents/blocks, M17): its elements, their props and value
+// checks, children and parents. SERVER_RULES below adds what only the server knows (checks that need the lesson or
+// another prop, props Comark writes itself, the h1 rename) and must name every catalog tag, no more (a test checks).
+// The parser settings live in shared/documents/markdown.ts, so the visual editor parses the same way.
 
 type Props = Record<string, unknown>;
 
@@ -50,23 +31,10 @@ function report(state: WalkState, problem: DocumentProblem) {
   state.problems.set(`${problem.code}|${problem.element}|${problem.detail ?? ""}`, problem);
 }
 
-const LANGUAGES = new Set<string>(CODE_LANGUAGES);
-const ALIGN_STYLES = new Set(["text-align:left", "text-align:center", "text-align:right"]);
-const STEP_LEVELS = new Set(["2", "3", "4"]);
-const VIDEO_ID_PATTERNS: Record<string, RegExp> = {
-  youtube: YOUTUBE_ID_PATTERN,
-  vimeo: VIMEO_ID_PATTERN,
-};
-
 /** Shortens a value shown back to the author. */
 function shown(value: unknown) {
   const text = typeof value === "string" ? value : JSON.stringify(value) ?? String(value);
   return text.length > 200 ? `${text.slice(0, 197)}...` : text;
-}
-
-/** A text prop of 1 to `max` characters, without line breaks. */
-function isShortText(value: unknown, max: number) {
-  return typeof value === "string" && value.trim().length > 0 && value.length <= max && !/[\r\n]/.test(value);
 }
 
 interface PropContext {
@@ -75,33 +43,22 @@ interface PropContext {
   state: WalkState;
 }
 
-/** Copies the allowed props after checking each one; reports every other prop. Internal `$` data is ignored. */
+/** Checks one prop: keep this value, skip it quietly, or report the problem. */
 type PropRule = (value: unknown, context: PropContext) => { keep: unknown } | "skip" | DocumentProblemCode;
 
-function textProp(max: number): PropRule {
-  return (value) => (isShortText(value, max) ? { keep: value } : "ATTRIBUTE_INVALID");
-}
-
-interface ElementRule {
-  /** Allowed props and their checks. A prop not listed is ATTRIBUTE_NOT_ALLOWED. */
+interface ServerRule {
+  /** Checks used instead of the catalog's, for what only the server can check. */
   props?: Record<string, PropRule>;
   /** Props Comark itself writes (never the author), dropped without a problem when they hold the expected value. */
   generated?: Record<string, (value: unknown, context: PropContext) => boolean>;
-  required?: string[];
-  /** The only element tags allowed as children (text is always allowed unless `noChildren`). */
-  children?: Set<string>;
-  noChildren?: boolean;
-  /** Holds only the elements in `children`, no loose text (tabs, code groups). */
-  noText?: boolean;
-  /** Parents this element may sit in. */
-  parents?: Set<string>;
   /** Tag to write instead (h1 becomes h2). */
   rename?: string;
 }
 
 const generatedHeadingId = { id: (value: unknown) => typeof value === "string" };
 
-const RULES: Record<string, ElementRule> = {
+/** Every catalog tag, with what only the server adds. `{}`: the catalog says it all. */
+const SERVER_RULES: Record<string, ServerRule> = {
   h1: { generated: generatedHeadingId, rename: "h2" },
   h2: { generated: generatedHeadingId },
   h3: { generated: generatedHeadingId },
@@ -110,76 +67,94 @@ const RULES: Record<string, ElementRule> = {
   strong: {},
   em: {},
   del: {},
-  br: { noChildren: true },
+  br: {},
   blockquote: {},
-  hr: { noChildren: true },
-  // Task lists: Comark marks the list and its items with these classes (and reads them back to write `- [ ]`).
-  ul: { props: { class: (value) => (value === "contains-task-list" ? { keep: value } : "ATTRIBUTE_INVALID") } },
-  ol: { props: { start: (value) => (typeof value === "string" && /^\d{1,9}$/.test(value) ? { keep: value } : "ATTRIBUTE_INVALID") } },
-  li: { props: { class: (value) => (value === "task-list-item" ? { keep: value } : "ATTRIBUTE_INVALID") } },
-  // Task list checkboxes: written by the task-list plugin, rebuilt below to its exact shape.
-  input: { parents: new Set(["li"]) },
-  table: { children: new Set(["thead", "tbody"]) },
-  thead: { children: new Set(["tr"]) },
-  tbody: { children: new Set(["tr"]) },
-  tr: { children: new Set(["th", "td"]) },
-  th: { props: { style: (value) => (ALIGN_STYLES.has(value as string) ? { keep: value } : "ATTRIBUTE_INVALID") } },
-  td: { props: { style: (value) => (ALIGN_STYLES.has(value as string) ? { keep: value } : "ATTRIBUTE_INVALID") } },
-  // Inline code. A code block's own `code` element is handled with its `pre` (codeBlock below).
-  code: { children: new Set() },
-  a: {
-    required: ["href"],
-    props: { href: (value) => (isAllowedLinkHref(value) ? { keep: value } : "LINK_NOT_ALLOWED") },
-  },
+  hr: {},
+  ul: {},
+  ol: {},
+  li: {},
+  // Task list checkboxes: written by the task-list plugin, rebuilt in the walk to its exact shape.
+  input: {},
+  table: {},
+  thead: {},
+  tbody: {},
+  tr: {},
+  th: {},
+  td: {},
+  code: {},
+  a: {},
   img: {
-    required: ["src", "alt"],
-    noChildren: true,
     props: {
       src: (value, context) => (isOwnLessonImage(value, context.state.lessonId) ? { keep: value } : "IMAGE_NOT_ALLOWED"),
-      alt: (value) => {
+      alt: (value, context) => {
         if (typeof value === "string" && value.trim() === "") return "IMAGE_ALT_MISSING";
         // The editor's Insert image fills this in and selects it: saved unchanged, a screen reader would read it out.
         if (value === IMAGE_ALT_PLACEHOLDER) return "IMAGE_ALT_PLACEHOLDER";
-        return isShortText(value, 300) ? { keep: value } : "ATTRIBUTE_INVALID";
+        return catalogCheck(context.tag, "alt")(value, context);
       },
-      title: textProp(300),
     },
   },
-  pre: {
-    children: new Set(["code"]),
-    props: {
-      language: (value) => (typeof value === "string" && LANGUAGES.has(value) ? { keep: value } : "CODE_LANGUAGE_NOT_ALLOWED"),
-      filename: textProp(100),
-      highlights: (value) =>
-        Array.isArray(value) && value.length <= 1000 && value.every((line) => Number.isSafeInteger(line) && line >= 1 && line <= 100_000)
-          ? { keep: [...value] }
-          : "ATTRIBUTE_INVALID",
-    },
-  },
+  pre: {},
   note: {},
   tip: {},
   warning: {},
   caution: {},
-  tabs: { children: new Set(["tabs-item"]), noText: true },
-  "tabs-item": { parents: new Set(["tabs"]), required: ["label"], props: { label: textProp(40) } },
-  "code-group": { children: new Set(["pre"]), noText: true },
-  steps: { props: { level: (value) => (STEP_LEVELS.has(value as string) ? { keep: value } : "ATTRIBUTE_INVALID") } },
-  prompt: { props: { description: textProp(120) } },
-  collapsible: { props: { name: textProp(40) } },
+  tabs: {},
+  "tabs-item": {},
+  "code-group": {},
+  steps: {},
+  prompt: {},
+  collapsible: {},
   "video-embed": {
-    noChildren: true,
-    required: ["provider", "id"],
     props: {
-      provider: (value) => (typeof value === "string" && Object.hasOwn(VIDEO_ID_PATTERNS, value) ? { keep: value } : "ATTRIBUTE_INVALID"),
       id: (value, context) => {
-        const pattern = VIDEO_ID_PATTERNS[String(context.raw.provider)];
+        const provider = String(context.raw.provider);
+        const pattern = Object.hasOwn(VIDEO_ID_PATTERNS, provider) ? VIDEO_ID_PATTERNS[provider as keyof typeof VIDEO_ID_PATTERNS] : undefined;
         if (!pattern) return "skip"; // The provider's own problem is reported.
         return typeof value === "string" && pattern.test(value) ? { keep: value } : "ATTRIBUTE_INVALID";
       },
-      title: textProp(120),
     },
   },
 };
+
+/** The tags the server has a rule for (a test compares them with the catalog). */
+export const SERVER_RULE_TAGS: readonly string[] = Object.keys(SERVER_RULES);
+
+/** The catalog's check for one prop: its Valibot rule, and the problem a failing value gives. */
+function catalogCheck(tag: string, key: string): PropRule {
+  const prop = DOCUMENT_ELEMENTS.get(tag)?.props?.[key];
+  if (!prop) throw new Error(`No catalog prop ${tag}.${key}`);
+  const invalid = prop.invalid ?? "ATTRIBUTE_INVALID";
+  // Arrays are copied: the rebuilt tree never shares a value with the parsed one.
+  return (value) => (v.is(prop.schema, value) ? { keep: Array.isArray(value) ? [...value] : value } : invalid);
+}
+
+/** One element's rule: the catalog's element with the server's additions. */
+interface ElementRule {
+  element: BlockElement;
+  props: Record<string, PropRule>;
+  generated?: ServerRule["generated"];
+  rename?: string;
+  children?: ReadonlySet<string>;
+  parents?: ReadonlySet<string>;
+}
+
+const RULES: Record<string, ElementRule> = Object.fromEntries(
+  [...DOCUMENT_ELEMENTS].map(([tag, element]) => {
+    const server = SERVER_RULES[tag] ?? {};
+    const props: Record<string, PropRule> = {};
+    for (const key of Object.keys(element.props ?? {})) props[key] = server.props?.[key] ?? catalogCheck(tag, key);
+    const rule: ElementRule = {
+      element,
+      props,
+      generated: server.generated,
+      rename: server.rename,
+      children: element.children ? new Set(element.children) : undefined,
+      parents: element.parents ? new Set(element.parents) : undefined,
+    };
+    return [tag, rule];
+  }),
+);
 
 const HEADING_LEVELS_REFUSED = new Set(["h5", "h6"]);
 
@@ -202,7 +177,7 @@ function cleanProps(tag: string, rule: ElementRule, raw: Props, state: WalkState
     if (key === "$") continue;
     const generated = rule.generated && Object.hasOwn(rule.generated, key) ? rule.generated[key] : undefined;
     if (generated?.(value, context)) continue;
-    const check = rule.props && Object.hasOwn(rule.props, key) ? rule.props[key] : undefined;
+    const check = Object.hasOwn(rule.props, key) ? rule.props[key] : undefined;
     if (!check) {
       report(state, { code: "ATTRIBUTE_NOT_ALLOWED", element: tag, detail: key });
       continue;
@@ -215,7 +190,7 @@ function cleanProps(tag: string, rule: ElementRule, raw: Props, state: WalkState
     }
     props[key] = result.keep;
   }
-  for (const key of rule.required ?? []) {
+  for (const key of rule.element.required ?? []) {
     if (raw[key] === undefined) report(state, { code: key === "alt" ? "IMAGE_ALT_MISSING" : "ATTRIBUTE_MISSING", element: tag, detail: key });
   }
   return props;
@@ -254,7 +229,7 @@ function walk(nodes: readonly ComarkNode[], parent: string, depth: number, state
   for (const node of nodes) {
     count(state);
     if (typeof node === "string") {
-      if (parentRule?.noChildren || (parentRule?.noText && node.trim() !== "")) report(state, { code: "ELEMENT_NOT_ALLOWED", element: parent, detail: "content" });
+      if (parentRule?.element.noChildren || (parentRule?.element.noText && node.trim() !== "")) report(state, { code: "ELEMENT_NOT_ALLOWED", element: parent, detail: "content" });
       else out.push(node);
       continue;
     }
@@ -268,7 +243,7 @@ function walk(nodes: readonly ComarkNode[], parent: string, depth: number, state
       continue;
     }
     const rule = Object.hasOwn(RULES, tag) ? RULES[tag] : undefined;
-    const placed = (!parentRule?.children || parentRule.children.has(tag)) && !parentRule?.noChildren && (!rule?.parents || rule.parents.has(parent));
+    const placed = (!parentRule?.children || parentRule.children.has(tag)) && !parentRule?.element.noChildren && (!rule?.parents || rule.parents.has(parent));
     if (!rule || !placed) {
       report(state, { code: "ELEMENT_NOT_ALLOWED", element: tag, detail: rule ? `in ${parent}` : undefined });
       continue;
@@ -316,10 +291,10 @@ export interface CheckMarkdownOptions {
 export async function checkMarkdown(options: CheckMarkdownOptions): Promise<CheckedDocument> {
   const { markdown, lessonId } = options;
   if (markdown.length > DOCUMENT_LIMITS.maxLength) throw documentTooLargeError();
-  const tree = await parse(markdown);
+  const tree = await parseDocumentMarkdown(markdown);
   const state: WalkState = { lessonId, nodes: 0, problems: new Map() };
   const nodes = walk(tree.nodes, "root", 1, state);
-  const canonical = nodes.length === 0 ? "" : `${(await renderMarkdown({ nodes })).trimEnd()}\n`;
+  const canonical = await writeDocumentMarkdown(nodes);
   // The stored form is what the table CHECK measures: escaping (`[` to `\[`) can push a body under the limit over it.
   if (canonical.length > DOCUMENT_LIMITS.maxLength) throw documentTooLargeError();
   return { markdown: canonical, nodes, problems: [...state.problems.values()] };

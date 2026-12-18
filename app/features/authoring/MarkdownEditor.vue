@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from "@nuxt/ui";
 import { IMAGE_MIME_TYPES, lessonImageFileSchema } from "#shared/courses";
-import { DOCUMENT_SNIPPETS } from "#shared/document-snippets";
-import type { DocumentSnippetId } from "#shared/document-snippets";
+import { DOCUMENT_SNIPPET_ITEMS } from "#shared/document-snippets";
 import { IMAGE_ALT_PLACEHOLDER } from "#shared/documents";
 import type { DocumentProblem, DocumentTree } from "#shared/documents";
 import { LessonDocument } from "~/features/documents";
@@ -104,23 +103,11 @@ async function insert(snippet: string, select?: string) {
   field?.setSelectionRange(result.selectionStart, result.selectionEnd);
 }
 
-const SNIPPET_ITEMS: { id: DocumentSnippetId; label: string; icon: string }[] = [
-  { id: "note", label: "Note", icon: "i-lucide-info" },
-  { id: "tip", label: "Tip", icon: "i-lucide-lightbulb" },
-  { id: "warning", label: "Warning", icon: "i-lucide-triangle-alert" },
-  { id: "tabs", label: "Tabs", icon: "i-lucide-panels-top-left" },
-  { id: "code-group", label: "Code group", icon: "i-lucide-square-code" },
-  { id: "steps", label: "Steps", icon: "i-lucide-list-ordered" },
-  { id: "prompt", label: "Prompt", icon: "i-lucide-terminal" },
-  { id: "collapsible", label: "Collapsible", icon: "i-lucide-chevrons-up-down" },
-  { id: "video", label: "Video", icon: "i-lucide-circle-play" },
-  { id: "diagram", label: "Diagram", icon: "i-lucide-git-fork" },
-  { id: "table", label: "Table", icon: "i-lucide-table" },
-];
-const items: DropdownMenuItem[] = SNIPPET_ITEMS.map(({ id, label, icon }) => ({
+// From the block catalog (shared/documents/blocks), like the visual editor's slash menu.
+const items: DropdownMenuItem[] = DOCUMENT_SNIPPET_ITEMS.map(({ label, icon, snippet }) => ({
   label,
   icon,
-  onSelect: () => insert(DOCUMENT_SNIPPETS[id]),
+  onSelect: () => insert(snippet),
 }));
 
 

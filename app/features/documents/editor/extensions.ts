@@ -1,0 +1,220 @@
+import { Node, getSchema, mergeAttributes } from "@tiptap/core";
+import type { AnyExtension, Attributes, NodeViewRenderer } from "@tiptap/core";
+import Blockquote from "@tiptap/extension-blockquote";
+import Bold from "@tiptap/extension-bold";
+import Code from "@tiptap/extension-code";
+import CodeBlock from "@tiptap/extension-code-block";
+import Heading from "@tiptap/extension-heading";
+import HorizontalRule from "@tiptap/extension-horizontal-rule";
+import Image from "@tiptap/extension-image";
+import Italic from "@tiptap/extension-italic";
+import Link from "@tiptap/extension-link";
+import { BulletList, ListItem, OrderedList } from "@tiptap/extension-list";
+import Strike from "@tiptap/extension-strike";
+import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
+import type { Schema } from "@tiptap/pm/model";
+import StarterKit from "@tiptap/starter-kit";
+import { isAllowedLinkHref } from "#shared/documents";
+import { DOCUMENT_ELEMENTS } from "#shared/documents/blocks";
+import type { BlockElement } from "#shared/documents/blocks";
+
+// The visual editor's document schema (M17, decision 0051), built from the block catalog: plain TipTap extensions, no
+// Vue node views (part B adds those). Only what the allowlist keeps has a node or mark, so the editor can't hold
+// something a save would refuse or lose (no underline, headings 2 to 4 only).
+//
+// UEditor (Nuxt UI) always adds doc, paragraph, text and hardBreak (and undo) through its own StarterKit, even with
+// `:starter-kit="false"`. So `documentExtensions()` is everything else, and the editor page uses
+// `<UEditor :starter-kit="false" :image="false" :mention="false" :extensions="documentExtensions()">`.
+// `documentSchema()` is that same schema, built here without Vue, for the converters' checks and tests.
+
+/** How a node is drawn in the browser: a Vue node view per node name (the editor page supplies them; tests need none). */
+export type NodeViews = Readonly<Record<string, NodeViewRenderer>>;
+
+export interface DocumentExtensionsOptions {
+  views?: NodeViews;
+}
+
+/** Adds the node's own view when the page has one; the node's schema doesn't change. */
+function drawn<T extends AnyExtension>(extension: T, name: string, views: NodeViews | undefined): T {
+  const view = views?.[name];
+  return (view ? (extension as unknown as { extend: (config: object) => T }).extend({ addNodeView: () => view }) : extension) as T;
+}
+
+/** Comark element tags with a hand-written node (the rest of the catalog's components get a generated one). */
+export const MARKDOWN_NODE_NAMES: Readonly<Record<string, string>> = { pre: "codeBlock" };
+
+function catalogElement(tag: string): BlockElement {
+  const element = DOCUMENT_ELEMENTS.get(tag);
+  if (!element) throw new Error(`No catalog element ${tag}`);
+  return element;
+}
+
+/** A plain attribute, kept in the JSON and shown as `data-<name>` in the editor's HTML. */
+function dataAttribute(name: string, fallback: unknown = null): Attributes[string] {
+  return {
+    default: fallback,
+    parseHTML: (element) => element.getAttribute(`data-${name}`),
+    renderHTML: (attributes) => (attributes[name] == null ? {} : { [`data-${name}`]: String(attributes[name]) }),
+  };
+}
+
+/** Lists remember whether Comark wrote their items' text without paragraphs (a tight list), so a save writes it back. */
+const tightAttribute = {
+  tight: {
+    default: true,
+    parseHTML: (element: HTMLElement) => element.getAttribute("data-tight") !== "false",
+    renderHTML: (attributes: Record<string, unknown>) => (attributes.tight ? {} : { "data-tight": "false" }),
+  },
+};
+
+/** A list item is a task item when `checked` is true or false; null is a plain item. Task items mix with plain ones. */
+const DocumentListItem = ListItem.extend({
+  addAttributes() {
+    return {
+      checked: {
+        default: null,
+        keepOnSplit: false,
+        parseHTML: (element: HTMLElement) => {
+          const value = element.getAttribute("data-checked");
+          return value === null ? null : value === "true";
+        },
+        renderHTML: (attributes: Record<string, unknown>) =>
+          attributes.checked === null ? {} : { "data-checked": String(attributes.checked) },
+      },
+    };
+  },
+});
+
+/** Table cells hold one paragraph (GFM: inline marks only) and the column's alignment. */
+function documentCell(base: typeof TableCell | typeof TableHeader) {
+  return base.extend({
+    content: "paragraph",
+    addAttributes() {
+      return { ...this.parent?.(), align: dataAttribute("align") };
+    },
+  });
+}
+
+/** A fenced code block: language, `[filename]` and `{1,3}` line highlights, as the allowlist keeps them. */
+const DocumentCodeBlock = CodeBlock.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      filename: dataAttribute("filename"),
+      highlights: {
+        default: null,
+        parseHTML: (element: HTMLElement) => {
+          const value = element.getAttribute("data-highlights");
+          return value ? value.split(",").map(Number) : null;
+        },
+        renderHTML: (attributes: Record<string, unknown>) =>
+          Array.isArray(attributes.highlights) ? { "data-highlights": attributes.highlights.join(",") } : {},
+      },
+    };
+  },
+}).configure({ defaultLanguage: null });
+
+function nodeName(tag: string) {
+  return catalogElement(tag).node ?? MARKDOWN_NODE_NAMES[tag] ?? tag;
+}
+
+/** One node per catalog component (note, tabs, video-embed, ...): its props become attributes, its children content. */
+function componentNode(element: BlockElement & { node: string }, views: NodeViews | undefined) {
+  const name = element.node;
+  const leaf = element.noChildren === true;
+  const content = leaf ? undefined : element.children ? `(${element.children.map(nodeName).join(" | ")})*` : "block+";
+  return drawn(Node.create({
+    name,
+    group: element.parents ? undefined : "block",
+    content,
+    atom: leaf,
+    defining: true,
+    isolating: true,
+    draggable: !element.parents,
+    addAttributes() {
+      return Object.fromEntries(Object.keys(element.props ?? {}).map((key) => [key, dataAttribute(key)]));
+    },
+    parseHTML() {
+      return [{ tag: `div[data-type="${name}"]` }];
+    },
+    renderHTML({ HTMLAttributes }) {
+      const attributes = mergeAttributes({ "data-type": name }, HTMLAttributes);
+      return leaf ? ["div", attributes] : ["div", attributes, 0];
+    },
+  }), name, views);
+}
+
+/** The catalog elements drawn by a generated component node, in catalog order. */
+export function componentElements() {
+  return [...DOCUMENT_ELEMENTS.values()].filter((element): element is BlockElement & { node: string } => element.node !== undefined);
+}
+
+/** Every node and mark of the document schema except the four UEditor always adds (see the file comment). */
+export function documentExtensions(options: DocumentExtensionsOptions = {}): AnyExtension[] {
+  const { views } = options;
+  return [
+    Heading.configure({ levels: [2, 3, 4] }),
+    Bold,
+    Italic,
+    Strike,
+    // As UEditor sets it: code may sit inside bold or a link (`**`x`**`, [`x`](url)); only code can't hold code.
+    Code.extend({ excludes: "code" }),
+    Link.configure({
+      openOnClick: false,
+      autolink: false,
+      isAllowedUri: (url) => isAllowedLinkHref(url),
+    }),
+    Blockquote,
+    HorizontalRule,
+    BulletList.extend({
+      addAttributes() {
+        return { ...this.parent?.(), ...tightAttribute };
+      },
+    }),
+    OrderedList.extend({
+      addAttributes() {
+        return { ...this.parent?.(), ...tightAttribute };
+      },
+    }),
+    DocumentListItem,
+    drawn(DocumentCodeBlock, "codeBlock", views),
+    // Inline, as Markdown has it: an image sits in a paragraph, a list item or a table cell, with or without text.
+    drawn(Image, "image", views).configure({ inline: true, allowBase64: false }),
+    Table.configure({ resizable: false }),
+    TableRow,
+    documentCell(TableHeader),
+    documentCell(TableCell),
+    ...componentElements().map((element) => componentNode(element, views)),
+  ];
+}
+
+/** What UEditor adds itself with `:starter-kit="false"` (its own settings, copied from Nuxt UI 4.13.1's Editor.vue). */
+function editorCoreExtensions() {
+  return StarterKit.configure({
+    blockquote: false,
+    bold: false,
+    bulletList: false,
+    code: false,
+    codeBlock: false,
+    dropcursor: false,
+    gapcursor: false,
+    heading: false,
+    horizontalRule: false,
+    italic: false,
+    listItem: false,
+    listKeymap: false,
+    link: false,
+    orderedList: false,
+    strike: false,
+    underline: false,
+    trailingNode: false,
+  });
+}
+
+let schema: Schema | undefined;
+
+/** The editor's schema, built without a browser. */
+export function documentSchema() {
+  schema ??= getSchema([editorCoreExtensions(), ...documentExtensions()]);
+  return schema;
+}

@@ -15,7 +15,7 @@ import { contractBase } from "./base";
 import { courseViewSchema, publicLessonViewSchema } from "./course";
 
 // Lessons, author-only, except lesson.getPublic (anyone, M16). The type is chosen at creation and never changes. Document bodies are Markdown (Comark
-// syntax), checked against the allowlist on every save and preview (decision 0046, shared/documents.ts).
+// syntax), checked against the allowlist on every save and preview (decision 0046, shared/documents/index.ts).
 
 export const lessonViewSchema = v.object({
   id: v.string(),
@@ -134,7 +134,7 @@ export const publicLessonPageViewSchema = v.object({
     description: v.string(),
     /** The lesson has a PDF. Downloading it needs an account (document.download). */
     hasPdf: v.boolean(),
-    /** The render tree (shared/documents.ts DocumentTree). */
+    /** The render tree (shared/documents/index.ts DocumentTree). */
     document: documentTreeSchema,
   }),
   /** The page's own address, for the canonical link: /courses/<course>/<lesson>. */

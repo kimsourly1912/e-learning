@@ -29,6 +29,7 @@ Shared rules for Claude Code and Codex. Folder rules in [app/AGENTS.md](app/AGEN
 | Auth, roles, policies | [docs/security.md](docs/security.md) |
 | Tables, migrations | [docs/data-model.md](docs/data-model.md) |
 | Exams, points, certificates, progress | that feature's AGENTS.md, once it exists |
+| Document blocks, the visual lesson editor | [docs/markdown-lessons.md](docs/markdown-lessons.md#how-to-add-a-block) ("How to add a block"), [decision 0051](docs/decisions/0051-visual-lesson-editor.md) |
 | A past choice | [docs/decisions/](docs/decisions/README.md) (search titles first) |
 | Tests | [docs/verification.md](docs/verification.md) |
 

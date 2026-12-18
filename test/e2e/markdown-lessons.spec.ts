@@ -35,6 +35,12 @@ const CODE_MARKDOWN = [
   "",
 ].join("\n");
 
+/** A lesson opens in the visual editor (M17); these tests are about the Markdown box, so they switch to it first. */
+async function openMarkdownBox(page: Page) {
+  await page.getByTestId("editor-mode-toggle").click();
+  await expect(page.getByTestId("markdown-text")).toBeVisible();
+}
+
 function collectProblems(page: Page) {
   const problems: string[] = [];
   page.on("console", (message) => {
@@ -109,6 +115,7 @@ test("an author writes Markdown, previews and saves it, and a learner sees highl
   const { rpc, course } = await draftCourse(page, suffix);
 
   await page.goto(`${HOST}${course.lessonUrl}`);
+  await openMarkdownBox(page);
   await page.getByTestId("markdown-text").fill(CODE_MARKDOWN);
   // The Preview tab shows what the server keeps: highlighted code, the note and the video as a label (the author's
   // page has no player frames).
@@ -165,6 +172,7 @@ test("a save with ::chart lists the problem next to the text and saves nothing",
   const suffix = `p${Date.now().toString(36)}`;
   const { rpc, course } = await draftCourse(page, suffix);
   await page.goto(`${HOST}${course.lessonUrl}`);
+  await openMarkdownBox(page);
 
   await page.getByTestId("markdown-text").fill("Good text.\n\n::chart\n::\n");
   // The list appears while typing (the server's check), before any save.
@@ -188,11 +196,11 @@ test("a save from an older tab gets a conflict and keeps the typed Markdown", as
   const suffix = `c${Date.now().toString(36)}`;
   const { course } = await draftCourse(page, suffix);
   await page.goto(`${HOST}${course.lessonUrl}`);
-  await expect(page.getByTestId("markdown-text")).toBeVisible();
+  await openMarkdownBox(page);
 
   const older = await context.newPage();
   await older.goto(`${HOST}${course.lessonUrl}`);
-  await expect(older.getByTestId("markdown-text")).toBeVisible();
+  await openMarkdownBox(older);
 
   await page.getByTestId("markdown-text").fill("Written in the newer tab.\n");
   await page.getByRole("button", { name: "Save lesson" }).click();
@@ -203,7 +211,10 @@ test("a save from an older tab gets a conflict and keeps the typed Markdown", as
   await expect(older.getByTestId("version-conflict")).toBeVisible();
   await expect(older.getByTestId("markdown-text")).toHaveValue("A long text written in the older tab.\n");
 
+  // Loading the latest version starts the editor again: the lesson opens visually, and the Markdown box shows the same text.
   await older.getByTestId("version-conflict").getByRole("button", { name: "Load the latest version" }).click();
+  await expect(older.getByTestId("visual-editor")).toContainText("Written in the newer tab.");
+  await openMarkdownBox(older);
   await expect(older.getByTestId("markdown-text")).toHaveValue("Written in the newer tab.\n");
 });
 
@@ -212,6 +223,7 @@ test("an author uploads an image, saves, and the learner sees it", async ({ page
   const suffix = `i${Date.now().toString(36)}`;
   const { rpc, course } = await draftCourse(page, suffix);
   await page.goto(`${HOST}${course.lessonUrl}`);
+  await openMarkdownBox(page);
 
   await page.getByTestId("markdown-text").fill("Before the picture.\n");
   await page.locator('input[type="file"][accept*="image"]').setInputFiles({ name: "pixel.png", mimeType: "image/png", buffer: PNG_BYTES });

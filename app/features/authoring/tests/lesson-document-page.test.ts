@@ -2,6 +2,7 @@ import { mockNuxtImport, mountSuspended } from "@nuxt/test-utils/runtime";
 import { flushPromises } from "@vue/test-utils";
 import { ORPCError } from "@orpc/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { defineComponent } from "vue";
 import LessonPage from "~/pages/author/courses/[id]/lessons/[lessonId].vue";
 
 const rpc = vi.hoisted(() => ({ lesson: { get: vi.fn(), update: vi.fn(), previewDocument: vi.fn() }, question: { list: vi.fn() } }));
@@ -30,10 +31,20 @@ beforeEach(() => {
   rpc.lesson.previewDocument.mockResolvedValue({ tree: { format: 1, nodes: [] }, problems: [] });
 });
 
+// The real page sits inside UApp, which provides the tooltip context. The visual editor's toolbar has tooltips and can
+// draw before a test switches to the Markdown box, so here a tooltip just shows its trigger.
+const TooltipStub = defineComponent({ render() { return this.$slots.default?.(); } });
+
 async function open(view: object = lesson) {
   rpc.lesson.get.mockResolvedValue(view);
-  const wrapper = await mountSuspended(LessonPage, { route: `/author/courses/22222222-2222-4222-8222-222222222222/lessons/${LESSON_ID}` });
+  const wrapper = await mountSuspended(LessonPage, { ...{ route: `/author/courses/22222222-2222-4222-8222-222222222222/lessons/${LESSON_ID}` }, global: { stubs: { UTooltip: TooltipStub } } });
   await flushPromises();
+  // The page opens the visual editor; these tests drive the Markdown box.
+  if (view === lesson || (view as { type?: string }).type !== "video") {
+    await vi.waitFor(() => expect(wrapper.find("[data-testid=editor-mode-toggle]").exists()).toBe(true));
+    await wrapper.get("[data-testid=editor-mode-toggle]").trigger("click");
+    await flushPromises();
+  }
   return wrapper;
 }
 
@@ -76,6 +87,23 @@ describe("lesson page: a document", () => {
     expect(toast.add).toHaveBeenCalledWith({ title: "Lesson saved" });
   });
 
+  it("locks the Markdown box and the fields while a save is on its way, so nothing typed then is lost", async () => {
+    let answer: (view: object) => void = () => {};
+    rpc.lesson.update.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const wrapper = await open();
+    await wrapper.get("[data-testid=markdown-text]").setValue("# Sent\n");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(rpc.lesson.update).toHaveBeenCalledTimes(1);
+    expect(wrapper.get("[data-testid=markdown-text]").attributes("disabled")).toBeDefined();
+    expect(wrapper.get("[data-testid=lesson-description]").attributes("disabled")).toBeDefined();
+
+    answer({ ...lesson, version: 4, documentBody: "# Sent\n" });
+    await flushPromises();
+    expect(wrapper.get("[data-testid=markdown-text]").attributes("disabled")).toBeUndefined();
+    expect((wrapper.get("[data-testid=markdown-text]").element as HTMLTextAreaElement).value).toBe("# Sent\n");
+  });
+
   it("shows a slug the form rejects without calling the server", async () => {
     const wrapper = await open();
     await wrapper.get("[data-testid=lesson-slug]").setValue("Not A Slug");
@@ -108,6 +136,10 @@ describe("lesson page: a document", () => {
     expect((wrapper.get("[data-testid=markdown-text]").element as HTMLTextAreaElement).value).toBe("My long edit\n");
 
     await wrapper.get("[data-testid=version-conflict] button").trigger("click");
+    await flushPromises();
+    // The editor restarts in visual mode on the newer text.
+    await vi.waitFor(() => expect(wrapper.find("[data-testid=editor-mode-toggle]").exists()).toBe(true));
+    await wrapper.get("[data-testid=editor-mode-toggle]").trigger("click");
     await flushPromises();
     expect((wrapper.get("[data-testid=markdown-text]").element as HTMLTextAreaElement).value).toBe("Newer text\n");
   });

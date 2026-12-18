@@ -21,7 +21,7 @@ import type { CodeLanguage, DocumentTree, DocumentTreeElement, DocumentTreeNode 
 import { DOCUMENT_TREE_FORMAT } from "./document.rules";
 
 // The render tree (decision 0046): the checked Comark tree with code blocks highlighted, in the shape the browser
-// renders (shared/documents.ts DocumentTree). Built on save, in preview and when a stored tree is missing, never on a
+// renders (shared/documents/index.ts DocumentTree). Built on save, in preview and when a stored tree is missing, never on a
 // plain page render: the first highlight in a new isolate costs hundreds of ms CPU (docs/spikes/markdown-documents.md).
 // Shiki core with precompiled grammars and the raw JavaScript engine (no WASM, no regex conversion at run time).
 // Pure: no I/O.

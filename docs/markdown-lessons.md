@@ -186,6 +186,20 @@ Comark's own `security` plugin (allowed tags, blocked protocols) runs too, as a 
 
 ## Editor experience
 
+**Replaced (M17, [decision 0051](decisions/0051-visual-lesson-editor.md)):** a visual editor (UEditor, TipTap 3)
+fed from Comark's own tree, with the text box below kept as the "Markdown" fallback. The Dec 16 reasoning below still
+explains why UEditor's own Markdown mode is not used.
+
+**Built (M17 part B):** UEditor with our own node views (callouts, tabs, video, code and Mermaid, image with a required
+description; every other component gets the generic view with a props form from the catalog), a slash menu and an Insert
+menu from the catalog, a drag handle (drag, move up and down, duplicate, delete; Alt+Shift+Up and Down move the block with the cursor
+from the keyboard), a bubble toolbar (no underline), Markdown
+shortcuts (`## `, `- `, a fence, `::tip `) and pasted Markdown (through Comark, as plain text with a notice if it holds
+something a lesson can't). "Edit as Markdown" shows the text box; a lesson that doesn't round-trip opens there with the
+reason. A save with no change sends nothing; there is no auto-save. Text typed in the visual editor while a save is on its
+way is kept and counts as unsaved (the form's fields and the Markdown box are locked during a save). A server problem or a save-check refusal shows on
+its block, in a polite live region (`role="alert"` is not used while the author is editing).
+
 Decided (owner, Dec 16): a Markdown source editor with a live preview, not UEditor's visual Markdown mode.
 
 **Why (checked in @nuxt/ui 4.13.1):** `UEditor` with `content-type="markdown"` reads and writes Markdown through `@tiptap/markdown`, which uses the `marked` parser, not Comark. It has no idea what `::tip` or `::tabs` are. Each component would need its own TipTap node plus a Markdown tokenizer and writer, and anything it doesn't know is lost on save. A source editor can't lose anything.
@@ -202,7 +216,27 @@ Decided (owner, Dec 16): a Markdown source editor with a live preview, not UEdit
 | Slug field | Filled from the title, editable until locked, then disabled with the reason (same as the course slug). |
 | Description field | Optional, 160 chars, with a counter. |
 
-**Later, optional:** a Visual tab beside Write and Preview, only if UEditor ever reads Comark components without losing them. Not part of this work.
+**Later, optional:** a Visual tab beside Write and Preview, only if UEditor ever reads Comark components without losing them. Not part of this work. (Done differently in M17: decision 0051.)
+
+### How to add a block
+
+For agents and authors of new components (M17). Every block lives in one catalog, `shared/documents/blocks/`.
+
+1. Add an entry to `markdown-blocks.ts` or `components.ts`: its tags (`elements`), each prop with a Valibot `schema`
+   (the server keeps the prop only when it passes) and a `label` if the author sets it, `children`/`parents`/
+   `noChildren`/`noText`, and for a component its TipTap `node` name (camelCase). Give it `insert` (icon, keywords,
+   snippet) to put it in the slash menu; `textMenu: true` also puts it in the text box's Insert menu. New icons go in
+   the icon list in `nuxt.config.ts`.
+2. Add the tag to `SERVER_RULES` in `server/features/courses/markdown.rules.ts` (`{}` when the catalog says it all).
+   `document-blocks.test.ts` fails until both sides name the same tags.
+3. Draw it on the lesson page (`app/features/documents/prose-components.ts`) and bump the tree format if the render
+   tree's shape changes (decision 0046).
+4. Add Markdown for it to `test/unit/visual-editor/block-fixtures.ts`. A component needs nothing else in the editor: its
+   node, converter mapping, generic view and props form come from the catalog (a view of its own is only for what the
+   generic one can't do: `app/features/documents/editor/views/`, registered in `VisualEditor.vue`). A new plain-Markdown element needs a mapping in both converters
+   (`app/features/documents/editor/`) and a node in `extensions.ts`.
+5. Run `pnpm vitest run test/unit/visual-editor server/features/courses/tests`. If a fixture can't come back byte for
+   byte, report it: never make the converter drop or rewrite it.
 
 ## Public access, sign-up prompts and SEO
 
