@@ -17,7 +17,7 @@ what a slug is.
   `/learn/<course id>/<lesson id>` and `/learn/<course id>/exam`, with the row's UUID v7 (`newId()`). An id never
   changes, so a title change never breaks a link and needs no redirect.
 - **One builder and one parser per address kind** in `shared/utils/lesson-pages.ts`: `courseHref`, `publicLessonPath`,
-  `playerLessonPath`, `examHref`, `lessonHref` (which of the two lesson pages), and `parseCoursePath`,
+  `playerLessonPath`, `examPath`, `lessonHref` (which of the two lesson pages), and `parseCoursePath`,
   `parsePublicLessonPath`, `parsePlayerLessonPath`, `parseExamPath`. A parser accepts only a well-formed UUID and
   lower-cases it, so the server never looks up anything else. Every link in the server (outline, sitemap, canonical,
   redirects) and the app is built with these.

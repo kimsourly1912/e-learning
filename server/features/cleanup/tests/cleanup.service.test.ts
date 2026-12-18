@@ -79,7 +79,7 @@ describe("daily cleanup", () => {
   });
 
   it("deletes cached PDFs of certificates that no longer exist, and keeps live ones and keys it never writes", async () => {
-    const { certificate } = await issueCertificate({ db, slug: "cleanup-pdf", userId: "cleanup-learner" });
+    const { certificate } = await issueCertificate({ db, key: "cleanup-pdf", userId: "cleanup-learner" });
     const { store, files } = createMemoryFileStore({ pageSize: 2 });
     const pdf = new Uint8Array([1]);
     const keep = [`certificates/${certificate.id}.pdf`, "certificates/notes.txt"];
@@ -92,7 +92,7 @@ describe("daily cleanup", () => {
   });
 
   it("deletes uploads nothing saved points at once they are 7 days old, and keeps saved ones, removed lessons' and young ones", async () => {
-    const { course } = await issueCertificate({ db, slug: "cleanup-files", userId: "cleanup-author-files" });
+    const { course } = await issueCertificate({ db, key: "cleanup-files", userId: "cleanup-author-files" });
     const cover = `covers/${course.courseId}/${newId()}.png`;
     const pdf = `lesson-pdfs/${course.documentId}/${newId()}.pdf`;
     const shown = `lesson-images/${course.documentId}/${newId()}.png`;

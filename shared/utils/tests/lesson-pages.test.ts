@@ -1,32 +1,64 @@
 import { describe, expect, it } from "vitest";
-import { isPublicLessonPage, lessonHref, parsePlayerLessonPath, parsePublicLessonPath, playerLessonPath, publicLessonPath } from "#shared/utils/lesson-pages";
+import {
+  courseHref,
+  examPath,
+  isPublicLessonPage,
+  lessonHref,
+  parseCoursePath,
+  parseExamPath,
+  parsePlayerLessonPath,
+  parsePublicLessonPath,
+  playerLessonPath,
+  publicLessonPath,
+} from "#shared/utils/lesson-pages";
 
-const ID = "0190a1b2-0000-7000-8000-000000000000";
+const COURSE = "0190a1b2-0000-7000-8000-00000000000c";
+const LESSON = "0190a1b2-0000-7000-8000-000000000001";
 
-describe("lesson addresses", () => {
+describe("lesson addresses (decision 0054)", () => {
   it("send a document of a published course to its public page and everything else to the player", () => {
-    const lesson = { id: ID, slug: "select-basics" };
-    expect(lessonHref({ courseSlug: "sql", coursePublished: true, lesson: { ...lesson, type: "document" } })).toBe("/courses/sql/select-basics");
-    expect(lessonHref({ courseSlug: "sql", coursePublished: false, lesson: { ...lesson, type: "document" } })).toBe(`/learn/sql/${ID}`);
-    expect(lessonHref({ courseSlug: "sql", coursePublished: true, lesson: { ...lesson, type: "video" } })).toBe(`/learn/sql/${ID}`);
-    expect(lessonHref({ courseSlug: "sql", coursePublished: true, lesson: { ...lesson, type: "quiz" } })).toBe(`/learn/sql/${ID}`);
-    expect(publicLessonPath({ courseSlug: "sql", lessonSlug: "a" })).toBe("/courses/sql/a");
-    expect(playerLessonPath({ courseSlug: "sql", lessonId: ID })).toBe(`/learn/sql/${ID}`);
+    const lesson = { id: LESSON };
+    expect(lessonHref({ courseId: COURSE, coursePublished: true, lesson: { ...lesson, type: "document" } })).toBe(`/courses/${COURSE}/${LESSON}`);
+    expect(lessonHref({ courseId: COURSE, coursePublished: false, lesson: { ...lesson, type: "document" } })).toBe(`/learn/${COURSE}/${LESSON}`);
+    expect(lessonHref({ courseId: COURSE, coursePublished: true, lesson: { ...lesson, type: "video" } })).toBe(`/learn/${COURSE}/${LESSON}`);
+    expect(lessonHref({ courseId: COURSE, coursePublished: true, lesson: { ...lesson, type: "quiz" } })).toBe(`/learn/${COURSE}/${LESSON}`);
   });
 
-  it("parse only well-formed public lesson paths", () => {
-    expect(parsePublicLessonPath("/courses/sql/select-basics?x=1#top")).toEqual({ courseSlug: "sql", lessonSlug: "select-basics" });
-    for (const path of ["/courses/sql", "/courses/sql/", "/courses/SQL/a", "/courses/sql/a/b", "/courses/sql/a%20b", "/courses/sql/-a", "/learn/sql/a"]) {
+  it("each parser reads back what its builder makes", () => {
+    const ids = { courseId: COURSE, lessonId: LESSON };
+    expect(parseCoursePath(courseHref(COURSE))).toEqual({ courseId: COURSE });
+    expect(parsePublicLessonPath(publicLessonPath(ids))).toEqual(ids);
+    expect(parsePlayerLessonPath(playerLessonPath(ids))).toEqual(ids);
+    expect(parseExamPath(examPath(COURSE))).toEqual({ courseId: COURSE });
+  });
+
+  it("lower upper-case ids and ignore the query and hash", () => {
+    const upper = { course: COURSE.toUpperCase(), lesson: LESSON.toUpperCase() };
+    expect(parseCoursePath(`/courses/${upper.course}?x=1`)).toEqual({ courseId: COURSE });
+    expect(parsePublicLessonPath(`/courses/${upper.course}/${upper.lesson}#top`)).toEqual({ courseId: COURSE, lessonId: LESSON });
+    expect(parsePlayerLessonPath(`/learn/${upper.course}/${upper.lesson}?t=1`)).toEqual({ courseId: COURSE, lessonId: LESSON });
+    expect(parseExamPath(`/learn/${upper.course}/exam?x=1`)).toEqual({ courseId: COURSE });
+  });
+
+  it("refuse anything that is not a well-formed UUID, a slug included", () => {
+    const short = "0190a1b2-0000-7000-8000-00000000000";
+    for (const path of ["/courses/sql", "/courses/", `/courses/${short}`, `/courses/${COURSE}/`, `/courses/${COURSE}x`, `/learn/${COURSE}`]) {
+      expect(parseCoursePath(path), path).toBeNull();
+    }
+    for (const path of [`/courses/sql/${LESSON}`, `/courses/${COURSE}/select-basics`, `/courses/${COURSE}`, `/courses/${COURSE}/${LESSON}/x`, `/courses/${COURSE}/${short}`, `/learn/${COURSE}/${LESSON}`]) {
       expect(parsePublicLessonPath(path), path).toBeNull();
     }
-    expect(isPublicLessonPage("/courses/sql/select-basics")).toBe(true);
-    expect(isPublicLessonPage("/courses/sql")).toBe(false);
-  });
-
-  it("parse only player paths that name a lesson id", () => {
-    expect(parsePlayerLessonPath(`/learn/sql/${ID.toUpperCase()}?t=1`)).toEqual({ courseSlug: "sql", lessonId: ID });
-    for (const path of ["/learn/sql/exam", "/learn/sql", `/learn/sql/${ID}/x`, `/learn/SQL/${ID}`, `/courses/sql/${ID}`]) {
+    for (const path of [`/learn/${COURSE}/exam`, `/learn/${COURSE}`, `/learn/sql/${LESSON}`, `/learn/${COURSE}/${LESSON}/x`, `/courses/${COURSE}/${LESSON}`]) {
       expect(parsePlayerLessonPath(path), path).toBeNull();
     }
+    for (const path of ["/learn/sql/exam", `/learn/${COURSE}/exam/x`, `/learn/${COURSE}/${LESSON}`]) {
+      expect(parseExamPath(path), path).toBeNull();
+    }
+  });
+
+  it("know a public lesson page by its shape, for the CSP and ad pages", () => {
+    expect(isPublicLessonPage(publicLessonPath({ courseId: COURSE, lessonId: LESSON }))).toBe(true);
+    expect(isPublicLessonPage(courseHref(COURSE))).toBe(false);
+    expect(isPublicLessonPage(`${publicLessonPath({ courseId: COURSE, lessonId: LESSON })}/x`)).toBe(false);
   });
 });

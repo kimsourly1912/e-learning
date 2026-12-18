@@ -1,3 +1,4 @@
+import { courseHref, publicLessonPath } from "#shared/utils/lesson-pages";
 import { expect, test } from "./fixtures";
 import { rpcAs, seedAuthor, seedLearner, verifyEmailLocally } from "./author-helpers";
 import { HOST, publishExamCourse, signIn } from "./exam-helpers";
@@ -15,7 +16,7 @@ test("signed-in extras: header chip and avatar, card bar, Continue on home, asid
   // A visitor: no chip, no avatar image, no bar, no panel, and the aside keeps its sign-up wording.
   const visitorContext = await browser.newContext();
   const visitor = await visitorContext.newPage();
-  await visitor.goto(`${HOST}/courses/${course.slug}`);
+  await visitor.goto(`${HOST}${courseHref(course.courseId)}`);
   await expect(visitor.getByTestId("start-learning")).toHaveText("Start learning free");
   await expect(visitor.getByTestId("header-chip")).toHaveCount(0);
   await expect(visitor.getByTestId("header-avatar")).toHaveCount(0);
@@ -42,7 +43,7 @@ test("signed-in extras: header chip and avatar, card bar, Continue on home, asid
   const rpc = rpcAs(learner, HOST);
   const profile = await rpc.profile.get();
   const [first, second] = course.lessonIds;
-  await rpc.learn.openLesson({ courseSlug: course.slug, lessonId: first! });
+  await rpc.learn.openLesson({ courseId: course.courseId, lessonId: first! });
   await rpc.progress.completeDocument({ lessonId: first! });
 
   // Catalog: the started course has an orange bar; the page asks for the summary once; the header shows the chip and
@@ -61,11 +62,11 @@ test("signed-in extras: header chip and avatar, card bar, Continue on home, asid
 
   // Home: "Continue learning" opens the lesson the server says to resume, with a full page load. Both lessons are
   // readings, so the server sends their player address on to the public page (M16, a 301).
-  const summary = await rpc.me.summary({ courseSlugs: [course.slug] });
+  const summary = await rpc.me.summary({ courseIds: [course.courseId] });
   if (!summary.signedIn) throw new Error("expected a signed-in summary");
   const resumeId = summary.courses[0]!.continueLessonId;
   expect(resumeId).toBeTruthy();
-  const resumePath = `/courses/${course.slug}/${course.lessonSlugs[course.lessonIds.indexOf(resumeId!)]}`;
+  const resumePath = publicLessonPath({ courseId: course.courseId, lessonId: resumeId! });
   await learner.goto(`${HOST}/`);
   await expect(learner.getByTestId("continue-learning-title")).toHaveText(title);
   await expect(learner.getByTestId("home-hero-image")).toHaveCount(0);
@@ -76,15 +77,15 @@ test("signed-in extras: header chip and avatar, card bar, Continue on home, asid
   await learner.waitForURL(`${HOST}${resumePath}`);
 
   // Course page aside: counts and exam state, then again after every lesson is done.
-  await learner.goto(`${HOST}/courses/${course.slug}`);
+  await learner.goto(`${HOST}${courseHref(course.courseId)}`);
   await expect(learner.getByTestId("course-progress-count")).toHaveText("1 of 2 lessons done");
   await expect(learner.getByTestId("course-progress-exam")).toHaveText("Locked");
   await expect(learner.getByTestId("start-learning")).toHaveText("Continue learning");
   await expect(learner.getByTestId("start-learning")).toHaveAttribute("href", resumePath);
 
-  await rpc.learn.openLesson({ courseSlug: course.slug, lessonId: second! });
+  await rpc.learn.openLesson({ courseId: course.courseId, lessonId: second! });
   await rpc.progress.completeDocument({ lessonId: second! });
-  await learner.goto(`${HOST}/courses/${course.slug}`);
+  await learner.goto(`${HOST}${courseHref(course.courseId)}`);
   await expect(learner.getByTestId("course-progress-count")).toHaveText("2 of 2 lessons done");
   await expect(learner.getByTestId("course-progress-exam")).toHaveText("Ready");
 

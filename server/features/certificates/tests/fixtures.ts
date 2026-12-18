@@ -38,9 +38,9 @@ export async function passCourse(options: PassCourseOptions) {
   await finishLessons(db, { actor: learner, course, now });
   const profile = await getMyProfile({ db, userId: learner.userId, now });
   if (profile.certificateName === null) await setCertificateName(db, { userId: learner.userId, name, now });
-  const started = await startExam({ db, actor: learner, courseSlug: course.slug, now });
+  const started = await startExam({ db, actor: learner, courseId: course.courseId, now });
   await answerTry(db, { actor: learner, view: started, right: 10, now: now + 1000 });
-  await submitExam({ db, actor: learner, input: { courseSlug: course.slug, tryId: started.openTry!.id }, now: now + 2000 });
+  await submitExam({ db, actor: learner, input: { courseId: course.courseId, tryId: started.openTry!.id }, now: now + 2000 });
   const [row] = await db.select().from(certificates).where(eq(certificates.courseId, course.courseId)).all();
   if (!row) throw new Error("the pass issued no certificate");
   return row;
@@ -48,7 +48,8 @@ export async function passCourse(options: PassCourseOptions) {
 
 export interface IssueCertificateOptions {
   db: Db;
-  slug: string;
+  /** A label for the course and its category; new in the database. */
+  key: string;
   userId: string;
   name?: string;
   now?: number;
@@ -56,16 +57,16 @@ export interface IssueCertificateOptions {
 
 /** A new learner and course: the learner passes it and gets a certificate. */
 export async function issueCertificate(options: IssueCertificateOptions) {
-  const { db, slug, userId, name = "Dara Sok", now = T0 } = options;
-  const { course, learner } = await newExamLearner(db, { slug, userId });
+  const { db, key, userId, name = "Dara Sok", now = T0 } = options;
+  const { course, learner } = await newExamLearner(db, { key, userId });
   const certificate = await passCourse({ db, learner: learner as UserActor, course, name, now });
   return { course, learner: learner as UserActor, certificate };
 }
 
 /** A second course for a learner who already has a certificate. */
-export async function passAnotherCourse(options: { db: Db; learner: PassCourseOptions["learner"]; slug: string; now: number }) {
-  const { db, learner, slug, now } = options;
-  const course = await buildLearnerCourse(db, { slug });
+export async function passAnotherCourse(options: { db: Db; learner: PassCourseOptions["learner"]; key: string; now: number }) {
+  const { db, learner, key, now } = options;
+  const course = await buildLearnerCourse(db, { key });
   const certificate = await passCourse({ db, learner, course, name: "unused", now });
   return { course, certificate };
 }

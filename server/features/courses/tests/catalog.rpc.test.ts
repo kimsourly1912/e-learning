@@ -11,6 +11,7 @@ import { createTestDb } from "#server/testing/db";
 import { testContext } from "#server/testing/rpc";
 import type { Db } from "#server/utils/db";
 import { publishCourse } from "#server/features/courses/courses.service";
+import { publicLessonPath } from "#shared/utils/lesson-pages";
 import { authorContext, buildPublishableCourse, errorOf } from "./fixtures";
 
 // The public procedures through the real router and the app's own client setup: a visitor (no session) may call
@@ -38,23 +39,24 @@ function visitorClient() {
   return createORPCClient<ContractRouterClient<typeof contract>>(link);
 }
 
-async function publishOne(slug: string) {
-  const course = await buildPublishableCourse(db, { slug });
+async function publishOne(key: string) {
+  const course = await buildPublishableCourse(db, { key });
   await publishCourse({ ...authorContext(db), input: { id: course.courseId, expectedVersion: course.version } });
+  return course;
 }
 
 describe("public procedures", () => {
   it("serve a visitor over GET", async () => {
-    await publishOne("open-course");
+    const course = await publishOne("open-course");
     const rpc = visitorClient();
 
     const catalog = await rpc.catalog.list({});
-    expect(catalog.courses.map((course) => course.slug)).toEqual(["open-course"]);
-    const page = await rpc.course.getPublic({ slug: "open-course" });
+    expect(catalog.courses.map((card) => card.id)).toEqual([course.courseId]);
+    const page = await rpc.course.getPublic({ id: course.courseId });
     expect(page.title).toBe("Intro to SQL");
     // M16: a document lesson's public page, for a visitor too.
-    const lesson = await rpc.lesson.getPublic({ courseSlug: "open-course", lessonSlug: "reading" });
-    expect(lesson).toMatchObject({ canonicalPath: "/courses/open-course/reading", lesson: { title: "Reading" } });
+    const lesson = await rpc.lesson.getPublic({ courseId: course.courseId, lessonId: course.documentId });
+    expect(lesson).toMatchObject({ canonicalPath: publicLessonPath({ courseId: course.courseId, lessonId: course.documentId }), lesson: { title: "Reading" } });
     expect(methods).toEqual(["GET", "GET", "GET"]);
   });
 
@@ -64,10 +66,13 @@ describe("public procedures", () => {
     expect((await rpc.catalog.list({ q: "a".repeat(40) })).courses).toEqual([]);
   });
 
-  it("refuses a malformed category or slug", async () => {
+  it("refuses a malformed category or id, a slug included", async () => {
     const rpc = visitorClient();
     expect(await errorOf(rpc.catalog.list({ category: "Not A Slug" }))).toMatchObject({ code: "VALIDATION_FAILED" });
-    expect(await errorOf(rpc.course.getPublic({ slug: "../etc" }))).toMatchObject({ code: "VALIDATION_FAILED" });
+    expect(await errorOf(rpc.course.getPublic({ id: "../etc" }))).toMatchObject({ code: "VALIDATION_FAILED" });
+    expect(await errorOf(rpc.course.getPublic({ id: "course-open-course" }))).toMatchObject({ code: "VALIDATION_FAILED", status: 400 });
+    const lessonId = "01890000-0000-7000-8000-000000000000";
+    expect(await errorOf(rpc.lesson.getPublic({ courseId: "sql", lessonId }))).toMatchObject({ code: "VALIDATION_FAILED" });
   });
 
   it("refuses a GET to an author procedure (only GET procedures may be called with GET)", async () => {

@@ -5,7 +5,6 @@ import { lessons } from "#server/db/schema/courses";
 import { outboxMessages } from "#server/db/schema/outbox";
 import { createTestDb } from "#server/testing/db";
 import { createMemoryFileStore } from "#server/testing/files";
-import { isTriggerAbort } from "#server/utils/db-errors";
 import type { Db } from "#server/utils/db";
 import { getCourseView } from "#server/features/courses/courses.service";
 import {
@@ -42,23 +41,24 @@ describe("creating lessons", () => {
     expect(view.sections[0]?.lessons.map((lesson) => lesson.type)).toEqual(["video", "document", "quiz"]);
   });
 
-  it("a new document starts as empty Markdown, and each lesson gets a slug from its title, unique in the course", async () => {
+  it("a new document starts as empty Markdown; each lesson gets a hidden slug from its title, repeats allowed", async () => {
     const { documentId, sectionId } = await buildCourse(db);
-    expect(await getLesson({ db, id: documentId })).toMatchObject({ documentBody: "", description: "", slugLocked: false });
+    expect(await getLesson({ db, id: documentId })).toMatchObject({ documentBody: "", description: "" });
     const context = authorContext(db);
     const first = await createLesson({ ...context, input: { type: "quiz", sectionId, title: "Check: HTML!", durationSeconds: 60 } });
     const second = await createLesson({ ...context, input: { type: "quiz", sectionId, title: "Check  html", durationSeconds: 60 } });
     const khmer = await createLesson({ ...context, input: { type: "quiz", sectionId, title: "មេរៀន", durationSeconds: 60 } });
-    expect([first.slug, second.slug, khmer.slug]).toEqual(["check-html", "check-html-2", "lesson"]);
+    expect([first.slug, second.slug, khmer.slug]).toEqual(["check-html", "check-html", "lesson"]);
   });
 
-  it("keeps a removed lesson's slug taken, so an old address never points at another lesson", async () => {
+  it("two lessons with the same title in one course both save, on create and on rename (decision 0054)", async () => {
     const context = authorContext(db);
-    const { sectionId } = await buildCourse(db);
-    const first = await createLesson({ ...context, input: { type: "quiz", sectionId, title: "Recap", durationSeconds: 60 } });
-    await db.update(lessons).set({ removedAt: 1 }).where(eq(lessons.id, first.id));
-    const second = await createLesson({ ...context, input: { type: "quiz", sectionId, title: "Recap", durationSeconds: 60 } });
-    expect(second.slug).toBe("recap-2");
+    const { sectionId, videoId } = await buildCourse(db);
+    const first = await createLesson({ ...context, input: { type: "document", sectionId, title: "Recap", durationSeconds: 60 } });
+    const second = await createLesson({ ...context, input: { type: "document", sectionId, title: "Recap", durationSeconds: 60 } });
+    expect([first.slug, second.slug]).toEqual(["recap", "recap"]);
+    const renamed = await updateLesson({ ...context, files: noFiles, input: { id: videoId, expectedVersion: 1, title: "Recap", durationSeconds: 300 } });
+    expect(renamed).toMatchObject({ title: "Recap", slug: "recap", version: 2 });
   });
 
   it("refuses a removed or missing section", async () => {
@@ -140,7 +140,7 @@ describe("editing lessons", () => {
     expect(keys).toEqual([`lesson-documents/${documentId}/1.f2.json`, `lesson-documents/${documentId}/2.f2.json`]);
   });
 
-  it("stores the tree again under the new version after a title, slug or PDF save and a move, so no reader rebuilds it", async () => {
+  it("stores the tree again under the new version after a title, description or PDF save and a move, so no reader rebuilds it", async () => {
     const context = authorContext(db);
     const { courseId, documentId } = await buildCourse(db);
     const { store, files } = createMemoryFileStore();
@@ -152,7 +152,7 @@ describe("editing lessons", () => {
 
     await updateLesson({ ...context, files: store, input: { id: documentId, expectedVersion: 2, title: "Renamed", durationSeconds: 600 } });
     expect(body(treeKey(3))).toBe(first);
-    await updateLesson({ ...context, files: store, input: { id: documentId, expectedVersion: 3, title: "Renamed", durationSeconds: 600, slug: "new-slug" } });
+    await updateLesson({ ...context, files: store, input: { id: documentId, expectedVersion: 3, title: "Renamed", durationSeconds: 600, description: "New" } });
     expect(body(treeKey(4))).toBe(first);
     await uploadLessonPdf({ ...context, files: store, input: { id: documentId, expectedVersion: 4, file: fileOf(PDF_BYTES, "a.pdf", "application/pdf") } });
     expect(body(treeKey(5))).toBe(first);
@@ -173,30 +173,13 @@ describe("editing lessons", () => {
     expect(files.has(`lesson-documents/${documentId}/3.f2.json`)).toBe(true);
   });
 
-  it("changes the slug and description, refuses a slug another lesson has, and a locked slug", async () => {
+  it("changes the description, and a new title rewrites the hidden slug in the same save", async () => {
     const context = authorContext(db);
-    const { documentId, videoId } = await buildCourse(db);
-    const video = await getLesson({ db, id: videoId });
-    const saved = await updateLesson({ ...context, files: noFiles, input: { id: documentId, expectedVersion: 1, title: "Reading", durationSeconds: 600, slug: "reading-notes", description: "What to read first." } });
-    expect(saved).toMatchObject({ slug: "reading-notes", description: "What to read first." });
-    expect(await errorOf(updateLesson({ ...context, files: noFiles, input: { id: documentId, expectedVersion: 2, title: "Reading", durationSeconds: 600, slug: video.slug } })))
-      .toMatchObject({ code: "SLUG_TAKEN", status: 409 });
-
-    // M16 sets slug_locked_at when the lesson is first public.
-    await db.update(lessons).set({ slugLockedAt: 1 }).where(eq(lessons.id, documentId));
-    expect(await errorOf(updateLesson({ ...context, files: noFiles, input: { id: documentId, expectedVersion: 2, title: "Reading", durationSeconds: 600, slug: "other" } })))
-      .toMatchObject({ code: "SLUG_LOCKED", status: 409 });
-    // The same slug is no change: the save goes through.
-    expect((await updateLesson({ ...context, files: noFiles, input: { id: documentId, expectedVersion: 2, title: "Reading 2", durationSeconds: 600, slug: "reading-notes" } })).version).toBe(3);
-  });
-
-  it("the slug lock trigger refuses a slug change and an unlock the service didn't stop", async () => {
     const { documentId } = await buildCourse(db);
-    await db.update(lessons).set({ slugLockedAt: 1 }).where(eq(lessons.id, documentId));
-    const locked = (error: unknown) => isTriggerAbort(error, "LESSON_SLUG_LOCKED");
-    expect(locked(await errorOf(db.update(lessons).set({ slug: "changed" }).where(eq(lessons.id, documentId))))).toBe(true);
-    expect(locked(await errorOf(db.update(lessons).set({ slugLockedAt: null }).where(eq(lessons.id, documentId))))).toBe(true);
-    await db.update(lessons).set({ title: "Still editable" }).where(eq(lessons.id, documentId));
+    const saved = await updateLesson({ ...context, files: noFiles, input: { id: documentId, expectedVersion: 1, title: "Reading notes!", durationSeconds: 600, description: "What to read first." } });
+    expect(saved).toMatchObject({ slug: "reading-notes", description: "What to read first.", version: 2 });
+    const khmer = await updateLesson({ ...context, files: noFiles, input: { id: documentId, expectedVersion: 2, title: "មេរៀន", durationSeconds: 600 } });
+    expect(khmer).toMatchObject({ slug: "lesson", description: "What to read first.", version: 3 });
   });
 });
 
@@ -361,11 +344,11 @@ describe("lesson files: export and import (M18)", () => {
       input: { id: documentId, expectedVersion: 1, title: "Reading: \"SELECT\"", durationSeconds: 90, description: "Learn SELECT.", documentBody },
     });
     const exported = await exportLessonDocument({ db, id: documentId });
-    expect(exported).toMatchObject({ format: "lesson/v1", fileName: "reading.md", version: 2 });
+    expect(exported).toMatchObject({ format: "lesson/v1", fileName: "reading-select.md", version: 2 });
     const parsed = await parseLessonFile({ text: exported.text });
     expect(parsed.problems).toEqual([]);
     expect(parsed.frontMatter).toEqual({
-      format: "lesson/v1", title: "Reading: \"SELECT\"", slug: "reading", description: "Learn SELECT.", minutes: 2, version: 2,
+      format: "lesson/v1", title: "Reading: \"SELECT\"", description: "Learn SELECT.", minutes: 2, version: 2,
     });
     expect(parsed.body).toBe(documentBody);
 

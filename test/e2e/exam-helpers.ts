@@ -45,12 +45,10 @@ export async function publishExamCourse(page: Page, goto: (url: string, options:
 
   const category = await rpc.category.create({ name: `Exams ${suffix}`, slug: `exams-${suffix}` });
   const title = `Exam course ${suffix}`;
-  const slug = `exam-course-${suffix}`;
-  let course = await rpc.course.create({ title, slug });
+  let course = await rpc.course.create({ title });
   course = await rpc.section.create({ courseId: course.id, title: "Basics" });
   course = await rpc.section.create({ courseId: course.id, title: "Joins" });
   const lessonIds: string[] = [];
-  const lessonSlugs: string[] = [];
   for (const [index, section] of course.sections.entries()) {
     const lesson = await rpc.lesson.create({ type: "document", sectionId: section.id, title: `Read ${index + 1}`, durationSeconds: 60 });
     await rpc.lesson.update({
@@ -61,15 +59,14 @@ export async function publishExamCourse(page: Page, goto: (url: string, options:
       documentBody: "Reading.\n",
     });
     lessonIds.push(lesson.id);
-    lessonSlugs.push(lesson.slug);
     for (let n = index * 10 + 1; n <= index * 10 + 10; n += 1) {
       await rpc.question.create({ pool: "exam", sectionId: section.id, question: { type: "true_false", prompt: `Claim ${n}`, explanation: null, correct: n % 2 === 0 } });
     }
   }
   course = await rpc.course.get({ id: course.id });
-  course = await rpc.course.update({ id: course.id, expectedVersion: course.version, title, slug, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10 });
+  course = await rpc.course.update({ id: course.id, expectedVersion: course.version, title, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10 });
   await rpc.course.publish({ id: course.id, expectedVersion: course.version });
-  return { slug, lessonIds, lessonSlugs };
+  return { courseId: course.id, lessonIds };
 }
 
 /** Answers every question of the open try: right when `right` says so for that question, else wrong. */

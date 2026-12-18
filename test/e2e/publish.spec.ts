@@ -2,7 +2,7 @@ import { expect, test } from "./fixtures";
 import { rpcAs, seedAuthor } from "./author-helpers";
 
 // M5's "done when" on the built Worker: write a quiz question in the question editor, fill the exam pool, publish
-// the course, see the slug lock, and unpublish it again. Seed the existing pool through the real API.
+// the course, and unpublish it again. Seed the existing pool through the real API.
 
 const HOST = "http://127.0.0.1:8787";
 
@@ -60,7 +60,7 @@ test("an author writes questions, publishes a course and unpublishes it", async 
   const category = await rpc.category.create({ name: `Data ${suffix}`, slug: `data-${suffix}` });
   const course = await rpc.course.get({ id: courseId });
   await rpc.course.update({
-    id: courseId, expectedVersion: course.version, title: course.title, slug: course.slug, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10,
+    id: courseId, expectedVersion: course.version, title: course.title, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10,
   });
   const sectionId = course.sections[0]?.id ?? "";
   for (let n = 1; n <= 19; n += 1) {
@@ -210,15 +210,12 @@ test("an author writes questions, publishes a course and unpublishes it", async 
   await reviewButton.click();
   await review.getByRole("button", { name: "Publish course" }).click();
   await expect(page.getByText("published", { exact: true })).toBeVisible();
-  await expect(page.getByTestId("course-slug")).toBeDisabled();
 
   await publishing.getByRole("button", { name: "Unpublish" }).click();
   // Unpublish asks first, in a modal (not the browser's confirm box).
   await page.getByRole("dialog", { name: "Unpublish this course?" }).getByRole("button", { name: "Unpublish" }).click();
   await expect(page.getByText("unpublished", { exact: true })).toBeVisible();
   await expect(reviewButton).toBeEnabled();
-  // The slug stays locked after an unpublish (decision 0020).
-  await expect(page.getByTestId("course-slug")).toBeDisabled();
   await goto(`${courseUrl}/exam`, { waitUntil: "hydration" });
   await expect(page.getByTestId("pool-status")).toContainText("Add a question before removing one.");
   await expect(examSection.getByRole("listitem").filter({ hasText: "Updated in another tab" }).getByRole("button", { name: "Remove" })).toBeDisabled();

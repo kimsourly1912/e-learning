@@ -25,10 +25,10 @@ async function draftLesson(page: Page, suffix: string) {
   await seedAuthor(email, password);
   await signIn(page, email, password);
   const rpc = rpcAs(page, HOST);
-  let course = await rpc.course.create({ title: `File course ${suffix}`, slug: `file-course-${suffix}` });
+  let course = await rpc.course.create({ title: `File course ${suffix}` });
   course = await rpc.section.create({ courseId: course.id, title: "Start here" });
   const lesson = await rpc.lesson.create({ type: "document", sectionId: course.sections[0]?.id ?? "", title: "Read this", durationSeconds: 90 });
-  const saved = await rpc.lesson.update({ id: lesson.id, expectedVersion: lesson.version, title: lesson.title, durationSeconds: 90, slug: lesson.slug, description: "", documentBody: BODY });
+  const saved = await rpc.lesson.update({ id: lesson.id, expectedVersion: lesson.version, title: lesson.title, durationSeconds: 90, description: "", documentBody: BODY });
   return { rpc, lesson: saved, url: `/author/courses/${course.id}/lessons/${lesson.id}` };
 }
 
@@ -122,7 +122,7 @@ test("a file exported from an older version gets the 409 and Load the latest ver
   const file = await exportFile(page);
 
   // Someone else saves a newer version after the file was exported.
-  const newer = await rpc.lesson.update({ id: lesson.id, expectedVersion: lesson.version, title: lesson.title, durationSeconds: 90, slug: lesson.slug, description: "", documentBody: `${BODY}\nAdded by someone else.\n` });
+  const newer = await rpc.lesson.update({ id: lesson.id, expectedVersion: lesson.version, title: lesson.title, durationSeconds: 90, description: "", documentBody: `${BODY}\nAdded by someone else.\n` });
   await page.reload();
   await expect(page.getByTestId("lesson-file-import")).toBeEnabled();
 

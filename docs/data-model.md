@@ -188,7 +188,7 @@ Only you write these tables, through the courses feature (M4, migration `0003_co
 | Column | Type | Rules |
 | --- | --- | --- |
 | `id` | `TEXT` | Primary key. |
-| `slug` | `TEXT NOT NULL` | Unique. Course page URL. Locked once `published_at` is set: trigger `courses_slug_locked` aborts a change ([decision 0020](decisions/0020-course-slug-locked-at-first-publish.md)). |
+| `slug` | `TEXT NOT NULL` | Hidden, not unique, not in any address: the server writes it from the title (`hiddenSlugFromTitle`, `course` when the title has no Latin letters or digits) on create and on every title change, in the same versioned statement. Kept for a readable PDF file name. The course address is its `id` ([decision 0054](decisions/0054-addresses-use-row-ids.md)). |
 | `title` | `TEXT NOT NULL` | `CHECK (length(title) between 1 and 120)`. |
 | `summary` | `TEXT NOT NULL DEFAULT ''` | Catalog card text. |
 | `description` | `TEXT NOT NULL DEFAULT ''` | Course page text. |
@@ -204,7 +204,9 @@ Table checks:
 
 - `CHECK (status = 'draft' or (category_id is not null and published_at is not null))`: a published or unpublished course always has a category.
 
-Indexes: unique `slug`; `courses_catalog_idx` on `(status, category_id)`.
+- `CHECK` on the slug format.
+
+Indexes: `courses_catalog_idx` on `(status, category_id)`. Migration 0015 dropped the unique `courses_slug_unique` and the lock trigger `courses_slug_locked` (decision 0054).
 
 Publish rules the database can't count with a check: a category, at least one live lesson, every live quiz lesson has at least one live question, and an exam pool of at least `2 × exam_questions_per_try` live exam questions in live sections. The service checks them first for a clear message (409 `COURSE_NOT_READY` with the list), and the publish `UPDATE` repeats them in its `WHERE` (decision 0012). States: `draft` → `published` ↔ `unpublished`, never back to draft (409 `INVALID_STATE`).
 
@@ -219,9 +221,6 @@ Title search uses `instr(lower(title), lower(?)) > 0`, a full scan of a small ta
 | `id` | `TEXT` | Primary key. |
 | `course_id` | `TEXT NOT NULL` | Foreign key to `courses.id`, **on delete cascade** (only a draft course can be deleted). |
 | `title` | `TEXT NOT NULL` |  |
-| `slug` | `TEXT NOT NULL` | Course slug format, unique per course `(course_id, slug)`, removed lessons included. Filled from the title on create ([decision 0047](decisions/0047-lesson-slugs-lock-once-public.md)). |
-| `slug_locked_at` | `INTEGER` | Set when the lesson first becomes public (M16): its course's publish, its creation in a published course, or migration 0014 for courses published before (decision 0047). Trigger `lessons_slug_locked` refuses a slug change or unlock once set. |
-| `description` | `TEXT NOT NULL DEFAULT ''` | At most 160 characters, for the search snippet. |
 | `sort_order` | `INTEGER NOT NULL DEFAULT 0` |  |
 | `removed_at` | `INTEGER` | Set instead of deleting once learners exist. |
 | `version`, `created_at`, `updated_at` | `INTEGER NOT NULL` | `version` also covers the order of its lessons. |
@@ -239,8 +238,8 @@ One table for all three lesson types. Check constraints make each type carry exa
 | `section_id` | `TEXT NOT NULL` | Foreign key `(course_id, section_id)` to `sections(course_id, id)`, **on delete cascade**. A lesson can move between sections of the same course only. |
 | `type` | `TEXT NOT NULL` | `CHECK (type in ('video', 'document', 'quiz'))`. Never changes after creation. |
 | `title` | `TEXT NOT NULL` |  |
-| `slug` | `TEXT NOT NULL` | Course slug format, unique per course `(course_id, slug)`, removed lessons included. Filled from the title on create ([decision 0047](decisions/0047-lesson-slugs-lock-once-public.md)). |
-| `slug_locked_at` | `INTEGER` | Set when the lesson first becomes public (M16): its course's publish, its creation in a published course, or migration 0014 for courses published before (decision 0047). Trigger `lessons_slug_locked` refuses a slug change or unlock once set. |
+| `slug` | `TEXT NOT NULL` | Hidden, not unique: the server writes it from the title (`lesson` when the title has no Latin letters or digits) on create and on every title change, in the same versioned statement. Names the exported `.md` file. The lesson address is its `id` under its course's `id` ([decision 0054](decisions/0054-addresses-use-row-ids.md)). |
+| `slug_locked_at` | `INTEGER` | Unused since M20: no query names it and the Drizzle schema leaves it out. Part B's migration 0016 drops it (a column is dropped only after a deploy that stopped using it). |
 | `description` | `TEXT NOT NULL DEFAULT ''` | At most 160 characters, for the search snippet. |
 | `sort_order` | `INTEGER NOT NULL DEFAULT 0` |  |
 | `duration_seconds` | `INTEGER NOT NULL` | `CHECK (duration_seconds > 0)`. Video: its real length, used for the 90% rule and the heartbeat time cap. Others: estimated time. The catalog's "estimated time" is the sum. |
@@ -259,7 +258,7 @@ Table checks:
 - `CHECK (document_body is null or length(document_body) <= 100000)`
 - `CHECK` on the slug format and `length(description) <= 160`
 
-Keys and indexes: unique `(course_id, id)`; unique `lessons_course_slug_unique` on `(course_id, slug)`; `lessons_section_sort_idx` on `(section_id, sort_order)` where `removed_at is null`; `lessons_course_live_idx` on `(course_id)` where `removed_at is null` (the finish rule counts these).
+Keys and indexes: unique `(course_id, id)`; `lessons_section_sort_idx` on `(section_id, sort_order)` where `removed_at is null`; `lessons_course_live_idx` on `(course_id)` where `removed_at is null` (the finish rule counts these). Migration 0015 dropped the unique `lessons_course_slug_unique` and the lock trigger `lessons_slug_locked` (decision 0054).
 
 ### `questions`
 

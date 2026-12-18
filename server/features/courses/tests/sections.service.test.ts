@@ -27,7 +27,7 @@ async function addLearnerRowFor(lessonId: string) {
 describe("sections", () => {
   it("adds sections at the end, in order", async () => {
     const context = authorContext(db);
-    const course = await createCourse({ ...context, input: { title: "SQL", slug: "sql" } });
+    const course = await createCourse({ ...context, input: { title: "SQL" } });
     await createSection({ ...context, input: { courseId: course.id, title: "One" } });
     const view = await createSection({ ...context, input: { courseId: course.id, title: "Two" } });
     expect(view.sections.map((section) => section.title)).toEqual(["One", "Two"]);
@@ -48,7 +48,7 @@ describe("sections", () => {
 
   it("reorders with the course version and the exact live list", async () => {
     const context = authorContext(db);
-    const course = await createCourse({ ...context, input: { title: "SQL", slug: "sql" } });
+    const course = await createCourse({ ...context, input: { title: "SQL" } });
     await createSection({ ...context, input: { courseId: course.id, title: "A" } });
     await createSection({ ...context, input: { courseId: course.id, title: "B" } });
     const loaded = await createSection({ ...context, input: { courseId: course.id, title: "C" } });

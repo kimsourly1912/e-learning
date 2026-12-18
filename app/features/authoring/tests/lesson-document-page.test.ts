@@ -18,7 +18,6 @@ const lesson = {
   type: "document",
   title: "Reading",
   slug: "reading",
-  slugLocked: false,
   description: "",
   durationSeconds: 600,
   version: 3,
@@ -68,7 +67,7 @@ async function submit(wrapper: Awaited<ReturnType<typeof open>>) {
 }
 
 describe("lesson page: a document", () => {
-  it("fills the slug, description and text from the lesson", async () => {
+  it("fills the hidden slug, description and text from the lesson", async () => {
     const wrapper = await open({ ...lesson, description: "About this lesson" });
     expect((wrapper.get("[data-testid=lesson-slug]").element as HTMLInputElement).value).toBe("reading");
     expect((wrapper.get("[data-testid=lesson-description]").element as HTMLTextAreaElement).value).toBe("About this lesson");
@@ -76,16 +75,15 @@ describe("lesson page: a document", () => {
     expect(wrapper.text()).toContain("17 / 160");
   });
 
-  it("locks the slug with the reason once the course was published", async () => {
-    const wrapper = await open({ ...lesson, slugLocked: true });
+  it("shows the slug read-only: it is made from the title and the address uses the id (decision 0054)", async () => {
+    const wrapper = await open();
     expect((wrapper.get("[data-testid=lesson-slug]").element as HTMLInputElement).disabled).toBe(true);
-    expect(wrapper.text()).toContain("can't change after the course was first published");
+    expect(wrapper.text()).toContain("The lesson address uses its id, so it never changes.");
   });
 
-  it("saves the slug, description and text with the version it loaded", async () => {
-    rpc.lesson.update.mockResolvedValue({ ...lesson, version: 4, slug: "new-slug", documentBody: "## Changed\n" });
+  it("saves the description and text with the version it loaded, and never a slug", async () => {
+    rpc.lesson.update.mockResolvedValue({ ...lesson, version: 4, documentBody: "## Changed\n" });
     const wrapper = await open();
-    await wrapper.get("[data-testid=lesson-slug]").setValue("new-slug");
     await wrapper.get("[data-testid=lesson-description]").setValue("Short text");
     await write(wrapper, "<h2>Changed</h2>");
     await submit(wrapper);
@@ -94,7 +92,6 @@ describe("lesson page: a document", () => {
       expectedVersion: 3,
       title: "Reading",
       durationSeconds: 600,
-      slug: "new-slug",
       description: "Short text",
       documentBody: "## Changed\n",
     }));
@@ -131,12 +128,12 @@ describe("lesson page: a document", () => {
 
   it("opens the hidden settings panel when the form refuses a field in it", async () => {
     const wrapper = await open();
-    await wrapper.get("[data-testid=lesson-slug]").setValue("Not A Slug");
+    await wrapper.get("[data-testid=lesson-description]").setValue("d".repeat(161));
     await wrapper.get("[data-testid=settings-toggle]").trigger("click");
     expect(wrapper.find("[data-testid=lesson-settings]").exists()).toBe(false);
     await submit(wrapper);
     expect(rpc.lesson.update).not.toHaveBeenCalled();
-    expect(wrapper.get("[data-testid=lesson-settings]").text()).toContain("Use lower-case letters, numbers and single hyphens");
+    expect(wrapper.get("[data-testid=lesson-settings]").text()).toContain("A description has at most 160 characters");
   });
 
   it("on a narrow screen shows the fields in a dialog from the header, and opens it when a field there is refused", async () => {
@@ -167,12 +164,12 @@ describe("lesson page: a document", () => {
     }
   });
 
-  it("shows a slug the form rejects without calling the server", async () => {
+  it("shows a description the form rejects without calling the server", async () => {
     const wrapper = await open();
-    await wrapper.get("[data-testid=lesson-slug]").setValue("Not A Slug");
+    await wrapper.get("[data-testid=lesson-description]").setValue("d".repeat(161));
     await submit(wrapper);
     expect(rpc.lesson.update).not.toHaveBeenCalled();
-    expect(wrapper.text()).toContain("Use lower-case letters, numbers and single hyphens");
+    expect(wrapper.text()).toContain("A description has at most 160 characters");
   });
 
   it("lists every problem of a refused save, keeps the typed text and saves nothing", async () => {
@@ -225,12 +222,12 @@ describe("lesson page: Import .md", () => {
     await flushPromises();
   }
 
-  it("fills the form without saving, then Save sends the body only, with the file's version", async () => {
+  it("fills the form without saving, ignores the file's slug, then Save sends the body only, with the file's version", async () => {
     rpc.lesson.update.mockResolvedValue({ ...lesson, version: 6, title: "Imported", documentBody: "## Imported\n" });
     const wrapper = await open();
     await importFile(wrapper, { title: "Imported", slug: "imported", description: "From a file", minutes: 5, version: 3 }, "## Imported\n");
     expect(rpc.lesson.update).not.toHaveBeenCalled();
-    expect((wrapper.get("[data-testid=lesson-slug]").element as HTMLInputElement).value).toBe("imported");
+    expect((wrapper.get("[data-testid=lesson-slug]").element as HTMLInputElement).value).toBe("reading");
     expect((await tiptapOf(wrapper)).getText().trim()).toBe("Imported");
     await submit(wrapper);
     expect(rpc.lesson.update).toHaveBeenCalledWith({
@@ -238,7 +235,6 @@ describe("lesson page: Import .md", () => {
       expectedVersion: 3,
       title: "Imported",
       durationSeconds: 300,
-      slug: "imported",
       description: "From a file",
       documentBody: "## Imported\n",
     });
@@ -284,7 +280,8 @@ describe("lesson page: Import .md", () => {
     const wrapper = await open();
     await importFile(wrapper, { title: "Reading" }, "## Replaced\n");
     await submit(wrapper);
-    expect(rpc.lesson.update).toHaveBeenCalledWith(expect.objectContaining({ expectedVersion: 3, slug: "reading", description: "", durationSeconds: 600 }));
+    expect(rpc.lesson.update).toHaveBeenCalledWith(expect.objectContaining({ expectedVersion: 3, description: "", durationSeconds: 600 }));
+    expect(rpc.lesson.update.mock.calls[0]![0]).not.toHaveProperty("slug");
   });
 
   it("keeps the lesson's own seconds when the file's minutes are the ones it exported", async () => {

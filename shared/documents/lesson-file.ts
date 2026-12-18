@@ -340,11 +340,12 @@ function fieldLine(options: { key: string; value: string | number }) {
  * Writes a lesson file: the front matter in a fixed field order, a blank line, then the body as stored. Fields left
  * out (undefined) aren't written. parseLessonFile reads the result back to the same front matter and body.
  */
-export function writeLessonFile(options: { frontMatter: Omit<LessonFrontMatter, "format">; body: string }) {
+export function writeLessonFile(options: { frontMatter: Omit<LessonFrontMatter, "format" | "slug">; body: string }) {
   const { frontMatter, body } = options;
   const lines = ["---", fieldLine({ key: "format", value: LESSON_FORMAT })];
   for (const key of Object.keys(FIELDS) as FieldName[]) {
-    if (key === "format") continue;
+    // A slug is read and ignored, never written (decision 0054).
+    if (key === "format" || key === "slug") continue;
     const value = frontMatter[key];
     if (value !== undefined) lines.push(fieldLine({ key, value }));
   }

@@ -6,7 +6,12 @@ const current = { title: "Reading", slug: "reading", description: "Old text", du
 describe("importedFields", () => {
   it("keeps the form's value for a field the file leaves out", () => {
     const next = importedFields({ frontMatter: { format: "lesson/v1", title: "New title" }, body: "x", current });
-    expect(next).toEqual({ title: "New title", slug: "reading", description: "Old text", durationSeconds: 90 });
+    expect(next).toEqual({ title: "New title", description: "Old text", durationSeconds: 90 });
+  });
+
+  it("never applies the file's slug, another lesson's included (decision 0054)", () => {
+    const next = importedFields({ frontMatter: { format: "lesson/v1", title: "T", slug: "other-lesson" }, body: "x", current });
+    expect(next).not.toHaveProperty("slug");
   });
 
   it("clears the description when the file says description: \"\"", () => {

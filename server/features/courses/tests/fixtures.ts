@@ -27,9 +27,9 @@ export async function errorOf(promise: Promise<unknown>) {
 }
 
 /** A draft course with one section holding a video lesson and a document lesson. */
-export async function buildCourse(db: Db, slug = "intro-sql") {
+export async function buildCourse(db: Db, title = "Intro to SQL") {
   const context = authorContext(db);
-  const course = await createCourse({ ...context, input: { title: "Intro to SQL", slug } });
+  const course = await createCourse({ ...context, input: { title } });
   const withSection = await createSection({ ...context, input: { courseId: course.id, title: "Basics" } });
   const section = withSection.sections[0]!;
   const video = await createLesson({
@@ -62,7 +62,10 @@ export function singleChoice(n = 1, explanation: string | null = null): Question
 }
 
 export interface PublishableCourseOptions {
-  slug?: string;
+  /** A label for the course's category (category names and slugs are unique). */
+  key?: string;
+  /** The course title. Titles may repeat (decision 0054). Default: "Intro to SQL". */
+  title?: string;
   /** Exam questions to add to the course's one section. Default: 20 (the minimum at 10 per try). */
   poolSize?: number;
 }
@@ -72,14 +75,14 @@ export interface PublishableCourseOptions {
  * and a pool of `poolSize` exam questions in that section.
  */
 export async function buildPublishableCourse(db: Db, options: PublishableCourseOptions = {}) {
-  const { slug = "ready-course", poolSize = 20 } = options;
+  const { key = "ready-course", title = "Intro to SQL", poolSize = 20 } = options;
   const context = authorContext(db);
-  const ids = await buildCourse(db, slug);
-  const category = await createCategory({ ...context, input: { name: `Category ${slug}`, slug: `category-${slug}` } });
+  const ids = await buildCourse(db, title);
+  const category = await createCategory({ ...context, input: { name: `Category ${key}`, slug: `category-${key}` } });
   const course = await getCourseView({ db, id: ids.courseId });
   await updateCourse({
     ...context,
-    input: { id: ids.courseId, expectedVersion: course.version, title: course.title, slug, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10 },
+    input: { id: ids.courseId, expectedVersion: course.version, title: course.title, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10 },
   });
   const questionIds: string[] = [];
   for (let n = 1; n <= poolSize; n += 1) {

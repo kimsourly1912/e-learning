@@ -35,10 +35,9 @@
         "name": "slug",
         "required": false,
         "type": "string",
-        "minLength": 1,
-        "maxLength": 80,
-        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
-        "note": "The lesson's address in its course. Can't change once the lesson was public (409 SLUG_LOCKED)."
+        "deprecated": true,
+        "description": "deprecated: ignored, the site makes the address",
+        "note": "deprecated: ignored, the site makes the address"
       },
       {
         "name": "description",
@@ -879,7 +878,7 @@
     },
     {
       "code": "FIELD_NOT_ALLOWED",
-      "fix": "Remove the field: the front matter takes only format, title, slug, description, minutes and version."
+      "fix": "Remove the field: the front matter takes only format, title, description, minutes and version (a slug line is ignored)."
     },
     {
       "code": "FIELD_MISSING",

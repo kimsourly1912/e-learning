@@ -10,6 +10,7 @@ import type { LessonRow, LessonValues } from "#server/db/m15-values";
 const WRANGLER_BIN = resolve(import.meta.dirname, "../../../node_modules/wrangler/bin/wrangler.js");
 const MIGRATION_0013 = migrationFiles().find((file) => basename(file).startsWith("0013_"))!;
 const MIGRATION_0014 = migrationFiles().find((file) => basename(file).startsWith("0014_"))!;
+const MIGRATION_0015 = migrationFiles().find((file) => basename(file).startsWith("0015_"))!;
 
 // Migration 0013 (decision 0046) run the way a deploy runs it: `wrangler d1 migrations apply` on a local D1 that is
 // at 0012 and holds rows in every table of the chain it rebuilds. Every row must survive with its keys, the values
@@ -200,5 +201,24 @@ describe("migration 0014 on local D1", () => {
     expect(locks.l1).toBeLessThanOrEqual(Date.now() + 60_000);
     expect(d1Error("UPDATE lessons SET slug = 'moved' WHERE id = 'l1'")).toContain("LESSON_SLUG_LOCKED");
     expect(query("SELECT name FROM d1_migrations WHERE name GLOB '0014*'")).toHaveLength(1);
+  }, 120_000);
+});
+
+// Migration 0015 (M20, decision 0054) on the same database: the slug locks and the unique slug indexes go, the locked
+// slugs and the format CHECK stay.
+describe("migration 0015 on local D1", () => {
+  it("drops the slug lock triggers and the unique slug indexes, so a locked or repeated slug saves", () => {
+    copyFileSync(MIGRATION_0015, join(migrationsDir, basename(MIGRATION_0015)));
+    expect(apply()).toBeNull();
+
+    const names = "('courses_slug_locked', 'lessons_slug_locked', 'courses_slug_unique', 'lessons_course_slug_unique')";
+    expect(query(`SELECT name FROM sqlite_master WHERE name IN ${names}`)).toEqual([]);
+    // l1 was locked by 0014; l2 takes l1's slug in the same course.
+    query("UPDATE lessons SET slug = 'moved' WHERE id = 'l1'");
+    query("UPDATE lessons SET slug = 'moved' WHERE id = 'l2'");
+    query("UPDATE courses SET slug = 'moved' WHERE id = 'c1'");
+    expect(query("SELECT id, slug FROM lessons WHERE id IN ('l1', 'l2') ORDER BY id")).toEqual([{ id: "l1", slug: "moved" }, { id: "l2", slug: "moved" }]);
+    expect(d1Error("UPDATE lessons SET slug = 'Not A Slug' WHERE id = 'l1'")).toContain("CHECK constraint failed");
+    expect(query("SELECT name FROM d1_migrations WHERE name GLOB '0015*'")).toHaveLength(1);
   }, 120_000);
 });

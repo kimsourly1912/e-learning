@@ -4,11 +4,10 @@ import { lessons } from "#server/db/schema/courses";
 import { createLocalD1Db } from "#server/testing/d1";
 import { createMemoryFileStore } from "#server/testing/files";
 import type { Db } from "#server/utils/db";
-import { isTriggerAbort } from "#server/utils/db-errors";
 import { getPublicCourse, listCatalog } from "#server/features/courses/catalog.service";
 import { createCategory, deleteCategory } from "#server/features/courses/categories.service";
 import { createCourse, deleteCourse, getCourseView, publishCourse, unpublishCourse, updateCourse, uploadCourseCover } from "#server/features/courses/courses.service";
-import { createLesson, moveLesson, removeLesson, reorderLessons } from "#server/features/courses/lessons.service";
+import { createLesson, getLesson, moveLesson, removeLesson, reorderLessons, updateLesson } from "#server/features/courses/lessons.service";
 import { createQuestion, removeQuestion, reorderQuestions } from "#server/features/courses/questions.service";
 import { createSection, removeSection, reorderSections } from "#server/features/courses/sections.service";
 import { authorContext, buildCourse, buildPublishableCourse, errorOf, fileOf, PNG_BYTES, singleChoice } from "./fixtures";
@@ -49,15 +48,16 @@ describe("course authoring on local D1", () => {
     expect(stale).toMatchObject({ code: "VERSION_CONFLICT" });
   });
 
-  it("maps duplicate slugs, a used category and stale versions", async () => {
+  it("maps a duplicate category, a used category and stale versions; courses with the same title both save (decision 0054)", async () => {
     const context = authorContext(db);
     const category = await createCategory({ ...context, input: { name: "D1 data", slug: "d1-data" } });
     expect(await errorOf(createCategory({ ...context, input: { name: "d1 DATA", slug: "d1-other" } }))).toMatchObject({ code: "CATEGORY_NAME_TAKEN" });
     expect(await errorOf(createCategory({ ...context, input: { name: "Other", slug: "d1-data" } }))).toMatchObject({ code: "SLUG_TAKEN" });
 
-    const course = await createCourse({ ...context, input: { title: "D1", slug: "d1-course" } });
-    expect(await errorOf(createCourse({ ...context, input: { title: "Again", slug: "d1-course" } }))).toMatchObject({ code: "SLUG_TAKEN" });
-    const input = { id: course.id, expectedVersion: 1, title: "D1", slug: "d1-course", summary: "", description: "", categoryId: category.id };
+    const course = await createCourse({ ...context, input: { title: "D1" } });
+    const again = await createCourse({ ...context, input: { title: "D1" } });
+    expect([course.slug, again.slug]).toEqual(["d1", "d1"]);
+    const input = { id: course.id, expectedVersion: 1, title: "D1", summary: "", description: "", categoryId: category.id };
     await updateCourse({ ...context, input });
     expect(await errorOf(updateCourse({ ...context, input }))).toMatchObject({ code: "VERSION_CONFLICT" });
     expect(await errorOf(deleteCategory({ ...context, input: { id: category.id, expectedVersion: 1 } }))).toMatchObject({ code: "CATEGORY_IN_USE" });
@@ -87,9 +87,9 @@ describe("course authoring on local D1", () => {
     expect(rows.map((row) => row.removedAt !== null)).toEqual([true, true]);
   });
 
-  it("publishes with the rules inside the SQL, guards the pool, and locks the slug (M5)", async () => {
+  it("publishes with the rules inside the SQL, guards the pool, and lets a published course and lesson be renamed (M5, decision 0054)", async () => {
     const context = authorContext(db);
-    const course = await buildPublishableCourse(db, { slug: "d1-publish", poolSize: 19 });
+    const course = await buildPublishableCourse(db, { key: "d1-publish", poolSize: 19 });
     const quiz = await createLesson({ ...context, input: { type: "quiz", sectionId: course.sectionId, title: "Quiz", durationSeconds: 60 } });
     const first = await createQuestion({ ...context, input: { pool: "lesson", lessonId: quiz.id, question: singleChoice(1, "Why") } });
     const second = await createQuestion({ ...context, input: { pool: "lesson", lessonId: quiz.id, question: singleChoice(2) } });
@@ -100,41 +100,69 @@ describe("course authoring on local D1", () => {
     expect(tooSmall).toMatchObject({ code: "COURSE_NOT_READY", data: { problems: ["EXAM_POOL_TOO_SMALL"] } });
     await createQuestion({ ...context, input: { pool: "exam", sectionId: course.sectionId, question: singleChoice(20) } });
     const published = await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: course.version } });
-    expect(published).toMatchObject({ status: "published", slugLocked: true });
+    expect(published).toMatchObject({ status: "published" });
 
     expect(await errorOf(removeQuestion({ ...context, input: { id: course.questionIds[0]!, expectedVersion: 1 } }))).toMatchObject({ code: "EXAM_POOL_TOO_SMALL" });
     expect(await errorOf(removeSection({ ...context, input: { id: course.sectionId, expectedVersion: 1 } }))).toMatchObject({ code: "EXAM_POOL_TOO_SMALL" });
 
     const view = await getCourseView({ db, id: course.courseId });
     const details = { id: view.id, expectedVersion: view.version, title: view.title, summary: "", description: "", categoryId: view.categoryId };
-    expect(await errorOf(updateCourse({ ...context, input: { ...details, slug: "d1-moved" } }))).toMatchObject({ code: "SLUG_LOCKED" });
-    expect(await errorOf(updateCourse({ ...context, input: { ...details, slug: view.slug, examQuestionsPerTry: 11 } }))).toMatchObject({ code: "EXAM_POOL_TOO_SMALL" });
-    // The trigger is the last guard, also on D1.
-    const raw = await errorOf(db.run(sql`update courses set slug = 'd1-moved' where id = ${course.courseId}`));
-    expect(isTriggerAbort(raw, "COURSE_SLUG_LOCKED")).toBe(true);
+    expect(await errorOf(updateCourse({ ...context, input: { ...details, examQuestionsPerTry: 11 } }))).toMatchObject({ code: "EXAM_POOL_TOO_SMALL" });
+    // Renaming once public passes and rewrites the hidden slug; the address (the id) stays. A stale tab still gets 409.
+    const renamed = await updateCourse({ ...context, input: { ...details, title: "D1 renamed" } });
+    expect(renamed).toMatchObject({ title: "D1 renamed", slug: "d1-renamed", version: view.version + 1 });
+    expect(await getPublicCourse({ db, id: course.courseId })).toMatchObject({ title: "D1 renamed" });
+    expect(await errorOf(updateCourse({ ...context, input: { ...details, title: "Stale" } }))).toMatchObject({ code: "VERSION_CONFLICT", status: 409 });
+    // A lesson of the published course takes the title of its neighbour.
+    const reading = await getLesson({ db, id: course.documentId });
+    const lessonInput = { id: reading.id, expectedVersion: reading.version, title: "Welcome", durationSeconds: 600 };
+    expect(await updateLesson({ ...context, files: createMemoryFileStore().store, input: lessonInput })).toMatchObject({ title: "Welcome", slug: "welcome" });
+    expect(await errorOf(updateLesson({ ...context, files: createMemoryFileStore().store, input: lessonInput }))).toMatchObject({ code: "VERSION_CONFLICT", status: 409 });
+    // Raw SQL too: no trigger refuses a slug change any more (migration 0015).
+    await db.run(sql`update courses set slug = 'd1-moved' where id = ${course.courseId}`);
+    await db.run(sql`update lessons set slug = 'welcome' where id = ${course.videoId}`);
 
-    const unpublished = await unpublishCourse({ ...context, input: { id: course.courseId, expectedVersion: view.version } });
+    const unpublished = await unpublishCourse({ ...context, input: { id: course.courseId, expectedVersion: renamed.version } });
     expect(unpublished.status).toBe("unpublished");
+  });
+});
+
+describe("addresses use row ids on local D1 (migration 0015)", () => {
+  it("has no slug lock trigger and no unique slug index", async () => {
+    const rows = await db.all<{ type: string; name: string }>(
+      sql`select type, name from sqlite_master where name in ('courses_slug_locked', 'lessons_slug_locked', 'courses_slug_unique', 'lessons_course_slug_unique')`,
+    );
+    expect(rows).toEqual([]);
+  });
+
+  it("saves two lessons with the same title in one course, on create and on rename", async () => {
+    const context = authorContext(db);
+    const { sectionId, videoId } = await buildCourse(db, "d1-same-title");
+    const first = await createLesson({ ...context, input: { type: "document", sectionId, title: "Recap", durationSeconds: 60 } });
+    const second = await createLesson({ ...context, input: { type: "document", sectionId, title: "Recap", durationSeconds: 60 } });
+    expect([first.slug, second.slug]).toEqual(["recap", "recap"]);
+    const renamed = await updateLesson({ ...context, files: createMemoryFileStore().store, input: { id: videoId, expectedVersion: 1, title: "Recap", durationSeconds: 300 } });
+    expect(renamed).toMatchObject({ slug: "recap", version: 2 });
   });
 });
 
 describe("public catalog on local D1", () => {
   it("searches with 40 non-Latin characters and with % as plain text, and reads a course page", async () => {
     const context = authorContext(db);
-    const course = await buildPublishableCourse(db, { slug: "d1-catalog" });
+    const course = await buildPublishableCourse(db, { key: "d1-catalog" });
     const view = await getCourseView({ db, id: course.courseId });
     const saved = await updateCourse({
       ...context,
-      input: { id: view.id, expectedVersion: view.version, title: "100% SQL", slug: view.slug, summary: "", description: "", categoryId: view.categoryId },
+      input: { id: view.id, expectedVersion: view.version, title: "100% SQL", summary: "", description: "", categoryId: view.categoryId },
     });
     await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: saved.version } });
 
     // 40 Khmer letters are 120 bytes: past D1's 50-byte LIKE pattern cap, fine for instr (decision 0022).
     expect((await listCatalog({ db, input: { q: "ក".repeat(40) } })).courses).toEqual([]);
-    expect((await listCatalog({ db, input: { q: "0% s" } })).courses.map((item) => item.slug)).toEqual(["d1-catalog"]);
+    expect((await listCatalog({ db, input: { q: "0% s" } })).courses.map((item) => item.id)).toEqual([course.courseId]);
     expect((await listCatalog({ db, input: { q: "1%l" } })).courses).toEqual([]);
     const filtered = await listCatalog({ db, input: { category: "category-d1-catalog" } });
-    expect(filtered.courses).toMatchObject([{ slug: "d1-catalog", lessonCount: 2, estimatedSeconds: 900 }]);
-    expect(await getPublicCourse({ db, slug: "d1-catalog" })).toMatchObject({ lessonCount: 2, firstLessonId: course.videoId });
+    expect(filtered.courses).toMatchObject([{ id: course.courseId, lessonCount: 2, estimatedSeconds: 900 }]);
+    expect(await getPublicCourse({ db, id: course.courseId })).toMatchObject({ lessonCount: 2, firstLessonId: course.videoId });
   });
 });

@@ -38,7 +38,8 @@ links work. Recorded in [spec.md](spec.md) under "Document lessons".
 No. The address table in [markdown-lessons.md](markdown-lessons.md#public-access-sign-up-prompts-and-seo) says the lesson
 slug replaces the id in `/learn/<course>/<lesson>`, but M16's scope doesn't include it. The owner decided to keep lesson
 ids in player addresses for M16, since the player is `noindex`; readable player addresses are left for a later milestone.
-Recorded in [decision 0047](decisions/0047-lesson-slugs-lock-once-public.md).
+Recorded in [decision 0047](decisions/0047-lesson-slugs-lock-once-public.md). Superseded by
+[decision 0054](decisions/0054-addresses-use-row-ids.md) (M20): every address uses the row ids.
 
 ### Should a `::prompt` block show its text? (answered 2026-12-16, M15 part B)
 
@@ -161,7 +162,8 @@ Recorded in the [plan's M8 section](plan.md#m8-lesson-player-and-progress).
 
 Built option (a): the slug is locked once the course is first published, also after an unpublish
 ([decision 0020](decisions/0020-course-slug-locked-at-first-publish.md)). The owner can still reverse it in the M5
-review; the decision lists the undo steps.
+review; the decision lists the undo steps. Reversed on 2026-12-18 (M20): addresses use the course id, and the slug is
+hidden and follows the title ([decision 0054](decisions/0054-addresses-use-row-ids.md)).
 
 ### Public site domain (answered 2026-12-11)
 

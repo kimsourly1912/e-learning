@@ -1,6 +1,6 @@
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
-import { formatDuration, parseVideoLink, slugFromTitle, slugSchema, videoSchema } from "#shared/courses";
+import { formatDuration, hiddenSlugFromTitle, parseVideoLink, slugFromTitle, slugSchema, videoSchema } from "#shared/courses";
 
 describe("parseVideoLink", () => {
   it("reads YouTube and Vimeo links and bare ids", () => {
@@ -35,6 +35,21 @@ describe("slugs", () => {
     expect(slugFromTitle("Intro to SQL!")).toBe("intro-to-sql");
     expect(slugFromTitle("  Café -- Basics  ")).toBe("cafe-basics");
     expect(v.safeParse(slugSchema, slugFromTitle("Intro to SQL!")).success).toBe(true);
+  });
+
+  it("makes the hidden slug from a Latin, Khmer or symbol-only title, always a valid slug (decision 0054)", () => {
+    const cases = [
+      { title: "Intro to SQL!", fallback: "course", slug: "intro-to-sql" },
+      { title: "មេរៀនទី ១", fallback: "lesson", slug: "lesson" },
+      { title: "SQL មូលដ្ឋាន", fallback: "course", slug: "sql" },
+      { title: "!!! ??? ---", fallback: "course", slug: "course" },
+      { title: "x".repeat(200), fallback: "lesson", slug: "x".repeat(80) },
+    ] as const;
+    for (const { title, fallback, slug } of cases) {
+      const hidden = hiddenSlugFromTitle({ title, fallback });
+      expect(hidden, title).toBe(slug);
+      expect(v.safeParse(slugSchema, hidden).success, title).toBe(true);
+    }
   });
 
   it("refuses badly formed slugs", () => {

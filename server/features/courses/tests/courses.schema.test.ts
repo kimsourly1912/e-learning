@@ -47,12 +47,12 @@ describe("lessons", () => {
     await expect(insertLesson(`'l1', 'c1', 's1', 'document', 'D', 60, null, null, '## Markdown, not JSON', null`)).resolves.toBeDefined();
   });
 
-  it("a slug has the URL format and is unique per course, and a description has at most 160 characters", async () => {
+  it("a slug has the URL format and may repeat (decision 0054), and a description has at most 160 characters", async () => {
     for (const slug of ["", "Has-Caps", "-start", "end-", "two--hyphens", "spa ce", "x".repeat(81)]) {
       await expect(insertLesson(`'l1', 'c1', 's1', 'quiz', 'Q', 60, null, null, null, null`, slug), slug).rejects.toThrow(/lessons_slug_format/);
     }
     await insertLesson(`'l1', 'c1', 's1', 'quiz', 'Q', 60, null, null, null, null`, "intro");
-    await expect(insertLesson(`'l2', 'c1', 's1', 'quiz', 'Q', 60, null, null, null, null`, "intro")).rejects.toThrow(/UNIQUE constraint failed: lessons.course_id, lessons.slug/);
+    await expect(insertLesson(`'l2', 'c1', 's1', 'quiz', 'Q', 60, null, null, null, null`, "intro")).resolves.toBeDefined();
     await expect(insertLesson(`'l3', 'c2', 's2', 'quiz', 'Q', 60, null, null, null, null`, "intro")).resolves.toBeDefined();
     await expect(run(`update lessons set description = '${"d".repeat(161)}' where id = 'l1'`)).rejects.toThrow(/lessons_description_length/);
     await run(`update lessons set description = '${"d".repeat(160)}' where id = 'l1'`);
@@ -148,14 +148,22 @@ describe("questions", () => {
     expect(left.rows).toEqual([]);
   });
 
-  it("the slug can't change once the course was first published", async () => {
-    await run(`update courses set slug = 'renamed' where id = 'c1'`);
+  it("slugs are hidden and free: they change after publish and may repeat (migration 0015, decision 0054)", async () => {
+    const gone = await run(
+      `select name from sqlite_master where name in ('courses_slug_locked', 'lessons_slug_locked', 'courses_slug_unique', 'lessons_course_slug_unique')`,
+    );
+    expect(gone.rows).toEqual([]);
     await run(`insert into categories (id, name, slug, created_at, updated_at) values ('k1', 'Data', 'data', ${NOW}, ${NOW})`);
     await run(`update courses set status = 'published', published_at = ${NOW}, category_id = 'k1' where id = 'c1'`);
-    await expect(run(`update courses set slug = 'moved' where id = 'c1'`)).rejects.toThrow(/COURSE_SLUG_LOCKED/);
-    await run(`update courses set status = 'unpublished' where id = 'c1'`);
-    await expect(run(`update courses set slug = 'moved' where id = 'c1'`)).rejects.toThrow(/COURSE_SLUG_LOCKED/);
-    await run(`update courses set slug = 'renamed', title = 'Same slug' where id = 'c1'`);
+    await run(`update courses set slug = 'moved' where id = 'c1'`);
+    await run(`update courses set slug = 'moved' where id = 'c2'`);
+    await insertLesson(`'same1', 'c1', 's1', 'quiz', 'Q', 60, null, null, null, null`, "same");
+    await insertLesson(`'same2', 'c1', 's1', 'quiz', 'Q', 60, null, null, null, null`, "same");
+    await run(`update lessons set slug_locked_at = ${NOW} where id = 'same1'`);
+    await run(`update lessons set slug = 'moved' where course_id = 'c1'`);
+    expect((await run(`select distinct slug from courses`)).rows.map((row) => row.slug)).toEqual(["moved"]);
+    // The format CHECK still holds.
+    await expect(run(`update courses set slug = 'Not A Slug' where id = 'c1'`)).rejects.toThrow(/CHECK constraint failed/);
   });
 });
 

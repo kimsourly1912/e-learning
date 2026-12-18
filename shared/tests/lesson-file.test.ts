@@ -71,8 +71,6 @@ describe("parseLessonFile", () => {
       ["title: \"\"", "title"],
       ["title: \"   \"", "title"],
       [`title: ${"a".repeat(121)}`, "title"],
-      ["slug: Intro_SQL", "slug"],
-      [`slug: ${"a".repeat(81)}`, "slug"],
       [`description: ${"a".repeat(161)}`, "description"],
       ["minutes: 0", "minutes"],
       [`minutes: ${LESSON_MINUTES_MAX + 1}`, "minutes"],
@@ -87,6 +85,12 @@ describe("parseLessonFile", () => {
         : file(`format: lesson/v1\ntitle: A\n${line}`);
       const problems = (await parseLessonFile({ text })).problems;
       expect(problems.map((problem) => [problem.code, problem.detail]), line).toEqual([["FIELD_INVALID", field]]);
+    }
+  });
+
+  it("accepts any one-line slug and adds no problem for it: the field is deprecated and ignored (decision 0054)", async () => {
+    for (const line of ["slug: intro-sql", "slug: Intro_SQL", `slug: ${"a".repeat(200)}`, 'slug: "មេរៀន"', "slug: ''"]) {
+      expect(await codes(file(`format: lesson/v1\ntitle: A\n${line}`)), line).toEqual([]);
     }
   });
 
@@ -138,15 +142,20 @@ describe("parseLessonFile", () => {
 
 describe("writeLessonFile", () => {
   it("writes the fields in a fixed order and reads back to the same front matter and body", async () => {
-    const frontMatter = { title: "Intro: \"SQL\" #1", slug: "intro-sql", description: "", minutes: 5, version: 7 };
+    const frontMatter = { title: "Intro: \"SQL\" #1", description: "", minutes: 5, version: 7 };
     for (const body of ["## Intro\n\nText.\n", "", "---\n\nAfter a divider.\n", "\n\nStarts with blank lines.\n"]) {
       const text = writeLessonFile({ frontMatter, body });
-      expect(text.startsWith('---\nformat: lesson/v1\ntitle: "Intro: \\"SQL\\" #1"\nslug: intro-sql\ndescription: ""\nminutes: 5\nversion: 7\n---\n\n')).toBe(true);
+      expect(text.startsWith('---\nformat: lesson/v1\ntitle: "Intro: \\"SQL\\" #1"\ndescription: ""\nminutes: 5\nversion: 7\n---\n\n')).toBe(true);
       const parsed = await parseLessonFile({ text });
       expect(parsed.problems).toEqual([]);
       expect(parsed.frontMatter).toEqual({ format: "lesson/v1", ...frontMatter });
       expect(parsed.body, JSON.stringify(body)).toBe(body);
     }
+  });
+
+  it("never writes a slug line (decision 0054)", () => {
+    const frontMatter = { title: "A", slug: "a-slug", version: 1 } as Parameters<typeof writeLessonFile>[0]["frontMatter"];
+    expect(writeLessonFile({ frontMatter, body: "" })).not.toMatch(/slug/);
   });
 
   it("leaves out fields that are undefined", async () => {

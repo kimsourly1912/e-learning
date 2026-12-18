@@ -3,7 +3,7 @@ import { buildOutline, lessonNeedsAccount } from "#server/features/courses/catal
 import type { OutlineLesson } from "#server/features/courses/catalog.rules";
 
 function lesson(id: string, sectionId: string, durationSeconds = 60): OutlineLesson {
-  return { id, slug: id, type: "video", title: id, durationSeconds, sectionId, sectionTitle: `Section ${sectionId}` };
+  return { id, type: "video", title: id, durationSeconds, sectionId, sectionTitle: `Section ${sectionId}` };
 }
 
 describe("lessonNeedsAccount", () => {

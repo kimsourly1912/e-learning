@@ -36,7 +36,7 @@ const base = {
 };
 
 const course = {
-  slug: "intro",
+  id: "0190a1b2-0000-7000-8000-00000000000c",
   title: "Intro",
   summary: "",
   coverUrl: null,
@@ -175,10 +175,11 @@ describe("CourseCard progress bar", () => {
 
 describe("ContinueLearning", () => {
   it("links to the lesson's own address with a full page load, and shows title, percent and streak", async () => {
-    const continueLearning = { slug: "intro", title: "Intro", coverUrl: null, lessonId: "l9", href: "/courses/intro/reading", percentDone: 50 };
+    const href = "/courses/0190a1b2-0000-7000-8000-00000000000c/0190a1b2-0000-7000-8000-000000000009";
+    const continueLearning = { courseId: "0190a1b2-0000-7000-8000-00000000000c", title: "Intro", coverUrl: null, lessonId: "l9", href, percentDone: 50 };
     const summary = { ...base, points: { totalPoints: 5, currentStreak: 1 }, continueLearning };
     const wrapper = await mountSuspended(ContinueLearning, { props: { summary } });
-    expect(wrapper.get("[data-testid=continue-learning-link]").attributes("href")).toBe("/courses/intro/reading");
+    expect(wrapper.get("[data-testid=continue-learning-link]").attributes("href")).toBe(href);
     expect(wrapper.get("[data-testid=continue-learning-title]").text()).toBe("Intro");
     expect(wrapper.get("[data-testid=continue-learning-percent]").text()).toBe("50% done");
     expect(wrapper.get("[data-testid=home-streak]").text()).toContain("1 day");
@@ -195,7 +196,7 @@ describe("ContinueLearning", () => {
 
 describe("CourseProgress", () => {
   it("shows lessons done and the exam state", async () => {
-    const progress = { slug: "intro", lessonCount: 2, completedCount: 2, percentDone: 100, examStatus: "ready" as const, continueLessonId: "l2" };
+    const progress = { courseId: "0190a1b2-0000-7000-8000-00000000000c", lessonCount: 2, completedCount: 2, percentDone: 100, examStatus: "ready" as const, continueLessonId: "l2" };
     const wrapper = await mountSuspended(CourseProgress, { props: { progress } });
     expect(wrapper.get("[data-testid=course-progress-count]").text()).toBe("2 of 2 lessons done");
     expect(wrapper.get("[data-testid=course-progress-exam]").text()).toBe("Ready");
