@@ -18,6 +18,13 @@ The public page of a reading then answers 404, and the 404 page has no way back 
 (they can still read it in the player). Suggested fix: a link to My learning on that 404. The owner chose to leave it
 for later (Dec 16).
 
+### Later: line numbers on body problems (M18 part A)
+
+Front matter problems carry `line`. Body problems don't: Comark keeps positions only in streaming mode and only the
+end line of top-level blocks, and the allowlist reports each problem once per element and value. Carrying lines would
+mean reading markdown-it's tokens beside Comark's tree. `line` is an optional field, so it can be added inside
+lesson/v1 without breaking files or agents. Not needed for M18 (agents fix by code, element and detail).
+
 ## Answered
 
 ### May document links point to a heading on the same page? (answered 2026-12-16, M16 part A)

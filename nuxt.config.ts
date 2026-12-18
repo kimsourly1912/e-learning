@@ -168,6 +168,8 @@ export default defineNuxtConfig({
     // The legal pages (M14): the owner's text, the same for everyone, strict CSP and no ads.
     "/privacy": { headers: { "cache-control": PUBLIC_PAGE_CACHE } },
     "/terms": { headers: { "cache-control": PUBLIC_PAGE_CACHE } },
+    // The public lesson file format (M18): text from a committed manifest, the same for everyone, strict CSP and no ads.
+    "/lesson-format": { headers: { "cache-control": PUBLIC_PAGE_CACHE } },
     "/verify/**": { headers: { "cache-control": "private, max-age=60", "x-robots-tag": "noindex" } },
     "/sign-in": { ssr: false },
     "/sign-up": { ssr: false },

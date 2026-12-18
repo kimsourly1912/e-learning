@@ -1,6 +1,7 @@
 // Checks of the Worker configs, used by scripts/check-worker-config.ts before a deploy (CI and the deploy workflows)
 // and by test/unit/worker-config.test.ts. Pure: they take parsed configs and return the problems found.
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { importPublicKey } from "../server/backup/backup-crypto.ts";
 
@@ -9,7 +10,7 @@ export interface WorkerConfig {
   routes?: { pattern: string; custom_domain?: boolean }[];
   d1_databases?: { binding: string; database_id: string }[];
   r2_buckets?: { binding: string; bucket_name: string }[];
-  ratelimits?: { name: string; namespace_id: string }[];
+  ratelimits?: { name: string; namespace_id: string; simple?: { limit: number; period: number } }[];
   send_email?: { name: string }[];
   triggers?: { crons?: string[] };
   vars?: Record<string, string>;
@@ -19,7 +20,7 @@ export interface WranglerFile {
   env: Record<string, WorkerConfig>;
 }
 
-const REQUIRED_RATE_LIMITS = ["RATE_LIMIT_RPC", "RATE_LIMIT_QUIZ", "RATE_LIMIT_EXAM", "RATE_LIMIT_REPORT", "RATE_LIMIT_AUTH"];
+const REQUIRED_RATE_LIMITS = ["RATE_LIMIT_RPC", "RATE_LIMIT_QUIZ", "RATE_LIMIT_EXAM", "RATE_LIMIT_REPORT", "RATE_LIMIT_AUTH", "RATE_LIMIT_FORMAT"];
 const PLACEHOLDER_DATABASE_ID = "00000000-0000-0000-0000-000000000000";
 const ADSENSE_CLIENT_RE = /^ca-pub-\d{16}$/;
 const ADSENSE_SLOT_RE = /^\d{10}$/;
@@ -28,6 +29,22 @@ export function readJsonc(path: string) {
   const { config, error } = ts.parseConfigFileTextToJson(path, readFileSync(path, "utf8"));
   if (error) throw new Error(`${path}: ${String(error.messageText)}`);
   return config as WranglerFile;
+}
+
+/** The production site address in wrangler.jsonc, without a trailing slash (the lesson format files link to it). */
+export function productionSiteUrl() {
+  const url = readJsonc(fileURLToPath(new URL("../wrangler.jsonc", import.meta.url))).env.production?.vars?.NUXT_PUBLIC_SITE_URL;
+  if (!url) throw new Error("wrangler.jsonc has no production NUXT_PUBLIC_SITE_URL");
+  return url.replace(/\/+$/, "");
+}
+
+/** Calls a minute that production's rate limiter `name` allows, from wrangler.jsonc (the lesson format files state it). */
+export function productionCallsPerMinute(options: { name: string }) {
+  const { name } = options;
+  const limiter = readJsonc(fileURLToPath(new URL("../wrangler.jsonc", import.meta.url))).env.production?.ratelimits
+    ?.find((entry) => entry.name === name)?.simple;
+  if (!limiter) throw new Error(`wrangler.jsonc has no production ${name}`);
+  return Math.round((limiter.limit * 60) / limiter.period);
 }
 
 function databaseId(config: WorkerConfig) {

@@ -2,6 +2,7 @@
 import { useAuthorDraft } from "~/utils/author-leave";
 import type { FormSubmitEvent } from "@nuxt/ui";
 import type { LessonView } from "#shared/contracts/lesson";
+import type { LessonFrontMatter } from "#shared/documents/lesson-file";
 import { lessonPdfFileSchema, parseVideoLink } from "#shared/courses";
 import { LESSON_DESCRIPTION_MAX } from "#shared/documents";
 import type { DocumentProblem } from "#shared/documents";
@@ -10,8 +11,11 @@ import {
   FilePickButton,
   LESSON_TYPE_ICONS,
   LessonBodyEditor,
+  LessonFileTools,
   LessonQuizEditor,
   authoringErrorMessage,
+  importVersion,
+  importedFields,
   lessonEditFormSchema,
   missingImageNumbers,
   missingImageSrcs,
@@ -54,6 +58,8 @@ useAuthorDraft(() => !!savedForm.value && (currentForm.value !== savedForm.value
 /** Changes with each fresh start of the editor (loading the latest version), which opens it again from the saved text. */
 const editorKey = ref(0);
 const formVersion = ref(0);
+/** The version the form was filled from. A file with no version of its own is saved against this one. */
+const filledVersion = ref(0);
 /** True after a 409 while the form still holds edits made on an older version. */
 const conflict = ref(false);
 /** Addresses from a 409 IMAGE_MISSING: the save added images the daily cleanup removed. The edits stay as typed. */
@@ -75,6 +81,7 @@ function fill(view: LessonView) {
   savedBody.value = documentBody.value;
   savedFields.value = currentFields.value;
   formVersion.value = view.version;
+  filledVersion.value = view.version;
   savedForm.value = currentForm.value;
 }
 
@@ -151,6 +158,33 @@ async function save(event: FormSubmitEvent<LessonEditFormData>) {
   } finally {
     saving.value = false;
   }
+}
+
+/** What Import .md compares a file with: the form as it is now, and the length the lesson has saved. */
+const importCurrent = computed(() => ({
+  title: form.title,
+  slug: form.slug,
+  description: form.description,
+  durationSeconds: form.durationSeconds,
+  savedDurationSeconds: lesson.value?.durationSeconds ?? form.durationSeconds,
+  body: documentBody.value,
+}));
+const hasUnsavedChanges = computed(() => currentForm.value !== savedForm.value || editor.value?.visualDirty === true);
+
+/**
+ * Import .md, after the author confirmed the review: the file's values fill the form and its body goes into the editor,
+ * all unsaved. A field the file leaves out keeps its value. Save sends the lower of the file's version and the page's
+ * (importVersion), so a file from an older version, or one newer than the page, gets the 409.
+ */
+async function loadLessonFile(file: { frontMatter: LessonFrontMatter; body: string }) {
+  const { frontMatter, body } = file;
+  // A save on its way would fill the form from the server when it returns, over the file's title and fields.
+  if (saving.value) return;
+  Object.assign(form, importedFields({ frontMatter, body, current: importCurrent.value }));
+  formVersion.value = importVersion({ fileVersion: frontMatter.version, loadedVersion: filledVersion.value });
+  missingSrcs.value = [];
+  await editor.value?.importText({ text: body });
+  toast.add({ title: "File loaded. Nothing is saved until you press Save lesson." });
 }
 
 /** The problems a refused save lists (400 DOCUMENT_INVALID, `data.problems`). */
@@ -349,6 +383,15 @@ onMounted(load);
               :description="`Not saved yet. Missing: ${missingNumbers.map((n) => `image ${n}`).join(', ')}, counting from the top. Your edits are still here.`"
               role="alert"
               data-testid="missing-images"
+            />
+            <LessonFileTools
+              :lesson-id="lessonId"
+              :current="importCurrent"
+              :loaded-version="filledVersion"
+              :slug-locked="lesson.slugLocked"
+              :unsaved="hasUnsavedChanges"
+              :disabled="!editor?.ready || saving"
+              @load="loadLessonFile"
             />
             <LessonBodyEditor
               :key="editorKey"

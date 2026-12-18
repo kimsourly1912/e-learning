@@ -11,6 +11,7 @@ import {
   videoSchema,
 } from "#shared/courses";
 import { documentProblemSchema, documentTreeSchema, lessonDescriptionSchema } from "#shared/documents";
+import { LESSON_FORMAT } from "#shared/documents/lesson-file";
 import { contractBase } from "./base";
 import { courseViewSchema, publicLessonViewSchema } from "./course";
 
@@ -90,6 +91,20 @@ export const lessonPreviewDocumentViewSchema = v.object({
   problems: v.array(documentProblemSchema),
 });
 
+/**
+ * A document lesson as a lesson file (format lesson/v1, M18): front matter (format, title, slug, description, minutes,
+ * version) and the stored body. Image paths stay as stored, so they work again only in the same lesson.
+ */
+export const lessonExportDocumentViewSchema = v.object({
+  format: v.literal(LESSON_FORMAT),
+  /** `<slug>.md`. */
+  fileName: v.string(),
+  /** The whole file. */
+  text: v.string(),
+  /** The lesson version the file holds; Import .md saves with it as expectedVersion. */
+  version: v.number(),
+});
+
 export const lessonVersionInputSchema = v.strictObject({ id: idSchema, expectedVersion: expectedVersionSchema });
 
 /** Moves the lesson to the end of another live section of the same course. */
@@ -156,6 +171,7 @@ export type LessonPdfInput = v.InferOutput<typeof lessonPdfInputSchema>;
 export type LessonImageInput = v.InferOutput<typeof lessonImageInputSchema>;
 export type LessonPreviewDocumentInput = v.InferOutput<typeof lessonPreviewDocumentInputSchema>;
 export type LessonPreviewDocumentView = v.InferOutput<typeof lessonPreviewDocumentViewSchema>;
+export type LessonExportDocumentView = v.InferOutput<typeof lessonExportDocumentViewSchema>;
 export type LessonPublicInput = v.InferOutput<typeof lessonPublicInputSchema>;
 export type PublicLessonPageView = v.InferOutput<typeof publicLessonPageViewSchema>;
 
@@ -173,6 +189,14 @@ export const lessonContract = {
     .meta({ policy: "lesson.previewDocument" })
     .input(lessonPreviewDocumentInputSchema)
     .output(lessonPreviewDocumentViewSchema),
+  /**
+   * The document lesson as a lesson file, for Export .md (M18). Stores nothing. 404 LESSON_NOT_FOUND for a missing or
+   * removed lesson, and for a video or quiz lesson (only document lessons have a file).
+   */
+  exportDocument: contractBase
+    .meta({ policy: "lesson.exportDocument" })
+    .input(lessonGetInputSchema)
+    .output(lessonExportDocumentViewSchema),
   /** Stores an image for the lesson's document and returns its URL for the editor. Changes no lesson field. */
   uploadImage: contractBase
     .meta({ policy: "lesson.uploadImage" })

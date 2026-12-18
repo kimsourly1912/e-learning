@@ -28,7 +28,7 @@ import {
   staleOrderError,
   versionConflictError,
 } from "./courses.errors";
-import { toLessonView } from "./courses.mappers";
+import { toLessonFile, toLessonView } from "./courses.mappers";
 import { getCourseView } from "./courses.service";
 import type { AuthorContext } from "./courses.types";
 import { documentTreeKey, lessonFileKeys, markdownImageKeys } from "./document.rules";
@@ -269,6 +269,17 @@ export async function previewLessonDocument(options: PreviewLessonDocumentOption
   if (lesson.type !== "document") throw lessonFieldsDontFitError();
   const { tree, problems } = await prepareDocument({ markdown: input.documentBody, lessonId: lesson.id });
   return { tree, problems };
+}
+
+/**
+ * A document lesson as a lesson file, for Export .md (M18). Stores nothing. A video or quiz lesson has no file:
+ * 404 LESSON_NOT_FOUND, as for a missing one.
+ */
+export async function exportLessonDocument(options: { db: Db; id: string }) {
+  const { db, id } = options;
+  const lesson = await requireLiveLesson(db, id);
+  if (lesson.type !== "document") throw lessonNotFoundError();
+  return toLessonFile(lesson);
 }
 
 export interface MoveLessonOptions extends AuthorContext {

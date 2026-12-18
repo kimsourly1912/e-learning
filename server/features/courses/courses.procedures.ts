@@ -18,6 +18,7 @@ import {
 import type { AuthorContext } from "./courses.types";
 import {
   createLesson,
+  exportLessonDocument,
   getLesson,
   moveLesson,
   removeLesson,
@@ -92,6 +93,7 @@ export const lessonProcedures = {
     uploadLessonPdf({ ...authorContext(context), files: context.files, input })),
   removePdf: os.lesson.removePdf.handler(async ({ context, input }) => removeLessonPdf({ ...authorContext(context), files: context.files, input })),
   previewDocument: os.lesson.previewDocument.handler(async ({ context, input }) => previewLessonDocument({ db: context.db, input })),
+  exportDocument: os.lesson.exportDocument.handler(async ({ context, input }) => exportLessonDocument({ db: context.db, id: input.id })),
   uploadImage: os.lesson.uploadImage.handler(async ({ context, input }) =>
     uploadLessonImage({ ...authorContext(context), files: context.files, input })),
   getPublic: os.lesson.getPublic.handler(async ({ context, input }) =>

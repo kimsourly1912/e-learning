@@ -14,6 +14,7 @@
 | `pnpm test:server` | The `server` project: `server/**/tests/**` except `*.d1.test.ts` (rules, services, oRPC, auth, batches on SQLite; `batch.test.ts` also on local D1) |
 | `pnpm test:nuxt` | The `nuxt` project: `app/**/tests/**` (Vue components with `@nuxt/test-utils` in happy-dom) |
 | `pnpm test:e2e` | Playwright with Nuxt's fixtures (`@nuxt/test-utils/playwright`, `nuxt.host` set to the Worker) against the built staging Worker under `wrangler dev` (local). Build first: `CLOUDFLARE_ENV=staging pnpm build` |
+| `pnpm format:build` | Rewrites the public lesson format files from the block catalog (M18): `public/lesson-format/*` and `public/llms.txt`. `test/unit/lesson-format-files.test.ts` fails while a committed copy differs |
 | `node scripts/check-worker-config.ts staging` | The built `.output/server/wrangler.json` still has `DB`, every rate limiter, `EMAIL` and the crons |
 | `node scripts/check-worker-config.ts production --deploy` | As above, plus no placeholder left, only production indexed, and the backup Worker reads the same database into its own bucket. The deploy workflows run it |
 | `pnpm backup:decrypt <key.pem> <backup> <out.sql>` | Opens a backup on the owner's computer ([launch.md](launch.md#restore-a-backup)) |

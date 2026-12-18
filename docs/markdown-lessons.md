@@ -237,6 +237,38 @@ For agents and authors of new components (M17). Every block lives in one catalog
    (`app/features/documents/editor/`) and a node in `extensions.ts`.
 5. Run `pnpm vitest run test/unit/visual-editor server/features/courses/tests`. If a fixture can't come back byte for
    byte, report it: never make the converter drop or rewrite it.
+6. Run `pnpm format:build` and commit the public format files it rewrites (the manifest, example, SKILL.md). The
+   block is part of [lesson/v1](#lesson-file-format): only add, never remove or rename. A block added after
+   2026-12-18 gets `added: "<date>"`. `test/unit/lesson-format-files.test.ts` fails until the files match.
+
+## Lesson file format
+
+M18, [decision 0052](decisions/0052-public-lesson-format-v1.md). A lesson as one `.md` file, for AI agents and for
+Export .md / Import .md in the editor:
+
+```markdown
+---
+format: lesson/v1
+title: "SELECT basics"
+slug: select-basics
+description: "Read rows from one table."
+minutes: 10
+version: 4
+---
+
+## Rows
+```
+
+- Reader and writer: `shared/documents/lesson-file.ts` (`parseLessonFile`, `writeLessonFile`). Front matter is
+  strict (unknown fields refused); a field left out keeps the lesson's value on import; `version` is the import's
+  `expectedVersion`. The body is checked by the same allowlist as a save.
+- Public check: `POST /api/lesson-format/v1/check` (anyone, 20 a minute per IP, stores nothing), in
+  `server/features/lesson-format/`. Export: `lesson.exportDocument` (author). Import is the editor's, saved by
+  `lesson.update`, which refuses a body that still starts with front matter (`FRONT_MATTER_IN_BODY`).
+- Published files, made from the catalog by `pnpm format:build` (`scripts/lesson-format-files.ts`):
+  `public/lesson-format/v1.json`, `front-matter.schema.json`, `example.md`, `SKILL.md` and `public/llms.txt`.
+- Problems have `code`, `element`, `detail` and, for front matter problems, `line`. Each code's fix is in
+  `LESSON_PROBLEM_FIXES`.
 
 ## Public access, sign-up prompts and SEO
 

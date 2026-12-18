@@ -14,7 +14,7 @@ export {
   listVisibleLessons,
 } from "./player.service";
 export type { PlayerCourse, PlayerDocument, PlayerLesson, PlayerLessonContent, PlayerOutline, VisibleLessonRef } from "./player.service";
-export { loadDocumentTree } from "./document.service";
+export { checkFormatDocument, loadDocumentTree } from "./document.service";
 export { lessonNotFoundError, courseNotFoundError } from "./courses.errors";
 export { lessonNeedsAccount } from "./catalog.rules";
 export { getQuizQuestions, gradeQuizAnswers } from "./quiz.service";

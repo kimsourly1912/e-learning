@@ -37,10 +37,14 @@ export const DOCUMENT_PROBLEM_CODES = [
   "LINK_NOT_ALLOWED",
   /** Images may only show this lesson's own uploads. */
   "IMAGE_NOT_ALLOWED",
+  /** A relative image path (`images/a.png`, from a lesson file): upload the image in the editor instead (M18). */
+  "IMAGE_NOT_UPLOADED",
   "IMAGE_ALT_MISSING",
   /** The image description is still the editor's placeholder (IMAGE_ALT_PLACEHOLDER). */
   "IMAGE_ALT_PLACEHOLDER",
   "CODE_LANGUAGE_NOT_ALLOWED",
+  /** The body starts with a lesson file's front matter (`---`, `format: ...`, `---`): split the file first (M18). */
+  "FRONT_MATTER_IN_BODY",
 ] as const;
 export type DocumentProblemCode = (typeof DOCUMENT_PROBLEM_CODES)[number];
 

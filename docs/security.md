@@ -58,6 +58,9 @@ There is no "become author" screen. The client never sends a role.
 - **Public reads (M6, M16):** `catalog.list`, `course.getPublic` and `lesson.getPublic` use `anyone`, read published
   courses only, and are the only GET procedures; oRPC refuses GET for every other procedure, so writes keep the origin check
   ([decision 0023](decisions/0023-public-pages-read-through-get-procedures.md)).
+- **Public lesson format check (M18):** a plain HTTP route, not oRPC. Its policy `lessonFormat.check` (`anyone`) is
+  asked for a visitor and the route never reads the session, so the same file gets the same answer from everyone. It
+  stores nothing and sends no CORS headers ([decision 0052](decisions/0052-public-lesson-format-v1.md)).
 - **Lesson player (M8, M16):** `learn.openLesson` uses `anyone` (visitors watch videos and read documents; quizzes
   come back locked with no content; a visitor never gets a PDF). `learn.myLearning`, `learn.lessonState`, `progress.*`
   and `document.download` use `signedIn`. Progress is
@@ -116,16 +119,16 @@ Worker middleware runs in file order (`server/middleware/`):
 | --- | --- |
 | `00.request-id` | A fresh UUID v7 per request, returned as `x-request-id`; a client-sent id is ignored |
 | `05.security-headers` | `nosniff`, `Referrer-Policy`, `X-Frame-Options: DENY`, `COOP`, `Permissions-Policy`, HSTS (not in dev), `default-src 'none'` CSP for non-HTML, `Cache-Control: private, no-store` on `/rpc` |
-| `10.origin-check` | POST, PUT, PATCH and DELETE must carry an `Origin` whose host is the request's host, else 403 (CSRF guard). No `Origin` is refused too |
+| `10.origin-check` | POST, PUT, PATCH and DELETE must carry an `Origin` whose host is the request's host, else 403 (CSRF guard). No `Origin` is refused too. One exception by exact path (`ORIGIN_EXEMPT_POSTS`): `POST /api/lesson-format/v1/check`, which stores nothing and reads no cookie ([decision 0052](decisions/0052-public-lesson-format-v1.md)) |
 | `15.actor` | `/rpc/*`: reads the session cookie into the actor once (used by the rate limit and every procedure) |
-| `20.rate-limit` | `/rpc/*`: 300 requests per 60 s per user when signed in, else per client IP (`RATE_LIMIT_RPC`). Generous because Cambodian mobile carriers share one IP among many people. `quiz.submit` also counts against 10 per 60 s per learner (`RATE_LIMIT_QUIZ`), because every try is stored (M9). `exam.saveAnswer` also counts against 60 per 60 s per learner (`RATE_LIMIT_EXAM`, [decision 0030](decisions/0030-exam-answer-saves-have-a-per-learner-limit.md)). `report.create` also counts against 5 per 60 s per learner (`RATE_LIMIT_REPORT`, M12). Password and email auth endpoints (sign-in, sign-up, password reset, resend verification): 20 per 60 s per client IP (`RATE_LIMIT_AUTH`). Else 429 |
+| `20.rate-limit` | `/rpc/*`: 300 requests per 60 s per user when signed in, else per client IP (`RATE_LIMIT_RPC`). Generous because Cambodian mobile carriers share one IP among many people. `quiz.submit` also counts against 10 per 60 s per learner (`RATE_LIMIT_QUIZ`), because every try is stored (M9). `exam.saveAnswer` also counts against 60 per 60 s per learner (`RATE_LIMIT_EXAM`, [decision 0030](decisions/0030-exam-answer-saves-have-a-per-learner-limit.md)). `report.create` also counts against 5 per 60 s per learner (`RATE_LIMIT_REPORT`, M12). Password and email auth endpoints (sign-in, sign-up, password reset, resend verification): 20 per 60 s per client IP (`RATE_LIMIT_AUTH`). The public lesson format check: 20 per 60 s per client IP (`RATE_LIMIT_FORMAT`, M18). Else 429 |
 
 - Under `nuxt dev` there are no bindings and nothing is limited.
 - `RATE_LIMIT_RPC` missing or failing: logged, and calls pass, so one limiter error can't break every API call.
 - `RATE_LIMIT_QUIZ`, `RATE_LIMIT_EXAM` and `RATE_LIMIT_REPORT` missing or failing: logged, and the calls pass, like `RATE_LIMIT_RPC`.
 - `RATE_LIMIT_AUTH` missing or failing: auth requests are refused with 503 `UNAVAILABLE`; there the limit is
-  the protection.
-- CI checks the built Worker config keeps all five limiters, `DB`, `EMAIL` and the crons
+  the protection. `RATE_LIMIT_FORMAT` the same: the format check needs no account, so the limit is its only cost guard.
+- CI checks the built Worker config keeps all six limiters, `DB`, `EMAIL` and the crons
   (`scripts/check-worker-config.ts`).
 
 ## Errors

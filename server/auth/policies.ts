@@ -40,6 +40,10 @@ export const POLICIES = {
   "catalog.list": anyone,
   "course.getPublic": anyone,
   "lesson.getPublic": anyone,
+  // The public lesson format check (M18, decision 0052). A plain HTTP route, not oRPC
+  // (server/routes/api/lesson-format/v1/check.post.ts): it asks this policy for a visitor and never reads the session,
+  // so the answer is the same for everyone. Stores nothing; rate limited per IP.
+  "lessonFormat.check": anyone,
   // Lesson player and progress (M8). Visitors open videos and documents (M16); quizzes come back locked. Everything
   // that reads or writes a learner's own progress, or a document's PDF, needs an account. An unverified
   // learner keeps progress too; only points wait for verification (pointAwardSteps).
@@ -108,6 +112,7 @@ export const POLICIES = {
   "lesson.removePdf": author,
   "lesson.uploadImage": author,
   "lesson.previewDocument": author,
+  "lesson.exportDocument": author,
   // Questions (M5): the author only. Answers are part of these payloads.
   "question.listForLesson": author,
   "question.examPool": author,
