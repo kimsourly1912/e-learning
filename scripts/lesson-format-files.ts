@@ -8,6 +8,8 @@ import { CODE_LANGUAGES, DOCUMENT_MAX_LENGTH, IMAGE_ALT_PLACEHOLDER } from "#sha
 import type { BlockElement, BlockProp, DocumentBlock } from "#shared/documents/blocks";
 import {
   LESSON_FORMAT,
+  LESSON_FORMAT_CHECK_MAX_BYTES,
+  LESSON_FORMAT_CHECK_MAX_PROBLEMS,
   LESSON_FORMAT_CHECK_PATH,
   LESSON_PROBLEM_CODES,
   LESSON_PROBLEM_FIXES,
@@ -27,8 +29,16 @@ export const LESSON_FORMAT_FILES = {
   llms: "public/llms.txt",
 } as const;
 
-/** The check endpoint's limits, as the route and rate limiter apply them. */
-const CHECK_LIMITS = { requestBytes: 256 * 1024, callsPerMinutePerIp: 20 };
+/** The check endpoint's limits, as the route and the rate limiter apply them. */
+interface CheckLimits {
+  requestBytes: number;
+  callsPerMinutePerIp: number;
+  maxProblems: number;
+}
+
+function checkLimits(callsPerMinutePerIp: number): CheckLimits {
+  return { requestBytes: LESSON_FORMAT_CHECK_MAX_BYTES, callsPerMinutePerIp, maxProblems: LESSON_FORMAT_CHECK_MAX_PROBLEMS };
+}
 
 /** A stand-in upload path for the example (any lesson upload's shape passes the public check). */
 const EXAMPLE_IMAGE = "/files/lesson-images/00000000-0000-0000-0000-000000000000/00000000-0000-0000-0000-000000000000.png";
@@ -151,8 +161,8 @@ function frontMatterFields() {
   }));
 }
 
-function manifest(options: { blocks: readonly DocumentBlock[]; siteUrl: string }) {
-  const { blocks, siteUrl } = options;
+function manifest(options: { blocks: readonly DocumentBlock[]; siteUrl: string; limits: CheckLimits }) {
+  const { blocks, siteUrl, limits } = options;
   return {
     format: LESSON_FORMAT,
     version: LESSON_FORMAT,
@@ -162,8 +172,8 @@ function manifest(options: { blocks: readonly DocumentBlock[]; siteUrl: string }
       method: "POST",
       url: `${siteUrl}${LESSON_FORMAT_CHECK_PATH}`,
       request: "application/json { \"file\": \"<the whole file>\" }, or the file itself as text/markdown",
-      response: "{ ok, format, lesson, problems: [{ code, element, detail?, line? }] }",
-      limits: CHECK_LIMITS,
+      response: `{ ok, format, lesson, problems: [{ code, element, detail?, line? }], moreProblems? } (at most ${limits.maxProblems} problems; moreProblems counts the rest)`,
+      limits,
       account: "none; stores nothing",
     },
     frontMatter: {
@@ -220,8 +230,8 @@ function blockList(blocks: readonly DocumentBlock[]) {
     .join("\n");
 }
 
-function skill(options: { blocks: readonly DocumentBlock[]; siteUrl: string }) {
-  const { blocks, siteUrl } = options;
+function skill(options: { blocks: readonly DocumentBlock[]; siteUrl: string; limits: CheckLimits }) {
+  const { blocks, siteUrl, limits } = options;
   const url = (path: string) => `${siteUrl}/${path.replace(/^public\//, "")}`;
   return `---
 name: lesson-file
@@ -258,7 +268,7 @@ editor (Import .md) and presses Save. You can't save it yourself: there is no wr
 
    The answer is \`{ "ok": false, "problems": [{ "code": "IMAGE_ALT_MISSING", "element": "img" }] }\` and so on. Fix
    every problem using the list below, then check again. The check needs no account, stores nothing and allows
-   ${CHECK_LIMITS.callsPerMinutePerIp} calls a minute: fix all problems of one answer before checking again.
+   ${limits.callsPerMinutePerIp} calls a minute: fix all problems of one answer before checking again.
 4. Give the file to the author to import. Images: tell the author which images to upload in the editor; a file can't
    carry them (a path like \`images/a.png\` gives \`IMAGE_NOT_UPLOADED\`).
 
@@ -282,12 +292,12 @@ ${problemList()}
 `;
 }
 
-function llms(options: { siteUrl: string }) {
-  const { siteUrl } = options;
+function llms(options: { siteUrl: string; limits: CheckLimits }) {
+  const { siteUrl, limits } = options;
   const url = (path: string) => `${siteUrl}/${path.replace(/^public\//, "")}`;
   return `# Lesson file format (${LESSON_FORMAT})
 
-> Lessons on this site can be written as one Markdown file: front matter (format: ${LESSON_FORMAT}, title, ...) and a body in Comark Markdown with a fixed set of blocks. Anyone can check a file at ${siteUrl}${LESSON_FORMAT_CHECK_PATH} (no account, ${CHECK_LIMITS.callsPerMinutePerIp} calls a minute); the author imports it in the lesson editor.
+> Lessons on this site can be written as one Markdown file: front matter (format: ${LESSON_FORMAT}, title, ...) and a body in Comark Markdown with a fixed set of blocks. Anyone can check a file at ${siteUrl}${LESSON_FORMAT_CHECK_PATH} (no account, ${limits.callsPerMinutePerIp} calls a minute); the author imports it in the lesson editor.
 
 ## Format
 
@@ -307,16 +317,19 @@ export interface BuildLessonFormatFilesOptions {
   blocks: readonly DocumentBlock[];
   /** The production site address, without a trailing slash. */
   siteUrl: string;
+  /** Calls a minute per IP that production's RATE_LIMIT_FORMAT allows (wrangler.jsonc). */
+  callsPerMinutePerIp: number;
 }
 
 /** Every public lesson format file, by path from the repository root. */
 export function buildLessonFormatFiles(options: BuildLessonFormatFilesOptions): Record<string, string> {
-  const { blocks, siteUrl } = options;
+  const { blocks, siteUrl, callsPerMinutePerIp } = options;
+  const limits = checkLimits(callsPerMinutePerIp);
   return {
-    [LESSON_FORMAT_FILES.manifest]: `${JSON.stringify(manifest({ blocks, siteUrl }), null, 2)}\n`,
+    [LESSON_FORMAT_FILES.manifest]: `${JSON.stringify(manifest({ blocks, siteUrl, limits }), null, 2)}\n`,
     [LESSON_FORMAT_FILES.frontMatterSchema]: `${JSON.stringify(frontMatterJsonSchema(), null, 2)}\n`,
     [LESSON_FORMAT_FILES.example]: example(blocks),
-    [LESSON_FORMAT_FILES.skill]: skill({ blocks, siteUrl }),
-    [LESSON_FORMAT_FILES.llms]: llms({ siteUrl }),
+    [LESSON_FORMAT_FILES.skill]: skill({ blocks, siteUrl, limits }),
+    [LESSON_FORMAT_FILES.llms]: llms({ siteUrl, limits }),
   };
 }

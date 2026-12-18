@@ -5,10 +5,14 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { DOCUMENT_BLOCKS } from "#shared/documents/blocks";
 import { buildLessonFormatFiles } from "./lesson-format-files.ts";
-import { productionSiteUrl } from "./worker-config.ts";
+import { productionCallsPerMinute, productionSiteUrl } from "./worker-config.ts";
 
 const ROOT = resolve(import.meta.dirname, "..");
-const files = buildLessonFormatFiles({ blocks: DOCUMENT_BLOCKS, siteUrl: productionSiteUrl() });
+const files = buildLessonFormatFiles({
+  blocks: DOCUMENT_BLOCKS,
+  siteUrl: productionSiteUrl(),
+  callsPerMinutePerIp: productionCallsPerMinute({ name: "RATE_LIMIT_FORMAT" }),
+});
 for (const [path, text] of Object.entries(files)) {
   const target = resolve(ROOT, path);
   mkdirSync(dirname(target), { recursive: true });

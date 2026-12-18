@@ -34,6 +34,15 @@ describe("checkLessonFile", () => {
     expect(result.problems).toEqual([{ code: "FRONT_MATTER_IN_BODY", element: "front-matter" }]);
   });
 
+  it("lists at most 50 problems and counts the rest", async () => {
+    const body = Array.from({ length: 60 }, (_, index) => `![A chart](images/chart-${index}.png)`).join("\n\n");
+    const result = await checkLessonFile({ text: lessonFile(body, "format: lesson/v1\ntitle: A\nauthor: Sam") });
+    expect(result.ok).toBe(false);
+    expect(result.problems).toHaveLength(50);
+    expect(result.problems[0]).toEqual({ code: "FIELD_NOT_ALLOWED", element: "front-matter", detail: "author", line: 4 });
+    expect(result.moreProblems).toBe(11);
+  });
+
   it("throws DOCUMENT_TOO_LARGE for a body past the document limit", async () => {
     await expect(checkLessonFile({ text: lessonFile("a".repeat(100_001)) })).rejects.toMatchObject({ code: "DOCUMENT_TOO_LARGE", status: 400 });
   });

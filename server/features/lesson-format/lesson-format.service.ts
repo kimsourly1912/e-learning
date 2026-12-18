@@ -1,5 +1,5 @@
 import { checkFormatDocument } from "#server/features/courses";
-import { LESSON_FORMAT, parseLessonFile } from "#shared/documents/lesson-file";
+import { LESSON_FORMAT, LESSON_FORMAT_CHECK_MAX_PROBLEMS, parseLessonFile } from "#shared/documents/lesson-file";
 import type { LessonFileProblem, LessonFrontMatter } from "#shared/documents/lesson-file";
 
 // The public lesson format check (M18, decision 0052): reads a lesson file and lists every problem a save would
@@ -11,13 +11,15 @@ export interface LessonFileCheck {
   format: typeof LESSON_FORMAT;
   /** The front matter as read, when it has no problems. */
   lesson: LessonFrontMatter | null;
-  /** Front matter problems first (with their line), then the body's (allowlist codes, no line yet). */
+  /** Front matter problems first (with their line), then the body's (allowlist codes, no line yet). At most 50. */
   problems: LessonFileProblem[];
+  /** How many more problems the file has past the first 50; left out when none. */
+  moreProblems?: number;
 }
 
 /**
  * Checks a lesson file: its front matter here, its body with the courses feature's allowlist (images by shape only,
- * as there is no lesson). Both are always checked, so one answer lists everything to fix. Throws 400
+ * as there is no lesson). Both are always checked, so one answer lists everything to fix (the first 50, with a count of the rest). Throws 400
  * DOCUMENT_TOO_LARGE for a body past the document limits.
  */
 export async function checkLessonFile(options: { text: string }): Promise<LessonFileCheck> {
@@ -25,5 +27,12 @@ export async function checkLessonFile(options: { text: string }): Promise<Lesson
   const parsed = await parseLessonFile({ text });
   const bodyProblems = await checkFormatDocument({ markdown: parsed.body });
   const problems = [...parsed.problems, ...bodyProblems];
-  return { ok: problems.length === 0, format: LESSON_FORMAT, lesson: parsed.frontMatter, problems };
+  const result: LessonFileCheck = {
+    ok: problems.length === 0,
+    format: LESSON_FORMAT,
+    lesson: parsed.frontMatter,
+    problems: problems.slice(0, LESSON_FORMAT_CHECK_MAX_PROBLEMS),
+  };
+  const more = problems.length - LESSON_FORMAT_CHECK_MAX_PROBLEMS;
+  return more > 0 ? { ...result, moreProblems: more } : result;
 }

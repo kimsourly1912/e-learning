@@ -18,6 +18,19 @@ export const LESSON_FORMAT = "lesson/v1";
 /** The public check (anyone, no account, rate limited): POST a lesson file, get its problems. Stores nothing. */
 export const LESSON_FORMAT_CHECK_PATH = "/api/lesson-format/v1/check";
 
+/** Largest request the public check reads: a 100,000-character body (up to 4 bytes each in UTF-8 is more) fits easily. */
+export const LESSON_FORMAT_CHECK_MAX_BYTES = 256 * 1024;
+
+/** Most problems one check answer lists; `moreProblems` counts the rest. Keeps a broken file's answer small. */
+export const LESSON_FORMAT_CHECK_MAX_PROBLEMS = 50;
+
+/**
+ * Front matter limits, checked before the YAML is read: six short fields fit many times over. The YAML reader's
+ * duplicate-key check grows with the square of the key count, so without them 20,000 keys cost seconds of CPU.
+ */
+export const FRONT_MATTER_MAX_LINES = 30;
+export const FRONT_MATTER_MAX_LENGTH = 4000;
+
 /** Longest lesson, in minutes (the 24 hours of durationSecondsSchema). */
 export const LESSON_MINUTES_MAX = 1440;
 
@@ -240,7 +253,8 @@ function readFields(options: ReadFieldsOptions) {
 }
 
 /** A field's value as its schema expects it: minutes and version are written as numbers. */
-function fieldValue(key: string, value: unknown) {
+function fieldValue(options: { key: string; value: unknown }) {
+  const { key, value } = options;
   if (NUMBER_FIELDS.has(key) && typeof value === "string" && /^\d{1,9}$/.test(value)) return Number(value);
   return value;
 }
@@ -272,6 +286,12 @@ export async function parseLessonFile(options: { text: string }): Promise<Parsed
     return { ...result, frontMatter: null };
   }
 
+  if (split.yaml.length > FRONT_MATTER_MAX_LENGTH || split.yaml.split("\n").length > FRONT_MATTER_MAX_LINES) {
+    const detail = `too long: at most ${FRONT_MATTER_MAX_LINES} lines and ${FRONT_MATTER_MAX_LENGTH.toLocaleString("en")} characters`;
+    problems.push({ code: "FRONT_MATTER_INVALID", element: FRONT_MATTER_ELEMENT, detail, line: 1 });
+    return { ...result, frontMatter: null };
+  }
+
   const fields = readFields({ reader: await import("yaml"), yaml: split.yaml, firstLine: 2, problems });
   if (!fields) return { ...result, frontMatter: null };
 
@@ -288,7 +308,7 @@ export async function parseLessonFile(options: { text: string }): Promise<Parsed
       problems.push({ code: "FIELD_NOT_ALLOWED", element: FRONT_MATTER_ELEMENT, detail: shown(key), line: field.line });
       continue;
     }
-    const value = fieldValue(key, field.value);
+    const value = fieldValue({ key, value: field.value });
     const checked = v.safeParse(FIELDS[key as FieldName], value);
     if (checked.success) values[key] = checked.output;
     else problems.push({ code: "FIELD_INVALID", element: FRONT_MATTER_ELEMENT, detail: key, line: field.line });
@@ -308,7 +328,8 @@ export async function parseLessonFile(options: { text: string }): Promise<Parsed
 }
 
 /** One front matter line. Text values are written as JSON strings, which YAML reads as double-quoted scalars. */
-function fieldLine(key: string, value: string | number) {
+function fieldLine(options: { key: string; value: string | number }) {
+  const { key, value } = options;
   return `${key}: ${typeof value === "number" || key === "format" || key === "slug" ? value : JSON.stringify(value)}`;
 }
 
@@ -318,11 +339,11 @@ function fieldLine(key: string, value: string | number) {
  */
 export function writeLessonFile(options: { frontMatter: Omit<LessonFrontMatter, "format">; body: string }) {
   const { frontMatter, body } = options;
-  const lines = ["---", fieldLine("format", LESSON_FORMAT)];
+  const lines = ["---", fieldLine({ key: "format", value: LESSON_FORMAT })];
   for (const key of Object.keys(FIELDS) as FieldName[]) {
     if (key === "format") continue;
     const value = frontMatter[key];
-    if (value !== undefined) lines.push(fieldLine(key, value));
+    if (value !== undefined) lines.push(fieldLine({ key, value }));
   }
   lines.push("---", "", body);
   return lines.join("\n");

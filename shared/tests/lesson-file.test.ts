@@ -111,6 +111,20 @@ describe("parseLessonFile", () => {
     expect(await codes("---\nformat: lesson/v1\ntitle: A\n\nText.\n")).toEqual([["FRONT_MATTER_INVALID", "no closing --- line", 1]]);
   });
 
+  it("FRONT_MATTER_INVALID: front matter past 30 lines or 4,000 characters, refused before the YAML is read", async () => {
+    const tooLong = [
+      // 20,000 keys took seconds of CPU in the YAML reader (its duplicate-key check grows with the square of the count).
+      ["format: lesson/v1", "title: A", ...Array.from({ length: 20_000 }, (_, index) => `k${index}: v`)].join("\n"),
+      ["format: lesson/v1", "title: A", ...Array.from({ length: 29 }, () => "# note")].join("\n"),
+      `format: lesson/v1\ntitle: "${"a".repeat(4000)}"`,
+    ];
+    for (const yaml of tooLong) {
+      expect(await codes(file(yaml)), yaml.slice(0, 40)).toEqual([["FRONT_MATTER_INVALID", "too long: at most 30 lines and 4,000 characters", 1]]);
+    }
+    const atLimit = ["format: lesson/v1", "title: A", ...Array.from({ length: 28 }, () => "# note")].join("\n");
+    expect((await parseLessonFile({ text: file(atLimit) })).problems).toEqual([]);
+  });
+
   it("an empty value is an empty string: clears a description, fails a title", async () => {
     expect((await parseLessonFile({ text: file("format: lesson/v1\ntitle: A\ndescription:") })).frontMatter?.description).toBe("");
     expect(await codes(file("format: lesson/v1\ntitle:"))).toEqual([["FIELD_INVALID", "title", 3]]);

@@ -10,7 +10,7 @@ export interface WorkerConfig {
   routes?: { pattern: string; custom_domain?: boolean }[];
   d1_databases?: { binding: string; database_id: string }[];
   r2_buckets?: { binding: string; bucket_name: string }[];
-  ratelimits?: { name: string; namespace_id: string }[];
+  ratelimits?: { name: string; namespace_id: string; simple?: { limit: number; period: number } }[];
   send_email?: { name: string }[];
   triggers?: { crons?: string[] };
   vars?: Record<string, string>;
@@ -36,6 +36,15 @@ export function productionSiteUrl() {
   const url = readJsonc(fileURLToPath(new URL("../wrangler.jsonc", import.meta.url))).env.production?.vars?.NUXT_PUBLIC_SITE_URL;
   if (!url) throw new Error("wrangler.jsonc has no production NUXT_PUBLIC_SITE_URL");
   return url.replace(/\/+$/, "");
+}
+
+/** Calls a minute that production's rate limiter `name` allows, from wrangler.jsonc (the lesson format files state it). */
+export function productionCallsPerMinute(options: { name: string }) {
+  const { name } = options;
+  const limiter = readJsonc(fileURLToPath(new URL("../wrangler.jsonc", import.meta.url))).env.production?.ratelimits
+    ?.find((entry) => entry.name === name)?.simple;
+  if (!limiter) throw new Error(`wrangler.jsonc has no production ${name}`);
+  return Math.round((limiter.limit * 60) / limiter.period);
 }
 
 function databaseId(config: WorkerConfig) {

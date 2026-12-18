@@ -17,7 +17,9 @@ allowlist, and it must not hold the author's session cookie. Writes refuse any r
   off before the body is checked, and its fields map to the lesson's own columns.
 - **Strict front matter.** Flat `key: value` lines: `format`, `title` required; `slug`, `description`, `minutes`,
   `version` optional. An unknown field, nesting, a list, an anchor, an alias, a tag or a key written twice is refused
-  with a stable code. A field left out keeps the lesson's value on import.
+  with a stable code. A field left out keeps the lesson's value on import. Front matter over 30 lines or 4,000
+  characters is refused before the YAML is read (FRONT_MATTER_INVALID): the reader's duplicate-key check grows with
+  the square of the key count, and 20,000 keys cost about 8 s of CPU.
 - **YAML reader: `yaml` 2.9.1** (eemeli/yaml), failsafe schema (every value stays text; no `yes` to true), imported
   on first parse only. It gives anchors, tags, aliases, duplicate keys and line positions. Comark's own front matter
   plugin was refused: it uses js-yaml, resolves anchors silently, ignores invalid YAML with a console warning and gives
@@ -32,7 +34,7 @@ allowlist, and it must not hold the author's session cookie. Writes refuse any r
   problems are deduplicated per element. `line` is optional, so body lines can come later inside v1.
 - **Public check: `POST /api/lesson-format/v1/check`.** Plain HTTP and JSON (curl-friendly), anyone, no account, stores
   nothing. Takes `{ "file": "..." }` or the file as `text/markdown`, at most 256 KB; answers
-  `{ ok, format, lesson, problems }`. Thin route, then the `lesson-format` feature's service, which calls the courses
+  `{ ok, format, lesson, problems, moreProblems? }`, at most 50 problems (`moreProblems` counts the rest). Thin route, then the `lesson-format` feature's service, which calls the courses
   feature's `checkFormatDocument` through its `index.ts`: the same allowlist as a save, except that with no lesson an
   image passes by the shape of a lesson upload (the save checks ownership again). Policy `lessonFormat.check: anyone`,
   asked for a visitor; the route never reads the session.

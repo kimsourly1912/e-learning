@@ -1,9 +1,10 @@
 import * as v from "valibot";
+import { LESSON_FORMAT_CHECK_MAX_BYTES } from "#shared/documents/lesson-file";
 
 // How the public check reads its request (M18, decision 0052). Pure and tested without a server.
 
-/** Largest request the check reads: a 100,000-character body (up to 4 bytes each in UTF-8 is more) fits easily. */
-export const CHECK_MAX_BYTES = 256 * 1024;
+/** Largest request the check reads (shared, so the published format files state the same limit). */
+export const CHECK_MAX_BYTES = LESSON_FORMAT_CHECK_MAX_BYTES;
 
 /** The two ways to send a file: JSON `{ "file": "..." }`, or the file itself as text. */
 const FILE_TEXT_TYPES = new Set(["text/markdown", "text/x-markdown", "text/plain"]);

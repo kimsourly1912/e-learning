@@ -7,10 +7,11 @@
     "method": "POST",
     "url": "https://learn.angder.app/api/lesson-format/v1/check",
     "request": "application/json { \"file\": \"<the whole file>\" }, or the file itself as text/markdown",
-    "response": "{ ok, format, lesson, problems: [{ code, element, detail?, line? }] }",
+    "response": "{ ok, format, lesson, problems: [{ code, element, detail?, line? }], moreProblems? } (at most 50 problems; moreProblems counts the rest)",
     "limits": {
       "requestBytes": 262144,
-      "callsPerMinutePerIp": 20
+      "callsPerMinutePerIp": 20,
+      "maxProblems": 50
     },
     "account": "none; stores nothing"
   },
