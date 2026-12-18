@@ -178,7 +178,12 @@ function table(node: JSONContent, state: State): ElementNode {
       // GFM: the first row is the header row.
       const tag = rowIndex === 0 ? "th" : "td";
       const align = cell.attrs?.align;
-      const content = (cell.content ?? []).flatMap((child) => (child.type === "paragraph" ? inline(child.content, state) : (report(state, "a table cell holds more than text"), [])));
+      const content = (cell.content ?? []).flatMap((child) => {
+        if (child.type !== "paragraph") return (report(state, "a table cell holds more than text"), []);
+        // A GFM table cell is one line: Comark would write a line break as spaces.
+        if (child.content?.some((each) => each.type === "hardBreak")) report(state, "a table cell can't hold a line break");
+        return inline(child.content, state);
+      });
       return [tag, typeof align === "string" ? { style: `text-align:${align}` } : {}, ...content];
     });
     return ["tr", {}, ...cells];
@@ -248,7 +253,8 @@ export interface TiptapToComarkResult {
   problems: string[];
 }
 
-/** Converts a TipTap document of the documentSchema() back to a Comark tree. */
+/** Converts a TipTap document of the documentSchema() back to a Comark tree. A save uses documentToMarkdown, which
+ * normalizes the document first and checks the written Markdown reads back the same. */
 export function tiptapToComark(options: TiptapToComarkOptions): TiptapToComarkResult {
   const { doc } = options;
   const state: State = { problems: new Set() };

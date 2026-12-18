@@ -27,7 +27,11 @@ shown, on the same stack, that TipTap can be fed from Comark's own tree instead.
 - **The editor never drops or rewrites.** A lesson opens in the visual editor only when its Markdown comes back byte
   for byte through the converters and TipTap's schema (`openDocument`). Otherwise it stays in the text box with the
   reason. Tested on a fixture per block and on every staging lesson (a saved snapshot, refreshed with
-  `pnpm editor:round-trip staging --write`).
+  `pnpm editor:round-trip staging --write`). A save checks the same way in reverse (`documentToMarkdown`): it first
+  takes out what Markdown can't hold and nobody would miss (`normalizeDocument`: line breaks at a line's edge, spaces
+  at the edge of a line or of bold text, empty paragraphs and headings), then reads the written Markdown back and
+  refuses the save, with the block, if it wouldn't open as the same document (bold Markdown can't write where it sits,
+  a line break in a table cell).
 - **Loaded only where used.** TipTap and the parser load on the author lesson page only, lazily (a test checks no
   other app file imports them). TipTap 3.35.2 was already installed by `@nuxt/ui` 4.13.1 (a peer, not importable);
   the packages used are now direct dependencies pinned to 3.35.2, one copy of ProseMirror.

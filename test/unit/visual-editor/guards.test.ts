@@ -104,6 +104,58 @@ describe("saving", () => {
   });
 });
 
+describe("saving what the author typed", () => {
+  // The editor lets an author type things Markdown has no form for. A save either writes them in a form that reads
+  // back as the same document, or refuses with the reason. It never stores text like ":br" (M17 review).
+  const text = (value: string, marks?: { type: string }[]) => (marks ? { type: "text", text: value, marks } : { type: "text", text: value });
+  const lineBreak = { type: "hardBreak" };
+  const bold = [{ type: "bold" }];
+  const paragraph = (...content: unknown[]) => ({ type: "paragraph", content });
+  const save = (...content: unknown[]) => documentToMarkdown({ doc: { type: "doc", content } as never });
+
+  const SAVED: [string, unknown[], string][] = [
+    ["a line break between two lines", [paragraph(text("a"), lineBreak, text("b"))], "a  \nb\n"],
+    ["a line break at the end of a paragraph", [paragraph(text("a"), lineBreak)], "a\n"],
+    ["a line break at the start of a paragraph", [paragraph(lineBreak, text("b"))], "b\n"],
+    ["two line breaks in a row", [paragraph(text("a"), lineBreak, lineBreak, text("b"))], "a  \nb\n"],
+    ["a bold line break at the end of bold text", [paragraph(text("a", bold), { ...lineBreak, marks: bold }, text("b"))], "**a**  \nb\n"],
+    ["a line break at the end of a heading", [{ type: "heading", attrs: { level: 2 }, content: [text("a"), lineBreak] }], "## a\n"],
+    [
+      "a line break at the end of a list item",
+      [{ type: "bulletList", content: [{ type: "listItem", content: [paragraph(text("a"), lineBreak)] }] }],
+      "- a\n",
+    ],
+    ["spaces at the start and end of a line", [paragraph(text("  a "), lineBreak, text(" b  "))], "a  \nb\n"],
+    ["spaces at the edge of bold text", [paragraph(text("a"), text(" b ", bold), text("c"))], "a **b** c\n"],
+    ["an empty heading", [{ type: "heading", attrs: { level: 2 } }, paragraph(text("x"))], "x\n"],
+    ["a list item with two paragraphs (a loose list)", [{ type: "bulletList", content: [{ type: "listItem", content: [paragraph(text("a")), paragraph(text("b"))] }] }], "- a\n\n  b\n"],
+    ["an empty document", [], ""],
+  ];
+  for (const [name, content, markdown] of SAVED) {
+    it(`saves ${name} so it reads back the same, and the server stores it unchanged`, async () => {
+      const result = await save(...content);
+      expect(result).toEqual({ ok: true, markdown });
+      const checked = await checkMarkdown({ markdown, lessonId: LESSON });
+      expect(checked.problems).toEqual([]);
+      expect(checked.markdown).toBe(markdown);
+    });
+  }
+
+  it("refuses a line break inside a table cell (GFM cells are one line)", async () => {
+    const cell = { type: "tableHeader", content: [paragraph(text("a"), lineBreak, text("b"))] };
+    expect(await save({ type: "table", content: [{ type: "tableRow", content: [cell] }] })).toEqual({ ok: false, problems: ["a table cell can't hold a line break"] });
+  });
+
+  // The read-back guard: removing it lets these save as text the author didn't write.
+  it("refuses bold that Markdown can't write where it sits (it would read back as asterisks)", async () => {
+    expect(await save(paragraph(text("-", bold), text("a")))).toEqual({ ok: false, problems: ['saving would change block 1 ("-a")'] });
+  });
+
+  it("refuses italic inside a word (it would read back as underscores)", async () => {
+    expect(await save(paragraph(text("snake"), text("_case", [{ type: "italic" }])))).toEqual({ ok: false, problems: ['saving would change block 1 ("snake_case")'] });
+  });
+});
+
 describe("slash menu", () => {
   it("has one item per insertable catalog block, in catalog order", () => {
     expect(SLASH_ITEMS.map((item) => item.id)).toEqual(DOCUMENT_BLOCKS.filter((block) => block.insert).map((block) => block.id));
