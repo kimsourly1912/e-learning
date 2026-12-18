@@ -38,7 +38,7 @@ async function open() {
   const wrapper = await mountSuspended(LessonPage, { ...{ route: "/author/courses/22222222-2222-4222-8222-222222222222/lessons/11111111-1111-4111-8111-111111111111" }, global: { stubs: { UTooltip: TooltipStub } } });
   await flushPromises();
   // The Markdown box has no lazy part, so the save has a steady editor to read.
-  await vi.waitFor(() => expect(wrapper.find("[data-testid=editor-mode-toggle]").exists()).toBe(true));
+  await vi.waitFor(() => expect(wrapper.find("[data-testid=editor-mode-toggle]").exists()).toBe(true), { timeout: 5000 });
   await wrapper.get("[data-testid=editor-mode-toggle]").trigger("click");
   await vi.waitFor(() => expect(wrapper.find("[data-testid=markdown-text]").exists()).toBe(true));
   return wrapper;

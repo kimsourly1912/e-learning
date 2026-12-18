@@ -74,6 +74,12 @@ html.is-author .learner-only {
   body {
     @apply bg-muted text-sm dark:bg-neutral-950;
   }
+
+  /* Thin scroll bars everywhere (the page, text boxes, menus), in the border colour, so they don't stand out. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--ui-border-accented) transparent;
+  }
 }
 
 /* Highlighted code (decision 0046). The server writes each token's two colours into its style (--shiki-light and

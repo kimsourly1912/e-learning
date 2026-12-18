@@ -15,7 +15,7 @@ import { useAuthorErrors } from "./useAuthorErrors";
 // `model` is the lesson's Markdown as last saved or typed in the box. The visual editor never writes to it while the
 // author types; the page asks for the text at save time with `collect()`, which converts and checks the document.
 
-const props = defineProps<{ lessonId: string }>();
+const props = defineProps<{ lessonId: string; /** Put the cursor in the text when the editor opens. */ autofocus?: boolean }>();
 const model = defineModel<string>({ required: true });
 const { checkUpload, report } = useAuthorErrors();
 
@@ -168,21 +168,6 @@ onMounted(start);
     class="space-y-3"
     data-testid="lesson-body-editor"
   >
-    <div
-      v-if="mode !== 'loading'"
-      class="flex justify-end"
-    >
-      <UButton
-        color="neutral"
-        variant="outline"
-        size="sm"
-        :icon="mode === 'visual' ? 'i-lucide-file-code' : 'i-lucide-pencil-line'"
-        :label="mode === 'visual' ? 'Edit as Markdown' : 'Edit visually'"
-        data-testid="editor-mode-toggle"
-        @click="mode === 'visual' ? toMarkdownBox() : toVisual()"
-      />
-    </div>
-
     <!-- Read out at the next pause: the reasons and notes appear while the author is working, they are not an alert. -->
     <div
       aria-live="polite"
@@ -234,12 +219,44 @@ onMounted(start);
       ref="visual"
       :content="content"
       :upload-image="uploadImage"
-    />
+      :autofocus="autofocus"
+    >
+      <!-- The switch between the two editors sits in the toolbar of whichever one is open. On a phone it is an icon, so
+           the toolbar fits on one line; its name stays for screen readers. -->
+      <template #toolbar-end>
+        <UButton
+          color="neutral"
+          variant="ghost"
+          size="sm"
+          icon="i-lucide-file-code"
+          aria-label="Edit as Markdown"
+          data-testid="editor-mode-toggle"
+          @click="toMarkdownBox"
+        >
+          <span class="hidden sm:inline">Edit as Markdown</span>
+        </UButton>
+      </template>
+    </VisualEditor>
     <MarkdownEditor
       v-else-if="mode === 'markdown'"
       ref="markdown"
       v-model="model"
       :lesson-id="lessonId"
-    />
+      :autofocus="autofocus"
+    >
+      <template #actions>
+        <UButton
+          color="neutral"
+          variant="ghost"
+          size="sm"
+          icon="i-lucide-pencil-line"
+          aria-label="Edit visually"
+          data-testid="editor-mode-toggle"
+          @click="toVisual"
+        >
+          <span class="hidden sm:inline">Edit visually</span>
+        </UButton>
+      </template>
+    </MarkdownEditor>
   </div>
 </template>

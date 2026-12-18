@@ -26,7 +26,7 @@ async function tiptapOf(wrapper: Awaited<ReturnType<typeof open>>) {
   await vi.waitFor(() => {
     editor = (wrapper.findComponent({ name: "UEditor" }).vm as unknown as { editor?: Editor } | undefined)?.editor;
     expect(editor).toBeDefined();
-  });
+  }, { timeout: 5000 });
   return editor as Editor;
 }
 
@@ -46,7 +46,8 @@ describe("LessonBodyEditor", () => {
     const wrapper = await open("Some text.\n");
     expect(wrapper.find("[data-testid=markdown-text]").exists()).toBe(false);
     expect(wrapper.find("[data-testid=visual-unavailable]").exists()).toBe(false);
-    expect(wrapper.get("[data-testid=editor-mode-toggle]").text()).toBe("Edit as Markdown");
+    // The button sits in the visual editor's toolbar, which draws once the editor has loaded.
+    await vi.waitFor(() => expect(wrapper.get("[data-testid=editor-mode-toggle]").text()).toBe("Edit as Markdown"), { timeout: 5000 });
   });
 
   it("opens a lesson it can't hold in the Markdown box, with the reason in a polite live region, and keeps the text", async () => {

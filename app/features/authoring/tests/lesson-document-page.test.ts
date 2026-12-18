@@ -33,7 +33,7 @@ beforeEach(() => {
 
 // The real page sits inside UApp, which provides the tooltip context. The visual editor's toolbar has tooltips and can
 // draw before a test switches to the Markdown box, so here a tooltip just shows its trigger.
-const TooltipStub = defineComponent({ render() { return this.$slots.default?.(); } });
+const TooltipStub = defineComponent({ inheritAttrs: false, render() { return this.$slots.default?.(); } });
 
 async function open(view: object = lesson) {
   rpc.lesson.get.mockResolvedValue(view);
@@ -41,7 +41,7 @@ async function open(view: object = lesson) {
   await flushPromises();
   // The page opens the visual editor; these tests drive the Markdown box.
   if (view === lesson || (view as { type?: string }).type !== "video") {
-    await vi.waitFor(() => expect(wrapper.find("[data-testid=editor-mode-toggle]").exists()).toBe(true));
+    await vi.waitFor(() => expect(wrapper.find("[data-testid=editor-mode-toggle]").exists()).toBe(true), { timeout: 5000 });
     await wrapper.get("[data-testid=editor-mode-toggle]").trigger("click");
     await flushPromises();
   }
@@ -104,6 +104,58 @@ describe("lesson page: a document", () => {
     expect((wrapper.get("[data-testid=markdown-text]").element as HTMLTextAreaElement).value).toBe("# Sent\n");
   });
 
+  it("saves on Ctrl+S, also while the author is typing in the text", async () => {
+    rpc.lesson.update.mockResolvedValue({ ...lesson, version: 4, documentBody: "# Typed\n" });
+    const wrapper = await open();
+    const text = wrapper.get("[data-testid=markdown-text]");
+    await text.setValue("# Typed\n");
+    const press = new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true, cancelable: true });
+    (text.element as HTMLTextAreaElement).focus();
+    document.dispatchEvent(press);
+    await flushPromises();
+    await vi.waitFor(() => expect(rpc.lesson.update).toHaveBeenCalledWith(expect.objectContaining({ documentBody: "# Typed\n" })));
+    // The browser's own "save page" doesn't open.
+    expect(press.defaultPrevented).toBe(true);
+  });
+
+  it("opens the hidden settings panel when the form refuses a field in it", async () => {
+    const wrapper = await open();
+    await wrapper.get("[data-testid=lesson-slug]").setValue("Not A Slug");
+    await wrapper.get("[data-testid=settings-toggle]").trigger("click");
+    expect(wrapper.find("[data-testid=lesson-settings]").exists()).toBe(false);
+    await submit(wrapper);
+    expect(rpc.lesson.update).not.toHaveBeenCalled();
+    expect(wrapper.get("[data-testid=lesson-settings]").text()).toContain("Use lower-case letters, numbers and single hyphens");
+  });
+
+  it("on a narrow screen shows the fields in a dialog from the header, and opens it when a field there is refused", async () => {
+    const narrow = vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({
+      matches: false, media: query, onchange: null, addListener: vi.fn(), removeListener: vi.fn(),
+      addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+    }));
+    const dialogInput = (id: string) => document.querySelector<HTMLInputElement>(`[data-testid=lesson-settings-dialog] [data-testid=${id}]`);
+    try {
+      const wrapper = await open();
+      expect(wrapper.find("[data-testid=lesson-settings]").exists()).toBe(false);
+      expect(dialogInput("lesson-title")).toBeNull();
+
+      await wrapper.get("[data-testid=settings-toggle]").trigger("click");
+      await vi.waitFor(() => expect(dialogInput("lesson-slug")?.value).toBe("reading"));
+      const title = dialogInput("lesson-title") as HTMLInputElement;
+      title.value = "";
+      title.dispatchEvent(new Event("input"));
+
+      await wrapper.get("[data-testid=settings-toggle]").trigger("click");
+      await vi.waitFor(() => expect(dialogInput("lesson-title")).toBeNull());
+      await submit(wrapper);
+      await vi.waitFor(() => expect(dialogInput("lesson-title")).not.toBeNull());
+      expect(rpc.lesson.update).not.toHaveBeenCalled();
+      wrapper.unmount();
+    } finally {
+      narrow.mockRestore();
+    }
+  });
+
   it("shows a slug the form rejects without calling the server", async () => {
     const wrapper = await open();
     await wrapper.get("[data-testid=lesson-slug]").setValue("Not A Slug");
@@ -138,7 +190,7 @@ describe("lesson page: a document", () => {
     await wrapper.get("[data-testid=version-conflict] button").trigger("click");
     await flushPromises();
     // The editor restarts in visual mode on the newer text.
-    await vi.waitFor(() => expect(wrapper.find("[data-testid=editor-mode-toggle]").exists()).toBe(true));
+    await vi.waitFor(() => expect(wrapper.find("[data-testid=editor-mode-toggle]").exists()).toBe(true), { timeout: 5000 });
     await wrapper.get("[data-testid=editor-mode-toggle]").trigger("click");
     await flushPromises();
     expect((wrapper.get("[data-testid=markdown-text]").element as HTMLTextAreaElement).value).toBe("Newer text\n");

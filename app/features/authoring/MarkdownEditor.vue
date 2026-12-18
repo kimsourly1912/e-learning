@@ -16,7 +16,7 @@ import { useAuthorErrors } from "./useAuthorErrors";
 // (lesson.previewDocument, a moment after the author stops typing) and lists every problem; a save with a problem is
 // refused, so the list is shown under the text too. Nothing here decides what is allowed.
 
-const props = defineProps<{ lessonId: string }>();
+const props = defineProps<{ lessonId: string; /** Put the cursor in the text when the box opens. */ autofocus?: boolean }>();
 const model = defineModel<string>({ required: true });
 const { checkUpload, messageFor, report } = useAuthorErrors();
 
@@ -130,70 +130,77 @@ async function insertImage(file: File) {
     class="space-y-3"
     data-testid="markdown-editor"
   >
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <UTabs
-        v-model="tab"
-        :items="tabs"
-        :content="false"
-        size="sm"
-        class="w-auto"
-      />
-      <div class="flex flex-wrap items-center gap-2">
-        <UDropdownMenu :items="items">
-          <UButton
-            color="neutral"
-            variant="outline"
-            size="sm"
-            icon="i-lucide-plus"
-            trailing-icon="i-lucide-chevron-down"
-            label="Insert"
-            data-testid="insert-menu"
+    <!-- One box like the visual editor's: the toolbar on top, then the text. The text has no frame or focus ring of its
+         own and grows with what is written (no scroll bar inside it), so the page scrolls as in the visual editor. -->
+    <div class="border border-default bg-default">
+      <div class="flex flex-wrap items-center justify-between gap-1 border-b border-default px-2 py-1">
+        <UTabs
+          v-model="tab"
+          :items="tabs"
+          :content="false"
+          size="xs"
+          class="w-auto"
+        />
+        <div class="flex flex-wrap items-center gap-1">
+          <UDropdownMenu :items="items">
+            <UButton
+              color="neutral"
+              variant="outline"
+              size="sm"
+              icon="i-lucide-plus"
+              trailing-icon="i-lucide-chevron-down"
+              label="Insert"
+              data-testid="insert-menu"
+            />
+          </UDropdownMenu>
+          <FilePickButton
+            label="Image"
+            icon="i-lucide-image"
+            :accept="IMAGE_MIME_TYPES.join(',')"
+            :loading="uploading"
+            @pick="insertImage"
           />
-        </UDropdownMenu>
-        <FilePickButton
-          label="Image"
-          icon="i-lucide-image"
-          :accept="IMAGE_MIME_TYPES.join(',')"
-          :loading="uploading"
-          @pick="insertImage"
+          <slot name="actions" />
+        </div>
+      </div>
+
+      <div
+        v-show="tab === 'write'"
+        ref="box"
+      >
+        <UTextarea
+          v-model="model"
+          variant="none"
+          autoresize
+          :rows="16"
+          placeholder="Write the lesson in Markdown…"
+          aria-label="Lesson text in Markdown"
+          spellcheck="false"
+          :autofocus="props.autofocus"
+          class="w-full"
+          :ui="{ base: 'min-h-96 resize-none px-8 py-4 font-mono text-sm leading-7 sm:px-10 md:text-sm' }"
+          data-testid="markdown-text"
         />
       </div>
-    </div>
 
-    <div
-      v-show="tab === 'write'"
-      ref="box"
-    >
-      <UTextarea
-        v-model="model"
-        autoresize
-        :rows="16"
-        :maxrows="40"
-        placeholder="Write the lesson in Markdown…"
-        aria-label="Lesson text in Markdown"
-        class="w-full"
-        :ui="{ base: 'font-mono text-sm' }"
-        data-testid="markdown-text"
-      />
-    </div>
-
-    <div
-      v-if="tab === 'preview'"
-      class="min-h-40 border border-default bg-default p-5"
-      data-testid="markdown-preview"
-    >
-      <LessonDocument
-        v-if="tree"
-        :tree="tree"
-        :embeds="false"
-        author-view
-      />
-      <p
-        v-else
-        class="text-sm text-muted"
+      <div
+        v-if="tab === 'preview'"
+        class="min-h-96 px-8 py-4 sm:px-10"
+        data-testid="markdown-preview"
       >
-        {{ checking ? "Checking…" : "Nothing to show yet. Write something first." }}
-      </p>
+        <LessonDocument
+          v-if="tree"
+          :tree="tree"
+          :embeds="false"
+          author-view
+        />
+        <p
+          v-else
+          class="text-sm text-muted"
+        >
+          {{ checking ? "Checking…" : "Nothing to show yet. Write something first." }}
+        </p>
+      </div>
     </div>
 
     <!-- The checks run while the author types, so their results are a polite live region: read out at the next pause,

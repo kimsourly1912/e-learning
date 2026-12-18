@@ -553,3 +553,44 @@ test("no learner page loads the editor; the author lesson page loads it only for
   expect(await scripts.settled()).toEqual([]);
   await visitor.close();
 });
+
+test("the lesson page opens with the cursor in the text, keeps Save in view in a long lesson, and saves on Ctrl+S", async ({ page }) => {
+  test.setTimeout(90_000);
+  const long = Array.from({ length: 60 }, (_, n) => `Paragraph ${n + 1} of a long lesson.`).join("\n\n") + "\n";
+  const { rpc, lesson, url } = await draftLesson(page, `f${Date.now().toString(36)}`, long);
+  await openLesson(page, url);
+  await expect(editorOf(page)).toBeFocused();
+
+  await page.keyboard.type("Typed first. ");
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect(page.getByRole("button", { name: "Save lesson" })).toBeInViewport();
+
+  await page.keyboard.press("Control+s");
+  await expect(toast(page, "Lesson saved")).toBeVisible();
+  expect((await rpc.lesson.get({ id: lesson.id })).documentBody).toMatch(/^Typed first\. Paragraph 1 of a long lesson\./);
+});
+
+test("a click in the empty part of the editor box, beside or under the text, puts the cursor in the text", async ({ page }) => {
+  const { url } = await draftLesson(page, `c${Date.now().toString(36)}`, "## Hello world\n");
+  await openLesson(page, url);
+  const editor = editorOf(page);
+  // The bordered box around the toolbar and the text (the editable element itself may be smaller).
+  const box = await page.getByTestId("visual-editor-box").locator(":scope > div").first().boundingBox();
+  if (!box) throw new Error("the editor box has no size");
+  const middle = box.y + box.height / 2;
+  for (const [x, y] of [[box.x + 8, middle], [box.x + box.width - 8, middle], [box.x + box.width / 2, box.y + box.height - 8]] as const) {
+    await page.getByTestId("lesson-slug").click();
+    await expect(editor).not.toBeFocused();
+    await page.mouse.click(x, y);
+    await expect(editor).toBeFocused();
+  }
+});
+
+test("the Markdown box grows with a long text instead of scrolling inside", async ({ page }) => {
+  const { url } = await draftLesson(page, `g${Date.now().toString(36)}`, "Short.\n");
+  await openLesson(page, url);
+  await page.getByTestId("editor-mode-toggle").click();
+  const text = page.getByTestId("markdown-text");
+  await text.fill(Array.from({ length: 80 }, (_, n) => `Line ${n + 1}.`).join("\n\n"));
+  await expect.poll(() => text.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+});
