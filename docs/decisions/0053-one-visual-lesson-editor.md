@@ -1,4 +1,4 @@
-# 0052. One visual lesson editor: no Markdown box, locked parts, a learner preview
+# 0053. One visual lesson editor: no Markdown box, locked parts, a learner preview
 
 Accepted on 2026-12-18 (owner). Changes [0051](0051-visual-lesson-editor.md), which kept the Markdown text box as a
 fallback and opened a lesson visually only when it came back byte for byte.
@@ -40,5 +40,7 @@ for differences the reader never shows (`* item` for `- item`, `__bold__` for `*
 - A lesson saved after editing may have a different spelling than before, never different content. The server stays
   the judge of every save.
 - `pnpm editor:round-trip <env>` now reports lessons that would open with locked parts.
+- Import .md ([0052](0052-public-lesson-format-v1.md)): a body with a block the editor can't hold loads with that
+  block locked and the server's problem listed, instead of going to the Markdown box.
 - Tests: `test/unit/visual-editor/guards.test.ts` (locked parts, spelling-only differences),
   `app/features/authoring/tests/LessonBodyEditor.test.ts`, `test/e2e/visual-editor.spec.ts`.

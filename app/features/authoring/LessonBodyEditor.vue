@@ -6,7 +6,7 @@ import { useRpc } from "~/utils/rpc";
 import { documentProblemMessage } from "./messages";
 import { useAuthorErrors } from "./useAuthorErrors";
 
-// The body of a document lesson: one visual editor (M17, decision 0051; decision 0052). Authors never see Markdown.
+// The body of a document lesson: one visual editor (M17, decision 0051; decision 0053). Authors never see Markdown.
 // Every lesson opens here (`openDocument`): a part the editor can't edit without changing it opens as a locked block,
 // kept exactly. TipTap and the Markdown parser are loaded here, on demand, with `import()`: no other page pays for them
 // (test/unit/visual-editor/lazy-load.test.ts). If they can't load, the author is told and can try again.
@@ -122,7 +122,36 @@ function showProblems(problems: DocumentProblem[]) {
   );
 }
 
-defineExpose({ collect, rebase, showProblems, visualDirty: computed(() => mode.value === "ready" && visual.value?.dirty === true) });
+/**
+ * Import .md (M18): loads a lesson file's body, unsaved. The text becomes the model (what a save sends while the editor
+ * has no edits of its own), and the editor shows it as its clean starting point, a part it can't hold locked as on open.
+ * The server's problems go on their blocks as for a refused save.
+ */
+async function importText(options: { text: string }) {
+  const { text } = options;
+  model.value = text;
+  sent = null;
+  if (mode.value !== "ready" || !visual.value) return;
+  const result = await openText(text);
+  if (!result || !visual.value) return;
+  visual.value.replace(result.content);
+  locked.value = result.locked;
+  try {
+    const preview = await useRpc().lesson.previewDocument({ id: props.lessonId, documentBody: text });
+    if (preview.problems.length > 0) showProblems(preview.problems);
+  } catch (error) {
+    await report(error);
+  }
+}
+
+defineExpose({
+  collect,
+  rebase,
+  showProblems,
+  importText,
+  ready: computed(() => mode.value === "ready"),
+  visualDirty: computed(() => mode.value === "ready" && visual.value?.dirty === true),
+});
 
 onMounted(start);
 </script>

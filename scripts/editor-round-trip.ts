@@ -1,4 +1,4 @@
-// Runs the visual editor's round trip (M17, decisions 0051 and 0052) on every document lesson of an environment, read only:
+// Runs the visual editor's round trip (M17, decisions 0051 and 0053) on every document lesson of an environment, read only:
 //   pnpm editor:round-trip staging            reads the lessons with wrangler (--remote), reports each that fails
 //   pnpm editor:round-trip staging --write    also saves them as the snapshot CI tests (test/unit/visual-editor/)
 // A part that fails opens as a locked block (kept exactly, not editable); nothing is ever changed in the database.

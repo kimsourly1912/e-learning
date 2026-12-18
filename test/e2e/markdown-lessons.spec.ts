@@ -3,7 +3,7 @@ import { expect, test } from "./fixtures";
 import { GOOGLE_AD_HOSTS, withoutBlockedRequests } from "./ads-helpers";
 import { rpcAs, seedAuthor, seedLearner } from "./author-helpers";
 
-// M15 part B's "done when" on the built Worker, with the one visual editor (decision 0052): a lesson with a code block,
+// M15 part B's "done when" on the built Worker, with the one visual editor (decision 0053): a lesson with a code block,
 // a diagram, a note and a video shows in Preview as learner, saves, and a learner sees the highlighted code, the
 // diagram and a video that loads on click; an uploaded image reaches the learner. The server's refusals and the stale
 // tab are in visual-editor.spec.ts.

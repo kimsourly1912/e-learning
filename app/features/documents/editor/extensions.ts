@@ -101,7 +101,7 @@ const DocumentListItem = ListItem.extend({
 });
 
 /**
- * A block the editor can't edit (decision 0052): the parsed Markdown it came from (`nodes`, Comark's tree), kept
+ * A block the editor can't edit (decision 0053): the parsed Markdown it came from (`nodes`, Comark's tree), kept
  * exactly and saved as it is, with the reason. The author can move or delete it, not change it.
  */
 const LockedBlock = Node.create({

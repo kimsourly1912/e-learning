@@ -130,4 +130,11 @@ describe("rateLimitRules", () => {
     expect(rateLimitRules({ ...base, method: "GET", path: "/api/auth/sign-in/email", userId: null })).toEqual([]);
     expect(rateLimitRules({ ...base, method: "GET", path: "/courses", userId: null })).toEqual([]);
   });
+
+  it("the public lesson format check counts against its own limit by client IP, failing closed, signed in or not", () => {
+    const rule = { binding: "RATE_LIMIT_FORMAT", key: "format:ip:203.0.113.5", failClosed: true };
+    expect(rateLimitRules({ ...base, path: "/api/lesson-format/v1/check", userId: null })).toEqual([rule]);
+    expect(rateLimitRules({ ...base, path: "/api//lesson-format/v1/check/?x=1", userId: "user-1" })).toEqual([rule]);
+    expect(rateLimitRules({ ...base, method: "GET", path: "/api/lesson-format/v1/check", userId: null })).toEqual([]);
+  });
 });

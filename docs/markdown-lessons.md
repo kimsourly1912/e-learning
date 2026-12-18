@@ -187,7 +187,7 @@ Comark's own `security` plugin (allowed tags, blocked protocols) runs too, as a 
 ## Editor experience
 
 **Replaced (M17, [decision 0051](decisions/0051-visual-lesson-editor.md)):** a visual editor (UEditor, TipTap 3)
-fed from Comark's own tree. Since [decision 0052](decisions/0052-one-visual-lesson-editor.md) it is the only editor:
+fed from Comark's own tree. Since [decision 0053](decisions/0053-one-visual-lesson-editor.md) it is the only editor:
 no Markdown text box. The Dec 16 reasoning below still explains why UEditor's own Markdown mode is not used.
 
 **Built (M17 part B):** UEditor with our own node views (callouts, tabs, video, code and Mermaid, image with a required
@@ -196,7 +196,7 @@ menu from the catalog, a drag handle (drag, move up and down, duplicate, delete;
 from the keyboard), a bubble toolbar (no underline), Markdown
 shortcuts (`## `, `- `, a fence, `::tip `) and pasted Markdown (through Comark, as plain text with a notice if it holds
 something a lesson can't), task checkboxes. A lesson opens when it reads the same (same Comark tree, not same bytes); a
-block the editor can't hold opens locked and is saved exactly as written (decision 0052). "Preview as learner" in the
+block the editor can't hold opens locked and is saved exactly as written (decision 0053). "Preview as learner" in the
 header shows the unsaved text through the server's check. A save with no change sends nothing; there is no auto-save.
 Text typed while a save is on its way is kept and counts as unsaved (the form's fields are locked during a save). A server problem or a save-check refusal shows on
 its block, in a polite live region (`role="alert"` is not used while the author is editing).
@@ -238,6 +238,38 @@ For agents and authors of new components (M17). Every block lives in one catalog
    (`app/features/documents/editor/`) and a node in `extensions.ts`.
 5. Run `pnpm vitest run test/unit/visual-editor server/features/courses/tests`. If a fixture can't come back byte for
    byte, report it: never make the converter drop or rewrite it.
+6. Run `pnpm format:build` and commit the public format files it rewrites (the manifest, example, SKILL.md). The
+   block is part of [lesson/v1](#lesson-file-format): only add, never remove or rename. A block added after
+   2026-12-18 gets `added: "<date>"`. `test/unit/lesson-format-files.test.ts` fails until the files match.
+
+## Lesson file format
+
+M18, [decision 0052](decisions/0052-public-lesson-format-v1.md). A lesson as one `.md` file, for AI agents and for
+Export .md / Import .md in the editor:
+
+```markdown
+---
+format: lesson/v1
+title: "SELECT basics"
+slug: select-basics
+description: "Read rows from one table."
+minutes: 10
+version: 4
+---
+
+## Rows
+```
+
+- Reader and writer: `shared/documents/lesson-file.ts` (`parseLessonFile`, `writeLessonFile`). Front matter is
+  strict (unknown fields refused); a field left out keeps the lesson's value on import; `version` is the import's
+  `expectedVersion`. The body is checked by the same allowlist as a save.
+- Public check: `POST /api/lesson-format/v1/check` (anyone, 20 a minute per IP, stores nothing), in
+  `server/features/lesson-format/`. Export: `lesson.exportDocument` (author). Import is the editor's, saved by
+  `lesson.update`, which refuses a body that still starts with front matter (`FRONT_MATTER_IN_BODY`).
+- Published files, made from the catalog by `pnpm format:build` (`scripts/lesson-format-files.ts`):
+  `public/lesson-format/v1.json`, `front-matter.schema.json`, `example.md`, `SKILL.md` and `public/llms.txt`.
+- Problems have `code`, `element`, `detail` and, for front matter problems, `line`. Each code's fix is in
+  `LESSON_PROBLEM_FIXES`.
 
 ## Public access, sign-up prompts and SEO
 

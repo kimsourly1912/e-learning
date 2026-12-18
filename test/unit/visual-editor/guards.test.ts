@@ -12,7 +12,7 @@ import {
 } from "../../../app/features/documents/editor/index.ts";
 import { roundTrip } from "./round-trip";
 
-// The visual editor keeps what it can't edit (M17, decision 0051; decision 0052): every lesson opens, a block it can't
+// The visual editor keeps what it can't edit (M17, decision 0051; decision 0053): every lesson opens, a block it can't
 // hold or would change opens as a locked block with the reason, and nothing is dropped or quietly rewritten.
 
 const LESSON = "0190a3b2-1c2d-7e3f-8a4b-5c6d7e8f9a0b";

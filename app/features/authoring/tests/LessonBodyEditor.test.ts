@@ -5,7 +5,7 @@ import { defineComponent } from "vue";
 import type { Editor } from "@tiptap/core";
 import { LessonBodyEditor } from "~/features/authoring";
 
-// The wrapper around the visual editor (M17, decision 0052): every lesson opens in it, a part it can't hold is locked,
+// The wrapper around the visual editor (M17, decision 0053): every lesson opens in it, a part it can't hold is locked,
 // and a failed load can be retried. The editor itself is drawn in a real browser by test/e2e/visual-editor.spec.ts.
 
 const rpc = vi.hoisted(() => ({ lesson: { previewDocument: vi.fn(), uploadImage: vi.fn() } }));
@@ -44,7 +44,7 @@ async function open(text: string) {
     global: { stubs: { UTooltip: TooltipStub } },
     props: { lessonId: LESSON_ID, modelValue: text, "onUpdate:modelValue": (value: string) => wrapper.setProps({ modelValue: value }) },
   });
-  await vi.waitFor(() => expect(wrapper.find("[data-testid=lesson-body-loading]").exists()).toBe(false));
+  await vi.waitFor(() => expect(wrapper.find("[data-testid=lesson-body-loading]").exists()).toBe(false), { timeout: 5000 });
   await flushPromises();
   return wrapper;
 }

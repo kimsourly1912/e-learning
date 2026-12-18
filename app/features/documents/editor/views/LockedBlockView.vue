@@ -3,7 +3,7 @@ import { NodeViewWrapper, nodeViewProps } from "@tiptap/vue-3";
 import { problemsOf } from "~/features/documents/editor/block-problems";
 import BlockFrame from "./BlockFrame.vue";
 
-// A block the visual editor can't edit (decision 0052): written in a way the editor would change, or that it can't
+// A block the visual editor can't edit (decision 0053): written in a way the editor would change, or that it can't
 // show. It is kept exactly and saved as it is. The author sees its text (no Markdown), can move or delete it with the
 // block handle, and can't change it here. Learners see it as before.
 

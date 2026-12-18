@@ -52,6 +52,11 @@ export interface DocumentBlock {
   kind: "block" | "inline" | "component";
   /** The tags this block owns. Empty only for a variant of another block. */
   elements: readonly BlockElement[];
+  /**
+   * The day the block joined the public lesson format (M18, decision 0052), for a block added after lesson/v1 began
+   * (2026-12-18). Left out: in v1 from the start. The manifest lists it so agents know what is new.
+   */
+  added?: string;
   /** This block is another block with set props (a diagram is a code block in `mermaid`). */
   variantOf?: string;
   insert?: BlockInsert;

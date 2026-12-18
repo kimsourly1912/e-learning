@@ -151,7 +151,7 @@ export interface SitemapEntry {
 }
 
 /**
- * The public pages for /sitemap.xml (docs/markdown-lessons.md "SEO"): home, the catalog, every published course and
+ * The public pages for /sitemap.xml (docs/markdown-lessons.md "SEO"): home, the catalog, the lesson format page, every published course and
  * its document lessons. Video and quiz lessons are left out: their public address is a redirect to the noindex player.
  */
 export async function listSitemapEntries(db: Db): Promise<SitemapEntry[]> {
@@ -159,6 +159,7 @@ export async function listSitemapEntries(db: Db): Promise<SitemapEntry[]> {
   return [
     { path: "/", lastModified: null },
     { path: "/courses", lastModified: null },
+    { path: "/lesson-format", lastModified: null },
     ...courseRows.map((row) => ({ path: `/courses/${row.slug}`, lastModified: row.updatedAt })),
     ...lessonRows.map((row) => ({ path: publicLessonPath({ courseSlug: row.courseSlug, lessonSlug: row.slug }), lastModified: row.updatedAt })),
   ];

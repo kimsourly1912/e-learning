@@ -4,6 +4,7 @@ import { ORPCError } from "@orpc/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent } from "vue";
 import type { Editor } from "@tiptap/core";
+import { LessonFileTools } from "~/features/authoring";
 import LessonPage from "~/pages/author/courses/[id]/lessons/[lessonId].vue";
 
 const rpc = vi.hoisted(() => ({ lesson: { get: vi.fn(), update: vi.fn(), previewDocument: vi.fn() }, question: { list: vi.fn() } }));
@@ -212,6 +213,94 @@ describe("lesson page: a document", () => {
     await vi.waitFor(() => expect(document.querySelectorAll("[data-testid=lesson-preview] [data-testid=document-problem]")).toHaveLength(1));
     expect(rpc.lesson.update).not.toHaveBeenCalled();
     wrapper.unmount();
+  });
+});
+
+// Import .md (M18): the file's values load unsaved, and Save is the normal save. The review itself is LessonFileTools.test.ts.
+describe("lesson page: Import .md", () => {
+  async function importFile(wrapper: Awaited<ReturnType<typeof open>>, frontMatter: object, body: string) {
+    // The file goes into the editor, so it must be drawn first.
+    await tiptapOf(wrapper);
+    wrapper.findComponent(LessonFileTools).vm.$emit("load", { frontMatter: { format: "lesson/v1", ...frontMatter }, body });
+    await flushPromises();
+  }
+
+  it("fills the form without saving, then Save sends the body only, with the file's version", async () => {
+    rpc.lesson.update.mockResolvedValue({ ...lesson, version: 6, title: "Imported", documentBody: "## Imported\n" });
+    const wrapper = await open();
+    await importFile(wrapper, { title: "Imported", slug: "imported", description: "From a file", minutes: 5, version: 3 }, "## Imported\n");
+    expect(rpc.lesson.update).not.toHaveBeenCalled();
+    expect((wrapper.get("[data-testid=lesson-slug]").element as HTMLInputElement).value).toBe("imported");
+    expect((await tiptapOf(wrapper)).getText().trim()).toBe("Imported");
+    await submit(wrapper);
+    expect(rpc.lesson.update).toHaveBeenCalledWith({
+      id: LESSON_ID,
+      expectedVersion: 3,
+      title: "Imported",
+      durationSeconds: 300,
+      slug: "imported",
+      description: "From a file",
+      documentBody: "## Imported\n",
+    });
+  });
+
+  it("saves a file made from an older version with that version, so the 409 offers the latest", async () => {
+    rpc.lesson.update.mockRejectedValue(new ORPCError("VERSION_CONFLICT", { status: 409 }));
+    rpc.lesson.get.mockResolvedValue({ ...lesson, version: 5 });
+    const wrapper = await open({ ...lesson, version: 5 });
+    await importFile(wrapper, { title: "Reading", version: 2 }, "## Older\n");
+    await submit(wrapper);
+    expect(rpc.lesson.update).toHaveBeenCalledWith(expect.objectContaining({ expectedVersion: 2, documentBody: "## Older\n" }));
+    expect(wrapper.find("[data-testid=version-conflict]").exists()).toBe(true);
+    expect(wrapper.text()).toContain("Load the latest version");
+  });
+
+  it("saves a file newer than the page against the page's version, so older kept fields can't overwrite newer ones", async () => {
+    rpc.lesson.update.mockRejectedValue(new ORPCError("VERSION_CONFLICT", { status: 409 }));
+    const wrapper = await open();
+    await importFile(wrapper, { title: "Reading", version: 7 }, "## Newer\n");
+    await submit(wrapper);
+    expect(rpc.lesson.update).toHaveBeenCalledWith(expect.objectContaining({ expectedVersion: 3, documentBody: "## Newer\n" }));
+    expect(wrapper.find("[data-testid=version-conflict]").exists()).toBe(true);
+  });
+
+  it("turns Import off while a save is on its way and loads nothing then", async () => {
+    let finish: (value: unknown) => void = () => {};
+    rpc.lesson.update.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const wrapper = await open();
+    await write(wrapper, "<h2>Typed</h2>");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(wrapper.findComponent(LessonFileTools).props("disabled")).toBe(true);
+    await importFile(wrapper, { title: "From the file", slug: "from-the-file" }, "## From the file\n");
+    expect((wrapper.get("[data-testid=lesson-slug]").element as HTMLInputElement).value).toBe("reading");
+    finish({ ...lesson, version: 4, documentBody: "## Typed\n" });
+    await flushPromises();
+    expect(wrapper.findComponent(LessonFileTools).props("disabled")).toBe(false);
+  });
+
+  it("saves a file with no version against the version the page loaded", async () => {
+    rpc.lesson.update.mockResolvedValue({ ...lesson, version: 4 });
+    const wrapper = await open();
+    await importFile(wrapper, { title: "Reading" }, "## Replaced\n");
+    await submit(wrapper);
+    expect(rpc.lesson.update).toHaveBeenCalledWith(expect.objectContaining({ expectedVersion: 3, slug: "reading", description: "", durationSeconds: 600 }));
+  });
+
+  it("keeps the lesson's own seconds when the file's minutes are the ones it exported", async () => {
+    rpc.lesson.update.mockResolvedValue({ ...lesson, version: 4 });
+    const wrapper = await open({ ...lesson, durationSeconds: 90 });
+    await importFile(wrapper, { title: "Reading", minutes: 2 }, "## Changed\n");
+    await submit(wrapper);
+    expect(rpc.lesson.update).toHaveBeenCalledWith(expect.objectContaining({ durationSeconds: 90 }));
+  });
+
+  it("sends nothing when the file is the lesson as it was exported", async () => {
+    const wrapper = await open();
+    await importFile(wrapper, { title: "Reading", slug: "reading", description: "", minutes: 10, version: 3 }, "## Hello\n");
+    await submit(wrapper);
+    expect(rpc.lesson.update).not.toHaveBeenCalled();
+    expect(toast.add).toHaveBeenCalledWith({ title: "No changes to save" });
   });
 });
 

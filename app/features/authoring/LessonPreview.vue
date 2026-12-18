@@ -5,7 +5,7 @@ import { useRpc } from "~/utils/rpc";
 import { documentProblemMessage } from "./messages";
 import { useAuthorErrors } from "./useAuthorErrors";
 
-// "Preview as learner" (decision 0052): the editor's current, unsaved text as the reader will show it. The server checks
+// "Preview as learner" (decision 0053): the editor's current, unsaved text as the reader will show it. The server checks
 // it exactly as a save does (lesson.previewDocument) and sends back the kept tree and every problem; nothing here
 // decides what is allowed.
 

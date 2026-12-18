@@ -1,4 +1,5 @@
 import { cleanPath } from "#server/utils/path";
+import { LESSON_FORMAT_CHECK_PATH } from "#shared/documents/lesson-file";
 
 // The decisions behind server/middleware/20.rate-limit.ts, kept pure so every branch is tested.
 
@@ -64,7 +65,13 @@ export const EXAM_SAVE_ANSWER_PATH = "/rpc/exam/saveAnswer";
 /** A nickname report: 5 a minute per learner (M12), so one account can't flood the author's review queue. */
 export const REPORT_CREATE_PATH = "/rpc/report/create";
 
-export type RateLimitBindingName = "RATE_LIMIT_RPC" | "RATE_LIMIT_QUIZ" | "RATE_LIMIT_EXAM" | "RATE_LIMIT_REPORT" | "RATE_LIMIT_AUTH";
+export type RateLimitBindingName =
+  | "RATE_LIMIT_RPC"
+  | "RATE_LIMIT_QUIZ"
+  | "RATE_LIMIT_EXAM"
+  | "RATE_LIMIT_REPORT"
+  | "RATE_LIMIT_AUTH"
+  | "RATE_LIMIT_FORMAT";
 
 export interface RateLimitRule {
   binding: RateLimitBindingName;
@@ -90,6 +97,8 @@ export interface RateLimitRulesOptions {
  * - exam.saveAnswer, signed in: also RATE_LIMIT_EXAM by user (60 a minute). Fails open like the general limit.
  * - report.create, signed in: also RATE_LIMIT_REPORT by user (5 a minute). Fails open like the general limit.
  * - Password and email auth endpoints: RATE_LIMIT_AUTH by client IP. Fails closed.
+ * - The public lesson format check (M18): RATE_LIMIT_FORMAT by client IP (20 a minute). Fails closed: anyone may call
+ *   it with no account, and each call parses and checks a document, so the limit is its only cost guard.
  */
 export function rateLimitRules(options: RateLimitRulesOptions): RateLimitRule[] {
   const { method, path, ip, userId } = options;
@@ -105,6 +114,9 @@ export function rateLimitRules(options: RateLimitRulesOptions): RateLimitRule[] 
   }
   if (method === "POST" && STRICT_AUTH_PATHS.has(clean)) {
     return [{ binding: "RATE_LIMIT_AUTH", key: `auth:ip:${ip}`, failClosed: true }];
+  }
+  if (method === "POST" && clean === LESSON_FORMAT_CHECK_PATH) {
+    return [{ binding: "RATE_LIMIT_FORMAT", key: `format:ip:${ip}`, failClosed: true }];
   }
   return [];
 }

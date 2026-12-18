@@ -4,6 +4,7 @@ import { IMAGE_ALT_PLACEHOLDER } from "#shared/documents";
 import type { DocumentProblem, DocumentProblemCode } from "#shared/documents";
 import { DOCUMENT_ELEMENTS, VIDEO_ID_PATTERNS } from "#shared/documents/blocks";
 import type { BlockElement } from "#shared/documents/blocks";
+import { startsWithLessonFrontMatter } from "#shared/documents/lesson-file";
 import { parseDocumentMarkdown, writeDocumentMarkdown } from "#shared/documents/markdown";
 import { documentTooLargeError } from "./courses.errors";
 import { DOCUMENT_LIMITS, isOwnLessonImage } from "./document.rules";
@@ -22,7 +23,8 @@ import { DOCUMENT_LIMITS, isOwnLessonImage } from "./document.rules";
 type Props = Record<string, unknown>;
 
 interface WalkState {
-  lessonId: string;
+  /** The lesson whose uploads images may show; null for the public format check, which has no lesson (shape only). */
+  lessonId: string | null;
   nodes: number;
   problems: Map<string, DocumentProblem>;
 }
@@ -85,7 +87,13 @@ const SERVER_RULES: Record<string, ServerRule> = {
   a: {},
   img: {
     props: {
-      src: (value, context) => (isOwnLessonImage(value, context.state.lessonId) ? { keep: value } : "IMAGE_NOT_ALLOWED"),
+      src: (value, context) => {
+        if (isRelativeImagePath(value)) return "IMAGE_NOT_UPLOADED";
+        const { lessonId } = context.state;
+        // No lesson (the public format check): any lesson upload's shape passes; the save checks the lesson again.
+        if (lessonId === null) return catalogCheck(context.tag, "src")(value, context);
+        return isOwnLessonImage(value, lessonId) ? { keep: value } : "IMAGE_NOT_ALLOWED";
+      },
       alt: (value, context) => {
         if (typeof value === "string" && value.trim() === "") return "IMAGE_ALT_MISSING";
         // The editor's Insert image fills this in and selects it: saved unchanged, a screen reader would read it out.
@@ -116,6 +124,14 @@ const SERVER_RULES: Record<string, ServerRule> = {
     },
   },
 };
+
+/**
+ * A path relative to the file, like `images/a.png` or `./a.png`: what a lesson file written outside the editor holds.
+ * No scheme, not a site path, not an anchor. Such an image must be uploaded in the editor (IMAGE_NOT_UPLOADED).
+ */
+function isRelativeImagePath(value: unknown) {
+  return typeof value === "string" && value.trim() !== "" && !/^[a-z][a-z0-9+.-]*:/i.test(value) && !/^[/\\#?]/.test(value);
+}
 
 /** The tags the server has a rule for (a test compares them with the catalog). */
 export const SERVER_RULE_TAGS: readonly string[] = Object.keys(SERVER_RULES);
@@ -283,6 +299,20 @@ export interface CheckMarkdownOptions {
   lessonId: string;
 }
 
+async function check(options: { markdown: string; lessonId: string | null }): Promise<CheckedDocument> {
+  const { markdown, lessonId } = options;
+  if (markdown.length > DOCUMENT_LIMITS.maxLength) throw documentTooLargeError();
+  const tree = await parseDocumentMarkdown(markdown);
+  const state: WalkState = { lessonId, nodes: 0, problems: new Map() };
+  // A lesson file pasted or sent whole: its front matter would be stored as a divider and a heading (M18).
+  if (startsWithLessonFrontMatter(markdown)) report(state, { code: "FRONT_MATTER_IN_BODY", element: "front-matter" });
+  const nodes = walk(tree.nodes, "root", 1, state);
+  const canonical = await writeDocumentMarkdown(nodes);
+  // The stored form is what the table CHECK measures: escaping (`[` to `\[`) can push a body under the limit over it.
+  if (canonical.length > DOCUMENT_LIMITS.maxLength) throw documentTooLargeError();
+  return { markdown: canonical, nodes, problems: [...state.problems.values()] };
+}
+
 /**
  * Parses and checks the author's Markdown. Throws 400 DOCUMENT_TOO_LARGE past the limits (length of the text sent and
  * of the canonical text stored, which escaping can make longer; depth; nodes).
@@ -290,12 +320,15 @@ export interface CheckMarkdownOptions {
  */
 export async function checkMarkdown(options: CheckMarkdownOptions): Promise<CheckedDocument> {
   const { markdown, lessonId } = options;
-  if (markdown.length > DOCUMENT_LIMITS.maxLength) throw documentTooLargeError();
-  const tree = await parseDocumentMarkdown(markdown);
-  const state: WalkState = { lessonId, nodes: 0, problems: new Map() };
-  const nodes = walk(tree.nodes, "root", 1, state);
-  const canonical = await writeDocumentMarkdown(nodes);
-  // The stored form is what the table CHECK measures: escaping (`[` to `\[`) can push a body under the limit over it.
-  if (canonical.length > DOCUMENT_LIMITS.maxLength) throw documentTooLargeError();
-  return { markdown: canonical, nodes, problems: [...state.problems.values()] };
+  return check({ markdown, lessonId });
+}
+
+/**
+ * The same check for a lesson file's body when there is no lesson (the public format check, M18): every rule as a
+ * save, except that an image passes by the shape of a lesson upload, since there is no lesson to own it. A real save
+ * checks again with checkMarkdown.
+ */
+export async function checkFormatMarkdown(options: { markdown: string }): Promise<CheckedDocument> {
+  const { markdown } = options;
+  return check({ markdown, lessonId: null });
 }

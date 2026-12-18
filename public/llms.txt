@@ -1,0 +1,14 @@
+# Lesson file format (lesson/v1)
+
+> Lessons on this site can be written as one Markdown file: front matter (format: lesson/v1, title, ...) and a body in Comark Markdown with a fixed set of blocks. Anyone can check a file at https://learn.angder.app/api/lesson-format/v1/check (no account, 20 calls a minute); the author imports it in the lesson editor.
+
+## Format
+
+- [Manifest](https://learn.angder.app/lesson-format/v1.json): every block with its Markdown snippet and props, the front matter fields, the problem codes and how to fix each
+- [Front matter JSON Schema](https://learn.angder.app/lesson-format/front-matter.schema.json)
+- [Example lesson](https://learn.angder.app/lesson-format/example.md): uses every block and passes the check
+- [Agent skill](https://learn.angder.app/lesson-format/SKILL.md): how to write, check and fix a lesson file
+
+## Check a file
+
+- POST https://learn.angder.app/api/lesson-format/v1/check with the file as `text/markdown`, or JSON `{ "file": "..." }`. The answer lists problems as `{ code, element, detail?, line? }`; `ok` is true when there are none.

@@ -14,6 +14,8 @@ import type { RateLimitBinding, RateLimitBindingName } from "#server/utils/rate-
 // - report.create: also RATE_LIMIT_REPORT, per learner, 5 a minute (M12), so one account can't flood the queue.
 // - Password and email auth endpoints: RATE_LIMIT_AUTH, keyed by client IP, strict. A missing or failing
 //   limiter refuses the request (503): there the limit is the protection.
+// - The public lesson format check (M18): RATE_LIMIT_FORMAT, keyed by client IP, 20 a minute. Fails closed (503) like
+//   the auth limit: no account is needed, so the limit is the only cost guard.
 
 const warned = new Set<string>();
 

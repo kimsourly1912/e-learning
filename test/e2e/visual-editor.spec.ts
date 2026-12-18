@@ -159,7 +159,7 @@ test("an author opens a lesson with every block, edits it, saves, reloads and se
 
   await openLesson(page, url);
   // It opened visually (no reason shown), and each kind of block is drawn.
-  await expect(page.getByTestId("visual-unavailable")).toHaveCount(0);
+  await expect(page.getByTestId("locked-block")).toHaveCount(0);
   const editor = editorOf(page);
   await expect(editor.getByRole("heading", { name: "Section heading" })).toBeVisible();
   await expect(editor.locator("table")).toBeVisible();
@@ -198,13 +198,13 @@ test("an author opens a lesson with every block, edits it, saves, reloads and se
   // After a reload the same Markdown opens, still visually, and it shows the edit.
   await page.reload();
   await expect(editorOf(page)).toContainText("Edited here. Again.");
-  await expect(page.getByTestId("visual-unavailable")).toHaveCount(0);
+  await expect(page.getByTestId("locked-block")).toHaveCount(0);
   expect((await rpc.lesson.get({ id: lesson.id })).documentBody).toBe(second.documentBody);
 });
 
 test("a part the editor can't hold opens locked and is saved exactly as written, while the rest stays editable", async ({ page }) => {
   test.setTimeout(90_000);
-  // Two marks over the same text, in the order the editor can't write (decision 0052).
+  // Two marks over the same text, in the order the editor can't write (decision 0053).
   const { rpc, lesson, url } = await draftLesson(page, `r${Date.now().toString(36)}`, "Plain start.\n\n~~**struck bold**~~\n");
   await openLesson(page, url);
 

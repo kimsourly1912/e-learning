@@ -5,7 +5,7 @@ import { documentSchema } from "./extensions";
 import { keptBlockIndexes, normalizeDocument } from "./normalize-document";
 import { tiptapToComark } from "./tiptap-to-comark";
 
-// The two doors of the visual editor's conversion (M17, decision 0051; every lesson opens since decision 0052).
+// The two doors of the visual editor's conversion (M17, decision 0051; every lesson opens since decision 0053).
 //
 // Opening: parse, convert, check against the editor's schema, convert back, write, and parse that again. The written
 // Markdown may be spelled differently (blank lines, `*` for `-`), but its parsed tree, which is what the server checks

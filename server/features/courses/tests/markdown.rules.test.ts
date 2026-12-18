@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { checkMarkdown } from "#server/features/courses/markdown.rules";
+import { checkFormatMarkdown, checkMarkdown } from "#server/features/courses/markdown.rules";
 import type { DocumentProblem } from "#shared/documents";
 
 // The allowlist is the only thing between an author's text and a learner's browser (decision 0046), so each refusal
@@ -241,5 +241,40 @@ describe("checkMarkdown: size limits", () => {
 
   it("refuses more than 20,000 nodes", async () => {
     await expect(check("**a** ".repeat(12_000))).rejects.toMatchObject({ code: "DOCUMENT_TOO_LARGE" });
+  });
+});
+
+describe("lesson files (M18)", () => {
+  it("IMAGE_NOT_UPLOADED: a path relative to the file, in a save and in the public check", async () => {
+    for (const src of ["images/a.png", "./a.png", "../a.png", "a.png"]) {
+      const list = await problems(`![A cat](${src})\n`);
+      expect(list, src).toEqual([{ code: "IMAGE_NOT_UPLOADED", element: "img", detail: src }]);
+      expect((await checkFormatMarkdown({ markdown: `![A cat](${src})\n` })).problems, src).toEqual(list);
+    }
+    // Site paths, other schemes and protocol-relative paths stay IMAGE_NOT_ALLOWED.
+    for (const src of ["/images/a.png", "//evil.example/a.png", "data:image/png;base64,AA", "https://evil.example/a.png"]) {
+      expect(await problems(`![A cat](${src})\n`), src).toEqual([{ code: "IMAGE_NOT_ALLOWED", element: "img", detail: src }]);
+    }
+  });
+
+  it("the public check takes any lesson upload's shape, since there is no lesson; a save takes only its own", async () => {
+    const other = `/files/lesson-images/${OTHER_LESSON}/0190a3b2-1c2d-7e3f-8a4b-5c6d7e8f9a0c.webp`;
+    expect((await checkFormatMarkdown({ markdown: `![A cat](${other})\n` })).problems).toEqual([]);
+    expect((await check(`![A cat](${other})\n`)).problems).toEqual([{ code: "IMAGE_NOT_ALLOWED", element: "img", detail: other }]);
+    const notUpload = `/files/lesson-images/${OTHER_LESSON}/x.svg`;
+    expect((await checkFormatMarkdown({ markdown: `![A cat](${notUpload})\n` })).problems)
+      .toEqual([{ code: "IMAGE_NOT_ALLOWED", element: "img", detail: notUpload }]);
+  });
+
+  it("the public check runs every other rule as a save: the fixture passes, a refused element doesn't", async () => {
+    const fixture = FIXTURE.replaceAll(LESSON, OTHER_LESSON);
+    expect((await checkFormatMarkdown({ markdown: fixture })).problems).toEqual([]);
+    expect((await checkFormatMarkdown({ markdown: "::chart\n::\n" })).problems).toEqual([{ code: "ELEMENT_NOT_ALLOWED", element: "chart" }]);
+  });
+
+  it("FRONT_MATTER_IN_BODY: a body that still starts with a lesson file's front matter", async () => {
+    expect(await problems("---\nformat: lesson/v1\ntitle: A\n---\n\nText.\n"))
+      .toEqual([{ code: "FRONT_MATTER_IN_BODY", element: "front-matter" }]);
+    expect(await problems("---\n\nText after a divider.\n")).toEqual([]);
   });
 });
