@@ -182,9 +182,10 @@ export default defineNuxtConfig({
         "../eslint.config.mjs",
         "../playwright.config.ts",
       ],
-      // The e2e helpers type their API client with the shared contract (a type-only import).
+      // The e2e helpers type their API client with the shared contract (a type-only import). The visual editor's
+      // round-trip tests and script (M17) run the server's allowlist, as Vitest's unit project does.
       compilerOptions: {
-        paths: { "#shared": ["../shared"], "#shared/*": ["../shared/*"] },
+        paths: { "#shared": ["../shared"], "#shared/*": ["../shared/*"], "#server/*": ["../server/*"] },
       },
     },
   },

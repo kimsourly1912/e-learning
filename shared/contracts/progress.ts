@@ -43,7 +43,7 @@ export const playerLessonSchema = v.object({
   /** A visitor on a quiz: no content is sent, only the sign-up prompt. */
   locked: v.boolean(),
   video: v.nullable(v.object({ source: v.picklist(["youtube", "vimeo", "stream"]), ref: v.string() })),
-  /** A document lesson's render tree (decision 0046, shared/documents.ts DocumentTree), else null. Visitors get it too (M16). */
+  /** A document lesson's render tree (decision 0046, shared/documents/index.ts DocumentTree), else null. Visitors get it too (M16). */
   document: v.nullable(documentTreeSchema),
   /** The lesson has a PDF and the caller may download it (signed in). Always false for a visitor. */
   hasPdf: v.boolean(),
