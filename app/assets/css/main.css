@@ -74,6 +74,18 @@ html.is-author .learner-only {
   body {
     @apply bg-muted text-sm dark:bg-neutral-950;
   }
+
+  /* Thin scroll bars everywhere (the page, text boxes, menus), in the border colour, so they don't stand out. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--ui-border-accented) transparent;
+  }
+}
+
+/* A task item in a lesson shows its box in place of the bullet, as the author's editor draws it. The reader's tree has
+   no list classes (the server drops them), so the item is found by the box it starts with (LessonCheckbox). */
+li:has(> [data-task-box]) {
+  list-style-type: none;
 }
 
 /* Highlighted code (decision 0046). The server writes each token's two colours into its style (--shiki-light and

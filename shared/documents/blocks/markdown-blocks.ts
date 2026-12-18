@@ -97,7 +97,7 @@ export const MARKDOWN_BLOCKS: readonly DocumentBlock[] = [
       { tag: "th", props: { style: alignProp } },
       { tag: "td", props: { style: alignProp } },
     ],
-    insert: { icon: "i-lucide-table", keywords: ["grid", "columns", "rows"], snippet: "| Column | Column |\n| ------ | ------ |\n| Cell   | Cell   |\n", textMenu: true },
+    insert: { icon: "i-lucide-table", keywords: ["grid", "columns", "rows"], snippet: "| Column | Column |\n| ------ | ------ |\n| Cell   | Cell   |\n" },
   },
   {
     id: "image",
@@ -138,7 +138,6 @@ export const MARKDOWN_BLOCKS: readonly DocumentBlock[] = [
       icon: "i-lucide-git-fork",
       keywords: ["mermaid", "chart", "flowchart"],
       snippet: "```mermaid\nflowchart LR\n  A[Start] --> B[Finish]\n```\n",
-      textMenu: true,
     },
   },
   { id: "bold", label: "Bold", kind: "inline", elements: [{ tag: "strong" }] },

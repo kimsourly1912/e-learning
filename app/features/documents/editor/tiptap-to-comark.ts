@@ -235,6 +235,9 @@ function block(node: JSONContent, state: State): ComarkNode[] {
       return [table(node, state)];
     case "codeBlock":
       return [codeBlock(node)];
+    case "lockedBlock":
+      // Written back exactly as it was read: the editor never changed it.
+      return [...((node.attrs?.nodes ?? []) as ComarkNode[])];
   }
   if (node.type && COMPONENTS.has(node.type)) return [component(node, state)];
   report(state, `"${node.type}" has no Markdown form`);

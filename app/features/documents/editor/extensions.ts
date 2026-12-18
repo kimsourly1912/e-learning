@@ -83,6 +83,42 @@ const DocumentListItem = ListItem.extend({
       },
     };
   },
+  addKeyboardShortcuts() {
+    return {
+      ...this.parent?.(),
+      // Enter in a task item starts a new, unticked task item (an empty one ends the list, as for any item).
+      Enter: () => {
+        const { $from } = this.editor.state.selection;
+        for (let depth = $from.depth; depth > 0; depth--) {
+          const item = $from.node(depth);
+          if (item.type.name !== this.name) continue;
+          return this.editor.commands.splitListItem(this.name, item.attrs.checked === null ? {} : { checked: false });
+        }
+        return false;
+      },
+    };
+  },
+});
+
+/**
+ * A block the editor can't edit (decision 0053): the parsed Markdown it came from (`nodes`, Comark's tree), kept
+ * exactly and saved as it is, with the reason. The author can move or delete it, not change it.
+ */
+const LockedBlock = Node.create({
+  name: "lockedBlock",
+  group: "block",
+  atom: true,
+  draggable: true,
+  selectable: true,
+  addAttributes() {
+    return { nodes: { default: [], rendered: false }, reason: { default: "", rendered: false } };
+  },
+  parseHTML() {
+    return [{ tag: "div[data-locked-block]" }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ["div", mergeAttributes(HTMLAttributes, { "data-locked-block": "" })];
+  },
 });
 
 /** Table cells hold one paragraph (GFM: inline marks only) and the column's alignment. */
@@ -176,7 +212,7 @@ export function documentExtensions(options: DocumentExtensionsOptions = {}): Any
         return { ...this.parent?.(), ...tightAttribute };
       },
     }),
-    DocumentListItem,
+    drawn(DocumentListItem, "listItem", views),
     drawn(DocumentCodeBlock, "codeBlock", views),
     // Inline, as Markdown has it: an image sits in a paragraph, a list item or a table cell, with or without text.
     drawn(Image, "image", views).configure({ inline: true, allowBase64: false }),
@@ -185,6 +221,7 @@ export function documentExtensions(options: DocumentExtensionsOptions = {}): Any
     documentCell(TableHeader),
     documentCell(TableCell),
     ...componentElements().map((element) => componentNode(element, views)),
+    drawn(LockedBlock, "lockedBlock", views),
   ];
 }
 

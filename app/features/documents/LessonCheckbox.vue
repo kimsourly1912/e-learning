@@ -5,10 +5,15 @@ const isChecked = computed(() => props.checked === true || props.checked === "tr
 </script>
 
 <template>
-  <UCheckbox
-    :model-value="isChecked"
-    disabled
+  <!-- data-task-box: main.css hides the bullet of the item this box starts (UCheckbox puts attributes on its button). -->
+  <span
     class="mr-2 inline-flex align-middle"
-    :aria-label="isChecked ? 'Done' : 'Not done'"
-  />
+    data-task-box
+  >
+    <UCheckbox
+      :model-value="isChecked"
+      disabled
+      :aria-label="isChecked ? 'Done' : 'Not done'"
+    />
+  </span>
 </template>

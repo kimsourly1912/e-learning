@@ -263,6 +263,13 @@ function block(node: ElementNode, state: State): JSONContent[] {
 export interface ComarkToTiptapOptions {
   /** The parsed document's top-level nodes (Comark's tree). */
   nodes: readonly ComarkNode[];
+  /** Top-level nodes (by index) to keep as locked blocks, with the reason each can't be edited. */
+  locked?: ReadonlyMap<number, string>;
+}
+
+/** A locked block holding `nodes` exactly (see extensions.ts). */
+export function lockedBlock(nodes: readonly ComarkNode[], reason: string): JSONContent {
+  return { type: "lockedBlock", attrs: { nodes: [...nodes], reason } };
 }
 
 export interface ComarkToTiptapResult {
@@ -274,8 +281,13 @@ export interface ComarkToTiptapResult {
 
 /** Converts a Comark tree to a TipTap document of the documentSchema(). */
 export function comarkToTiptap(options: ComarkToTiptapOptions): ComarkToTiptapResult {
-  const { nodes } = options;
+  const { nodes, locked } = options;
   const state: State = { problems: new Set() };
-  const content = blocks(nodes, state);
+  const content = locked && locked.size > 0
+    ? nodes.flatMap((node, index) => {
+      const reason = locked.get(index);
+      return reason === undefined ? blocks([node], state) : [lockedBlock([node], reason)];
+    })
+    : blocks(nodes, state);
   return { content: { type: "doc", content: content.length > 0 ? content : [paragraph([])] }, problems: [...state.problems] };
 }

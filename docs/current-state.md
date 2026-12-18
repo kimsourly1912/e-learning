@@ -72,21 +72,20 @@ Rewritten at the end of each milestone. Last update: M18 public lesson format (2
   on main. Every guard is proven by removing it once.
 - **Markdown documents (M15, PR #36):** [0046](decisions/0046-markdown-document-lessons.md),
   [0047](decisions/0047-lesson-slugs-lock-once-public.md). `markdown.rules.ts` (Comark allowlist), Shiki tree in R2 per
-  version, `lesson.previewDocument`; UI in `app/features/documents` and `MarkdownEditor`. Spec: `markdown-lessons.spec.ts`.
+  version, `lesson.previewDocument`; UI in `app/features/documents`. Spec: `markdown-lessons.spec.ts`.
 - **Public document lessons (M16, PR #37):** server-rendered readings at `/courses/<course>/<lesson slug>`
-  (`lesson.getPublic`), with one ad below and a scrollable desktop outline. Signed-in state loads
+  (`lesson.getPublic`), one ad below, a desktop outline. Signed-in state loads
   via `learn.lessonState`. Old player URLs redirect (301), video and quiz slugs too (302). Sitemap, heading ids, migration 0014.
   Spec: `public-lessons.spec.ts`.
-- **Visual lesson editor (M17, PR #41):** [0051](decisions/0051-visual-lesson-editor.md). Block catalog in
-  `shared/documents/blocks/`; editor in `app/features/documents/editor/` (Comark the only parser), loaded lazily by
-  `LessonBodyEditor` on the author lesson page. A lesson that doesn't round-trip opens in the Markdown box with the
-  reason. No change, no request; typing during a save is kept. New block:
-  [markdown-lessons.md](markdown-lessons.md#how-to-add-a-block). Spec: `visual-editor.spec.ts`.
-- **Public lesson format (M18, PR #42, not merged):** [0052](decisions/0052-public-lesson-format-v1.md).
-  `shared/documents/lesson-file.ts` reads and writes `lesson/v1`; `POST /api/lesson-format/v1/check` (anyone, 20/min per
-  IP); `pnpm format:build` writes `public/lesson-format/*` and `llms.txt`. `/lesson-format` (no ads, in the sitemap) has
-  a "Check a file" box. `LessonFileTools` exports and imports .md on the lesson page: the file loads unsaved, and Save
-  sends only its body, with the lower of the file's and the page's version. Specs: `lesson-file`, `lesson-format`.
+- **Visual lesson editor (M17, PR #41):** [0051](decisions/0051-visual-lesson-editor.md), the only editor since
+  [0053](decisions/0053-one-visual-lesson-editor.md) (no Markdown box). Catalog in `shared/documents/blocks/`; editor in
+  `app/features/documents/editor/`, loaded lazily by `LessonBodyEditor`. A block it can't hold opens locked, kept
+  exactly. Preview as learner in the header. New block: [markdown-lessons.md](markdown-lessons.md#how-to-add-a-block).
+  Spec: `visual-editor.spec.ts`. Lesson page: own layout, Ctrl/Cmd+S.
+- **Public lesson format (M18, PR #42):** [0052](decisions/0052-public-lesson-format-v1.md).
+  `shared/documents/lesson-file.ts` reads/writes `lesson/v1`; `POST /api/lesson-format/v1/check` (anyone, 20/min per
+  IP); `pnpm format:build` writes `public/lesson-format/*`, `llms.txt`; `/lesson-format` has a check box.
+  `LessonFileTools`: Export/Import .md (loads unsaved; Save uses the lower version). Specs: `lesson-file`, `lesson-format`.
 - **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0014` in `server/db/migrations/sqlite/`.
 
 ## Waiting on the owner
@@ -135,6 +134,6 @@ Rules and traps:
 
 ## Next
 
-Review and merge PR #42 (item 10).
+Review and merge the lesson page and single editor PR (0053).
 
 Private course updates (0050).

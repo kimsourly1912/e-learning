@@ -8,7 +8,9 @@ const props = withDefaults(defineProps<{
   legend: string;
   /** The form state key the total lives in. */
   name?: string;
-}>(), { name: "durationSeconds" });
+  /** For a narrow column (the lesson page's settings panel): three columns at every width, the +/- buttons stacked. */
+  compact?: boolean;
+}>(), { name: "durationSeconds", compact: false });
 
 const id = useId();
 
@@ -36,7 +38,10 @@ function setPart(part: Part, value: number | null | undefined) {
       {{ legend }}
     </legend>
     <UFormField :name="props.name">
-      <div class="grid grid-cols-3 gap-3 sm:flex">
+      <div
+        class="grid grid-cols-3"
+        :class="compact ? 'gap-2' : 'gap-3 sm:flex'"
+      >
         <div
           v-for="part in PARTS"
           :key="part.key"
@@ -53,7 +58,9 @@ function setPart(part: Part, value: number | null | undefined) {
             :max="part.max"
             maxlength="2"
             :format-options="{ useGrouping: false }"
-            class="w-full sm:w-28"
+            :orientation="compact ? 'vertical' : 'horizontal'"
+            class="w-full"
+            :class="compact ? undefined : 'sm:w-28'"
             @update:model-value="setPart(part, $event)"
           />
         </div>

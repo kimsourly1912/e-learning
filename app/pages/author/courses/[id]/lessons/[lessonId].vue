@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { createReusableTemplate, useMediaQuery } from "@vueuse/core";
 import { useAuthorDraft } from "~/utils/author-leave";
-import type { FormSubmitEvent } from "@nuxt/ui";
+import type { FormErrorEvent, FormSubmitEvent } from "@nuxt/ui";
 import type { LessonView } from "#shared/contracts/lesson";
 import type { LessonFrontMatter } from "#shared/documents/lesson-file";
 import { lessonPdfFileSchema, parseVideoLink } from "#shared/courses";
@@ -11,6 +12,7 @@ import {
   FilePickButton,
   LESSON_TYPE_ICONS,
   LessonBodyEditor,
+  LessonPreview,
   LessonFileTools,
   LessonQuizEditor,
   authoringErrorMessage,
@@ -29,8 +31,13 @@ import { rpcErrorCode, useRpc } from "~/utils/rpc";
 // the latest version only when the author chooses to, so a long document is never thrown away. A document is stored as
 // Markdown. The author edits it in the visual editor (M17) or, when a lesson can't open there without being changed, in
 // the Markdown box; a save with anything not allowed is refused, with each problem shown on its block or in the list.
+//
+// Layout (writing first, its own `lesson-editor` layout with no site navigation): the page's header stays at the top
+// with the back link, the lesson's name, the save state and Save (also Ctrl/Cmd+S). Under it is the text. The lesson's
+// fields (title, slug, description, time, PDF) are in the settings panel: a column on the right on a wide screen, which
+// the author can hide, and a dialog opened from the header on a narrow one.
 
-definePageMeta({ layout: "author" });
+definePageMeta({ layout: "lesson-editor" });
 useSeoMeta({ title: "Edit lesson · E-learning", robots: "noindex" });
 
 const route = useRoute();
@@ -54,7 +61,35 @@ const savedFields = ref("");
 const currentFields = computed(() => JSON.stringify(form));
 const currentForm = computed(() => JSON.stringify({ ...form, documentBody: documentBody.value }));
 const editor = useTemplateRef<InstanceType<typeof LessonBodyEditor>>("editor");
-useAuthorDraft(() => !!savedForm.value && (currentForm.value !== savedForm.value || editor.value?.visualDirty === true));
+const previewOpen = ref(false);
+
+/** The text the preview shows: the editor's current, unsaved Markdown (null when the editor refused a part). */
+async function previewText() {
+  if (!editor.value) return documentBody.value;
+  const collected = await editor.value.collect();
+  return collected.ok ? collected.markdown : null;
+}
+const formRef = useTemplateRef<{ submit: () => Promise<void> }>("lessonForm");
+const unsaved = computed(() => !!savedForm.value && (currentForm.value !== savedForm.value || editor.value?.visualDirty === true));
+useAuthorDraft(() => unsaved.value);
+/** At `lg` and up the settings are a column next to the text; below it, a dialog. */
+const wide = useMediaQuery("(min-width: 1024px)");
+const panelOpen = ref(true);
+const dialogOpen = ref(false);
+const settingsShown = computed(() => (wide.value ? panelOpen.value : dialogOpen.value));
+const [DefineFields, LessonFields] = createReusableTemplate();
+const [DefinePdf, LessonPdf] = createReusableTemplate();
+const SETTINGS_FIELDS = new Set(["title", "slug", "description", "durationSeconds"]);
+
+function toggleSettings() {
+  if (wide.value) panelOpen.value = !panelOpen.value;
+  else dialogOpen.value = !dialogOpen.value;
+}
+
+function showSettings() {
+  if (wide.value) panelOpen.value = true;
+  else dialogOpen.value = true;
+}
 /** Changes with each fresh start of the editor (loading the latest version), which opens it again from the saved text. */
 const editorKey = ref(0);
 const formVersion = ref(0);
@@ -160,6 +195,22 @@ async function save(event: FormSubmitEvent<LessonEditFormData>) {
   }
 }
 
+/** A field the form refused may sit in the hidden settings panel: show the panel so its message is seen. */
+function onInvalid(event: FormErrorEvent) {
+  if (event.errors.some((error) => error.name && SETTINGS_FIELDS.has(error.name))) showSettings();
+}
+
+// Ctrl+S (Cmd+S on a Mac) saves from anywhere on the page, the text and the fields included, instead of the browser's
+// "save page". The form checks and sends exactly as the Save button does.
+defineShortcuts({
+  meta_s: {
+    usingInput: true,
+    handler: () => {
+      if (lesson.value && !saving.value) void formRef.value?.submit();
+    },
+  },
+});
+
 /** What Import .md compares a file with: the form as it is now, and the length the lesson has saved. */
 const importCurrent = computed(() => ({
   title: form.title,
@@ -239,231 +290,347 @@ onMounted(load);
 </script>
 
 <template>
-  <UContainer class="max-w-4xl">
-    <AuthorPageHeader
-      title="Edit lesson"
-      :back="{ to: `/author/courses/${courseId}`, label: 'Back to the course' }"
-    >
-      <template
+  <UForm
+    ref="lessonForm"
+    :schema="schema"
+    :state="form"
+    @submit="save"
+    @error="onInvalid"
+  >
+    <!-- The lesson's fields, drawn once here and shown where they fit: the settings column (wide screen), the settings
+         dialog (narrow) or, for a video or a quiz, the main column. -->
+    <DefineFields>
+      <div
         v-if="lesson"
-        #badges
+        class="space-y-4"
       >
+        <UFormField
+          label="Title"
+          name="title"
+        >
+          <UInput
+            v-model="form.title"
+            maxlength="120"
+            class="w-full"
+            data-testid="lesson-title"
+          />
+        </UFormField>
+        <template v-if="lesson.type === 'document'">
+          <UFormField
+            label="Slug"
+            name="slug"
+            :help="lesson.slugLocked ? 'The slug can\'t change after the course was first published, so old links keep working.' : 'The address of this lesson in the course. Lower-case letters, numbers and hyphens.'"
+          >
+            <UInput
+              v-model="form.slug"
+              maxlength="80"
+              :disabled="lesson.slugLocked"
+              class="w-full"
+              data-testid="lesson-slug"
+            />
+          </UFormField>
+          <UFormField
+            label="Description (optional)"
+            name="description"
+            :help="`${form.description.length} / ${LESSON_DESCRIPTION_MAX}. Shown under the title in search results.`"
+          >
+            <UTextarea
+              v-model="form.description"
+              :rows="3"
+              :maxlength="LESSON_DESCRIPTION_MAX"
+              class="w-full"
+              data-testid="lesson-description"
+            />
+          </UFormField>
+        </template>
+        <UFormField
+          v-if="lesson.type === 'video'"
+          label="YouTube or Vimeo link"
+          name="videoLink"
+          help="Swapping the video keeps every learner's progress."
+        >
+          <UInput
+            v-model="form.videoLink"
+            icon="i-lucide-link"
+            class="w-full"
+          />
+        </UFormField>
+        <DurationInput
+          v-model="form.durationSeconds"
+          :legend="lesson.type === 'video' ? 'Video length' : 'Estimated time'"
+          :compact="lesson.type === 'document'"
+        />
+        <p
+          v-if="lesson.type === 'quiz'"
+          class="text-sm text-muted"
+        >
+          Questions save on their own, below.
+        </p>
+      </div>
+    </DefineFields>
+
+    <DefinePdf>
+      <div
+        v-if="lesson"
+        class="space-y-3"
+      >
+        <div>
+          <h2 class="text-base font-semibold">
+            PDF for download (optional)
+          </h2>
+          <p class="mt-1 text-xs text-muted">
+            At most 10 MB. Signed-in learners will download it.
+          </p>
+        </div>
+        <a
+          v-if="lesson.pdfUrl"
+          :href="lesson.pdfUrl"
+          class="inline-flex items-center gap-1 text-sm underline"
+        >
+          <UIcon
+            name="i-lucide-file-text"
+            class="size-4"
+          />
+          Download the attached PDF
+        </a>
+        <div class="flex flex-wrap items-center gap-2">
+          <FilePickButton
+            :label="lesson.pdfUrl ? 'Replace PDF' : 'Attach PDF'"
+            accept="application/pdf"
+            :loading="uploading"
+            @pick="uploadPdf"
+          />
+          <UButton
+            v-if="lesson.pdfUrl"
+            size="sm"
+            variant="ghost"
+            color="error"
+            :disabled="uploading"
+            @click="removePdf"
+          >
+            Remove PDF
+          </UButton>
+        </div>
+      </div>
+    </DefinePdf>
+
+    <!-- The page's header (this layout has no site header): it stays at the top, so Save is always in reach. -->
+    <header class="sticky top-0 z-40 border-b border-default bg-default">
+      <UContainer class="flex h-14 items-center gap-2">
+        <UButton
+          :to="`/author/courses/${courseId}`"
+          color="neutral"
+          variant="ghost"
+          icon="i-lucide-arrow-left"
+          aria-label="Back to the course"
+          data-testid="lesson-back"
+        />
+        <!-- Hidden on a phone, where only a few letters would fit; the title is in the settings. -->
+        <h1 class="sr-only min-w-0 truncate text-sm font-semibold text-highlighted sm:not-sr-only">
+          {{ lesson ? form.title || "Untitled lesson" : "Edit lesson" }}
+        </h1>
         <UBadge
+          v-if="lesson"
           variant="outline"
           color="neutral"
           :icon="LESSON_TYPE_ICONS[lesson.type]"
+          class="hidden shrink-0 sm:inline-flex"
         >
           {{ lesson.type }}
         </UBadge>
-      </template>
-    </AuthorPageHeader>
+        <div class="ml-auto flex shrink-0 items-center gap-2">
+          <span
+            v-if="lesson"
+            class="hidden text-xs text-muted sm:inline"
+            aria-live="polite"
+            data-testid="save-state"
+          >{{ unsaved ? "Unsaved changes" : "All changes saved" }}</span>
+          <UColorModeButton />
+          <UButton
+            v-if="lesson?.type === 'document'"
+            type="button"
+            color="neutral"
+            variant="ghost"
+            icon="i-lucide-eye"
+            aria-label="Preview as learner"
+            data-testid="preview-toggle"
+            @click="previewOpen = true"
+          />
+          <UButton
+            v-if="lesson?.type === 'document'"
+            type="button"
+            color="neutral"
+            variant="ghost"
+            icon="i-lucide-settings-2"
+            :aria-label="wide && panelOpen ? 'Hide lesson settings' : 'Show lesson settings'"
+            :aria-expanded="settingsShown"
+            data-testid="settings-toggle"
+            @click="toggleSettings"
+          />
+          <UTooltip
+            v-if="lesson"
+            text="Save"
+            :kbds="['meta', 's']"
+          >
+            <UButton
+              type="submit"
+              :loading="saving"
+            >
+              Save lesson
+            </UButton>
+          </UTooltip>
+        </div>
+      </UContainer>
+    </header>
 
-    <UAlert
-      v-if="blocked"
-      color="warning"
-      variant="subtle"
-      :title="blocked"
-    />
-    <LoadingSkeleton
-      v-else-if="!lesson"
-      label="Loading the lesson"
-      class="space-y-4"
-      data-testid="lesson-editor-loading"
+    <UContainer
+      as="main"
+      class="pb-16 pt-6"
     >
-      <SkeletonPanel
-        :fields="3"
-        :button="false"
-      />
-      <SkeletonPanel
-        :fields="0"
-        textarea
-      />
-    </LoadingSkeleton>
+      <!-- Documents use the full width for the text and its settings column; the other types, and the page while it
+           loads, keep a narrow column. -->
+      <div
+        v-if="!lesson"
+        class="mx-auto max-w-4xl"
+      >
+        <UAlert
+          v-if="blocked"
+          color="warning"
+          variant="subtle"
+          :title="blocked"
+        />
+        <LoadingSkeleton
+          v-else
+          label="Loading the lesson"
+          class="space-y-4"
+          data-testid="lesson-editor-loading"
+        >
+          <SkeletonPanel
+            :fields="0"
+            textarea
+          />
+        </LoadingSkeleton>
+      </div>
 
-    <template v-else>
-      <UForm
-        :schema="schema"
-        :state="form"
-        class="space-y-4"
-        @submit="save"
+      <div
+        v-else
+        :class="lesson.type === 'document' ? undefined : 'mx-auto max-w-4xl'"
       >
         <div
-          v-if="conflict"
-          class="space-y-2"
-          data-testid="version-conflict"
+          class="grid gap-6"
+          :class="lesson.type === 'document' && wide && panelOpen ? 'lg:grid-cols-[minmax(0,1fr)_20rem]' : undefined"
         >
-          <UAlert
-            color="warning"
-            variant="subtle"
-            title="This lesson changed in another tab or window"
-            description="Your unsaved changes are still below, but they can't be saved over the newer version. Copy anything you want to keep, then load the latest version."
-          />
-          <UButton
-            type="button"
-            color="warning"
-            variant="outline"
-            label="Load the latest version"
-            @click="loadLatest"
-          />
-        </div>
-
-        <section class="space-y-4 border border-default bg-default p-5">
-          <h2 class="text-base font-semibold">
-            Basics
-          </h2>
-          <UFormField
-            label="Title"
-            name="title"
-          >
-            <UInput
-              v-model="form.title"
-              maxlength="120"
-              class="w-full"
-            />
-          </UFormField>
-
-          <template v-if="lesson.type === 'document'">
-            <UFormField
-              label="Slug"
-              name="slug"
-              :help="lesson.slugLocked ? 'The slug can\'t change after the course was first published, so old links keep working.' : 'The address of this lesson in the course. Lower-case letters, numbers and hyphens.'"
+          <div class="min-w-0 space-y-4">
+            <div
+              v-if="conflict"
+              class="space-y-2"
+              data-testid="version-conflict"
             >
-              <UInput
-                v-model="form.slug"
-                maxlength="80"
-                :disabled="lesson.slugLocked"
-                class="w-full"
-                data-testid="lesson-slug"
-              />
-            </UFormField>
-            <UFormField
-              label="Description (optional)"
-              name="description"
-              :help="`${form.description.length} / ${LESSON_DESCRIPTION_MAX}. Shown under the title in search results.`"
-            >
-              <UTextarea
-                v-model="form.description"
-                :rows="2"
-                :maxlength="LESSON_DESCRIPTION_MAX"
-                class="w-full"
-                data-testid="lesson-description"
-              />
-            </UFormField>
-          </template>
-
-          <UFormField
-            v-if="lesson.type === 'video'"
-            label="YouTube or Vimeo link"
-            name="videoLink"
-            help="Swapping the video keeps every learner's progress."
-          >
-            <UInput
-              v-model="form.videoLink"
-              icon="i-lucide-link"
-              class="w-full"
-            />
-          </UFormField>
-
-          <DurationInput
-            v-model="form.durationSeconds"
-            :legend="lesson.type === 'video' ? 'Video length' : 'Estimated time'"
-          />
-        </section>
-
-        <template v-if="lesson.type === 'document'">
-          <section class="space-y-4 border border-default bg-default p-5">
-            <h2 class="text-base font-semibold">
-              Content
-            </h2>
-            <UAlert
-              v-if="missingNumbers.length > 0"
-              color="error"
-              variant="subtle"
-              :title="authoringErrorMessage('IMAGE_MISSING')"
-              :description="`Not saved yet. Missing: ${missingNumbers.map((n) => `image ${n}`).join(', ')}, counting from the top. Your edits are still here.`"
-              role="alert"
-              data-testid="missing-images"
-            />
-            <LessonFileTools
-              :lesson-id="lessonId"
-              :current="importCurrent"
-              :loaded-version="filledVersion"
-              :slug-locked="lesson.slugLocked"
-              :unsaved="hasUnsavedChanges"
-              :disabled="!editor?.ready || saving"
-              @load="loadLessonFile"
-            />
-            <LessonBodyEditor
-              :key="editorKey"
-              ref="editor"
-              v-model="documentBody"
-              :lesson-id="lessonId"
-            />
-          </section>
-
-          <section class="space-y-3 border border-default bg-default p-5">
-            <div>
-              <h2 class="text-base font-semibold">
-                PDF for download (optional)
-              </h2>
-              <p class="mt-1 text-xs text-muted">
-                At most 10 MB. Signed-in learners will download it.
-              </p>
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-              <a
-                v-if="lesson.pdfUrl"
-                :href="lesson.pdfUrl"
-                class="inline-flex items-center gap-1 text-sm underline"
-              >
-                <UIcon
-                  name="i-lucide-file-text"
-                  class="size-4"
-                />
-                Download the attached PDF
-              </a>
-              <FilePickButton
-                :label="lesson.pdfUrl ? 'Replace PDF' : 'Attach PDF'"
-                accept="application/pdf"
-                :loading="uploading"
-                @pick="uploadPdf"
+              <UAlert
+                color="warning"
+                variant="subtle"
+                title="This lesson changed in another tab or window"
+                description="Your unsaved changes are still below, but they can't be saved over the newer version. Copy anything you want to keep, then load the latest version."
               />
               <UButton
-                v-if="lesson.pdfUrl"
-                size="sm"
-                variant="ghost"
-                color="error"
-                :disabled="uploading"
-                @click="removePdf"
-              >
-                Remove PDF
-              </UButton>
+                type="button"
+                color="warning"
+                variant="outline"
+                label="Load the latest version"
+                @click="loadLatest"
+              />
             </div>
-          </section>
-        </template>
 
-        <div class="flex flex-wrap items-center gap-3 border border-default bg-default px-5 py-3">
-          <UButton
-            type="submit"
-            :loading="saving"
+            <template v-if="lesson.type === 'document'">
+              <UAlert
+                v-if="missingNumbers.length > 0"
+                color="error"
+                variant="subtle"
+                :title="authoringErrorMessage('IMAGE_MISSING')"
+                :description="`Not saved yet. Missing: ${missingNumbers.map((n) => `image ${n}`).join(', ')}, counting from the top. Your edits are still here.`"
+                role="alert"
+                data-testid="missing-images"
+              />
+              <LessonFileTools
+                :lesson-id="lessonId"
+                :current="importCurrent"
+                :loaded-version="filledVersion"
+                :slug-locked="lesson.slugLocked"
+                :unsaved="hasUnsavedChanges"
+                :disabled="!editor?.ready || saving"
+                @load="loadLessonFile"
+              />
+              <LessonBodyEditor
+                :key="editorKey"
+                ref="editor"
+                v-model="documentBody"
+                :lesson-id="lessonId"
+                autofocus
+              />
+            </template>
+
+            <section
+              v-else
+              class="space-y-4 border border-default bg-default p-5"
+            >
+              <h2 class="text-base font-semibold">
+                Details
+              </h2>
+              <LessonFields />
+            </section>
+          </div>
+
+          <aside
+            v-if="lesson.type === 'document' && wide && panelOpen"
+            id="lesson-settings"
+            class="space-y-4 lg:sticky lg:top-20.25 lg:self-start"
+            aria-label="Lesson settings"
+            data-testid="lesson-settings"
           >
-            Save lesson
-          </UButton>
-          <p
-            v-if="lesson.type === 'quiz'"
-            class="text-sm text-muted"
-          >
-            Questions save on their own, below.
-          </p>
+            <section class="space-y-4 border border-default bg-default p-5">
+              <h2 class="text-base font-semibold">
+                Lesson settings
+              </h2>
+              <LessonFields />
+            </section>
+            <section class="border border-default bg-default p-5">
+              <LessonPdf />
+            </section>
+          </aside>
         </div>
-      </UForm>
 
-      <LessonQuizEditor
-        v-if="lesson.type === 'quiz'"
-        class="mt-6"
-        :lesson-id="lessonId"
-        @lesson-version="applyQuestionOrderBump"
-      />
-    </template>
-  </UContainer>
+        <!-- A narrow screen: the same fields in a dialog, opened from the header. -->
+        <UModal
+          v-if="lesson.type === 'document' && !wide"
+          v-model:open="dialogOpen"
+          title="Lesson settings"
+        >
+          <template #body>
+            <div
+              class="space-y-6"
+              data-testid="lesson-settings-dialog"
+            >
+              <LessonFields />
+              <USeparator />
+              <LessonPdf />
+            </div>
+          </template>
+        </UModal>
+
+        <LessonPreview
+          v-if="lesson.type === 'document'"
+          v-model:open="previewOpen"
+          :lesson-id="lessonId"
+          :read="previewText"
+        />
+
+        <LessonQuizEditor
+          v-if="lesson.type === 'quiz'"
+          class="mt-6"
+          :lesson-id="lessonId"
+          @lesson-version="applyQuestionOrderBump"
+        />
+      </div>
+    </UContainer>
+  </UForm>
 </template>

@@ -152,8 +152,9 @@ test("a file with no version asks to replace the current text; an unknown block 
   await expect(page.getByTestId("lesson-file-review")).toContainText("This file has no version");
   await page.getByRole("button", { name: "Replace the current text" }).click();
 
-  // The block can't open in the visual editor, so the text is in the Markdown box, with the server's problem listed.
-  const problems = page.getByTestId("document-problems");
+  // The block can't open in the visual editor, so it is locked (decision 0053), with the server's problem listed.
+  await expect(page.getByTestId("locked-block")).toContainText("A chart.");
+  const problems = page.getByTestId("visual-problems");
   await expect(problems).toContainText('"chart" isn\'t allowed here');
   await page.getByRole("button", { name: "Save lesson" }).click();
   await expect(problems).toContainText('"chart" isn\'t allowed here');

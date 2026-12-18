@@ -19,6 +19,8 @@ import CalloutView from "./views/CalloutView.vue";
 import CodeBlockView from "./views/CodeBlockView.vue";
 import ComponentView from "./views/ComponentView.vue";
 import ImageView from "./views/ImageView.vue";
+import ListItemView from "./views/ListItemView.vue";
+import LockedBlockView from "./views/LockedBlockView.vue";
 import TabsItemView from "./views/TabsItemView.vue";
 import TabsView from "./views/TabsView.vue";
 import VideoView from "./views/VideoView.vue";
@@ -33,6 +35,8 @@ const props = defineProps<{
   content: JSONContent;
   /** Uploads an image to this lesson and gives its address, or null when it was refused (the page tells the author). */
   uploadImage?: (file: File) => Promise<string | null>;
+  /** Put the cursor at the start of the text when the editor opens. */
+  autofocus?: boolean;
 }>();
 
 provide(EMBEDS_ALLOWED, false);
@@ -49,6 +53,8 @@ const SPECIFIC_VIEWS = {
   videoEmbed: VideoView,
   codeBlock: CodeBlockView,
   image: ImageView,
+  listItem: ListItemView,
+  lockedBlock: LockedBlockView,
 } as const;
 /**
  * TipTap re-draws a node view only when its node changes. A problem is a decoration on a node that did not change, so
@@ -122,6 +128,8 @@ watch(
   () => editorBox.value?.editor,
   (editor) => {
     if (editor && baseline === "") markClean();
+    // Focused once the editor exists (TipTap's own `autofocus` option runs before the box is drawn).
+    if (editor && props.autofocus) editor.commands.focus("start", { scrollIntoView: false });
   },
   { immediate: true },
 );
@@ -317,6 +325,8 @@ function remove(options: { editor: Editor; pos: number }) {
     class="space-y-3"
     data-testid="visual-editor-box"
   >
+    <!-- The height and padding are on the editable element itself, so a click anywhere in the box puts the cursor in the
+         text. -->
     <UEditor
       ref="editorBox"
       v-slot="{ editor }"
@@ -329,23 +339,25 @@ function remove(options: { editor: Editor; pos: number }) {
       :handlers="handlers"
       placeholder="Type / to add a block"
       class="border border-default bg-default"
-      :ui="{ content: 'min-h-64 px-10 py-4', base: 'outline-none' }"
+      :ui="{ base: 'min-h-96 px-8 py-4 outline-none sm:px-10' }"
       role="textbox"
       aria-multiline="true"
       aria-label="Lesson content"
       data-testid="visual-editor"
       @update:model-value="checkDirty"
     >
-      <UEditorToolbar
-        :editor="editor"
-        :items="toolbarItems"
-        class="border-b border-default px-2 py-1"
-      />
+      <div class="flex flex-wrap items-center justify-between gap-1 border-b border-default px-2 py-1">
+        <UEditorToolbar
+          :editor="editor"
+          :items="toolbarItems"
+        />
+      </div>
       <UEditorToolbar
         :editor="editor"
         :items="bubbleItems"
         layout="bubble"
         class="border border-default bg-default"
+        :ui="{ root: 'z-20' }"
       />
       <UEditorSuggestionMenu
         :editor="editor"

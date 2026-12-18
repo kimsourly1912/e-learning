@@ -26,7 +26,8 @@ async function expectRoundTrip(markdown: string) {
   expect(result.schema).toBeUndefined();
   expect(result.toMarkdown).toEqual([]);
   expect(result.markdown).toBe(stored);
-  expect(await openDocument({ markdown: stored })).toMatchObject({ ok: true });
+  // Nothing locked: every block the catalog has opens editable (decision 0053).
+  expect(await openDocument({ markdown: stored })).toMatchObject({ ok: true, locked: 0 });
 }
 
 describe("visual editor round trip", () => {
