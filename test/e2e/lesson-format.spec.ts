@@ -2,7 +2,8 @@ import { seedAuthor } from "./author-helpers";
 import { expect, HOST, test } from "./fixtures";
 
 // The public lesson format check (M18, decision 0052) on the built Worker: its middleware (the Origin exemption and
-// RATE_LIMIT_FORMAT) and route, which unit tests can't reach. The UI that calls it is Part B.
+// RATE_LIMIT_FORMAT) and route, which unit tests can't reach, and the public /lesson-format page that lists the format
+// and calls the check.
 
 const CHECK = "/api/lesson-format/v1/check";
 const VALID = "---\nformat: lesson/v1\ntitle: SELECT basics\n---\n\n## Rows\n\n::tip\nRead the table first.\n::\n";
@@ -103,4 +104,38 @@ test("serves the format files to anyone", async ({ request }) => {
     expect(response.status(), path).toBe(200);
     expect(await response.text(), path).toContain("lesson/v1");
   }
+});
+
+test("/lesson-format lists every block of the manifest and the check box shows the problems of a bad file", async ({ page, request, goto }) => {
+  const manifest = (await (await request.get("/lesson-format/v1.json")).json()) as { blocks: { id: string }[]; problems: { code: string; fix: string }[] };
+  expect(manifest.blocks.length).toBeGreaterThan(20);
+
+  await goto("/lesson-format", { waitUntil: "hydration" });
+  await expect(page.getByRole("heading", { level: 1, name: "Lesson file format" })).toBeVisible();
+  await expect(page).toHaveTitle(/Lesson file format/);
+  for (const block of manifest.blocks) await expect(page.getByTestId(`format-block-${block.id}`), block.id).toBeAttached();
+  for (const problem of manifest.problems) await expect(page.getByTestId(`format-problem-${problem.code}`), problem.code).toContainText(problem.fix);
+  for (const path of ["/lesson-format/v1.json", "/lesson-format/front-matter.schema.json", "/lesson-format/example.md", "/lesson-format/SKILL.md", "/llms.txt"]) {
+    await expect(page.locator(`a[href="${path}"]`).first(), path).toBeVisible();
+  }
+  // No ad script and no signed-in call: a plain public page.
+  await expect(page.locator('script[src*="adsbygoogle"]')).toHaveCount(0);
+
+  const result = page.getByTestId("format-check-result");
+  await expect(result).toHaveAttribute("aria-live", "polite");
+  await page.getByTestId("format-check-input").fill(BROKEN);
+  await page.getByTestId("format-check-submit").click();
+  const problems = page.getByTestId("format-check-problem");
+  await expect(problems).toHaveCount(2);
+  await expect(problems.first()).toContainText("FIELD_NOT_ALLOWED");
+  await expect(problems.first()).toContainText("line 4");
+  await expect(problems.nth(1)).toContainText("IMAGE_NOT_UPLOADED");
+
+  // A good file passes, and an empty box is refused by the form before any call.
+  await page.getByTestId("format-check-input").fill(VALID);
+  await page.getByTestId("format-check-submit").click();
+  await expect(result).toContainText("No problems");
+  await page.getByTestId("format-check-input").fill("");
+  await page.getByTestId("format-check-submit").click();
+  await expect(page.getByText("Paste a lesson file first")).toBeVisible();
 });

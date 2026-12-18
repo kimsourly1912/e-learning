@@ -1,6 +1,7 @@
 import * as v from "valibot";
 import type { PublishProblem } from "#shared/courses";
 import type { DocumentProblem, DocumentProblemCode } from "#shared/documents";
+import type { LessonFileProblem, LessonFileProblemCode } from "#shared/documents/lesson-file";
 
 // Messages for the author procedures' error codes (server/features/courses/courses.errors.ts and shared codes).
 
@@ -92,4 +93,29 @@ export function documentProblemMessage(problem: DocumentProblem) {
   const message = DOCUMENT_PROBLEM_MESSAGES[problem.code];
   const subject = problem.code === "ELEMENT_NOT_ALLOWED" || problem.code.startsWith("ATTRIBUTE_") ? `"${problem.element}" ` : "";
   return `${subject}${message}`;
+}
+
+/** What each field of a lesson file expects, for FIELD_INVALID (the rules are in docs: lessonFrontMatterSchema). */
+const FIELD_HINTS: Record<string, string> = {
+  title: "1 to 120 characters",
+  slug: "lower-case letters, numbers and hyphens, up to 80 characters",
+  description: "up to 160 characters",
+  minutes: "a whole number from 1 to 1440",
+  version: "a whole number, 1 or more",
+};
+
+const FILE_PROBLEM_MESSAGES: Record<LessonFileProblemCode, (detail: string | undefined) => string> = {
+  FORMAT_MISSING: () => "The file must start with front matter: a --- line, format: lesson/v1, title: ..., then a --- line.",
+  FORMAT_UNSUPPORTED: (detail) => `format must be lesson/v1${detail ? `, this file says ${detail}` : ""}.`,
+  FRONT_MATTER_INVALID: (detail) => `The front matter can't be read${detail ? `: ${detail}` : ". Write one key: value per line"}.`,
+  FIELD_NOT_ALLOWED: (detail) => `"${detail ?? "this field"}" isn't a lesson field. Use format, title, slug, description, minutes and version.`,
+  FIELD_MISSING: (detail) => `The ${detail ?? "required"} field is missing.`,
+  FIELD_INVALID: (detail) => `The ${detail ?? "field"} field doesn't fit${detail && FIELD_HINTS[detail] ? `: use ${FIELD_HINTS[detail]}` : ""}.`,
+};
+
+/** One line for a front matter problem of a lesson file being imported, with its line number. */
+export function lessonFileProblemMessage(problem: LessonFileProblem) {
+  const message = (FILE_PROBLEM_MESSAGES as Record<string, (detail: string | undefined) => string>)[problem.code]?.(problem.detail);
+  const text = message ?? `${problem.code}${problem.detail ? ` (${problem.detail})` : ""}`;
+  return problem.line === undefined ? text : `Line ${problem.line}: ${text}`;
 }

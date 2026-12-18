@@ -1,0 +1,268 @@
+<script setup lang="ts">
+import { LESSON_FORMAT_CHECK_MAX_BYTES, parseLessonFile } from "#shared/documents/lesson-file";
+import type { LessonFileProblem, LessonFrontMatter } from "#shared/documents/lesson-file";
+import { useRpc } from "~/utils/rpc";
+import { describeImport } from "./lesson-import";
+import type { ImportCurrent, ImportRow } from "./lesson-import";
+import { lessonFileProblemMessage } from "./messages";
+import { useAuthorErrors } from "./useAuthorErrors";
+
+// Export .md and Import .md for a document lesson (M18, decision 0052). Export downloads the saved lesson as a lesson
+// file (lesson.exportDocument). Import reads a file picked or dropped here with the same reader the public check uses
+// (parseLessonFile), shows what would change, and only after the author confirms hands the values to the page, which
+// loads them unsaved. Nothing is stored here: saving goes through the page's normal Save (lesson.update with the
+// version, so a stale file gets 409).
+
+const props = defineProps<{
+  lessonId: string;
+  current: ImportCurrent;
+  /** The version the page holds: what a file with no version of its own is saved against. */
+  loadedVersion: number;
+  slugLocked: boolean;
+  /** The form or the text has edits that loading a file would replace. */
+  unsaved: boolean;
+  disabled: boolean;
+}>();
+const emit = defineEmits<{ load: [file: { frontMatter: LessonFrontMatter; body: string }] }>();
+
+const { report } = useAuthorErrors();
+const toast = useToast();
+
+const input = useTemplateRef<HTMLInputElement>("input");
+const exporting = ref(false);
+const dragging = ref(false);
+const note = ref<string | null>(null);
+
+interface Review {
+  fileName: string;
+  problems: LessonFileProblem[];
+  frontMatter: LessonFrontMatter | null;
+  body: string;
+  rows: ImportRow[];
+}
+const review = ref<Review | null>(null);
+const reviewOpen = computed({
+  get: () => review.value !== null,
+  set: (open: boolean) => {
+    if (!open) review.value = null;
+  },
+});
+
+async function exportFile() {
+  exporting.value = true;
+  note.value = null;
+  try {
+    const file = await useRpc().lesson.exportDocument({ id: props.lessonId });
+    const url = URL.createObjectURL(new Blob([file.text], { type: "text/markdown;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = file.fileName;
+    link.click();
+    URL.revokeObjectURL(url);
+    toast.add({ title: `Exported ${file.fileName}` });
+  } catch (error) {
+    await report(error);
+  } finally {
+    exporting.value = false;
+  }
+}
+
+async function readFile(file: File) {
+  note.value = null;
+  if (file.size > LESSON_FORMAT_CHECK_MAX_BYTES) {
+    note.value = `${file.name} is too large to import (256 KB at most).`;
+    return;
+  }
+  const parsed = await parseLessonFile({ text: await file.text() });
+  review.value = {
+    fileName: file.name,
+    problems: parsed.problems,
+    frontMatter: parsed.frontMatter,
+    body: parsed.body,
+    rows: parsed.frontMatter ? describeImport({ frontMatter: parsed.frontMatter, body: parsed.body, current: props.current }) : [],
+  };
+}
+
+function onPick(event: Event) {
+  const target = event.target as HTMLInputElement;
+  const file = target.files?.[0];
+  target.value = "";
+  if (file) void readFile(file);
+}
+
+function onDrop(event: DragEvent) {
+  dragging.value = false;
+  const file = event.dataTransfer?.files[0];
+  if (file && !props.disabled) void readFile(file);
+}
+
+/** The slug can't change once the lesson was public: say so now, not as a refusal at Save. */
+const slugWarning = computed(() => {
+  const slug = review.value?.frontMatter?.slug;
+  return props.slugLocked && slug !== undefined && slug !== props.current.slug
+    ? `The slug is locked, so Save will refuse "${slug}". Remove the slug line from the file or keep "${props.current.slug}".`
+    : null;
+});
+
+/** A file made from an older version: loading it is allowed, and Save then offers the latest version instead. */
+const staleNote = computed(() => {
+  const version = review.value?.frontMatter?.version;
+  return version !== undefined && version !== props.loadedVersion
+    ? `This file was exported from version ${version}; the lesson is at version ${props.loadedVersion}. Save will be refused and offer to load the latest version.`
+    : null;
+});
+
+function confirmLoad() {
+  const loaded = review.value;
+  if (!loaded?.frontMatter) return;
+  emit("load", { frontMatter: loaded.frontMatter, body: loaded.body });
+  review.value = null;
+}
+
+const hasVersion = computed(() => review.value?.frontMatter?.version !== undefined);
+</script>
+
+<template>
+  <div
+    class="space-y-2 border border-dashed p-3"
+    :class="dragging ? 'border-accented bg-muted' : 'border-default'"
+    data-testid="lesson-file-tools"
+    @dragover.prevent="dragging = !disabled"
+    @dragleave="dragging = false"
+    @drop.prevent="onDrop"
+  >
+    <div class="flex flex-wrap items-center gap-2">
+      <UButton
+        color="neutral"
+        variant="outline"
+        size="sm"
+        icon="i-lucide-download"
+        label="Export .md"
+        :loading="exporting"
+        data-testid="lesson-file-export"
+        @click="exportFile"
+      />
+      <input
+        ref="input"
+        type="file"
+        class="hidden"
+        accept=".md,text/markdown,text/plain"
+        data-testid="lesson-file-input"
+        @change="onPick"
+      >
+      <UButton
+        color="neutral"
+        variant="outline"
+        size="sm"
+        icon="i-lucide-upload"
+        label="Import .md"
+        :disabled="disabled"
+        data-testid="lesson-file-import"
+        @click="input?.click()"
+      />
+      <p class="text-xs text-muted">
+        Export saves the lesson as a file. Import reads a lesson file, picked here or dropped on this box, and loads it
+        without saving.
+      </p>
+    </div>
+    <div aria-live="polite">
+      <UAlert
+        v-if="note"
+        color="warning"
+        variant="subtle"
+        :title="note"
+        data-testid="lesson-file-note"
+      />
+    </div>
+
+    <UModal
+      v-model:open="reviewOpen"
+      :title="`Import ${review?.fileName ?? 'lesson file'}`"
+      :description="review?.problems.length ? 'This file can\'t be loaded yet.' : 'Nothing is saved until you press Save lesson.'"
+      :ui="{ footer: 'justify-end' }"
+    >
+      <template #body>
+        <div
+          v-if="review"
+          class="space-y-3"
+          data-testid="lesson-file-review"
+        >
+          <template v-if="review.problems.length > 0">
+            <p class="text-sm">
+              Fix {{ review.problems.length === 1 ? "this" : "these" }} in the file, then import it again:
+            </p>
+            <ul class="list-disc space-y-1 pl-5 text-sm">
+              <li
+                v-for="(problem, index) in review.problems"
+                :key="index"
+                data-testid="lesson-file-problem"
+              >
+                {{ lessonFileProblemMessage(problem) }}
+              </li>
+            </ul>
+          </template>
+          <template v-else>
+            <ul class="divide-y divide-default border border-default text-sm">
+              <li
+                v-for="row in review.rows"
+                :key="row.label"
+                class="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-3 py-2"
+                :data-testid="`lesson-file-row-${row.label.toLowerCase()}`"
+              >
+                <span class="w-24 shrink-0 font-semibold">{{ row.label }}</span>
+                <span
+                  v-if="row.status === 'changed'"
+                  class="text-muted"
+                >{{ row.from }} → <span class="text-default">{{ row.to }}</span></span>
+                <span
+                  v-else
+                  class="text-muted"
+                >{{ row.status === "same" ? "no change" : "kept: not in the file" }}</span>
+              </li>
+            </ul>
+            <UAlert
+              v-if="slugWarning"
+              color="warning"
+              variant="subtle"
+              :title="slugWarning"
+            />
+            <UAlert
+              v-if="staleNote"
+              color="warning"
+              variant="subtle"
+              :title="staleNote"
+            />
+            <UAlert
+              v-if="!hasVersion"
+              color="warning"
+              variant="subtle"
+              title="This file has no version"
+              description="It can't tell whether the lesson changed since it was written, so saving it replaces the lesson's current text."
+            />
+            <p
+              v-if="unsaved"
+              class="text-sm text-muted"
+            >
+              Your unsaved changes in this lesson are replaced by the file.
+            </p>
+          </template>
+        </div>
+      </template>
+      <template #footer>
+        <UButton
+          color="neutral"
+          variant="outline"
+          :label="review?.frontMatter ? 'Cancel' : 'Close'"
+          data-testid="lesson-file-cancel"
+          @click="reviewOpen = false"
+        />
+        <UButton
+          v-if="review?.frontMatter"
+          :label="hasVersion ? 'Load into the editor' : 'Replace the current text'"
+          data-testid="lesson-file-load"
+          @click="confirmLoad"
+        />
+      </template>
+    </UModal>
+  </div>
+</template>

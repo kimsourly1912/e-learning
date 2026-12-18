@@ -158,7 +158,39 @@ function showProblems(problems: DocumentProblem[]) {
   }
 }
 
-defineExpose({ collect, rebase, showProblems, visualDirty: computed(() => mode.value === "visual" && visual.value?.dirty === true) });
+/**
+ * Import .md: loads a lesson file's body, unsaved. The text becomes the model (what a save sends while the editor has no
+ * edits of its own), and the visual editor shows it as its clean starting point. The server's problems go on their blocks
+ * as for a refused save; a body that can't open visually (an unknown block, say) goes to the Markdown box, which lists them.
+ */
+async function importText(options: { text: string }) {
+  const { text } = options;
+  model.value = text;
+  sent = null;
+  if (mode.value !== "visual" || !visual.value) return;
+  const result = await openText(text);
+  if (!result.ok) {
+    reasons.value = result.problems;
+    mode.value = "markdown";
+    return;
+  }
+  visual.value.replace(result.content);
+  try {
+    const preview = await useRpc().lesson.previewDocument({ id: props.lessonId, documentBody: text });
+    if (preview.problems.length > 0) showProblems(preview.problems);
+  } catch (error) {
+    await report(error);
+  }
+}
+
+defineExpose({
+  collect,
+  rebase,
+  showProblems,
+  importText,
+  ready: computed(() => mode.value !== "loading"),
+  visualDirty: computed(() => mode.value === "visual" && visual.value?.dirty === true),
+});
 
 onMounted(start);
 </script>
