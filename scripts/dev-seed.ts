@@ -8,7 +8,8 @@ const FILE = "dev-accounts.local.md";
 interface SeedResult {
   password: string;
   accounts: { role: string; email: string }[];
-  courses: { slug: string; created: boolean }[];
+  /** href: the course page, built by the server with courseHref (this script runs without the #shared alias). */
+  courses: { id: string; title: string; href: string; created: boolean }[];
 }
 
 async function seed(): Promise<SeedResult> {
@@ -39,7 +40,7 @@ try {
   ];
   writeFileSync(FILE, lines.join("\n"));
   console.table(accounts);
-  for (const course of courses) console.log(`${course.created ? "created" : "kept"}  ${BASE}/courses/${course.slug}`);
+  for (const course of courses) console.log(`${course.created ? "created" : "kept"}  ${BASE}${course.href}  ${course.title}`);
   console.log(`Password: ${password}\nSaved to ${FILE}`);
 } catch (error) {
   console.error((error as Error).message);

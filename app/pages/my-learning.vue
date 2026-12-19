@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { MyCertificate } from "#shared/contracts/certificate";
+import { courseHref } from "#shared/utils/lesson-pages";
 import type { MyLearningCourse, MyLearningView } from "#shared/contracts/progress";
 import { setSignedIn } from "~/features/auth";
 import { signInPath } from "~/features/catalog";
@@ -92,7 +93,7 @@ watch(data, async (result) => {
 }, { immediate: true });
 
 function continuePath(course: MyLearningCourse) {
-  return course.continueHref ?? `/courses/${course.slug}`;
+  return course.continueHref ?? courseHref(course.id);
 }
 </script>
 
@@ -195,9 +196,9 @@ function continuePath(course: MyLearningCourse) {
         >
           <li
             v-for="course in learning.inProgress"
-            :key="course.slug"
+            :key="course.id"
             class="flex flex-col border border-default bg-default p-5"
-            :data-testid="`my-course-${course.slug}`"
+            :data-testid="`my-course-${course.id}`"
           >
             <p class="text-base font-semibold">
               {{ course.title }}
@@ -258,7 +259,7 @@ function continuePath(course: MyLearningCourse) {
         >
           <li
             v-for="course in learning.finished"
-            :key="course.slug"
+            :key="course.id"
             class="flex flex-col border border-default bg-default p-5"
           >
             <p class="text-base font-semibold">

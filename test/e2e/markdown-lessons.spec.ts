@@ -1,4 +1,5 @@
 import type { BrowserContext, Page } from "@playwright/test";
+import { playerLessonPath, publicLessonPath } from "#shared/utils/lesson-pages";
 import { expect, test } from "./fixtures";
 import { GOOGLE_AD_HOSTS, withoutBlockedRequests } from "./ads-helpers";
 import { rpcAs, seedAuthor, seedLearner } from "./author-helpers";
@@ -61,24 +62,22 @@ async function draftCourse(page: Page, suffix: string) {
   await signIn(page, email, password, "/author");
   const rpc = rpcAs(page, HOST);
   const title = `Markdown course ${suffix}`;
-  const slug = `markdown-course-${suffix}`;
-  let course = await rpc.course.create({ title, slug });
+  let course = await rpc.course.create({ title });
   course = await rpc.section.create({ courseId: course.id, title: "Start here" });
   const sectionId = course.sections[0]?.id ?? "";
   const lesson = await rpc.lesson.create({ type: "document", sectionId, title: "Read this", durationSeconds: 120 });
-  return { rpc, course: { courseId: course.id, slug, title, sectionId, lessonId: lesson.id, lessonSlug: lesson.slug, lessonUrl: `/author/courses/${course.id}/lessons/${lesson.id}` } };
+  return { rpc, course: { courseId: course.id, title, sectionId, lessonId: lesson.id, lessonUrl: `/author/courses/${course.id}/lessons/${lesson.id}` } };
 }
 
 type Rpc = Awaited<ReturnType<typeof draftCourse>>["rpc"];
 
-async function publish(rpc: Rpc, course: { courseId: string; slug: string; title: string; sectionId: string }, suffix: string) {
+async function publish(rpc: Rpc, course: { courseId: string; title: string; sectionId: string }, suffix: string) {
   const category = await rpc.category.create({ name: `Markdown ${suffix}`, slug: `markdown-${suffix}` });
   let view = await rpc.course.get({ id: course.courseId });
   view = await rpc.course.update({
     id: course.courseId,
     expectedVersion: view.version,
     title: course.title,
-    slug: course.slug,
     summary: "",
     description: "",
     categoryId: category.id,
@@ -109,7 +108,7 @@ test("an author's lesson shows in Preview as learner, saves from the editor, and
   const suffix = `m${Date.now().toString(36)}`;
   const { rpc, course } = await draftCourse(page, suffix);
   const draft = await rpc.lesson.get({ id: course.lessonId });
-  await rpc.lesson.update({ id: draft.id, expectedVersion: draft.version, title: draft.title, durationSeconds: 120, slug: draft.slug, description: "", documentBody: CODE_MARKDOWN });
+  await rpc.lesson.update({ id: draft.id, expectedVersion: draft.version, title: draft.title, durationSeconds: 120, description: "", documentBody: CODE_MARKDOWN });
 
   await page.goto(`${HOST}${course.lessonUrl}`);
   await expect(page.getByTestId("visual-editor")).toBeVisible();
@@ -133,10 +132,10 @@ test("an author's lesson shows in Preview as learner, saves from the editor, and
 
   // A published reading has its own public page (M16); its old player address sends the browser there with a 301
   // that is kept an hour at most.
-  const publicPath = `/courses/${course.slug}/${course.lessonSlug}`;
+  const publicPath = publicLessonPath({ courseId: course.courseId, lessonId: course.lessonId });
   const learner = await learnerPage(browser, suffix, publicPath);
   const problems = collectProblems(learner);
-  const response = await learner.goto(`${HOST}/learn/${course.slug}/${course.lessonId}`, { waitUntil: "networkidle" });
+  const response = await learner.goto(`${HOST}${playerLessonPath({ courseId: course.courseId, lessonId: course.lessonId })}`, { waitUntil: "networkidle" });
   expect(new URL(learner.url()).pathname).toBe(publicPath);
   const redirect = await response?.request().redirectedFrom()?.response();
   expect(redirect?.status()).toBe(301);
@@ -187,7 +186,7 @@ test("an author uploads an image, saves, and the learner sees it", async ({ page
   await expect(page.getByText("Lesson saved", { exact: true })).toBeVisible();
   await publish(rpc, course, suffix);
 
-  const publicPath = `/courses/${course.slug}/${course.lessonSlug}`;
+  const publicPath = publicLessonPath({ courseId: course.courseId, lessonId: course.lessonId });
   const learner = await learnerPage(browser, suffix, publicPath);
   await learner.goto(`${HOST}${publicPath}`, { waitUntil: "networkidle" });
   const image = learner.getByTestId("lesson-document").getByRole("img", { name: "A single pixel" });

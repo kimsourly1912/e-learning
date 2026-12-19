@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { courseHref, playerLessonPath, publicLessonPath } from "#shared/utils/lesson-pages";
 import { expect, test } from "./fixtures";
 import { blockGoogleAds, withoutBlockedRequests } from "./ads-helpers";
 import { rpcAs, seedAuthor, seedLearner } from "./author-helpers";
@@ -13,12 +14,10 @@ import { collectProblems, HOST, signIn } from "./exam-helpers";
 const READING_DESCRIPTION = "How to read a table, row by row.";
 
 interface PublicCourse {
-  slug: string;
+  courseId: string;
   title: string;
   videoId: string;
-  videoSlug: string;
   readingId: string;
-  readingSlug: string;
   quizId: string;
 }
 
@@ -42,8 +41,7 @@ async function publishPublicCourse(options: PublishPublicCourseOptions): Promise
 
   const category = await rpc.category.create({ name: `Public ${suffix}`, slug: `public-${suffix}` });
   const title = `Public course ${suffix}`;
-  const slug = `public-course-${suffix}`;
-  let course = await rpc.course.create({ title, slug });
+  let course = await rpc.course.create({ title });
   course = await rpc.section.create({ courseId: course.id, title: "Basics" });
   const sectionId = course.sections[0]?.id ?? "";
   const video = await rpc.lesson.create({ type: "video", sectionId, title: "Watch first", durationSeconds: 30, video: { source: "youtube", ref: "ddddddddddd" } });
@@ -65,16 +63,16 @@ async function publishPublicCourse(options: PublishPublicCourseOptions): Promise
     await rpc.question.create({ pool: "exam", sectionId, question: { type: "true_false", prompt: `Claim ${n}`, explanation: null, correct: n % 2 === 0 } });
   }
   course = await rpc.course.get({ id: course.id });
-  course = await rpc.course.update({ id: course.id, expectedVersion: course.version, title, slug, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10 });
+  course = await rpc.course.update({ id: course.id, expectedVersion: course.version, title, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10 });
   await rpc.course.publish({ id: course.id, expectedVersion: course.version });
-  return { slug, title, videoId: video.id, videoSlug: video.slug, readingId: reading.id, readingSlug: reading.slug, quizId: quiz.id };
+  return { courseId: course.id, title, videoId: video.id, readingId: reading.id, quizId: quiz.id };
 }
 
 test("done when: a visitor reads a lesson by its address with no sign-up, sees the card at the end and comes back to it after signing in", async ({ page, goto, browser }) => {
   test.setTimeout(120_000);
   const suffix = `p${Date.now().toString(36)}`;
   const course = await publishPublicCourse({ page, goto, suffix, extraVideos: 24 });
-  const readingPath = `/courses/${course.slug}/${course.readingSlug}`;
+  const readingPath = publicLessonPath({ courseId: course.courseId, lessonId: course.readingId });
   const email = `public-learner-${suffix}@example.com`;
   const password = "learner password long enough";
   await seedLearner(email, password);
@@ -135,36 +133,61 @@ test("the reading is in the sitemap and linked from the course page; a video's a
   test.setTimeout(90_000);
   const suffix = `q${Date.now().toString(36)}`;
   const course = await publishPublicCourse({ page, goto, suffix });
-  const readingPath = `/courses/${course.slug}/${course.readingSlug}`;
+  const readingPath = publicLessonPath({ courseId: course.courseId, lessonId: course.readingId });
 
   const sitemap = await (await request.get(`${HOST}/sitemap.xml`)).text();
   expect(sitemap).toContain(`<loc>${HOST}${readingPath}</loc>`);
-  expect(sitemap).not.toContain(`${HOST}/courses/${course.slug}/${course.videoSlug}<`);
+  expect(sitemap).not.toContain(`${HOST}${publicLessonPath({ courseId: course.courseId, lessonId: course.videoId })}<`);
 
   // The course page: the reading is a plain link to its public page; only the quiz is locked.
-  const html = await (await request.get(`${HOST}/courses/${course.slug}`)).text();
+  const html = await (await request.get(`${HOST}${courseHref(course.courseId)}`)).text();
   expect(html).toContain(`href="${readingPath}"`);
   expect(html).toContain("Sign up free to take this quiz.");
   expect(html).not.toContain("Sign up free to open");
 
   // A video lesson's public address: a 302 to the player that no shared cache keeps, and the player stays noindex.
-  const videoRedirect = await request.get(`${HOST}/courses/${course.slug}/${course.videoSlug}?from=search`, { maxRedirects: 0 });
+  const videoRedirect = await request.get(`${HOST}${publicLessonPath({ courseId: course.courseId, lessonId: course.videoId })}?from=search`, { maxRedirects: 0 });
   expect(videoRedirect.status()).toBe(302);
-  expect(videoRedirect.headers()["location"]).toBe(`/learn/${course.slug}/${course.videoId}?from=search`);
+  expect(videoRedirect.headers()["location"]).toBe(`${playerLessonPath({ courseId: course.courseId, lessonId: course.videoId })}?from=search`);
   expect(videoRedirect.headers()["cache-control"]).toBe("private, no-cache");
-  const player = await request.get(`${HOST}/learn/${course.slug}/${course.videoId}`);
+  const player = await request.get(`${HOST}${playerLessonPath({ courseId: course.courseId, lessonId: course.videoId })}`);
   expect(player.headers()["x-robots-tag"]).toContain("noindex");
 
   // The reading's old player address: a 301 to its public page, kept an hour at most.
-  const readingRedirect = await request.get(`${HOST}/learn/${course.slug}/${course.readingId}`, { maxRedirects: 0 });
+  const readingRedirect = await request.get(`${HOST}${playerLessonPath({ courseId: course.courseId, lessonId: course.readingId })}`, { maxRedirects: 0 });
   expect(readingRedirect.status()).toBe(301);
   expect(readingRedirect.headers()["location"]).toBe(readingPath);
   expect(readingRedirect.headers()["cache-control"]).toBe("public, max-age=3600");
 
   // A lesson that doesn't exist: a 404 with no AdSense loader.
-  const missing = await request.get(`${HOST}/courses/${course.slug}/no-such-lesson`);
+  const missing = await request.get(`${HOST}${publicLessonPath({ courseId: course.courseId, lessonId: "01890000-0000-7000-8000-000000000000" })}`);
   expect(missing.status()).toBe(404);
   expect(await missing.text()).not.toContain("adsbygoogle");
+  // The same lesson under another address shape, a slug or a mistyped id: 404 too (decision 0054).
+  for (const path of [`/courses/${course.courseId}/reading-tables`, `/courses/public-course-${suffix}`, `${readingPath}x`]) {
+    expect((await request.get(`${HOST}${path}`)).status(), path).toBe(404);
+  }
+});
+
+test("renaming a published lesson keeps its address: the old link opens the same page with the new title", async ({ page, goto, request }) => {
+  test.setTimeout(90_000);
+  const suffix = `n${Date.now().toString(36)}`;
+  const course = await publishPublicCourse({ page, goto, suffix });
+  const readingPath = publicLessonPath({ courseId: course.courseId, lessonId: course.readingId });
+  const before = await (await request.get(`${HOST}${readingPath}`)).text();
+  expect(before).toContain("Reading tables");
+
+  // The author renames the reading of the published course: no slug lock refuses it (decision 0054).
+  const rpc = rpcAs(page, HOST);
+  const reading = await rpc.lesson.get({ id: course.readingId });
+  const renamed = await rpc.lesson.update({ id: reading.id, expectedVersion: reading.version, title: "Reading rows", durationSeconds: reading.durationSeconds });
+  expect(renamed.title).toBe("Reading rows");
+
+  const response = await request.get(`${HOST}${readingPath}`);
+  expect(response.status()).toBe(200);
+  const html = await response.text();
+  expect(html).toContain("<title>Reading rows · ");
+  expect(html).toContain(`<link rel="canonical" href="${HOST}${readingPath}">`);
 });
 
 test("from the player, the outline opens a reading as a full page load, and the quiz stays in the player with no ads", async ({ page, goto, browser }) => {
@@ -176,12 +199,12 @@ test("from the player, the outline opens a reading as a full page load, and the 
   const visitor = await context.newPage();
   await blockGoogleAds(visitor);
 
-  await visitor.goto(`${HOST}/learn/${course.slug}/${course.videoId}`);
+  await visitor.goto(`${HOST}${playerLessonPath({ courseId: course.courseId, lessonId: course.videoId })}`);
   await expect(visitor.getByTestId(`outline-lesson-${course.readingId}`)).toBeVisible();
   await visitor.evaluate(() => {
     (window as unknown as { marker: number }).marker = 1;
   });
-  const readingDocument = visitor.waitForResponse((response) => response.request().resourceType() === "document" && new URL(response.url()).pathname === `/courses/${course.slug}/${course.readingSlug}`);
+  const readingDocument = visitor.waitForResponse((response) => response.request().resourceType() === "document" && new URL(response.url()).pathname === publicLessonPath({ courseId: course.courseId, lessonId: course.readingId }));
   await visitor.getByTestId(`outline-lesson-${course.readingId}`).click();
   await readingDocument;
   await expect(visitor.getByTestId("lesson-document")).toContainText("The reading text.");
@@ -189,7 +212,7 @@ test("from the player, the outline opens a reading as a full page load, and the 
 
   // Next: the quiz, in the player (a full page load again), locked for a visitor and with no ad script.
   await visitor.getByTestId("next-lesson").click();
-  await visitor.waitForURL((url) => url.pathname === `/learn/${course.slug}/${course.quizId}`);
+  await visitor.waitForURL((url) => url.pathname === playerLessonPath({ courseId: course.courseId, lessonId: course.quizId }));
   await expect(visitor.getByTestId("sign-up-prompt")).toContainText("Sign up free to take this quiz.");
   await expect(visitor.locator("script[src*=googlesyndication], ins.adsbygoogle, [data-testid=ad-unit]")).toHaveCount(0);
   await context.close();

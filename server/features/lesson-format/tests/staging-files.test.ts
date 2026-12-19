@@ -23,7 +23,7 @@ describe("staging lessons as lesson files", () => {
   });
 
   it.each(SNAPSHOT.lessons)("$id: export, parse and check give back the same body", async ({ id, body }) => {
-    const text = writeLessonFile({ frontMatter: { title: "Lesson", slug: "lesson", description: "", minutes: 5, version: 3 }, body });
+    const text = writeLessonFile({ frontMatter: { title: "Lesson", description: "", minutes: 5, version: 3 }, body });
     const parsed = await parseLessonFile({ text });
     expect(parsed.problems).toEqual([]);
     expect(parsed.body).toBe(body);

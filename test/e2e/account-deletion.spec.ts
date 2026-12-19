@@ -1,3 +1,4 @@
+import { examPath as examPathOf } from "#shared/utils/lesson-pages";
 import { expect, test } from "./fixtures";
 import { queryLocalDb, rpcAs, seedLearner } from "./author-helpers";
 import { answerAll, collectProblems, HOST, publishExamCourse, signIn } from "./exam-helpers";
@@ -17,7 +18,7 @@ test("done when: a learner with a certificate deletes their account (after signi
   const learnerContext = await browser.newContext();
   const learner = await learnerContext.newPage();
   const problems = collectProblems(learner);
-  const examPath = `/learn/${course.slug}/exam`;
+  const examPath = examPathOf(course.courseId);
   await learner.goto(`${HOST}/sign-in?returnTo=${encodeURIComponent(examPath)}`);
   await signIn(learner, email, password);
   await learner.waitForURL((url) => url.pathname === examPath);

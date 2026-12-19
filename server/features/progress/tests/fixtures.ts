@@ -31,7 +31,6 @@ export async function newLearner(db: Db, id: string, emailVerified = true) {
 }
 
 export interface BuiltCourse {
-  slug: string;
   courseId: string;
   sectionId: string;
   videoId: string;
@@ -43,8 +42,8 @@ export interface BuiltCourse {
 }
 
 export interface BuildLearnerCourseOptions {
-  /** Must be new in the database (D1 tests share one). */
-  slug: string;
+  /** A label for the course and its category; must be new in the database (D1 tests share one). */
+  key: string;
   /** Publish it (default true). The empty quiz is added after publishing, since publish refuses an empty quiz. */
   publish?: boolean;
 }
@@ -54,9 +53,9 @@ export interface BuildLearnerCourseOptions {
  * exam pool. Published unless `publish` is false.
  */
 export async function buildLearnerCourse(db: Db, options: BuildLearnerCourseOptions): Promise<BuiltCourse> {
-  const { slug, publish = true } = options;
+  const { key, publish = true } = options;
   const context = authorContext(db);
-  const built = await buildPublishableCourse(db, { slug });
+  const built = await buildPublishableCourse(db, { key });
   const quiz = await createLesson({ ...context, input: { type: "quiz", sectionId: built.sectionId, title: "Check", durationSeconds: 120 } });
   await createQuestion({ ...context, input: { pool: "lesson", lessonId: quiz.id, question: singleChoice() } });
   if (publish) {
@@ -64,7 +63,7 @@ export async function buildLearnerCourse(db: Db, options: BuildLearnerCourseOpti
     await publishCourse({ ...context, input: { id: built.courseId, expectedVersion: view.version } });
   }
   const emptyQuiz = await createLesson({ ...context, input: { type: "quiz", sectionId: built.sectionId, title: "Empty", durationSeconds: 60 } });
-  return { slug, courseId: built.courseId, sectionId: built.sectionId, videoId: built.videoId, documentId: built.documentId, quizId: quiz.id, emptyQuizId: emptyQuiz.id };
+  return { courseId: built.courseId, sectionId: built.sectionId, videoId: built.videoId, documentId: built.documentId, quizId: quiz.id, emptyQuizId: emptyQuiz.id };
 }
 
 export async function unpublish(db: Db, courseId: string) {

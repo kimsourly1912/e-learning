@@ -40,15 +40,15 @@ function clientFor(actor: Actor) {
 
 describe("certificate procedures", () => {
   it("verify is open to a visitor, goes as GET, and gives the not found error for an unknown id", async () => {
-    const { certificate } = await issueCertificate({ db, slug: "rpc-cert-1", userId: "rpc-cert-learner-1", name: "Dara Sok" });
+    const { certificate, course } = await issueCertificate({ db, key: "rpc-cert-1", userId: "rpc-cert-learner-1", name: "Dara Sok" });
     const visitor = clientFor(VISITOR);
-    expect(await visitor.certificate.verify({ certificateId: certificate.id })).toMatchObject({ status: "valid", fullName: "Dara Sok", courseSlug: "rpc-cert-1" });
+    expect(await visitor.certificate.verify({ certificateId: certificate.id })).toMatchObject({ status: "valid", fullName: "Dara Sok", courseId: course.courseId });
     expect(methods).toEqual(["GET"]);
     await expect(visitor.certificate.verify({ certificateId: "nope" })).rejects.toMatchObject({ code: "CERTIFICATE_NOT_FOUND", status: 404 });
   });
 
   it("refuses a visitor with 401 on download and listMine, and a learner with 403 on fixName", async () => {
-    const { certificate, learner } = await issueCertificate({ db, slug: "rpc-cert-2", userId: "rpc-cert-learner-2" });
+    const { certificate, learner } = await issueCertificate({ db, key: "rpc-cert-2", userId: "rpc-cert-learner-2" });
     for (const path of ["certificate/download", "certificate/listMine"]) {
       const result = await callRpc({ handler, context: testContext({ db }), path, input: { certificateId: certificate.id } });
       expect([path, result.status, result.body.code]).toEqual([path, 401, "UNAUTHENTICATED"]);
@@ -65,7 +65,7 @@ describe("certificate procedures", () => {
   });
 
   it("download gives the owner a PDF and another learner the 404", async () => {
-    const { certificate, learner } = await issueCertificate({ db, slug: "rpc-cert-3", userId: "rpc-cert-learner-3" });
+    const { certificate, learner } = await issueCertificate({ db, key: "rpc-cert-3", userId: "rpc-cert-learner-3" });
     const file = await clientFor(learner).certificate.download({ certificateId: certificate.id });
     expect(new TextDecoder().decode(new Uint8Array(await file.arrayBuffer()).slice(0, 5))).toBe("%PDF-");
 
@@ -74,7 +74,7 @@ describe("certificate procedures", () => {
   });
 
   it("fixName is the author's: it normalizes the name, refuses non-Latin letters, and listMine then shows the fix", async () => {
-    const { certificate, learner } = await issueCertificate({ db, slug: "rpc-cert-4", userId: "rpc-cert-learner-4", name: "Jhon Smith" });
+    const { certificate, learner } = await issueCertificate({ db, key: "rpc-cert-4", userId: "rpc-cert-learner-4", name: "Jhon Smith" });
     const author = clientFor(AUTHOR);
     await expect(author.certificate.fixName({ certificateId: certificate.id, expectedVersion: 1, fullName: "សុខ ដារា" })).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
     const fixed = await author.certificate.fixName({ certificateId: certificate.id, expectedVersion: 1, fullName: "  John   Smith " });
@@ -84,7 +84,7 @@ describe("certificate procedures", () => {
   });
 
   it("profile.update refuses another certificate name with 409 once a certificate exists", async () => {
-    const { learner } = await issueCertificate({ db, slug: "rpc-cert-5", userId: "rpc-cert-learner-5", name: "Dara Sok" });
+    const { learner } = await issueCertificate({ db, key: "rpc-cert-5", userId: "rpc-cert-learner-5", name: "Dara Sok" });
     const me = clientFor(learner);
     const profile = await me.profile.get();
     await expect(me.profile.update({ expectedVersion: profile.version, certificateName: "Dara Soc" })).rejects.toMatchObject({ code: "CERTIFICATE_NAME_LOCKED", status: 409 });

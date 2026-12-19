@@ -3,27 +3,28 @@ import type { AvatarId } from "#shared/profiles";
 import type { LearnerExamStatus } from "#server/features/exams";
 import type { MyCourseSummary } from "#server/features/progress";
 
-// What leaves the server in the signed-in summary. Listed fields only: no user ids, no course ids, no email.
+// What leaves the server in the signed-in summary. Listed fields only: no user ids, no email. Course ids are the
+// courses' addresses (decision 0054).
 
 export interface MeSummaryParts {
   isAuthor: boolean;
   profile: { nickname: string; avatarId: AvatarId } | null;
   learning: MyCourseSummary;
   examStatuses: ReadonlyMap<string, LearnerExamStatus>;
-  /** The asked-for slugs, for the answer's order. */
-  courseSlugs: readonly string[];
+  /** The asked-for course ids, for the answer's order. */
+  courseIds: readonly string[];
 }
 
 export function toMeSummary(parts: MeSummaryParts): MeSummaryView {
-  const { isAuthor, profile, learning, examStatuses, courseSlugs } = parts;
-  const bySlug = new Map(learning.courses.map((item) => [item.view.slug, item]));
-  const courses = [...new Set(courseSlugs)].flatMap((slug) => {
-    const item = bySlug.get(slug);
+  const { isAuthor, profile, learning, examStatuses, courseIds } = parts;
+  const byId = new Map(learning.courses.map((item) => [item.view.id, item]));
+  const courses = [...new Set(courseIds)].flatMap((courseId) => {
+    const item = byId.get(courseId);
     if (!item) return [];
     const { view } = item;
     return [
       {
-        slug: view.slug,
+        courseId: view.id,
         lessonCount: view.lessonCount,
         completedCount: view.completedCount,
         percentDone: view.percentDone,
@@ -41,7 +42,7 @@ export function toMeSummary(parts: MeSummaryParts): MeSummaryView {
     continueLearning:
       resume && resume.continueLessonId !== null && resume.continueHref !== null
         ? {
-            slug: resume.slug,
+            courseId: resume.id,
             title: resume.title,
             coverUrl: resume.coverUrl,
             lessonId: resume.continueLessonId,

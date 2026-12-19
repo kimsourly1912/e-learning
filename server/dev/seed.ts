@@ -14,6 +14,7 @@ import { documentJsonToMarkdown } from "#server/features/courses/tiptap-markdown
 import { getMyProfile, updateMyProfile } from "#server/features/profiles";
 import type { Db } from "#server/utils/db";
 import { newId } from "#server/utils/ids";
+import { courseHref } from "#shared/utils/lesson-pages";
 import { MOCK_COURSES } from "./mock-courses";
 import type { MockCourse } from "./mock-courses";
 
@@ -67,12 +68,13 @@ interface SeedCourseOptions {
 async function seedCourse(options: SeedCourseOptions) {
   const { context, spec } = options;
   const { db } = context;
-  const { title, slug, summary, description } = spec;
-  if ((await listCourses({ db })).some((course) => course.slug === slug)) return false;
+  const { title, summary, description } = spec;
+  const existing = (await listCourses({ db })).find((course) => course.title === title);
+  if (existing) return { id: existing.id, title, href: courseHref(existing.id), created: false };
 
   const category = (await listCategories({ db })).find((found) => found.slug === spec.category.slug)
     ?? await createCategory({ ...context, input: spec.category });
-  const course = await createCourse({ ...context, input: { title, slug } });
+  const course = await createCourse({ ...context, input: { title } });
   // No mock document holds an image, so the file store is never used.
   const files = {} as Parameters<typeof updateLesson>[0]["files"];
 
@@ -103,10 +105,10 @@ async function seedCourse(options: SeedCourseOptions) {
   const current = await getCourseView({ db, id: course.id });
   const saved = await updateCourse({
     ...context,
-    input: { id: course.id, expectedVersion: current.version, title, slug, summary, description, categoryId: category.id, examQuestionsPerTry: 10 },
+    input: { id: course.id, expectedVersion: current.version, title, summary, description, categoryId: category.id, examQuestionsPerTry: 10 },
   });
   await publishCourse({ ...context, input: { id: course.id, expectedVersion: saved.version } });
-  return true;
+  return { id: course.id, title, href: courseHref(course.id), created: true };
 }
 
 export async function seedDevData(options: { db: Db; now: number }) {
@@ -115,8 +117,8 @@ export async function seedDevData(options: { db: Db; now: number }) {
   for (const spec of DEV_ACCOUNTS) ids.push(await resetAccount({ db, spec, now }));
 
   const context: AuthorContext = { db, actorId: ids[0]!, requestId: "dev-seed", now, afterCommit: () => {} };
-  const courses: { slug: string; created: boolean }[] = [];
-  for (const spec of MOCK_COURSES) courses.push({ slug: spec.slug, created: await seedCourse({ context, spec }) });
+  const courses: { id: string; title: string; href: string; created: boolean }[] = [];
+  for (const spec of MOCK_COURSES) courses.push(await seedCourse({ context, spec }));
 
   return {
     password: DEV_PASSWORD,

@@ -214,7 +214,7 @@ Decided (owner, Dec 16): a Markdown source editor with a live preview, not UEdit
 | Insert menu | Buttons that insert a ready snippet at the cursor: Note, Tip, Warning, Tabs, Code group, Steps, Prompt, Collapsible, Video, Diagram, Table. |
 | Image button | Uploads as today (decision 0019) and inserts `![alt](/files/lesson-images/...)`. |
 | Save | Keeps `expectedVersion` (409 `VERSION_CONFLICT`). A refused save lists every problem (item 1 at the top). |
-| Slug field | Filled from the title, editable until locked, then disabled with the reason (same as the course slug). |
+| Address | Read only, with Copy and Open (M20, decision 0054). Made from ids, so it never changes. A draft course says it goes live at publish; Open is left off there, except for a video or quiz lesson, whose player address the author can read. There is no slug field. |
 | Description field | Optional, 160 chars, with a counter. |
 
 **Later, optional:** a Visual tab beside Write and Preview, only if UEditor ever reads Comark components without losing them. Not part of this work. (Done differently in M17: decision 0051.)
@@ -251,7 +251,6 @@ Export .md / Import .md in the editor:
 ---
 format: lesson/v1
 title: "SELECT basics"
-slug: select-basics
 description: "Read rows from one table."
 minutes: 10
 version: 4
@@ -263,6 +262,16 @@ version: 4
 - Reader and writer: `shared/documents/lesson-file.ts` (`parseLessonFile`, `writeLessonFile`). Front matter is
   strict (unknown fields refused); a field left out keeps the lesson's value on import; `version` is the import's
   `expectedVersion`. The body is checked by the same allowlist as a save.
+- **`slug` is deprecated** ([decision 0054](decisions/0054-addresses-use-row-ids.md), M20). A lesson address is made
+  from ids, never from a slug, so the line is still valid in lesson/v1 (v1 only gains things) but is ignored, whatever
+  its value, and Export no longer writes it. The import window says so once: "The slug line is ignored: the site makes
+  the address." The `/lesson-format` page and the generated files mark the field deprecated.
+- **Import window** (`LessonFileTools.vue`): lists what changes (Title, Description, Length, Text; no Slug row) and
+  speaks in plain words, no codes or version numbers. A front matter problem is one line with its line number, and an
+  unknown field suggests the closest one (`titel` gives "Did you mean title?"). A file written from an older version of
+  the lesson is not loaded by default (Save would get 409, so newer changes are never lost); **Replace anyway** loads
+  it against the page's own version, so Save still gets 409 if the lesson changed after the page opened. After a 409
+  the page says "The lesson changed after you opened this page".
 - Public check: `POST /api/lesson-format/v1/check` (anyone, 20 a minute per IP, stores nothing), in
   `server/features/lesson-format/`. Export: `lesson.exportDocument` (author). Import is the editor's, saved by
   `lesson.update`, which refuses a body that still starts with front matter (`FRONT_MATTER_IN_BODY`).
@@ -281,11 +290,10 @@ Document lessons move out of the player into their own server-rendered public pa
 | --- | --- | --- | --- |
 | `/courses/<course>/<lesson>` | A document lesson, server-rendered as the visitor view | yes | yes |
 | `/courses/<course>/<lesson>` for a video or quiz lesson | 302 to its player address | n/a | n/a |
-| `/learn/<course>/<lesson>` | Player for video and quiz lessons (lesson slug replaces the id) | no | no |
+| `/learn/<course>/<lesson>` | Player for video and quiz lessons (ids, M20) | no | no |
 | `/learn/<course>/<lessonId>` (old) | 301 to the new address | n/a | n/a |
 
-- **Decided:** readable address from course slug plus lesson slug, locked once public.
-- **Proposed:** a lesson's slug locks when its course is first published, or when it is added to a course that is already published. The author can edit it before then. After that, fixing a typo means a new lesson.
+- **Decided (M20, [decision 0054](decisions/0054-addresses-use-row-ids.md)):** every address uses the course's and lesson's ids, never a slug. `/courses/<course id>/<lesson id>` and `/learn/<course id>/<lesson id>`. An address never changes, so a rename needs no redirect. (Earlier plan: a readable course slug plus lesson slug, locked once public; superseded.)
 - **Proposed:** only lessons of published courses are public. A learner who started a course that was later unpublished still reads its documents in the player, which renders the same tree.
 
 **Access rule changes (Decided, built as Proposed)**

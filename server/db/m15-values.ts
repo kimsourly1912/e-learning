@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
-import { uniqueSlugFromTitle } from "#shared/courses";
+import { SLUG_MAX, slugFromTitle } from "#shared/courses";
 import { checkMarkdown } from "#server/features/courses/markdown.rules";
 import { documentJsonProblems, documentJsonToMarkdown } from "#server/features/courses/tiptap-markdown.rules";
 
@@ -38,6 +38,21 @@ function parseJson(row: LessonRow) {
     return JSON.parse(row.document_body) as unknown;
   } catch {
     throw new Error(`Lesson ${row.id} ("${row.title}"): document_body is not JSON.`);
+  }
+}
+
+/**
+ * A slug from the title that isn't in `taken`: "intro", then "intro-2", "intro-3"; "lesson" for a title with no Latin
+ * letters or digits. Frozen with migration 0013, which ran with it (slugs were unique per course until decision 0054).
+ */
+function uniqueSlugFromTitle(options: { title: string; taken: ReadonlySet<string> }) {
+  const { title, taken } = options;
+  const base = slugFromTitle(title) || "lesson";
+  if (!taken.has(base)) return base;
+  for (let number = 2; ; number += 1) {
+    const suffix = `-${number}`;
+    const candidate = `${base.slice(0, SLUG_MAX - suffix.length).replace(/-+$/g, "")}${suffix}`;
+    if (!taken.has(candidate)) return candidate;
   }
 }
 

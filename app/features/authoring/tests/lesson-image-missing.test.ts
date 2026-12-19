@@ -19,7 +19,6 @@ const lesson = {
   type: "document",
   title: "Reading",
   slug: "reading",
-  slugLocked: false,
   description: "",
   durationSeconds: 600,
   version: 3,

@@ -3,7 +3,7 @@ import { auditEventStatement } from "#server/features/audit";
 import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { BatchStep } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
-import { isForeignKeyViolation, isTriggerAbort, isUniqueViolation } from "#server/utils/db-errors";
+import { isForeignKeyViolation } from "#server/utils/db-errors";
 import type { FileStore } from "#server/utils/file-store";
 import { newId } from "#server/utils/ids";
 import {
@@ -15,8 +15,6 @@ import {
   courseNotReadyError,
   examPoolTooSmallError,
   invalidCourseStateError,
-  slugLockedError,
-  slugTakenError,
   versionConflictError,
 } from "./courses.errors";
 import { toCourseSummaryView, toCourseView } from "./courses.mappers";
@@ -34,8 +32,8 @@ import type { AuthorContext } from "./courses.types";
 import { lessonFileKeys } from "./document.rules";
 import { fileKey, sniffImage } from "./files.rules";
 import { r2DeleteSteps, readUpload, withStoredFile } from "./files.service";
-import { listLessonFilesOfCourse, listLiveLessonSummaries, lockLessonSlugsOfCourseStatement } from "./lessons.repository";
-import { canPublish, canUnpublish, isSlugLocked, publishProblems } from "./publish.rules";
+import { listLessonFilesOfCourse, listLiveLessonSummaries } from "./lessons.repository";
+import { canPublish, canUnpublish, publishProblems } from "./publish.rules";
 import { countLiveExamPool, countLiveQuestionsByLesson } from "./questions.repository";
 import { listLiveSections } from "./sections.repository";
 import { examPoolMinimum } from "#shared/questions";
@@ -75,29 +73,21 @@ export async function getCourseView(options: { db: Db; id: string }) {
   return buildCourseView(db, course);
 }
 
-function slugError(error: unknown) {
-  return isUniqueViolation(error, "courses.slug") ? slugTakenError() : undefined;
-}
-
 export interface CreateCourseOptions extends AuthorContext {
   input: CourseCreateInput;
 }
 
-/** A new draft course (free, no category yet). */
+/** A new draft course (free, no category yet). Its address is its id (decision 0054). */
 export async function createCourse(options: CreateCourseOptions) {
   const { db, actorId, requestId, now, input } = options;
   const id = newId();
-  try {
-    await runBatch({
-      db,
-      steps: [
-        { statement: insertCourseStatement({ db, id, title: input.title, slug: input.slug, now }) },
-        { statement: auditEventStatement({ db, actorId, action: "course.create", targetType: "course", targetId: id, requestId, now }) },
-      ],
-    });
-  } catch (error) {
-    throw slugError(error) ?? error;
-  }
+  await runBatch({
+    db,
+    steps: [
+      { statement: insertCourseStatement({ db, id, title: input.title, now }) },
+      { statement: auditEventStatement({ db, actorId, action: "course.create", targetType: "course", targetId: id, requestId, now }) },
+    ],
+  });
   return getCourseView({ db, id });
 }
 
@@ -133,8 +123,7 @@ async function saveCourseChanges(options: SaveCourseChangesOptions) {
     }
     // The only foreign key an update of a course can break is its category.
     if (isForeignKeyViolation(error)) throw categoryNotFoundError();
-    if (isTriggerAbort(error, "COURSE_SLUG_LOCKED")) throw slugLockedError();
-    throw slugError(error) ?? error;
+    throw error;
   }
 }
 
@@ -148,18 +137,16 @@ export interface UpdateCourseOptions extends AuthorContext {
  * - it must keep a category (the table check refuses clearing it; the service refuses first, clearly);
  * - its exam pool must stay at least 2 x questions per try, so a higher number is refused if the pool is too small
  *   (409 EXAM_POOL_TOO_SMALL; also guarded inside the update's SQL).
- * Once it was first published, the slug can't change (409 SLUG_LOCKED; the courses_slug_locked trigger is the final
- * guard, decision 0020).
+ * A new title also rewrites the hidden slug; the address (the id) never changes (decision 0054).
  */
 export async function updateCourse(options: UpdateCourseOptions) {
   const { input, ...context } = options;
   const { db } = context;
-  const { id, expectedVersion, title, slug, summary, description, categoryId, examQuestionsPerTry } = input;
+  const { id, expectedVersion, title, summary, description, categoryId, examQuestionsPerTry } = input;
   const current = await findCourse({ db, id });
   if (!current) throw courseNotFoundError();
   if (current.version !== expectedVersion) throw versionConflictError(current.version);
   if (current.status !== "draft" && categoryId === null) throw categoryRequiredError();
-  if (isSlugLocked(current) && slug !== current.slug) throw slugLockedError();
   const perTry = examQuestionsPerTry ?? current.examQuestionsPerTry;
   const perTryChanged = perTry !== current.examQuestionsPerTry;
   const poolCheck = () => (perTryChanged && current.status !== "draft"
@@ -172,7 +159,7 @@ export async function updateCourse(options: UpdateCourseOptions) {
     ...context,
     id,
     expectedVersion,
-    changes: { title, slug, summary, description, categoryId, ...(perTryChanged ? { examQuestionsPerTry: perTry } : {}) },
+    changes: { title, summary, description, categoryId, ...(perTryChanged ? { examQuestionsPerTry: perTry } : {}) },
     action: "course.update",
     // The pool may have shrunk (another tab removed questions) between the check and the save.
     explainGuardFailure: poolCheck,
@@ -196,8 +183,7 @@ export interface ChangeCourseStatusOptions extends AuthorContext {
  * Publishes a draft or unpublished course. The publish rules (a category, a live lesson, questions in every quiz
  * lesson, an exam pool of at least 2 x questions per try) are checked here for a clear 409 COURSE_NOT_READY, and
  * again inside the update's SQL, so a question removed by another tab in between can't slip through. The first
- * publish sets published_at, which also locks the slug (decision 0020); every publish locks the slugs of the course's
- * live lessons that aren't locked yet (decision 0047), in the same batch.
+ * publish sets published_at.
  */
 export async function publishCourse(options: ChangeCourseStatusOptions) {
   const { input, ...context } = options;
@@ -215,8 +201,6 @@ export async function publishCourse(options: ChangeCourseStatusOptions) {
       db,
       steps: [
         { statement: publishCourseStatement({ db, id, expectedVersion, now }), expectRows: 1 },
-        // Its lessons become public pages now: their addresses must never change again (decision 0047).
-        { statement: lockLessonSlugsOfCourseStatement({ db, courseId: id, now }) },
         {
           statement: auditEventStatement({
             db, actorId, action: "course.publish", targetType: "course", targetId: id, metadata: { firstPublish: course.publishedAt === null }, requestId, now,

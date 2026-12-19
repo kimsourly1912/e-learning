@@ -7,7 +7,7 @@ import type { Editor } from "@tiptap/core";
 import { LessonFileTools } from "~/features/authoring";
 import LessonPage from "~/pages/author/courses/[id]/lessons/[lessonId].vue";
 
-const rpc = vi.hoisted(() => ({ lesson: { get: vi.fn(), update: vi.fn(), previewDocument: vi.fn() }, question: { list: vi.fn() } }));
+const rpc = vi.hoisted(() => ({ lesson: { get: vi.fn(), update: vi.fn(), previewDocument: vi.fn() }, course: { get: vi.fn() }, question: { list: vi.fn() } }));
 vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));
 const toast = vi.hoisted(() => ({ add: vi.fn() }));
 mockNuxtImport("useToast", () => () => toast);
@@ -18,7 +18,6 @@ const lesson = {
   type: "document",
   title: "Reading",
   slug: "reading",
-  slugLocked: false,
   description: "",
   durationSeconds: 600,
   version: 3,
@@ -30,6 +29,7 @@ const lesson = {
 beforeEach(() => {
   vi.resetAllMocks();
   rpc.lesson.get.mockResolvedValue(lesson);
+  rpc.course.get.mockResolvedValue({ status: "draft" });
   rpc.lesson.previewDocument.mockResolvedValue({ tree: { format: 1, nodes: [] }, problems: [] });
 });
 
@@ -68,24 +68,46 @@ async function submit(wrapper: Awaited<ReturnType<typeof open>>) {
 }
 
 describe("lesson page: a document", () => {
-  it("fills the slug, description and text from the lesson", async () => {
+  it("fills the description and text from the lesson", async () => {
     const wrapper = await open({ ...lesson, description: "About this lesson" });
-    expect((wrapper.get("[data-testid=lesson-slug]").element as HTMLInputElement).value).toBe("reading");
     expect((wrapper.get("[data-testid=lesson-description]").element as HTMLTextAreaElement).value).toBe("About this lesson");
     expect((await tiptapOf(wrapper)).getJSON().content?.[0]).toMatchObject({ type: "heading", attrs: { level: 2 } });
     expect(wrapper.text()).toContain("17 / 160");
   });
 
-  it("locks the slug with the reason once the course was published", async () => {
-    const wrapper = await open({ ...lesson, slugLocked: true });
-    expect((wrapper.get("[data-testid=lesson-slug]").element as HTMLInputElement).disabled).toBe(true);
-    expect(wrapper.text()).toContain("can't change after the course was first published");
+  it("has no slug field, only the read-only Address (decision 0054)", async () => {
+    const wrapper = await open();
+    expect(wrapper.find("[data-testid=lesson-slug]").exists()).toBe(false);
+    expect(wrapper.text()).not.toMatch(/slug/i);
+    await vi.waitFor(() => expect(wrapper.find("[data-testid=author-address]").exists()).toBe(true));
+    expect(wrapper.get("[data-testid=author-address-url]").text()).toContain(`/learn/22222222-2222-4222-8222-222222222222/${LESSON_ID}`);
   });
 
-  it("saves the slug, description and text with the version it loaded", async () => {
-    rpc.lesson.update.mockResolvedValue({ ...lesson, version: 4, slug: "new-slug", documentBody: "## Changed\n" });
+  it("says a draft course's document address goes live at publish, with no Open", async () => {
     const wrapper = await open();
-    await wrapper.get("[data-testid=lesson-slug]").setValue("new-slug");
+    await vi.waitFor(() => expect(wrapper.find("[data-testid=author-address]").exists()).toBe(true));
+    expect(wrapper.get("[data-testid=author-address-note]").text()).toContain("goes live when you publish the course");
+    expect(wrapper.find("[data-testid=author-address-open]").exists()).toBe(false);
+  });
+
+  it("opens the public address once the course is published", async () => {
+    rpc.course.get.mockResolvedValue({ status: "published" });
+    const wrapper = await open();
+    await vi.waitFor(() => expect(wrapper.find("[data-testid=author-address-open]").exists()).toBe(true));
+    expect(wrapper.get("[data-testid=author-address-url]").text()).toContain(`/courses/22222222-2222-4222-8222-222222222222/${LESSON_ID}`);
+    expect(wrapper.find("[data-testid=author-address-note]").exists()).toBe(false);
+  });
+
+  it("shows no Address, and still works, when the course status can't be read", async () => {
+    rpc.course.get.mockRejectedValue(new Error("offline"));
+    const wrapper = await open();
+    expect(wrapper.find("[data-testid=author-address]").exists()).toBe(false);
+    expect(wrapper.find("[data-testid=lesson-title]").exists()).toBe(true);
+  });
+
+  it("saves the description and text with the version it loaded, and never a slug", async () => {
+    rpc.lesson.update.mockResolvedValue({ ...lesson, version: 4, documentBody: "## Changed\n" });
+    const wrapper = await open();
     await wrapper.get("[data-testid=lesson-description]").setValue("Short text");
     await write(wrapper, "<h2>Changed</h2>");
     await submit(wrapper);
@@ -94,7 +116,6 @@ describe("lesson page: a document", () => {
       expectedVersion: 3,
       title: "Reading",
       durationSeconds: 600,
-      slug: "new-slug",
       description: "Short text",
       documentBody: "## Changed\n",
     }));
@@ -131,12 +152,12 @@ describe("lesson page: a document", () => {
 
   it("opens the hidden settings panel when the form refuses a field in it", async () => {
     const wrapper = await open();
-    await wrapper.get("[data-testid=lesson-slug]").setValue("Not A Slug");
+    await wrapper.get("[data-testid=lesson-description]").setValue("d".repeat(161));
     await wrapper.get("[data-testid=settings-toggle]").trigger("click");
     expect(wrapper.find("[data-testid=lesson-settings]").exists()).toBe(false);
     await submit(wrapper);
     expect(rpc.lesson.update).not.toHaveBeenCalled();
-    expect(wrapper.get("[data-testid=lesson-settings]").text()).toContain("Use lower-case letters, numbers and single hyphens");
+    expect(wrapper.get("[data-testid=lesson-settings]").text()).toContain("A description has at most 160 characters");
   });
 
   it("on a narrow screen shows the fields in a dialog from the header, and opens it when a field there is refused", async () => {
@@ -151,7 +172,8 @@ describe("lesson page: a document", () => {
       expect(dialogInput("lesson-title")).toBeNull();
 
       await wrapper.get("[data-testid=settings-toggle]").trigger("click");
-      await vi.waitFor(() => expect(dialogInput("lesson-slug")?.value).toBe("reading"));
+      await vi.waitFor(() => expect(dialogInput("lesson-title")?.value).toBe("Reading"));
+      expect(dialogInput("lesson-slug")).toBeNull();
       const title = dialogInput("lesson-title") as HTMLInputElement;
       title.value = "";
       title.dispatchEvent(new Event("input"));
@@ -167,12 +189,12 @@ describe("lesson page: a document", () => {
     }
   });
 
-  it("shows a slug the form rejects without calling the server", async () => {
+  it("shows a description the form rejects without calling the server", async () => {
     const wrapper = await open();
-    await wrapper.get("[data-testid=lesson-slug]").setValue("Not A Slug");
+    await wrapper.get("[data-testid=lesson-description]").setValue("d".repeat(161));
     await submit(wrapper);
     expect(rpc.lesson.update).not.toHaveBeenCalled();
-    expect(wrapper.text()).toContain("Use lower-case letters, numbers and single hyphens");
+    expect(wrapper.text()).toContain("A description has at most 160 characters");
   });
 
   it("lists every problem of a refused save, keeps the typed text and saves nothing", async () => {
@@ -218,19 +240,18 @@ describe("lesson page: a document", () => {
 
 // Import .md (M18): the file's values load unsaved, and Save is the normal save. The review itself is LessonFileTools.test.ts.
 describe("lesson page: Import .md", () => {
-  async function importFile(wrapper: Awaited<ReturnType<typeof open>>, frontMatter: object, body: string) {
+  async function importFile(wrapper: Awaited<ReturnType<typeof open>>, frontMatter: object, body: string, replaceAnyway = false) {
     // The file goes into the editor, so it must be drawn first.
     await tiptapOf(wrapper);
-    wrapper.findComponent(LessonFileTools).vm.$emit("load", { frontMatter: { format: "lesson/v1", ...frontMatter }, body });
+    wrapper.findComponent(LessonFileTools).vm.$emit("load", { frontMatter: { format: "lesson/v1", ...frontMatter }, body, replaceAnyway });
     await flushPromises();
   }
 
-  it("fills the form without saving, then Save sends the body only, with the file's version", async () => {
+  it("fills the form without saving, ignores the file's slug, then Save sends the body only, with the file's version", async () => {
     rpc.lesson.update.mockResolvedValue({ ...lesson, version: 6, title: "Imported", documentBody: "## Imported\n" });
     const wrapper = await open();
     await importFile(wrapper, { title: "Imported", slug: "imported", description: "From a file", minutes: 5, version: 3 }, "## Imported\n");
     expect(rpc.lesson.update).not.toHaveBeenCalled();
-    expect((wrapper.get("[data-testid=lesson-slug]").element as HTMLInputElement).value).toBe("imported");
     expect((await tiptapOf(wrapper)).getText().trim()).toBe("Imported");
     await submit(wrapper);
     expect(rpc.lesson.update).toHaveBeenCalledWith({
@@ -238,7 +259,6 @@ describe("lesson page: Import .md", () => {
       expectedVersion: 3,
       title: "Imported",
       durationSeconds: 300,
-      slug: "imported",
       description: "From a file",
       documentBody: "## Imported\n",
     });
@@ -253,6 +273,29 @@ describe("lesson page: Import .md", () => {
     expect(rpc.lesson.update).toHaveBeenCalledWith(expect.objectContaining({ expectedVersion: 2, documentBody: "## Older\n" }));
     expect(wrapper.find("[data-testid=version-conflict]").exists()).toBe(true);
     expect(wrapper.text()).toContain("Load the latest version");
+  });
+
+  it("Replace anyway loads an older file against the page's own version, and Save still gets 409 if the lesson changed after the page opened", async () => {
+    rpc.lesson.update.mockRejectedValue(new ORPCError("VERSION_CONFLICT", { status: 409 }));
+    rpc.lesson.get.mockResolvedValue({ ...lesson, version: 5 });
+    const wrapper = await open({ ...lesson, version: 5 });
+    await importFile(wrapper, { title: "Reading", version: 2 }, "## Older\n", true);
+    await submit(wrapper);
+    // The page's version (5), not the file's (2): the 409 is only for a change after the page opened.
+    expect(rpc.lesson.update).toHaveBeenCalledWith(expect.objectContaining({ expectedVersion: 5, documentBody: "## Older\n" }));
+    // The refusal is worded for a file: plain words, no version numbers.
+    const conflict = wrapper.get("[data-testid=version-conflict]").text();
+    expect(conflict).toContain("The lesson changed after you opened this page");
+    expect(conflict).toContain("The file you loaded is still below");
+    expect(conflict).not.toMatch(/version \d|VERSION_CONFLICT/);
+  });
+
+  it("words a 409 for a typed edit, not a file, when nothing was imported", async () => {
+    rpc.lesson.update.mockRejectedValue(new ORPCError("VERSION_CONFLICT", { status: 409 }));
+    const wrapper = await open();
+    await write(wrapper, "<p>My edit</p>");
+    await submit(wrapper);
+    expect(wrapper.get("[data-testid=version-conflict]").text()).toContain("This lesson changed in another tab or window");
   });
 
   it("saves a file newer than the page against the page's version, so older kept fields can't overwrite newer ones", async () => {
@@ -273,7 +316,6 @@ describe("lesson page: Import .md", () => {
     await flushPromises();
     expect(wrapper.findComponent(LessonFileTools).props("disabled")).toBe(true);
     await importFile(wrapper, { title: "From the file", slug: "from-the-file" }, "## From the file\n");
-    expect((wrapper.get("[data-testid=lesson-slug]").element as HTMLInputElement).value).toBe("reading");
     finish({ ...lesson, version: 4, documentBody: "## Typed\n" });
     await flushPromises();
     expect(wrapper.findComponent(LessonFileTools).props("disabled")).toBe(false);
@@ -284,7 +326,8 @@ describe("lesson page: Import .md", () => {
     const wrapper = await open();
     await importFile(wrapper, { title: "Reading" }, "## Replaced\n");
     await submit(wrapper);
-    expect(rpc.lesson.update).toHaveBeenCalledWith(expect.objectContaining({ expectedVersion: 3, slug: "reading", description: "", durationSeconds: 600 }));
+    expect(rpc.lesson.update).toHaveBeenCalledWith(expect.objectContaining({ expectedVersion: 3, description: "", durationSeconds: 600 }));
+    expect(rpc.lesson.update.mock.calls[0]![0]).not.toHaveProperty("slug");
   });
 
   it("keeps the lesson's own seconds when the file's minutes are the ones it exported", async () => {

@@ -2,12 +2,12 @@ import type { CatalogListInput } from "#shared/contracts/catalog";
 import type { Db } from "#server/utils/db";
 import type { FileStore } from "#server/utils/file-store";
 import { toCatalogCategoryView, toCatalogCourseView, toPublicCourseView, toPublicLessonPageView } from "./catalog.mappers";
-import { parsePlayerLessonPath, parsePublicLessonPath, playerLessonPath, publicLessonPath } from "#shared/utils/lesson-pages";
+import { courseHref, parsePlayerLessonPath, parsePublicLessonPath, playerLessonPath, publicLessonPath } from "#shared/utils/lesson-pages";
 import {
-  findPublishedCourseBySlug,
+  findPublishedCourse,
   findPublishedLessonAddress,
   listPublicDocumentLessons,
-  listPublishedCourseSlugs,
+  listPublishedCourseIds,
   listCategoriesWithPublishedCourses,
   listPublishedCourseRows,
   listVisibleLessonTotals,
@@ -49,13 +49,13 @@ export async function listCatalog(options: ListCatalogOptions) {
 }
 
 /**
- * A published course's public page by slug. 404 COURSE_NOT_FOUND for a missing, draft or unpublished one, the same
- * for each, so a visitor can't tell a draft's slug from a free one. (M8 opens unpublished courses to learners who
+ * A published course's public page by id. 404 COURSE_NOT_FOUND for a missing, draft or unpublished one, the same
+ * for each, so a visitor can't tell a draft from a missing course. (M8 opens unpublished courses to learners who
  * started them, on the lesson pages.)
  */
-export async function getPublicCourse(options: { db: Db; slug: string }) {
-  const { db, slug } = options;
-  const course = await findPublishedCourseBySlug({ db, slug });
+export async function getPublicCourse(options: { db: Db; id: string }) {
+  const { db, id } = options;
+  const course = await findPublishedCourse({ db, id });
   if (!course) throw courseNotFoundError();
   const lessons = await listVisibleLessonsOfCourse({ db, courseId: course.id });
   return toPublicCourseView({ course, outline: buildOutline(lessons) });
@@ -65,23 +65,24 @@ export interface GetPublicLessonOptions {
   db: Db;
   /** R2: the document's render tree. */
   files: FileStore;
-  courseSlug: string;
-  lessonSlug: string;
+  courseId: string;
+  lessonId: string;
   requestId?: string;
 }
 
 /**
  * A document lesson's public page (M16): the visitor view, the same for everyone (decision 0023). 404
- * COURSE_NOT_FOUND for a missing, draft or unpublished course (as on the course page); 404 LESSON_NOT_FOUND for a
- * slug that isn't a visible lesson of it, and for a video or quiz lesson, which have no public page (their address
+ * COURSE_NOT_FOUND for a missing, draft or unpublished course (as on the course page); 404 LESSON_NOT_FOUND for an
+ * id that isn't a visible lesson of that course (a lesson of another course included), and for a video or quiz lesson, which have no public page (their address
  * is a 302 to the player: findLessonRedirect, wired as server/middleware/25.lesson-addresses.ts).
  */
 export async function getPublicLesson(options: GetPublicLessonOptions) {
-  const { db, files, courseSlug, lessonSlug, requestId } = options;
-  const course = await findPublishedCourseBySlug({ db, slug: courseSlug });
+  const { db, files, courseId, lessonId, requestId } = options;
+  const course = await findPublishedCourse({ db, id: courseId });
   if (!course) throw courseNotFoundError();
   const outline = buildOutline(await listVisibleLessonsOfCourse({ db, courseId: course.id }));
-  const listed = outline.sections.flatMap((section) => section.lessons).find((lesson) => lesson.slug === lessonSlug);
+  // Only this course's outline is searched, so a lesson of another course is not found.
+  const listed = outline.sections.flatMap((section) => section.lessons).find((lesson) => lesson.id === lessonId);
   if (listed?.type !== "document") throw lessonNotFoundError();
   // Read with the same visibility SQL; undefined only if the lesson was removed between the two reads.
   const row = await findVisibleLessonContent({ db, courseId: course.id, lessonId: listed.id });
@@ -111,32 +112,33 @@ const TEMPORARY_REDIRECT_CACHE = "private, no-cache";
 
 /**
  * Where a lesson address must send the browser before any page renders (M16), or null to serve the path as it is:
- * - `/learn/<course>/<lesson id>` of a document in a published course: 301 to its public page (the old player
- *   address). A document in a course that isn't published still opens in the player.
- * - `/courses/<course>/<lesson slug>` of a video or quiz lesson: 302 to its player address, so the ad page never
+ * - `/learn/<course id>/<lesson id>` of a document in a published course: 301 to its public page. A document in a
+ *   course that isn't published still opens in the player.
+ * - `/courses/<course id>/<lesson id>` of a video or quiz lesson: 302 to its player address, so the ad page never
  *   renders for it (decision 0037). A 302: the player address is noindex, never the lesson's lasting public address.
- * The query string is kept. Only well-formed paths are looked up (shared/utils/lesson-pages.ts).
+ * The query string is kept. Only well-formed paths are looked up (shared/utils/lesson-pages.ts), and the lesson must
+ * belong to the course in the path. Ids never change, so there are no rename redirects (decision 0054).
  */
 export async function findLessonRedirect(options: { db: Db; path: string }): Promise<LessonRedirect | null> {
   const { db, path } = options;
   const query = path.includes("?") ? path.slice(path.indexOf("?")).split("#", 1)[0]! : "";
   const player = parsePlayerLessonPath(path);
   if (player) {
-    const lesson = await findPublishedLessonAddress({ db, courseSlug: player.courseSlug, lesson: { id: player.lessonId } });
+    const lesson = await findPublishedLessonAddress({ db, ...player });
     if (lesson?.type !== "document") return null;
     return {
       status: 301,
-      location: `${publicLessonPath({ courseSlug: player.courseSlug, lessonSlug: lesson.slug })}${query}`,
+      location: `${publicLessonPath(player)}${query}`,
       cacheControl: PERMANENT_REDIRECT_CACHE,
     };
   }
   const page = parsePublicLessonPath(path);
   if (page) {
-    const lesson = await findPublishedLessonAddress({ db, courseSlug: page.courseSlug, lesson: { slug: page.lessonSlug } });
+    const lesson = await findPublishedLessonAddress({ db, ...page });
     if (!lesson || lesson.type === "document") return null;
     return {
       status: 302,
-      location: `${playerLessonPath({ courseSlug: page.courseSlug, lessonId: lesson.id })}${query}`,
+      location: `${playerLessonPath(page)}${query}`,
       cacheControl: TEMPORARY_REDIRECT_CACHE,
     };
   }
@@ -144,7 +146,7 @@ export async function findLessonRedirect(options: { db: Db; path: string }): Pro
 }
 
 export interface SitemapEntry {
-  /** A path on this site ("/courses/sql"). */
+  /** A path on this site ("/courses/<course id>"). */
   path: string;
   /** Last change, UTC milliseconds; null when unknown (home, catalog). */
   lastModified: number | null;
@@ -155,12 +157,12 @@ export interface SitemapEntry {
  * its document lessons. Video and quiz lessons are left out: their public address is a redirect to the noindex player.
  */
 export async function listSitemapEntries(db: Db): Promise<SitemapEntry[]> {
-  const [courseRows, lessonRows] = await Promise.all([listPublishedCourseSlugs(db), listPublicDocumentLessons(db)]);
+  const [courseRows, lessonRows] = await Promise.all([listPublishedCourseIds(db), listPublicDocumentLessons(db)]);
   return [
     { path: "/", lastModified: null },
     { path: "/courses", lastModified: null },
     { path: "/lesson-format", lastModified: null },
-    ...courseRows.map((row) => ({ path: `/courses/${row.slug}`, lastModified: row.updatedAt })),
-    ...lessonRows.map((row) => ({ path: publicLessonPath({ courseSlug: row.courseSlug, lessonSlug: row.slug }), lastModified: row.updatedAt })),
+    ...courseRows.map((row) => ({ path: courseHref(row.id), lastModified: row.updatedAt })),
+    ...lessonRows.map((row) => ({ path: publicLessonPath({ courseId: row.courseId, lessonId: row.id }), lastModified: row.updatedAt })),
   ];
 }

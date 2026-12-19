@@ -11,13 +11,13 @@ interface VerifyRow {
 
 export interface ToVerifyViewOptions {
   row: VerifyRow;
-  /** The course's slug while it is published, else null. */
-  courseSlug: string | null;
+  /** The course's id while it is published, else null (the course page link). */
+  courseId: string | null;
 }
 
 export function toVerifyView(options: ToVerifyViewOptions): CertificateVerifyView {
-  const { row, courseSlug } = options;
-  return { status: "valid", fullName: row.fullName, courseTitle: row.courseTitle, issuedAt: row.issuedAt, courseSlug };
+  const { row, courseId } = options;
+  return { status: "valid", fullName: row.fullName, courseTitle: row.courseTitle, issuedAt: row.issuedAt, courseId };
 }
 
 export function toMyCertificate(row: { id: string; fullName: string; courseTitle: string; issuedAt: number }): MyCertificate {

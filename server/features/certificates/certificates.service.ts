@@ -64,7 +64,7 @@ export function isCertificateAlreadyIssued(error: unknown) {
 
 /**
  * What anyone with the link sees (spec "Certificates"). 404 CERTIFICATE_NOT_FOUND for an unknown id, which also covers
- * a deleted account (its certificates cascade away). The course's slug comes back only while the course is published,
+ * a deleted account (its certificates cascade away). The course's id comes back only while the course is published,
  * for "Earn your own certificate" (owner's decision, Dec 12, 2026): an unpublished course page is a 404.
  */
 export async function verifyCertificate(options: { db: Db; id: string }) {
@@ -72,7 +72,7 @@ export async function verifyCertificate(options: { db: Db; id: string }) {
   const row = await findCertificateById({ db, id });
   if (!row) throw certificateNotFoundError();
   const [course] = await listPlayerCourses({ db, ids: [row.courseId] });
-  return toVerifyView({ row, courseSlug: course?.status === "published" ? course.slug : null });
+  return toVerifyView({ row, courseId: course?.status === "published" ? course.id : null });
 }
 
 /** The signed-in learner's certificates, newest first, for My learning. */

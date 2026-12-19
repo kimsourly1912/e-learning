@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { formatEstimatedTime } from "#shared/catalog";
+import { courseHref } from "#shared/utils/lesson-pages";
 import type { CatalogCourseView } from "#shared/contracts/catalog";
 
 // One course in the catalog or on the home page: cover, title, summary, lessons and estimated time (spec
@@ -12,7 +13,7 @@ const props = defineProps<{
   showProgressLabel?: boolean;
 }>();
 
-// A course without an uploaded cover gets a pattern made from its slug: same course, same pattern, no image request.
+// A course without an uploaded cover gets a pattern made from its id: same course, same pattern, no image request.
 const PATTERNS = [
   "repeating-linear-gradient(45deg, var(--cover-line) 0 1px, transparent 1px 14px)",
   "repeating-linear-gradient(90deg, var(--cover-line) 0 2px, transparent 2px 12px)",
@@ -22,7 +23,7 @@ const PATTERNS = [
 
 const coverPattern = computed(() => {
   let hash = 0;
-  for (const char of props.course.slug) hash = (hash * 31 + char.charCodeAt(0)) % 997;
+  for (const char of props.course.id) hash = (hash * 31 + char.charCodeAt(0)) % 997;
   return PATTERNS[hash % PATTERNS.length];
 });
 
@@ -36,7 +37,7 @@ const facts = computed(() => {
 
 <template>
   <NuxtLink
-    :to="`/courses/${course.slug}`"
+    :to="courseHref(course.id)"
     class="group block overflow-hidden border border-default bg-default transition hover:border-accented"
     data-testid="course-card"
   >

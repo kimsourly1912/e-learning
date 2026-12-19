@@ -3,6 +3,7 @@ import { RPCLink } from "@orpc/client/fetch";
 import type { ContractRouterClient } from "@orpc/contract";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { contract } from "#shared/contracts";
+import { parseLessonFile } from "#shared/documents/lesson-file";
 import { POLICIES } from "#server/auth/policies";
 import { createRpcHandler } from "#server/orpc/handler";
 import { router } from "#server/orpc/router";
@@ -36,7 +37,7 @@ function clientFor(files = createMemoryFileStore(), actor: Parameters<typeof tes
 describe("author procedures over RPC", () => {
   it("builds a draft course with two sections, a video lesson and a document lesson with a PDF, and reorders", async () => {
     const { client, files } = clientFor();
-    const course = await client.course.create({ title: "Intro to SQL", slug: "intro-sql" });
+    const course = await client.course.create({ title: "Intro to SQL" });
     await client.section.create({ courseId: course.id, title: "Basics" });
     const withSections = await client.section.create({ courseId: course.id, title: "Queries" });
     const [basics, queries] = withSections.sections;
@@ -57,7 +58,7 @@ describe("author procedures over RPC", () => {
 
   it("previews and saves Markdown; a refused save lists every problem the client can read; learners can't preview", async () => {
     const { client } = clientFor();
-    const course = await client.course.create({ title: "SQL", slug: "sql" });
+    const course = await client.course.create({ title: "SQL" });
     const { sections } = await client.section.create({ courseId: course.id, title: "Basics" });
     const lesson = await client.lesson.create({ type: "document", sectionId: sections[0]!.id, title: "Select", durationSeconds: 600 });
     expect(lesson).toMatchObject({ slug: "select", documentBody: "" });
@@ -80,29 +81,51 @@ describe("author procedures over RPC", () => {
 
   it("exports a document lesson as a lesson file for the author (M18)", async () => {
     const { client } = clientFor();
-    const course = await client.course.create({ title: "Intro to SQL", slug: "intro-sql" });
+    const course = await client.course.create({ title: "Intro to SQL" });
     const section = (await client.section.create({ courseId: course.id, title: "Basics" })).sections[0]!;
     const lesson = await client.lesson.create({ type: "document", sectionId: section.id, title: "Select", durationSeconds: 600 });
     await client.lesson.update({ id: lesson.id, expectedVersion: 1, title: "Select", durationSeconds: 600, documentBody: "## Rows\n" });
     expect(await client.lesson.exportDocument({ id: lesson.id })).toEqual({
       format: "lesson/v1",
       fileName: "select.md",
-      text: '---\nformat: lesson/v1\ntitle: "Select"\nslug: select\ndescription: ""\nminutes: 10\nversion: 2\n---\n\n## Rows\n',
+      text: '---\nformat: lesson/v1\ntitle: "Select"\ndescription: ""\nminutes: 10\nversion: 2\n---\n\n## Rows\n',
       version: 2,
     });
   });
 
+  it("re-imports an edited export, a slug line naming another lesson included: it saves and the slug is ignored (decision 0054)", async () => {
+    const { client } = clientFor();
+    const course = await client.course.create({ title: "Intro to SQL" });
+    const section = (await client.section.create({ courseId: course.id, title: "Basics" })).sections[0]!;
+    const other = await client.lesson.create({ type: "document", sectionId: section.id, title: "Joins", durationSeconds: 600 });
+    const lesson = await client.lesson.create({ type: "document", sectionId: section.id, title: "Select", durationSeconds: 600 });
+    const exported = await client.lesson.exportDocument({ id: lesson.id });
+    // An older file with a slug line, edited by hand: a new title, another lesson's slug and more text.
+    const edited = exported.text.replace('title: "Select"', `title: "Select rows"\nslug: ${other.slug}`).concat("More text.\n");
+    const parsed = await parseLessonFile({ text: edited });
+    expect(parsed.problems).toEqual([]);
+    expect(parsed.frontMatter).toMatchObject({ title: "Select rows", slug: "joins", version: 1 });
+
+    // What the import window sends: the file's fields and body, never its slug, against the file's version.
+    const { title, description, version } = parsed.frontMatter!;
+    const saved = await client.lesson.update({ id: lesson.id, expectedVersion: version!, title: title!, durationSeconds: 600, description, documentBody: parsed.body });
+    expect(saved).toMatchObject({ title: "Select rows", slug: "select-rows", version: 2 });
+    expect((await client.lesson.get({ id: other.id })).slug).toBe("joins");
+    // The same file again is stale: 409, as before.
+    await expect(client.lesson.update({ id: lesson.id, expectedVersion: version!, title: title!, durationSeconds: 600 })).rejects.toMatchObject({ code: "VERSION_CONFLICT", status: 409 });
+  });
+
   it("an older tab's save gets a 409 the client can read", async () => {
     const { client } = clientFor();
-    const course = await client.course.create({ title: "SQL", slug: "sql" });
-    const input = { id: course.id, expectedVersion: 1, title: "SQL", slug: "sql", summary: "", description: "", categoryId: null };
+    const course = await client.course.create({ title: "SQL" });
+    const input = { id: course.id, expectedVersion: 1, title: "SQL", summary: "", description: "", categoryId: null };
     await client.course.update(input);
     await expect(client.course.update({ ...input, title: "Old tab" })).rejects.toMatchObject({ code: "VERSION_CONFLICT", status: 409 });
   });
 
   it("refuses a too-large or wrongly typed upload at validation", async () => {
     const { client } = clientFor();
-    const course = await client.course.create({ title: "SQL", slug: "sql" });
+    const course = await client.course.create({ title: "SQL" });
     const big = new File([new Uint8Array(3 * 1024 * 1024)], "big.png", { type: "image/png" });
     await expect(client.course.uploadCover({ id: course.id, expectedVersion: 1, file: big })).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
     const svg = new File(["<svg/>"], "x.svg", { type: "image/svg+xml" });
@@ -111,8 +134,8 @@ describe("author procedures over RPC", () => {
 
   it("refuses unknown fields such as accessType", async () => {
     const { client } = clientFor();
-    const course = await client.course.create({ title: "SQL", slug: "sql" });
-    const input = { id: course.id, expectedVersion: 1, title: "SQL", slug: "sql", summary: "", description: "", categoryId: null, accessType: "paid" };
+    const course = await client.course.create({ title: "SQL" });
+    const input = { id: course.id, expectedVersion: 1, title: "SQL", summary: "", description: "", categoryId: null, accessType: "paid" };
     // accessType is not an input: v1 courses are always free.
     await expect(client.course.update(input)).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
   });
@@ -120,7 +143,7 @@ describe("author procedures over RPC", () => {
   it("writes quiz and exam questions and publishes, then unpublishes (M5 done check)", async () => {
     const { client } = clientFor();
     const category = await client.category.create({ name: "Data", slug: "data" });
-    const course = await client.course.create({ title: "Intro to SQL", slug: "intro-sql" });
+    const course = await client.course.create({ title: "Intro to SQL" });
     const withSection = await client.section.create({ courseId: course.id, title: "Basics" });
     const section = withSection.sections[0]!;
     const quiz = await client.lesson.create({ type: "quiz", sectionId: section.id, title: "Check", durationSeconds: 120 });
@@ -134,7 +157,7 @@ describe("author procedures over RPC", () => {
 
     const loaded = await client.course.get({ id: course.id });
     const details = await client.course.update({
-      id: course.id, expectedVersion: loaded.version, title: loaded.title, slug: loaded.slug, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10,
+      id: course.id, expectedVersion: loaded.version, title: loaded.title, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10,
     });
     for (let n = 1; n <= 20; n += 1) {
       await client.question.create({ pool: "exam", sectionId: section.id, question: { type: "true_false", prompt: `Claim ${n}`, explanation: null, correct: n % 2 === 0 } });
@@ -143,7 +166,7 @@ describe("author procedures over RPC", () => {
     expect(pool).toMatchObject({ size: 20, minimum: 20 });
 
     const published = await client.course.publish({ id: course.id, expectedVersion: details.version });
-    expect(published).toMatchObject({ status: "published", slugLocked: true, publishProblems: [] });
+    expect(published).toMatchObject({ status: "published", publishProblems: [] });
     const unpublished = await client.course.unpublish({ id: course.id, expectedVersion: published.version });
     expect(unpublished.status).toBe("unpublished");
   });

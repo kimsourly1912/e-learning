@@ -1,4 +1,5 @@
 import type { CarryoverInput, HeartbeatInput, MyLearningCourse } from "#shared/contracts/progress";
+import { hiddenSlugFromTitle } from "#shared/courses";
 import type { Actor } from "#server/auth/actor";
 import { requireUserId } from "#server/auth/actor";
 import {
@@ -59,7 +60,7 @@ export interface OpenLessonOptions {
   /** R2: a document's render tree. */
   files: FileStore;
   actor: Actor;
-  courseSlug: string;
+  courseId: string;
   lessonId: string;
   now: number;
 }
@@ -68,11 +69,11 @@ export interface OpenLessonOptions {
  * A lesson page. Anyone may call it: a visitor gets the outline, videos and documents (M16, without the PDF), with
  * quizzes locked (no content sent). A signed-in learner starts the course here if it isn't started yet (any visible lesson starts it,
  * owner's decision Dec 11) and records the lesson for "continue". A draft, or an unpublished course the learner never
- * started, is 404 COURSE_NOT_FOUND, the same as a missing slug; a removed or hidden lesson is 404 LESSON_NOT_FOUND.
+ * started, is 404 COURSE_NOT_FOUND, the same as a missing course; a removed or hidden lesson is 404 LESSON_NOT_FOUND.
  */
 export async function openLesson(options: OpenLessonOptions) {
-  const { db, files, actor, courseSlug, lessonId, now } = options;
-  const course = await findPlayerCourse({ db, slug: courseSlug });
+  const { db, files, actor, courseId, lessonId, now } = options;
+  const course = await findPlayerCourse({ db, id: courseId });
   if (!course) throw courseNotFoundError();
   const learnerId = savingLearnerId(actor);
   const started = learnerId ? await findCourseProgress({ db, userId: learnerId, courseId: course.id }) : undefined;
@@ -125,8 +126,8 @@ async function recordLessonVisit(options: RecordLessonVisitOptions) {
 export interface GetLessonStateOptions {
   db: Db;
   actor: Actor;
-  courseSlug: string;
-  lessonSlug: string;
+  courseId: string;
+  lessonId: string;
   now: number;
 }
 
@@ -135,12 +136,12 @@ export interface GetLessonStateOptions {
  * in decision 0041: the page itself is the same for everyone). For a learner it is a lesson open: it starts the course
  * and updates "Continue" exactly as openLesson does (docs/markdown-lessons.md, "Changed by the spike" item 13). The
  * author's preview saves nothing. The same access as the player: 404 COURSE_NOT_FOUND for a course the caller may not
- * open, 404 LESSON_NOT_FOUND for a slug that isn't a visible lesson of it.
+ * open, 404 LESSON_NOT_FOUND for an id that isn't a visible lesson of it.
  */
 export async function getLessonState(options: GetLessonStateOptions) {
-  const { db, actor, courseSlug, lessonSlug, now } = options;
+  const { db, actor, courseId, lessonId, now } = options;
   requireUserId(actor);
-  const course = await findPlayerCourse({ db, slug: courseSlug });
+  const course = await findPlayerCourse({ db, id: courseId });
   if (!course) throw courseNotFoundError();
   const learnerId = savingLearnerId(actor);
   const started = learnerId ? await findCourseProgress({ db, userId: learnerId, courseId: course.id }) : undefined;
@@ -148,7 +149,7 @@ export async function getLessonState(options: GetLessonStateOptions) {
   if (mode !== "learner" && mode !== "preview") throw courseNotFoundError();
 
   const outline = await getPlayerOutline({ db, courseId: course.id });
-  const lesson = outline.sections.flatMap((section) => section.lessons).find((item) => item.slug === lessonSlug);
+  const lesson = outline.sections.flatMap((section) => section.lessons).find((item) => item.id === lessonId);
   if (!lesson) throw lessonNotFoundError();
   const [pdfKey, visit] = await Promise.all([
     findPlayerLessonPdfKey({ db, courseId: course.id, lessonId: lesson.id }),
@@ -372,8 +373,8 @@ export async function getMyLearning(options: { db: Db; actor: Actor; now: number
 export interface MyCourseSummaryOptions {
   db: Db;
   actor: Actor;
-  /** Only a filter from the page: a slug the learner didn't start, or may not study, finds nothing. */
-  courseSlugs: readonly string[];
+  /** Only a filter from the page: a course the learner didn't start, or may not study, finds nothing. */
+  courseIds: readonly string[];
   now: number;
 }
 
@@ -392,18 +393,18 @@ export interface MyCourseSummary {
  * before email verification, so until My learning pays them the total here can be lower.
  */
 export async function getMyCourseSummary(options: MyCourseSummaryOptions): Promise<MyCourseSummary> {
-  const { db, actor, courseSlugs, now } = options;
+  const { db, actor, courseIds, now } = options;
   const userId = requireUserId(actor);
-  const wanted = new Set(courseSlugs);
+  const wanted = new Set(courseIds);
   const started = await listStartedCourses({ db, userId });
   // Only the asked-for courses and the ones in progress (for "Continue") are counted.
-  const counted = started.filter((item) => wanted.has(item.course.slug) || item.progress.completedAt === null);
+  const counted = started.filter((item) => wanted.has(item.course.id) || item.progress.completedAt === null);
   const [courses, summary] = await Promise.all([
     toCourseViews({ db, userId, started: counted }),
     earnsPoints(actor) ? getPointsSummary({ db, userId, now }) : null,
   ]);
   return {
-    courses: courses.filter((item) => wanted.has(item.view.slug)),
+    courses: courses.filter((item) => wanted.has(item.view.id)),
     continueCourse: courses.find((item) => item.view.completedAt === null && item.view.continueLessonId !== null)?.view ?? null,
     points: summary,
   };
@@ -413,7 +414,7 @@ export interface DownloadDocumentOptions {
   db: Db;
   actor: Actor;
   files: FileStore;
-  courseSlug: string;
+  courseId: string;
   lessonId: string;
 }
 
@@ -423,9 +424,9 @@ export interface DownloadDocumentOptions {
  * may download from any course (preview).
  */
 export async function downloadDocument(options: DownloadDocumentOptions) {
-  const { db, actor, files, courseSlug, lessonId } = options;
+  const { db, actor, files, courseId, lessonId } = options;
   requireUserId(actor);
-  const course = await findPlayerCourse({ db, slug: courseSlug });
+  const course = await findPlayerCourse({ db, id: courseId });
   if (!course) throw courseNotFoundError();
   const learnerId = savingLearnerId(actor);
   const started = learnerId ? (await findCourseProgress({ db, userId: learnerId, courseId: course.id })) !== undefined : false;
@@ -434,7 +435,7 @@ export async function downloadDocument(options: DownloadDocumentOptions) {
   const key = await findPlayerLessonPdfKey({ db, courseId: course.id, lessonId });
   const blob = key ? await files.get(key) : null;
   if (!blob) throw pdfNotFoundError();
-  return new File([blob], `${course.slug}.pdf`, { type: "application/pdf" });
+  return new File([blob], `${hiddenSlugFromTitle({ title: course.title, fallback: "course" })}.pdf`, { type: "application/pdf" });
 }
 
 export interface MayReadCourseFilesOptions {

@@ -26,9 +26,9 @@ export const HOUR = 60 * MINUTE;
 /** 10 questions per try at 60 s each. */
 export const TRY_MS = 10 * MINUTE;
 
-export async function newExamLearner(db: Db, options: { slug: string; userId: string; emailVerified?: boolean }) {
-  const { slug, userId, emailVerified = true } = options;
-  const course = await buildLearnerCourse(db, { slug });
+export async function newExamLearner(db: Db, options: { key: string; userId: string; emailVerified?: boolean }) {
+  const { key, userId, emailVerified = true } = options;
+  const course = await buildLearnerCourse(db, { key });
   const learner = await newLearner(db, userId, emailVerified);
   return { course, learner, userId };
 }

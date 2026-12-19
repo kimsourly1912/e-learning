@@ -17,7 +17,7 @@ export const slugSchema = v.pipe(
   v.regex(SLUG_PATTERN, "Use lower-case letters, numbers and single hyphens"),
 );
 
-/** A slug suggestion from a title ("Intro to SQL!" -> "intro-to-sql"). The author can change it. */
+/** A slug from a title ("Intro to SQL!" -> "intro-to-sql"); empty when the title has no Latin letters or digits. */
 export function slugFromTitle(title: string) {
   return title
     .normalize("NFKD")
@@ -30,18 +30,13 @@ export function slugFromTitle(title: string) {
 }
 
 /**
- * A slug from the title that isn't in `taken`: "intro", then "intro-2", "intro-3". A title with no Latin letters or
- * digits (Khmer, for example) gives "lesson". Lesson slugs are unique per course, removed lessons included.
+ * The hidden slug of a course or lesson (decision 0054): written from the title on create and on every title change,
+ * never shown and not unique; addresses use the id. A title with no Latin letters or digits (Khmer, symbols only)
+ * gives the fallback, so the value always passes the slug CHECK.
  */
-export function uniqueSlugFromTitle(options: { title: string; taken: ReadonlySet<string> }) {
-  const { title, taken } = options;
-  const base = slugFromTitle(title) || "lesson";
-  if (!taken.has(base)) return base;
-  for (let number = 2; ; number += 1) {
-    const suffix = `-${number}`;
-    const candidate = `${base.slice(0, SLUG_MAX - suffix.length).replace(/-+$/g, "")}${suffix}`;
-    if (!taken.has(candidate)) return candidate;
-  }
+export function hiddenSlugFromTitle(options: { title: string; fallback: "course" | "lesson" }) {
+  const { title, fallback } = options;
+  return slugFromTitle(title) || fallback;
 }
 
 function textSchema(label: string, max: number) {

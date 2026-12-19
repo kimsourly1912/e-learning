@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { idSchema, LESSON_TYPES, slugSchema } from "#shared/courses";
+import { idSchema, LESSON_TYPES } from "#shared/courses";
 import { documentTreeSchema } from "#shared/documents";
 import { BADGE_IDS } from "#shared/points";
 import { COURSE_STATUSES } from "./course";
@@ -55,7 +55,7 @@ export const playerLessonSchema = v.object({
 /** One lesson page: the course outline with ticks, percent done and the lesson itself. */
 export const lessonPageViewSchema = v.object({
   mode: v.picklist(PLAYER_MODES),
-  course: v.object({ slug: v.string(), title: v.string(), status: v.picklist(COURSE_STATUSES) }),
+  course: v.object({ id: v.string(), title: v.string(), status: v.picklist(COURSE_STATUSES) }),
   sections: v.array(playerSectionSchema),
   lessonCount: v.number(),
   completedCount: v.number(),
@@ -65,9 +65,9 @@ export const lessonPageViewSchema = v.object({
   nextLessonId: v.nullable(v.string()),
 });
 
-export const openLessonInputSchema = v.strictObject({ courseSlug: slugSchema, lessonId: idSchema });
+export const openLessonInputSchema = v.strictObject({ courseId: idSchema, lessonId: idSchema });
 
-export const lessonStateInputSchema = v.strictObject({ courseSlug: slugSchema, lessonSlug: slugSchema });
+export const lessonStateInputSchema = v.strictObject({ courseId: idSchema, lessonId: idSchema });
 
 /** The signed-in caller's state of one lesson, read by the public document page after load (M16). */
 export const lessonStateViewSchema = v.object({
@@ -84,7 +84,7 @@ export const lessonStateViewSchema = v.object({
 });
 
 export const myLearningCourseSchema = v.object({
-  slug: v.string(),
+  id: v.string(),
   title: v.string(),
   coverUrl: v.nullable(v.string()),
   /** The course was unpublished after this learner started it: still open to them, gone from the catalog. */
@@ -149,7 +149,7 @@ export const carryoverViewSchema = v.object({
   carriedOver: v.number(),
 });
 
-export const documentDownloadInputSchema = v.strictObject({ courseSlug: slugSchema, lessonId: idSchema });
+export const documentDownloadInputSchema = v.strictObject({ courseId: idSchema, lessonId: idSchema });
 
 export type LessonPageView = v.InferOutput<typeof lessonPageViewSchema>;
 export type LessonStateView = v.InferOutput<typeof lessonStateViewSchema>;
@@ -173,7 +173,7 @@ export const learnContract = {
   /**
    * Signed in: the caller's state of a lesson, for the public document page after load (M16). A learner's call is a
    * lesson open: it starts the course and updates "Continue", like openLesson. POST (it writes). 404 COURSE_NOT_FOUND
-   * for a course the caller may not open, 404 LESSON_NOT_FOUND for a slug that isn't a visible lesson of it.
+   * for a course the caller may not open, 404 LESSON_NOT_FOUND for an id that isn't a visible lesson of it.
    */
   lessonState: contractBase.meta({ policy: "learn.lessonState" }).input(lessonStateInputSchema).output(lessonStateViewSchema),
   /** Signed in: the learner's courses in progress and finished. */

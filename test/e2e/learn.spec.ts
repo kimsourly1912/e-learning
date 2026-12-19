@@ -1,4 +1,5 @@
 import type { BrowserContext, Page } from "@playwright/test";
+import { courseHref, playerLessonPath, publicLessonPath } from "#shared/utils/lesson-pages";
 import { expect, test } from "./fixtures";
 import { blockGoogleAds, withoutBlockedRequests } from "./ads-helpers";
 import { rpcAs, seedAuthor, seedLearner } from "./author-helpers";
@@ -58,10 +59,9 @@ function collectProblems(page: Page) {
 }
 
 interface PublishedCourse {
-  slug: string;
+  courseId: string;
   videoId: string;
   documentId: string;
-  documentSlug: string;
 }
 
 /** A published course built through the author API: a 12 s YouTube video and a document, and a pool of 20. */
@@ -79,8 +79,7 @@ async function publishCourse(page: Page, goto: (url: string, options: { waitUnti
 
   const category = await rpc.category.create({ name: `Learning ${suffix}`, slug: `learning-${suffix}` });
   const title = `Player course ${suffix}`;
-  const slug = `player-course-${suffix}`;
-  let course = await rpc.course.create({ title, slug });
+  let course = await rpc.course.create({ title });
   course = await rpc.section.create({ courseId: course.id, title: "Start here" });
   const sectionId = course.sections[0]?.id ?? "";
   const video = await rpc.lesson.create({ type: "video", sectionId, title: "Watch this", durationSeconds: videoSeconds, video: { source: "youtube", ref: videoRef } });
@@ -93,12 +92,12 @@ async function publishCourse(page: Page, goto: (url: string, options: { waitUnti
     documentBody: "The reading text.\n",
   });
   course = await rpc.course.get({ id: course.id });
-  course = await rpc.course.update({ id: course.id, expectedVersion: course.version, title, slug, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10 });
+  course = await rpc.course.update({ id: course.id, expectedVersion: course.version, title, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10 });
   for (let n = 1; n <= 20; n += 1) {
     await rpc.question.create({ pool: "exam", sectionId, question: { type: "true_false", prompt: `Claim ${n}`, explanation: null, correct: n % 2 === 0 } });
   }
   await rpc.course.publish({ id: course.id, expectedVersion: course.version });
-  return { slug, videoId: video.id, documentId: document.id, documentSlug: document.slug };
+  return { courseId: course.id, videoId: video.id, documentId: document.id };
 }
 
 async function signIn(page: Page, email: string, password: string) {
@@ -120,7 +119,7 @@ function outlineLesson(page: Page, lessonId: string) {
 }
 
 test("the lesson pages carry a CSP that allows only the YouTube and Vimeo players", async ({ request }) => {
-  const response = await request.get("/learn/any-course/0190a1b2-0000-7000-8000-000000000000");
+  const response = await request.get(playerLessonPath({ courseId: "0190a1b2-0000-7000-8000-00000000000c", lessonId: "0190a1b2-0000-7000-8000-000000000000" }));
   const csp = response.headers()["content-security-policy"] ?? "";
   expect(csp).toContain("frame-src https://www.youtube-nocookie.com https://player.vimeo.com");
   expect(csp).toMatch(/script-src 'self' https:\/\/www\.youtube\.com/);
@@ -144,7 +143,7 @@ test("a signed-in learner's video completes at 90% from real-time heartbeats, an
   // The reading's public page is an ad page (M16): its ad script must not reach Google from here.
   await blockGoogleAds(learner);
 
-  const lessonPath = `/learn/${course.slug}/${course.videoId}`;
+  const lessonPath = playerLessonPath({ courseId: course.courseId, lessonId: course.videoId });
   await learner.goto(`${HOST}/sign-in?returnTo=${encodeURIComponent(lessonPath)}`);
   await signIn(learner, email, password);
   await waitForPath(learner, lessonPath);
@@ -160,14 +159,14 @@ test("a signed-in learner's video completes at 90% from real-time heartbeats, an
 
   // The reading opens on its public page (M16), a full page load, with Mark as complete once the learner's state loads.
   await outlineLesson(learner, course.documentId).click();
-  await waitForPath(learner, `/courses/${course.slug}/${course.documentSlug}`);
+  await waitForPath(learner, publicLessonPath({ courseId: course.courseId, lessonId: course.documentId }));
   await expect(learner.getByText("The reading text.")).toBeVisible();
   await learner.getByTestId("mark-complete").click();
   await expect(learner.getByTestId("document-done")).toBeVisible();
   await expect(learner.getByTestId("course-percent")).toContainText("2 of 2 done · 100%");
 
   await learner.getByRole("link", { name: "My learning" }).click();
-  await expect(learner.getByTestId(`my-course-${course.slug}`)).toContainText("All lessons done");
+  await expect(learner.getByTestId(`my-course-${course.courseId}`)).toContainText("All lessons done");
   expect(withoutBlockedRequests(problems)).toEqual([]);
   await context.close();
 });
@@ -185,10 +184,10 @@ test("a visitor watches a video, gets the prompts, signs in and lands back on th
   const visitor = await context.newPage();
   const problems = collectProblems(visitor);
   await blockGoogleAds(visitor);
-  const lessonPath = `/learn/${course.slug}/${course.videoId}`;
+  const lessonPath = playerLessonPath({ courseId: course.courseId, lessonId: course.videoId });
 
   // From the public course page, "Start learning free" opens the first lesson as a full page.
-  await visitor.goto(`${HOST}/courses/${course.slug}`);
+  await visitor.goto(`${HOST}${courseHref(course.courseId)}`);
   await visitor.getByTestId("start-learning").click();
   await waitForPath(visitor, lessonPath);
   await expect(visitor.getByTestId("course-percent")).toHaveCount(0);
@@ -210,7 +209,7 @@ test("a visitor watches a video, gets the prompts, signs in and lands back on th
 
   // M16: documents are open to visitors (no lock), on their public page with the sign-up card at the end.
   await outlineLesson(visitor, course.documentId).click();
-  await waitForPath(visitor, `/courses/${course.slug}/${course.documentSlug}`);
+  await waitForPath(visitor, publicLessonPath({ courseId: course.courseId, lessonId: course.documentId }));
   await expect(visitor.getByText("The reading text.")).toBeVisible();
   await expect(visitor.getByTestId("sign-up-prompt")).toContainText("Sign up free to save your progress, take the quiz and earn a certificate.");
 
@@ -235,7 +234,7 @@ test.describe("with internet", () => {
     const context = await browser.newContext();
     await useYouTubeStandIn(context);
     const visitor = await context.newPage();
-    const lessonPath = `/learn/${course.slug}/${course.videoId}`;
+    const lessonPath = playerLessonPath({ courseId: course.courseId, lessonId: course.videoId });
 
     await visitor.goto(`${HOST}${lessonPath}`);
     await visitor.getByTestId("stand-in-play").click();
@@ -273,7 +272,7 @@ test.describe("a real unlisted YouTube video", () => {
     const context = await browser.newContext();
     const learner = await context.newPage();
     const problems = collectProblems(learner);
-    const lessonPath = `/learn/${course.slug}/${course.videoId}`;
+    const lessonPath = playerLessonPath({ courseId: course.courseId, lessonId: course.videoId });
 
     await learner.goto(`${HOST}/sign-in?returnTo=${encodeURIComponent(lessonPath)}`);
     await signIn(learner, email, password);

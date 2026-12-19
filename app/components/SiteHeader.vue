@@ -18,7 +18,7 @@ const { showMember, showVisitor, memberClass, visitorClass } = useAccountView();
 const { me, pending, switching } = useMeSummary();
 
 // The streak and points chip and the avatar come from the signed-in summary, asked after the page loads (the page may
-// add its course slugs to the same call). A visitor, an error or the author's account (no points) shows no chip.
+// add its course ids to the same call). A visitor, an error or the author's account (no points) shows no chip.
 onMounted(() => requestMeSummary());
 // A sign-in or sign-out changes the account after the summary answered: forget that answer and ask again, or the
 // header shows the new member with the old visitor's empty answer. The first check on page load (known turns true)

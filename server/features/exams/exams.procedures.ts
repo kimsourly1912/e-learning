@@ -5,8 +5,8 @@ import { getExam, saveExamAnswer, startExam, submitExam } from "./exams.service"
 // before input is validated. The actor and the time come from the server, never the input.
 
 export const examProcedures = {
-  get: os.exam.get.handler(async ({ context, input }) => getExam({ db: context.db, actor: context.actor, courseSlug: input.courseSlug, now: Date.now() })),
-  start: os.exam.start.handler(async ({ context, input }) => startExam({ db: context.db, actor: context.actor, courseSlug: input.courseSlug, now: Date.now() })),
+  get: os.exam.get.handler(async ({ context, input }) => getExam({ db: context.db, actor: context.actor, courseId: input.courseId, now: Date.now() })),
+  start: os.exam.start.handler(async ({ context, input }) => startExam({ db: context.db, actor: context.actor, courseId: input.courseId, now: Date.now() })),
   saveAnswer: os.exam.saveAnswer.handler(async ({ context, input }) => saveExamAnswer({ db: context.db, actor: context.actor, input, now: Date.now() })),
   submit: os.exam.submit.handler(async ({ context, input }) => submitExam({ db: context.db, actor: context.actor, input, now: Date.now() })),
 };

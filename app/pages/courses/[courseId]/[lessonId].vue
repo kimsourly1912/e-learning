@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { PlayerSection } from "#shared/contracts/progress";
 import { formatDuration } from "#shared/courses";
+import { courseHref, parsePublicLessonPath } from "#shared/utils/lesson-pages";
 import { crossesPlayerBoundary } from "#shared/utils/player-pages";
 import { AdUnit, useAdSense } from "~/features/ads";
 import { LessonDocument } from "~/features/documents";
@@ -10,7 +11,7 @@ import { rpcErrorCode, useRpc } from "~/utils/rpc";
 // The public page of a document lesson (M16, docs/markdown-lessons.md "Public access, sign-up prompts and SEO"):
 // server-rendered from lesson.getPublic, the same HTML for everyone (decision 0023), indexable, one ad box after the
 // text. After it loads, a signed-in user's state (done, PDF, the outline's ticks) comes from learn.lessonState.
-// Missing lessons, lessons of courses that aren't published, and the malformed slugs are a 404. A video or quiz
+// Missing lessons, lessons of another course or of courses that aren't published, and malformed ids are a 404. A video or quiz
 // lesson never renders here: the server sends its address to the player first (server/middleware/25.lesson-addresses.ts).
 
 definePageMeta({ layout: "public" });
@@ -18,16 +19,19 @@ definePageMeta({ layout: "public" });
 const route = useRoute();
 const siteUrl = useRuntimeConfig().public.siteUrl;
 const rpc = useRpc();
-const courseSlug = computed(() => String(route.params.slug ?? ""));
-const lessonSlug = computed(() => String(route.params.lessonSlug ?? ""));
+// The ids from the address (decision 0054): well-formed UUIDs, lower-cased; anything else is a 404.
+const address = computed(() => parsePublicLessonPath(route.path));
+const courseId = computed(() => address.value?.courseId ?? "");
+const lessonId = computed(() => address.value?.lessonId ?? "");
 
 const NOT_FOUND_CODES = ["COURSE_NOT_FOUND", "LESSON_NOT_FOUND", "VALIDATION_FAILED"];
 
 const { data: page, error } = await useAsyncData(
-  () => `lesson-page:${courseSlug.value}:${lessonSlug.value}`,
+  () => `lesson-page:${courseId.value}:${lessonId.value}`,
   async () => {
+    if (!address.value) return null;
     try {
-      return await rpc.lesson.getPublic({ courseSlug: courseSlug.value, lessonSlug: lessonSlug.value });
+      return await rpc.lesson.getPublic(address.value);
     } catch (caught) {
       if (NOT_FOUND_CODES.includes(rpcErrorCode(caught))) return null;
       throw caught;
@@ -39,7 +43,7 @@ if (!page.value) throw createError({ statusCode: 404, statusMessage: "Lesson not
 // Only a lesson that exists gets the AdSense loader: a "not found" page carries no ads (as on the course page).
 useAdSense();
 
-const { state, status, reload } = usePublicLessonState({ courseSlug: () => courseSlug.value, lessonSlug: () => lessonSlug.value });
+const { state, status, reload } = usePublicLessonState({ courseId: () => courseId.value, lessonId: () => lessonId.value });
 
 // The outline in the player's shape, with this user's ticks once their state has loaded.
 const sections = computed<PlayerSection[]>(() => {
@@ -83,7 +87,7 @@ useHead({ link: [{ rel: "canonical", href: () => pageUrl.value }] });
     <div class="grid gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
       <div class="min-w-0 lg:col-start-2 lg:row-start-1">
         <NuxtLink
-          :to="`/courses/${page.course.slug}`"
+          :to="courseHref(page.course.id)"
           class="text-2xs font-medium uppercase tracking-label text-muted hover:underline"
           data-testid="lesson-course-link"
         >
@@ -103,7 +107,7 @@ useHead({ link: [{ rel: "canonical", href: () => pageUrl.value }] });
           <PdfDownloadButton
             v-if="page.lesson.hasPdf && state?.pdfAllowed"
             class="mb-4"
-            :course-slug="page.course.slug"
+            :course-id="page.course.id"
             :lesson-id="page.lesson.id"
           />
           <LessonDocument :tree="page.lesson.document" />
@@ -149,7 +153,7 @@ useHead({ link: [{ rel: "canonical", href: () => pageUrl.value }] });
 
       <aside class="lg:col-start-1 lg:row-start-1">
         <LessonOutline
-          :course-slug="page.course.slug"
+          :course-id="page.course.id"
           :sections="sections"
           :current-lesson-id="page.lesson.id"
           :mode="state?.mode ?? 'visitor'"

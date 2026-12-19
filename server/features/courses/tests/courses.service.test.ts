@@ -25,25 +25,27 @@ async function r2DeleteKeys() {
 
 describe("courses", () => {
   it("creates a free draft with no category and lists it", async () => {
-    const course = await createCourse({ ...authorContext(db), input: { title: "Intro to SQL", slug: "intro-sql" } });
+    const course = await createCourse({ ...authorContext(db), input: { title: "Intro to SQL" } });
     expect(course).toMatchObject({ status: "draft", accessType: "free", categoryId: null, coverUrl: null, version: 1, sections: [] });
-    expect(await listCourses({ db })).toEqual([expect.objectContaining({ id: course.id, slug: "intro-sql" })]);
+    // The hidden slug comes from the title (decision 0054).
+    expect(await listCourses({ db })).toEqual([expect.objectContaining({ id: course.id, slug: "intro-to-sql" })]);
   });
 
-  it("a duplicate slug gets 409 SLUG_TAKEN, on create and on update", async () => {
+  it("two courses with the same title both save, on create and on update (slugs aren't unique, decision 0054)", async () => {
     const context = authorContext(db);
-    await createCourse({ ...context, input: { title: "A", slug: "a" } });
-    const b = await createCourse({ ...context, input: { title: "B", slug: "b" } });
-    expect(await errorOf(createCourse({ ...context, input: { title: "C", slug: "a" } }))).toMatchObject({ code: "SLUG_TAKEN", status: 409 });
-    const update = updateCourse({ ...context, input: { id: b.id, expectedVersion: 1, title: "B", slug: "a", summary: "", description: "", categoryId: null } });
-    expect(await errorOf(update)).toMatchObject({ code: "SLUG_TAKEN" });
+    const a = await createCourse({ ...context, input: { title: "Same title" } });
+    const b = await createCourse({ ...context, input: { title: "Other" } });
+    const c = await createCourse({ ...context, input: { title: "Same title" } });
+    const renamed = await updateCourse({ ...context, input: { id: b.id, expectedVersion: 1, title: "Same title", summary: "", description: "", categoryId: null } });
+    expect([a.slug, c.slug, renamed.slug]).toEqual(["same-title", "same-title", "same-title"]);
+    expect(new Set([a.id, b.id, c.id]).size).toBe(3);
   });
 
   it("saves details with the loaded version; a second, older save gets 409 VERSION_CONFLICT", async () => {
     const context = authorContext(db);
     const category = await createCategory({ ...context, input: { name: "Data", slug: "data" } });
-    const course = await createCourse({ ...context, input: { title: "SQL", slug: "sql" } });
-    const input = { id: course.id, expectedVersion: 1, title: "SQL basics", slug: "sql", summary: "Short", description: "Long", categoryId: category.id };
+    const course = await createCourse({ ...context, input: { title: "SQL" } });
+    const input = { id: course.id, expectedVersion: 1, title: "SQL basics", summary: "Short", description: "Long", categoryId: category.id };
     expect(await updateCourse({ ...context, input })).toMatchObject({ title: "SQL basics", categoryId: category.id, version: 2 });
 
     const stale = await errorOf(updateCourse({ ...context, input: { ...input, title: "From the old tab" } }));
@@ -52,17 +54,17 @@ describe("courses", () => {
   });
 
   it("refuses a category that doesn't exist", async () => {
-    const course = await createCourse({ ...authorContext(db), input: { title: "SQL", slug: "sql" } });
-    const input = { id: course.id, expectedVersion: 1, title: "SQL", slug: "sql", summary: "", description: "", categoryId: "0190a000-0000-7000-8000-000000000000" };
+    const course = await createCourse({ ...authorContext(db), input: { title: "SQL" } });
+    const input = { id: course.id, expectedVersion: 1, title: "SQL", summary: "", description: "", categoryId: "0190a000-0000-7000-8000-000000000000" };
     expect(await errorOf(updateCourse({ ...authorContext(db), input }))).toMatchObject({ code: "CATEGORY_NOT_FOUND" });
   });
 
   it("a published course can't lose its category", async () => {
     const context = authorContext(db);
     const category = await createCategory({ ...context, input: { name: "Data", slug: "data" } });
-    const course = await createCourse({ ...context, input: { title: "SQL", slug: "sql" } });
+    const course = await createCourse({ ...context, input: { title: "SQL" } });
     await db.update(courses).set({ status: "published", publishedAt: 1, categoryId: category.id }).where(eq(courses.id, course.id));
-    const input = { id: course.id, expectedVersion: 1, title: "SQL", slug: "sql", summary: "", description: "", categoryId: null };
+    const input = { id: course.id, expectedVersion: 1, title: "SQL", summary: "", description: "", categoryId: null };
     expect(await errorOf(updateCourse({ ...context, input }))).toMatchObject({ code: "CATEGORY_REQUIRED", status: 400 });
   });
 
@@ -90,7 +92,7 @@ describe("courses", () => {
   it("only a draft can be deleted (409 INVALID_STATE); a stale version gets 409", async () => {
     const context = authorContext(db);
     const category = await createCategory({ ...context, input: { name: "Data", slug: "data" } });
-    const course = await createCourse({ ...context, input: { title: "SQL", slug: "sql" } });
+    const course = await createCourse({ ...context, input: { title: "SQL" } });
     expect(await errorOf(deleteCourse({ ...context, input: { id: course.id, expectedVersion: 7 } }))).toMatchObject({ code: "VERSION_CONFLICT" });
     await db.update(courses).set({ status: "unpublished", publishedAt: 1, categoryId: category.id }).where(eq(courses.id, course.id));
     expect(await errorOf(deleteCourse({ ...context, input: { id: course.id, expectedVersion: 1 } }))).toMatchObject({ code: "INVALID_STATE", status: 409 });
@@ -101,7 +103,7 @@ describe("courses", () => {
 describe("course covers", () => {
   it("stores a PNG by its bytes, serves only the current key, and queues the replaced one for deletion", async () => {
     const context = authorContext(db);
-    const course = await createCourse({ ...context, input: { title: "SQL", slug: "sql" } });
+    const course = await createCourse({ ...context, input: { title: "SQL" } });
     const { store, files } = createMemoryFileStore();
     const first = await uploadCourseCover({ ...context, files: store, input: { id: course.id, expectedVersion: 1, file: fileOf(PNG_BYTES, "a.png", "image/png") } });
     expect(first.coverUrl).toMatch(new RegExp(`^/files/covers/${course.id}/[0-9a-f-]{36}\\.png$`));
@@ -120,7 +122,7 @@ describe("course covers", () => {
   });
 
   it("refuses a file whose bytes aren't an allowed image, whatever its name and type say", async () => {
-    const course = await createCourse({ ...authorContext(db), input: { title: "SQL", slug: "sql" } });
+    const course = await createCourse({ ...authorContext(db), input: { title: "SQL" } });
     const { store, files } = createMemoryFileStore();
     const svg = fileOf(new TextEncoder().encode("<svg onload=alert(1)>"), "x.png", "image/png");
     const error = await errorOf(uploadCourseCover({ ...authorContext(db), files: store, input: { id: course.id, expectedVersion: 1, file: svg } }));
@@ -130,7 +132,7 @@ describe("course covers", () => {
 
   it("a stale version is refused before anything is stored; a failed save deletes the new file again", async () => {
     const context = authorContext(db);
-    const course = await createCourse({ ...context, input: { title: "SQL", slug: "sql" } });
+    const course = await createCourse({ ...context, input: { title: "SQL" } });
     const { store, files } = createMemoryFileStore();
     const stale = await errorOf(uploadCourseCover({ ...context, files: store, input: { id: course.id, expectedVersion: 2, file: fileOf(PNG_BYTES, "a.png", "image/png") } }));
     expect(stale).toMatchObject({ code: "VERSION_CONFLICT" });

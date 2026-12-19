@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { courseHref, examPath, playerLessonPath, publicLessonPath } from "#shared/utils/lesson-pages";
 import { expect, test } from "./fixtures";
 import { rpcAs, seedAuthor, seedLearner, verifyEmailLocally } from "./author-helpers";
 import { blockGoogleAds, blockGoogleAdsByPage, withoutBlockedRequests } from "./ads-helpers";
@@ -54,8 +55,7 @@ async function publishLaunchCourse(page: Page, goto: (url: string, options: { wa
 
   const category = await rpc.category.create({ name: `Launch ${suffix}`, slug: `launch-${suffix}` });
   const title = `Launch course ${suffix}`;
-  const slug = `launch-course-${suffix}`;
-  let course = await rpc.course.create({ title, slug });
+  let course = await rpc.course.create({ title });
   course = await rpc.section.create({ courseId: course.id, title: "Basics" });
   const sectionId = course.sections[0]?.id ?? "";
   const reading = await rpc.lesson.create({ type: "document", sectionId, title: "Read this", durationSeconds: 60 });
@@ -73,9 +73,9 @@ async function publishLaunchCourse(page: Page, goto: (url: string, options: { wa
     await rpc.question.create({ pool: "exam", sectionId, question: { type: "true_false", prompt: `Claim ${n}`, explanation: null, correct: n % 2 === 0 } });
   }
   course = await rpc.course.get({ id: course.id });
-  course = await rpc.course.update({ id: course.id, expectedVersion: course.version, title, slug, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10 });
+  course = await rpc.course.update({ id: course.id, expectedVersion: course.version, title, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10 });
   await rpc.course.publish({ id: course.id, expectedVersion: course.version });
-  return { slug, title, readingId: reading.id, readingSlug: reading.slug, quizId: quiz.id };
+  return { courseId: course.id, title, readingId: reading.id, quizId: quiz.id };
 }
 
 test("ad pages load AdSense with the response's nonce, and a move to a lesson or another page leaves no ad script behind", async ({ page, goto, browser }) => {
@@ -92,7 +92,7 @@ test("ad pages load AdSense with the response's nonce, and a move to a lesson or
   await visitor.addInitScript(stubGoogleConsent);
 
   // A course page: the nonce CSP, a loader that carries this response's nonce, one ad box, and the consent link.
-  const coursePage = await visitor.goto(`${HOST}/courses/${course.slug}`, { waitUntil: "load" });
+  const coursePage = await visitor.goto(`${HOST}${courseHref(course.courseId)}`, { waitUntil: "load" });
   const csp = coursePage?.headers()["content-security-policy"] ?? "";
   const nonce = /script-src 'nonce-([A-Za-z0-9+/=]+)' 'strict-dynamic'/.exec(csp)?.[1];
   expect(nonce).toBeDefined();
@@ -120,9 +120,9 @@ test("ad pages load AdSense with the response's nonce, and a move to a lesson or
 
   // Into the reading: its public page (M16) is an ad page too. The nonce CSP, a loader with this response's nonce, the
   // diagram drawn under that CSP, and one ad box, after the text.
-  await visitor.goto(`${HOST}/courses/${course.slug}`, { waitUntil: "load" });
+  await visitor.goto(`${HOST}${courseHref(course.courseId)}`, { waitUntil: "load" });
   await expect(visitor.getByTestId("ad-unit")).toHaveCount(1);
-  const readingPath = `/courses/${course.slug}/${course.readingSlug}`;
+  const readingPath = publicLessonPath({ courseId: course.courseId, lessonId: course.readingId });
   const readingDocument = visitor.waitForResponse((response) => response.request().resourceType() === "document" && new URL(response.url()).pathname === readingPath);
   await visitor.getByRole("link", { name: "Start learning free" }).first().click();
   const readingCsp = (await readingDocument).headers()["content-security-policy"] ?? "";
@@ -179,7 +179,7 @@ test("with no answer from Google the consent link stays hidden, and a missing co
   await expect(page.getByTestId("consent-settings")).toHaveCount(0);
 
   // A course page that doesn't exist: a 404 with no AdSense loader and no ad box (AdSense keeps ads off error pages).
-  const missing = await page.goto(`${HOST}/courses/no-such-course-${Date.now().toString(36)}`, { waitUntil: "load" });
+  const missing = await page.goto(`${HOST}${courseHref("01890000-0000-7000-8000-000000000000")}`, { waitUntil: "load" });
   expect(missing?.status()).toBe(404);
   await expect(page.getByRole("heading", { name: "Course not found" })).toBeVisible();
   await expect(page.locator("script[src*='adsbygoogle.js']")).toHaveCount(0);
@@ -253,7 +253,7 @@ test("done when: sign up, study, pass a quiz, pass the exam and open the verify 
 
   // The visitor signs in from the reading and comes back to it. The reading is a public page with an ad box (M16); the
   // quiz, exam and the rest below carry none.
-  const lessonPath = `/courses/${course.slug}/${course.readingSlug}`;
+  const lessonPath = publicLessonPath({ courseId: course.courseId, lessonId: course.readingId });
   await learner.goto(`${HOST}/sign-in?returnTo=${encodeURIComponent(lessonPath)}`);
   await signIn(learner, email, password);
   await learner.waitForURL((url) => url.pathname === lessonPath);
@@ -265,7 +265,7 @@ test("done when: sign up, study, pass a quiz, pass the exam and open the verify 
   // The reading is an ad page, so it may ask Google for an ad; every request is recorded with the page that made it.
   expect(googleRequests.every((request) => request.from === lessonPath)).toBe(true);
   await learner.getByTestId(`outline-lesson-${course.quizId}`).click();
-  await learner.waitForURL((url) => url.pathname === `/learn/${course.slug}/${course.quizId}`);
+  await learner.waitForURL((url) => url.pathname === playerLessonPath({ courseId: course.courseId, lessonId: course.quizId }));
   await learner.getByTestId("quiz-question-1").getByRole("radio", { name: "False" }).click();
   await learner.getByTestId("quiz-submit").click();
   await expect(learner.getByTestId("quiz-score")).toContainText("Passed: 100%");
@@ -274,7 +274,7 @@ test("done when: sign up, study, pass a quiz, pass the exam and open the verify 
 
   // The exam: name, start, answer every question right, submit.
   await learner.getByTestId("outline-exam").click();
-  await learner.waitForURL((url) => url.pathname === `/learn/${course.slug}/exam`);
+  await learner.waitForURL((url) => url.pathname === examPath(course.courseId));
   await learner.getByTestId("certificate-name").fill("Launch Learner");
   await learner.getByTestId("certificate-name-save").click();
   await expect(learner.getByTestId("exam-certificate-name")).toContainText("Launch Learner");

@@ -53,7 +53,7 @@ const catalog = computed(() => current.value ?? (lastResult.value?.key === catal
 const categories = computed(() => catalog.value?.categories ?? lastResult.value?.catalog?.categories ?? []);
 const courses = computed(() => catalog.value?.courses ?? []);
 // After the page loads in the browser: the learner's own progress (nothing for a visitor; the page is cached for all).
-const { progressOf } = useMeCourses(() => courses.value.map((course) => course.slug));
+const { progressOf } = useMeCourses(() => courses.value.map((course) => course.id));
 const activeCategory = computed(() => categories.value.find((item) => item.slug === category.value));
 const loading = computed(() => status.value === "pending" || status.value === "idle");
 const refreshedWithError = computed(() => status.value === "error" && courses.value.length > 0);
@@ -289,9 +289,9 @@ useHead({ link: [{ rel: "canonical", href: () => `${siteUrl}${catalogPath({ cate
         <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <CourseCard
             v-for="course in courses"
-            :key="course.slug"
+            :key="course.id"
             :course="course"
-            :percent-done="progressOf(course.slug)?.percentDone"
+            :percent-done="progressOf(course.id)?.percentDone"
             show-progress-label
           />
         </div>

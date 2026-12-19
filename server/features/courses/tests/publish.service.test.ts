@@ -1,19 +1,19 @@
 import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { auditEvents } from "#server/db/schema/audit";
-import { courses, questions } from "#server/db/schema/courses";
+import { questions } from "#server/db/schema/courses";
 import { createTestDb } from "#server/testing/db";
 import { createMemoryFileStore } from "#server/testing/files";
 import type { Db } from "#server/utils/db";
-import { isTriggerAbort } from "#server/utils/db-errors";
+import { getPublicCourse } from "#server/features/courses/catalog.service";
 import { createCourse, getCourseView, publishCourse, unpublishCourse, updateCourse } from "#server/features/courses/courses.service";
 import { createLesson, getLesson, removeLesson, updateLesson } from "#server/features/courses/lessons.service";
 import { createQuestion, removeQuestion } from "#server/features/courses/questions.service";
 import { createSection, removeSection } from "#server/features/courses/sections.service";
 import { authorContext, buildPublishableCourse, errorOf, NOW, singleChoice } from "./fixtures";
 
-// Publishing (plan M5): the publish rules, the one-way states, the exam pool minimum while published, and the slug
-// lock from the first publish (decision 0020).
+// Publishing (plan M5): the publish rules, the one-way states, the exam pool minimum while published, and renaming a
+// published course or lesson (no slug lock since decision 0054: addresses use ids).
 
 let db: Db;
 
@@ -23,8 +23,8 @@ beforeEach(async () => {
 
 async function detailsOf(courseId: string) {
   const view = await getCourseView({ db, id: courseId });
-  const { id, version, title, slug, summary, description, categoryId, examQuestionsPerTry } = view;
-  return { id, expectedVersion: version, title, slug, summary, description, categoryId, examQuestionsPerTry };
+  const { id, version, title, summary, description, categoryId, examQuestionsPerTry } = view;
+  return { id, expectedVersion: version, title, summary, description, categoryId, examQuestionsPerTry };
 }
 
 describe("publish rules", () => {
@@ -39,14 +39,14 @@ describe("publish rules", () => {
 
     await createQuestion({ ...context, input: { pool: "exam", sectionId: course.sectionId, question: singleChoice(20) } });
     const published = await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: course.version } });
-    expect(published).toMatchObject({ status: "published", publishedAt: NOW, slugLocked: true, publishProblems: [] });
+    expect(published).toMatchObject({ status: "published", publishedAt: NOW, publishProblems: [] });
     const [event] = await db.select().from(auditEvents).where(eq(auditEvents.action, "course.publish")).all();
     expect(JSON.parse(event!.metadataJson)).toEqual({ firstPublish: true });
   });
 
   it("names every problem of an empty draft", async () => {
     const context = authorContext(db);
-    const course = await createCourse({ ...context, input: { title: "Empty", slug: "empty" } });
+    const course = await createCourse({ ...context, input: { title: "Empty" } });
     expect(course.publishProblems).toEqual(["CATEGORY_MISSING", "NO_LESSONS", "EXAM_POOL_TOO_SMALL"]);
     const refused = await errorOf(publishCourse({ ...context, input: { id: course.id, expectedVersion: course.version } }));
     expect(refused).toMatchObject({ code: "COURSE_NOT_READY", data: { problems: ["CATEGORY_MISSING", "NO_LESSONS", "EXAM_POOL_TOO_SMALL"] } });
@@ -122,10 +122,10 @@ describe("course states", () => {
 describe("the exam pool while published", () => {
   it("a remove that breaks the pool is refused, also once unpublished; a draft may shrink freely", async () => {
     const context = authorContext(db);
-    const draft = await buildPublishableCourse(db, { slug: "draft-one" });
+    const draft = await buildPublishableCourse(db, { key: "draft-one" });
     await removeQuestion({ ...context, input: { id: draft.questionIds[0]!, expectedVersion: 1 } });
 
-    const course = await buildPublishableCourse(db, { slug: "live-one" });
+    const course = await buildPublishableCourse(db, { key: "live-one" });
     const published = await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: course.version } });
     const refused = await errorOf(removeQuestion({ ...context, input: { id: course.questionIds[0]!, expectedVersion: 1 } }));
     expect(refused).toMatchObject({ code: "EXAM_POOL_TOO_SMALL", status: 409, data: { size: 20, minimum: 20 } });
@@ -189,71 +189,43 @@ describe("the exam pool while published", () => {
   });
 });
 
-describe("slug lock (decision 0020)", () => {
-  it("the slug can change while never published, and is locked from the first publish on, also after an unpublish", async () => {
-    const context = authorContext(db);
-    const course = await buildPublishableCourse(db);
-    const renamed = await updateCourse({ ...context, input: { ...(await detailsOf(course.courseId)), slug: "new-slug" } });
-    expect(renamed).toMatchObject({ slug: "new-slug", slugLocked: false });
-
-    const published = await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: renamed.version } });
-    const locked = await errorOf(updateCourse({ ...context, input: { ...(await detailsOf(course.courseId)), slug: "other" } }));
-    expect(locked).toMatchObject({ code: "SLUG_LOCKED", status: 409 });
-    // Other details still save with the same slug.
-    const titled = await updateCourse({ ...context, input: { ...(await detailsOf(course.courseId)), title: "Still editable" } });
-    expect(titled).toMatchObject({ title: "Still editable", slug: "new-slug" });
-
-    await unpublishCourse({ ...context, input: { id: course.courseId, expectedVersion: titled.version } });
-    expect(published.slugLocked).toBe(true);
-    expect(await errorOf(updateCourse({ ...context, input: { ...(await detailsOf(course.courseId)), slug: "other" } }))).toMatchObject({ code: "SLUG_LOCKED" });
-  });
-
-  it("the database trigger refuses a slug change once published_at is set", async () => {
-    const course = await buildPublishableCourse(db);
-    await db.update(courses).set({ slug: "free-while-draft" }).where(eq(courses.id, course.courseId));
-    await db.update(courses).set({ status: "published", publishedAt: NOW }).where(eq(courses.id, course.courseId));
-    const refused = await errorOf(db.update(courses).set({ slug: "moved" }).where(eq(courses.id, course.courseId)).run());
-    expect(isTriggerAbort(refused, "COURSE_SLUG_LOCKED")).toBe(true);
-    // Writing the same slug again is fine (the course update sends every field).
-    await db.update(courses).set({ slug: "free-while-draft", title: "T" }).where(eq(courses.id, course.courseId));
-  });
-});
-
-describe("lesson slug lock (decision 0047)", () => {
+describe("renaming once public (decision 0054)", () => {
   const noFiles = createMemoryFileStore().store;
 
-  it("publishing locks the slugs of the course's live lessons", async () => {
-    const context = authorContext(db);
-    const course = await buildPublishableCourse(db);
-    const before = await getLesson({ db, id: course.videoId });
-    expect(before.slugLocked).toBe(false);
-
-    await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: (await getCourseView({ db, id: course.courseId })).version } });
-    const after = await getLesson({ db, id: course.videoId });
-    // The version is left alone, so an open author tab still saves; only a slug change is refused.
-    expect(after).toMatchObject({ slugLocked: true, version: before.version });
-    const refused = await errorOf(updateLesson({ ...context, files: noFiles, input: { id: after.id, expectedVersion: after.version, title: after.title, durationSeconds: after.durationSeconds, slug: "moved" } }));
-    expect(refused).toMatchObject({ code: "SLUG_LOCKED", status: 409 });
-  });
-
-  it("a lesson added to a published course is locked at once; one added while unpublished is locked at the next publish", async () => {
+  it("a published course can be renamed, also after an unpublish; its hidden slug follows the title and its id stays", async () => {
     const context = authorContext(db);
     const course = await buildPublishableCourse(db);
     const published = await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: course.version } });
-    const added = await createLesson({ ...context, input: { type: "document", sectionId: course.sectionId, title: "Notes", durationSeconds: 60 } });
-    expect(added.slugLocked).toBe(true);
+    expect(published.slug).toBe("intro-to-sql");
 
-    const unpublished = await unpublishCourse({ ...context, input: { id: course.courseId, expectedVersion: published.version } });
-    const later = await createLesson({ ...context, input: { type: "document", sectionId: course.sectionId, title: "Later", durationSeconds: 60 } });
-    expect(later.slugLocked).toBe(false);
-    await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: unpublished.version } });
-    expect((await getLesson({ db, id: later.id })).slugLocked).toBe(true);
+    const renamed = await updateCourse({ ...context, input: { ...(await detailsOf(course.courseId)), title: "Brand new name!" } });
+    expect(renamed).toMatchObject({ id: course.courseId, title: "Brand new name!", slug: "brand-new-name", status: "published" });
+    // The public page still answers at the same id.
+    expect(await getPublicCourse({ db, id: course.courseId })).toMatchObject({ title: "Brand new name!" });
+
+    const unpublished = await unpublishCourse({ ...context, input: { id: course.courseId, expectedVersion: renamed.version } });
+    const khmer = await updateCourse({ ...context, input: { ...(await detailsOf(course.courseId)), title: "មេរៀន" } });
+    expect(khmer).toMatchObject({ title: "មេរៀន", slug: "course", version: unpublished.version + 1 });
   });
 
-  it("a lesson added to a draft is not locked", async () => {
+  it("a rename with a stale expectedVersion still gets 409 VERSION_CONFLICT and saves nothing", async () => {
     const context = authorContext(db);
     const course = await buildPublishableCourse(db);
-    const added = await createLesson({ ...context, input: { type: "document", sectionId: course.sectionId, title: "Draft notes", durationSeconds: 60 } });
-    expect(added.slugLocked).toBe(false);
+    const published = await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: course.version } });
+    const stale = { ...(await detailsOf(course.courseId)), expectedVersion: published.version - 1, title: "Too late" };
+    expect(await errorOf(updateCourse({ ...context, input: stale }))).toMatchObject({ code: "VERSION_CONFLICT", status: 409 });
+    expect(await getCourseView({ db, id: course.courseId })).toMatchObject({ title: published.title, slug: published.slug });
+  });
+
+  it("a lesson of a published course can be renamed; a stale rename gets 409", async () => {
+    const context = authorContext(db);
+    const course = await buildPublishableCourse(db);
+    await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: course.version } });
+    const before = await getLesson({ db, id: course.documentId });
+    const input = { id: before.id, expectedVersion: before.version, title: "Reading, renamed", durationSeconds: before.durationSeconds };
+    const renamed = await updateLesson({ ...context, files: noFiles, input });
+    expect(renamed).toMatchObject({ id: before.id, title: "Reading, renamed", slug: "reading-renamed", version: before.version + 1 });
+    expect(await errorOf(updateLesson({ ...context, files: noFiles, input: { ...input, title: "Stale" } }))).toMatchObject({ code: "VERSION_CONFLICT", status: 409 });
+    expect((await getLesson({ db, id: before.id })).title).toBe("Reading, renamed");
   });
 });

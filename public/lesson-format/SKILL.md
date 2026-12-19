@@ -39,8 +39,9 @@ editor (Import .md) and presses Save. You can't save it yourself: there is no wr
 
 ## Rules
 
-- Front matter: flat `key: value` lines only: `format` and `title` required; `slug`, `description`,
-  `minutes`, `version` optional. Any other field is refused. Quote values that contain `: `.
+- Front matter: flat `key: value` lines only: `format` and `title` required; `description`, `minutes`,
+  `version` optional. `slug` is deprecated: ignored, the site makes the address (leave it out). Any other field is
+  refused. Quote values that contain `: `.
 - Headings `##` to `####`. Raw HTML is shown as text, never rendered.
 - Links: `https://`, `http://`, `mailto:`, `/courses/...` or `#heading-slug` only.
 - Code blocks need a language from the manifest's list (`text` for plain code); `mermaid` draws a diagram.
@@ -90,6 +91,6 @@ editor (Import .md) and presses Save. You can't save it yourself: there is no wr
 - `FORMAT_MISSING`: Start the file with front matter: a --- line, format: lesson/v1, title: ..., then a --- line.
 - `FORMAT_UNSUPPORTED`: Set format: lesson/v1, the only format this site reads.
 - `FRONT_MATTER_INVALID`: Write the front matter as flat key: value lines, one per line; quote a value that has ": " in it.
-- `FIELD_NOT_ALLOWED`: Remove the field: the front matter takes only format, title, slug, description, minutes and version.
+- `FIELD_NOT_ALLOWED`: Remove the field: the front matter takes only format, title, description, minutes and version (a slug line is ignored).
 - `FIELD_MISSING`: Add the field that detail names (title is required).
 - `FIELD_INVALID`: Give the field that detail names a value that fits its rule in the manifest.

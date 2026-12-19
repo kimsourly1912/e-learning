@@ -30,6 +30,16 @@ describe("/lesson-format", () => {
     }
   });
 
+  it("marks the slug line as deprecated and ignored, and the other fields as required or optional", async () => {
+    const wrapper = await open();
+    const slug = wrapper.get("[data-testid=format-field-slug]").text();
+    expect(slug).toContain("deprecated");
+    expect(slug).toContain("ignored, the site makes the address");
+    expect(slug).not.toContain("optional");
+    expect(wrapper.get("[data-testid=format-field-title]").text()).toContain("required");
+    expect(wrapper.get("[data-testid=format-field-minutes]").text()).toContain("optional");
+  });
+
   it("shows the problems the check answers in a polite live region, and the count past the first 50", async () => {
     post.mockResolvedValue(
       Response.json({

@@ -43,6 +43,8 @@ export interface ManifestField {
   minimum?: number;
   maximum?: number;
   pattern?: string;
+  /** The field is still read but ignored (slug since M20): the page says so instead of "optional". */
+  deprecated?: boolean;
   note?: string;
 }
 

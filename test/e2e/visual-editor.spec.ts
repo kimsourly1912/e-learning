@@ -1,4 +1,5 @@
 import type { Locator, Page, Response } from "@playwright/test";
+import { courseHref, publicLessonPath } from "#shared/utils/lesson-pages";
 import { expect, test } from "./fixtures";
 import { GOOGLE_AD_HOSTS } from "./ads-helpers";
 import { rpcAs, seedAuthor } from "./author-helpers";
@@ -118,11 +119,11 @@ async function draftLesson(page: Page, suffix: string, body = "") {
   await seedAuthor(email, password);
   await signIn(page, email, password);
   const rpc = rpcAs(page, HOST);
-  let course = await rpc.course.create({ title: `Visual course ${suffix}`, slug: `visual-course-${suffix}` });
+  let course = await rpc.course.create({ title: `Visual course ${suffix}` });
   course = await rpc.section.create({ courseId: course.id, title: "Start here" });
   const sectionId = course.sections[0]?.id ?? "";
   let lesson = await rpc.lesson.create({ type: "document", sectionId, title: "Read this", durationSeconds: 120 });
-  if (body !== "") lesson = await rpc.lesson.update({ id: lesson.id, expectedVersion: lesson.version, title: lesson.title, durationSeconds: 120, slug: lesson.slug, description: "", documentBody: body });
+  if (body !== "") lesson = await rpc.lesson.update({ id: lesson.id, expectedVersion: lesson.version, title: lesson.title, durationSeconds: 120, description: "", documentBody: body });
   return { rpc, courseId: course.id, sectionId, lesson, url: `/author/courses/${course.id}/lessons/${lesson.id}` };
 }
 
@@ -538,7 +539,7 @@ test("no learner page loads the editor; the author lesson page loads it only for
   // Publish, then a visitor and a signed-in learner read it: no editor on the home page, the course or the lesson.
   const category = await rpc.category.create({ name: `Visual ${suffix}`, slug: `visual-${suffix}` });
   let view = await rpc.course.get({ id: courseId });
-  view = await rpc.course.update({ id: courseId, expectedVersion: view.version, title: view.title, slug: view.slug, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10 });
+  view = await rpc.course.update({ id: courseId, expectedVersion: view.version, title: view.title, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10 });
   for (let n = 1; n <= 20; n += 1) await rpc.question.create({ pool: "exam", sectionId, question: { type: "true_false", prompt: `Claim ${n}`, explanation: null, correct: n % 2 === 0 } });
   await rpc.course.publish({ id: courseId, expectedVersion: view.version });
 
@@ -546,7 +547,7 @@ test("no learner page loads the editor; the author lesson page loads it only for
   await visitor.route(GOOGLE_AD_HOSTS, (route) => route.abort());
   const reader = await visitor.newPage();
   const scripts = watchScripts(reader);
-  for (const path of ["/", `/courses/${view.slug}`, `/courses/${view.slug}/${lesson.slug}`]) {
+  for (const path of ["/", courseHref(courseId), publicLessonPath({ courseId, lessonId: lesson.id })]) {
     await reader.goto(`${HOST}${path}`, { waitUntil: "networkidle" });
   }
   await expect(reader.getByTestId("lesson-document")).toContainText("A public reading.");
@@ -579,7 +580,7 @@ test("a click in the empty part of the editor box, beside or under the text, put
   if (!box) throw new Error("the editor box has no size");
   const middle = box.y + box.height / 2;
   for (const [x, y] of [[box.x + 8, middle], [box.x + box.width - 8, middle], [box.x + box.width / 2, box.y + box.height - 8]] as const) {
-    await page.getByTestId("lesson-slug").click();
+    await page.getByTestId("lesson-title").click();
     await expect(editor).not.toBeFocused();
     await page.mouse.click(x, y);
     await expect(editor).toBeFocused();

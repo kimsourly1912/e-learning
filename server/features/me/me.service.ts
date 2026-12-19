@@ -21,10 +21,10 @@ export async function getMeSummary(options: GetMeSummaryOptions): Promise<MeSumm
   const { db, actor, input, now } = options;
   if (actor.kind !== "user") return { signedIn: false };
   const { userId } = actor;
-  const { courseSlugs } = input;
+  const { courseIds } = input;
   const [profile, learning] = await Promise.all([
     findMyAvatar({ db, userId }),
-    getMyCourseSummary({ db, actor, courseSlugs, now }),
+    getMyCourseSummary({ db, actor, courseIds, now }),
   ]);
   const examStatuses = await getExamStatuses({
     db,
@@ -32,5 +32,5 @@ export async function getMeSummary(options: GetMeSummaryOptions): Promise<MeSumm
     courses: learning.courses.map((item) => ({ id: item.courseId, examUnlocked: isExamUnlocked(item.view) })),
     now,
   });
-  return toMeSummary({ isAuthor: actor.isAuthor, profile, learning, examStatuses, courseSlugs });
+  return toMeSummary({ isAuthor: actor.isAuthor, profile, learning, examStatuses, courseIds });
 }
