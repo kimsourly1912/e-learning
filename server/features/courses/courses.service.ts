@@ -6,6 +6,11 @@ import type { Db } from "#server/utils/db";
 import { isForeignKeyViolation } from "#server/utils/db-errors";
 import type { FileStore } from "#server/utils/file-store";
 import { newId } from "#server/utils/ids";
+import { LIVE_CONTENT } from "./content-target";
+import { editTargetOf, readTargetOf, runContentBatch } from "./content-target.service";
+import type { CourseTarget } from "./content-target.service";
+import { followLiveVersionStatement, listCourseIdsWithUpdate, updateCourseUpdateStatement } from "./course-updates.repository";
+import type { UpdateDetailsChanges } from "./course-updates.repository";
 import {
   categoryNotFoundError,
   categoryRequiredError,
@@ -15,6 +20,7 @@ import {
   courseNotReadyError,
   examPoolTooSmallError,
   invalidCourseStateError,
+  updateNotStartedError,
   versionConflictError,
 } from "./courses.errors";
 import { toCourseSummaryView, toCourseView } from "./courses.mappers";
@@ -40,16 +46,36 @@ import { examPoolMinimum } from "#shared/questions";
 
 export async function listCourses(options: { db: Db }) {
   const { db } = options;
-  return (await listCourseRows(db)).map(toCourseSummaryView);
+  const rows = await listCourseRows(db);
+  const withUpdate = new Set(await listCourseIdsWithUpdate({ db, courseIds: rows.map((row) => row.id) }));
+  return rows.map((row) => toCourseSummaryView({ row, hasUpdate: withUpdate.has(row.id) }));
 }
 
-async function buildCourseView(db: Db, course: CourseRow) {
+/**
+ * The course view of a target: the live course, or (M23) the course as its open update has it. The update's details
+ * replace the live ones, and its version is the one course-level edits send.
+ */
+async function buildCourseView(db: Db, target: CourseTarget) {
+  const { content, update } = target;
+  const course: CourseRow = update
+    ? {
+        ...target.course,
+        title: update.title,
+        summary: update.summary,
+        description: update.description,
+        coverKey: update.coverKey,
+        categoryId: update.categoryId,
+        examEnabled: update.examEnabled,
+        examQuestionsPerTry: update.examQuestionsPerTry,
+        version: update.version,
+      }
+    : target.course;
   const courseId = course.id;
   const [sections, lessons, counts, examPoolSize] = await Promise.all([
-    listLiveSections({ db, courseId }),
-    listLiveLessonSummaries({ db, courseId }),
-    countLiveQuestionsByLesson({ db, courseId }),
-    countLiveExamPool({ db, courseId }),
+    listLiveSections({ db, target: content, courseId }),
+    listLiveLessonSummaries({ db, target: content, courseId }),
+    countLiveQuestionsByLesson({ db, target: content, courseId }),
+    countLiveExamPool({ db, target: content, courseId }),
   ]);
   const questionCounts = new Map(counts.map((row) => [row.lessonId ?? "", row.count]));
   const problems = publishProblems({
@@ -60,18 +86,16 @@ async function buildCourseView(db: Db, course: CourseRow) {
     examQuestionsPerTry: course.examQuestionsPerTry,
     examEnabled: course.examEnabled,
   });
-  return toCourseView({ course, sections, lessons, questionCounts, examPoolSize, publishProblems: problems });
+  return toCourseView({ course, liveVersion: target.course.version, update, sections, lessons, questionCounts, examPoolSize, publishProblems: problems });
 }
 
 /**
- * The course with its live sections and lessons in order, its exam pool size and what still blocks publishing.
- * 404 COURSE_NOT_FOUND if it doesn't exist.
+ * The course with its live sections and lessons in order, its exam pool size and what still blocks publishing: its
+ * open update's when it has one (M23). 404 COURSE_NOT_FOUND if it doesn't exist.
  */
 export async function getCourseView(options: { db: Db; id: string }) {
   const { db, id } = options;
-  const course = await findCourse({ db, id });
-  if (!course) throw courseNotFoundError();
-  return buildCourseView(db, course);
+  return buildCourseView(db, await readTargetOf({ db, courseId: id }));
 }
 
 export interface CreateCourseOptions extends AuthorContext {
@@ -128,6 +152,41 @@ async function saveCourseChanges(options: SaveCourseChangesOptions) {
   }
 }
 
+interface SaveUpdateDetailsOptions extends AuthorContext {
+  target: CourseTarget;
+  expectedVersion: number;
+  changes: UpdateDetailsChanges;
+  action: string;
+  metadata?: Record<string, string | number | boolean | null>;
+}
+
+/**
+ * One guarded save of an open update's course details at its version (M23), with its audit row. No pool or quiz
+ * rules: inside an update they are free, and publish checks them. Saves inside an update queue no R2 deletes: the
+ * old file may still be the live one, and publish or discard deletes what nothing uses.
+ */
+async function saveUpdateDetails(options: SaveUpdateDetailsOptions) {
+  const { db, actorId, requestId, now, target, expectedVersion, changes, action, metadata } = options;
+  const id = target.course.id;
+  if (target.update && target.update.version !== expectedVersion) throw versionConflictError(target.update.version);
+  try {
+    await runContentBatch({
+      db,
+      target,
+      now,
+      steps: [
+        { statement: updateCourseUpdateStatement({ db, courseId: id, expectedVersion, changes, now }), expectRows: 1 },
+        { statement: auditEventStatement({ db, actorId, action, targetType: "course", targetId: id, metadata: { ...metadata, update: true }, requestId, now }) },
+      ],
+    });
+  } catch (error) {
+    if (!isBatchGuardError(error)) throw error;
+    const latest = await readTargetOf({ db, courseId: id });
+    if (!latest.update) throw updateNotStartedError();
+    throw versionConflictError(latest.update.version);
+  }
+}
+
 export interface UpdateCourseOptions extends AuthorContext {
   input: CourseUpdateInput;
 }
@@ -145,8 +204,16 @@ export async function updateCourse(options: UpdateCourseOptions) {
   const { input, ...context } = options;
   const { db } = context;
   const { id, expectedVersion, title, summary, description, categoryId, examQuestionsPerTry, examEnabled } = input;
-  const current = await findCourse({ db, id });
-  if (!current) throw courseNotFoundError();
+  const target = await editTargetOf({ db, courseId: id });
+  if (target.update) {
+    if (categoryId === null) throw categoryRequiredError();
+    const changes: UpdateDetailsChanges = { title, summary, description, categoryId };
+    if (examQuestionsPerTry !== undefined) changes.examQuestionsPerTry = examQuestionsPerTry;
+    if (examEnabled !== undefined) changes.examEnabled = examEnabled;
+    await saveUpdateDetails({ ...context, target, expectedVersion, changes, action: "course.update", metadata: examEnabled === undefined ? undefined : { examEnabled } });
+    return getCourseView({ db, id });
+  }
+  const current = target.course;
   if (current.version !== expectedVersion) throw versionConflictError(current.version);
   if (current.status !== "draft" && categoryId === null) throw categoryRequiredError();
   const perTry = examQuestionsPerTry ?? current.examQuestionsPerTry;
@@ -181,7 +248,7 @@ export async function updateCourse(options: UpdateCourseOptions) {
 /** The 409 EXAM_POOL_TOO_SMALL error if the live pool holds fewer than 2 x examQuestionsPerTry questions. */
 async function poolTooSmallFor(options: { db: Db; courseId: string; examQuestionsPerTry: number }) {
   const { db, courseId, examQuestionsPerTry } = options;
-  const size = await countLiveExamPool({ db, courseId });
+  const size = await countLiveExamPool({ db, target: LIVE_CONTENT, courseId });
   const minimum = examPoolMinimum(examQuestionsPerTry);
   return size < minimum ? examPoolTooSmallError({ size, minimum }) : undefined;
 }
@@ -204,7 +271,7 @@ export async function publishCourse(options: ChangeCourseStatusOptions) {
   if (!course) throw courseNotFoundError();
   if (!canPublish(course.status)) throw invalidCourseStateError("The course is already published");
   if (course.version !== expectedVersion) throw versionConflictError(course.version);
-  const before = await buildCourseView(db, course);
+  const before = await buildCourseView(db, { content: LIVE_CONTENT, course, update: null });
   if (before.publishProblems.length > 0) throw courseNotReadyError(before.publishProblems);
 
   try {
@@ -217,6 +284,8 @@ export async function publishCourse(options: ChangeCourseStatusOptions) {
             db, actorId, action: "course.publish", targetType: "course", targetId: id, metadata: { firstPublish: course.publishedAt === null }, requestId, now,
           }),
         },
+        // An open update (M23) follows the live version: status isn't part of it.
+        { statement: followLiveVersionStatement({ db, courseId: id, fromVersion: expectedVersion }) },
       ],
     });
   } catch (error) {
@@ -225,7 +294,7 @@ export async function publishCourse(options: ChangeCourseStatusOptions) {
     if (!latest) throw courseNotFoundError();
     if (!canPublish(latest.status)) throw invalidCourseStateError("The course is already published");
     if (latest.version !== expectedVersion) throw versionConflictError(latest.version);
-    const view = await buildCourseView(db, latest);
+    const view = await buildCourseView(db, { content: LIVE_CONTENT, course: latest, update: null });
     throw courseNotReadyError(view.publishProblems);
   }
   return getCourseView({ db, id });
@@ -247,6 +316,7 @@ export async function unpublishCourse(options: ChangeCourseStatusOptions) {
       steps: [
         { statement: unpublishCourseStatement({ db, id, expectedVersion, now }), expectRows: 1 },
         { statement: auditEventStatement({ db, actorId, action: "course.unpublish", targetType: "course", targetId: id, requestId, now }) },
+        { statement: followLiveVersionStatement({ db, courseId: id, fromVersion: expectedVersion }) },
       ],
     });
   } catch (error) {
@@ -276,7 +346,7 @@ export async function deleteCourse(options: DeleteCourseOptions) {
   if (course.status !== "draft") throw courseNotDraftError();
   if (course.version !== expectedVersion) throw versionConflictError(course.version);
 
-  const lessonFiles = await listLessonFilesOfCourse({ db, courseId: id });
+  const lessonFiles = await listLessonFilesOfCourse({ db, target: LIVE_CONTENT, courseId: id });
   const keys = [course.coverKey, ...lessonFiles.flatMap(lessonFileKeys)];
   const r2 = r2DeleteSteps({ db, keys, now });
   try {
@@ -305,17 +375,29 @@ export interface UploadCoverOptions extends AuthorContext {
   input: CourseCoverInput;
 }
 
-/** Stores a new cover (PNG, JPEG or WebP by its bytes) and queues the old one for deletion. */
+/**
+ * Stores a new cover (PNG, JPEG or WebP by its bytes) and queues the old one for deletion. Inside an update (M23) the
+ * cover is the update's, and nothing is deleted until publish or discard.
+ */
 export async function uploadCourseCover(options: UploadCoverOptions) {
   const { files, input, ...context } = options;
   const { db, now, requestId } = context;
   const { id, expectedVersion, file } = input;
-  const course = await findCourse({ db, id });
-  if (!course) throw courseNotFoundError();
-  if (course.version !== expectedVersion) throw versionConflictError(course.version);
+  const target = await editTargetOf({ db, courseId: id });
+  const course = target.course;
+  if (!target.update && course.version !== expectedVersion) throw versionConflictError(course.version);
+  if (target.update && target.update.version !== expectedVersion) throw versionConflictError(target.update.version);
 
   const { bytes, kind } = await readUpload({ file, sniff: sniffImage });
   const key = fileKey({ folder: "cover", ownerId: id, fileId: newId(), kind });
+  const metadata = { bytes: bytes.byteLength, type: kind.extension };
+  if (target.update) {
+    await withStoredFile({
+      files, key, bytes, kind, requestId,
+      write: () => saveUpdateDetails({ ...context, target, expectedVersion, changes: { coverKey: key }, action: "course.cover.upload", metadata }),
+    });
+    return getCourseView({ db, id });
+  }
   const r2 = r2DeleteSteps({ db, keys: [course.coverKey], now });
   await withStoredFile({
     files,
@@ -329,7 +411,7 @@ export async function uploadCourseCover(options: UploadCoverOptions) {
       expectedVersion,
       changes: { coverKey: key },
       action: "course.cover.upload",
-      metadata: { bytes: bytes.byteLength, type: kind.extension },
+      metadata,
       extraSteps: r2.steps,
     }),
   });
@@ -345,8 +427,14 @@ export async function removeCourseCover(options: RemoveCoverOptions) {
   const { input, ...context } = options;
   const { db, now } = context;
   const { id, expectedVersion } = input;
-  const course = await findCourse({ db, id });
-  if (!course) throw courseNotFoundError();
+  const target = await editTargetOf({ db, courseId: id });
+  if (target.update) {
+    if (target.update.version !== expectedVersion) throw versionConflictError(target.update.version);
+    if (target.update.coverKey === null) return getCourseView({ db, id });
+    await saveUpdateDetails({ ...context, target, expectedVersion, changes: { coverKey: null }, action: "course.cover.remove" });
+    return getCourseView({ db, id });
+  }
+  const course = target.course;
   if (course.version !== expectedVersion) throw versionConflictError(course.version);
   if (course.coverKey === null) return getCourseView({ db, id });
 

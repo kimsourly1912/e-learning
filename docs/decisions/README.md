@@ -62,3 +62,4 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0056](0056-course-file-v1-and-draft-import.md) | A course file format (course/v1) and import as a new draft | Accepted |
 | [0057](0057-optional-exam-and-certificate-on-completion.md) | An optional final exam per course; with it off, the certificate comes from finishing every lesson | Accepted |
 | [0058](0058-api-keys-for-course-import.md) | API keys for course import: an author's agent imports or replaces a draft | Accepted |
+| [0059](0059-private-course-updates-in-update-tables.md) | Private course updates in update tables that reuse the live ids | Accepted |

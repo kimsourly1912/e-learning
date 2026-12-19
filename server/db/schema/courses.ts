@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { check, foreignKey, index, integer, sqliteTable, text, unique, uniqueIndex } from "drizzle-orm/sqlite-core";
+import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 
 // Course content (data-model.md "Course content"): categories, courses, sections, lessons and questions. Only the
 // courses feature writes these tables, and only the author.
@@ -82,34 +83,33 @@ export const courses = sqliteTable(
   ],
 );
 
-export const sections = sqliteTable(
-  "sections",
-  {
+// Columns and checks shared by the live content tables and the update tables of M23 (decision 0059), so the two can't
+// drift: an update row is a live row without removed_at. Constraint names are global in SQLite, so each table passes
+// its own prefix ("sections", "update_sections").
+
+function sectionColumns() {
+  return {
     id: text("id").primaryKey(),
-    // Cascade: deleting a draft course deletes its sections (only a draft can be deleted).
-    courseId: text("course_id")
-      .notNull()
-      .references(() => courses.id, { onDelete: "cascade" }),
     title: text("title").notNull(),
     sortOrder: integer("sort_order").notNull().default(0),
-    removedAt: integer("removed_at"),
     // Also covers the order of its lessons.
     version: integer("version").notNull().default(1),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
-  },
-  (table) => [
-    check("sections_title_length", sql`length(trim(${table.title})) between 1 and 120`),
-    check("sections_version", sql`${table.version} >= 1`),
-    // Target of the lessons' two-column key: a lesson's section must be in the lesson's course.
-    unique("sections_course_id_unique").on(table.courseId, table.id),
-    index("sections_course_sort_idx").on(table.courseId, table.sortOrder).where(sql`${table.removedAt} is null`),
-  ],
-);
+  };
+}
 
-export const lessons = sqliteTable(
-  "lessons",
-  {
+type SectionColumns = ReturnType<typeof sectionColumns>;
+
+function sectionChecks(prefix: string, table: { [K in keyof SectionColumns]: SQLiteColumn }) {
+  return [
+    check(`${prefix}_title_length`, sql`length(trim(${table.title})) between 1 and 120`),
+    check(`${prefix}_version`, sql`${table.version} >= 1`),
+  ];
+}
+
+function lessonColumns() {
+  return {
     id: text("id").primaryKey(),
     // Copied from the section, for fast "lessons of this course" reads. The two-column key keeps it true.
     courseId: text("course_id").notNull(),
@@ -131,46 +131,39 @@ export const lessons = sqliteTable(
     documentBody: text("document_body"),
     // R2 key of the optional PDF (lesson-pdfs/<lessonId>/<id>.pdf). Private: served by the Worker after a check.
     pdfKey: text("pdf_key"),
-    removedAt: integer("removed_at"),
     version: integer("version").notNull().default(1),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
-  },
-  (table) => [
-    // A lesson can only point at a section of its own course. Cascade: deleting a section deletes its lessons.
-    foreignKey({
-      name: "lessons_section_fk",
-      columns: [table.courseId, table.sectionId],
-      foreignColumns: [sections.courseId, sections.id],
-    }).onDelete("cascade"),
-    check("lessons_type", sql`${table.type} in ('video', 'document', 'quiz')`),
-    check("lessons_title_length", sql`length(trim(${table.title})) between 1 and 120`),
-    check("lessons_duration_seconds", sql`${table.durationSeconds} > 0`),
+  };
+}
+
+type LessonColumns = ReturnType<typeof lessonColumns>;
+
+function lessonChecks(prefix: string, table: { [K in keyof LessonColumns]: SQLiteColumn }) {
+  return [
+    check(`${prefix}_type`, sql`${table.type} in ('video', 'document', 'quiz')`),
+    check(`${prefix}_title_length`, sql`length(trim(${table.title})) between 1 and 120`),
+    check(`${prefix}_duration_seconds`, sql`${table.durationSeconds} > 0`),
     check(
-      "lessons_video_source",
+      `${prefix}_video_source`,
       sql`${table.videoSource} is null or ${table.videoSource} in ('youtube', 'vimeo', 'stream')`,
     ),
     // Each type carries exactly its own fields.
     check(
-      "lessons_video_fields",
+      `${prefix}_video_fields`,
       sql`(${table.type} = 'video') = (${table.videoSource} is not null and ${table.videoRef} is not null)`,
     ),
-    check("lessons_document_fields", sql`(${table.type} = 'document') = (${table.documentBody} is not null)`),
-    check("lessons_document_body_length", sql`${table.documentBody} is null or length(${table.documentBody}) <= 100000`),
-    check("lessons_slug_format", slugCheck(table.slug)),
-    check("lessons_description_length", sql`length(${table.description}) <= 160`),
-    check("lessons_pdf_document_only", sql`${table.pdfKey} is null or ${table.type} = 'document'`),
-    check("lessons_version", sql`${table.version} >= 1`),
-    // Target of the questions' two-column key.
-    unique("lessons_course_id_unique").on(table.courseId, table.id),
-    index("lessons_section_sort_idx").on(table.sectionId, table.sortOrder).where(sql`${table.removedAt} is null`),
-    index("lessons_course_live_idx").on(table.courseId).where(sql`${table.removedAt} is null`),
-  ],
-);
+    check(`${prefix}_document_fields`, sql`(${table.type} = 'document') = (${table.documentBody} is not null)`),
+    check(`${prefix}_document_body_length`, sql`${table.documentBody} is null or length(${table.documentBody}) <= 100000`),
+    check(`${prefix}_slug_format`, slugCheck(table.slug)),
+    check(`${prefix}_description_length`, sql`length(${table.description}) <= 160`),
+    check(`${prefix}_pdf_document_only`, sql`${table.pdfKey} is null or ${table.type} = 'document'`),
+    check(`${prefix}_version`, sql`${table.version} >= 1`),
+  ];
+}
 
-export const questions = sqliteTable(
-  "questions",
-  {
+function questionColumns() {
+  return {
     id: text("id").primaryKey(),
     courseId: text("course_id").notNull(),
     // 'lesson': a lesson quiz question (lesson_id set). 'exam': an exam pool question (section_id set).
@@ -190,10 +183,78 @@ export const questions = sqliteTable(
     explanation: text("explanation"),
     // Order inside a lesson quiz.
     sortOrder: integer("sort_order").notNull().default(0),
-    removedAt: integer("removed_at"),
     version: integer("version").notNull().default(1),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
+  };
+}
+
+type QuestionColumns = ReturnType<typeof questionColumns>;
+
+function questionChecks(prefix: string, table: { [K in keyof QuestionColumns]: SQLiteColumn }) {
+  return [
+    check(`${prefix}_pool`, sql`${table.pool} in ('lesson', 'exam')`),
+    // Each kind points at exactly its own parent.
+    check(
+      `${prefix}_pool_parent`,
+      sql`(${table.pool} = 'lesson' and ${table.lessonId} is not null and ${table.sectionId} is null) or (${table.pool} = 'exam' and ${table.lessonId} is null and ${table.sectionId} is not null)`,
+    ),
+    check(
+      `${prefix}_type`,
+      sql`${table.type} in ('single', 'multi', 'true_false', 'fill_blank', 'matching', 'ordering')`,
+    ),
+    check(`${prefix}_prompt_length`, sql`length(trim(${table.prompt})) between 1 and 1000`),
+    check(`${prefix}_content_json`, sql`json_valid(${table.contentJson})`),
+    check(`${prefix}_answer_key_json`, sql`json_valid(${table.answerKeyJson})`),
+    check(`${prefix}_exam_no_explanation`, sql`${table.explanation} is null or ${table.pool} = 'lesson'`),
+    check(`${prefix}_version`, sql`${table.version} >= 1`),
+  ];
+}
+
+export const sections = sqliteTable(
+  "sections",
+  {
+    ...sectionColumns(),
+    // Cascade: deleting a draft course deletes its sections (only a draft can be deleted).
+    courseId: text("course_id")
+      .notNull()
+      .references(() => courses.id, { onDelete: "cascade" }),
+    removedAt: integer("removed_at"),
+  },
+  (table) => [
+    ...sectionChecks("sections", table),
+    // Target of the lessons' two-column key: a lesson's section must be in the lesson's course.
+    unique("sections_course_id_unique").on(table.courseId, table.id),
+    index("sections_course_sort_idx").on(table.courseId, table.sortOrder).where(sql`${table.removedAt} is null`),
+  ],
+);
+
+export const lessons = sqliteTable(
+  "lessons",
+  {
+    ...lessonColumns(),
+    removedAt: integer("removed_at"),
+  },
+  (table) => [
+    // A lesson can only point at a section of its own course. Cascade: deleting a section deletes its lessons.
+    foreignKey({
+      name: "lessons_section_fk",
+      columns: [table.courseId, table.sectionId],
+      foreignColumns: [sections.courseId, sections.id],
+    }).onDelete("cascade"),
+    ...lessonChecks("lessons", table),
+    // Target of the questions' two-column key.
+    unique("lessons_course_id_unique").on(table.courseId, table.id),
+    index("lessons_section_sort_idx").on(table.sectionId, table.sortOrder).where(sql`${table.removedAt} is null`),
+    index("lessons_course_live_idx").on(table.courseId).where(sql`${table.removedAt} is null`),
+  ],
+);
+
+export const questions = sqliteTable(
+  "questions",
+  {
+    ...questionColumns(),
+    removedAt: integer("removed_at"),
   },
   (table) => [
     // A question can only point at a lesson or section of its own course. Cascade: deleting the lesson or section
@@ -208,24 +269,106 @@ export const questions = sqliteTable(
       columns: [table.courseId, table.sectionId],
       foreignColumns: [sections.courseId, sections.id],
     }).onDelete("cascade"),
-    check("questions_pool", sql`${table.pool} in ('lesson', 'exam')`),
-    // Each kind points at exactly its own parent.
-    check(
-      "questions_pool_parent",
-      sql`(${table.pool} = 'lesson' and ${table.lessonId} is not null and ${table.sectionId} is null) or (${table.pool} = 'exam' and ${table.lessonId} is null and ${table.sectionId} is not null)`,
-    ),
-    check(
-      "questions_type",
-      sql`${table.type} in ('single', 'multi', 'true_false', 'fill_blank', 'matching', 'ordering')`,
-    ),
-    check("questions_prompt_length", sql`length(trim(${table.prompt})) between 1 and 1000`),
-    check("questions_content_json", sql`json_valid(${table.contentJson})`),
-    check("questions_answer_key_json", sql`json_valid(${table.answerKeyJson})`),
-    check("questions_exam_no_explanation", sql`${table.explanation} is null or ${table.pool} = 'lesson'`),
-    check("questions_version", sql`${table.version} >= 1`),
+    ...questionChecks("questions", table),
     index("questions_lesson_idx").on(table.lessonId, table.sortOrder).where(sql`${table.removedAt} is null`),
     index("questions_exam_pool_idx")
       .on(table.courseId, table.sectionId)
       .where(sql`${table.pool} = 'exam' and ${table.removedAt} is null`),
+  ],
+);
+
+// Private course updates (M23, decision 0059). A course that has left draft has at most one open update: its own copy
+// of the course details and of its live sections, lessons and questions, with the same ids (new rows get their final
+// id when made). Learners read the live tables only. Publishing applies the update to the live tables in one batch and
+// deletes it; discarding deletes it. Triggers (migration 0019) bump course_updates.version on every change to an
+// update_* row, and refuse a live content write while the course has an open update (applying = 0).
+
+export const courseUpdates = sqliteTable(
+  "course_updates",
+  {
+    // One update per course. Cascade: deleting a course (only a draft, which never has one) takes it along.
+    courseId: text("course_id")
+      .primaryKey()
+      .references(() => courses.id, { onDelete: "cascade" }),
+    // Names the update for files that only it uses (render trees under lesson-documents/updates/<id>/).
+    id: text("id").notNull(),
+    // The live course version when the update started; publish needs the live course to be still at it.
+    baseVersion: integer("base_version").notNull(),
+    // Moves on with every change to the update (triggers on the update_* tables, and details saves).
+    version: integer("version").notNull().default(1),
+    // 1 only inside the publish batch, which lets the live guard triggers through.
+    applying: integer("applying").notNull().default(0),
+    title: text("title").notNull(),
+    summary: text("summary").notNull().default(""),
+    description: text("description").notNull().default(""),
+    coverKey: text("cover_key"),
+    // A course that left draft keeps a category (the check below; the live course has one).
+    categoryId: text("category_id").references(() => categories.id, { onDelete: "restrict" }),
+    examEnabled: integer("exam_enabled", { mode: "boolean" }).notNull().default(false),
+    examQuestionsPerTry: integer("exam_questions_per_try").notNull().default(20),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    check("course_updates_title_length", sql`length(trim(${table.title})) between 1 and 120`),
+    check("course_updates_exam_questions_per_try", sql`${table.examQuestionsPerTry} >= 10`),
+    check("course_updates_exam_enabled", sql`${table.examEnabled} in (0, 1)`),
+    check("course_updates_applying", sql`${table.applying} in (0, 1)`),
+    // The live check (status = 'draft' or a category): an update is never of a draft.
+    check("course_updates_has_category", sql`${table.categoryId} is not null`),
+    check("course_updates_version", sql`${table.version} >= 1`),
+    uniqueIndex("course_updates_id_unique").on(table.id),
+  ],
+);
+
+export const updateSections = sqliteTable(
+  "update_sections",
+  {
+    ...sectionColumns(),
+    // Cascade: discarding or publishing the update deletes its rows.
+    courseId: text("course_id")
+      .notNull()
+      .references(() => courseUpdates.courseId, { onDelete: "cascade" }),
+  },
+  (table) => [
+    ...sectionChecks("update_sections", table),
+    unique("update_sections_course_id_unique").on(table.courseId, table.id),
+    index("update_sections_course_sort_idx").on(table.courseId, table.sortOrder),
+  ],
+);
+
+export const updateLessons = sqliteTable(
+  "update_lessons",
+  lessonColumns(),
+  (table) => [
+    foreignKey({
+      name: "update_lessons_section_fk",
+      columns: [table.courseId, table.sectionId],
+      foreignColumns: [updateSections.courseId, updateSections.id],
+    }).onDelete("cascade"),
+    ...lessonChecks("update_lessons", table),
+    unique("update_lessons_course_id_unique").on(table.courseId, table.id),
+    index("update_lessons_section_sort_idx").on(table.sectionId, table.sortOrder),
+    index("update_lessons_course_idx").on(table.courseId),
+  ],
+);
+
+export const updateQuestions = sqliteTable(
+  "update_questions",
+  questionColumns(),
+  (table) => [
+    foreignKey({
+      name: "update_questions_lesson_fk",
+      columns: [table.courseId, table.lessonId],
+      foreignColumns: [updateLessons.courseId, updateLessons.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "update_questions_section_fk",
+      columns: [table.courseId, table.sectionId],
+      foreignColumns: [updateSections.courseId, updateSections.id],
+    }).onDelete("cascade"),
+    ...questionChecks("update_questions", table),
+    index("update_questions_lesson_idx").on(table.lessonId, table.sortOrder),
+    index("update_questions_exam_pool_idx").on(table.courseId, table.sectionId).where(sql`${table.pool} = 'exam'`),
   ],
 );

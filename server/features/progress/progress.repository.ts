@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { courseProgress, lessonProgress } from "#server/db/schema/progress";
 import type { Db } from "#server/utils/db";
 
@@ -261,6 +261,17 @@ export function countLearnersByCourse(db: Db) {
     .from(courseProgress)
     .groupBy(courseProgress.courseId)
     .all();
+}
+
+/** Learners who started the course and haven't completed it (M23: Review warns before lessons are added or removed). */
+export async function countLearnersInProgress(options: { db: Db; courseId: string }) {
+  const { db, courseId } = options;
+  const row = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(courseProgress)
+    .where(and(eq(courseProgress.courseId, courseId), isNull(courseProgress.completedAt)))
+    .get();
+  return Number(row?.count ?? 0);
 }
 
 /** Done lesson rows per course, removed lessons and carryover included (owner's decision, M13). */

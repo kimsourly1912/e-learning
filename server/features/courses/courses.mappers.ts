@@ -6,6 +6,7 @@ import type { PublishProblem } from "#shared/courses";
 import { LESSON_FORMAT, minutesFromSeconds, writeLessonFile } from "#shared/documents/lesson-file";
 import { examPoolMinimum } from "#shared/questions";
 import type { CategoryRow } from "./categories.repository";
+import type { CourseUpdateRow } from "./course-updates.repository";
 import type { CourseRow } from "./courses.repository";
 import { fileUrl } from "./files.rules";
 import type { LessonRow, LessonSummaryRow } from "./lessons.repository";
@@ -19,7 +20,8 @@ export function toCategoryView(row: CategoryRow): CategoryView {
   return { id: row.id, name: row.name, slug: row.slug, sortOrder: row.sortOrder, version: row.version };
 }
 
-export function toCourseSummaryView(row: CourseRow): CourseSummaryView {
+export function toCourseSummaryView(options: { row: CourseRow; hasUpdate: boolean }): CourseSummaryView {
+  const { row, hasUpdate } = options;
   return {
     id: row.id,
     slug: row.slug,
@@ -29,11 +31,16 @@ export function toCourseSummaryView(row: CourseRow): CourseSummaryView {
     coverUrl: row.coverKey ? fileUrl(row.coverKey) : null,
     version: row.version,
     updatedAt: row.updatedAt,
+    hasUpdate,
   };
 }
 
 export interface CourseViewParts {
+  /** The course as shown: the live row, or (M23) the live row with its open update's details and version. */
   course: CourseRow;
+  /** The live course's own version. */
+  liveVersion: number;
+  update: CourseUpdateRow | null;
   /** Live sections in order. */
   sections: SectionRow[];
   /** Live lessons of the course in order. */
@@ -45,7 +52,7 @@ export interface CourseViewParts {
 }
 
 export function toCourseView(parts: CourseViewParts): CourseView {
-  const { course, sections, lessons, questionCounts, examPoolSize, publishProblems } = parts;
+  const { course, liveVersion, update, sections, lessons, questionCounts, examPoolSize, publishProblems } = parts;
   const sectionViews: SectionView[] = sections.map((section) => ({
     id: section.id,
     title: section.title,
@@ -79,6 +86,8 @@ export function toCourseView(parts: CourseViewParts): CourseView {
     publishProblems,
     publishedAt: course.publishedAt,
     version: course.version,
+    liveVersion,
+    update: update ? toCourseUpdateInfo(update) : null,
     sections: sectionViews,
   };
 }
@@ -124,4 +133,9 @@ export function toQuestionView(row: QuestionRow): QuestionView {
     question: decodeQuestion(row),
     version: row.version,
   };
+}
+
+/** An open update's id and versions (M23). */
+export function toCourseUpdateInfo(update: CourseUpdateRow) {
+  return { id: update.id, version: update.version, baseVersion: update.baseVersion, createdAt: update.createdAt, updatedAt: update.updatedAt };
 }

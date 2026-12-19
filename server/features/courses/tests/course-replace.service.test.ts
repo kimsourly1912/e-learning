@@ -2,14 +2,14 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { auditEvents } from "#server/db/schema/audit";
 import { user } from "#server/db/schema/auth";
-import { categories, courses, lessons, questions, sections } from "#server/db/schema/courses";
+import { categories, courses, courseUpdates, lessons, questions, sections } from "#server/db/schema/courses";
 import { outboxMessages } from "#server/db/schema/outbox";
 import { courseProgress, lessonProgress } from "#server/db/schema/progress";
 import { createTestDb } from "#server/testing/db";
 import { createMemoryFileStore } from "#server/testing/files";
 import type { Db } from "#server/utils/db";
 import { createCategory } from "#server/features/courses/categories.service";
-import { importCourse, replaceDraftCourse } from "#server/features/courses/course-import.service";
+import { importCourse, replaceCourseFromFile } from "#server/features/courses/course-import.service";
 import { getCourseView } from "#server/features/courses/courses.service";
 import { documentTreeKey } from "#server/features/courses/document.rules";
 import { lessonFile, SAMPLE_MANIFEST, sampleZip, zipOf } from "./course-files";
@@ -63,7 +63,7 @@ async function importedDraft() {
 function replace(options: { courseId: string; expectedVersion: number; bytes?: Uint8Array; files?: ReturnType<typeof createMemoryFileStore>; database?: Db; keyId?: string }) {
   const { courseId, expectedVersion, bytes = newZip(), files = createMemoryFileStore(), database = db, keyId } = options;
   const context = authorContext(database);
-  const result = replaceDraftCourse({ ...context, files: files.store, bytes, courseId, expectedVersion, keyId });
+  const result = replaceCourseFromFile({ ...context, files: files.store, bytes, courseId, expectedVersion, keyId });
   return { result, context };
 }
 
@@ -81,7 +81,7 @@ async function contentOf(courseId: string) {
   };
 }
 
-describe("replaceDraftCourse", () => {
+describe("replaceCourseFromFile", () => {
   it("keeps the id, moves the version on and puts the file's content in place of the old", async () => {
     const draft = await importedDraft();
     const { result, context } = replace({ courseId: draft.courseId, expectedVersion: 1, files: draft.memory });
@@ -148,15 +148,18 @@ describe("replaceDraftCourse", () => {
     expect(files.files.size).toBe(0);
   });
 
-  it("never replaces a published or unpublished course (409 COURSE_NOT_DRAFT), nor a missing one (404)", async () => {
+  it("a published or unpublished course gets the file in its update, the live content untouched; a missing one 404", async () => {
     const draft = await importedDraft();
     const [category] = await db.insert(categories).values({ id: crypto.randomUUID(), slug: "db", name: "DB", createdAt: NOW, updatedAt: NOW }).returning();
     for (const status of ["published", "unpublished"] as const) {
+      await db.delete(courseUpdates).where(eq(courseUpdates.courseId, draft.courseId));
       await db.update(courses).set({ status, categoryId: category!.id, publishedAt: NOW }).where(eq(courses.id, draft.courseId));
       const before = await contentOf(draft.courseId);
-      const error = await errorOf(replace({ courseId: draft.courseId, expectedVersion: 1 }).result);
-      expect([error.code, error.status], status).toEqual(["COURSE_NOT_DRAFT", 409]);
+      const result = await replace({ courseId: draft.courseId, expectedVersion: 1 }).result;
+      const update = await db.select().from(courseUpdates).where(eq(courseUpdates.courseId, draft.courseId)).get();
+      expect([result.version, update?.title], status).toEqual([update!.version, NEW_MANIFEST.title]);
       expect(await contentOf(draft.courseId)).toEqual(before);
+      expect(await r2DeleteKeys()).toEqual([]);
     }
     expect(await errorOf(replace({ courseId: crypto.randomUUID(), expectedVersion: 1 }).result)).toMatchObject({ code: "COURSE_NOT_FOUND" });
   });

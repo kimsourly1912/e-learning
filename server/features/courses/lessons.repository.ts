@@ -1,78 +1,134 @@
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { lessons } from "#server/db/schema/courses";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import type { lessons } from "#server/db/schema/courses";
 import { hiddenSlugFromTitle } from "#shared/courses";
 import type { Db } from "#server/utils/db";
+import { LIVE_CONTENT, lessonIsLive, lessonRemovedAt } from "./content-target";
+import type { ContentTarget } from "./content-target";
 
-// Reads run; writes return statements for runBatch. Writes to a lesson only touch live ones (removed_at null).
+// Reads run; writes return statements for runBatch. Every function takes the content target (live or a course's
+// update, decision 0059). Writes to a live lesson only touch live ones (removed_at null); update rows are never removed.
 
+/** A lesson row; an update row reads with removedAt null. */
 export type LessonRow = typeof lessons.$inferSelect;
 
-const summaryColumns = {
-  id: lessons.id,
-  sectionId: lessons.sectionId,
-  type: lessons.type,
-  title: lessons.title,
-  durationSeconds: lessons.durationSeconds,
-  pdfKey: lessons.pdfKey,
-  version: lessons.version,
-};
+function lessonFields(target: ContentTarget) {
+  const table = target.lessons;
+  return {
+    id: table.id,
+    courseId: table.courseId,
+    sectionId: table.sectionId,
+    type: table.type,
+    title: table.title,
+    sortOrder: table.sortOrder,
+    durationSeconds: table.durationSeconds,
+    videoSource: table.videoSource,
+    videoRef: table.videoRef,
+    slug: table.slug,
+    description: table.description,
+    documentBody: table.documentBody,
+    pdfKey: table.pdfKey,
+    removedAt: lessonRemovedAt(target),
+    version: table.version,
+    createdAt: table.createdAt,
+    updatedAt: table.updatedAt,
+  };
+}
 
-export type LessonSummaryRow = { [K in keyof typeof summaryColumns]: LessonRow[K] };
+function summaryFields(target: ContentTarget) {
+  const table = target.lessons;
+  return {
+    id: table.id,
+    sectionId: table.sectionId,
+    type: table.type,
+    title: table.title,
+    durationSeconds: table.durationSeconds,
+    pdfKey: table.pdfKey,
+    version: table.version,
+  };
+}
+
+export type LessonSummaryRow = Pick<LessonRow, "id" | "sectionId" | "type" | "title" | "durationSeconds" | "pdfKey" | "version">;
 
 /** The course's live lessons in order, without document bodies. */
-export function listLiveLessonSummaries(options: { db: Db; courseId: string }) {
-  const { db, courseId } = options;
+export function listLiveLessonSummaries(options: { db: Db; target: ContentTarget; courseId: string }): Promise<LessonSummaryRow[]> {
+  const { db, target, courseId } = options;
+  const table = target.lessons;
   return db
-    .select(summaryColumns)
-    .from(lessons)
-    .where(and(eq(lessons.courseId, courseId), isNull(lessons.removedAt)))
-    .orderBy(asc(lessons.sortOrder), asc(lessons.id))
+    .select(summaryFields(target))
+    .from(table)
+    .where(and(eq(table.courseId, courseId), lessonIsLive(target)))
+    .orderBy(asc(table.sortOrder), asc(table.id))
+    .all();
+}
+
+/** The course's live lessons, whole rows, in position order (an update's review and publish). */
+export function listLiveLessonsOfCourse(options: { db: Db; target: ContentTarget; courseId: string }): Promise<LessonRow[]> {
+  const { db, target, courseId } = options;
+  const table = target.lessons;
+  return db
+    .select(lessonFields(target))
+    .from(table)
+    .where(and(eq(table.courseId, courseId), lessonIsLive(target)))
+    .orderBy(asc(table.sortOrder), asc(table.id))
     .all();
 }
 
 /** The section's live lesson ids in order. */
-export function listLiveLessonIdsOfSection(options: { db: Db; sectionId: string }) {
-  const { db, sectionId } = options;
+export function listLiveLessonIdsOfSection(options: { db: Db; target: ContentTarget; sectionId: string }) {
+  const { db, target, sectionId } = options;
+  const table = target.lessons;
   return db
-    .select({ id: lessons.id })
-    .from(lessons)
-    .where(and(eq(lessons.sectionId, sectionId), isNull(lessons.removedAt)))
-    .orderBy(asc(lessons.sortOrder), asc(lessons.id))
+    .select({ id: table.id })
+    .from(table)
+    .where(and(eq(table.sectionId, sectionId), lessonIsLive(target)))
+    .orderBy(asc(table.sortOrder), asc(table.id))
     .all();
 }
 
-const fileColumns = { id: lessons.id, version: lessons.version, pdfKey: lessons.pdfKey, documentBody: lessons.documentBody };
+function fileFields(target: ContentTarget) {
+  const table = target.lessons;
+  return { id: table.id, version: table.version, pdfKey: table.pdfKey, documentBody: table.documentBody };
+}
+
+export interface LessonFiles {
+  id: string;
+  version: number;
+  pdfKey: string | null;
+  documentBody: string | null;
+}
 
 /** Files of every lesson in a section, removed ones too (for deleting them from R2 with the section). */
-export function listLessonFilesOfSection(options: { db: Db; sectionId: string }) {
-  const { db, sectionId } = options;
-  return db.select(fileColumns).from(lessons).where(eq(lessons.sectionId, sectionId)).all();
+export function listLessonFilesOfSection(options: { db: Db; target: ContentTarget; sectionId: string }): Promise<LessonFiles[]> {
+  const { db, target, sectionId } = options;
+  return db.select(fileFields(target)).from(target.lessons).where(eq(target.lessons.sectionId, sectionId)).all();
 }
 
 /** Files of every lesson in a course, removed ones too (for deleting them from R2 with the course). */
-export function listLessonFilesOfCourse(options: { db: Db; courseId: string }) {
-  const { db, courseId } = options;
-  return db.select(fileColumns).from(lessons).where(eq(lessons.courseId, courseId)).all();
+export function listLessonFilesOfCourse(options: { db: Db; target: ContentTarget; courseId: string }): Promise<LessonFiles[]> {
+  const { db, target, courseId } = options;
+  return db.select(fileFields(target)).from(target.lessons).where(eq(target.lessons.courseId, courseId)).all();
 }
 
 /** Files of these lessons, removed ones too, by lesson id (the daily job's unsaved upload check). */
-export async function listLessonFilesByIds(options: { db: Db; ids: string[] }) {
-  const { db, ids } = options;
+export async function listLessonFilesByIds(options: { db: Db; target: ContentTarget; ids: string[] }): Promise<LessonFiles[]> {
+  const { db, target, ids } = options;
   if (ids.length === 0) return [];
-  return db.select(fileColumns).from(lessons).where(inArray(lessons.id, ids)).all();
+  return db.select(fileFields(target)).from(target.lessons).where(inArray(target.lessons.id, ids)).all();
 }
 
-export function findLesson(options: { db: Db; id: string }) {
-  const { db, id } = options;
-  return db.select().from(lessons).where(eq(lessons.id, id)).get();
+export function findLesson(options: { db: Db; target: ContentTarget; id: string }): Promise<LessonRow | undefined> {
+  const { db, target, id } = options;
+  return db.select(lessonFields(target)).from(target.lessons).where(eq(target.lessons.id, id)).get();
 }
 
-function nextSortOrder(sectionId: string) {
-  return sql<number>`(select coalesce(max(${lessons.sortOrder}) + 1, 0) from ${lessons} where ${lessons.sectionId} = ${sectionId})`;
+function nextSortOrder(target: ContentTarget, sectionId: string) {
+  const table = target.lessons;
+  return sql<number>`(select coalesce(max(${table.sortOrder}) + 1, 0) from ${table} where ${table.sectionId} = ${sectionId})`;
 }
 
 export interface InsertLessonOptions {
   db: Db;
+  target: ContentTarget;
   id: string;
   courseId: string;
   sectionId: string;
@@ -92,8 +148,8 @@ export interface InsertLessonOptions {
  * comes from the title (decision 0054); the lesson's address is its id.
  */
 export function insertLessonStatement(options: InsertLessonOptions) {
-  const { db, id, courseId, sectionId, type, title, durationSeconds, videoSource, videoRef, documentBody, description, now } = options;
-  return db.insert(lessons).values({
+  const { db, target, id, courseId, sectionId, type, title, durationSeconds, videoSource, videoRef, documentBody, description, now } = options;
+  return db.insert(target.lessons).values({
     id,
     courseId,
     sectionId,
@@ -105,7 +161,7 @@ export function insertLessonStatement(options: InsertLessonOptions) {
     videoSource,
     videoRef,
     documentBody,
-    sortOrder: nextSortOrder(sectionId),
+    sortOrder: nextSortOrder(target, sectionId),
     createdAt: now,
     updatedAt: now,
   });
@@ -115,12 +171,13 @@ export function insertLessonStatement(options: InsertLessonOptions) {
  * Marks a quiz lesson changed. Guarded for one row, it proves inside the batch that the lesson is a live quiz
  * lesson of this course (used when a question is added to it).
  */
-export function touchLiveQuizLessonStatement(options: { db: Db; id: string; courseId: string; now: number }) {
-  const { db, id, courseId, now } = options;
+export function touchLiveQuizLessonStatement(options: { db: Db; target: ContentTarget; id: string; courseId: string; now: number }) {
+  const { db, target, id, courseId, now } = options;
+  const table = target.lessons;
   return db
-    .update(lessons)
+    .update(table)
     .set({ updatedAt: now })
-    .where(and(eq(lessons.id, id), eq(lessons.courseId, courseId), eq(lessons.type, "quiz"), isNull(lessons.removedAt)));
+    .where(and(eq(table.id, id), eq(table.courseId, courseId), eq(table.type, "quiz"), lessonIsLive(target)));
 }
 
 export interface LessonChanges {
@@ -138,6 +195,7 @@ export interface LessonChanges {
 
 export interface UpdateLessonOptions {
   db: Db;
+  target: ContentTarget;
   id: string;
   expectedVersion: number;
   changes: LessonChanges;
@@ -146,33 +204,37 @@ export interface UpdateLessonOptions {
 
 /** Changes one live row only if the version still matches. */
 export function updateLessonStatement(options: UpdateLessonOptions) {
-  const { db, id, expectedVersion, changes, now } = options;
+  const { db, target, id, expectedVersion, changes, now } = options;
+  const table = target.lessons;
   const { moveToSectionId, ...fields } = changes;
-  const move = moveToSectionId === undefined ? {} : { sectionId: moveToSectionId, sortOrder: nextSortOrder(moveToSectionId) };
+  const move = moveToSectionId === undefined ? {} : { sectionId: moveToSectionId, sortOrder: nextSortOrder(target, moveToSectionId) };
   const slug = fields.title === undefined ? {} : { slug: hiddenSlugFromTitle({ title: fields.title, fallback: "lesson" }) };
   return db
-    .update(lessons)
+    .update(table)
     .set({ ...fields, ...slug, ...move, version: expectedVersion + 1, updatedAt: now })
-    .where(and(eq(lessons.id, id), eq(lessons.version, expectedVersion), isNull(lessons.removedAt)));
+    .where(and(eq(table.id, id), eq(table.version, expectedVersion), lessonIsLive(target)));
 }
 
 export interface SetLessonOrderOptions {
   db: Db;
+  target: ContentTarget;
   id: string;
   sectionId: string;
   sortOrder: number;
 }
 
 export function setLessonOrderStatement(options: SetLessonOrderOptions) {
-  const { db, id, sectionId, sortOrder } = options;
+  const { db, target, id, sectionId, sortOrder } = options;
+  const table = target.lessons;
   return db
-    .update(lessons)
+    .update(table)
     .set({ sortOrder })
-    .where(and(eq(lessons.id, id), eq(lessons.sectionId, sectionId), isNull(lessons.removedAt)));
+    .where(and(eq(table.id, id), eq(table.sectionId, sectionId), lessonIsLive(target)));
 }
 
 export interface PlaceLessonOptions {
   db: Db;
+  target: ContentTarget;
   id: string;
   courseId: string;
   sectionId: string;
@@ -184,49 +246,53 @@ export interface PlaceLessonOptions {
  * lesson's version stays: its content did not change, and a tab editing it must not get a conflict for a move.
  */
 export function placeLessonStatement(options: PlaceLessonOptions) {
-  const { db, id, courseId, sectionId, sortOrder } = options;
+  const { db, target, id, courseId, sectionId, sortOrder } = options;
+  const table = target.lessons;
   return db
-    .update(lessons)
+    .update(table)
     .set({ sectionId, sortOrder })
-    .where(and(eq(lessons.id, id), eq(lessons.courseId, courseId), isNull(lessons.removedAt)));
+    .where(and(eq(table.id, id), eq(table.courseId, courseId), lessonIsLive(target)));
 }
 
 export interface LessonVersionOptions {
   db: Db;
+  target: ContentTarget;
   id: string;
   expectedVersion: number;
 }
 
-/** Hard delete. Learner rows on the lesson (later) restrict it. */
+/** Hard delete. Learner rows on a live lesson restrict it. */
 export function deleteLessonStatement(options: LessonVersionOptions) {
-  const { db, id, expectedVersion } = options;
-  return db
-    .delete(lessons)
-    .where(and(eq(lessons.id, id), eq(lessons.version, expectedVersion), isNull(lessons.removedAt)));
+  const { db, target, id, expectedVersion } = options;
+  const table = target.lessons;
+  return db.delete(table).where(and(eq(table.id, id), eq(table.version, expectedVersion), lessonIsLive(target)));
 }
 
-export function softRemoveLessonStatement(options: LessonVersionOptions & { now: number }) {
+/** Live lessons only: an update row is deleted instead. */
+export function softRemoveLessonStatement(options: Omit<LessonVersionOptions, "target"> & { now: number }) {
   const { db, id, expectedVersion, now } = options;
+  const table = LIVE_CONTENT.lessons;
   return db
-    .update(lessons)
+    .update(table)
     .set({ removedAt: now, version: expectedVersion + 1, updatedAt: now })
-    .where(and(eq(lessons.id, id), eq(lessons.version, expectedVersion), isNull(lessons.removedAt)));
+    .where(and(eq(table.id, id), eq(table.version, expectedVersion), lessonIsLive(LIVE_CONTENT)));
 }
 
-/** Removes every live lesson of a section, with the section's own soft remove. */
+/** Removes every live lesson of a live section, with the section's own soft remove. */
 export function softRemoveLessonsOfSectionStatement(options: { db: Db; sectionId: string; now: number }) {
   const { db, sectionId, now } = options;
+  const table = LIVE_CONTENT.lessons;
   return db
-    .update(lessons)
-    .set({ removedAt: now, version: sql`${lessons.version} + 1`, updatedAt: now })
-    .where(and(eq(lessons.sectionId, sectionId), isNull(lessons.removedAt)));
+    .update(table)
+    .set({ removedAt: now, version: sql`${table.version} + 1`, updatedAt: now })
+    .where(and(eq(table.sectionId, sectionId), lessonIsLive(LIVE_CONTENT)));
 }
 
 /**
- * Hard delete of every lesson of a course, removed ones too (a draft replaced from a course file, M22). Learner rows on
- * a lesson (progress, quiz tries) restrict it.
+ * Hard delete of every lesson of a course, removed ones too (a draft replaced from a course file, M22; an update
+ * replaced from one, M23). Learner rows on a live lesson (progress, quiz tries) restrict it.
  */
-export function deleteLessonsOfCourseStatement(options: { db: Db; courseId: string }) {
-  const { db, courseId } = options;
-  return db.delete(lessons).where(eq(lessons.courseId, courseId));
+export function deleteLessonsOfCourseStatement(options: { db: Db; target: ContentTarget; courseId: string }) {
+  const { db, target, courseId } = options;
+  return db.delete(target.lessons).where(eq(target.lessons.courseId, courseId));
 }

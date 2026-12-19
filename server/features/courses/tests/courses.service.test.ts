@@ -10,6 +10,7 @@ import { createCategory } from "#server/features/courses/categories.service";
 import { createCourse, deleteCourse, getCourseView, listCourses, removeCourseCover, updateCourse, uploadCourseCover } from "#server/features/courses/courses.service";
 import { findStoredFile } from "#server/features/courses/files.service";
 import { uploadLessonPdf } from "#server/features/courses/lessons.service";
+import { startCourseUpdate } from "#server/features/courses/course-updates.service";
 import { authorContext, buildCourse, errorOf, fileOf, PDF_BYTES, PNG_BYTES } from "./fixtures";
 
 let db: Db;
@@ -59,13 +60,15 @@ describe("courses", () => {
     expect(await errorOf(updateCourse({ ...authorContext(db), input }))).toMatchObject({ code: "CATEGORY_NOT_FOUND" });
   });
 
-  it("a published course can't lose its category", async () => {
+  it("a published course is edited only through an update (M23), which can't lose its category", async () => {
     const context = authorContext(db);
     const category = await createCategory({ ...context, input: { name: "Data", slug: "data" } });
     const course = await createCourse({ ...context, input: { title: "SQL" } });
     await db.update(courses).set({ status: "published", publishedAt: 1, categoryId: category.id }).where(eq(courses.id, course.id));
     const input = { id: course.id, expectedVersion: 1, title: "SQL", summary: "", description: "", categoryId: null };
-    expect(await errorOf(updateCourse({ ...context, input }))).toMatchObject({ code: "CATEGORY_REQUIRED", status: 400 });
+    expect(await errorOf(updateCourse({ ...context, input }))).toMatchObject({ code: "UPDATE_NOT_STARTED", status: 409 });
+    const started = await startCourseUpdate({ ...context, input: { courseId: course.id, expectedVersion: 1 } });
+    expect(await errorOf(updateCourse({ ...context, input: { ...input, expectedVersion: started.version } }))).toMatchObject({ code: "CATEGORY_REQUIRED", status: 400 });
   });
 
   it("deleting a draft removes its sections and lessons and queues its files for deletion", async () => {

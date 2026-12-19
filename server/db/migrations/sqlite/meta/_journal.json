@@ -134,6 +134,13 @@
       "when": 1797662481741,
       "tag": "0018_api_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1797671491924,
+      "tag": "0019_private_course_updates",
+      "breakpoints": true
     }
   ]
 }

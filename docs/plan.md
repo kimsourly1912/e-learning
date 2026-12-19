@@ -46,7 +46,7 @@ flowchart LR
 
 The app grows in one line from setup to launch. M15 and M16 were added on Dec 16, 2026, from
 [markdown-lessons.md](markdown-lessons.md); each is built in two sessions (part A server, part B UI) as that spec's
-session plan says. M20 (automatic addresses, Dec 18) runs before M19; M21 (optional exam, Dec 19) follows M19, and M22 (API keys, Dec 19) follows M21. The points engine (M7) is built before lessons (M8), so every completion pays points in its own write from the start.
+session plan says. M20 (automatic addresses, Dec 18) runs before M19; M21 (optional exam, Dec 19) follows M19, M22 (API keys, Dec 19) follows M21, and M23 (private course updates, Dec 19) follows M22. The points engine (M7) is built before lessons (M8), so every completion pays points in its own write from the start.
 
 ## Milestone details
 
@@ -515,6 +515,77 @@ key.
 - **Done when:** an agent with a key imports and replaces a draft from `curl`, a leaked key can do nothing else, the
   author makes and revokes keys in the app, and `pnpm check` and CI pass.
 - **Depends on:** M19 and M21.
+
+### M23. Private updates for published courses
+
+Goal: a course that has left draft gets one private update: start it, edit every tab, review it, publish it in one
+batch. Learners see the published version until then and keep their progress, addresses, points, certificates and
+open exam tries. Decisions [0050](decisions/0050-review-private-course-updates-before-publishing.md) and
+[0059](decisions/0059-private-course-updates-in-update-tables.md).
+
+Owner's decisions (Dec 19, 2026): (1) update tables that reuse the live ids; (2) a course that has left draft is edited
+only through an update, started with Start update (no direct live saves); (3) an API key with `course:replace` can
+write a published course's update, matched by title; publishing stays the author's; (4) Review lists added, changed
+(field names) and removed items, the exam pool size before and after, readiness problems and warnings; no text diff in
+v1; (5) adding or removing a lesson warns with the count of learners still in progress, and publish is still allowed;
+(6) discard needs a confirm (UI), and updates never expire.
+
+- **Migration 0019** adds only: `course_updates` (PK `course_id`, cascade from `courses`; `id`; `base_version` = the
+  live course version at start; `version >= 1`; `applying` 0/1 default 0; `title`, `summary`, `description`,
+  `cover_key`, `category_id` restrict, `exam_enabled`, `exam_questions_per_try` with the live CHECKs; `created_at`,
+  `updated_at`), and `update_sections`, `update_lessons`, `update_questions` with the live columns and CHECKs minus
+  `removed_at`, the same composite keys inside `course_id`, cascade from `course_updates`. Triggers: any insert, update
+  or delete on an `update_*` table bumps `course_updates.version` and `updated_at`. Live guard triggers: an insert or
+  update on live `sections`, `lessons` or `questions` raises while the course has a `course_updates` row with
+  `applying = 0`. Old code never makes an update row, so this is safe mid-deploy. Checked on local D1.
+- **Same ids:** start copies the live rows (removed rows are not copied) with their ids and versions; anything new gets
+  its final id when made. The sections, lessons, questions and exam pool repositories take a content target (live or
+  update) and share the column definitions, so the update tables can't drift.
+- **Procedures (author):** `courseUpdate.start` (courseId, expectedVersion of the live course; `INSERT ... SELECT`; 409
+  when one is open; drafts refused), `courseUpdate.get`, `courseUpdate.review`, `courseUpdate.publish` (courseId,
+  expectedVersion of the update), `courseUpdate.discard` (courseId, expectedVersion). Every author edit procedure
+  (details, cover, sections, arrange, lessons, PDFs, images, documents, questions, exam settings) writes the update when
+  the course has left draft, and refuses with 409 `UPDATE_NOT_STARTED` when none is open. Author reads (`course.get`,
+  `lesson.get`, question lists, exam pool, document preview) return the update's content when one is open. Draft
+  courses work exactly as before. Inside an update the pool size and quiz rules are free, as in a draft; publish checks
+  them.
+- **Publish, one `runBatch`:** (1) set `applying = 1` where the version is the expected one, `applying = 0`,
+  `base_version` equals the live course version and the readiness rules hold on the update tables (`publish.rules` and
+  the SQL guard; the exam pool only with `exam_enabled = 1`); zero rows is 409 `VERSION_CONFLICT` or `COURSE_NOT_READY`
+  with the list; (2) the course row from the update, version on, status unchanged; (3) set-based statements: live rows
+  whose columns differ are updated (version on), new rows inserted, live rows the update lacks get `removed_at`, and so
+  do the questions of removed lessons and sections; unchanged rows keep their version; (4) outbox R2 deletes for files
+  only the old live course used and old render trees of changed lessons; (5) audit `courseUpdate.publish` with counts;
+  (6) the `course_updates` row deleted. Set-based only; tested on a 200-lesson course.
+- **Review:** course detail fields changed; sections, lessons and questions as added, changed (field names) or removed;
+  the exam pool before and after; readiness problems; warnings for lessons added or removed with the number of learners
+  in progress (`course_progress` started, not completed). It returns the update version it describes.
+- **Files:** folders stay keyed by course and lesson id, shared by live and update rows; new uploads get new names. A
+  file is public only when a live row points at it (as before); the author can also read files the update points at.
+  Saves inside an update queue no R2 deletes; publish deletes what only the old live course used; discard deletes what
+  only the update used. The daily upload sweep counts update rows as owners. Update render trees go under the update's
+  id prefix, and the sweep deletes the prefixes of updates that are gone.
+- **API:** `course:replace` (and the app's Replace from course file) on a published or unpublished course writes its
+  update, starting one if none is open; on a draft it works as before. A course file has no ids, so sections are matched
+  by title, lessons by title and type, quiz questions by prompt within their matched lesson and exam questions by
+  prompt, in order; matched rows keep their ids, the rest are added or removed. A lesson renamed in the file counts as
+  removed plus added, and its learners lose progress on it; Review shows it as a removal. The replace route's
+  `expectedVersion` is the update's version when one is open, else the course's. A key can never publish or discard.
+  SKILL.md and llms.txt say so.
+- **Scope (part A, server):** decision 0059, migration, repositories, services, procedures, files, API, spec, data-model
+  and security updates, tests. No pages.
+- **Scope (part B, UI):** a read-only view of a left-draft course with Start update; an update banner on every tab; the
+  author's preview of the update; a Review screen with Publish update (sends the reviewed version; reloads on 409) and
+  Discard with a confirm; e2e for each; docs/current-state.md.
+- **Tests:** start copies ids, a second start 409; a learner sees live content while the author sees the update; every
+  author write leaves live rows unchanged, and the trigger refuses a direct live write; publish keeps ids and progress,
+  adds, soft-removes with points kept and bumps only changed rows; a stale review and failed readiness change nothing;
+  an open exam try is graded on its copy and new tries use the new pool; update files are private before publish;
+  publish and discard queue the right deletes; the sweep keeps update files; API replace keeps matched ids and shows a
+  renamed lesson as removed. Every guard proven by removing it.
+- **Done when:** the author updates a published course privately and publishes it in one step, learners keep their
+  history, and `pnpm check` and CI pass.
+- **Depends on:** M22.
 
 ## Handing a milestone to Claude Code
 

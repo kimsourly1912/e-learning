@@ -44,6 +44,8 @@ export interface StoreDocumentTreeOptions {
   files: FileStore;
   lessonId: string;
   version: number;
+  /** The open update the lesson belongs to (M23): its tree goes under the update's id. */
+  updateId?: string;
   tree: DocumentTree;
   requestId?: string;
 }
@@ -53,8 +55,8 @@ export interface StoreDocumentTreeOptions {
  * it is logged, never thrown. Written after the commit, so a save that lost a version race never writes a tree.
  */
 export async function storeDocumentTree(options: StoreDocumentTreeOptions) {
-  const { files, lessonId, version, tree, requestId } = options;
-  const key = documentTreeKey({ lessonId, version });
+  const { files, lessonId, version, updateId, tree, requestId } = options;
+  const key = documentTreeKey({ lessonId, version, updateId });
   try {
     await files.put(key, new TextEncoder().encode(JSON.stringify(tree)), "application/json");
   } catch (error) {
@@ -71,6 +73,8 @@ export interface LoadDocumentTreeOptions {
   files: FileStore;
   lessonId: string;
   version: number;
+  /** The open update the lesson belongs to (M23). */
+  updateId?: string;
   /** The stored Markdown of that version, to rebuild from when the tree is missing. */
   markdown: string;
   /** Store a rebuilt tree (default). False for a caller that is about to bump the version and store its own. */
@@ -84,8 +88,8 @@ export interface LoadDocumentTreeOptions {
  * Markdown, the refused parts are left out, never shown.
  */
 export async function loadDocumentTree(options: LoadDocumentTreeOptions): Promise<DocumentTree> {
-  const { files, lessonId, version, markdown, persist = true, requestId } = options;
-  const key = documentTreeKey({ lessonId, version });
+  const { files, lessonId, version, updateId, markdown, persist = true, requestId } = options;
+  const key = documentTreeKey({ lessonId, version, updateId });
   try {
     const blob = await files.get(key);
     if (blob) {
@@ -96,6 +100,6 @@ export async function loadDocumentTree(options: LoadDocumentTreeOptions): Promis
     logError("document tree read failed", error, { requestId, key });
   }
   const { tree } = await prepareDocument({ markdown, lessonId });
-  if (persist) await storeDocumentTree({ files, lessonId, version, tree, requestId });
+  if (persist) await storeDocumentTree({ files, lessonId, version, updateId, tree, requestId });
   return tree;
 }

@@ -26,8 +26,8 @@ describe("isFileKeySaved", () => {
   const pdf = `lesson-pdfs/${OWNER}/${FILE}.pdf`;
   const image = `lesson-images/${OWNER}/${FILE}.png`;
   const owners: FileOwnerRows = {
-    covers: new Map([[OWNER, cover]]),
-    lessons: new Map([[OWNER, { pdfKey: pdf, imageKeys: [image] }]]),
+    covers: new Map([[OWNER, [cover]]]),
+    lessons: new Map([[OWNER, { pdfKeys: [pdf], imageKeys: [image] }]]),
   };
   const saved = (key: string) => isFileKeySaved(key, parseFileKey(key)!, owners);
 

@@ -143,3 +143,31 @@ export function invalidCourseStateError(message: string) {
 export function imageMissingError(srcs: string[]) {
   return appError("IMAGE_MISSING", { status: 409, message: "An image in this document is no longer stored", data: { srcs } });
 }
+
+/**
+ * A course that has left draft is edited only through its private update (M23, decision 0059): start one first (Start
+ * update). Also when the update was published or discarded while this edit was on its way.
+ */
+export function updateNotStartedError() {
+  return appError("UPDATE_NOT_STARTED", { status: 409, message: "Start an update to edit this course" });
+}
+
+/** The course already has an open update (one per course). */
+export function updateAlreadyOpenError() {
+  return appError("UPDATE_ALREADY_OPEN", { status: 409, message: "This course already has an update in progress" });
+}
+
+/** A draft has no update: it is edited directly until it is first published. */
+export function courseIsDraftError() {
+  return sharedError("INVALID_STATE", { message: "A draft is edited directly; updates are for published courses" });
+}
+
+/** The course has no open update to review, publish or discard. */
+export function updateNotFoundError() {
+  return appError("UPDATE_NOT_FOUND", { status: 404, message: "This course has no update in progress" });
+}
+
+/** A live write raced an update being started: the course is now edited through its update. */
+export function courseChangedError() {
+  return sharedError("VERSION_CONFLICT", { message: "The course changed; reload and try again" });
+}

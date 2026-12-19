@@ -27,6 +27,8 @@ export const courseSummaryViewSchema = v.object({
   coverUrl: v.nullable(v.string()),
   version: v.number(),
   updatedAt: v.number(),
+  /** The course has a private update in progress (M23). Title and cover here are the live ones. */
+  hasUpdate: v.boolean(),
 });
 
 export const lessonSummaryViewSchema = v.object({
@@ -47,7 +49,23 @@ export const sectionViewSchema = v.object({
   lessons: v.array(lessonSummaryViewSchema),
 });
 
-/** One course with its live sections and lessons, in order. Removed ones are left out. */
+/** A course's private update (M23, decision 0059): open until published or discarded. */
+export const courseUpdateInfoSchema = v.object({
+  id: v.string(),
+  /** Moves on with every change to the update; publish and discard send it. */
+  version: v.number(),
+  /** The live course version the update started from. */
+  baseVersion: v.number(),
+  createdAt: v.number(),
+  updatedAt: v.number(),
+});
+
+/**
+ * One course with its live sections and lessons, in order. Removed ones are left out. While the course has an open
+ * update (M23), every field but status, access type, published date and `liveVersion` is the update's, and `version` is
+ * the update's version (send it with course-level edits); without one, a course that has left draft is shown as it is
+ * live, and every edit answers 409 UPDATE_NOT_STARTED.
+ */
 export const courseViewSchema = v.object({
   id: v.string(),
   /** Hidden, made from the title; not an address (decision 0054). */
@@ -72,7 +90,12 @@ export const courseViewSchema = v.object({
   /** Why the course can't be published yet; empty when it can. */
   publishProblems: v.array(v.picklist(PUBLISH_PROBLEMS)),
   publishedAt: v.nullable(v.number()),
+  /** The version to send with course-level edits: the update's while one is open, else the course's. */
   version: v.number(),
+  /** The live course's version: send it with publish, unpublish, delete and courseUpdate.start. */
+  liveVersion: v.number(),
+  /** The open update, or null (always null for a draft). */
+  update: v.nullable(courseUpdateInfoSchema),
   sections: v.array(sectionViewSchema),
 });
 
@@ -126,14 +149,14 @@ export const courseImportOutputSchema = v.object({
   }),
 });
 
-/** A draft replaced from a course file (M22): which draft, at which version, and the .zip. */
+/** A course replaced from a course file (M22, M23): which course, at which version (its update's when one is open), and the .zip. */
 export const courseReplaceFromFileInputSchema = v.strictObject({
   id: idSchema,
   expectedVersion: expectedVersionSchema,
   file: v.file("Choose a course file (.zip)."),
 });
 
-/** What a replace made: the same draft, its new version, and the import's notes. */
+/** What a replace made: the same course, its new version (its update's after M23), and the import's notes. */
 export const courseReplaceFromFileOutputSchema = v.object({
   courseId: v.string(),
   version: v.number(),
@@ -185,6 +208,7 @@ export const coursePublicInputSchema = v.strictObject({ id: idSchema });
 
 export type CourseSummaryView = v.InferOutput<typeof courseSummaryViewSchema>;
 export type CourseView = v.InferOutput<typeof courseViewSchema>;
+export type CourseUpdateInfo = v.InferOutput<typeof courseUpdateInfoSchema>;
 export type SectionView = v.InferOutput<typeof sectionViewSchema>;
 export type LessonSummaryView = v.InferOutput<typeof lessonSummaryViewSchema>;
 export type CourseCreateInput = v.InferOutput<typeof courseCreateInputSchema>;
@@ -217,9 +241,11 @@ export const courseContract = {
    */
   import: contractBase.meta({ policy: "course.import" }).input(courseImportInputSchema).output(courseImportOutputSchema),
   /**
-   * Replaces a draft with a course file (M22, decision 0058): the course keeps its id; its details, cover, sections,
-   * lessons and questions become the file's, all with new ids, and its version moves on. 400 COURSE_FILE_INVALID as
-   * import; 409 COURSE_NOT_DRAFT for a published or unpublished course; 409 VERSION_CONFLICT with `currentVersion`.
+   * Replaces a course's content with a course file (M22, decision 0058). A draft keeps its id; its details, cover,
+   * sections, lessons and questions become the file's, all with new ids, and its version moves on. A published or
+   * unpublished course gets the file in its private update (M23, decision 0059), started if none is open: rows are
+   * matched by title, type and prompt and keep their ids; send the update's version when one is open. 400
+   * COURSE_FILE_INVALID as import; 409 VERSION_CONFLICT with `currentVersion`.
    */
   replaceFromFile: contractBase
     .meta({ policy: "course.replaceFromFile" })

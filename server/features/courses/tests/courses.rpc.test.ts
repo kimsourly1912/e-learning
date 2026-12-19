@@ -14,7 +14,7 @@ import { testContext } from "#server/testing/rpc";
 import type { Db } from "#server/utils/db";
 import { categories, courses } from "#server/db/schema/courses";
 import { SAMPLE_MANIFEST, sampleZip } from "./course-files";
-import { PDF_BYTES, PNG_BYTES } from "./fixtures";
+import { buildPublishableCourse, PDF_BYTES, PNG_BYTES } from "./fixtures";
 
 // The author area through the real router and the app's own oRPC client, files included (multipart).
 
@@ -221,18 +221,40 @@ describe("course.replaceFromFile over RPC (M22)", () => {
       .rejects.toMatchObject({ code: "VERSION_CONFLICT", status: 409, data: { currentVersion: 2 } });
   });
 
-  it("a published course is refused (409 COURSE_NOT_DRAFT); learners and visitors by policy", async () => {
+  it("a published course gets the file in its update (M23), then the update's version; learners and visitors by policy", async () => {
     const { client } = clientFor();
     const { courseId } = await client.course.import({ file: zipFile(sampleZip()) });
     const [category] = await db.insert(categories).values({ id: crypto.randomUUID(), slug: "db", name: "DB", createdAt: 1, updatedAt: 1 }).returning();
     await db.update(courses).set({ status: "published", categoryId: category!.id, publishedAt: 1 }).where(eq(courses.id, courseId));
+    const first = await client.course.replaceFromFile({ id: courseId, expectedVersion: 1, file: zipFile(sampleZip()) });
+    const view = await client.course.get({ id: courseId });
+    expect(view).toMatchObject({ liveVersion: 1, version: first.version, update: { version: first.version, baseVersion: 1 } });
     await expect(client.course.replaceFromFile({ id: courseId, expectedVersion: 1, file: zipFile(sampleZip()) }))
-      .rejects.toMatchObject({ code: "COURSE_NOT_DRAFT", status: 409 });
+      .rejects.toMatchObject({ code: "VERSION_CONFLICT", status: 409, data: { currentVersion: first.version } });
 
     const learner = { kind: "user", userId: "learner-1", emailVerified: true, isAuthor: false } as const;
     await expect(clientFor(createMemoryFileStore(), learner).client.course.replaceFromFile({ id: courseId, expectedVersion: 1, file: zipFile(sampleZip()) }))
       .rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(clientFor(createMemoryFileStore(), { kind: "visitor" }).client.course.replaceFromFile({ id: courseId, expectedVersion: 1, file: zipFile(sampleZip()) }))
       .rejects.toMatchObject({ code: "UNAUTHENTICATED" });
+  });
+});
+
+describe("courseUpdate over RPC (M23)", () => {
+  it("starts, edits, reviews and publishes an update; the review's version is what publish sends", async () => {
+    const { client } = clientFor();
+    const built = await buildPublishableCourse(db, { key: "rpc-update" });
+    const live = await client.course.publish({ id: built.courseId, expectedVersion: built.version });
+    await expect(client.lesson.get({ id: built.videoId }).then((lesson) => client.lesson.update({ id: lesson.id, expectedVersion: lesson.version, title: "x", durationSeconds: 60, video: { source: "youtube", ref: "dQw4w9WgXcQ" } })))
+      .rejects.toMatchObject({ code: "UPDATE_NOT_STARTED", status: 409 });
+
+    const started = await client.courseUpdate.start({ courseId: built.courseId, expectedVersion: live.liveVersion });
+    expect(await client.courseUpdate.get({ courseId: built.courseId })).toMatchObject({ version: started.version, baseVersion: live.liveVersion });
+    await client.course.update({ id: built.courseId, expectedVersion: started.version, title: "Renamed", summary: "", description: "", categoryId: built.categoryId });
+    const review = await client.courseUpdate.review({ courseId: built.courseId });
+    expect(review).toMatchObject({ courseFields: ["title"], problems: [], warnings: [] });
+    const published = await client.courseUpdate.publish({ courseId: built.courseId, expectedVersion: review.version });
+    expect(published).toMatchObject({ title: "Renamed", update: null, version: live.liveVersion + 1 });
+    await expect(client.courseUpdate.discard({ courseId: built.courseId, expectedVersion: 1 })).rejects.toMatchObject({ code: "UPDATE_NOT_FOUND", status: 404 });
   });
 });

@@ -24,6 +24,7 @@ import { runBatch } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
 import {
   AUTHOR,
+  addEmptyQuiz,
   buildLearnerCourse,
   errorOf,
   newLearner,
@@ -249,11 +250,12 @@ export function defineProgressTests(getDb: () => Db) {
     counter += 1;
     const hidden = await buildLearnerCourse(db, { key: `progress-course-${counter}` });
     await unpublish(db, hidden.courseId);
+    const emptyQuizId = await addEmptyQuiz(db, course);
 
     const result = await carryOver({
       db,
       actor: learner,
-      input: { lessonIds: [course.videoId, other.videoId, hidden.videoId, course.documentId, course.quizId, course.emptyQuizId] },
+      input: { lessonIds: [course.videoId, other.videoId, hidden.videoId, course.documentId, course.quizId, emptyQuizId] },
       now: T0,
     });
     // Only the two videos of courses the learner may open; the document, the quizzes and the unpublished course's
@@ -282,10 +284,8 @@ export function defineProgressTests(getDb: () => Db) {
   it("a removed lesson and an empty quiz are hidden and leave the finish rule", async () => {
     const { db, course, learner } = await setup();
     const page = await openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseId: course.courseId, lessonId: course.videoId, now: T0 });
-    // Video, document and the quiz with a question; the empty quiz is hidden.
     expect(page.sections.flatMap((section) => section.lessons.map((lesson) => lesson.id))).toEqual([course.videoId, course.documentId, course.quizId]);
     expect(page.lessonCount).toBe(3);
-    expect(await errorOf(openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseId: course.courseId, lessonId: course.emptyQuizId, now: T0 }))).toMatchObject({ code: "LESSON_NOT_FOUND", status: 404 });
 
     await completeDocument({ db, actor: learner, lessonId: course.documentId, now: T0 });
     expect((await openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseId: course.courseId, lessonId: course.documentId, now: T0 })).percentDone).toBe(33);
@@ -298,6 +298,12 @@ export function defineProgressTests(getDb: () => Db) {
     expect(after).toMatchObject({ lessonCount: 2, completedCount: 1, percentDone: 50 });
     expect(await errorOf(openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseId: course.courseId, lessonId: course.videoId, now: T0 }))).toMatchObject({ code: "LESSON_NOT_FOUND" });
     expect(await errorOf(beat({ db, actor: learner, lessonId: course.videoId, at: T0 + 20 * SECOND, position: 20 }))).toMatchObject({ code: "LESSON_NOT_FOUND" });
+
+    // An empty quiz (a course published before M23 may have one) is hidden and leaves the finish rule.
+    const emptyQuizId = await addEmptyQuiz(db, course);
+    expect(await openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseId: course.courseId, lessonId: course.documentId, now: T0 }))
+      .toMatchObject({ lessonCount: 2, completedCount: 1, percentDone: 50 });
+    expect(await errorOf(openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseId: course.courseId, lessonId: emptyQuizId, now: T0 }))).toMatchObject({ code: "LESSON_NOT_FOUND", status: 404 });
   });
 
   it("an unpublished course stays open to learners who started it, and only to them", async () => {

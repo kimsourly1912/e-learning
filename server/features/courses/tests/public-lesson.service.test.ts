@@ -10,7 +10,7 @@ import { documentSnippet } from "#server/features/courses/document.rules";
 import { createLesson, getLesson, removeLesson, updateLesson } from "#server/features/courses/lessons.service";
 import { createSection, removeSection } from "#server/features/courses/sections.service";
 import { courseHref, examPath, playerLessonPath, publicLessonPath } from "#shared/utils/lesson-pages";
-import { authorContext, buildPublishableCourse, errorOf } from "./fixtures";
+import { authorContext, buildPublishableCourse, changeLiveCourse, errorOf } from "./fixtures";
 
 // The public document lesson page (M16): published courses only, documents only, the visitor view with no learner
 // data, the outline's links and the description for the search snippet.
@@ -74,15 +74,19 @@ describe("lesson.getPublic", () => {
 
   it("uses the lesson's own description when it has one", async () => {
     const course = await publishedCourse();
-    const lesson = await getLesson({ db, id: course.readingId });
-    await updateLesson({ ...authorContext(db), files, input: { id: lesson.id, expectedVersion: lesson.version, title: "Reading", durationSeconds: 600, description: "Read rows with SELECT." } });
+    await changeLiveCourse(db, course.courseId, async () => {
+      const lesson = await getLesson({ db, id: course.readingId });
+      await updateLesson({ ...authorContext(db), files, input: { id: lesson.id, expectedVersion: lesson.version, title: "Reading", durationSeconds: 600, description: "Read rows with SELECT." } });
+    });
     expect((await getPublicLesson({ db, files, courseId: course.courseId, lessonId: course.readingId })).lesson.description).toBe("Read rows with SELECT.");
   });
 
   it("keeps the address after a rename: the same id serves the new title", async () => {
     const course = await publishedCourse();
-    const lesson = await getLesson({ db, id: course.readingId });
-    await updateLesson({ ...authorContext(db), files, input: { id: lesson.id, expectedVersion: lesson.version, title: "Reading, renamed", durationSeconds: 600 } });
+    await changeLiveCourse(db, course.courseId, async () => {
+      const lesson = await getLesson({ db, id: course.readingId });
+      await updateLesson({ ...authorContext(db), files, input: { id: lesson.id, expectedVersion: lesson.version, title: "Reading, renamed", durationSeconds: 600 } });
+    });
     const page = await getPublicLesson({ db, files, courseId: course.courseId, lessonId: course.readingId });
     expect(page).toMatchObject({ lesson: { title: "Reading, renamed" }, canonicalPath: addressesOf(course).reading });
   });
@@ -99,11 +103,14 @@ describe("lesson.getPublic", () => {
     // A real, public lesson id under the wrong course is not found: the pair must match.
     expect(await errorOf(getPublicLesson({ db, files, courseId: other.courseId, lessonId: course.readingId }))).toMatchObject({ code: "LESSON_NOT_FOUND", status: 404 });
 
-    const removed = await getLesson({ db, id: course.extraId });
-    await removeLesson({ ...authorContext(db), input: { id: removed.id, expectedVersion: removed.version } });
-    expect(await errorOf(getPublicLesson({ db, files, courseId: course.courseId, lessonId: removed.id }))).toMatchObject({ code: "LESSON_NOT_FOUND" });
+    await changeLiveCourse(db, course.courseId, async () => {
+      const removed = await getLesson({ db, id: course.extraId });
+      await removeLesson({ ...authorContext(db), input: { id: removed.id, expectedVersion: removed.version } });
+    });
+    expect(await errorOf(getPublicLesson({ db, files, courseId: course.courseId, lessonId: course.extraId }))).toMatchObject({ code: "LESSON_NOT_FOUND" });
 
-    await unpublishCourse({ ...authorContext(db), input: { id: course.courseId, expectedVersion: course.version } });
+    const { liveVersion } = await getCourseView({ db, id: course.courseId });
+    await unpublishCourse({ ...authorContext(db), input: { id: course.courseId, expectedVersion: liveVersion } });
     expect(await errorOf(getPublicLesson({ db, files, courseId: course.courseId, lessonId: course.readingId }))).toMatchObject({ code: "COURSE_NOT_FOUND" });
   });
 });
@@ -161,16 +168,22 @@ describe("sitemap entries", () => {
   it("leave out removed lessons, removed sections and unpublished courses", async () => {
     const context = authorContext(db);
     const course = await publishedCourse();
-    // A second section with its own document, then the section is removed.
-    const withSection = await createSection({ ...context, input: { courseId: course.courseId, title: "Later" } });
-    const later = withSection.sections.at(-1)!;
-    const inLater = await createLesson({ ...context, input: { type: "document", sectionId: later.id, title: "Later reading", durationSeconds: 60 } });
+    // A second section with its own document, then the section is removed (each published through an update, M23).
+    let later = { id: "" };
+    let inLater = { id: "" };
+    await changeLiveCourse(db, course.courseId, async () => {
+      const withSection = await createSection({ ...context, input: { courseId: course.courseId, title: "Later" } });
+      later = withSection.sections.at(-1)!;
+      inLater = await createLesson({ ...context, input: { type: "document", sectionId: later.id, title: "Later reading", durationSeconds: 60 } });
+    });
     expect((await listSitemapEntries(db)).map((entry) => entry.path)).toContain(publicLessonPath({ courseId: course.courseId, lessonId: inLater.id }));
-    const laterVersion = (await getCourseView({ db, id: course.courseId })).sections.find((section) => section.id === later.id)!.version;
-    await removeSection({ ...context, input: { id: later.id, expectedVersion: laterVersion } });
-    // A removed lesson.
-    const extra = await getLesson({ db, id: course.extraId });
-    await removeLesson({ ...context, input: { id: extra.id, expectedVersion: extra.version } });
+    await changeLiveCourse(db, course.courseId, async () => {
+      const laterVersion = (await getCourseView({ db, id: course.courseId })).sections.find((section) => section.id === later.id)!.version;
+      await removeSection({ ...context, input: { id: later.id, expectedVersion: laterVersion } });
+      // A removed lesson.
+      const extra = await getLesson({ db, id: course.extraId });
+      await removeLesson({ ...context, input: { id: extra.id, expectedVersion: extra.version } });
+    });
     // A course that was published and then unpublished.
     const gone = await publishedCourse("git");
     await unpublishCourse({ ...context, input: { id: gone.courseId, expectedVersion: gone.version } });

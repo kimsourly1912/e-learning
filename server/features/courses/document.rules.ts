@@ -22,10 +22,17 @@ export const DOCUMENT_TREE_FOLDER = "lesson-documents";
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const IMAGE_FILE_PATTERN = new RegExp(`^${UUID}\\.(png|jpg|webp)$`);
 
-/** Where a lesson's render tree for one version is stored. */
-export function documentTreeKey(options: { lessonId: string; version: number }) {
-  const { lessonId, version } = options;
-  return `${DOCUMENT_TREE_FOLDER}/${lessonId}/${version}.f${DOCUMENT_TREE_FORMAT}.json`;
+/**
+ * Where the render trees of private course updates are stored (M23): under the update's id, so the daily job deletes a
+ * gone update's trees by prefix. Never read by learners.
+ */
+export const UPDATE_TREE_FOLDER = `${DOCUMENT_TREE_FOLDER}/updates`;
+
+/** Where a lesson's render tree for one version is stored: a live lesson's, or (M23) a lesson of an open update. */
+export function documentTreeKey(options: { lessonId: string; version: number; updateId?: string }) {
+  const { lessonId, version, updateId } = options;
+  const folder = updateId === undefined ? DOCUMENT_TREE_FOLDER : `${UPDATE_TREE_FOLDER}/${updateId}`;
+  return `${folder}/${lessonId}/${version}.f${DOCUMENT_TREE_FORMAT}.json`;
 }
 
 /** An image may only show a file uploaded for this lesson: /files/lesson-images/<lessonId>/<uuid>.<ext>. */
@@ -64,9 +71,15 @@ export interface LessonFileRow {
  * version. Used when the lesson leaves (deleted or removed with its section or course).
  */
 export function lessonFileKeys(row: LessonFileRow) {
+  const keys = lessonUploadKeys(row);
+  if (row.documentBody !== null) keys.push(documentTreeKey({ lessonId: row.id, version: row.version }));
+  return keys;
+}
+
+/** The files an author uploaded that a lesson row points at: its images and PDF, without the render tree. */
+export function lessonUploadKeys(row: Omit<LessonFileRow, "version">) {
   const keys = [...markdownImageKeys({ lessonId: row.id, markdown: row.documentBody })];
   if (row.pdfKey) keys.push(row.pdfKey);
-  if (row.documentBody !== null) keys.push(documentTreeKey({ lessonId: row.id, version: row.version }));
   return keys;
 }
 

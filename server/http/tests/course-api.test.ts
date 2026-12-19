@@ -4,7 +4,7 @@ import { API_KEY_CONFIG_ID } from "#server/auth/api-key-config";
 import type { Auth } from "#server/auth/auth";
 import { auditEvents } from "#server/db/schema/audit";
 import { apikey, user } from "#server/db/schema/auth";
-import { categories, courses } from "#server/db/schema/courses";
+import { categories, courses, courseUpdates } from "#server/db/schema/courses";
 import { SAMPLE_MANIFEST, sampleZip } from "#server/features/courses/tests/course-files";
 import { API_KEY_INVALID_MESSAGE, handleCourseImport, handleCourseReplace } from "#server/http/course-api";
 import type { CourseApiOptions, CourseApiResponse } from "#server/http/course-api";
@@ -221,14 +221,22 @@ describe("POST /api/v1/courses/replace", () => {
     expect(bodyOf(response)).toEqual({ code: "VERSION_CONFLICT", status: 409, message: expect.any(String), data: { requestId: "request-1" } });
   });
 
-  it("published and unpublished courses are 409 COURSE_NOT_DRAFT", async () => {
+  it("published and unpublished courses get the file in their update (M23): started once, then its version; live untouched", async () => {
     const { key } = await makeKey({ actions: ["import", "replace"] });
     const courseId = await importedDraft(key);
     const [category] = await db.insert(categories).values({ id: crypto.randomUUID(), slug: "db", name: "DB", createdAt: START, updatedAt: START }).returning();
     for (const status of ["published", "unpublished"] as const) {
+      await db.delete(courseUpdates).where(eq(courseUpdates.courseId, courseId));
       await db.update(courses).set({ status, categoryId: category!.id, publishedAt: START }).where(eq(courses.id, courseId));
-      const response = await sendReplace({ key, courseId, version: 1 });
-      expect([response.status, bodyOf(response).code], status).toEqual([409, "COURSE_NOT_DRAFT"]);
+      const started = await sendReplace({ key, courseId, version: 1 });
+      expect(started.status, status).toBe(200);
+      const { version } = bodyOf(started) as unknown as { version: number };
+      const update = await db.select().from(courseUpdates).where(eq(courseUpdates.courseId, courseId)).get();
+      expect([update?.version, update?.baseVersion], status).toEqual([version, 1]);
+      // The next replace sends the update's version; the live course's is stale now.
+      expect((await sendReplace({ key, courseId, version: 1 })).status, status).toBe(409);
+      expect((await sendReplace({ key, courseId, version })).status, status).toBe(200);
+      expect((await db.select().from(courses).where(eq(courses.id, courseId)).get())?.version, status).toBe(1);
     }
   });
 
