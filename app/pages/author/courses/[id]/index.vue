@@ -2,7 +2,7 @@
 import type { FormErrorEvent, FormSubmitEvent } from "@nuxt/ui";
 import * as v from "valibot";
 import type { CategoryView } from "#shared/contracts/category";
-import type { CourseView } from "#shared/contracts/course";
+import type { CourseReplaceFromFileOutput, CourseView } from "#shared/contracts/course";
 import {
   COURSE_DESCRIPTION_MAX,
   COURSE_SUMMARY_MAX,
@@ -19,11 +19,13 @@ import {
   CourseImportNotice,
   CourseOutline,
   CoverPanel,
+  ReplaceFromFileDialog,
   courseAddress,
   examSwitchOnRefusedMessage,
   publishCheckDoneMessage,
   publishProblemMessage,
   useAuthorErrors,
+  useImportNotes,
 } from "~/features/authoring";
 import { courseHref, playerLessonPath } from "#shared/utils/lesson-pages";
 import { useConfirm } from "~/utils/confirm";
@@ -311,6 +313,39 @@ async function changeStatus(to: "published" | "unpublished") {
   }
 }
 
+/** "Replace from course file" (M22). Only a draft is replaced; unsaved edits would be lost, so they come first. */
+const replaceOpen = ref(false);
+const pendingNotes = useImportNotes();
+
+/** Why "Replace" is off right now, or undefined when it can be used. */
+const replaceBlockedReason = computed(() => {
+  if (hasUnsavedChanges.value) return "Save or discard your edits first";
+  if (uploading.value) return "Wait for the cover image to finish uploading";
+  return undefined;
+});
+
+async function askReplace() {
+  if (!course.value || course.value.status !== "draft" || replaceBlockedReason.value) return;
+  const confirmed = await askConfirm({
+    title: "Replace this draft from a course file?",
+    description: "This replaces all lessons, quizzes and exam questions in this draft. The course address stays the same.",
+    confirmLabel: "Choose a file",
+    icon: "i-lucide-replace",
+  });
+  if (confirmed) replaceOpen.value = true;
+}
+
+/** The draft was replaced: show the new course and what the file left to do, like after an import. */
+async function onReplaced(result: CourseReplaceFromFileOutput) {
+  try {
+    applyCourse(await useRpc().course.get({ id: courseId }), false);
+    pendingNotes.value = { courseId, notes: result.notes, replaced: true };
+    toast.add({ title: "Draft replaced from the course file" });
+  } catch (error) {
+    await report(error);
+  }
+}
+
 async function deleteCourse() {
   if (!course.value) return;
   const confirmed = await askConfirm({
@@ -441,8 +476,41 @@ onMounted(load);
             data-testid="preview-as-learner"
             @click="leaveGuard?.followDocumentLink($event)"
           />
+          <!-- Drafts only (the server refuses any other course). The reason is text, not only a tooltip. -->
+          <div
+            v-if="course.status === 'draft'"
+            class="flex flex-col items-start gap-1 sm:items-end"
+          >
+            <UButton
+              color="neutral"
+              variant="outline"
+              icon="i-lucide-replace"
+              label="Replace from course file"
+              :disabled="!!replaceBlockedReason"
+              :title="replaceBlockedReason"
+              aria-describedby="course-replace-reason"
+              data-testid="course-replace-open"
+              @click="askReplace"
+            />
+            <p
+              v-if="replaceBlockedReason"
+              id="course-replace-reason"
+              class="text-sm text-muted"
+              data-testid="course-replace-reason"
+            >
+              {{ replaceBlockedReason }}
+            </p>
+          </div>
         </template>
       </AuthorPageHeader>
+      <ReplaceFromFileDialog
+        v-model:open="replaceOpen"
+        :course-id="courseId"
+        :version="course.version"
+        :draft="course.status === 'draft'"
+        @replaced="onReplaced"
+        @stale="showLatestAfterConflict"
+      />
 
       <div
         v-if="conflict"

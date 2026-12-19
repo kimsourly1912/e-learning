@@ -4,6 +4,8 @@ import type { CourseImportOutput } from "#shared/contracts/course";
 export interface PendingImportNotes {
   courseId: string;
   notes: CourseImportOutput["notes"];
+  /** "Replace from course file" (M22) says "Replaced", an import says "Imported as a draft". */
+  replaced?: boolean;
 }
 
 /**

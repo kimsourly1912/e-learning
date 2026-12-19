@@ -227,6 +227,15 @@ Lessons pay the least, because their progress is easiest to fake.
 - Write quiz questions and build each course's exam question pool.
 - Preview a course as a learner. The preview saves no progress, and the author account never earns points, streaks, badges or a leaderboard place (agreed Dec 11, M8).
 - Review nickname reports.
+- **Decided (Dec 19, M22):** API keys for course import. The author makes keys for an AI agent, which then sends a
+  course file to import it as a new draft or to replace a draft. Each key lasts 7, 30 or 90 days (default 30, never
+  longer), is shown once, and can be revoked at any time. A key always allows import; replacing drafts is a second
+  permission, off by default. A key can't publish, delete, edit single lessons or read answers, and works only while
+  its owner is the author. At most 5 keys at a time; making one needs a sign-in in the last 24 hours. Calls are limited
+  to 20 a minute per IP and 30 per key. Every import and replace records which key sent it.
+- **Decided (Dec 19, M22):** replace a draft from a course file, in the app (Replace from course file) or with a key.
+  The draft keeps its address; its details, cover, sections, lessons and questions become the file's. Only a draft can
+  be replaced, and only from the version the caller last saw.
 - See basic stats: learners, lesson completions, exam pass rate. **Agreed (Dec 12, M13):** all time, one row per course plus a total; learners = accounts that started the course; lesson completions = done lessons (carryover included); pass rate = passed tries / closed tries (open tries left out), plus learners who passed. Deleted learners drop out.
 
 ## Business rules and edge cases

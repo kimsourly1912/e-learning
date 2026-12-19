@@ -3,6 +3,7 @@
 // files (scripts/lesson-format-build.ts); test/unit/course-format-files.test.ts fails when a committed copy differs
 // from a fresh build. Pure: takes the site address and the rate limit, returns each file's path and content.
 import { toJsonSchema } from "@valibot/to-json-schema";
+import { COURSE_API_SKILL_FILE, courseApiSkill } from "./course-api-files.ts";
 import {
   COURSE_FILE_LIMITS,
   COURSE_FILE_PROBLEM_CODES,
@@ -205,7 +206,8 @@ To write a whole course, make a course file: a .zip of one folder with \`${COURS
 
    Each problem has a \`message\` naming the file and the place (section, lesson and question by number and title).
    The check allows ${callsPerMinutePerIp} calls a minute: fix every problem of one answer first.
-4. Give the .zip to the author to import.
+4. Give the .zip to the author to import, or import it yourself with the author's API key:
+   ${url(COURSE_API_SKILL_FILE)}.
 
 Limits: ${COURSE_FILE_LIMITS.sections} sections, ${COURSE_FILE_LIMITS.lessons} lessons, ${COURSE_FILE_LIMITS.questions.toLocaleString("en-US")} questions (${COURSE_FILE_LIMITS.questionsPerQuiz} per quiz), ${COURSE_FILE_LIMITS.images} images of up to 2 MB, a 10 MB zip.
 
@@ -240,15 +242,19 @@ export interface BuildCourseFormatFilesOptions {
   siteUrl: string;
   /** Calls a minute per IP that production's RATE_LIMIT_COURSE_FORMAT allows (wrangler.jsonc). */
   callsPerMinutePerIp: number;
+  /** Calls a minute per IP that production's RATE_LIMIT_API allows (the course import API, M22). */
+  apiCallsPerMinutePerIp: number;
 }
 
 /** Every public course format file, by path from the repository root: text, or bytes for the example's images. */
 export function buildCourseFormatFiles(options: BuildCourseFormatFilesOptions): Record<string, string | Uint8Array> {
-  const { siteUrl, callsPerMinutePerIp } = options;
+  const { siteUrl, callsPerMinutePerIp, apiCallsPerMinutePerIp } = options;
   const limits = { requestBytes: COURSE_FILE_LIMITS.packageBytes, callsPerMinutePerIp, maxProblems: COURSE_FILE_LIMITS.problems };
   return {
     [COURSE_FORMAT_FILES.manifest]: `${JSON.stringify(manifest({ siteUrl, limits }), null, 2)}\n`,
     [COURSE_FORMAT_FILES.schema]: `${JSON.stringify(courseJsonSchema(), null, 2)}\n`,
     ...exampleFiles(),
+    // The agent skill for the course import API (M22, decision 0058).
+    [COURSE_API_SKILL_FILE]: courseApiSkill({ siteUrl, checkCallsPerMinutePerIp: callsPerMinutePerIp, apiCallsPerMinutePerIp }),
   };
 }

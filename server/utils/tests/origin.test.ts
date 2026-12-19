@@ -1,3 +1,4 @@
+import { COURSE_IMPORT_API_PATH, COURSE_REPLACE_API_PATH } from "#shared/api-keys";
 import { describe, expect, it } from "vitest";
 import { isAllowedOrigin } from "#server/utils/origin";
 import { COURSE_FORMAT_CHECK_PATH } from "#shared/documents/course-file";
@@ -59,6 +60,27 @@ describe("isAllowedOrigin", () => {
       ["POST", `${COURSE_FORMAT_CHECK_PATH}/`],
       ["POST", "/api/course-format/v2/check"],
       ["POST", "/rpc/course/import"],
+    ] as const) {
+      expect(isAllowedOrigin({ method, origin: undefined, host, path: other }), `${method} ${other}`).toBe(false);
+    }
+  });
+
+  it("lets a POST to the course import API through with any Origin or none, on its two exact paths only (M22)", () => {
+    for (const path of [COURSE_IMPORT_API_PATH, COURSE_REPLACE_API_PATH, `${COURSE_REPLACE_API_PATH}?courseId=x&expectedVersion=1`]) {
+      for (const origin of [undefined, "https://evil.example"]) {
+        expect(isAllowedOrigin({ method: "POST", origin, host, path }), `${path} ${origin}`).toBe(true);
+      }
+    }
+    for (const [method, other] of [
+      ["PUT", COURSE_IMPORT_API_PATH],
+      ["DELETE", COURSE_REPLACE_API_PATH],
+      ["POST", `${COURSE_IMPORT_API_PATH}/`],
+      ["POST", "/api/v1/courses/publish"],
+      ["POST", "/api/v1/courses/delete"],
+      ["POST", "/api/v1/courses"],
+      ["POST", "/api/v2/courses/import"],
+      ["POST", "/rpc/course/replaceFromFile"],
+      ["POST", "/rpc/apiKey/create"],
     ] as const) {
       expect(isAllowedOrigin({ method, origin: undefined, host, path: other }), `${method} ${other}`).toBe(false);
     }

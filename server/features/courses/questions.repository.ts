@@ -259,3 +259,12 @@ export function softRemoveQuestionsOfSectionStatement(options: { db: Db; section
     .set(bumpRemoved(now))
     .where(and(isNull(questions.removedAt), or(eq(questions.sectionId, sectionId), inArray(questions.lessonId, lessonIds))));
 }
+
+/**
+ * Hard delete of every question of a course, removed ones too (a draft replaced from a course file, M22). Exam tries
+ * that copied a question restrict it.
+ */
+export function deleteQuestionsOfCourseStatement(options: { db: Db; courseId: string }) {
+  const { db, courseId } = options;
+  return db.delete(questions).where(eq(questions.courseId, courseId));
+}

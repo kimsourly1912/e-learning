@@ -16,6 +16,7 @@ import {
   lessonFrontMatterSchema,
   writeLessonFile,
 } from "#shared/documents/lesson-file";
+import { courseApiLlmsSection } from "./course-api-files.ts";
 import { courseLlmsSection, courseSkillSection } from "./course-format-files.ts";
 
 /** The day lesson/v1 began: every block in the catalog then is listed as added on it. */
@@ -301,8 +302,8 @@ ${problemList()}
 ${courseSkillSection({ siteUrl, callsPerMinutePerIp: courseCallsPerMinutePerIp })}`;
 }
 
-function llms(options: { siteUrl: string; limits: CheckLimits; courseCallsPerMinutePerIp: number }) {
-  const { siteUrl, limits, courseCallsPerMinutePerIp } = options;
+function llms(options: { siteUrl: string; limits: CheckLimits; courseCallsPerMinutePerIp: number; apiCallsPerMinutePerIp: number }) {
+  const { siteUrl, limits, courseCallsPerMinutePerIp, apiCallsPerMinutePerIp } = options;
   const url = (path: string) => `${siteUrl}/${path.replace(/^public\//, "")}`;
   return `# Lesson file format (${LESSON_FORMAT})
 
@@ -319,7 +320,8 @@ function llms(options: { siteUrl: string; limits: CheckLimits; courseCallsPerMin
 
 - POST ${siteUrl}${LESSON_FORMAT_CHECK_PATH} with the file as \`text/markdown\`, or JSON \`{ "file": "..." }\`. The answer lists problems as \`{ code, element, detail?, line? }\`; \`ok\` is true when there are none.
 
-${courseLlmsSection({ siteUrl, callsPerMinutePerIp: courseCallsPerMinutePerIp })}`;
+${courseLlmsSection({ siteUrl, callsPerMinutePerIp: courseCallsPerMinutePerIp })}
+${courseApiLlmsSection({ siteUrl, checkCallsPerMinutePerIp: courseCallsPerMinutePerIp, apiCallsPerMinutePerIp })}`;
 }
 
 export interface BuildLessonFormatFilesOptions {
@@ -331,17 +333,19 @@ export interface BuildLessonFormatFilesOptions {
   callsPerMinutePerIp: number;
   /** Calls a minute per IP that production's RATE_LIMIT_COURSE_FORMAT allows: SKILL.md and llms.txt cover courses too. */
   courseCallsPerMinutePerIp: number;
+  /** Calls a minute per IP that production's RATE_LIMIT_API allows: llms.txt names the course import API (M22). */
+  apiCallsPerMinutePerIp: number;
 }
 
 /** Every public lesson format file, by path from the repository root. */
 export function buildLessonFormatFiles(options: BuildLessonFormatFilesOptions): Record<string, string> {
-  const { blocks, siteUrl, callsPerMinutePerIp, courseCallsPerMinutePerIp } = options;
+  const { blocks, siteUrl, callsPerMinutePerIp, courseCallsPerMinutePerIp, apiCallsPerMinutePerIp } = options;
   const limits = checkLimits(callsPerMinutePerIp);
   return {
     [LESSON_FORMAT_FILES.manifest]: `${JSON.stringify(manifest({ blocks, siteUrl, limits }), null, 2)}\n`,
     [LESSON_FORMAT_FILES.frontMatterSchema]: `${JSON.stringify(frontMatterJsonSchema(), null, 2)}\n`,
     [LESSON_FORMAT_FILES.example]: example(blocks),
     [LESSON_FORMAT_FILES.skill]: skill({ blocks, siteUrl, limits, courseCallsPerMinutePerIp }),
-    [LESSON_FORMAT_FILES.llms]: llms({ siteUrl, limits, courseCallsPerMinutePerIp }),
+    [LESSON_FORMAT_FILES.llms]: llms({ siteUrl, limits, courseCallsPerMinutePerIp, apiCallsPerMinutePerIp }),
   };
 }

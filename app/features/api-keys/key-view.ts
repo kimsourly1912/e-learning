@@ -1,0 +1,26 @@
+import type { ApiKeyView } from "#shared/contracts/api-key";
+
+// Pure helpers for the key list: what to say about a key's dates.
+
+/**
+ * True when the key's expiry has passed. The server deletes an expired key only when it is used or when the next key
+ * is made, so an expired key can still be in the list: it is labelled, and revoking it removes the row.
+ */
+export function isExpired(key: Pick<ApiKeyView, "expiresAt">, now: number) {
+  return key.expiresAt <= now;
+}
+
+/** "Mon, 5 Jan 2026": a date, in the reader's language and time zone. */
+export function keyDate(timestamp: number) {
+  return new Date(timestamp).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+}
+
+/** When the key was last allowed to make a call, or "Never" while it hasn't been used. */
+export function lastUsedText(key: Pick<ApiKeyView, "lastUsedAt">) {
+  return key.lastUsedAt === null ? "Never" : keyDate(key.lastUsedAt);
+}
+
+/** The key's first characters, shown as a hint ("el_ab12cd34…"), or a dash if the row has none. */
+export function startText(key: Pick<ApiKeyView, "start">) {
+  return key.start ? `${key.start}…` : "—";
+}

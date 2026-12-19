@@ -126,6 +126,20 @@ export const courseImportOutputSchema = v.object({
   }),
 });
 
+/** A draft replaced from a course file (M22): which draft, at which version, and the .zip. */
+export const courseReplaceFromFileInputSchema = v.strictObject({
+  id: idSchema,
+  expectedVersion: expectedVersionSchema,
+  file: v.file("Choose a course file (.zip)."),
+});
+
+/** What a replace made: the same draft, its new version, and the import's notes. */
+export const courseReplaceFromFileOutputSchema = v.object({
+  courseId: v.string(),
+  version: v.number(),
+  notes: courseImportOutputSchema.entries.notes,
+});
+
 /** One lesson in the public outline. Never carries content, questions, files or author fields. */
 export const publicLessonViewSchema = v.object({
   id: v.string(),
@@ -179,6 +193,8 @@ export type CourseVersionInput = v.InferOutput<typeof courseVersionInputSchema>;
 export type CourseCoverInput = v.InferOutput<typeof courseCoverInputSchema>;
 export type CourseImportInput = v.InferOutput<typeof courseImportInputSchema>;
 export type CourseImportOutput = v.InferOutput<typeof courseImportOutputSchema>;
+export type CourseReplaceFromFileInput = v.InferOutput<typeof courseReplaceFromFileInputSchema>;
+export type CourseReplaceFromFileOutput = v.InferOutput<typeof courseReplaceFromFileOutputSchema>;
 export type PublicCourseView = v.InferOutput<typeof publicCourseViewSchema>;
 export type PublicSectionView = v.InferOutput<typeof publicSectionViewSchema>;
 export type PublicLessonView = v.InferOutput<typeof publicLessonViewSchema>;
@@ -200,6 +216,15 @@ export const courseContract = {
    * when anything in the file is wrong: nothing is saved then.
    */
   import: contractBase.meta({ policy: "course.import" }).input(courseImportInputSchema).output(courseImportOutputSchema),
+  /**
+   * Replaces a draft with a course file (M22, decision 0058): the course keeps its id; its details, cover, sections,
+   * lessons and questions become the file's, all with new ids, and its version moves on. 400 COURSE_FILE_INVALID as
+   * import; 409 COURSE_NOT_DRAFT for a published or unpublished course; 409 VERSION_CONFLICT with `currentVersion`.
+   */
+  replaceFromFile: contractBase
+    .meta({ policy: "course.replaceFromFile" })
+    .input(courseReplaceFromFileInputSchema)
+    .output(courseReplaceFromFileOutputSchema),
   /** draft or unpublished -> published, if every publish rule holds (409 COURSE_NOT_READY with the problems). */
   publish: contractBase.meta({ policy: "course.publish" }).input(courseVersionInputSchema).output(courseViewSchema),
   /** published -> unpublished. Learners who started it can still finish it (from M8). */

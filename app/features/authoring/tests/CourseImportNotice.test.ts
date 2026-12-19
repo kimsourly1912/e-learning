@@ -28,6 +28,14 @@ describe("CourseImportNotice", () => {
     expect((await mountNotice()).find("[data-testid=course-import-notice]").exists()).toBe(false);
   });
 
+  it("says Replaced after a replace from a course file, and Imported as a draft after an import", async () => {
+    const notes = { ...none, ignoredFiles: ["notes.txt"] };
+    useImportNotes().value = { courseId: "c-1", notes };
+    expect((await mountNotice()).get("[data-testid=course-import-notice]").text()).toContain("Imported as a draft");
+    useImportNotes().value = { courseId: "c-1", notes, replaced: true };
+    expect((await mountNotice()).get("[data-testid=course-import-notice]").text()).toContain("Replaced from the course file");
+  });
+
   it("names the unmatched category, what blocks publishing and the ignored files", async () => {
     useImportNotes().value = {
       courseId: "c-1",

@@ -137,7 +137,7 @@ These rules hold for every table below, so the tables don't repeat them. They fo
 
 ## Accounts and profiles
 
-Better Auth owns `user`, `session`, `account` and `verification`; the app adds one field to `user` and keeps everything else in `profiles`. Only the profiles feature writes `profiles`.
+Better Auth owns `user`, `session`, `account`, `verification` and, from M22, the API key plugin's `apikey`; the app adds one field to `user` and keeps everything else in `profiles`. Only the profiles feature writes `profiles`.
 
 ### Better Auth tables (not redesigned)
 
@@ -147,6 +147,7 @@ Better Auth owns `user`, `session`, `account` and `verification`; the app adds o
 | `session` | Database sessions in HttpOnly cookies (agreed). One added field: `absolute_expires_at` (30 days from sign-in), because Better Auth 1.7 has no absolute lifetime ([decision 0013](decisions/0013-better-auth-direct-with-absolute-session-limit.md)). Its `user_id` key cascades, so deleting a user ends every session at once. |
 | `account` | Google and email/password logins. Cascades with the user. |
 | `verification` | Email verification and password reset tokens. Cleaned up by the daily job. |
+| `apikey` | API keys for course import (M22, [decision 0058](decisions/0058-api-keys-for-course-import.md)), the `@better-auth/api-key` plugin's table in snake_case (every column its schema names, though refill, quota and metadata are unused). `key` holds the SHA-256 hash (base64url), never the key: `apikey_key_unique` on it. `reference_id` -> `user.id` on delete cascade (`apikey_reference_id_idx`), so a deleted user's keys go. `start` keeps the first 8 characters for the list. `permissions` is JSON (`{"course":["import","replace"]}`), set only by server calls: `CHECK (permissions IS NULL OR json_valid(permissions))`. `expires_at` is nullable in the plugin's schema, but `CHECK (expires_at IS NOT NULL)` makes every key expire (7, 30 or 90 days). `request_count` and `last_request` hold the per-key limit (30 calls); `last_request` is shown as last used. Revoke deletes the row; the plugin deletes an expired key on its next use. Migration 0018. |
 
 ### `profiles`
 
@@ -629,7 +630,9 @@ after `sent_at` and dead rows 30 days after `created_at`; an account deletion de
 
 #### `audit_events`
 
-Your author actions (publish, unpublish, remove, certificate name fix) and account deletions. An `account.delete` row
+Your author actions (publish, unpublish, remove, certificate name fix, course import and replace, API key create and
+revoke) and account deletions. `course.import` and `course.replace` say where the file came from: `via: "app"`, or
+`via: "api_key"` with the key's id (M22); an API key row is named by its id only, never its key, hash or name. An `account.delete` row
 names no user (actor null, target a fresh random id, metadata counts only), and the deletion replaces the user's id in
 older rows with `deleted-user` (actor: null), so no table keeps it (owner's decision, Dec 12, M13).
 

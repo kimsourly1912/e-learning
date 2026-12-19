@@ -51,6 +51,44 @@ export function insertCourseStatement(options: InsertCourseOptions) {
     .values({ id, title, slug, summary, description, categoryId, coverKey, examQuestionsPerTry, examEnabled, createdAt: now, updatedAt: now });
 }
 
+export interface ReplaceDraftCourseOptions {
+  db: Db;
+  id: string;
+  expectedVersion: number;
+  title: string;
+  /** Left out by the course file: back to the column default (""). */
+  summary?: string;
+  description?: string;
+  categoryId: string | null;
+  coverKey: string | null;
+  examQuestionsPerTry: number;
+  examEnabled: boolean;
+  now: number;
+}
+
+/**
+ * A draft replaced from a course file (M22): every field the file sets, written over the old ones, only while the course
+ * is still a draft at this version (the batch guard checks 1 row). The id, status, access type and created_at stay.
+ */
+export function replaceDraftCourseStatement(options: ReplaceDraftCourseOptions) {
+  const { db, id, expectedVersion, title, summary, description, categoryId, coverKey, examQuestionsPerTry, examEnabled, now } = options;
+  return db
+    .update(courses)
+    .set({
+      title,
+      slug: hiddenSlugFromTitle({ title, fallback: "course" }),
+      summary: summary ?? "",
+      description: description ?? "",
+      categoryId,
+      coverKey,
+      examQuestionsPerTry,
+      examEnabled,
+      version: expectedVersion + 1,
+      updatedAt: now,
+    })
+    .where(and(eq(courses.id, id), eq(courses.version, expectedVersion), eq(courses.status, "draft")));
+}
+
 export interface CourseChanges {
   /** A new title also rewrites the hidden slug, in the same statement. */
   title?: string;

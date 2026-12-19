@@ -1,15 +1,26 @@
+import { COURSE_IMPORT_API_PATH, COURSE_REPLACE_API_PATH } from "#shared/api-keys";
 import { COURSE_FORMAT_CHECK_PATH } from "#shared/documents/course-file";
 import { LESSON_FORMAT_CHECK_PATH } from "#shared/documents/lesson-file";
 
 const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 /**
- * POSTs open to any caller, with or without an Origin: they store nothing and read no cookie, so a forged request
- * can do nothing a direct one can't. Exact paths only (no query, no variants): anything else keeps the guard.
- * - The public lesson format check (M18, decision 0052). Rate limited per IP, failing closed.
- * - The public course format check (M19, decision 0056). Rate limited per IP (its own, tighter limit), failing closed.
+ * POSTs open to any caller, with or without an Origin, because a forged cross-site request can do nothing a direct one
+ * can't. Exact paths only (the query is ignored, no other variants): anything else keeps the guard.
+ * - The public lesson format check (M18, decision 0052): stores nothing, reads no cookie. Rate limited per IP, failing
+ *   closed.
+ * - The public course format check (M19, decision 0056): the same, with its own, tighter limit.
+ * - The course import API (M22, decision 0058): it writes, but only with an API key from the Authorization header and
+ *   never reads a cookie, so the browser's ambient credentials give a forged request nothing. Another site's page
+ *   can't add an Authorization header without a CORS preflight, which nothing on this site answers. Agents call it
+ *   with no Origin. Rate limited per IP (RATE_LIMIT_API), failing closed.
  */
-export const ORIGIN_EXEMPT_POSTS: ReadonlySet<string> = new Set([LESSON_FORMAT_CHECK_PATH, COURSE_FORMAT_CHECK_PATH]);
+export const ORIGIN_EXEMPT_POSTS: ReadonlySet<string> = new Set([
+  LESSON_FORMAT_CHECK_PATH,
+  COURSE_FORMAT_CHECK_PATH,
+  COURSE_IMPORT_API_PATH,
+  COURSE_REPLACE_API_PATH,
+]);
 
 export interface OriginCheckOptions {
   method: string;

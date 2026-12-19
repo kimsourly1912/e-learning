@@ -1,14 +1,24 @@
+import { apiKey } from "@better-auth/api-key";
 import { betterAuth } from "better-auth";
 import type { BetterAuthPlugin } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { captcha } from "better-auth/plugins";
-import { account, session, user, verification } from "#server/db/schema/auth";
+import { account, apikey, session, user, verification } from "#server/db/schema/auth";
+import {
+  API_KEY_CALLS_PER_HOUR,
+  API_KEY_EXPIRY_DAYS,
+  API_KEY_NAME_MAX,
+  API_KEY_NAME_MIN,
+  API_KEY_PREFIX,
+  API_KEY_RANDOM_LENGTH,
+} from "#shared/api-keys";
 import { PASSWORD_MAX, PASSWORD_MIN } from "#shared/auth";
 import type { EmailPayload } from "#server/features/outbox";
 import { ensureProfile } from "#server/features/profiles";
 import type { Db } from "#server/utils/db";
 import { logError } from "#server/utils/log";
+import { API_KEY_CONFIG_ID, API_KEY_DISABLED_PATHS } from "./api-key-config";
 import { payOnEmailVerified } from "./email-verified";
 import { resetPasswordMessage, verifyEmailMessage } from "./emails";
 
@@ -50,6 +60,41 @@ export function absoluteSessionLimit() {
       before: [{ matcher: () => true, handler: endExpiredSession }],
     },
   } satisfies BetterAuthPlugin;
+}
+
+const HOUR_MS = 60 * 60 * 1000;
+
+/**
+ * API keys for course import (M22, decision 0058). Keys are made only by server calls (apiKey.create), which always
+ * send expiresIn and the permissions; a key is never a session (enableSessionForAPIKeys off, written out), so a key in
+ * any header is ignored by every endpoint and by the session read of /rpc.
+ */
+function courseImportApiKeys() {
+  return apiKey({
+    configId: API_KEY_CONFIG_ID,
+    defaultPrefix: API_KEY_PREFIX,
+    defaultKeyLength: API_KEY_RANDOM_LENGTH,
+    // The first characters (prefix included) stay readable in the list, so the author can tell keys apart.
+    startingCharactersConfig: { shouldStore: true, charactersLength: 8 },
+    requireName: true,
+    minimumNameLength: API_KEY_NAME_MIN,
+    maximumNameLength: API_KEY_NAME_MAX,
+    enableSessionForAPIKeys: false,
+    // Only the SHA-256 hash is stored (the plugin's default, written out).
+    disableKeyHashing: false,
+    enableMetadata: false,
+    // Rate-limit counts, expired-key deletes and last-used times are written before the answer, not after it.
+    deferUpdates: false,
+    // In days. No default: the service always sends one of 7, 30 or 90 days, and the table refuses a key without one.
+    keyExpiration: {
+      defaultExpiresIn: null,
+      disableCustomExpiresTime: false,
+      minExpiresIn: Math.min(...API_KEY_EXPIRY_DAYS),
+      maxExpiresIn: Math.max(...API_KEY_EXPIRY_DAYS),
+    },
+    // Per key, in the key's row (requestCount, lastRequest). Better Auth's global limiter stays off (rateLimit below).
+    rateLimit: { enabled: true, timeWindow: HOUR_MS, maxRequests: API_KEY_CALLS_PER_HOUR },
+  });
 }
 
 export interface GoogleCredentials {
@@ -109,11 +154,12 @@ export function createAuth(options: CreateAuthOptions) {
     basePath: "/api/auth",
     secret,
     trustedOrigins: [baseURL],
-    database: drizzleAdapter(db, { provider: "sqlite", schema: { user, session, account, verification } }),
+    database: drizzleAdapter(db, { provider: "sqlite", schema: { user, session, account, verification, apikey } }),
     telemetry: { enabled: false },
     // Rate limits are Workers rate-limit bindings in server/middleware/20.rate-limit.ts, shared by every
     // isolate. Better Auth's own limiter keeps counts in one isolate's memory, so it is off.
     rateLimit: { enabled: false },
+    disabledPaths: [...API_KEY_DISABLED_PATHS],
     emailAndPassword: {
       enabled: true,
       // Learners study right away; verification gates points, the leaderboard and certificates (spec).
@@ -169,6 +215,7 @@ export function createAuth(options: CreateAuthOptions) {
         endpoints: CAPTCHA_ENDPOINTS,
         siteVerifyURLOverride: turnstileVerifyUrl,
       }),
+      courseImportApiKeys(),
     ],
   });
 }

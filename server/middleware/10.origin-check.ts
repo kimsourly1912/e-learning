@@ -3,7 +3,8 @@ import { sendApiError } from "#server/utils/send-api-error";
 import { isAllowedOrigin } from "#server/utils/origin";
 
 // Refuses writes from other sites (see isAllowedOrigin). Runs for every route, the API and auth included, except the
-// exact paths in ORIGIN_EXEMPT_POSTS (the public lesson format check, which stores nothing and reads no cookie).
+// exact paths in ORIGIN_EXEMPT_POSTS (the public format checks, which store nothing and read no cookie, and the course
+// import API, which reads only an API key from the Authorization header).
 export default defineEventHandler((event) => {
   const allowed = isAllowedOrigin({
     method: event.method,

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The white bar under the header on every author page (docs/design/new-look.md, section 2): three tabs, no label
+// The white bar under the header on every author page (docs/design/new-look.md, section 2): four tabs, no label
 // (removed Dec 15, 2026). Links only: the server decides who is an author.
 
 const route = useRoute();
@@ -9,6 +9,7 @@ const tabs = computed(() => [
   { label: "Courses", to: "/author", testId: "author-tab-courses", active: route.path === "/author" || route.path.startsWith("/author/courses") },
   { label: "Nickname reports", to: "/author/reports", testId: "author-tab-reports", active: route.path === "/author/reports" },
   { label: "Stats", to: "/author/stats", testId: "author-tab-stats", active: route.path === "/author/stats" },
+  { label: "API keys", to: "/author/api-keys", testId: "author-tab-api-keys", active: route.path === "/author/api-keys" },
 ]);
 </script>
 

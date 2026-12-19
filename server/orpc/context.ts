@@ -1,4 +1,5 @@
 import type { Actor } from "#server/auth/actor";
+import type { Auth } from "#server/auth/auth";
 import type { CertificateFonts } from "#server/features/certificates";
 import type { OutboxSenders } from "#server/features/outbox";
 import type { Db } from "#server/utils/db";
@@ -10,6 +11,8 @@ export interface RpcContext {
   /** From the session only, never from the client. */
   actor: Actor;
   db: Db;
+  /** Better Auth, for the few procedures that call it on the server (apiKey.create, M22). */
+  auth: Auth;
   outboxSenders: OutboxSenders;
   /** Uploaded files (R2). */
   files: FileStore;

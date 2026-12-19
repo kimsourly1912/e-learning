@@ -1,5 +1,6 @@
 import { auditEventStatement } from "#server/features/audit";
-import { runBatch } from "#server/utils/batch";
+import type { AuditMetadata } from "#server/features/audit";
+import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { BatchStep } from "#server/utils/batch";
 import { isForeignKeyViolation } from "#server/utils/db-errors";
 import type { FileStore } from "#server/utils/file-store";
@@ -36,19 +37,29 @@ import {
   unpackCoursePackage,
 } from "./course-package.rules";
 import type { PackageFiles } from "./course-package.rules";
-import { categoryNotFoundError, courseFileInvalidError } from "./courses.errors";
-import { insertCourseStatement } from "./courses.repository";
+import {
+  categoryNotFoundError,
+  courseFileInvalidError,
+  courseHasLearnersError,
+  courseNotDraftForReplaceError,
+  courseNotFoundError,
+  versionConflictError,
+} from "./courses.errors";
+import { findCourse, insertCourseStatement, replaceDraftCourseStatement } from "./courses.repository";
 import type { AuthorContext } from "./courses.types";
+import { lessonFileKeys } from "./document.rules";
 import { fileKey, fileUrl, sniffImage } from "./files.rules";
 import type { FileKind } from "./files.rules";
-import { insertLessonStatement } from "./lessons.repository";
+import { r2DeleteSteps } from "./files.service";
+import { deleteLessonsOfCourseStatement, insertLessonStatement, listLessonFilesOfCourse } from "./lessons.repository";
 import { publishProblems } from "./publish.rules";
-import { insertQuestionStatement } from "./questions.repository";
+import { deleteQuestionsOfCourseStatement, insertQuestionStatement } from "./questions.repository";
 import type { QuestionFields } from "./questions.repository";
 import { encodeQuestion } from "./questions.rules";
-import { insertSectionStatement } from "./sections.repository";
+import { deleteSectionsOfCourseStatement, insertSectionStatement } from "./sections.repository";
 
-// Import a whole course from a course file as a new draft (M19, decision 0056), and the public check of a course file.
+// Import a whole course from a course file as a new draft (M19, decision 0056), replace a draft with one (M22, decision
+// 0058), and the public check of a course file.
 // Both run the same preparation: unpack, check every part (course.json's schema, each lesson file with the lesson
 // format's reader and the save's own allowlist, each image by its bytes, each question through the editor's encoder),
 // and make the new ids. A check stops there. An import then puts the images in R2 and writes the draft in one batch;
@@ -275,8 +286,11 @@ async function checkLessonFile(options: CheckLessonFileOptions): Promise<Checked
   return { title, ...(description ? { description } : {}), minutes: minutes!, markdown };
 }
 
-/** Unpacks and checks a course file, and prepares the draft with new ids. Stores nothing. */
-async function prepareCourse(options: { bytes: Uint8Array }): Promise<Preparation> {
+/**
+ * Unpacks and checks a course file, and prepares the draft with new ids. Stores nothing. A replace passes the draft's
+ * own id, so the cover's key sits under it; everything else gets a new id either way.
+ */
+async function prepareCourse(options: { bytes: Uint8Array; courseId?: string }): Promise<Preparation> {
   const { bytes } = options;
   const none = (problems: CourseFileProblem[]): Preparation => ({ problems, course: null, ignoredFiles: [] });
   if (bytes.byteLength > COURSE_FILE_LIMITS.packageBytes) {
@@ -304,7 +318,7 @@ async function prepareCourse(options: { bytes: Uint8Array }): Promise<Preparatio
   const used = new Set<string>([COURSE_MANIFEST_NAME]);
   const images = imageChecks(files);
   const uploads = new Map<string, PackageUpload>();
-  const courseId = newId();
+  const courseId = options.courseId ?? newId();
   const manifest = read.manifest;
 
   let coverKey: string | null = null;
@@ -428,6 +442,69 @@ export interface ImportCourseOptions extends AuthorContext {
   files: FileStore;
   /** The course file, as uploaded. */
   bytes: Uint8Array;
+  /** The API key that sent the file (M22), recorded in the audit row. Left out for the app. */
+  keyId?: string;
+}
+
+/** Where a file came from, for the audit row (M22): the app, or an API key by its id. Never the key itself. */
+function viaMetadata(keyId: string | undefined): AuditMetadata {
+  return keyId === undefined ? { via: "app" } : { via: "api_key", keyId };
+}
+
+/** The draft's matched category and exam settings, the same for an import and a replace. */
+async function courseSettings(options: { db: AuthorContext["db"]; course: PreparedCourse }) {
+  const { db, course } = options;
+  const { manifest } = course;
+  const category = matchCategory({ name: manifest.category, categories: await listCategoryRows(db) });
+  const examQuestionsPerTry = manifest.examQuestionsPerTry ?? EXAM_QUESTIONS_PER_TRY_DEFAULT;
+  const examPoolSize = course.sections.reduce((sum, section) => sum + section.examQuestions.length, 0);
+  // The exam switch (M21, decision 0057): on only when the file brings exam questions. The format has no field for it.
+  const examEnabled = examPoolSize > 0;
+  return { category, examQuestionsPerTry, examPoolSize, examEnabled };
+}
+
+/** The inserts of the course's sections, lessons and questions in file order, all with new ids. */
+function contentSteps(options: { db: AuthorContext["db"]; course: PreparedCourse; now: number }) {
+  const { db, course, now } = options;
+  const steps: BatchStep[] = [];
+  for (const section of course.sections) {
+    steps.push({ statement: insertSectionStatement({ db, id: section.id, courseId: course.id, title: section.title, now }) });
+    for (const lesson of section.lessons) {
+      const { id, type, title, description, durationSeconds, videoSource, videoRef, documentBody } = lesson;
+      steps.push({ statement: insertLessonStatement({ db, id, courseId: course.id, sectionId: section.id, type, title, description, durationSeconds, videoSource, videoRef, documentBody, now }) });
+      for (const question of lesson.questions) {
+        steps.push({ statement: insertQuestionStatement({ db, id: question.id, courseId: course.id, parent: { lessonId: id }, fields: question.fields, now }) });
+      }
+    }
+    for (const question of section.examQuestions) {
+      steps.push({ statement: insertQuestionStatement({ db, id: question.id, courseId: course.id, parent: { sectionId: section.id }, fields: question.fields, now }) });
+    }
+  }
+  return steps;
+}
+
+interface ImportNotesOptions {
+  course: PreparedCourse;
+  settings: Awaited<ReturnType<typeof courseSettings>>;
+}
+
+function importNotes(options: ImportNotesOptions): ImportNotes {
+  const { course, settings } = options;
+  const { manifest } = course;
+  const { category, examQuestionsPerTry, examPoolSize, examEnabled } = settings;
+  return {
+    unmatchedCategory: manifest.category !== undefined && !category ? manifest.category : null,
+    publishProblems: publishProblems({
+      categoryId: category?.id ?? null,
+      liveLessons: countOf(course).lessons,
+      // A quiz in a course file holds at least one question (the schema).
+      quizLessonsWithoutQuestions: 0,
+      examPoolSize,
+      examQuestionsPerTry,
+      examEnabled,
+    }),
+    ...limitIgnoredFiles(course.ignoredFiles),
+  };
 }
 
 /** Puts the uploads in R2 a few at a time. Returns the keys stored, also when it throws part way (on `stored`). */
@@ -458,19 +535,15 @@ async function deleteUploads(options: { files: FileStore; keys: string[]; reques
  * nothing. The draft needn't be ready to publish: the notes say what still blocks it.
  */
 export async function importCourse(options: ImportCourseOptions) {
-  const { files, bytes, ...context } = options;
+  const { files, bytes, keyId, ...context } = options;
   const { db, actorId, requestId, now } = context;
   const prepared = await prepareCourse({ bytes });
   if (!prepared.course) throw courseFileInvalidError(limitProblems(prepared.problems));
   const course = prepared.course;
   const { manifest } = course;
 
-  const category = matchCategory({ name: manifest.category, categories: await listCategoryRows(db) });
-  const examQuestionsPerTry = manifest.examQuestionsPerTry ?? EXAM_QUESTIONS_PER_TRY_DEFAULT;
-  const counts = countOf(course);
-  const examPoolSize = course.sections.reduce((sum, section) => sum + section.examQuestions.length, 0);
-  // The exam switch (M21, decision 0057): on only when the file brings exam questions. The format has no field for it.
-  const examEnabled = examPoolSize > 0;
+  const settings = await courseSettings({ db, course });
+  const { category, examQuestionsPerTry, examEnabled } = settings;
   const steps: BatchStep[] = [
     {
       statement: insertCourseStatement({
@@ -486,32 +559,20 @@ export async function importCourse(options: ImportCourseOptions) {
         now,
       }),
     },
+    ...contentSteps({ db, course, now }),
+    {
+      statement: auditEventStatement({
+        db,
+        actorId,
+        action: "course.import",
+        targetType: "course",
+        targetId: course.id,
+        metadata: { ...viaMetadata(keyId), ...countOf(course), bytes: bytes.byteLength, ignoredFiles: course.ignoredFiles.length },
+        requestId,
+        now,
+      }),
+    },
   ];
-  for (const section of course.sections) {
-    steps.push({ statement: insertSectionStatement({ db, id: section.id, courseId: course.id, title: section.title, now }) });
-    for (const lesson of section.lessons) {
-      const { id, type, title, description, durationSeconds, videoSource, videoRef, documentBody } = lesson;
-      steps.push({ statement: insertLessonStatement({ db, id, courseId: course.id, sectionId: section.id, type, title, description, durationSeconds, videoSource, videoRef, documentBody, now }) });
-      for (const question of lesson.questions) {
-        steps.push({ statement: insertQuestionStatement({ db, id: question.id, courseId: course.id, parent: { lessonId: id }, fields: question.fields, now }) });
-      }
-    }
-    for (const question of section.examQuestions) {
-      steps.push({ statement: insertQuestionStatement({ db, id: question.id, courseId: course.id, parent: { sectionId: section.id }, fields: question.fields, now }) });
-    }
-  }
-  steps.push({
-    statement: auditEventStatement({
-      db,
-      actorId,
-      action: "course.import",
-      targetType: "course",
-      targetId: course.id,
-      metadata: { ...counts, bytes: bytes.byteLength, ignoredFiles: course.ignoredFiles.length },
-      requestId,
-      now,
-    }),
-  });
 
   const stored: string[] = [];
   try {
@@ -524,18 +585,102 @@ export async function importCourse(options: ImportCourseOptions) {
     throw error;
   }
 
-  const notes: ImportNotes = {
-    unmatchedCategory: manifest.category !== undefined && !category ? manifest.category : null,
-    publishProblems: publishProblems({
-      categoryId: category?.id ?? null,
-      liveLessons: counts.lessons,
-      // A quiz in a course file holds at least one question (the schema).
-      quizLessonsWithoutQuestions: 0,
-      examPoolSize,
-      examQuestionsPerTry,
-      examEnabled,
-    }),
-    ...limitIgnoredFiles(course.ignoredFiles),
-  };
-  return { courseId: course.id, notes };
+  // A new course starts at version 1 (the column default).
+  return { courseId: course.id, version: 1, notes: importNotes({ course, settings }) };
+}
+
+export interface ReplaceDraftCourseOptions extends ImportCourseOptions {
+  /** The draft to replace. */
+  courseId: string;
+  /** The draft's version as the caller last saw it. */
+  expectedVersion: number;
+}
+
+/**
+ * Replaces a draft with a course file (M22, decision 0058): the course keeps its id, and everything the file holds
+ * (details, cover, sections, lessons, questions, images) is written over the old content, which goes. The same
+ * all-or-nothing check as an import first (400 COURSE_FILE_INVALID, nothing saved); then the new images to R2 and one
+ * batch: the course row, guarded on draft status and `expectedVersion` (version moves on), the old questions, lessons
+ * and sections deleted, the new ones inserted with new ids, the old cover and lesson files queued for deletion, and a
+ * `course.replace` audit row. A published or unpublished course is never replaced (409 COURSE_NOT_DRAFT); a stale
+ * version gets 409 VERSION_CONFLICT with the current version (the HTTP API leaves it out).
+ */
+export async function replaceDraftCourse(options: ReplaceDraftCourseOptions) {
+  const { files, bytes, keyId, courseId, expectedVersion, ...context } = options;
+  const { db, actorId, requestId, now, afterCommit } = context;
+
+  // Cheap checks before the file is unpacked; the batch guard repeats them.
+  const current = await findCourse({ db, id: courseId });
+  if (!current) throw courseNotFoundError();
+  if (current.status !== "draft") throw courseNotDraftForReplaceError();
+  if (current.version !== expectedVersion) throw versionConflictError(current.version);
+
+  const prepared = await prepareCourse({ bytes, courseId });
+  if (!prepared.course) throw courseFileInvalidError(limitProblems(prepared.problems));
+  const course = prepared.course;
+  const { manifest } = course;
+
+  const settings = await courseSettings({ db, course });
+  const { category, examQuestionsPerTry, examEnabled } = settings;
+  const oldLessonFiles = await listLessonFilesOfCourse({ db, courseId });
+  const r2 = r2DeleteSteps({ db, keys: [current.coverKey, ...oldLessonFiles.flatMap(lessonFileKeys)], now });
+  const steps: BatchStep[] = [
+    {
+      statement: replaceDraftCourseStatement({
+        db,
+        id: courseId,
+        expectedVersion,
+        title: manifest.title,
+        summary: manifest.summary,
+        description: manifest.description,
+        categoryId: category?.id ?? null,
+        coverKey: course.coverKey,
+        examQuestionsPerTry,
+        examEnabled,
+        now,
+      }),
+      expectRows: 1,
+    },
+    // Children first; the cascades would do it too, but each delete says what goes.
+    { statement: deleteQuestionsOfCourseStatement({ db, courseId }) },
+    { statement: deleteLessonsOfCourseStatement({ db, courseId }) },
+    { statement: deleteSectionsOfCourseStatement({ db, courseId }) },
+    ...contentSteps({ db, course, now }),
+    ...r2.steps,
+    {
+      statement: auditEventStatement({
+        db,
+        actorId,
+        action: "course.replace",
+        targetType: "course",
+        targetId: courseId,
+        metadata: { ...viaMetadata(keyId), ...countOf(course), bytes: bytes.byteLength, ignoredFiles: course.ignoredFiles.length },
+        requestId,
+        now,
+      }),
+    },
+  ];
+
+  const stored: string[] = [];
+  try {
+    await putUploads({ files, uploads: course.uploads, stored });
+    await runBatch({ db, steps });
+  } catch (error) {
+    await deleteUploads({ files, keys: stored, requestId });
+    if (isBatchGuardError(error)) {
+      const latest = await findCourse({ db, id: courseId });
+      if (!latest) throw courseNotFoundError();
+      if (latest.status !== "draft") throw courseNotDraftForReplaceError();
+      throw versionConflictError(latest.version);
+    }
+    if (isForeignKeyViolation(error)) {
+      // The matched category was deleted meanwhile, or learner rows point at the old lessons (restrict keys).
+      const categories = await listCategoryRows(db);
+      if (category && !categories.some((row) => row.id === category.id)) throw categoryNotFoundError();
+      throw courseHasLearnersError();
+    }
+    throw error;
+  }
+  afterCommit(r2.ids);
+  return { courseId, version: expectedVersion + 1, notes: importNotes({ course, settings }) };
 }

@@ -396,3 +396,18 @@ Moved here unchanged from docs/current-state.md on 2026-12-14 (redesign part 4) 
   (table, totals, dash for no pass rate, empty state), and the lesson page keeps the author's edits and names the
   images ("image 2") on `IMAGE_MISSING`. `/verify/**` is `private, max-age=60` (no shared cache keeps a deleted
   learner's name). Specs: `test/e2e/account-deletion.spec.ts`, `test/e2e/smoke.spec.ts`.
+
+## M15, M16 and M18 detail
+
+Moved here unchanged from docs/current-state.md on 2026-12-19 (M22 part B) to bring it under 12 KB.
+
+- **Markdown documents (M15, PR #36):** [0046](decisions/0046-markdown-document-lessons.md),
+  [0047](decisions/0047-lesson-slugs-lock-once-public.md). `markdown.rules.ts` (Comark allowlist), Shiki tree in R2 per
+  version, `lesson.previewDocument`; UI in `app/features/documents`. Spec: `markdown-lessons.spec.ts`.
+- **Public document lessons (M16, PR #37):** server-rendered readings at `/courses/<course id>/<lesson id>`
+  (`lesson.getPublic`), one ad below, a desktop outline. Signed-in state via `learn.lessonState`. Old player URLs
+  redirect (301). Sitemap, heading ids, migration 0014. Spec: `public-lessons.spec.ts`.
+- **Public lesson format (M18, PR #42):** [0052](decisions/0052-public-lesson-format-v1.md).
+  `shared/documents/lesson-file.ts` reads/writes `lesson/v1`; `POST /api/lesson-format/v1/check` (anyone, 20/min per
+  IP); `pnpm format:build` writes `public/lesson-format/*`, `llms.txt`. `LessonFileTools`: Export/Import .md.
+  Specs: `lesson-file`, `lesson-format`.

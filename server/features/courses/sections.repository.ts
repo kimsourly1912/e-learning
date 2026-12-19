@@ -121,3 +121,12 @@ export function softRemoveSectionStatement(options: SectionVersionOptions & { no
     .set({ removedAt: now, version: expectedVersion + 1, updatedAt: now })
     .where(removableWhere(options));
 }
+
+/**
+ * Hard delete of every section of a course, removed ones too (a draft replaced from a course file, M22). Exam tries that
+ * scored a section restrict it.
+ */
+export function deleteSectionsOfCourseStatement(options: { db: Db; courseId: string }) {
+  const { db, courseId } = options;
+  return db.delete(sections).where(eq(sections.courseId, courseId));
+}

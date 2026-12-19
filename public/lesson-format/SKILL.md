@@ -116,7 +116,8 @@ To write a whole course, make a course file: a .zip of one folder with `course.j
 
    Each problem has a `message` naming the file and the place (section, lesson and question by number and title).
    The check allows 5 calls a minute: fix every problem of one answer first.
-4. Give the .zip to the author to import.
+4. Give the .zip to the author to import, or import it yourself with the author's API key:
+   https://learn.angder.app/course-format/SKILL.md.
 
 Limits: 50 sections, 200 lessons, 1,000 questions (100 per quiz), 100 images of up to 2 MB, a 10 MB zip.
 

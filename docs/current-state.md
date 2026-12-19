@@ -1,6 +1,6 @@
 # Current state
 
-Rewritten at the end of each milestone. Last update: M21 part B, optional exam UI (2026-12-19). Keep under 12 KB. The record up to M11 is in
+Rewritten at the end of each milestone. Last update: M22 part B, API keys UI (2026-12-19). Under 12 KB. The record up to M11 is in
 [history.md](history.md), an archive: grep it only for old detail.
 
 ## Built
@@ -39,7 +39,7 @@ Rewritten at the end of each milestone. Last update: M21 part B, optional exam U
 - **Final exam (M10):** tries copy their questions and keys (0028); 60 s per question, 3 tries then 24 h; a 5-minute
   sweep closes expired tries. A pass writes the certificate and `course_done` in one batch.
 - **Certificates (M11):** `{server,app}/features/certificates/`. `/verify/<id>` is SSR, `noindex` (0031). PDF
-  (pdf-lib, QR) for the owner, cached in R2. The author's `fixName` (0032) fixes a typo and drops the cached PDF. Failed exam saves retry every 5 s (60 s after a 429; 0030).
+  (pdf-lib, QR) for the owner, cached in R2. `fixName` (0032) fixes a typo and drops the cached PDF. Failed exam saves retry every 5 s (0030).
 - **Leaderboards, badges and reports (M12):** `{server,app}/features/{leaderboard,reports}/`. Weekly (Monday 00:00
   Cambodia) and all-time boards, top 50 plus you (0035); `weekly_top_10` badges; daily cap of 20 lessons (0033);
   points before verifying paid on verify (0034). Detail: [history.md](history.md#m12-and-m13-detail).
@@ -56,55 +56,50 @@ Rewritten at the end of each milestone. Last update: M21 part B, optional exam U
   (0041, `app/features/me`, e2e `signed-in-ui.spec.ts`). Still skipped: QR panel and course box on verify.
 - **Author editor:** URL tabs, leave warnings (0049), publish review, batched reorder (0048), exam pool ordering and
   conflict recovery. E2e `author.spec.ts`, `publish.spec.ts`.
-- **Error page:** `app/error.vue` (SVGs in `public/errors/`); e2e `launch.spec.ts`.
+- **Error page:** `app/error.vue` (SVGs in `public/errors/`).
 - **UI:** [design/ui-standard.md](design/ui-standard.md) (Nuxt UI, tokens, 0044), checked by `ui-standard.test`.
 - **Tests and CI:** Vitest projects unit, server (SQLite), d1 (local D1), nuxt (components); Playwright on the built
-  staging Worker. CI: parallel jobs (static, fast tests, d1 x3, e2e x4) behind `Check` and `e2e`. CI runs on the pull request only (0055);
-  `deploy-staging.yml` runs on the push to main. Every guard is proven by removing it once.
-- **Markdown documents (M15, PR #36):** [0046](decisions/0046-markdown-document-lessons.md),
-  [0047](decisions/0047-lesson-slugs-lock-once-public.md). `markdown.rules.ts` (Comark allowlist), Shiki tree in R2 per
-  version, `lesson.previewDocument`; UI in `app/features/documents`. Spec: `markdown-lessons.spec.ts`.
-- **Public document lessons (M16, PR #37):** server-rendered readings at `/courses/<course id>/<lesson id>`
-  (`lesson.getPublic`), one ad below, a desktop outline. Signed-in state via `learn.lessonState`. Old player URLs
-  redirect (301). Sitemap, heading ids, migration 0014. Spec: `public-lessons.spec.ts`.
+  staging Worker. CI: parallel jobs (static, fast tests, d1 x3, e2e x4) behind `Check` and `e2e`, on the pull request
+  only (0055); `deploy-staging.yml` runs on the push to main. A guard is proven by removing it once.
+- **Documents (M15, M16):** Markdown lessons ([0046](decisions/0046-markdown-document-lessons.md),
+  [0047](decisions/0047-lesson-slugs-lock-once-public.md)) and public readings at `/courses/<course id>/<lesson id>`.
+  Detail: [history.md](history.md#m15-m16-and-m18-detail).
 - **Visual lesson editor (M17, PR #41):** [0051](decisions/0051-visual-lesson-editor.md), the only editor since
   [0053](decisions/0053-one-visual-lesson-editor.md) (no Markdown box). Catalog in `shared/documents/blocks/`; editor in
   `app/features/documents/editor/`, loaded lazily by `LessonBodyEditor`; a block it can't hold opens locked. New
   block: [markdown-lessons.md](markdown-lessons.md#how-to-add-a-block). Spec: `visual-editor.spec.ts`.
-- **Public lesson format (M18, PR #42):** [0052](decisions/0052-public-lesson-format-v1.md).
-  `shared/documents/lesson-file.ts` reads/writes `lesson/v1`; `POST /api/lesson-format/v1/check` (anyone, 20/min per
-  IP); `pnpm format:build` writes `public/lesson-format/*`, `llms.txt`. `LessonFileTools`: Export/Import .md.
-  Specs: `lesson-file`, `lesson-format`.
+- **Public lesson format (M18):** [0052](decisions/0052-public-lesson-format-v1.md), `lesson/v1` files, `LessonFileTools`.
+  Detail: [history.md](history.md#m15-m16-and-m18-detail).
 - **Automatic addresses (M20, PR #44):** [0054](decisions/0054-addresses-use-row-ids.md). Addresses use ids
   (`lesson-pages.ts`), slugs hidden; `AuthorAddress`. Import: **Replace anyway**. `lessons.slug_locked_at` was dropped by migration 0016.
-- **Course import (M19, PR #47):** [0056](decisions/0056-course-file-v1-and-draft-import.md). A `course/v1` .zip becomes
-  a new draft (`course.import`, author; `course-import.service.ts`, fflate). `POST /api/course-format/v1/check` (anyone,
-  5/min per IP); `pnpm format:build` writes `public/course-format/`. UI: `ImportCourseDialog` (problems by file,
-  `CourseProblemList`), `CourseImportNotice` on the new Outline (`useState`, gone on reload), `/course-format` with
-  `CourseCheckBox`. Spec: `course-import`.
+- **Course import (M19):** [0056](decisions/0056-course-file-v1-and-draft-import.md). A `course/v1` .zip becomes a new
+  draft (`course.import`, `course-import.service.ts`, fflate). `POST /api/course-format/v1/check` (anyone, 5/min per
+  IP); `pnpm format:build` writes `public/course-format/`. UI: `ImportCourseDialog`, `CourseProblemList`,
+  `CourseImportNotice`, `/course-format`. Spec: `course-import`.
 - **Optional exam (M21):** [0057](decisions/0057-optional-exam-and-certificate-on-completion.md). `courses.exam_enabled`
-  (new courses off). Off: `certificate.claim` (Get certificate) after every lesson, certificate with no try; the verify
-  page says `earnedBy`. UI: switch on the author Final exam tab, `GetCertificate` in the course page aside, a
-  Certificate row in the outline and progress panel. Spec: `optional-exam.spec.ts`.
-- **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0017` in `server/db/migrations/sqlite/`.
+  (new courses off). Off: `certificate.claim` after every lesson, no try; verify page says `earnedBy`. UI: switch on
+  the Final exam tab, `GetCertificate`. Spec: `optional-exam.spec.ts`.
+- **API keys (M22):** [0058](decisions/0058-api-keys-for-course-import.md). Better Auth api-key plugin; scopes
+  `course:import` and `course:replace`; 7/30/90 days; 5 keys; `POST /api/v1/courses/{import,replace}` with a Bearer
+  key; `course.replaceFromFile`. UI: `/author/api-keys` (`app/features/api-keys`; the shown key is cleared on every close), `ReplaceFromFileDialog` on drafts only. Spec: `api-keys.spec`.
+- **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0018` in `server/db/migrations/sqlite/`.
 
 ## Waiting on the owner
 
 1. Set `E2E_YOUTUBE_VIDEO_ID` (an unlisted test video) and run the opt-in check with `E2E_YOUTUBE=1` (plan M8).
 2. M11 on staging: pass an exam, download the PDF, scan its QR. Review decisions 0029 to 0032.
 3. M12 on staging: two accounts on both boards, report and reset a nickname. Review 0033 to 0035.
-4. M13 on staging: delete a test account that holds a certificate and open its verify link. Review
-   [0036](decisions/0036-account-deletion-cleanup-and-stats.md).
+4. M13 on staging: delete a test account that holds a certificate and open its verify link. Review 0036.
 5. Earlier staging checks and reviews, if not done: [history.md](history.md).
 6. M14: everything in [launch.md](launch.md) (production resources, secrets, legal texts; ads stay off, M20),
    then one backup restore.
 7. M15 and M16 on staging: the CPU checks (warm render under 30 ms, cold under 150 ms, preview under 300 ms). Then
-   open a reading signed out by its address, and answer [open-questions.md](open-questions.md).
+   open a reading signed out by its address; answer [open-questions.md](open-questions.md).
 8. M17 on staging: edit the real lessons visually and compare the Markdown; try a phone and a screen reader.
 9. M18 on staging: export a real lesson, edit it with an agent, import it; run the check from `curl`. Review 0052.
 10. M19 on staging: the three checks in [verification.md](verification.md#m19-staging-checks-the-owner) (`pnpm course:largest`).
     Review 0056 and the course file defaults in [open-questions.md](open-questions.md).
-11. M21 on staging: turn the exam off on a course, finish its lessons, press Get certificate, open the verify link.
+11. M21 on staging: turn the exam off on a course, finish it, press Get certificate, open the verify link.
 
 ## Known gaps and notes
 
@@ -133,6 +128,4 @@ Rules and traps:
 
 ## Next
 
-M21 is ready for review (PR #48). Then API keys (0056).
-
-Private course updates (0050).
+M22 (PR #49) stays a draft until the owner asks. Then private course updates (0050).

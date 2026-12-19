@@ -17,7 +17,7 @@ export {
 } from "./player.service";
 export type { PlayerCourse, PlayerDocument, PlayerLesson, PlayerLessonContent, PlayerOutline, VisibleLessonRef } from "./player.service";
 export { checkFormatDocument, loadDocumentTree } from "./document.service";
-export { checkCoursePackage } from "./course-import.service";
+export { checkCoursePackage, importCourse, replaceDraftCourse } from "./course-import.service";
 export type { CoursePackageCheck } from "./course-import.service";
 export { lessonNotFoundError, courseNotFoundError } from "./courses.errors";
 export { lessonNeedsAccount } from "./catalog.rules";

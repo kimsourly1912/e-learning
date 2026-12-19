@@ -4,7 +4,7 @@ import type { RpcContext } from "#server/orpc/context";
 import { deliverOutboxAfterCommit } from "#server/orpc/outbox";
 import { getPublicCourse, getPublicLesson, listCatalog } from "./catalog.service";
 import { createCategory, deleteCategory, listCategories, updateCategory } from "./categories.service";
-import { importCourse } from "./course-import.service";
+import { importCourse, replaceDraftCourse } from "./course-import.service";
 import {
   createCourse,
   deleteCourse,
@@ -71,6 +71,14 @@ export const courseProcedures = {
   removeCover: os.course.removeCover.handler(async ({ context, input }) => removeCourseCover({ ...authorContext(context), input })),
   import: os.course.import.handler(async ({ context, input }) =>
     importCourse({ ...authorContext(context), files: context.files, bytes: new Uint8Array(await input.file.arrayBuffer()) })),
+  replaceFromFile: os.course.replaceFromFile.handler(async ({ context, input }) =>
+    replaceDraftCourse({
+      ...authorContext(context),
+      files: context.files,
+      courseId: input.id,
+      expectedVersion: input.expectedVersion,
+      bytes: new Uint8Array(await input.file.arrayBuffer()),
+    })),
   publish: os.course.publish.handler(async ({ context, input }) => publishCourse({ ...authorContext(context), input })),
   unpublish: os.course.unpublish.handler(async ({ context, input }) => unpublishCourse({ ...authorContext(context), input })),
   getPublic: os.course.getPublic.handler(async ({ context, input }) => getPublicCourse({ db: context.db, id: input.id })),

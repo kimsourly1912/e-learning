@@ -47,6 +47,15 @@ end line of top-level blocks, and the allowlist reports each problem once per el
 mean reading markdown-it's tokens beside Comark's tree. `line` is an optional field, so it can be added inside
 lesson/v1 without breaking files or agents. Not needed for M18 (agents fix by code, element and detail).
 
+### The per-key limit counts from the last call, not per clock hour (M22 part A, please confirm)
+
+Decided: 30 calls per key per hour, kept by the API key plugin in the key's row. The plugin (1.7.30) resets a key's
+count only when an hour has passed since its **last allowed call**, not an hour after the first call of a window. So
+30 calls spread over a day with no hour-long pause also stop at the 30th, until the key has rested for an hour. For an
+agent importing courses this is rarely reached, and it errs on the strict side. Part A ships the plugin's behavior and
+says so in the skill and llms.txt. If a true hourly window matters, the choice is a counter of our own (a small table or
+D1 row per key and hour, checked in the route before the import). Recommendation: keep the plugin's behavior.
+
 ## Answered
 
 ### What does Open do on a draft course's Address? (answered 2026-12-18, M20 part B)
