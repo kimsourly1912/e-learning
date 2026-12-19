@@ -11,6 +11,7 @@ export { default as FilePickButton } from "./FilePickButton.vue";
 export { default as ImportCourseDialog } from "./ImportCourseDialog.vue";
 export { default as LessonBodyEditor } from "./LessonBodyEditor.vue";
 export { default as LessonPreview } from "./LessonPreview.vue";
+export { default as LessonReadOnlyView } from "./LessonReadOnlyView.vue";
 export { default as LessonFileTools } from "./LessonFileTools.vue";
 export { default as LessonQuizEditor } from "./LessonQuizEditor.vue";
 export { default as NewCourseForm } from "./NewCourseForm.vue";

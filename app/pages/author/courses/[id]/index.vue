@@ -591,15 +591,17 @@ onMounted(load);
       <CourseUpdateBanner
         v-if="course.update"
         :course-id="courseId"
+        :version="course.version"
         @discarded="reloadCourse"
         @changed="showLatestAfterConflict"
+        @stale="showLatestAfterConflict"
       />
       <UAlert
         v-else-if="readOnly"
         color="neutral"
         variant="subtle"
         icon="i-lucide-lock"
-        title="This course is published, so it can't be edited directly"
+        :title="course.status === 'published' ? 'This course is published, so it can\'t be edited directly' : 'This course is unpublished, so it can\'t be edited directly'"
         :description="course.status === 'published'
           ? 'Start an update to change it. Learners keep seeing the published version until you publish your update.'
           : 'Start an update to change it. Learners keep seeing the course as it is until you publish your update.'"
@@ -924,6 +926,22 @@ onMounted(load);
               >
                 Unpublish
               </UButton>
+              <template v-else-if="course.status === 'unpublished'">
+                <UButton
+                  color="neutral"
+                  variant="outline"
+                  class="w-full justify-center"
+                  :loading="publishing"
+                  :disabled="hasUnsavedChanges || uploading"
+                  data-testid="publish-again"
+                  @click="changeStatus('published')"
+                >
+                  Publish again
+                </UButton>
+                <p class="text-sm text-muted">
+                  Publish again puts the course back in the catalog as it was before. Your update stays open.
+                </p>
+              </template>
             </div>
             <template v-else-if="course.status !== 'published'">
               <!-- Two columns of checks between a phone and the wide layout, where the card spans the page. -->

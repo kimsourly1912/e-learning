@@ -82,9 +82,10 @@ test("done when: turning the exam on in an update is free, and publishing it wit
   await page.getByTestId("update-review-link").click();
   await expect(page.getByTestId("review-problems")).toContainText("The final exam pool needs at least twice the questions per try.");
   await expect(page.getByTestId("review-exam-pool")).toContainText("3 → 3 questions");
-  // Publish update is refused, in words, and nothing changes for learners.
-  await page.getByTestId("publish-update").click();
-  await expect(page.getByTestId("review-not-ready")).toContainText("Not published");
+  // Publish update is off, with the reason shown, and nothing changes for learners. (The server's COURSE_NOT_READY for
+  // a race is covered by the component test.)
+  await expect(page.getByTestId("publish-update")).toBeDisabled();
+  await expect(page.getByTestId("publish-update-reason")).toContainText("Needs fixing");
   expect(queryLocalDb<{ exam_enabled: number }>(`select exam_enabled from courses where id = '${course.courseId}'`)[0]?.exam_enabled).toBe(0);
   expect(queryLocalDb<{ exam_enabled: number }>(`select exam_enabled from course_updates where course_id = '${course.courseId}'`)[0]?.exam_enabled).toBe(1);
   expect(withoutHandledConflicts(problems)).toEqual([]);

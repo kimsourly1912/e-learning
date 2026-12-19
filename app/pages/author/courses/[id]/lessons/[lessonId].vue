@@ -15,6 +15,7 @@ import {
   LESSON_TYPE_ICONS,
   LessonBodyEditor,
   LessonPreview,
+  LessonReadOnlyView,
   LessonFileTools,
   LessonQuizEditor,
   authoringErrorMessage,
@@ -146,9 +147,20 @@ async function leaveToCourse() {
   await (leaveGuard ? leaveGuard.withoutPrompt(leave) : leave());
 }
 
+/** The published lesson, shown read-only while the course has no update. */
+const liveLesson = ref<LessonView | null>(null);
+
 async function load() {
   await gate.load();
-  if (gate.needsUpdate.value) return;
+  if (gate.needsUpdate.value) {
+    // No update yet: the lesson is shown as learners see it, read-only (the server allows reading it).
+    try {
+      liveLesson.value = await useRpc().lesson.get({ id: lessonId });
+    } catch {
+      // The notice above still says how to get to an editor; a lesson that can't be read is not worth an error here.
+    }
+    return;
+  }
   try {
     fill(await useRpc().lesson.get({ id: lessonId }));
   } catch (error) {
@@ -204,6 +216,7 @@ async function save(event: FormSubmitEvent<LessonEditFormData>) {
       ...(lesson.value.type === "document" ? { description, documentBody: body } : {}),
     });
     fill(view);
+    void gate.load();
     await editor.value?.rebase(view.documentBody ?? "");
     conflict.value = false;
     toast.add({ title: "Lesson saved" });
@@ -286,6 +299,7 @@ function applyPdfChange(view: LessonView) {
   const ownBump = lesson.value !== null && formVersion.value === lesson.value.version;
   lesson.value = view;
   if (ownBump) formVersion.value = view.version;
+  void gate.load();
 }
 
 async function uploadPdf(file: File) {
@@ -519,24 +533,30 @@ onMounted(load);
           variant="subtle"
           :title="blocked"
         />
-        <UAlert
-          v-else-if="gate.needsUpdate.value"
-          color="neutral"
-          variant="subtle"
-          icon="i-lucide-lock"
-          title="This course is published, so its lessons can't be edited directly"
-          description="Start an update on the course page, then open the lesson from there."
-          orientation="horizontal"
-          data-testid="lesson-needs-update"
-        >
-          <template #actions>
-            <UButton
-              :to="`/author/courses/${courseId}`"
-              icon="i-lucide-arrow-left"
-              label="Back to the course"
-            />
-          </template>
-        </UAlert>
+        <template v-else-if="gate.needsUpdate.value">
+          <UAlert
+            color="neutral"
+            variant="subtle"
+            icon="i-lucide-lock"
+            :title="`This course is ${gate.status.value}, so its lessons can't be edited directly`"
+            description="Start an update on the course page, then open the lesson from there. Below is the lesson as learners see it now."
+            orientation="horizontal"
+            class="mb-6"
+            data-testid="lesson-needs-update"
+          >
+            <template #actions>
+              <UButton
+                :to="`/author/courses/${courseId}`"
+                icon="i-lucide-arrow-left"
+                label="Back to the course"
+              />
+            </template>
+          </UAlert>
+          <LessonReadOnlyView
+            v-if="liveLesson"
+            :lesson="liveLesson"
+          />
+        </template>
         <LoadingSkeleton
           v-else
           label="Loading the lesson"
@@ -557,8 +577,10 @@ onMounted(load);
         <CourseUpdateBanner
           v-if="gate.update.value"
           :course-id="courseId"
+          :version="gate.update.value.version"
           @discarded="leaveToCourse"
           @changed="leaveToCourse"
+          @stale="gate.load"
         />
         <div
           class="grid gap-6"
@@ -674,6 +696,7 @@ onMounted(load);
           class="mt-6"
           :lesson-id="lessonId"
           @lesson-version="applyQuestionOrderBump"
+          @saved="gate.load"
         />
       </div>
     </UContainer>

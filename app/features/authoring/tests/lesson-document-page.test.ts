@@ -7,7 +7,9 @@ import type { Editor } from "@tiptap/core";
 import { LessonFileTools } from "~/features/authoring";
 import LessonPage from "~/pages/author/courses/[id]/lessons/[lessonId].vue";
 
-const rpc = vi.hoisted(() => ({ lesson: { get: vi.fn(), update: vi.fn(), previewDocument: vi.fn() }, course: { get: vi.fn() }, question: { list: vi.fn() } }));
+const rpc = vi.hoisted(() => ({ lesson: { get: vi.fn(), update: vi.fn(), previewDocument: vi.fn() }, course: { get: vi.fn() }, question: { list: vi.fn() }, courseUpdate: { discard: vi.fn() } }));
+const confirm = vi.hoisted(() => vi.fn());
+vi.mock("~/utils/confirm", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/confirm")>()), useConfirm: () => confirm }));
 vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));
 const toast = vi.hoisted(() => ({ add: vi.fn() }));
 mockNuxtImport("useToast", () => () => toast);
@@ -366,7 +368,7 @@ describe("lesson page: a course that has left draft (M23)", () => {
     const wrapper = await open();
     expect(wrapper.get("[data-testid=lesson-needs-update]").text()).toContain("Start an update");
     expect(wrapper.find("[data-testid=lesson-title]").exists()).toBe(false);
-    expect(rpc.lesson.get).not.toHaveBeenCalled();
+    expect(wrapper.findComponent({ name: "UEditor" }).exists()).toBe(false);
   });
 
   it("with an open update opens the editor under the update banner", async () => {
@@ -375,5 +377,38 @@ describe("lesson page: a course that has left draft (M23)", () => {
     expect(wrapper.find("[data-testid=update-banner]").exists()).toBe(true);
     expect(wrapper.find("[data-testid=lesson-needs-update]").exists()).toBe(false);
     expect(wrapper.find("[data-testid=lesson-title]").exists()).toBe(true);
+  });
+});
+
+describe("a lesson of a published course without an update", () => {
+  it("shows the live content read-only under the Start an update notice, with no editor", async () => {
+    rpc.course.get.mockResolvedValue({ status: "published", update: null });
+    const wrapper = await open();
+    expect(wrapper.get("[data-testid=lesson-needs-update]").text()).toContain("This course is published");
+    const view = wrapper.get("[data-testid=lesson-read-only]");
+    expect(view.text()).toContain("Reading");
+    expect(rpc.lesson.previewDocument).toHaveBeenCalledWith({ id: LESSON_ID, documentBody: "## Hello\n" });
+    expect(wrapper.findComponent({ name: "UEditor" }).exists()).toBe(false);
+  });
+});
+
+describe("lesson page: Discard after the author's own save", () => {
+  it("sends the update version the save produced, so it is not taken for another tab's change", async () => {
+    const update = { id: "u-1", version: 5, baseVersion: 2, createdAt: 1, updatedAt: 2 };
+    rpc.course.get.mockResolvedValue({ status: "published", update });
+    rpc.lesson.update.mockResolvedValue({ ...lesson, version: 4, documentBody: "## Changed\n" });
+    const wrapper = await open();
+    await vi.waitFor(() => expect(wrapper.find("[data-testid=update-discard]").exists()).toBe(true));
+    await write(wrapper, "<h2>Changed</h2>");
+    // The save moved the update on to version 6; the page reads it back.
+    rpc.course.get.mockResolvedValue({ status: "published", update: { ...update, version: 6 } });
+    await submit(wrapper);
+    await vi.waitFor(() => expect(rpc.lesson.update).toHaveBeenCalled());
+    await flushPromises();
+    confirm.mockResolvedValueOnce(true);
+    rpc.courseUpdate.discard.mockResolvedValue({});
+    await wrapper.get("[data-testid=update-discard]").trigger("click");
+    await flushPromises();
+    expect(rpc.courseUpdate.discard).toHaveBeenCalledWith({ courseId: "22222222-2222-4222-8222-222222222222", expectedVersion: 6 });
   });
 });
