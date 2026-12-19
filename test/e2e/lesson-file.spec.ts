@@ -116,19 +116,17 @@ test("an edited file loads unsaved and Save stores only its body, with the file'
   expect(saved.version).toBeGreaterThan(lesson.version);
 });
 
-test("a file exported from an older version gets the 409 and Load the latest version", async ({ page }) => {
+test("a file loaded into a page another save has made stale gets the 409 and Load the latest version", async ({ page }) => {
   test.setTimeout(90_000);
   const { rpc, lesson, url } = await draftLesson(page, `c${Date.now().toString(36)}`);
   await openLesson(page, url);
   const file = await exportFile(page);
 
-  // Someone else saves a newer version after the file was exported.
+  // Someone else saves a newer version while this page is open, so the file still matches the page but not the lesson.
   const newer = await rpc.lesson.update({ id: lesson.id, expectedVersion: lesson.version, title: lesson.title, durationSeconds: 90, description: "", documentBody: `${BODY}\nAdded by someone else.\n` });
-  await page.reload();
-  await expect(page.getByTestId("lesson-file-import")).toBeEnabled();
 
   await importText(page, file.text.replace("The first paragraph.", "The old file's paragraph."));
-  await expect(page.getByTestId("lesson-file-review")).toContainText("This file is older than the lesson");
+  await expect(page.getByTestId("lesson-file-stale")).toHaveCount(0);
   await page.getByTestId("lesson-file-load").click();
   await page.getByRole("button", { name: "Save lesson" }).click();
 
