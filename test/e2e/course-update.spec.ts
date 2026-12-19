@@ -82,9 +82,10 @@ test("Discard asks first, then throws the update away and the course is the publ
 
   // The author list shows the open update.
   await goto("/author", { waitUntil: "hydration" });
-  const row = page.getByRole("listitem").filter({ has: page.getByRole("link", { name: `${course.title} (discarded)` }) });
+  // The list shows the published course, so its title is still the old one.
+  const row = page.getByRole("listitem").filter({ has: page.getByRole("link", { name: course.title, exact: true }) });
   await expect(row.getByTestId("course-has-update")).toBeVisible();
-  await row.getByRole("link", { name: `${course.title} (discarded)` }).click();
+  await row.getByRole("link", { name: course.title, exact: true }).click();
 
   // Cancel keeps it; confirm discards it.
   await page.getByTestId("update-discard").click();
