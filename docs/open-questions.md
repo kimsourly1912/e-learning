@@ -34,10 +34,6 @@ a whole-course preview of the update. A course-level preview needs new server ro
 read as a learner would see them) and a page. Left out of the M23 UI fixes. Do you want it, and should it reuse the
 player layout?
 
-Also known: on a lesson or exam page, the author's own saves move the update's version, so the first Discard after a
-save shows "changed in another tab" once (nothing is discarded; pressing again works). The pages can learn the new
-version from each save's answer if this annoys.
-
 ### Does the progress hint keep the video count? (M16 part B)
 
 Spec prompt 4 now reads "Sign up free to save your progress." The player showed "You watched 1 of 3 videos. Sign up to

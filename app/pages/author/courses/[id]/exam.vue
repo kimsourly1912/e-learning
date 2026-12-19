@@ -59,6 +59,7 @@ async function leaveToCourse() {
       <ExamQuestionPool
         :key="courseId"
         :course-id="courseId"
+        @saved="gate.load"
       />
     </template>
   </div>

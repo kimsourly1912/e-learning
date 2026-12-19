@@ -216,6 +216,7 @@ async function save(event: FormSubmitEvent<LessonEditFormData>) {
       ...(lesson.value.type === "document" ? { description, documentBody: body } : {}),
     });
     fill(view);
+    void gate.load();
     await editor.value?.rebase(view.documentBody ?? "");
     conflict.value = false;
     toast.add({ title: "Lesson saved" });
@@ -298,6 +299,7 @@ function applyPdfChange(view: LessonView) {
   const ownBump = lesson.value !== null && formVersion.value === lesson.value.version;
   lesson.value = view;
   if (ownBump) formVersion.value = view.version;
+  void gate.load();
 }
 
 async function uploadPdf(file: File) {
@@ -694,6 +696,7 @@ onMounted(load);
           class="mt-6"
           :lesson-id="lessonId"
           @lesson-version="applyQuestionOrderBump"
+          @saved="gate.load"
         />
       </div>
     </UContainer>
