@@ -177,11 +177,17 @@ test("renaming a published lesson keeps its address: the old link opens the same
   const before = await (await request.get(`${HOST}${readingPath}`)).text();
   expect(before).toContain("Reading tables");
 
-  // The author renames the reading of the published course: no slug lock refuses it (decision 0054).
+  // The author renames the reading in a private update (M23) and publishes it: no slug lock refuses it (decision 0054).
   const rpc = rpcAs(page, HOST);
+  const live = await rpc.course.get({ id: course.courseId });
+  await rpc.courseUpdate.start({ courseId: course.courseId, expectedVersion: live.liveVersion });
   const reading = await rpc.lesson.get({ id: course.readingId });
   const renamed = await rpc.lesson.update({ id: reading.id, expectedVersion: reading.version, title: "Reading rows", durationSeconds: reading.durationSeconds });
   expect(renamed.title).toBe("Reading rows");
+  // Until it is published, learners and visitors still get the old title.
+  expect(await (await request.get(`${HOST}${readingPath}`)).text()).toContain("Reading tables");
+  const update = await rpc.courseUpdate.get({ courseId: course.courseId });
+  await rpc.courseUpdate.publish({ courseId: course.courseId, expectedVersion: update.version });
 
   const response = await request.get(`${HOST}${readingPath}`);
   expect(response.status()).toBe(200);

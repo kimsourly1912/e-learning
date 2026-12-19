@@ -10,6 +10,7 @@ import { createCourse, deleteCourse, getCourseView, publishCourse, unpublishCour
 import { createLesson, getLesson, moveLesson, removeLesson, reorderLessons, updateLesson } from "#server/features/courses/lessons.service";
 import { createQuestion, removeQuestion, reorderQuestions } from "#server/features/courses/questions.service";
 import { createSection, removeSection, reorderSections } from "#server/features/courses/sections.service";
+import { publishCourseUpdate, startCourseUpdate } from "#server/features/courses/course-updates.service";
 import { authorContext, buildCourse, buildPublishableCourse, errorOf, fileOf, PNG_BYTES, singleChoice } from "./fixtures";
 
 // The Worker's driver: drizzle's D1 batch is separate code from libsql's, and D1 words constraint errors its own
@@ -102,27 +103,31 @@ describe("course authoring on local D1", () => {
     const published = await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: course.version } });
     expect(published).toMatchObject({ status: "published" });
 
-    expect(await errorOf(removeQuestion({ ...context, input: { id: course.questionIds[0]!, expectedVersion: 1 } }))).toMatchObject({ code: "EXAM_POOL_TOO_SMALL" });
-    expect(await errorOf(removeSection({ ...context, input: { id: course.sectionId, expectedVersion: 1 } }))).toMatchObject({ code: "EXAM_POOL_TOO_SMALL" });
-
-    const view = await getCourseView({ db, id: course.courseId });
-    const details = { id: view.id, expectedVersion: view.version, title: view.title, summary: "", description: "", categoryId: view.categoryId };
-    expect(await errorOf(updateCourse({ ...context, input: { ...details, examQuestionsPerTry: 11 } }))).toMatchObject({ code: "EXAM_POOL_TOO_SMALL" });
-    // Renaming once public passes and rewrites the hidden slug; the address (the id) stays. A stale tab still gets 409.
-    const renamed = await updateCourse({ ...context, input: { ...details, title: "D1 renamed" } });
-    expect(renamed).toMatchObject({ title: "D1 renamed", slug: "d1-renamed", version: view.version + 1 });
-    expect(await getPublicCourse({ db, id: course.courseId })).toMatchObject({ title: "D1 renamed" });
+    // Once published, edits go through a private update (M23): the pool rules are checked when it is published.
+    const live = await getCourseView({ db, id: course.courseId });
+    expect(await errorOf(removeQuestion({ ...context, input: { id: course.questionIds[0]!, expectedVersion: 1 } }))).toMatchObject({ code: "UPDATE_NOT_STARTED" });
+    const started = await startCourseUpdate({ ...context, input: { courseId: course.courseId, expectedVersion: live.liveVersion } });
+    const details = { id: started.id, expectedVersion: started.version, title: started.title, summary: "", description: "", categoryId: started.categoryId };
+    const raised = await updateCourse({ ...context, input: { ...details, examQuestionsPerTry: 11 } });
+    expect(raised.publishProblems).toEqual(["EXAM_POOL_TOO_SMALL"]);
+    expect(await errorOf(publishCourseUpdate({ ...context, input: { courseId: course.courseId, expectedVersion: raised.version } }))).toMatchObject({ code: "COURSE_NOT_READY" });
+    // Renaming once public rewrites the hidden slug at publish; the address (the id) stays. A stale tab still gets 409.
+    const renamed = await updateCourse({ ...context, input: { ...details, expectedVersion: raised.version, title: "D1 renamed", examQuestionsPerTry: 10 } });
+    expect(renamed.title).toBe("D1 renamed");
     expect(await errorOf(updateCourse({ ...context, input: { ...details, title: "Stale" } }))).toMatchObject({ code: "VERSION_CONFLICT", status: 409 });
     // A lesson of the published course takes the title of its neighbour.
     const reading = await getLesson({ db, id: course.documentId });
     const lessonInput = { id: reading.id, expectedVersion: reading.version, title: "Welcome", durationSeconds: 600 };
     expect(await updateLesson({ ...context, files: createMemoryFileStore().store, input: lessonInput })).toMatchObject({ title: "Welcome", slug: "welcome" });
     expect(await errorOf(updateLesson({ ...context, files: createMemoryFileStore().store, input: lessonInput }))).toMatchObject({ code: "VERSION_CONFLICT", status: 409 });
+    const afterPublish = await publishCourseUpdate({ ...context, input: { courseId: course.courseId, expectedVersion: (await getCourseView({ db, id: course.courseId })).version } });
+    expect(afterPublish).toMatchObject({ title: "D1 renamed", slug: "d1-renamed", version: live.liveVersion + 1 });
+    expect(await getPublicCourse({ db, id: course.courseId })).toMatchObject({ title: "D1 renamed" });
     // Raw SQL too: no trigger refuses a slug change any more (migration 0015).
     await db.run(sql`update courses set slug = 'd1-moved' where id = ${course.courseId}`);
     await db.run(sql`update lessons set slug = 'welcome' where id = ${course.videoId}`);
 
-    const unpublished = await unpublishCourse({ ...context, input: { id: course.courseId, expectedVersion: renamed.version } });
+    const unpublished = await unpublishCourse({ ...context, input: { id: course.courseId, expectedVersion: afterPublish.version } });
     expect(unpublished.status).toBe("unpublished");
   });
 });

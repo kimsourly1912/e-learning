@@ -115,21 +115,39 @@ describe("ReplaceFromFileDialog", () => {
     expect(submit().disabled).toBe(false);
   });
 
-  it("on COURSE_NOT_DRAFT says the course is no longer a draft and asks the page to reload", async () => {
+  it("on COURSE_NOT_DRAFT (a race: the draft was published meanwhile) says so and asks the page to reload", async () => {
     rpc.course.replaceFromFile.mockRejectedValue(new ORPCError("COURSE_NOT_DRAFT", { status: 409 }));
     const wrapper = await mountDialog();
     await pick(wrapper);
     submit().click();
     await flushPromises();
-    expect(byId("course-replace-failure")?.textContent).toContain("no longer a draft");
+    expect(byId("course-replace-failure")?.textContent).toContain("published in another tab");
     expect(stale).toHaveBeenCalledTimes(1);
   });
 
-  it("sends nothing once the page knows the course is not a draft", async () => {
-    draft.value = false;
+  it("on UPDATE_ALREADY_OPEN says an update is open and asks the page to reload", async () => {
+    rpc.course.replaceFromFile.mockRejectedValue(new ORPCError("UPDATE_ALREADY_OPEN", { status: 409 }));
     const wrapper = await mountDialog();
     await pick(wrapper);
-    expect(submit().disabled).toBe(true);
-    expect(rpc.course.replaceFromFile).not.toHaveBeenCalled();
+    submit().click();
+    await flushPromises();
+    expect(byId("course-replace-failure")?.textContent).toContain("already has an update");
+    expect(stale).toHaveBeenCalledTimes(1);
+  });
+
+  it("for a course that has left draft says the file goes into its private update, and sends the held version", async () => {
+    draft.value = false;
+    rpc.course.replaceFromFile.mockResolvedValue({ courseId: "c-1", version: 8, notes: { unmatchedCategory: null, publishProblems: [], ignoredFiles: [] } });
+    const wrapper = await mountDialog();
+    expect(document.body.textContent).toContain("private update");
+    expect(document.body.textContent).toContain("learners see nothing until you publish");
+    expect(document.body.textContent).not.toContain("replaces this draft");
+    await pick(wrapper);
+    expect(submit().disabled).toBe(false);
+    expect(submit().textContent).toContain("Replace in update");
+    submit().click();
+    await flushPromises();
+    expect(rpc.course.replaceFromFile).toHaveBeenCalledWith(expect.objectContaining({ id: "c-1", expectedVersion: 7 }));
+    expect(replaced).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,6 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { courses } from "#server/db/schema/courses";
+import { LIVE_CONTENT } from "#server/features/courses/content-target";
 import { createTestDb } from "#server/testing/db";
 import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { Db, Statement } from "#server/utils/db";
@@ -38,7 +39,7 @@ async function changesNothing(statement: Statement) {
   return false;
 }
 
-async function setStatus(courseId: string, status: "published" | "unpublished") {
+async function setStatus(courseId: string, status: "draft" | "published" | "unpublished") {
   await db.update(courses).set({ status, publishedAt: NOW }).where(eq(courses.id, courseId));
 }
 
@@ -114,7 +115,10 @@ describe("publish guards in SQL", () => {
       changesNothing(updateCourseStatement({ db, id: course.courseId, expectedVersion: await versionOf(course.courseId), changes: { examEnabled }, now: NOW }));
     await setStatus(course.courseId, "published");
     expect(await turn(true)).toBe(true);
+    // A course that has left draft takes edits only through an update (M23); the live row is added as a draft.
+    await setStatus(course.courseId, "draft");
     await createQuestion({ ...authorContext(db), input: { pool: "exam", sectionId: course.sectionId, question: singleChoice(20) } });
+    await setStatus(course.courseId, "published");
     expect(await turn(true)).toBe(false);
     await db.run(sql`update questions set removed_at = ${NOW} where course_id = ${course.courseId}`);
     expect(await turn(false)).toBe(false);
@@ -128,15 +132,17 @@ describe("exam pool guards in SQL", () => {
     const course = await buildPublishableCourse(db);
     await setStatus(course.courseId, "published");
     const first = course.questionIds[0]!;
-    expect(await changesNothing(deleteQuestionStatement({ db, id: first, expectedVersion: 1 }))).toBe(true);
+    expect(await changesNothing(deleteQuestionStatement({ target: LIVE_CONTENT, db, id: first, expectedVersion: 1 }))).toBe(true);
     expect(await changesNothing(softRemoveQuestionStatement({ db, id: first, expectedVersion: 1, now: NOW }))).toBe(true);
-    expect(await changesNothing(deleteSectionStatement({ db, id: course.sectionId, expectedVersion: 1 }))).toBe(true);
+    expect(await changesNothing(deleteSectionStatement({ target: LIVE_CONTENT, db, id: course.sectionId, expectedVersion: 1 }))).toBe(true);
     expect(await changesNothing(softRemoveSectionStatement({ db, id: course.sectionId, expectedVersion: 1, now: NOW }))).toBe(true);
 
     await setStatus(course.courseId, "unpublished");
-    expect(await changesNothing(deleteQuestionStatement({ db, id: first, expectedVersion: 1 }))).toBe(true);
+    expect(await changesNothing(deleteQuestionStatement({ target: LIVE_CONTENT, db, id: first, expectedVersion: 1 }))).toBe(true);
 
+    await setStatus(course.courseId, "draft");
     await createQuestion({ ...authorContext(db), input: { pool: "exam", sectionId: course.sectionId, question: singleChoice(21) } });
+    await setStatus(course.courseId, "unpublished");
     expect(await changesNothing(softRemoveQuestionStatement({ db, id: first, expectedVersion: 1, now: NOW }))).toBe(false);
   });
 
@@ -150,21 +156,21 @@ describe("exam pool guards in SQL", () => {
   it("a stale version, a removed question or another lesson changes no row", async () => {
     const course = await buildPublishableCourse(db, { poolSize: 1 });
     const id = course.questionIds[0]!;
-    expect(await changesNothing(updateQuestionStatement({ db, id, expectedVersion: 9, fields: FIELDS, now: NOW }))).toBe(true);
-    expect(await changesNothing(deleteQuestionStatement({ db, id, expectedVersion: 9 }))).toBe(true);
+    expect(await changesNothing(updateQuestionStatement({ target: LIVE_CONTENT, db, id, expectedVersion: 9, fields: FIELDS, now: NOW }))).toBe(true);
+    expect(await changesNothing(deleteQuestionStatement({ target: LIVE_CONTENT, db, id, expectedVersion: 9 }))).toBe(true);
     expect(await changesNothing(softRemoveQuestionStatement({ db, id, expectedVersion: 9, now: NOW }))).toBe(true);
-    expect(await changesNothing(setQuestionOrderStatement({ db, id, lessonId: course.videoId, sortOrder: 0 }))).toBe(true);
-    expect(await changesNothing(updateQuestionStatement({ db, id, expectedVersion: 1, fields: FIELDS, now: NOW }))).toBe(false);
+    expect(await changesNothing(setQuestionOrderStatement({ target: LIVE_CONTENT, db, id, lessonId: course.videoId, sortOrder: 0 }))).toBe(true);
+    expect(await changesNothing(updateQuestionStatement({ target: LIVE_CONTENT, db, id, expectedVersion: 1, fields: FIELDS, now: NOW }))).toBe(false);
     await runBatch({ db, steps: [{ statement: softRemoveQuestionStatement({ db, id, expectedVersion: 2, now: NOW }) }] });
-    expect(await changesNothing(updateQuestionStatement({ db, id, expectedVersion: 3, fields: FIELDS, now: NOW }))).toBe(true);
+    expect(await changesNothing(updateQuestionStatement({ target: LIVE_CONTENT, db, id, expectedVersion: 3, fields: FIELDS, now: NOW }))).toBe(true);
   });
 
   it("only a live quiz lesson of the course can be touched for a new question", async () => {
     const course = await buildPublishableCourse(db, { poolSize: 0 });
     const other = await buildPublishableCourse(db, { key: "other", poolSize: 0 });
-    expect(await changesNothing(touchLiveQuizLessonStatement({ db, id: course.videoId, courseId: course.courseId, now: NOW }))).toBe(true);
+    expect(await changesNothing(touchLiveQuizLessonStatement({ target: LIVE_CONTENT, db, id: course.videoId, courseId: course.courseId, now: NOW }))).toBe(true);
     const quiz = await createLesson({ ...authorContext(db), input: { type: "quiz", sectionId: course.sectionId, title: "Q", durationSeconds: 60 } });
-    expect(await changesNothing(touchLiveQuizLessonStatement({ db, id: quiz.id, courseId: other.courseId, now: NOW }))).toBe(true);
-    expect(await changesNothing(touchLiveQuizLessonStatement({ db, id: quiz.id, courseId: course.courseId, now: NOW }))).toBe(false);
+    expect(await changesNothing(touchLiveQuizLessonStatement({ target: LIVE_CONTENT, db, id: quiz.id, courseId: other.courseId, now: NOW }))).toBe(true);
+    expect(await changesNothing(touchLiveQuizLessonStatement({ target: LIVE_CONTENT, db, id: quiz.id, courseId: course.courseId, now: NOW }))).toBe(false);
   });
 });

@@ -1,0 +1,85 @@
+import { isBatchGuardError, runBatch } from "#server/utils/batch";
+import type { BatchStep } from "#server/utils/batch";
+import type { Db } from "#server/utils/db";
+import { isTriggerAbort } from "#server/utils/db-errors";
+import { LIVE_CONTENT, UPDATE_CONTENT } from "./content-target";
+import type { ContentTarget } from "./content-target";
+import { findCourseUpdate, touchOpenUpdateStatement } from "./course-updates.repository";
+import type { CourseUpdateRow } from "./course-updates.repository";
+import { courseChangedError, courseNotFoundError, updateNotStartedError } from "./courses.errors";
+import { findCourse } from "./courses.repository";
+import type { CourseRow } from "./courses.repository";
+import { findLesson } from "./lessons.repository";
+import { findQuestion } from "./questions.repository";
+import { findSection } from "./sections.repository";
+
+// Which content an author edit or read uses (M23, decision 0059). A draft is edited in the live tables, as before. A
+// course that has left draft is edited only through its open update; with none, every edit is 409 UPDATE_NOT_STARTED.
+// Author reads show the update while one is open, else the live course.
+
+export interface CourseTarget {
+  content: ContentTarget;
+  course: CourseRow;
+  /** The open update, when the content is the update's. */
+  update: CourseUpdateRow | null;
+}
+
+/** Where an author write to this course goes. 404 COURSE_NOT_FOUND; 409 UPDATE_NOT_STARTED for a course without one. */
+export async function editTargetOf(options: { db: Db; courseId: string }): Promise<CourseTarget> {
+  const target = await readTargetOf(options);
+  if (target.course.status !== "draft" && !target.update) throw updateNotStartedError();
+  return target;
+}
+
+/** Where an author read of this course comes from: its open update, else the live course. 404 COURSE_NOT_FOUND. */
+export async function readTargetOf(options: { db: Db; courseId: string }): Promise<CourseTarget> {
+  const { db, courseId } = options;
+  const course = await findCourse({ db, id: courseId });
+  if (!course) throw courseNotFoundError();
+  if (course.status === "draft") return { content: LIVE_CONTENT, course, update: null };
+  const update = await findCourseUpdate({ db, courseId });
+  return update ? { content: UPDATE_CONTENT, course, update } : { content: LIVE_CONTENT, course, update: null };
+}
+
+type ContentKind = "section" | "lesson" | "question";
+
+/**
+ * The course of a section, lesson or question by its id, found in the live tables or in an update (a row added inside
+ * an update exists only there). Undefined when neither has it.
+ */
+export async function courseIdOf(options: { db: Db; kind: ContentKind; id: string }) {
+  const { db, kind, id } = options;
+  for (const target of [LIVE_CONTENT, UPDATE_CONTENT]) {
+    const row = kind === "section"
+      ? await findSection({ db, target, id })
+      : kind === "lesson" ? await findLesson({ db, target, id }) : await findQuestion({ db, target, id });
+    if (row) return row.courseId;
+  }
+  return undefined;
+}
+
+export interface RunContentBatchOptions {
+  db: Db;
+  target: CourseTarget;
+  steps: BatchStep[];
+  now: number;
+}
+
+/**
+ * Runs an author write's batch on its target. Inside an update, a guard that the update is still open comes first; if
+ * it was published or discarded meanwhile the answer is 409 UPDATE_NOT_STARTED. A live write that a newly started
+ * update's trigger refused (COURSE_UPDATE_OPEN) is 409 VERSION_CONFLICT: the page reloads and edits the update. Any
+ * other guard failure is thrown for the service to explain.
+ */
+export async function runContentBatch(options: RunContentBatchOptions) {
+  const { db, target, steps, now } = options;
+  const courseId = target.course.id;
+  const guard: BatchStep[] = target.update ? [{ statement: touchOpenUpdateStatement({ db, courseId, now }), expectRows: 1 }] : [];
+  try {
+    await runBatch({ db, steps: [...guard, ...steps] });
+  } catch (error) {
+    if (isTriggerAbort(error, "COURSE_UPDATE_OPEN")) throw courseChangedError();
+    if (target.update && isBatchGuardError(error) && !(await findCourseUpdate({ db, courseId }))) throw updateNotStartedError();
+    throw error;
+  }
+}

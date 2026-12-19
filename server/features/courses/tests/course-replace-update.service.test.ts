@@ -1,0 +1,173 @@
+import { eq } from "drizzle-orm";
+import { beforeEach, describe, expect, it } from "vitest";
+import { courses, courseUpdates, lessons, questions, sections, updateLessons, updateQuestions, updateSections } from "#server/db/schema/courses";
+import { outboxMessages } from "#server/db/schema/outbox";
+import { createTestDb } from "#server/testing/db";
+import { createMemoryFileStore } from "#server/testing/files";
+import type { Db } from "#server/utils/db";
+import { createCategory } from "#server/features/courses/categories.service";
+import { importCourse, replaceCourseFromFile } from "#server/features/courses/course-import.service";
+import { publishCourseUpdate, reviewCourseUpdate } from "#server/features/courses/course-updates.service";
+import { getCourseView } from "#server/features/courses/courses.service";
+import { SAMPLE_MANIFEST, lessonFile, sampleFiles, sampleZip, zipOf } from "./course-files";
+import { authorContext, errorOf } from "./fixtures";
+
+// A course file replacing a course that has left draft (M23, decision 0059): the file goes into the course's private
+// update, matched to its rows by title, type and prompt so they keep their ids; the live course is untouched.
+
+let db: Db;
+
+beforeEach(async () => {
+  ({ db } = await createTestDb());
+});
+
+type Manifest = typeof SAMPLE_MANIFEST;
+
+/** The sample course, imported and then published (straight in the table: the sample's pool is small). */
+async function publishedSample() {
+  const context = authorContext(db);
+  await createCategory({ ...context, input: { name: "Databases", slug: "databases" } });
+  const { courseId } = await importCourse({ ...context, files: createMemoryFileStore().store, bytes: sampleZip() });
+  await db.update(courses).set({ status: "published", publishedAt: 1 }).where(eq(courses.id, courseId));
+  return courseId;
+}
+
+function edited(change: (manifest: Manifest) => void) {
+  const manifest = structuredClone(SAMPLE_MANIFEST) as Manifest;
+  change(manifest);
+  return manifest;
+}
+
+async function idsByTitle(courseId: string, table: typeof lessons | typeof updateLessons) {
+  const rows = await db.select({ id: table.id, title: table.title }).from(table).where(eq(table.courseId, courseId)).all();
+  return new Map(rows.map((row) => [row.title, row.id]));
+}
+
+async function liveRows(courseId: string) {
+  return {
+    course: await db.select().from(courses).where(eq(courses.id, courseId)).get(),
+    sections: await db.select().from(sections).where(eq(sections.courseId, courseId)).all(),
+    lessons: await db.select().from(lessons).where(eq(lessons.courseId, courseId)).all(),
+    questions: await db.select().from(questions).where(eq(questions.courseId, courseId)).all(),
+  };
+}
+
+function replace(options: { courseId: string; expectedVersion: number; manifest?: unknown; keyId?: string }) {
+  const { courseId, expectedVersion, manifest = SAMPLE_MANIFEST, keyId } = options;
+  return replaceCourseFromFile({ ...authorContext(db), files: createMemoryFileStore().store, bytes: sampleZip(manifest), courseId, expectedVersion, keyId });
+}
+
+describe("replacing a published course from a course file", () => {
+  it("writes the update with matched rows keeping their ids; a renamed lesson is removed plus added in Review", async () => {
+    const courseId = await publishedSample();
+    const before = await liveRows(courseId);
+    const liveLessons = await idsByTitle(courseId, lessons);
+    const manifest = edited((file) => {
+      file.title = "Intro to SQL, revised";
+      file.sections[0]!.lessons[1] = { ...file.sections[0]!.lessons[1]!, title: "Your first SELECT" } as never;
+      file.sections[0]!.examQuestions!.push({ type: "single", prompt: "Which keyword filters rows?", choices: [{ text: "WHERE", correct: true }, { text: "FROM", correct: false }] });
+    });
+
+    const result = await replace({ courseId, expectedVersion: 1, manifest, keyId: "key-1" });
+    expect(await liveRows(courseId)).toEqual(before);
+    const update = await db.select().from(courseUpdates).where(eq(courseUpdates.courseId, courseId)).get();
+    expect(update).toMatchObject({ title: "Intro to SQL, revised", baseVersion: 1, version: result.version });
+
+    // Sections, documents, the quiz and its questions, and the exam questions matched: same ids.
+    const updateLessonIds = await idsByTitle(courseId, updateLessons);
+    for (const title of ["What is SQL?", "Check yourself"].filter((name) => liveLessons.has(name))) expect(updateLessonIds.get(title)).toBe(liveLessons.get(title));
+    expect([...updateLessonIds.values()].filter((id) => [...liveLessons.values()].includes(id))).toHaveLength(liveLessons.size - 1);
+    expect((await db.select({ id: updateSections.id }).from(updateSections).all()).map((row) => row.id).sort())
+      .toEqual(before.sections.map((row) => row.id).sort());
+    const updateQuestionRows = await db.select().from(updateQuestions).where(eq(updateQuestions.courseId, courseId)).all();
+    for (const live of before.questions) {
+      // Matched and unchanged: the stored fields are kept, so publish won't count them as changed.
+      expect(updateQuestionRows.find((row) => row.id === live.id)).toMatchObject({ contentJson: live.contentJson, answerKeyJson: live.answerKeyJson, version: live.version });
+    }
+    expect(updateLessonIds.has("Your first query")).toBe(false);
+
+    const review = await reviewCourseUpdate({ db, courseId, countLearnersInProgress: async () => 3 });
+    // A course file has no ids, so its cover and images are uploaded again under new names: the cover and the
+    // document that shows an image count as changed (as a draft replace stores them anew).
+    expect(review).toMatchObject({
+      courseFields: ["title", "coverKey"],
+      sections: { added: [], changed: [], removed: [] },
+      lessons: {
+        added: [{ title: "Your first SELECT", type: "video" }],
+        changed: [{ item: { title: "What is SQL?" }, fields: ["documentBody"] }],
+        removed: [{ id: liveLessons.get("Your first query"), title: "Your first query" }],
+      },
+      questions: { added: [{ prompt: "Which keyword filters rows?", pool: "exam" }], changed: [], removed: [] },
+      warnings: [{ code: "LESSONS_ADDED", learnersInProgress: 3 }, { code: "LESSONS_REMOVED", learnersInProgress: 3 }],
+    });
+    // A key wrote it: no R2 delete (the live course still uses its files), and publishing stays the author's.
+    expect(await db.select().from(outboxMessages).all()).toEqual([]);
+  });
+
+  it("a second replace sends the update's version and matches the update's rows, so the ids stay; a stale one is 409", async () => {
+    const courseId = await publishedSample();
+    const first = await replace({ courseId, expectedVersion: 1 });
+    const ids = await idsByTitle(courseId, updateLessons);
+    expect(await errorOf(replace({ courseId, expectedVersion: 1 }))).toMatchObject({ code: "VERSION_CONFLICT", data: { currentVersion: first.version } });
+    const second = await replace({ courseId, expectedVersion: first.version });
+    expect(await idsByTitle(courseId, updateLessons)).toEqual(ids);
+    expect((await getCourseView({ db, id: courseId })).version).toBe(second.version);
+  });
+
+  it("publishing the replaced update keeps the matched ids live and soft-removes the renamed lesson", async () => {
+    const courseId = await publishedSample();
+    const live = await idsByTitle(courseId, lessons);
+    const manifest = edited((file) => {
+      file.sections[0]!.lessons[1] = { ...file.sections[0]!.lessons[1]!, title: "Your first SELECT" } as never;
+      // A pool big enough for publish's readiness check (the file turns the exam on, M19).
+      const more = Array.from({ length: 18 }, (_, n) => ({ type: "single", prompt: `Question ${n}?`, choices: [{ text: "Yes", correct: true }, { text: "No", correct: false }] }));
+      file.sections[0]!.examQuestions!.push(...(more as never[]));
+    });
+    const { version } = await replace({ courseId, expectedVersion: 1, manifest });
+    await publishCourseUpdate({ ...authorContext(db), input: { courseId, expectedVersion: version } });
+    const rows = await db.select().from(lessons).where(eq(lessons.courseId, courseId)).all();
+    expect(rows.find((row) => row.id === live.get("Your first query"))).toMatchObject({ removedAt: expect.any(Number) });
+    expect(rows.find((row) => row.title === "Your first SELECT")).toMatchObject({ removedAt: null, version: 1 });
+    for (const [title, id] of live) if (title !== "Your first query") expect(rows.find((row) => row.id === id)).toMatchObject({ title, removedAt: null });
+  });
+
+  it("a file whose category matches none keeps the course's category, and the notes agree with what was saved", async () => {
+    const courseId = await publishedSample();
+    const liveCategory = (await db.select().from(courses).where(eq(courses.id, courseId)).get())!.categoryId;
+    const manifest = edited((file) => {
+      file.category = "no-such-category";
+    });
+
+    const result = await replace({ courseId, expectedVersion: 1, manifest });
+    const update = await db.select().from(courseUpdates).where(eq(courseUpdates.courseId, courseId)).get();
+    expect(update!.categoryId).toBe(liveCategory);
+    // The agent still learns the name didn't match, but the kept category means CATEGORY_MISSING is not a problem.
+    expect(result.notes.unmatchedCategory).toBe("no-such-category");
+    expect(result.notes.publishProblems).not.toContain("CATEGORY_MISSING");
+    expect(result.notes.publishProblems).toEqual((await reviewCourseUpdate({ db, courseId, countLearnersInProgress: async () => 0 })).problems);
+  });
+
+  it("a matched document lesson keeps its PDF; a renamed or new one has none; publishing keeps the file and queues no delete", async () => {
+    const courseId = await publishedSample();
+    const live = await idsByTitle(courseId, lessons);
+    const keptKey = `lesson-pdfs/${live.get("What is SQL?")}/old.pdf`;
+    await db.update(lessons).set({ pdfKey: keptKey }).where(eq(lessons.id, live.get("What is SQL?")!));
+    await db.update(lessons).set({ pdfKey: `lesson-pdfs/${live.get("WHERE")}/where.pdf` }).where(eq(lessons.id, live.get("WHERE")!));
+    const manifest = edited((file) => {
+      const more = Array.from({ length: 18 }, (_, n) => ({ type: "single", prompt: `Question ${n}?`, choices: [{ text: "Yes", correct: true }, { text: "No", correct: false }] }));
+      file.sections[0]!.examQuestions!.push(...(more as never[]));
+    });
+    // The second document is renamed in the file, so it is a new lesson (its old one is removed) and has no PDF.
+    const bytes = zipOf({ ...sampleFiles(manifest), "lessons/02-where.md": lessonFile({ title: "Renamed filter lesson", body: "## Filter rows\n\nUse `WHERE`.\n" }) });
+    const { version } = await replaceCourseFromFile({ ...authorContext(db), files: createMemoryFileStore().store, bytes, courseId, expectedVersion: 1 });
+
+    const inUpdate = await db.select().from(updateLessons).where(eq(updateLessons.courseId, courseId)).all();
+    expect(inUpdate.find((row) => row.title === "What is SQL?")).toMatchObject({ id: live.get("What is SQL?"), pdfKey: keptKey });
+    expect(inUpdate.filter((row) => row.pdfKey !== null).map((row) => row.title)).toEqual(["What is SQL?"]);
+
+    await publishCourseUpdate({ ...authorContext(db), input: { courseId, expectedVersion: version } });
+    expect((await db.select().from(lessons).where(eq(lessons.id, live.get("What is SQL?")!)).get())!.pdfKey).toBe(keptKey);
+    const queued = (await db.select().from(outboxMessages).all()).map((row) => row.payloadJson);
+    expect(queued.some((payload) => payload.includes(keptKey))).toBe(false);
+  });
+});

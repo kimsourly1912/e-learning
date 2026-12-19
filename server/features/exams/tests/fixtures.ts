@@ -10,7 +10,7 @@ import { certificates } from "#server/db/schema/certificates";
 import { examTries } from "#server/db/schema/exams";
 import { pointEvents } from "#server/db/schema/points";
 import { getCourseView, updateCourse } from "#server/features/courses/courses.service";
-import { authorContext } from "#server/features/courses/tests/fixtures";
+import { authorContext, changeLiveCourse } from "#server/features/courses/tests/fixtures";
 import { saveExamAnswer } from "#server/features/exams/exams.service";
 import { getMyProfile, updateMyProfile } from "#server/features/profiles";
 import { carryOver, completeDocument } from "#server/features/progress/progress.service";
@@ -89,7 +89,11 @@ export async function courseDonePoints(db: Db, userId: string) {
 /** Turns the course's exam on or off as the author does (course.update with the version, M21). */
 export async function setExamEnabled(db: Db, options: { courseId: string; examEnabled: boolean }) {
   const { courseId, examEnabled } = options;
-  const view = await getCourseView({ db, id: courseId });
-  const { version, title, summary, description, categoryId } = view;
-  return updateCourse({ ...authorContext(db), input: { id: courseId, expectedVersion: version, title, summary, description, categoryId, examEnabled } });
+  // Once published, through an update (M23).
+  await changeLiveCourse(db, courseId, async () => {
+    const view = await getCourseView({ db, id: courseId });
+    const { version, title, summary, description, categoryId } = view;
+    await updateCourse({ ...authorContext(db), input: { id: courseId, expectedVersion: version, title, summary, description, categoryId, examEnabled } });
+  });
+  return getCourseView({ db, id: courseId });
 }

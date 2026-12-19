@@ -17,6 +17,8 @@ const ALLOWED: Record<string, string> = {
     "grades lesson quizzes on the server (M9): its only caller, gradeQuizAnswers, returns right or wrong, never a key",
   "server/features/courses/exam-pool.repository.ts":
     "copies the exam pool's keys into a new try (M10): its only caller, drawExamQuestions, hands the copies to the exams feature for storage",
+  "server/features/courses/course-updates.repository.ts":
+    "author only (M23): copies whole question rows into a course's private update and back to the live tables at publish, in SQL; it returns no question rows",
   "server/features/exams/exam-keys.repository.ts":
     "stores and reads a try's copied keys for grading on the server (M10): only right or wrong and section scores leave",
 };
@@ -62,11 +64,15 @@ describe("answer keys stay out of learner-side repositories", () => {
 const SOURCE_DIRS = ["server", "app", "shared"].map((dir) => join(ROOT, dir));
 
 const ANSWER_KEY_FUNCTIONS: Record<string, readonly string[]> = {
-  findQuestion: ["server/features/courses/questions.service.ts"],
+  // content-target.service.ts reads only the question's course id, to route an author edit (M23).
+  findQuestion: ["server/features/courses/questions.service.ts", "server/features/courses/content-target.service.ts"],
   listLiveQuestionsOfLesson: ["server/features/courses/questions.service.ts"],
   listLiveExamPool: ["server/features/courses/questions.service.ts"],
   toQuestionView: ["server/features/courses/questions.service.ts"],
-  decodeQuestion: ["server/features/courses/courses.mappers.ts"],
+  // course-import.service.ts compares a course file's question with the stored one (author replace, M23).
+  decodeQuestion: ["server/features/courses/courses.mappers.ts", "server/features/courses/course-import.service.ts"],
+  // M23: whole rows of a course, for an author's replace (matching) and an update's review and publish.
+  listLiveQuestionsOfCourse: ["server/features/courses/course-import.service.ts", "server/features/courses/course-updates.service.ts"],
   listQuizAnswerKeys: ["server/features/courses/quiz.service.ts"],
   parseAnswerKey: ["server/features/courses/quiz.service.ts", "server/features/courses/exam.service.ts"],
   // M10: the exam's draw returns copies with keys; only the exams service stores them, and only it reads them back.

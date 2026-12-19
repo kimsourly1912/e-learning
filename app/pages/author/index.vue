@@ -192,6 +192,14 @@ onMounted(load);
                   {{ courseHref(course.id) }}
                 </p>
               </div>
+              <UBadge
+                v-if="course.hasUpdate"
+                variant="subtle"
+                color="info"
+                data-testid="course-has-update"
+              >
+                Update in progress
+              </UBadge>
               <CourseStatusBadge :status="course.status" />
               <UIcon
                 name="i-lucide-chevron-right"

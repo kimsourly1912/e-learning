@@ -136,6 +136,13 @@ export const POLICIES = {
   "apiKey.revoke": author,
   // Publishing (M5): the author only.
   "course.publish": author,
+  // Private updates of a course that has left draft (M23, decision 0059): the author only. A key can write an update
+  // through the API's replace, never start one by itself, publish or discard it.
+  "courseUpdate.start": author,
+  "courseUpdate.get": author,
+  "courseUpdate.review": author,
+  "courseUpdate.publish": author,
+  "courseUpdate.discard": author,
   "course.unpublish": author,
   "section.create": author,
   "section.update": author,

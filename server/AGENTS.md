@@ -13,7 +13,8 @@
   that points at `courses`, so remove it by hand and say why in a comment, as `0018_api_keys.sql` does.
 - Undo a bad deploy: re-run the deploy of the last good commit, or `wrangler rollback` for the code
   (migrations stay applied, hence the rule above); for data, `wrangler d1 time-travel restore` (D1 Time
-  Travel: any minute of the last 30 days, 7 on Workers Free).
+  Travel: any minute of the last 30 days, 7 on Workers Free). Before rolling back to code older than M23,
+  discard open updates (or `DELETE FROM course_updates`): the old code's edits fail on the update triggers.
 - Other features: import from their `index.ts` only.
 - Contracts (`shared/contracts/<feature>.ts`) hold input/output schemas and the one policy name:
   `contractBase.meta({ policy: "x.y" })`. Add the policy to `server/auth/policies.ts`.

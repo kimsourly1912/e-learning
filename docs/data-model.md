@@ -21,6 +21,8 @@ erDiagram
   sections ||--o{ lessons : has
   lessons ||--o{ questions : "lesson quiz"
   sections ||--o{ questions : "exam pool"
+  courses ||--o| course_updates : "private update (M23)"
+  course_updates ||--o{ update_sections : "same ids as live"
 
   user ||--o{ course_progress : starts
   courses ||--o{ course_progress : "started by"
@@ -300,6 +302,42 @@ Stored shapes (built by `questions.rules.ts`, [decision 0021](decisions/0021-que
 | `ordering` | `{ items: [{ id: "i1", text }] }`, stored shuffled | `{ order: ["i3", "i1"] }` |
 
 Why two answer columns: the learner repository selects `content_json` only, so a missing mapper step can't leak answers. `test/unit/answer-keys.test.ts` fails if any repository other than `questions.repository.ts` (author only) names `answer_key_json` or selects whole question rows.
+
+### Private course updates: `course_updates`, `update_sections`, `update_lessons`, `update_questions`
+
+Migration 0019 (M23, [decision 0059](decisions/0059-private-course-updates-in-update-tables.md)). A course that has left
+draft is edited only through one private update; learners read only the live tables. An update reuses the live ids: start
+copies the live rows that aren't removed with their ids and versions, and anything made inside the update gets its final
+id at once.
+
+`course_updates`, one row per course while an update is open:
+
+| Column | Type | Rules |
+| --- | --- | --- |
+| `course_id` | `TEXT` | Primary key. Foreign key to `courses(id)`, **on delete cascade**. |
+| `id` | `TEXT NOT NULL` | Unique. Names the update's render trees (`lesson-documents/updates/<id>/...`). |
+| `base_version` | `INTEGER NOT NULL` | The live course version at start; publishing or unpublishing the live course moves it along. Publish needs it to equal the live version. |
+| `version` | `INTEGER NOT NULL DEFAULT 1` | `>= 1`. Moves on with each details save and, by trigger, each change to the update's rows. |
+| `applying` | `INTEGER NOT NULL DEFAULT 0` | `0` or `1`. Set to 1 only inside the publish batch. |
+| `title`, `summary`, `description`, `cover_key`, `exam_enabled`, `exam_questions_per_try` | as on `courses` | The same checks as `courses`. |
+| `category_id` | `TEXT NOT NULL` | Foreign key to `categories(id)`, **restrict** (a course that has left draft always has one; check). |
+| `created_at`, `updated_at` | `INTEGER NOT NULL` | Triggers set `updated_at` on every row change. |
+
+`update_sections`, `update_lessons` and `update_questions` have the live columns and checks minus `removed_at` (an update
+row is deleted, never removed), built from the same column definitions in `server/db/schema/courses.ts`, with the same
+composite keys inside `course_id` and the same indexes. `update_sections.course_id` references
+`course_updates(course_id)` and the lessons and questions reference their update parents, all **on delete cascade**, so
+discarding or publishing an update deletes its rows.
+
+Triggers:
+
+- After any insert, update or delete on an `update_*` table: `course_updates.version + 1` and `updated_at` for its course.
+- Before an insert or update on live `sections`, `lessons` or `questions`: raise `COURSE_UPDATE_OPEN` when the course has
+  a `course_updates` row with `applying = 0`. Only the publish batch, after its claim sets `applying = 1`, writes them.
+
+Publish applies an update in one batch of set-based statements (decision 0059): live rows whose columns differ take the
+update's (version on only for a content change, not for a move or reorder), new rows are inserted at version 1, live rows
+the update lacks are soft-removed, and the `course_updates` row goes.
 
 ## Learning: progress, quizzes and exam tries
 
@@ -667,6 +705,8 @@ Two rules cover almost every relation: a deleted user takes all their rows with 
 | `user` → `session`, `account` | cascade (Better Auth) | Ends every sign-in at once | n/a | Signed out |
 | `categories` → `courses` | restrict | A course always has a category once published | 409 `CATEGORY_IN_USE` | "Move its courses to another category first" |
 | `courses` → `sections` → `lessons` → `questions` | cascade | Lets you delete a draft in one step | 204 for a draft with no learner data | Draft disappears |
+| `courses` → `course_updates` → `update_sections` → `update_lessons` → `update_questions` (M23) | cascade | An update is private and disposable; publish and discard delete it | `courseUpdate.discard` returns the live course | Discard asks to confirm first |
+| `categories` → `course_updates` | restrict | An update always has a category | 409 `CATEGORY_IN_USE` | As for courses |
 | `courses` → `course_progress`, `exam_tries`, `certificates` | restrict | Learner history and certificates must survive | 409 `COURSE_HAS_LEARNERS` | Offers Unpublish instead |
 | `lessons` → `lesson_progress`, `quiz_attempts` | restrict | Forces a soft remove once learners exist | The service sets `removed_at` instead and returns 200 | "Lesson removed. Learners keep the points they earned." |
 | `lessons` → `course_progress.last_lesson_id` | set null | Only a pointer | n/a | "Continue" opens the next live lesson |

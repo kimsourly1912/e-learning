@@ -41,7 +41,7 @@ test("a visitor finds a published course by category and by title, and never a d
   const suffix = Date.now().toString(36);
   const rpc = await signInAsAuthor(page, goto, suffix);
 
-  // A published course: category, a video, a document, an empty quiz (hidden), a cover and a pool of 20.
+  // A published course: category, a video, a document, a cover and a pool of 20, with an open update that adds an empty quiz (private).
   const category = await rpc.category.create({ name: `Databases ${suffix}`, slug: `databases-${suffix}` });
   const title = `Catalog SQL ${suffix}`;
   let course = await rpc.course.create({ title });
@@ -62,6 +62,9 @@ test("a visitor finds a published course by category and by title, and never a d
     await rpc.question.create({ pool: "exam", sectionId, question: { type: "true_false", prompt: `Claim ${n}`, explanation: null, correct: n % 2 === 0 } });
   }
   course = await rpc.course.publish({ id: course.id, expectedVersion: course.version });
+  // M23: a published course changes only through its private update, and an update with an empty quiz can't be
+  // published. So the quiz is added in an update that stays open: visitors see nothing of it.
+  await rpc.courseUpdate.start({ courseId: course.id, expectedVersion: course.liveVersion });
   await rpc.lesson.create({ type: "quiz", sectionId, title: "Empty quiz", durationSeconds: 60 });
   const coverUrl = course.coverUrl ?? "";
 
@@ -125,7 +128,7 @@ test("a visitor finds a published course by category and by title, and never a d
   await expect(outline).toContainText("Welcome video");
   await expect(outline).toContainText("Reading notes");
   await expect(outline).not.toContainText("Empty quiz");
-  // M16: only quizzes need an account, and this course's only quiz is empty (hidden), so nothing is locked.
+  // M16: only quizzes need an account, and this course's only quiz is in its private update, so nothing is locked.
   await expect(outline.getByTestId("lesson-locked")).toHaveCount(0);
 
   const html = await (await visitorContext.request.get(`${HOST}${courseHref(course.id)}`)).text();

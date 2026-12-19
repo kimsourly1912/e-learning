@@ -4,7 +4,9 @@ import type { RpcContext } from "#server/orpc/context";
 import { deliverOutboxAfterCommit } from "#server/orpc/outbox";
 import { getPublicCourse, getPublicLesson, listCatalog } from "./catalog.service";
 import { createCategory, deleteCategory, listCategories, updateCategory } from "./categories.service";
-import { importCourse, replaceDraftCourse } from "./course-import.service";
+import { countCourseLearnersInProgress } from "#server/features/progress";
+import { importCourse, replaceCourseFromFile } from "./course-import.service";
+import { discardCourseUpdate, getCourseUpdate, publishCourseUpdate, reviewCourseUpdate, startCourseUpdate } from "./course-updates.service";
 import {
   createCourse,
   deleteCourse,
@@ -72,7 +74,7 @@ export const courseProcedures = {
   import: os.course.import.handler(async ({ context, input }) =>
     importCourse({ ...authorContext(context), files: context.files, bytes: new Uint8Array(await input.file.arrayBuffer()) })),
   replaceFromFile: os.course.replaceFromFile.handler(async ({ context, input }) =>
-    replaceDraftCourse({
+    replaceCourseFromFile({
       ...authorContext(context),
       files: context.files,
       courseId: input.id,
@@ -82,6 +84,16 @@ export const courseProcedures = {
   publish: os.course.publish.handler(async ({ context, input }) => publishCourse({ ...authorContext(context), input })),
   unpublish: os.course.unpublish.handler(async ({ context, input }) => unpublishCourse({ ...authorContext(context), input })),
   getPublic: os.course.getPublic.handler(async ({ context, input }) => getPublicCourse({ db: context.db, id: input.id })),
+};
+
+export const courseUpdateProcedures = {
+  start: os.courseUpdate.start.handler(async ({ context, input }) => startCourseUpdate({ ...authorContext(context), input })),
+  get: os.courseUpdate.get.handler(async ({ context, input }) => getCourseUpdate({ db: context.db, courseId: input.courseId })),
+  // The learner count comes from the progress feature, passed in: progress imports courses, so courses can't import it.
+  review: os.courseUpdate.review.handler(async ({ context, input }) =>
+    reviewCourseUpdate({ db: context.db, courseId: input.courseId, countLearnersInProgress: countCourseLearnersInProgress })),
+  publish: os.courseUpdate.publish.handler(async ({ context, input }) => publishCourseUpdate({ ...authorContext(context), input })),
+  discard: os.courseUpdate.discard.handler(async ({ context, input }) => discardCourseUpdate({ ...authorContext(context), input })),
 };
 
 export const sectionProcedures = {

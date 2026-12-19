@@ -7,7 +7,7 @@ import { contract } from "#shared/contracts";
 import type { Actor } from "#server/auth/actor";
 import { POLICIES } from "#server/auth/policies";
 import { getLesson, uploadLessonPdf } from "#server/features/courses/lessons.service";
-import { authorContext, fileOf, PDF_BYTES } from "#server/features/courses/tests/fixtures";
+import { PDF_BYTES, authorContext, changeLiveCourse, fileOf } from "#server/features/courses/tests/fixtures";
 import { createRpcHandler } from "#server/orpc/handler";
 import { router } from "#server/orpc/router";
 import { createTestDb } from "#server/testing/db";
@@ -40,8 +40,10 @@ function clientAs(actor: Actor) {
 }
 
 async function attachPdf(lessonId: string) {
-  const lesson = await getLesson({ db, id: lessonId });
-  await uploadLessonPdf({ ...authorContext(db), files, input: { id: lessonId, expectedVersion: lesson.version, file: fileOf(PDF_BYTES, "notes.pdf", "application/pdf") } });
+  await changeLiveCourse(db, course.courseId, async () => {
+    const lesson = await getLesson({ db, id: lessonId });
+    await uploadLessonPdf({ ...authorContext(db), files, input: { id: lessonId, expectedVersion: lesson.version, file: fileOf(PDF_BYTES, "notes.pdf", "application/pdf") } });
+  });
 }
 
 beforeEach(async () => {

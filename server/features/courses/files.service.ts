@@ -4,9 +4,11 @@ import type { Db } from "#server/utils/db";
 import { sweepFiles } from "#server/utils/file-store";
 import type { FileStore, StoredFileInfo } from "#server/utils/file-store";
 import { logError } from "#server/utils/log";
+import { LIVE_CONTENT, UPDATE_CONTENT } from "./content-target";
+import { findCourseUpdate, listCourseUpdateIds, listUpdateCoversByCourseIds } from "./course-updates.repository";
 import { findCourse, listCourseCoversByIds } from "./courses.repository";
 import { fileTypeNotAllowedError, imageMissingError } from "./courses.errors";
-import { markdownImageKeys } from "./document.rules";
+import { markdownImageKeys, UPDATE_TREE_FOLDER } from "./document.rules";
 import { FILE_FOLDERS, fileUrl, isFileKeySaved, parseFileKey, parseFileName, UNSAVED_UPLOAD_KEEP_MS } from "./files.rules";
 import type { FileKind, FileOwnerRows } from "./files.rules";
 import { findLesson, listLessonFilesByIds } from "./lessons.repository";
@@ -97,11 +99,17 @@ export interface StoredFile {
   learnerCourse: { id: string; status: "draft" | "published" | "unpublished" } | null;
 }
 
+/** A file only the author reads: a file of an open update (M23), or an image the saved text doesn't show. */
+function authorOnly(key: string, kind: FileKind): StoredFile {
+  return { key, kind, isPublic: false, learnerCourse: null };
+}
+
 /**
  * The stored file a URL names, or null if there is none. Only the file a row really points at is served (an old
  * cover or PDF that was replaced is not), and images only under their own lesson. Who may read is checked by the
  * caller: anyone for a public file (a published course's cover, a public document's image), learners of the course
- * for `learnerCourse` (an unpublished course they started), and the author for everything. A PDF is never public.
+ * for `learnerCourse` (an unpublished course they started), and the author for everything. A PDF is never public. A
+ * file that only a course's open update points at (M23) is the author's alone until the update is published.
  */
 export async function findStoredFile(options: StoredFileRequest): Promise<StoredFile | null> {
   const { db, folder, ownerId, fileName } = options;
@@ -111,16 +119,24 @@ export async function findStoredFile(options: StoredFileRequest): Promise<Stored
 
   if (folder === FILE_FOLDERS.cover) {
     const course = await findCourse({ db, id: ownerId });
-    return course?.coverKey === key ? { key, kind: parsed.kind, isPublic: course.status === "published", learnerCourse: null } : null;
+    if (course?.coverKey === key) return { key, kind: parsed.kind, isPublic: course.status === "published", learnerCourse: null };
+    const update = course ? await findCourseUpdate({ db, courseId: course.id }) : undefined;
+    return update?.coverKey === key ? authorOnly(key, parsed.kind) : null;
   }
   if (folder === FILE_FOLDERS.lessonPdf) {
-    const lesson = await findLesson({ db, id: ownerId });
-    return lesson?.pdfKey === key ? { key, kind: parsed.kind, isPublic: false, learnerCourse: null } : null;
+    const lesson = await findLesson({ db, target: LIVE_CONTENT, id: ownerId });
+    if (lesson?.pdfKey === key) return authorOnly(key, parsed.kind);
+    const updateLesson = await findLesson({ db, target: UPDATE_CONTENT, id: ownerId });
+    return updateLesson?.pdfKey === key ? authorOnly(key, parsed.kind) : null;
   }
   if (folder === FILE_FOLDERS.lessonImage) {
     if (parsed.kind.extension === "pdf") return null;
-    const lesson = await findLesson({ db, id: ownerId });
-    if (lesson?.type !== "document") return null;
+    const lesson = await findLesson({ db, target: LIVE_CONTENT, id: ownerId });
+    if (lesson?.type !== "document") {
+      // A document lesson added inside an open update has no live row yet: its images are the author's.
+      const updateLesson = await findLesson({ db, target: UPDATE_CONTENT, id: ownerId });
+      return updateLesson?.type === "document" ? authorOnly(key, parsed.kind) : null;
+    }
     const shown = await playerLessonShowsImage({ db, courseId: lesson.courseId, lessonId: lesson.id, key });
     const course = shown ? await findCourse({ db, id: lesson.courseId }) : undefined;
     return {
@@ -143,8 +159,9 @@ export interface DeleteUnsavedUploadsOptions {
  * The daily job's upload sweep (plan M13, deferred from M4): deletes covers, lesson PDFs and lesson images that no
  * saved course or lesson points at, once they are 7 days old. A lesson image is stored before the author saves the
  * document, so a younger one may still be in an open editor; covers and PDFs are saved with their row, so theirs are
- * left over from a failed save or a lost outbox delete. Removed lessons still own their files. Rows are read per page
- * of files, just before the deletes. Returns how many it deleted.
+ * left over from a failed save or a lost outbox delete. Removed lessons still own their files, and so do the rows of an
+ * open update (M23). Rows are read per page of files, just before the deletes. Then it deletes the render trees of
+ * updates that are gone (published or discarded), whatever their age: nothing reads them. Returns how many it deleted.
  */
 export async function deleteUnsavedUploads(options: DeleteUnsavedUploadsOptions) {
   const { db, files, now } = options;
@@ -155,23 +172,42 @@ export async function deleteUnsavedUploads(options: DeleteUnsavedUploadsOptions)
       const parsed = file.uploadedAt <= uploadedBefore ? parseFileKey(file.key) : null;
       return parsed ? [{ key: file.key, parsed }] : [];
     });
-    const courseIds = new Set(candidates.filter((file) => file.parsed.folder === "cover").map((file) => file.parsed.ownerId));
-    const lessonIds = new Set(candidates.filter((file) => file.parsed.folder !== "cover").map((file) => file.parsed.ownerId));
-    const [covers, lessonFiles] = await Promise.all([
-      listCourseCoversByIds({ db, ids: [...courseIds] }),
-      listLessonFilesByIds({ db, ids: [...lessonIds] }),
+    const courseIds = [...new Set(candidates.filter((file) => file.parsed.folder === "cover").map((file) => file.parsed.ownerId))];
+    const lessonIds = [...new Set(candidates.filter((file) => file.parsed.folder !== "cover").map((file) => file.parsed.ownerId))];
+    const [covers, updateCovers, lessonFiles, updateLessonFiles] = await Promise.all([
+      listCourseCoversByIds({ db, ids: courseIds }),
+      listUpdateCoversByCourseIds({ db, ids: courseIds }),
+      listLessonFilesByIds({ db, target: LIVE_CONTENT, ids: lessonIds }),
+      listLessonFilesByIds({ db, target: UPDATE_CONTENT, ids: lessonIds }),
     ]);
-    const owners: FileOwnerRows = {
-      covers: new Map(covers.map((row) => [row.id, row.coverKey])),
-      lessons: new Map(lessonFiles.map((row) => [row.id, { pdfKey: row.pdfKey, imageKeys: markdownImageKeys({ lessonId: row.id, markdown: row.documentBody }) }])),
-    };
+    const owners: FileOwnerRows = { covers: new Map(), lessons: new Map() };
+    for (const row of [...covers, ...updateCovers]) {
+      if (row.coverKey) owners.covers.set(row.id, [...(owners.covers.get(row.id) ?? []), row.coverKey]);
+    }
+    for (const row of [...lessonFiles, ...updateLessonFiles]) {
+      const owned = owners.lessons.get(row.id) ?? { pdfKeys: [], imageKeys: [] };
+      if (row.pdfKey) owned.pdfKeys.push(row.pdfKey);
+      owned.imageKeys.push(...markdownImageKeys({ lessonId: row.id, markdown: row.documentBody }));
+      owners.lessons.set(row.id, owned);
+    }
     return candidates.filter((file) => !isFileKeySaved(file.key, file.parsed, owners)).map((file) => file.key);
+  }
+
+  async function pickGoneUpdateTrees(page: StoredFileInfo[]) {
+    const open = new Set(await listCourseUpdateIds(db));
+    return page
+      .filter((file) => {
+        const updateId = file.key.slice(UPDATE_TREE_FOLDER.length + 1).split("/")[0];
+        return updateId !== undefined && updateId !== "" && !open.has(updateId);
+      })
+      .map((file) => file.key);
   }
 
   let deleted = 0;
   for (const folder of Object.values(FILE_FOLDERS)) {
     deleted += await sweepFiles({ files, prefix: `${folder}/`, pick });
   }
+  deleted += await sweepFiles({ files, prefix: `${UPDATE_TREE_FOLDER}/`, pick: pickGoneUpdateTrees });
   return deleted;
 }
 

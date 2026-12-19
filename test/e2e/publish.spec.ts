@@ -216,8 +216,16 @@ test("an author writes questions, publishes a course and unpublishes it", async 
   await page.getByRole("dialog", { name: "Unpublish this course?" }).getByRole("button", { name: "Unpublish" }).click();
   await expect(page.getByText("unpublished", { exact: true })).toBeVisible();
   await expect(reviewButton).toBeEnabled();
+  // M23: a course that has left draft is edited through an update, so its exam page says so until one is started.
   await goto(`${courseUrl}/exam`, { waitUntil: "hydration" });
-  await expect(page.getByTestId("pool-status")).toContainText("Add a question before removing one.");
-  await expect(examSection.getByRole("listitem").filter({ hasText: "Updated in another tab" }).getByRole("button", { name: "Remove" })).toBeDisabled();
+  await expect(page.getByTestId("exam-needs-update")).toBeVisible();
+  await goto(courseUrl, { waitUntil: "hydration" });
+  await page.getByTestId("start-update").click();
+  await expect(page.getByTestId("update-banner")).toBeVisible();
+  // Inside an update the pool is free, as in a draft: no minimum is enforced on removes (publish checks it).
+  await goto(`${courseUrl}/exam`, { waitUntil: "hydration" });
+  await expect(page.getByTestId("update-banner")).toBeVisible();
+  await expect(page.getByTestId("pool-status")).not.toContainText("Add a question before removing one.");
+  await expect(examSection.getByRole("listitem").filter({ hasText: "Updated in another tab" }).getByRole("button", { name: "Remove" })).toBeEnabled();
   expect(pageErrors).toEqual([]);
 });

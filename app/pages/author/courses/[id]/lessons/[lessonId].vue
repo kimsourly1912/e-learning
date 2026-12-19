@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { createReusableTemplate, useMediaQuery } from "@vueuse/core";
-import { useAuthorDraft } from "~/utils/author-leave";
+import { useAuthorDraft, useAuthorLeaveGuard } from "~/utils/author-leave";
 import type { FormErrorEvent, FormSubmitEvent } from "@nuxt/ui";
 import type { LessonView } from "#shared/contracts/lesson";
 import type { LessonFrontMatter } from "#shared/documents/lesson-file";
@@ -9,6 +9,7 @@ import { LESSON_DESCRIPTION_MAX } from "#shared/documents";
 import type { DocumentProblem } from "#shared/documents";
 import {
   AuthorAddress,
+  CourseUpdateBanner,
   DurationInput,
   FilePickButton,
   LESSON_TYPE_ICONS,
@@ -24,6 +25,7 @@ import {
   missingImageNumbers,
   missingImageSrcs,
   useAuthorErrors,
+  useCourseUpdateGate,
 } from "~/features/authoring";
 import type { LessonEditFormData } from "~/features/authoring";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
@@ -124,24 +126,29 @@ function fill(view: LessonView) {
   savedForm.value = currentForm.value;
 }
 
-/** Whether the course is published decides what the Address says. Unknown (null) until it is read: no Address shows. */
-const coursePublished = ref<boolean | null>(null);
+/**
+ * The course's status decides what the Address says (unknown until it is read: no Address shows) and whether the lesson
+ * can be edited: a course that has left draft is edited through its update (M23), so without one this page shows a
+ * way back to the course instead of an editor whose every save would be refused.
+ */
+const gate = useCourseUpdateGate(courseId);
+const leaveGuard = useAuthorLeaveGuard();
+const coursePublished = computed(() => (gate.status.value === null ? null : gate.status.value === "published"));
 const address = computed(() =>
   lesson.value && coursePublished.value !== null
     ? lessonAddress({ courseId, published: coursePublished.value, lesson: lesson.value })
     : null,
 );
 
-async function loadCourseStatus() {
-  try {
-    coursePublished.value = (await useRpc().course.get({ id: courseId })).status === "published";
-  } catch {
-    // The Address is a convenience: without the course's status it stays hidden. The page's own errors come from load().
-  }
+/** The update was discarded, or is gone: this lesson may not exist in the course any more. */
+async function leaveToCourse() {
+  const leave = async () => navigateTo(`/author/courses/${courseId}`);
+  await (leaveGuard ? leaveGuard.withoutPrompt(leave) : leave());
 }
 
 async function load() {
-  void loadCourseStatus();
+  await gate.load();
+  if (gate.needsUpdate.value) return;
   try {
     fill(await useRpc().lesson.get({ id: lessonId }));
   } catch (error) {
@@ -512,6 +519,24 @@ onMounted(load);
           variant="subtle"
           :title="blocked"
         />
+        <UAlert
+          v-else-if="gate.needsUpdate.value"
+          color="neutral"
+          variant="subtle"
+          icon="i-lucide-lock"
+          title="This course is published, so its lessons can't be edited directly"
+          description="Start an update on the course page, then open the lesson from there."
+          orientation="horizontal"
+          data-testid="lesson-needs-update"
+        >
+          <template #actions>
+            <UButton
+              :to="`/author/courses/${courseId}`"
+              icon="i-lucide-arrow-left"
+              label="Back to the course"
+            />
+          </template>
+        </UAlert>
         <LoadingSkeleton
           v-else
           label="Loading the lesson"
@@ -529,6 +554,12 @@ onMounted(load);
         v-else
         :class="lesson.type === 'document' ? undefined : 'mx-auto max-w-4xl'"
       >
+        <CourseUpdateBanner
+          v-if="gate.update.value"
+          :course-id="courseId"
+          @discarded="leaveToCourse"
+          @changed="leaveToCourse"
+        />
         <div
           class="grid gap-6"
           :class="lesson.type === 'document' && wide && panelOpen ? 'lg:grid-cols-[minmax(0,1fr)_20rem]' : undefined"

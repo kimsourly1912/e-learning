@@ -9,5 +9,5 @@ export type {
 export { isExamUnlocked } from "./progress.rules";
 export { courseCompletionSteps, courseLessonsDone, getCourseStanding } from "./exam-standing.service";
 export type { CourseStanding } from "./exam-standing.service";
-export { getLearningStats } from "./learning-stats.service";
+export { countCourseLearnersInProgress, getLearningStats } from "./learning-stats.service";
 export type { CourseLearningStats } from "./learning-stats.service";

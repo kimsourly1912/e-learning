@@ -93,16 +93,19 @@ export function parseFileKey(key: string): ParsedFileKey | null {
 }
 
 export interface FileOwnerRows {
-  /** Course id -> its cover key. */
-  covers: Map<string, string | null>;
-  /** Lesson id -> its PDF key and the image keys its saved text shows. */
-  lessons: Map<string, { pdfKey: string | null; imageKeys: string[] }>;
+  /** Course id -> its cover keys: the live course's and (M23) its open update's. */
+  covers: Map<string, string[]>;
+  /** Lesson id -> the PDF keys and the image keys its saved rows show: the live lesson's and its open update's. */
+  lessons: Map<string, { pdfKeys: string[]; imageKeys: string[] }>;
 }
 
-/** True when a saved row points at the key: the course's cover, the lesson's PDF or an image in its saved text. */
+/**
+ * True when a saved row points at the key: a cover of the course, a PDF of the lesson or an image in its saved text,
+ * live or in an open update (M23: an update's files are kept until it is published or discarded).
+ */
 export function isFileKeySaved(key: string, parsed: ParsedFileKey, owners: FileOwnerRows) {
-  if (parsed.folder === "cover") return owners.covers.get(parsed.ownerId) === key;
+  if (parsed.folder === "cover") return owners.covers.get(parsed.ownerId)?.includes(key) ?? false;
   const lesson = owners.lessons.get(parsed.ownerId);
   if (!lesson) return false;
-  return parsed.folder === "lessonPdf" ? lesson.pdfKey === key : lesson.imageKeys.includes(key);
+  return parsed.folder === "lessonPdf" ? lesson.pdfKeys.includes(key) : lesson.imageKeys.includes(key);
 }

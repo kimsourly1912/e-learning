@@ -6,11 +6,11 @@ import { expect, it } from "vitest";
 import { pointEvents, userBadges } from "#server/db/schema/points";
 import { courseProgress, lessonProgress, quizAttempts } from "#server/db/schema/progress";
 import { getLessonQuiz, removeQuestion, updateQuestion } from "#server/features/courses/questions.service";
-import { authorContext, singleChoice } from "#server/features/courses/tests/fixtures";
+import { authorContext, changeLiveCourse, singleChoice } from "#server/features/courses/tests/fixtures";
 import { openLesson } from "#server/features/progress/progress.service";
 import { getQuiz, submitQuiz } from "#server/features/progress/quiz.service";
 import type { Db } from "#server/utils/db";
-import { addAllTypesQuiz, ALL_TYPE_QUESTIONS, AUTHOR, buildLearnerCourse, errorOf, newLearner, NEXT_DAY, removeLessonAsAuthor, T0, unpublish, VISITOR } from "./fixtures";
+import { addAllTypesQuiz, addEmptyQuiz, ALL_TYPE_QUESTIONS, AUTHOR, buildLearnerCourse, errorOf, newLearner, NEXT_DAY, removeLessonAsAuthor, T0, unpublish, VISITOR } from "./fixtures";
 import { quizAnswers } from "./quiz-answers";
 import { createMemoryFileStore } from "#server/testing/files";
 
@@ -137,13 +137,13 @@ export function defineQuizTests(getDb: () => Db) {
 
     // An edited question: its version moved on (and its item ids were made again).
     const first = authorQuiz.questions[0]!;
-    await updateQuestion({ ...author, input: { id: first.id, expectedVersion: first.version, question: singleChoice(9) } });
+    await changeLiveCourse(db, course.courseId, () => updateQuestion({ ...author, input: { id: first.id, expectedVersion: first.version, question: singleChoice(9) } }));
     expect(await errorOf(submitQuiz({ db, actor: learner, input: { lessonId: quizId, answers }, now: T0 }))).toMatchObject({ code: "QUIZ_CHANGED", status: 409 });
 
     // A removed question, or answers for only part of the quiz.
     const fresh = await quizAnswers({ db, lessonId: quizId });
     const last = authorQuiz.questions[5]!;
-    await removeQuestion({ ...author, input: { id: last.id, expectedVersion: last.version } });
+    await changeLiveCourse(db, course.courseId, () => removeQuestion({ ...author, input: { id: last.id, expectedVersion: last.version } }));
     expect(await errorOf(submitQuiz({ db, actor: learner, input: { lessonId: quizId, answers: fresh }, now: T0 }))).toMatchObject({ code: "QUIZ_CHANGED" });
     const current = await quizAnswers({ db, lessonId: quizId });
     expect(await errorOf(submitQuiz({ db, actor: learner, input: { lessonId: quizId, answers: current.slice(1) }, now: T0 }))).toMatchObject({ code: "QUIZ_CHANGED" });
@@ -160,16 +160,18 @@ export function defineQuizTests(getDb: () => Db) {
 
   it("only a visible quiz lesson can be read or taken", async () => {
     const { db, course, quizId, learner, userId } = await setup();
-    // Not a quiz, a hidden empty quiz, a missing lesson.
-    for (const lessonId of [course.videoId, course.documentId, course.emptyQuizId, "019b0000-0000-7000-8000-000000000000"]) {
-      expect(await errorOf(getQuiz({ db, actor: learner, lessonId }))).toMatchObject({ code: "LESSON_NOT_FOUND", status: 404 });
-      expect(await errorOf(submitQuiz({ db, actor: learner, input: { lessonId, answers: await quizAnswers({ db, lessonId: quizId }) }, now: T0 }))).toMatchObject({ code: "LESSON_NOT_FOUND" });
-    }
     // A removed quiz lesson (soft-removed: a try points at it) leaves the learner's reach; the try stays.
+    const answers = await quizAnswers({ db, lessonId: quizId });
     await submitQuiz({ db, actor: learner, input: { lessonId: quizId, answers: await quizAnswers({ db, lessonId: quizId, blank: [0] }) }, now: T0 });
     await removeLessonAsAuthor(db, quizId);
     expect(await errorOf(getQuiz({ db, actor: learner, lessonId: quizId }))).toMatchObject({ code: "LESSON_NOT_FOUND" });
     expect((await attemptsOf(db, userId)).length).toBe(1);
+    // Not a quiz, a hidden empty quiz (added last: no update publishes while it is there), a missing lesson.
+    const emptyQuizId = await addEmptyQuiz(db, course);
+    for (const lessonId of [course.videoId, course.documentId, emptyQuizId, "019b0000-0000-7000-8000-000000000000"]) {
+      expect(await errorOf(getQuiz({ db, actor: learner, lessonId }))).toMatchObject({ code: "LESSON_NOT_FOUND", status: 404 });
+      expect(await errorOf(submitQuiz({ db, actor: learner, input: { lessonId, answers }, now: T0 }))).toMatchObject({ code: "LESSON_NOT_FOUND" });
+    }
   });
 
   it("refuses a visitor; an unpublished course is open only to learners who started it", async () => {

@@ -1,12 +1,63 @@
 <script setup lang="ts">
-import { ExamQuestionPool } from "~/features/authoring";
+import { CourseUpdateBanner, ExamQuestionPool, useCourseUpdateGate } from "~/features/authoring";
+import { useAuthorLeaveGuard } from "~/utils/author-leave";
 
 definePageMeta({ layout: "author" });
 useSeoMeta({ title: "Final exam · E-learning", robots: "noindex" });
 const route = useRoute();
 const courseId = computed(() => String(route.params.id));
+
+// A course that has left draft is edited through its update (M23): the exam questions open only while it has one, and
+// the banner says the edits go into it.
+const gate = useCourseUpdateGate(String(route.params.id));
+const leaveGuard = useAuthorLeaveGuard();
+onMounted(gate.load);
+
+async function leaveToCourse() {
+  const leave = async () => navigateTo(`/author/courses/${courseId.value}`);
+  await (leaveGuard ? leaveGuard.withoutPrompt(leave) : leave());
+}
 </script>
 
 <template>
-  <ExamQuestionPool :key="courseId" :course-id="courseId" />
+  <div>
+    <UContainer
+      v-if="gate.needsUpdate.value"
+      class="max-w-4xl"
+    >
+      <UAlert
+        color="neutral"
+        variant="subtle"
+        icon="i-lucide-lock"
+        title="This course is published, so its exam questions can't be edited directly"
+        description="Start an update on the course page, then open the exam questions from there."
+        orientation="horizontal"
+        data-testid="exam-needs-update"
+      >
+        <template #actions>
+          <UButton
+            :to="`/author/courses/${courseId}`"
+            icon="i-lucide-arrow-left"
+            label="Back to the course"
+          />
+        </template>
+      </UAlert>
+    </UContainer>
+    <template v-else-if="gate.settled.value">
+      <UContainer
+        v-if="gate.update.value"
+        class="max-w-4xl"
+      >
+        <CourseUpdateBanner
+          :course-id="courseId"
+          @discarded="leaveToCourse"
+          @changed="leaveToCourse"
+        />
+      </UContainer>
+      <ExamQuestionPool
+        :key="courseId"
+        :course-id="courseId"
+      />
+    </template>
+  </div>
 </template>

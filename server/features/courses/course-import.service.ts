@@ -2,7 +2,7 @@ import { auditEventStatement } from "#server/features/audit";
 import type { AuditMetadata } from "#server/features/audit";
 import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { BatchStep } from "#server/utils/batch";
-import { isForeignKeyViolation } from "#server/utils/db-errors";
+import { isForeignKeyViolation, isTriggerAbort } from "#server/utils/db-errors";
 import type { FileStore } from "#server/utils/file-store";
 import { newId } from "#server/utils/ids";
 import { logError } from "#server/utils/log";
@@ -37,26 +37,32 @@ import {
   unpackCoursePackage,
 } from "./course-package.rules";
 import type { PackageFiles } from "./course-package.rules";
+import { matchCourseIds, newIdsOnly } from "./course-match.rules";
+import type { IdMatcher } from "./course-match.rules";
 import {
   categoryNotFoundError,
   courseFileInvalidError,
   courseHasLearnersError,
+  courseChangedError,
   courseNotDraftForReplaceError,
   courseNotFoundError,
   versionConflictError,
 } from "./courses.errors";
+import { LIVE_CONTENT, UPDATE_CONTENT } from "./content-target";
+import type { ContentTarget } from "./content-target";
+import { findCourseUpdate, setCourseUpdateDetailsStatement, startUpdateStatements, updateCourseUpdateStatement } from "./course-updates.repository";
 import { findCourse, insertCourseStatement, replaceDraftCourseStatement } from "./courses.repository";
 import type { AuthorContext } from "./courses.types";
 import { lessonFileKeys } from "./document.rules";
 import { fileKey, fileUrl, sniffImage } from "./files.rules";
 import type { FileKind } from "./files.rules";
 import { r2DeleteSteps } from "./files.service";
-import { deleteLessonsOfCourseStatement, insertLessonStatement, listLessonFilesOfCourse } from "./lessons.repository";
+import { deleteLessonsOfCourseStatement, insertLessonStatement, listLessonFilesOfCourse, listLiveLessonSummaries } from "./lessons.repository";
 import { publishProblems } from "./publish.rules";
-import { deleteQuestionsOfCourseStatement, insertQuestionStatement } from "./questions.repository";
-import type { QuestionFields } from "./questions.repository";
-import { encodeQuestion } from "./questions.rules";
-import { deleteSectionsOfCourseStatement, insertSectionStatement } from "./sections.repository";
+import { deleteQuestionsOfCourseStatement, insertQuestionStatement, listLiveQuestionsOfCourse } from "./questions.repository";
+import type { QuestionFields, QuestionRow } from "./questions.repository";
+import { decodeQuestion, encodeQuestion } from "./questions.rules";
+import { deleteSectionsOfCourseStatement, insertSectionStatement, listLiveSections } from "./sections.repository";
 
 // Import a whole course from a course file as a new draft (M19, decision 0056), replace a draft with one (M22, decision
 // 0058), and the public check of a course file.
@@ -87,6 +93,8 @@ interface PreparedLesson {
   videoSource: "youtube" | "vimeo" | null;
   videoRef: string | null;
   documentBody: string | null;
+  /** Kept from the matched lesson when a course that has left draft is replaced (M23); a draft and new lessons have none. */
+  pdfKey?: string | null;
   questions: PreparedQuestion[];
 }
 
@@ -119,9 +127,9 @@ function questionInput(question: QuizQuestion | ExamQuestion): QuestionInput {
   return { ...question, explanation: "explanation" in question ? (question.explanation ?? null) : null } as QuestionInput;
 }
 
-function encode(question: QuizQuestion | ExamQuestion): PreparedQuestion {
+function encode(question: QuizQuestion | ExamQuestion, id: string): PreparedQuestion {
   const encoded = encodeQuestion({ input: questionInput(question), shuffle: shuffled, choiceId: () => `c${randomToken(10)}` });
-  return { id: newId(), fields: encoded };
+  return { id, fields: encoded };
 }
 
 /** The plain message of a lesson file problem, with the file and line. */
@@ -198,7 +206,8 @@ interface CheckLessonFileOptions {
   files: PackageFiles;
   ref: DocumentLessonRef;
   raw: unknown;
-  lessonId: string;
+  /** The lesson's id, from its title once the front matter is read (M23 matches a course's lessons by title and type). */
+  assignId: (title: string) => string;
   used: Set<string>;
   images: ImageChecks;
   /** The uploads so far, by "<lesson id>|<path>": one copy of an image per lesson. */
@@ -211,27 +220,30 @@ interface CheckLessonFileOptions {
  * for the body with this lesson's id, a relative image path standing for the package image (uploaded for this lesson).
  * Problems go to `problems`; returns the lesson when its file passed.
  */
-async function checkLessonFile(options: CheckLessonFileOptions): Promise<CheckedLessonFile | null> {
-  const { files, ref, raw, lessonId, used, images, uploads, problems } = options;
+async function checkLessonFile(options: CheckLessonFileOptions): Promise<{ lessonId: string; lesson: CheckedLessonFile | null }> {
+  const { files, ref, raw, assignId, used, images, uploads, problems } = options;
+  let lessonId = newId();
+  const none = () => ({ lessonId, lesson: null });
   const where = placeOf({ path: ["sections", ref.sectionIndex, "lessons", ref.lessonIndex], manifest: raw });
   const path = resolvePackagePath({ from: COURSE_MANIFEST_NAME, path: ref.file });
   const bytes = path === null ? undefined : files.get(path);
   if (path === null || bytes === undefined) {
     problems.push({ code: "FILE_MISSING", file: COURSE_MANIFEST_NAME, where, detail: ref.file, message: `${where} points to ${ref.file}, which isn't in the course file.` });
-    return null;
+    return none();
   }
   used.add(path);
   if (bytes.byteLength > COURSE_FILE_LIMITS.lessonFileBytes) {
     problems.push({ code: "LIMIT_EXCEEDED", file: path, where, message: `${path} is ${sizeWords(bytes.byteLength)}. A lesson file is at most ${COURSE_LIMIT_WORDS.lessonFile}.` });
-    return null;
+    return none();
   }
   const text = decodeText(bytes);
   if (text === null) {
     problems.push({ code: "PACKAGE_INVALID", file: path, where, message: `${path} isn't UTF-8 text. Save it as UTF-8.` });
-    return null;
+    return none();
   }
 
   const parsed = await parseLessonFile({ text });
+  if (parsed.frontMatter) lessonId = assignId(parsed.frontMatter.title);
   const found: CourseFileProblem[] = parsed.problems.map((problem) => lessonProblem({ problem, file: path, where }));
   if (parsed.frontMatter && parsed.frontMatter.minutes === undefined) {
     found.push({
@@ -281,17 +293,18 @@ async function checkLessonFile(options: CheckLessonFileOptions): Promise<Checked
   }
 
   problems.push(...found);
-  if (found.length > 0 || !parsed.frontMatter || markdown === null) return null;
+  if (found.length > 0 || !parsed.frontMatter || markdown === null) return none();
   const { title, description, minutes } = parsed.frontMatter;
-  return { title, ...(description ? { description } : {}), minutes: minutes!, markdown };
+  return { lessonId, lesson: { title, ...(description ? { description } : {}), minutes: minutes!, markdown } };
 }
 
 /**
- * Unpacks and checks a course file, and prepares the draft with new ids. Stores nothing. A replace passes the draft's
- * own id, so the cover's key sits under it; everything else gets a new id either way.
+ * Unpacks and checks a course file, and prepares the course with its ids. Stores nothing. A replace passes the course's
+ * own id, so the cover's key sits under it. Sections, lessons and questions get new ids, unless `ids` matches them to a
+ * course's current rows (M23: replacing a course that has left draft).
  */
-async function prepareCourse(options: { bytes: Uint8Array; courseId?: string }): Promise<Preparation> {
-  const { bytes } = options;
+async function prepareCourse(options: { bytes: Uint8Array; courseId?: string; ids?: IdMatcher }): Promise<Preparation> {
+  const { bytes, ids = newIdsOnly(newId) } = options;
   const none = (problems: CourseFileProblem[]): Preparation => ({ problems, course: null, ignoredFiles: [] });
   if (bytes.byteLength > COURSE_FILE_LIMITS.packageBytes) {
     return none([{ code: "PACKAGE_TOO_LARGE", message: packageTooLargeMessage(bytes.byteLength) }]);
@@ -340,9 +353,9 @@ async function prepareCourse(options: { bytes: Uint8Array; courseId?: string }):
   // Lesson files in file order. Each document lesson gets its id now: its images' addresses carry it.
   const checkedFiles = new Map<string, { lessonId: string; lesson: CheckedLessonFile | null }>();
   for (const ref of documentRefs(read.raw)) {
-    const lessonId = newId();
-    const lesson = await checkLessonFile({ files, ref, raw: read.raw, lessonId, used, images, uploads, problems });
-    checkedFiles.set(`${ref.sectionIndex}/${ref.lessonIndex}`, { lessonId, lesson });
+    const assignId = (title: string) => ids.lesson({ title, type: "document" });
+    const checked = await checkLessonFile({ files, ref, raw: read.raw, assignId, used, images, uploads, problems });
+    checkedFiles.set(`${ref.sectionIndex}/${ref.lessonIndex}`, checked);
   }
   problems.push(...images.problems);
 
@@ -360,9 +373,9 @@ async function prepareCourse(options: { bytes: Uint8Array; courseId?: string }):
   const ignored = ignoredFiles({ files, used });
 
   const sections: PreparedSection[] = manifest.sections.map((section, sectionIndex) => ({
-    id: newId(),
+    id: ids.section(section.title),
     title: section.title,
-    examQuestions: (section.examQuestions ?? []).map(encode),
+    examQuestions: (section.examQuestions ?? []).map((question) => encode(question, ids.examQuestion(question.prompt))),
     lessons: section.lessons.map((lesson, lessonIndex): PreparedLesson => {
       if (lesson.type === "document") {
         const { lessonId, lesson: checked } = checkedFiles.get(`${sectionIndex}/${lessonIndex}`)!;
@@ -381,9 +394,11 @@ async function prepareCourse(options: { bytes: Uint8Array; courseId?: string }):
       if (lesson.type === "video") {
         // The schema already read the link with the same function, so it is never null here.
         const video = parseVideoLink(lesson.video)!;
-        return { id: newId(), type: "video", title: lesson.title, durationSeconds: lesson.minutes * 60, videoSource: video.source, videoRef: video.ref, documentBody: null, questions: [] };
+        return { id: ids.lesson({ title: lesson.title, type: "video" }), type: "video", title: lesson.title, durationSeconds: lesson.minutes * 60, videoSource: video.source, videoRef: video.ref, documentBody: null, questions: [] };
       }
-      return { id: newId(), type: "quiz", title: lesson.title, durationSeconds: lesson.minutes * 60, videoSource: null, videoRef: null, documentBody: null, questions: lesson.questions.map(encode) };
+      const lessonId = ids.lesson({ title: lesson.title, type: "quiz" });
+      const questions = lesson.questions.map((question) => encode(question, ids.quizQuestion({ lessonId, prompt: question.prompt })));
+      return { id: lessonId, type: "quiz", title: lesson.title, durationSeconds: lesson.minutes * 60, videoSource: null, videoRef: null, documentBody: null, questions };
     }),
   }));
   return { problems: [], course: { id: courseId, manifest, coverKey, sections, uploads: [...uploads.values()], ignoredFiles: ignored }, ignoredFiles: ignored };
@@ -463,21 +478,21 @@ async function courseSettings(options: { db: AuthorContext["db"]; course: Prepar
   return { category, examQuestionsPerTry, examPoolSize, examEnabled };
 }
 
-/** The inserts of the course's sections, lessons and questions in file order, all with new ids. */
-function contentSteps(options: { db: AuthorContext["db"]; course: PreparedCourse; now: number }) {
-  const { db, course, now } = options;
+/** The inserts of the course's sections, lessons and questions in file order, into live content or an update's. */
+function contentSteps(options: { db: AuthorContext["db"]; target: ContentTarget; course: PreparedCourse; now: number }) {
+  const { db, target, course, now } = options;
   const steps: BatchStep[] = [];
   for (const section of course.sections) {
-    steps.push({ statement: insertSectionStatement({ db, id: section.id, courseId: course.id, title: section.title, now }) });
+    steps.push({ statement: insertSectionStatement({ db, target, id: section.id, courseId: course.id, title: section.title, now }) });
     for (const lesson of section.lessons) {
-      const { id, type, title, description, durationSeconds, videoSource, videoRef, documentBody } = lesson;
-      steps.push({ statement: insertLessonStatement({ db, id, courseId: course.id, sectionId: section.id, type, title, description, durationSeconds, videoSource, videoRef, documentBody, now }) });
+      const { id, type, title, description, durationSeconds, videoSource, videoRef, documentBody, pdfKey } = lesson;
+      steps.push({ statement: insertLessonStatement({ db, target, id, courseId: course.id, sectionId: section.id, type, title, description, durationSeconds, videoSource, videoRef, documentBody, pdfKey, now }) });
       for (const question of lesson.questions) {
-        steps.push({ statement: insertQuestionStatement({ db, id: question.id, courseId: course.id, parent: { lessonId: id }, fields: question.fields, now }) });
+        steps.push({ statement: insertQuestionStatement({ db, target, id: question.id, courseId: course.id, parent: { lessonId: id }, fields: question.fields, now }) });
       }
     }
     for (const question of section.examQuestions) {
-      steps.push({ statement: insertQuestionStatement({ db, id: question.id, courseId: course.id, parent: { sectionId: section.id }, fields: question.fields, now }) });
+      steps.push({ statement: insertQuestionStatement({ db, target, id: question.id, courseId: course.id, parent: { sectionId: section.id }, fields: question.fields, now }) });
     }
   }
   return steps;
@@ -486,16 +501,18 @@ function contentSteps(options: { db: AuthorContext["db"]; course: PreparedCourse
 interface ImportNotesOptions {
   course: PreparedCourse;
   settings: Awaited<ReturnType<typeof courseSettings>>;
+  /** The category the course ends up with when it isn't the file's match (an update keeps the course's). */
+  keptCategoryId?: string | null;
 }
 
 function importNotes(options: ImportNotesOptions): ImportNotes {
-  const { course, settings } = options;
+  const { course, settings, keptCategoryId } = options;
   const { manifest } = course;
   const { category, examQuestionsPerTry, examPoolSize, examEnabled } = settings;
   return {
     unmatchedCategory: manifest.category !== undefined && !category ? manifest.category : null,
     publishProblems: publishProblems({
-      categoryId: category?.id ?? null,
+      categoryId: category?.id ?? keptCategoryId ?? null,
       liveLessons: countOf(course).lessons,
       // A quiz in a course file holds at least one question (the schema).
       quizLessonsWithoutQuestions: 0,
@@ -559,7 +576,7 @@ export async function importCourse(options: ImportCourseOptions) {
         now,
       }),
     },
-    ...contentSteps({ db, course, now }),
+    ...contentSteps({ db, target: LIVE_CONTENT, course, now }),
     {
       statement: auditEventStatement({
         db,
@@ -589,23 +606,33 @@ export async function importCourse(options: ImportCourseOptions) {
   return { courseId: course.id, version: 1, notes: importNotes({ course, settings }) };
 }
 
-export interface ReplaceDraftCourseOptions extends ImportCourseOptions {
-  /** The draft to replace. */
+export interface ReplaceCourseOptions extends ImportCourseOptions {
+  /** The course to replace. */
   courseId: string;
-  /** The draft's version as the caller last saw it. */
+  /** The draft's version, or its open update's (M23), as the caller last saw it. */
   expectedVersion: number;
 }
 
 /**
- * Replaces a draft with a course file (M22, decision 0058): the course keeps its id, and everything the file holds
- * (details, cover, sections, lessons, questions, images) is written over the old content, which goes. The same
- * all-or-nothing check as an import first (400 COURSE_FILE_INVALID, nothing saved); then the new images to R2 and one
- * batch: the course row, guarded on draft status and `expectedVersion` (version moves on), the old questions, lessons
- * and sections deleted, the new ones inserted with new ids, the old cover and lesson files queued for deletion, and a
- * `course.replace` audit row. A published or unpublished course is never replaced (409 COURSE_NOT_DRAFT); a stale
- * version gets 409 VERSION_CONFLICT with the current version (the HTTP API leaves it out).
+ * Replaces a course's content with a course file (M22, decision 0058; M23, decision 0059). The same all-or-nothing
+ * check as an import first (400 COURSE_FILE_INVALID, nothing saved). A draft is replaced in place (replaceDraft); a
+ * course that has left draft gets the file in its private update, started if none is open (replaceIntoUpdate), and
+ * learners see nothing until the author publishes it. A stale version gets 409 VERSION_CONFLICT with the current
+ * version (the HTTP API leaves it out).
  */
-export async function replaceDraftCourse(options: ReplaceDraftCourseOptions) {
+export async function replaceCourseFromFile(options: ReplaceCourseOptions) {
+  const current = await findCourse({ db: options.db, id: options.courseId });
+  if (!current) throw courseNotFoundError();
+  return current.status === "draft" ? replaceDraft(options) : replaceIntoUpdate(options);
+}
+
+/**
+ * A draft replaced in place: the course keeps its id, and everything the file holds (details, cover, sections, lessons,
+ * questions, images) is written over the old content, which goes. New images to R2, then one batch: the course row,
+ * guarded on draft status and `expectedVersion` (version moves on), the old questions, lessons and sections deleted, the
+ * new ones inserted with new ids, the old cover and lesson files queued for deletion, and a `course.replace` audit row.
+ */
+async function replaceDraft(options: ReplaceCourseOptions) {
   const { files, bytes, keyId, courseId, expectedVersion, ...context } = options;
   const { db, actorId, requestId, now, afterCommit } = context;
 
@@ -622,7 +649,7 @@ export async function replaceDraftCourse(options: ReplaceDraftCourseOptions) {
 
   const settings = await courseSettings({ db, course });
   const { category, examQuestionsPerTry, examEnabled } = settings;
-  const oldLessonFiles = await listLessonFilesOfCourse({ db, courseId });
+  const oldLessonFiles = await listLessonFilesOfCourse({ db, target: LIVE_CONTENT, courseId });
   const r2 = r2DeleteSteps({ db, keys: [current.coverKey, ...oldLessonFiles.flatMap(lessonFileKeys)], now });
   const steps: BatchStep[] = [
     {
@@ -642,10 +669,10 @@ export async function replaceDraftCourse(options: ReplaceDraftCourseOptions) {
       expectRows: 1,
     },
     // Children first; the cascades would do it too, but each delete says what goes.
-    { statement: deleteQuestionsOfCourseStatement({ db, courseId }) },
-    { statement: deleteLessonsOfCourseStatement({ db, courseId }) },
-    { statement: deleteSectionsOfCourseStatement({ db, courseId }) },
-    ...contentSteps({ db, course, now }),
+    { statement: deleteQuestionsOfCourseStatement({ db, target: LIVE_CONTENT, courseId }) },
+    { statement: deleteLessonsOfCourseStatement({ db, target: LIVE_CONTENT, courseId }) },
+    { statement: deleteSectionsOfCourseStatement({ db, target: LIVE_CONTENT, courseId }) },
+    ...contentSteps({ db, target: LIVE_CONTENT, course, now }),
     ...r2.steps,
     {
       statement: auditEventStatement({
@@ -673,6 +700,7 @@ export async function replaceDraftCourse(options: ReplaceDraftCourseOptions) {
       if (latest.status !== "draft") throw courseNotDraftForReplaceError();
       throw versionConflictError(latest.version);
     }
+    if (isTriggerAbort(error, "COURSE_UPDATE_OPEN")) throw courseChangedError();
     if (isForeignKeyViolation(error)) {
       // The matched category was deleted meanwhile, or learner rows point at the old lessons (restrict keys).
       const categories = await listCategoryRows(db);
@@ -683,4 +711,139 @@ export async function replaceDraftCourse(options: ReplaceDraftCourseOptions) {
   }
   afterCommit(r2.ids);
   return { courseId, version: expectedVersion + 1, notes: importNotes({ course, settings }) };
+}
+
+/** The rows a course file is matched to: the open update's, else the live course's (what a start would copy). */
+async function matchableContent(options: { db: AuthorContext["db"]; target: ContentTarget; courseId: string }) {
+  const { db, target, courseId } = options;
+  const [sections, lessons, questions] = await Promise.all([
+    listLiveSections({ db, target, courseId }),
+    listLiveLessonSummaries({ db, target, courseId }),
+    listLiveQuestionsOfCourse({ db, target, courseId }),
+  ]);
+  const inCourseOrder = sections.flatMap((section) => lessons.filter((lesson) => lesson.sectionId === section.id));
+  return { sections, lessons: inCourseOrder, questions };
+}
+
+/**
+ * A matched question whose content the file doesn't change keeps its stored fields: encoding again would draw new choice
+ * ids and a new shuffle, which reads as a change (a new version, and a quiz open in a learner's tab would be refused).
+ */
+function keepUnchangedQuestions(options: { course: PreparedCourse; existing: Map<string, QuestionRow> }) {
+  const { course, existing } = options;
+  const same = (question: PreparedQuestion) => {
+    const row = existing.get(question.id);
+    if (!row) return question;
+    const fileShape = JSON.stringify(decodeQuestion(question.fields));
+    return fileShape === JSON.stringify(decodeQuestion(row))
+      ? { id: question.id, fields: { type: row.type, prompt: row.prompt, explanation: row.explanation, contentJson: row.contentJson, answerKeyJson: row.answerKeyJson } }
+      : question;
+  };
+  for (const section of course.sections) {
+    section.examQuestions = section.examQuestions.map(same);
+    for (const lesson of section.lessons) lesson.questions = lesson.questions.map(same);
+  }
+}
+
+/**
+ * A document lesson matched by title and type keeps its current PDF (owner's pick, Dec 19, M23): a course file has no
+ * PDFs, and a matched lesson is the same lesson. Its row in the update points at the same file as the one it was
+ * matched to, so publish queues no delete for it. New and unmatched lessons get none.
+ */
+function keepMatchedPdfs(options: { course: PreparedCourse; existing: Map<string, { pdfKey: string | null }> }) {
+  const { course, existing } = options;
+  for (const section of course.sections) {
+    for (const lesson of section.lessons) {
+      if (lesson.type === "document") lesson.pdfKey = existing.get(lesson.id)?.pdfKey ?? null;
+    }
+  }
+}
+
+/**
+ * A course that has left draft, replaced from a course file (M23): the file goes into the course's private update,
+ * which is started if none is open. Rows are matched to the update's (or the live course's) by title, type and prompt
+ * (course-match.rules.ts), so they keep their ids, and learners keep their progress once it is published; the rest are
+ * added, and unmatched rows leave the update (Review shows them as removed). One batch: the update row (started from the
+ * live course at `expectedVersion`, or the open one at `expectedVersion`) with the file's details, the update's old
+ * content deleted and the file's inserted, and a `course.replace` audit row. No R2 deletes: the live course may still
+ * use the old files; publish and discard delete what nothing uses, and the daily sweep what the update dropped. A file
+ * whose category matches nothing keeps the course's (a course that has left draft always has one). Publishing stays the
+ * author's.
+ */
+async function replaceIntoUpdate(options: ReplaceCourseOptions) {
+  const { files, bytes, keyId, courseId, expectedVersion, ...context } = options;
+  const { db, actorId, requestId, now } = context;
+
+  const live = await findCourse({ db, id: courseId });
+  if (!live) throw courseNotFoundError();
+  const open = await findCourseUpdate({ db, courseId });
+  const currentVersion = open ? open.version : live.version;
+  if (currentVersion !== expectedVersion) throw versionConflictError(currentVersion);
+
+  const base = open ? UPDATE_CONTENT : LIVE_CONTENT;
+  const content = await matchableContent({ db, target: base, courseId });
+  const prepared = await prepareCourse({ bytes, courseId, ids: matchCourseIds({ content, newId }) });
+  if (!prepared.course) throw courseFileInvalidError(limitProblems(prepared.problems));
+  const course = prepared.course;
+  keepUnchangedQuestions({ course, existing: new Map(content.questions.map((row) => [row.id, row])) });
+  keepMatchedPdfs({ course, existing: new Map(content.lessons.map((row) => [row.id, row])) });
+  const { manifest } = course;
+
+  const settings = await courseSettings({ db, course });
+  const { category, examQuestionsPerTry, examEnabled } = settings;
+  // A file whose category matches nothing keeps the course's (a course that has left draft always has one).
+  const keptCategoryId = (open ? open.categoryId : live.categoryId) ?? null;
+  const details = {
+    title: manifest.title,
+    summary: manifest.summary ?? "",
+    description: manifest.description ?? "",
+    categoryId: category?.id ?? keptCategoryId ?? undefined,
+    coverKey: course.coverKey,
+    examQuestionsPerTry,
+    examEnabled,
+  };
+  const start = startUpdateStatements({ db, courseId, updateId: newId(), expectedVersion, now });
+  const head: BatchStep[] = open
+    ? [{ statement: updateCourseUpdateStatement({ db, courseId, expectedVersion, changes: details, now }), expectRows: 1 }]
+    : [
+        { statement: start.course, expectRows: 1 },
+        { statement: setCourseUpdateDetailsStatement({ db, courseId, changes: details, now }), expectRows: 1 },
+      ];
+  const steps: BatchStep[] = [
+    ...head,
+    { statement: deleteQuestionsOfCourseStatement({ db, target: UPDATE_CONTENT, courseId }) },
+    { statement: deleteLessonsOfCourseStatement({ db, target: UPDATE_CONTENT, courseId }) },
+    { statement: deleteSectionsOfCourseStatement({ db, target: UPDATE_CONTENT, courseId }) },
+    ...contentSteps({ db, target: UPDATE_CONTENT, course, now }),
+    {
+      statement: auditEventStatement({
+        db,
+        actorId,
+        action: "course.replace",
+        targetType: "course",
+        targetId: courseId,
+        metadata: { ...viaMetadata(keyId), ...countOf(course), bytes: bytes.byteLength, ignoredFiles: course.ignoredFiles.length, update: true, started: !open },
+        requestId,
+        now,
+      }),
+    },
+  ];
+
+  const stored: string[] = [];
+  try {
+    await putUploads({ files, uploads: course.uploads, stored });
+    await runBatch({ db, steps });
+  } catch (error) {
+    await deleteUploads({ files, keys: stored, requestId });
+    if (isBatchGuardError(error)) {
+      const latest = await findCourse({ db, id: courseId });
+      if (!latest) throw courseNotFoundError();
+      const update = await findCourseUpdate({ db, courseId });
+      throw versionConflictError(update ? update.version : latest.version);
+    }
+    if (isForeignKeyViolation(error)) throw categoryNotFoundError();
+    throw error;
+  }
+  const saved = await findCourseUpdate({ db, courseId });
+  return { courseId, version: saved?.version ?? expectedVersion, notes: importNotes({ course, settings, keptCategoryId }) };
 }

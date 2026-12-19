@@ -126,7 +126,11 @@ function slugOf(changes: CourseChanges) {
   return changes.title === undefined ? {} : { slug: hiddenSlugFromTitle({ title: changes.title, fallback: "course" }) };
 }
 
-/** The pool guard of an update, or undefined when the update can't make the exam need a bigger pool. */
+/**
+ * The pool guard of an update, or undefined when the update can't make the exam need a bigger pool. Since M23 a course
+ * that has left draft is edited only through its update, so the non-draft branches no longer run on live rows: they stay
+ * as the last guard behind the service checks.
+ */
 function examPoolGuardSql(changes: CourseChanges) {
   const { examQuestionsPerTry, examEnabled } = changes;
   if (examEnabled === false) return undefined;

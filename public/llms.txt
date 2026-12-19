@@ -29,8 +29,8 @@
 
 # Course import API
 
-> With the author's API key (`Authorization: Bearer el_...`), an agent imports a course file as a new draft or replaces a draft it imported. A key can do nothing else. 20 calls a minute per IP, 30 per key until an hour passes without calls.
+> With the author's API key (`Authorization: Bearer el_...`), an agent imports a course file as a new draft or replaces a course it imported (a published course gets a private update the author publishes). A key can do nothing else. 20 calls a minute per IP, 30 per key until an hour passes without calls.
 
 - [Agent skill](https://learn.angder.app/course-format/SKILL.md): the key, both calls, every error and what to do about it
 - POST https://learn.angder.app/api/v1/courses/import with the .zip as the body (`application/zip`): 201 `{ courseId, version, editUrl, notes }`
-- POST https://learn.angder.app/api/v1/courses/replace?courseId=...&expectedVersion=... with the .zip: 200 `{ courseId, version, notes }`; 409 when the draft changed or isn't a draft
+- POST https://learn.angder.app/api/v1/courses/replace?courseId=...&expectedVersion=... with the .zip: 200 `{ courseId, version, notes }` (version: the update's for a published course); 409 when the course or its update changed

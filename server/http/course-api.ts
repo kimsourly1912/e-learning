@@ -4,7 +4,7 @@ import type { ApiKeyActor } from "#server/auth/actor";
 import type { Auth } from "#server/auth/auth";
 import { POLICIES } from "#server/auth/policies";
 import type { PolicyCheck } from "#server/auth/policies";
-import { importCourse, replaceDraftCourse } from "#server/features/courses";
+import { importCourse, replaceCourseFromFile } from "#server/features/courses";
 import { courseCheckContentType, courseCheckDeclaredTooLarge, courseCheckTooLarge, COURSE_CHECK_MAX_BYTES } from "#server/features/lesson-format";
 import { deliverOutbox } from "#server/features/outbox";
 import type { OutboxSenders } from "#server/features/outbox";
@@ -172,8 +172,11 @@ const replaceQuerySchema = v.object({
 });
 
 /**
- * POST /api/v1/courses/replace?courseId=<id>&expectedVersion=<n>: the file replaces that draft, which keeps its id.
- * 200 { courseId, version, notes }. 409 COURSE_NOT_DRAFT or VERSION_CONFLICT (without the current version).
+ * POST /api/v1/courses/replace?courseId=<id>&expectedVersion=<n>: the file replaces that draft, which keeps its id. On a
+ * course that has left draft it is written to the course's private update (started if none is open; M23, decision
+ * 0059); learners see nothing until the author publishes it, which a key can never do. expectedVersion is the update's
+ * version when one is open, else the course's. 200 { courseId, version, notes }. 409 VERSION_CONFLICT (without the
+ * current version).
  */
 export async function handleCourseReplace(api: CourseApiOptions): Promise<CourseApiResponse> {
   const actor = await allowedKeyActor({ api, policy: POLICIES["api.course.replace"] });
@@ -194,7 +197,7 @@ export async function handleCourseReplace(api: CourseApiOptions): Promise<Course
   if (!(bytes instanceof Uint8Array)) return bytes;
 
   try {
-    const result = await replaceDraftCourse({
+    const result = await replaceCourseFromFile({
       db: api.db,
       actorId: actor.userId,
       requestId: api.requestId,

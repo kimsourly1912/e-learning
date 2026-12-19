@@ -11,7 +11,7 @@ import { courseProgress } from "#server/db/schema/progress";
 import { createLesson, getLesson, updateLesson } from "#server/features/courses/lessons.service";
 import { createQuestion, getQuestion, removeQuestion, updateQuestion } from "#server/features/courses/questions.service";
 import { createSection } from "#server/features/courses/sections.service";
-import { authorContext, singleChoice } from "#server/features/courses/tests/fixtures";
+import { authorContext, changeLiveCourse, singleChoice } from "#server/features/courses/tests/fixtures";
 import { closeExpiredTries, getExam, issueWaitingCertificates, saveExamAnswer, startExam, submitExam } from "#server/features/exams/exams.service";
 import { carryOver } from "#server/features/progress/progress.service";
 import { buildLearnerCourse, unpublish } from "#server/features/progress/tests/fixtures";
@@ -37,6 +37,16 @@ import {
 async function streakDaysOf(db: Db, userId: string) {
   const rows = await db.select({ itemKey: pointEvents.itemKey }).from(pointEvents).where(and(eq(pointEvents.userId, userId), eq(pointEvents.reason, "streak_day"))).all();
   return rows.map((row) => row.itemKey).sort();
+}
+
+
+/** A video lesson added to the published course through an update (M23). Returns the new lesson's view (`id`). */
+async function addVideoLesson(db: Db, course: { courseId: string; sectionId: string }) {
+  let added = { id: "" };
+  await changeLiveCourse(db, course.courseId, async () => {
+    added = await createLesson({ ...authorContext(db), input: { type: "video", sectionId: course.sectionId, title: "New", durationSeconds: 60, video: { source: "youtube", ref: "dQw4w9WgXcQ" } } });
+  });
+  return added;
 }
 
 export function defineExamTests(getDb: () => Db) {
@@ -175,9 +185,11 @@ export function defineExamTests(getDb: () => Db) {
     const { db, course, learner, userId, courseId } = await ready();
     // A second section with its own pool questions, so the try draws from two sections.
     const context = authorContext(db);
-    const withSection = await createSection({ ...context, input: { courseId: course.courseId, title: "Joins" } });
-    const joins = withSection.sections.find((section) => section.title === "Joins")!;
-    for (let n = 1; n <= 20; n += 1) await createQuestion({ ...context, input: { pool: "exam", sectionId: joins.id, question: singleChoice(100 + n) } });
+    await changeLiveCourse(db, course.courseId, async () => {
+      const withSection = await createSection({ ...context, input: { courseId: course.courseId, title: "Joins" } });
+      const joins = withSection.sections.find((section) => section.title === "Joins")!;
+      for (let n = 1; n <= 20; n += 1) await createQuestion({ ...context, input: { pool: "exam", sectionId: joins.id, question: singleChoice(100 + n) } });
+    });
 
     const started = await startExam({ db, actor: learner, courseId, now: T0 });
     await answerTry(db, { actor: learner, view: started, right: 6, now: T0 + SECOND });
@@ -306,15 +318,17 @@ export function defineExamTests(getDb: () => Db) {
     const copies = await db.select({ questionId: examTryQuestions.questionId }).from(examTryQuestions).where(eq(examTryQuestions.tryId, view.openTry!.id)).orderBy(examTryQuestions.position).all();
     const context = authorContext(db);
     // The author flips the right answer of question 1 and removes question 2 from the pool, mid-try (adding one first,
-    // so the pool stays at the minimum).
-    await createQuestion({ ...context, input: { pool: "exam", sectionId: course.sectionId, question: singleChoice(99) } });
-    const first = await getQuestion({ db, id: copies[0]!.questionId });
-    await updateQuestion({
-      ...context,
-      input: { id: first.id, expectedVersion: first.version, question: { type: "single", prompt: "Changed?", explanation: null, choices: [{ text: "Yes", correct: false }, { text: "No", correct: true }] } },
+    // so the pool stays at the minimum), and publishes that update (M23).
+    await changeLiveCourse(db, course.courseId, async () => {
+      await createQuestion({ ...context, input: { pool: "exam", sectionId: course.sectionId, question: singleChoice(99) } });
+      const first = await getQuestion({ db, id: copies[0]!.questionId });
+      await updateQuestion({
+        ...context,
+        input: { id: first.id, expectedVersion: first.version, question: { type: "single", prompt: "Changed?", explanation: null, choices: [{ text: "Yes", correct: false }, { text: "No", correct: true }] } },
+      });
+      const second = await getQuestion({ db, id: copies[1]!.questionId });
+      await removeQuestion({ ...context, input: { id: second.id, expectedVersion: second.version } });
     });
-    const second = await getQuestion({ db, id: copies[1]!.questionId });
-    await removeQuestion({ ...context, input: { id: second.id, expectedVersion: second.version } });
 
     const reread = await getExam({ db, actor: learner, courseId, now: T0 + SECOND });
     expect(reread.openTry).toEqual(view.openTry);
@@ -344,7 +358,7 @@ export function defineExamTests(getDb: () => Db) {
   it("a lesson added during the try: the pass waits for it, then the next read issues the certificate", async () => {
     const { db, course, learner, userId, courseId } = await ready();
     const view = await startExam({ db, actor: learner, courseId, now: T0 });
-    const added = await createLesson({ ...authorContext(db), input: { type: "video", sectionId: course.sectionId, title: "New", durationSeconds: 60, video: { source: "youtube", ref: "dQw4w9WgXcQ" } } });
+    const added = await addVideoLesson(db, course);
     await answerTry(db, { actor: learner, view, right: 10, now: T0 + SECOND });
     const passed = await submitExam({ db, actor: learner, input: { courseId, tryId: view.openTry!.id }, now: T0 + 2 * SECOND });
     expect(passed).toMatchObject({ status: "passed", certificate: null, certificatePending: "finish_lessons", lessonsLeft: 1 });
@@ -366,7 +380,7 @@ export function defineExamTests(getDb: () => Db) {
     expect(progress?.completedAt).toBe(T0 + 2 * SECOND);
     expect(await courseDonePoints(db, userId)).toEqual([]);
 
-    await createLesson({ ...authorContext(db), input: { type: "video", sectionId: course.sectionId, title: "New", durationSeconds: 60, video: { source: "youtube", ref: "dQw4w9WgXcQ" } } });
+    await addVideoLesson(db, course);
     const verified = learnerActor(userId, true);
     const later = await getExam({ db, actor: verified, courseId, now: T0 + HOUR });
     expect(later).toMatchObject({ status: "passed", lessonsLeft: 1, certificatePending: null, certificate: { issuedAt: T0 + HOUR } });
@@ -384,7 +398,7 @@ export function defineExamTests(getDb: () => Db) {
     expect(progress?.completedAt).toBe(deadline);
     expect(await certificatesOf(db, userId)).toEqual([]);
 
-    await createLesson({ ...authorContext(db), input: { type: "video", sectionId: course.sectionId, title: "New", durationSeconds: 60, video: { source: "youtube", ref: "dQw4w9WgXcQ" } } });
+    await addVideoLesson(db, course);
     const read = await getExam({ db, actor: learner, courseId, now: deadline + 2 * HOUR });
     expect(read).toMatchObject({ status: "passed", certificatePending: null, certificate: { issuedAt: deadline + 2 * HOUR } });
     expect(await certificatesOf(db, userId)).toHaveLength(1);
@@ -462,8 +476,10 @@ export function defineExamTests(getDb: () => Db) {
     const view = await startExam({ db, actor: learner, courseId, now: T0 });
     await answerTry(db, { actor: learner, view, right: 10, now: T0 + SECOND });
     await submitExam({ db, actor: learner, input: { courseId, tryId: view.openTry!.id }, now: T0 + 2 * SECOND });
-    const lesson = await getLesson({ db, id: course.videoId });
-    await updateLesson({ ...authorContext(db), files: createMemoryFileStore().store, input: { id: lesson.id, expectedVersion: lesson.version, title: "Welcome again", durationSeconds: 300, video: { source: "youtube", ref: "dQw4w9WgXcQ" } } });
+    await changeLiveCourse(db, course.courseId, async () => {
+      const lesson = await getLesson({ db, id: course.videoId });
+      await updateLesson({ ...authorContext(db), files: createMemoryFileStore().store, input: { id: lesson.id, expectedVersion: lesson.version, title: "Welcome again", durationSeconds: 300, video: { source: "youtube", ref: "dQw4w9WgXcQ" } } });
+    });
     expect((await getExam({ db, actor: learner, courseId, now: T0 + HOUR })).certificate).not.toBeNull();
     expect(await certificatesOf(db, userId)).toHaveLength(1);
   });
@@ -491,7 +507,7 @@ export function defineExamTests(getDb: () => Db) {
   it("verifying leaves a pass that still misses a lesson waiting, and does nothing for a learner with no pass", async () => {
     const { db, course, learner, userId, courseId } = await ready({ emailVerified: false });
     const view = await startExam({ db, actor: learner, courseId, now: T0 });
-    await createLesson({ ...authorContext(db), input: { type: "video", sectionId: course.sectionId, title: "New", durationSeconds: 60, video: { source: "youtube", ref: "dQw4w9WgXcQ" } } });
+    await addVideoLesson(db, course);
     await answerTry(db, { actor: learner, view, right: 10, now: T0 + SECOND });
     await submitExam({ db, actor: learner, input: { courseId, tryId: view.openTry!.id }, now: T0 + 2 * SECOND });
 

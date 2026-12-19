@@ -4,7 +4,8 @@ import type { Actor } from "#server/auth/actor";
 import { publishCourse, unpublishCourse, getCourseView } from "#server/features/courses/courses.service";
 import { createLesson, getLesson, removeLesson } from "#server/features/courses/lessons.service";
 import { createQuestion } from "#server/features/courses/questions.service";
-import { authorContext, buildPublishableCourse, singleChoice } from "#server/features/courses/tests/fixtures";
+import { courseIdOf } from "#server/features/courses/content-target.service";
+import { authorContext, buildPublishableCourse, changeLiveCourse, insertEmptyLiveQuiz, singleChoice } from "#server/features/courses/tests/fixtures";
 import { insertTestUser } from "#server/testing/users";
 import type { Db } from "#server/utils/db";
 
@@ -37,14 +38,12 @@ export interface BuiltCourse {
   documentId: string;
   /** A quiz lesson with one live question: visible, and part of the finish rule. */
   quizId: string;
-  /** A quiz lesson with no questions: hidden, and not part of the finish rule (owner's rule, Dec 11). */
-  emptyQuizId: string;
 }
 
 export interface BuildLearnerCourseOptions {
   /** A label for the course and its category; must be new in the database (D1 tests share one). */
   key: string;
-  /** Publish it (default true). The empty quiz is added after publishing, since publish refuses an empty quiz. */
+  /** Publish it (default true). */
   publish?: boolean;
   /** The exam switch (M21). Default: on, with the pool; off, the certificate comes from certificate.claim. */
   examEnabled?: boolean;
@@ -64,8 +63,16 @@ export async function buildLearnerCourse(db: Db, options: BuildLearnerCourseOpti
     const view = await getCourseView({ db, id: built.courseId });
     await publishCourse({ ...context, input: { id: built.courseId, expectedVersion: view.version } });
   }
-  const emptyQuiz = await createLesson({ ...context, input: { type: "quiz", sectionId: built.sectionId, title: "Empty", durationSeconds: 60 } });
-  return { courseId: built.courseId, sectionId: built.sectionId, videoId: built.videoId, documentId: built.documentId, quizId: quiz.id, emptyQuizId: emptyQuiz.id };
+  return { courseId: built.courseId, sectionId: built.sectionId, videoId: built.videoId, documentId: built.documentId, quizId: quiz.id };
+}
+
+/**
+ * Adds a quiz lesson with no questions to the course: hidden, and not part of the finish rule (owner's rule, Dec 11).
+ * Publish refuses one (an update too, M23), so it goes straight into the live tables, as a course published before M23
+ * may still have it. Add it last: no update of this course can be published while it is there.
+ */
+export async function addEmptyQuiz(db: Db, course: BuiltCourse) {
+  return insertEmptyLiveQuiz(db, { courseId: course.courseId, sectionId: course.sectionId });
 }
 
 export async function unpublish(db: Db, courseId: string) {
@@ -73,10 +80,16 @@ export async function unpublish(db: Db, courseId: string) {
   await unpublishCourse({ ...authorContext(db), input: { id: courseId, expectedVersion: view.version } });
 }
 
-/** Removes a lesson as the author does (deleted, or soft-removed once learner rows point at it). */
+/**
+ * Removes a lesson as the author does: in a draft directly; once the course has left draft through an update that is
+ * then published (M23), which soft-removes the live lesson and keeps learner rows.
+ */
 export async function removeLessonAsAuthor(db: Db, lessonId: string) {
-  const lesson = await getLesson({ db, id: lessonId });
-  await removeLesson({ ...authorContext(db), input: { id: lessonId, expectedVersion: lesson.version } });
+  const { courseId } = await getLesson({ db, id: lessonId });
+  await changeLiveCourse(db, courseId, async () => {
+    const lesson = await getLesson({ db, id: lessonId });
+    await removeLesson({ ...authorContext(db), input: { id: lessonId, expectedVersion: lesson.version } });
+  });
 }
 
 /** One question of each of the six types, each with an explanation (plan M9 "done when"). */
@@ -92,7 +105,12 @@ export const ALL_TYPE_QUESTIONS: QuestionInput[] = [
 /** Adds a quiz lesson with one question of each type to a section of a published or draft course. */
 export async function addAllTypesQuiz(db: Db, sectionId: string) {
   const context = authorContext(db);
-  const quiz = await createLesson({ ...context, input: { type: "quiz", sectionId, title: "All types", durationSeconds: 300 } });
-  for (const question of ALL_TYPE_QUESTIONS) await createQuestion({ ...context, input: { pool: "lesson", lessonId: quiz.id, question } });
-  return quiz.id;
+  const courseId = await courseIdOf({ db, kind: "section", id: sectionId });
+  let quizId = "";
+  await changeLiveCourse(db, courseId!, async () => {
+    const quiz = await createLesson({ ...context, input: { type: "quiz", sectionId, title: "All types", durationSeconds: 300 } });
+    for (const question of ALL_TYPE_QUESTIONS) await createQuestion({ ...context, input: { pool: "lesson", lessonId: quiz.id, question } });
+    quizId = quiz.id;
+  });
+  return quizId;
 }

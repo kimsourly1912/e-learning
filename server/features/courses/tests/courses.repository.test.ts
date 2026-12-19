@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
+import { LIVE_CONTENT } from "#server/features/courses/content-target";
 import { createTestDb } from "#server/testing/db";
 import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { Db, Statement } from "#server/utils/db";
@@ -52,15 +53,15 @@ describe("guarded statements", () => {
     expect(await changesNothing(deleteCategoryStatement({ ...stale, id: category.id }))).toBe(true);
     expect(await changesNothing(updateCourseStatement({ ...stale, id: courseId, changes: { title: "X" } }))).toBe(true);
     expect(await changesNothing(deleteDraftCourseStatement({ ...stale, id: courseId }))).toBe(true);
-    expect(await changesNothing(updateSectionStatement({ ...stale, id: sectionId, title: "X" }))).toBe(true);
-    expect(await changesNothing(deleteSectionStatement({ ...stale, id: sectionId }))).toBe(true);
+    expect(await changesNothing(updateSectionStatement({ target: LIVE_CONTENT, ...stale, id: sectionId, title: "X" }))).toBe(true);
+    expect(await changesNothing(deleteSectionStatement({ target: LIVE_CONTENT, ...stale, id: sectionId }))).toBe(true);
     expect(await changesNothing(softRemoveSectionStatement({ ...stale, id: sectionId }))).toBe(true);
-    expect(await changesNothing(updateLessonStatement({ ...stale, id: videoId, changes: { title: "X" } }))).toBe(true);
-    expect(await changesNothing(deleteLessonStatement({ ...stale, id: videoId }))).toBe(true);
+    expect(await changesNothing(updateLessonStatement({ target: LIVE_CONTENT, ...stale, id: videoId, changes: { title: "X" } }))).toBe(true);
+    expect(await changesNothing(deleteLessonStatement({ target: LIVE_CONTENT, ...stale, id: videoId }))).toBe(true);
     expect(await changesNothing(softRemoveLessonStatement({ ...stale, id: videoId }))).toBe(true);
 
     // The current version changes exactly one row.
-    expect(await changesNothing(updateLessonStatement({ db, id: videoId, expectedVersion: 1, changes: { title: "X" }, now: NOW }))).toBe(false);
+    expect(await changesNothing(updateLessonStatement({ target: LIVE_CONTENT, db, id: videoId, expectedVersion: 1, changes: { title: "X" }, now: NOW }))).toBe(false);
   });
 
   it("only a draft course can be deleted", async () => {
@@ -75,14 +76,14 @@ describe("guarded statements", () => {
     const context = authorContext(db);
     const { courseId, sectionId, videoId } = await buildCourse(db);
     const other = await buildCourse(db, "other");
-    expect(await changesNothing(setLessonOrderStatement({ db, id: videoId, sectionId: other.sectionId, sortOrder: 0 }))).toBe(true);
-    expect(await changesNothing(setSectionOrderStatement({ db, id: sectionId, courseId: other.courseId, sortOrder: 0 }))).toBe(true);
-    expect(await changesNothing(touchLiveSectionStatement({ db, id: sectionId, courseId: other.courseId, now: NOW }))).toBe(true);
+    expect(await changesNothing(setLessonOrderStatement({ target: LIVE_CONTENT, db, id: videoId, sectionId: other.sectionId, sortOrder: 0 }))).toBe(true);
+    expect(await changesNothing(setSectionOrderStatement({ target: LIVE_CONTENT, db, id: sectionId, courseId: other.courseId, sortOrder: 0 }))).toBe(true);
+    expect(await changesNothing(touchLiveSectionStatement({ target: LIVE_CONTENT, db, id: sectionId, courseId: other.courseId, now: NOW }))).toBe(true);
 
     const withSecond = await createSection({ ...context, input: { courseId, title: "Second" } });
     const second = withSecond.sections[1]!;
     await runBatch({ db, steps: [{ statement: softRemoveSectionStatement({ db, id: second.id, expectedVersion: 1, now: NOW }) }] });
-    expect(await changesNothing(touchLiveSectionStatement({ db, id: second.id, courseId, now: NOW }))).toBe(true);
-    expect(await changesNothing(setSectionOrderStatement({ db, id: second.id, courseId, sortOrder: 0 }))).toBe(true);
+    expect(await changesNothing(touchLiveSectionStatement({ target: LIVE_CONTENT, db, id: second.id, courseId, now: NOW }))).toBe(true);
+    expect(await changesNothing(setSectionOrderStatement({ target: LIVE_CONTENT, db, id: second.id, courseId, sortOrder: 0 }))).toBe(true);
   });
 });

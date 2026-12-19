@@ -5,7 +5,7 @@ import FilePickButton from "./FilePickButton.vue";
 // The course cover with its upload, replace and remove buttons. The course page shows it in the aside on a wide screen
 // and in a modal on a small one; the page does the saving.
 
-const props = defineProps<{ coverUrl: string | null; uploading: boolean }>();
+const props = defineProps<{ coverUrl: string | null; uploading: boolean; readOnly?: boolean }>();
 const emit = defineEmits<{ pick: [file: File]; remove: [] }>();
 </script>
 
@@ -27,7 +27,10 @@ const emit = defineEmits<{ pick: [file: File]; remove: [] }>();
         </div>
       </template>
     </CoverImage>
-    <div class="flex flex-wrap gap-2">
+    <div
+      v-if="!props.readOnly"
+      class="flex flex-wrap gap-2"
+    >
       <FilePickButton
         :label="props.coverUrl ? 'Replace' : 'Upload'"
         :accept="IMAGE_MIME_TYPES.join(',')"
@@ -45,7 +48,10 @@ const emit = defineEmits<{ pick: [file: File]; remove: [] }>();
         Remove
       </UButton>
     </div>
-    <p class="text-xs text-muted">
+    <p
+      v-if="!props.readOnly"
+      class="text-xs text-muted"
+    >
       PNG, JPEG or WebP, at most 2 MB.
     </p>
   </div>

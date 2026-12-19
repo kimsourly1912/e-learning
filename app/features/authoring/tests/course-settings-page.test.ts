@@ -15,7 +15,15 @@ mockNuxtImport("useToast", () => () => ({ add: vi.fn() }));
 
 const COURSE_ID = "11111111-1111-4111-8111-111111111111";
 
-function courseView(status: "draft" | "published") {
+interface UpdateInfo {
+  id: string;
+  version: number;
+  baseVersion: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+function courseView(status: "draft" | "published", update: UpdateInfo | null = null) {
   return {
     id: COURSE_ID,
     slug: "intro",
@@ -31,7 +39,10 @@ function courseView(status: "draft" | "published") {
     examPoolMinimum: 40,
     publishProblems: [],
     publishedAt: null,
-    version: 2,
+    version: update ? update.version : 2,
+    liveVersion: 2,
+    hasUpdate: update !== null,
+    update,
     sections: [],
   };
 }
@@ -49,11 +60,16 @@ async function openCourse(status: "draft" | "published") {
 }
 
 describe("Replace from course file (M22)", () => {
-  it.each(["published", "unpublished"] as const)("has no button on a %s course", async (status) => {
+  it.each(["published", "unpublished"] as const)("has the button on a %s course too: the file goes into its private update", async (status) => {
     rpc.course.get.mockResolvedValue({ ...courseView("published"), status });
     const wrapper = await mountSuspended(CoursePage, { route: `/author/courses/${COURSE_ID}` });
     await flushPromises();
-    expect(wrapper.find("[data-testid=course-replace-open]").exists()).toBe(false);
+    confirm.mockResolvedValueOnce(false);
+    await wrapper.get("[data-testid=course-replace-open]").trigger("click");
+    await flushPromises();
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({
+      description: expect.stringContaining("Learners see nothing until you publish it."),
+    }));
   });
 
   it("has the button on a draft", async () => {

@@ -234,8 +234,19 @@ Lessons pay the least, because their progress is easiest to fake.
   its owner is the author. At most 5 keys at a time; making one needs a sign-in in the last 24 hours. Calls are limited
   to 20 a minute per IP and 30 per key. Every import and replace records which key sent it.
 - **Decided (Dec 19, M22):** replace a draft from a course file, in the app (Replace from course file) or with a key.
-  The draft keeps its address; its details, cover, sections, lessons and questions become the file's. Only a draft can
-  be replaced, and only from the version the caller last saw.
+  The draft keeps its address; its details, cover, sections, lessons and questions become the file's. A replace works
+  only from the version the caller last saw.
+- **Decided (Dec 19, M23):** a course that has left draft is changed only through one private update. The author
+  presses Start update, edits every tab (details, cover, outline, lessons, PDFs, images, documents, quiz questions, exam
+  settings), opens Review and publishes the update; learners see the published version until then. Review lists what
+  is added, changed (by field name; no text diff) and removed, the exam pool size before and after, what still blocks
+  publishing, and a warning with the number of learners still in progress when lessons are added or removed
+  (publishing is still allowed). Inside an update the exam pool and quiz rules are free, as in a draft; publishing
+  checks them. Discard throws the update away after a confirm. An update never expires.
+- **Decided (Dec 19, M23):** a key allowed to replace, or Replace from course file, on a published or unpublished
+  course writes its update, starting one if none is open. Sections are matched by title, lessons by title and type,
+  questions by prompt, in order; matched items keep their place in learners' history. A lesson renamed in the file
+  counts as removed and added, and Review shows it so. Publishing and discarding stay the author's.
 - See basic stats: learners, lesson completions, exam pass rate. **Agreed (Dec 12, M13):** all time, one row per course plus a total; learners = accounts that started the course; lesson completions = done lessons (carryover included); pass rate = passed tries / closed tries (open tries left out), plus learners who passed. Deleted learners drop out.
 
 ## Business rules and edge cases
@@ -249,6 +260,10 @@ Every rule in this section is agreed (most on Dec 11). Lines marked **known risk
 - **Agreed (Dec 11):** adding a lesson means learners still in progress must complete it to finish. Learners who already finished keep their certificate.
 - **Agreed (Dec 11):** deleting a lesson removes it from the finish rule. Points already earned for it stay.
 - **Agreed (Dec 11):** an unpublished course disappears from the catalog. Learners already in it can still finish it.
+- **Decided (Dec 19, M23):** changes to a course that has left draft reach learners only when the author publishes its
+  update, all together. Learners keep their progress, addresses, points, certificates and open exam tries: an open try
+  is graded on the questions it was given, and new tries use the new pool. A lesson the update removes leaves the
+  finish rule as when a lesson is deleted.
 - **Decided (Dec 19, M21):** you can turn a course's exam on or off at any time. Turning it on for a published or
   unpublished course needs a big enough exam pool; turning it off is always allowed. A try open at that moment ends
   at its deadline and gives no certificate; the learner gets it from Get certificate. Certificates already issued

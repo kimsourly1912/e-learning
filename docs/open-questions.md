@@ -58,6 +58,17 @@ D1 row per key and hour, checked in the route before the import). Recommendation
 
 ## Answered
 
+### Private updates: choices made in M23 part A (answered 2026-12-19, M23 part B)
+
+The owner confirmed all three picks ("Go with the picks"). Recorded in [decision 0059](decisions/0059-private-course-updates-in-update-tables.md).
+
+1. Publishing an update checks every publish rule, empty quizzes and no lessons included. This replaces the Dec 11
+   answer for published courses; editing inside an update is still free.
+2. A course file replacing a course that has left draft keeps a matched document lesson's PDF (matched by title and
+   type). New and unmatched lessons get none. A draft replace is unchanged (no PDFs).
+3. A file whose category matches none keeps the course's category, and the notes say the name didn't match. The cover
+   and images are uploaded again, so Review shows them as changed in v1.
+
 ### What does Open do on a draft course's Address? (answered 2026-12-18, M20 part B)
 
 The recommendation: on a draft course, the course page and a document lesson show the address with Copy and "This

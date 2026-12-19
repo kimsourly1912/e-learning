@@ -9,7 +9,10 @@ import { useAuthorErrors } from "./useAuthorErrors";
 // "Replace from course file" (M22, decision 0058): pick a course file (.zip) and send it with the version of the draft
 // this page holds. The server checks everything and changes nothing when anything is wrong; then this lists every
 // problem by file, like the import dialog, and stays open so a fixed file can be picked. The author has already been
-// asked to confirm by the page. Only drafts are replaced: the server answers 409 for any other course.
+// asked to confirm by the page. A draft is replaced in place. A course that has left draft (M23) gets the file in its
+// private update, started if none is open: learners see nothing until the author publishes it. `version` is the
+// course's version, which is the open update's while one is open. COURSE_NOT_DRAFT now only happens in a race (the
+// draft was published in another tab while this was open).
 
 const props = defineProps<{ courseId: string; version: number; draft: boolean }>();
 const open = defineModel<boolean>("open", { required: true });
@@ -60,7 +63,7 @@ function loadLatest() {
 }
 
 async function submit() {
-  if (!file.value || fileProblem.value || replacing.value || !props.draft) return;
+  if (!file.value || fileProblem.value || replacing.value) return;
   replacing.value = true;
   problems.value = null;
   failure.value = null;
@@ -78,7 +81,7 @@ async function submit() {
     } else if (code === "VERSION_CONFLICT") {
       conflict.value = true;
       failure.value = replaceErrorMessage(code);
-    } else if (code === "COURSE_NOT_DRAFT") {
+    } else if (code === "COURSE_NOT_DRAFT" || code === "UPDATE_ALREADY_OPEN") {
       failure.value = replaceErrorMessage(code);
       emit("stale");
     } else if (replaceErrorMessage(code)) {
@@ -98,7 +101,9 @@ async function submit() {
   <UModal
     :open="open"
     title="Replace from course file"
-    description="Choose the course file (.zip) that replaces this draft. The course address stays the same."
+    :description="draft
+      ? 'Choose the course file (.zip) that replaces this draft. The course address stays the same.'
+      : 'Choose the course file (.zip). It goes into this course\'s private update, and learners see nothing until you publish it. The course address stays the same.'"
     :dismissible="!replacing"
     :close="!replacing"
     :ui="{ footer: 'justify-end' }"
@@ -190,11 +195,11 @@ async function submit() {
       <UButton
         icon="i-lucide-replace"
         :loading="replacing"
-        :disabled="!file || !!fileProblem || replacing || !draft || conflict"
+        :disabled="!file || !!fileProblem || replacing || conflict"
         data-testid="course-replace-submit"
         @click="submit"
       >
-        Replace draft
+        {{ draft ? "Replace draft" : "Replace in update" }}
       </UButton>
     </template>
   </UModal>

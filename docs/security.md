@@ -98,6 +98,12 @@ There is no "become author" screen. The client never sends a role.
   compare-and-set on the reported nickname. Lesson points are capped at 20 lessons a day,
   quiz lessons included ([decision 0033](decisions/0033-daily-lesson-points-cap.md)).
 
+- **Private course updates (M23):** `courseUpdate.start`, `.get`, `.review`, `.publish` and `.discard` use `author`.
+  Learner reads (catalog, course page, player, quizzes, exam) read only the live tables, never an update. While an
+  update is open, the author's edits write it and a database trigger refuses any write to the live sections, lessons
+  and questions except the publish batch; publish checks the reviewed version, the live version and the publish rules
+  in its first SQL statement ([decision 0059](decisions/0059-private-course-updates-in-update-tables.md)).
+
 - **Account deletion and stats (M13):** `account.delete` uses `signedIn` (rules under [Account deletion](#account-deletion));
   `stats.overview` uses `author` and returns counts only, no learner ids.
 
@@ -128,8 +134,11 @@ For course import by an AI agent (M22, [decision 0058](decisions/0058-api-keys-f
   origin-exempt by exact path (another site's page can't send `Authorization` without a CORS preflight, and nothing
   answers one). No CORS headers; `cache-control: no-store`.
 - **Limits:** `RATE_LIMIT_API` per IP before the key is read (fails closed), and 30 calls per key in the key's row.
+- **Replace on a published course (M23):** with `course:replace` a key writes the course's private update, starting one
+  if none is open. It can never publish or discard one: those are oRPC procedures under `author`, which a key can't
+  reach. Learners see nothing until the author publishes.
 - **A leaked key:** the author revokes it on the API keys page; it can at most make drafts and, with `course:replace`,
-  overwrite drafts. The skill (`public/course-format/SKILL.md`) tells agents to read the key from `ELEARNING_API_KEY`
+  overwrite drafts and write private updates the author still has to review and publish (or discard). The skill (`public/course-format/SKILL.md`) tells agents to read the key from `ELEARNING_API_KEY`
   and never write it anywhere.
 
 ## Data the client must never get
@@ -208,7 +217,8 @@ too ([decision 0031](decisions/0031-verify-page-is-noindex.md)), and no sitemap 
   from the lesson row, never from the client ([decision 0026](decisions/0026-learner-files-through-the-worker.md)).
   Visitors get no PDF (401); document text and its images are public for published courses (M16).
 - A file key is `<folder>/<ownerId>/<uuid>.<ext>` and is served only while a row still points at it, so a
-  replaced or removed file stops being served at once even before the outbox deletes it. A document image is
+  replaced or removed file stops being served at once even before the outbox deletes it. A file only a course's open
+  update points at (M23) is the author's alone until the update is published. A document image is
   queued for deletion when a save drops it from the lesson's text.
 - Request bodies on `/rpc/*` are capped before oRPC reads them: JSON at 2 MiB, multipart uploads at 10 MiB plus
   512 KiB, checked against `Content-Length` and again while streaming; over the cap is 413 `PAYLOAD_TOO_LARGE`.

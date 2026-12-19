@@ -64,18 +64,28 @@ test("done when: an exam-off course gives a certificate from Get certificate, an
   await Promise.all([learnerContext.close(), visitorContext.close()]);
 });
 
-test("done when: turning the exam on for a live course with a small pool is refused in plain words", async ({ page, goto }) => {
+test("done when: turning the exam on in an update is free, and publishing it with a small pool is refused in plain words", async ({ page, goto }) => {
   test.setTimeout(120_000);
   const suffix = `p${Date.now().toString(36)}`;
   const course = await publishLessonsOnlyCourse(page, goto, { suffix, poolQuestions: 3 });
   const problems = collectProblems(page);
-  await page.goto(`${HOST}/author/courses/${course.courseId}?tab=exam`);
+  await goto(`/author/courses/${course.courseId}?tab=exam`, { waitUntil: "hydration" });
+  // A published course is read-only until an update is started (M23).
+  await expect(page.getByTestId("exam-switch")).toBeDisabled();
+  await page.getByTestId("start-update").click();
+  await expect(page.getByTestId("update-banner")).toBeVisible();
   const exam = page.getByTestId("exam-switch");
   await expect(exam).toHaveAttribute("aria-checked", "false");
-  await expect(page.getByText("Questions per try")).toHaveCount(0);
+  // Inside an update the pool size is free, as in a draft: the switch turns on.
   await exam.click();
-  await expect(page.getByTestId("exam-switch-error")).toContainText("The pool has 3 questions and needs at least 40. Add 37 more");
-  await expect(exam).toHaveAttribute("aria-checked", "false");
+  await expect(exam).toHaveAttribute("aria-checked", "true");
+  await page.getByTestId("update-review-link").click();
+  await expect(page.getByTestId("review-problems")).toContainText("The final exam pool needs at least twice the questions per try.");
+  await expect(page.getByTestId("review-exam-pool")).toContainText("3 → 3 questions");
+  // Publish update is refused, in words, and nothing changes for learners.
+  await page.getByTestId("publish-update").click();
+  await expect(page.getByTestId("review-not-ready")).toContainText("Not published");
   expect(queryLocalDb<{ exam_enabled: number }>(`select exam_enabled from courses where id = '${course.courseId}'`)[0]?.exam_enabled).toBe(0);
+  expect(queryLocalDb<{ exam_enabled: number }>(`select exam_enabled from course_updates where course_id = '${course.courseId}'`)[0]?.exam_enabled).toBe(1);
   expect(withoutHandledConflicts(problems)).toEqual([]);
 });

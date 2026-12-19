@@ -3,7 +3,12 @@ import { vi } from "vitest";
 import type { QuestionInput } from "#shared/questions";
 import type { Db } from "#server/utils/db";
 import { createCategory } from "#server/features/courses/categories.service";
+import { runBatch } from "#server/utils/batch";
+import { newId } from "#server/utils/ids";
+import { LIVE_CONTENT } from "#server/features/courses/content-target";
+import { publishCourseUpdate, startCourseUpdate } from "#server/features/courses/course-updates.service";
 import { createCourse, getCourseView, updateCourse } from "#server/features/courses/courses.service";
+import { insertLessonStatement } from "#server/features/courses/lessons.repository";
 import type { AuthorContext } from "#server/features/courses/courses.types";
 import { createLesson } from "#server/features/courses/lessons.service";
 import { createQuestion } from "#server/features/courses/questions.service";
@@ -93,4 +98,36 @@ export async function buildPublishableCourse(db: Db, options: PublishableCourseO
   }
   const view = await getCourseView({ db, id: ids.courseId });
   return { ...ids, categoryId: category.id, questionIds, version: view.version };
+}
+
+/**
+ * Changes a course the way an author must once it has left draft (M23, decision 0059): start an update (unless one is
+ * open), make the change through the usual services (they write the update), then publish it. A draft is changed
+ * directly. The change reads versions with getCourseView or getLesson, which show the update.
+ */
+export async function changeLiveCourse(db: Db, courseId: string, change: () => Promise<unknown>) {
+  const context = authorContext(db);
+  const before = await getCourseView({ db, id: courseId });
+  if (before.status === "draft") {
+    await change();
+    return;
+  }
+  if (!before.update) await startCourseUpdate({ ...context, input: { courseId, expectedVersion: before.liveVersion } });
+  await change();
+  const view = await getCourseView({ db, id: courseId });
+  await publishCourseUpdate({ ...context, input: { courseId, expectedVersion: view.version } });
+}
+
+/**
+ * Adds a live quiz lesson with no questions straight to a course that has left draft: the state a course published
+ * before M23 can still be in (publish now refuses an empty quiz, also in an update). Returns its id.
+ */
+export async function insertEmptyLiveQuiz(db: Db, options: { courseId: string; sectionId: string; title?: string }) {
+  const { courseId, sectionId, title = "Empty" } = options;
+  const id = newId();
+  const statement = insertLessonStatement({
+    db, target: LIVE_CONTENT, id, courseId, sectionId, type: "quiz", title, durationSeconds: 60, videoSource: null, videoRef: null, documentBody: null, now: NOW,
+  });
+  await runBatch({ db, steps: [{ statement }] });
+  return id;
 }

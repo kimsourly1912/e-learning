@@ -5,16 +5,19 @@ import { publicCourseViewSchema, publicLessonViewSchema, publicSectionViewSchema
 import { playerLessonPath, publicLessonPath } from "#shared/utils/lesson-pages";
 import { courses, lessons, sections } from "#server/db/schema/courses";
 import { createTestDb } from "#server/testing/db";
+import { runBatch } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
 import { getPublicCourse, listCatalog } from "#server/features/courses/catalog.service";
 import { createCategory } from "#server/features/courses/categories.service";
 import { getCourseView, publishCourse, unpublishCourse, updateCourse, uploadCourseCover } from "#server/features/courses/courses.service";
 import { findStoredFile } from "#server/features/courses/files.service";
-import { createLesson, removeLesson } from "#server/features/courses/lessons.service";
+import { createLesson } from "#server/features/courses/lessons.service";
 import { createQuestion } from "#server/features/courses/questions.service";
 import { createSection } from "#server/features/courses/sections.service";
+import { LIVE_CONTENT } from "#server/features/courses/content-target";
+import { insertSectionStatement } from "#server/features/courses/sections.repository";
 import { createMemoryFileStore } from "#server/testing/files";
-import { authorContext, buildPublishableCourse, errorOf, fileOf, NOW, PNG_BYTES, singleChoice } from "./fixtures";
+import { authorContext, buildPublishableCourse, changeLiveCourse, errorOf, fileOf, insertEmptyLiveQuiz, NOW, PNG_BYTES, singleChoice } from "./fixtures";
 
 // The public catalog and course page (plan M6): published courses only, the category filter and title search, the
 // visible-lesson rule (empty quiz lessons and removed content left out), and no question data in any payload.
@@ -111,10 +114,9 @@ describe("catalog.list", () => {
   });
 
   it("keeps a course with no visible lessons, with 0 lessons (shown as \"No lessons yet\")", async () => {
+    // Publish refuses a course with no lessons (an update too, M23); a course published before may have lost them all.
     const course = await publishedCourse({ key: "emptied" });
-    const context = authorContext(db);
-    await removeLesson({ ...context, input: { id: course.videoId, expectedVersion: 1 } });
-    await removeLesson({ ...context, input: { id: course.documentId, expectedVersion: 1 } });
+    await db.update(lessons).set({ removedAt: NOW }).where(eq(lessons.courseId, course.courseId));
 
     const catalog = await listCatalog({ db, input: {} });
     expect(catalog.courses).toMatchObject([{ title: "emptied", lessonCount: 0, estimatedSeconds: 0 }]);
@@ -141,10 +143,13 @@ describe("course.getPublic", () => {
   it("shows the outline in order with each lesson's link; only quizzes need an account", async () => {
     const course = await publishedCourse({ key: "outline" });
     const context = authorContext(db);
-    const withSecond = await createSection({ ...context, input: { courseId: course.courseId, title: "Practice" } });
-    const practice = withSecond.sections[1]!;
-    const quiz = await createLesson({ ...context, input: { type: "quiz", sectionId: practice.id, title: "Check", durationSeconds: 120 } });
-    await createQuestion({ ...context, input: { pool: "lesson", lessonId: quiz.id, question: singleChoice() } });
+    let quiz = { id: "" };
+    await changeLiveCourse(db, course.courseId, async () => {
+      const withSecond = await createSection({ ...context, input: { courseId: course.courseId, title: "Practice" } });
+      const practice = withSecond.sections[1]!;
+      quiz = await createLesson({ ...context, input: { type: "quiz", sectionId: practice.id, title: "Check", durationSeconds: 120 } });
+      await createQuestion({ ...context, input: { pool: "lesson", lessonId: quiz.id, question: singleChoice() } });
+    });
 
     const page = await getPublicCourse({ db, id: course.courseId });
     expect(page).toMatchObject({ id: course.courseId, title: "outline", lessonCount: 3, estimatedSeconds: 1020, firstLessonId: course.videoId });
@@ -161,11 +166,12 @@ describe("course.getPublic", () => {
   });
 
   it("leaves out a quiz lesson with no live questions, everywhere, and a section left empty", async () => {
+    // Publish refuses an empty quiz (an update too, M23); a course published before may still have one.
     const course = await publishedCourse({ key: "empty-quiz" });
-    const context = authorContext(db);
-    const withSecond = await createSection({ ...context, input: { courseId: course.courseId, title: "Later" } });
-    await createLesson({ ...context, input: { type: "quiz", sectionId: withSecond.sections[1]!.id, title: "Empty", durationSeconds: 120 } });
-    await createLesson({ ...context, input: { type: "quiz", sectionId: course.sectionId, title: "Also empty", durationSeconds: 60 } });
+    const laterId = crypto.randomUUID();
+    await runBatch({ db, steps: [{ statement: insertSectionStatement({ db, target: LIVE_CONTENT, id: laterId, courseId: course.courseId, title: "Later", now: NOW }) }] });
+    await insertEmptyLiveQuiz(db, { courseId: course.courseId, sectionId: laterId, title: "Empty" });
+    await insertEmptyLiveQuiz(db, { courseId: course.courseId, sectionId: course.sectionId, title: "Also empty" });
 
     const page = await getPublicCourse({ db, id: course.courseId });
     expect(page.sections.map((section) => section.title)).toEqual(["Basics"]);
@@ -186,10 +192,9 @@ describe("course.getPublic", () => {
   });
 
   it("has no start lesson when every lesson is removed (\"No lessons yet\")", async () => {
+    // Publish refuses a course with no lessons (an update too, M23); a course published before may have lost them all.
     const course = await publishedCourse({ key: "emptied" });
-    const context = authorContext(db);
-    await removeLesson({ ...context, input: { id: course.videoId, expectedVersion: 1 } });
-    await removeLesson({ ...context, input: { id: course.documentId, expectedVersion: 1 } });
+    await db.update(lessons).set({ removedAt: NOW }).where(eq(lessons.courseId, course.courseId));
 
     expect(await getPublicCourse({ db, id: course.courseId })).toMatchObject({ lessonCount: 0, firstLessonId: null, sections: [] });
   });
@@ -199,10 +204,12 @@ describe("public payloads carry no question or answer data", () => {
   it("the course page and catalog hold only their schema's fields, and no question text", async () => {
     const course = await publishedCourse({ key: "leak-check" });
     const context = authorContext(db);
-    const quiz = await createLesson({ ...context, input: { type: "quiz", sectionId: course.sectionId, title: "Quiz", durationSeconds: 60 } });
-    await createQuestion({
-      ...context,
-      input: { pool: "lesson", lessonId: quiz.id, question: { type: "single", prompt: "SECRET-PROMPT", explanation: "SECRET-WHY", choices: [{ text: "SECRET-RIGHT", correct: true }, { text: "SECRET-WRONG", correct: false }] } },
+    await changeLiveCourse(db, course.courseId, async () => {
+      const quiz = await createLesson({ ...context, input: { type: "quiz", sectionId: course.sectionId, title: "Quiz", durationSeconds: 60 } });
+      await createQuestion({
+        ...context,
+        input: { pool: "lesson", lessonId: quiz.id, question: { type: "single", prompt: "SECRET-PROMPT", explanation: "SECRET-WHY", choices: [{ text: "SECRET-RIGHT", correct: true }, { text: "SECRET-WRONG", correct: false }] } },
+      });
     });
 
     const page = await getPublicCourse({ db, id: course.courseId });

@@ -4,6 +4,7 @@ import {
   catalogProcedures,
   categoryProcedures,
   courseProcedures,
+  courseUpdateProcedures,
   lessonProcedures,
   questionProcedures,
   sectionProcedures,
@@ -30,6 +31,7 @@ export const router = os.router({
   // certificate.claim (M21) is served by the exams feature, which finishes a course (certificate-claim.service.ts).
   certificate: { ...certificateProcedures, claim: certificateClaimProcedure },
   course: courseProcedures,
+  courseUpdate: courseUpdateProcedures,
   document: documentProcedures,
   exam: examProcedures,
   health: healthProcedures,
