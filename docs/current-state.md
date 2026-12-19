@@ -77,13 +77,13 @@ Rewritten at the end of each milestone. Last update: M19 part B, course import U
   IP); `pnpm format:build` writes `public/lesson-format/*`, `llms.txt`; `/lesson-format` has a check box.
   `LessonFileTools`: Export/Import .md (loads unsaved; Save uses the lower version). Specs: `lesson-file`, `lesson-format`.
 - **Automatic addresses (M20, PR #44):** [0054](decisions/0054-addresses-use-row-ids.md). Addresses use ids
-  (`lesson-pages.ts`), slugs hidden; `AuthorAddress`. Import: **Replace anyway**. `lessons.slug_locked_at` still exists (unused).
+  (`lesson-pages.ts`), slugs hidden; `AuthorAddress`. Import: **Replace anyway**. `lessons.slug_locked_at` was dropped by migration 0016.
 - **Course import (M19, PR #47):** [0056](decisions/0056-course-file-v1-and-draft-import.md). A `course/v1` .zip becomes
   a new draft (`course.import`, author; `course-import.service.ts`, fflate). `POST /api/course-format/v1/check` (anyone,
   5/min per IP); `pnpm format:build` writes `public/course-format/`. UI: `ImportCourseDialog` (problems by file,
   `CourseProblemList`), `CourseImportNotice` on the new Outline (`useState`, gone on reload), `/course-format` with
   `CourseCheckBox`. Spec: `course-import`.
-- **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0015` in `server/db/migrations/sqlite/`.
+- **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0016` in `server/db/migrations/sqlite/`.
 
 ## Waiting on the owner
 
@@ -134,4 +134,4 @@ Rules and traps:
 
 M19 is ready for review (PR #47). Then API keys (0056).
 
-Follow-up after M20 is deployed: a migration that drops `lessons.slug_locked_at` (0054). Private course updates (0050).
+Private course updates (0050).
