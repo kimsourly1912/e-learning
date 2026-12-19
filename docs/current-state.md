@@ -134,8 +134,6 @@ Rules and traps:
 
 ## Next
 
-Review and merge the lesson page and single editor PR (0053).
-
-M20 (0054): parts A and B are in PR #44; merge it, then M19.
+M20 (0054) is done and merged. M19 (course import as a draft) is being planned.
 
 Private course updates (0050).
