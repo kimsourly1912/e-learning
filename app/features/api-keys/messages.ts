@@ -14,7 +14,7 @@ export function scopeLabel(scope: ApiKeyScope) {
 }
 
 const MESSAGES: Record<string, string> = {
-  REAUTH_REQUIRED: "Your last sign-in was more than 24 hours ago. Sign out and sign in again, then make the key.",
+  REAUTH_REQUIRED: "Your last sign-in was more than 24 hours ago. Sign in again, then make the key.",
   UNAUTHENTICATED: "Your session ended. Sign in again.",
   API_KEY_LIMIT: `You already have ${API_KEY_MAX_ACTIVE} keys. Revoke a key first.`,
   API_KEY_NOT_FOUND: "That key is already gone. The list was reloaded.",

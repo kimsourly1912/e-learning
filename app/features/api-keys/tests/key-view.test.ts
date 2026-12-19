@@ -33,6 +33,6 @@ describe("key list wording", () => {
     const codes = ["REAUTH_REQUIRED", "API_KEY_LIMIT", "API_KEY_NOT_FOUND", "VALIDATION_FAILED", "UNAUTHENTICATED"];
     expect(new Set(codes.map(apiKeyErrorMessage)).size).toBe(codes.length);
     expect(apiKeyErrorMessage("API_KEY_LIMIT")).toContain("Revoke a key first");
-    expect(apiKeyErrorMessage("REAUTH_REQUIRED")).toContain("Sign out and sign in again");
+    expect(apiKeyErrorMessage("REAUTH_REQUIRED")).toContain("Sign in again, then make the key");
   });
 });

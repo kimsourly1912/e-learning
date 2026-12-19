@@ -61,20 +61,15 @@ Rewritten at the end of each milestone. Last update: M22 part B, API keys UI (20
 - **Tests and CI:** Vitest projects unit, server (SQLite), d1 (local D1), nuxt (components); Playwright on the built
   staging Worker. CI: parallel jobs (static, fast tests, d1 x3, e2e x4) behind `Check` and `e2e`, on the pull request
   only (0055); `deploy-staging.yml` runs on the push to main. A guard is proven by removing it once.
-- **Markdown documents (M15, PR #36):** [0046](decisions/0046-markdown-document-lessons.md),
-  [0047](decisions/0047-lesson-slugs-lock-once-public.md). `markdown.rules.ts` (Comark allowlist), Shiki tree in R2 per
-  version, `lesson.previewDocument`; UI in `app/features/documents`. Spec: `markdown-lessons.spec.ts`.
-- **Public document lessons (M16, PR #37):** server-rendered readings at `/courses/<course id>/<lesson id>`
-  (`lesson.getPublic`), one ad below, a desktop outline. Signed-in state via `learn.lessonState`. Old player URLs
-  redirect (301). Sitemap, heading ids, migration 0014. Spec: `public-lessons.spec.ts`.
+- **Documents (M15, M16):** Markdown lessons ([0046](decisions/0046-markdown-document-lessons.md),
+  [0047](decisions/0047-lesson-slugs-lock-once-public.md)) and public readings at `/courses/<course id>/<lesson id>`.
+  Detail: [history.md](history.md#m15-m16-and-m18-detail).
 - **Visual lesson editor (M17, PR #41):** [0051](decisions/0051-visual-lesson-editor.md), the only editor since
   [0053](decisions/0053-one-visual-lesson-editor.md) (no Markdown box). Catalog in `shared/documents/blocks/`; editor in
   `app/features/documents/editor/`, loaded lazily by `LessonBodyEditor`; a block it can't hold opens locked. New
   block: [markdown-lessons.md](markdown-lessons.md#how-to-add-a-block). Spec: `visual-editor.spec.ts`.
-- **Public lesson format (M18, PR #42):** [0052](decisions/0052-public-lesson-format-v1.md).
-  `shared/documents/lesson-file.ts` reads/writes `lesson/v1`; `POST /api/lesson-format/v1/check` (anyone, 20/min per
-  IP); `pnpm format:build` writes `public/lesson-format/*`, `llms.txt`. `LessonFileTools`: Export/Import .md.
-  Specs: `lesson-file`, `lesson-format`.
+- **Public lesson format (M18):** [0052](decisions/0052-public-lesson-format-v1.md), `lesson/v1` files, `LessonFileTools`.
+  Detail: [history.md](history.md#m15-m16-and-m18-detail).
 - **Automatic addresses (M20, PR #44):** [0054](decisions/0054-addresses-use-row-ids.md). Addresses use ids
   (`lesson-pages.ts`), slugs hidden; `AuthorAddress`. Import: **Replace anyway**. `lessons.slug_locked_at` was dropped by migration 0016.
 - **Course import (M19):** [0056](decisions/0056-course-file-v1-and-draft-import.md). A `course/v1` .zip becomes a new

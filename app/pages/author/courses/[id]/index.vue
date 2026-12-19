@@ -317,8 +317,15 @@ async function changeStatus(to: "published" | "unpublished") {
 const replaceOpen = ref(false);
 const pendingNotes = useImportNotes();
 
+/** Why "Replace" is off right now, or undefined when it can be used. */
+const replaceBlockedReason = computed(() => {
+  if (hasUnsavedChanges.value) return "Save or discard your edits first";
+  if (uploading.value) return "Wait for the cover image to finish uploading";
+  return undefined;
+});
+
 async function askReplace() {
-  if (!course.value || course.value.status !== "draft" || hasUnsavedChanges.value) return;
+  if (!course.value || course.value.status !== "draft" || replaceBlockedReason.value) return;
   const confirmed = await askConfirm({
     title: "Replace this draft from a course file?",
     description: "This replaces all lessons, quizzes and exam questions in this draft. The course address stays the same.",
@@ -469,18 +476,31 @@ onMounted(load);
             data-testid="preview-as-learner"
             @click="leaveGuard?.followDocumentLink($event)"
           />
-          <!-- Drafts only (the server refuses any other course). -->
-          <UButton
+          <!-- Drafts only (the server refuses any other course). The reason is text, not only a tooltip. -->
+          <div
             v-if="course.status === 'draft'"
-            color="neutral"
-            variant="outline"
-            icon="i-lucide-replace"
-            label="Replace from course file"
-            :disabled="hasUnsavedChanges"
-            :title="hasUnsavedChanges ? 'Save or discard your edits first' : undefined"
-            data-testid="course-replace-open"
-            @click="askReplace"
-          />
+            class="flex flex-col items-start gap-1 sm:items-end"
+          >
+            <UButton
+              color="neutral"
+              variant="outline"
+              icon="i-lucide-replace"
+              label="Replace from course file"
+              :disabled="!!replaceBlockedReason"
+              :title="replaceBlockedReason"
+              aria-describedby="course-replace-reason"
+              data-testid="course-replace-open"
+              @click="askReplace"
+            />
+            <p
+              v-if="replaceBlockedReason"
+              id="course-replace-reason"
+              class="text-sm text-muted"
+              data-testid="course-replace-reason"
+            >
+              {{ replaceBlockedReason }}
+            </p>
+          </div>
         </template>
       </AuthorPageHeader>
       <ReplaceFromFileDialog

@@ -41,10 +41,11 @@ async function load() {
   }
 }
 
-/** A key was made (the dialog keeps its text): show it in the list. */
-async function onCreated() {
-  await load();
-}
+// Whatever happened in the create dialog, the list is the server's truth when it closes. A create that lost its
+// connection may still have made a key the author never saw, and that key counts toward the limit.
+watch(createOpen, (isOpen) => {
+  if (!isOpen) void load();
+});
 
 async function revoke(key: ApiKeyView) {
   if (revoking.value) return;
@@ -155,9 +156,6 @@ onMounted(load);
       @revoke="revoke"
     />
 
-    <CreateApiKeyDialog
-      v-model:open="createOpen"
-      @created="onCreated"
-    />
+    <CreateApiKeyDialog v-model:open="createOpen" />
   </UContainer>
 </template>

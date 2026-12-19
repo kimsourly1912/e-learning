@@ -2,11 +2,12 @@ import { mockNuxtImport, mountSuspended } from "@nuxt/test-utils/runtime";
 import { flushPromises } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import CoursePage from "~/pages/author/courses/[id]/index.vue";
+import CoverPanel from "../CoverPanel.vue";
 import NewCourseForm from "../NewCourseForm.vue";
 
 // M20 part B: no slug box in New course or course settings, and a read-only Address with Copy and Open.
 
-const rpc = vi.hoisted(() => ({ course: { get: vi.fn(), create: vi.fn(), update: vi.fn() }, category: { list: vi.fn() } }));
+const rpc = vi.hoisted(() => ({ course: { get: vi.fn(), create: vi.fn(), update: vi.fn(), uploadCover: vi.fn() }, category: { list: vi.fn() } }));
 vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));
 const confirm = vi.hoisted(() => vi.fn());
 vi.mock("~/utils/confirm", () => ({ useConfirm: () => confirm }));
@@ -74,6 +75,36 @@ describe("Replace from course file (M22)", () => {
     await flushPromises();
     expect(document.body.querySelector("[data-testid=course-replace-file]")).not.toBeNull();
     wrapper.unmount();
+  });
+
+  it("is off, with the reason as visible text, while the details form has unsaved edits", async () => {
+    const wrapper = await openCourse("draft");
+    const button = () => wrapper.get("[data-testid=course-replace-open]");
+    expect(button().attributes("disabled")).toBeUndefined();
+    expect(wrapper.find("[data-testid=course-replace-reason]").exists()).toBe(false);
+    const titleLabel = wrapper.findAll("label").find((label) => label.text() === "Title")!;
+    await wrapper.get(`#${titleLabel.attributes("for")}`).setValue("Intro, changed");
+    await flushPromises();
+    expect(button().attributes("disabled")).toBeDefined();
+    expect(button().attributes("aria-describedby")).toBe("course-replace-reason");
+    expect(wrapper.get("[data-testid=course-replace-reason]").text()).toBe("Save or discard your edits first");
+    await button().trigger("click");
+    await flushPromises();
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it("is off, with the reason as visible text, while a cover image is uploading", async () => {
+    let finish: (value: unknown) => void = () => {};
+    rpc.course.uploadCover.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const wrapper = await openCourse("draft");
+    wrapper.findAllComponents(CoverPanel)[0]!.vm.$emit("pick", new File(["x"], "cover.png", { type: "image/png" }));
+    await flushPromises();
+    expect(wrapper.get("[data-testid=course-replace-open]").attributes("disabled")).toBeDefined();
+    expect(wrapper.get("[data-testid=course-replace-reason]").text()).toBe("Wait for the cover image to finish uploading");
+    finish({ ...courseView("draft"), version: 3 });
+    await flushPromises();
+    expect(wrapper.get("[data-testid=course-replace-open]").attributes("disabled")).toBeUndefined();
+    expect(wrapper.find("[data-testid=course-replace-reason]").exists()).toBe(false);
   });
 });
 

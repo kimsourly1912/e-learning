@@ -7,7 +7,7 @@ import ApiKeysPage from "~/pages/author/api-keys.vue";
 
 // The API keys page: the empty state with its link, the list, and revoke with a confirm that names the key.
 
-const rpc = vi.hoisted(() => ({ apiKey: { list: vi.fn(), revoke: vi.fn() } }));
+const rpc = vi.hoisted(() => ({ apiKey: { list: vi.fn(), revoke: vi.fn(), create: vi.fn() } }));
 vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));
 const confirm = vi.hoisted(() => vi.fn());
 vi.mock("~/utils/confirm", () => ({ useConfirm: () => confirm }));
@@ -90,5 +90,26 @@ describe("API keys page", () => {
     await wrapper.get("[data-testid=api-keys-retry]").trigger("click");
     await flushPromises();
     expect(wrapper.find("[data-testid=api-keys-empty]").exists()).toBe(true);
+  });
+
+  it("reloads the list when the create dialog closes after a create that got no answer", async () => {
+    rpc.apiKey.list.mockResolvedValueOnce([]).mockResolvedValueOnce([key({ id: "made", name: "Never shown" })]);
+    rpc.apiKey.create.mockRejectedValue(new TypeError("Failed to fetch"));
+    const wrapper = await openPage();
+    await wrapper.get("[data-testid=api-key-open]").trigger("click");
+    await flushPromises();
+    const field = document.body.querySelector<HTMLInputElement>("[data-testid=api-key-name-input]")!;
+    field.value = "Claude Code";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    await flushPromises();
+    document.body.querySelector<HTMLButtonElement>("[data-testid=api-key-create]")!.click();
+    await flushPromises();
+    expect(document.body.querySelector("[data-testid=api-key-create-error]")).not.toBeNull();
+    expect(rpc.apiKey.list).toHaveBeenCalledTimes(1);
+    document.body.querySelector<HTMLButtonElement>("[data-testid=api-key-cancel]")!.click();
+    await flushPromises();
+    expect(rpc.apiKey.list).toHaveBeenCalledTimes(2);
+    expect(wrapper.get("[data-testid=api-key-name]").text()).toBe("Never shown");
+    wrapper.unmount();
   });
 });
