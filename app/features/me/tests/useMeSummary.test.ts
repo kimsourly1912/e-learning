@@ -12,7 +12,9 @@ const progress = (courseId: string, percentDone = 50) => ({
   lessonCount: 2,
   completedCount: 1,
   percentDone,
+  examEnabled: true,
   examStatus: "locked" as const,
+  certificate: null,
   continueLessonId: "l1",
 });
 const signedIn = (courses: ReturnType<typeof progress>[] = []) => ({

@@ -135,7 +135,13 @@ const lessonNeighbourSchema = v.nullable(v.object({ title: v.string(), type: v.p
  * the caller: whether they finished it, may download the PDF or see ticks comes from learn.lessonState after load.
  */
 export const publicLessonPageViewSchema = v.object({
-  course: v.object({ id: v.string(), title: v.string(), coverUrl: v.nullable(v.string()) }),
+  course: v.object({
+    id: v.string(),
+    title: v.string(),
+    coverUrl: v.nullable(v.string()),
+    /** The exam switch (M21): the outline ends with "Final exam" when on, "Certificate" when off. */
+    examEnabled: v.boolean(),
+  }),
   lesson: v.object({
     id: v.string(),
     title: v.string(),

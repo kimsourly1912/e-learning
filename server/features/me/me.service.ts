@@ -1,6 +1,6 @@
 import type { MeSummaryInput, MeSummaryView } from "#shared/contracts/me";
 import type { Actor } from "#server/auth/actor";
-import { getExamStatuses } from "#server/features/exams";
+import { getCertificateStates, getExamStatuses } from "#server/features/exams";
 import { findMyAvatar } from "#server/features/profiles";
 import { getMyCourseSummary, isExamUnlocked } from "#server/features/progress";
 import type { Db } from "#server/utils/db";
@@ -26,11 +26,17 @@ export async function getMeSummary(options: GetMeSummaryOptions): Promise<MeSumm
     findMyAvatar({ db, userId }),
     getMyCourseSummary({ db, actor, courseIds, now }),
   ]);
-  const examStatuses = await getExamStatuses({
-    db,
-    userId,
-    courses: learning.courses.map((item) => ({ id: item.courseId, examUnlocked: isExamUnlocked(item.view) })),
-    now,
-  });
-  return toMeSummary({ isAuthor: actor.isAuthor, profile, learning, examStatuses, courseIds });
+  const withExam = learning.courses.filter((item) => item.examEnabled);
+  const withoutExam = learning.courses.filter((item) => !item.examEnabled);
+  const [examStatuses, certificateStates] = await Promise.all([
+    getExamStatuses({ db, userId, courses: withExam.map((item) => ({ id: item.courseId, examUnlocked: isExamUnlocked(item.view) })), now }),
+    getCertificateStates({
+      db,
+      userId,
+      emailVerified: actor.emailVerified,
+      // A course finished earlier (a pass, or a claim) counts as every lesson done, as in the claim.
+      courses: withoutExam.map((item) => ({ id: item.courseId, lessonsDone: item.view.completedAt !== null || isExamUnlocked(item.view) })),
+    }),
+  ]);
+  return toMeSummary({ isAuthor: actor.isAuthor, profile, learning, examStatuses, certificateStates, courseIds });
 }

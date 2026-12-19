@@ -196,9 +196,28 @@ describe("ContinueLearning", () => {
 
 describe("CourseProgress", () => {
   it("shows lessons done and the exam state", async () => {
-    const progress = { courseId: "0190a1b2-0000-7000-8000-00000000000c", lessonCount: 2, completedCount: 2, percentDone: 100, examStatus: "ready" as const, continueLessonId: "l2" };
+    const progress = { courseId: "0190a1b2-0000-7000-8000-00000000000c", lessonCount: 2, completedCount: 2, percentDone: 100, examEnabled: true, examStatus: "ready" as const, certificate: null, continueLessonId: "l2" };
     const wrapper = await mountSuspended(CourseProgress, { props: { progress } });
     expect(wrapper.get("[data-testid=course-progress-count]").text()).toBe("2 of 2 lessons done");
     expect(wrapper.get("[data-testid=course-progress-exam]").text()).toBe("Ready");
+    expect(wrapper.find("[data-testid=course-progress-certificate]").exists()).toBe(false);
+  });
+
+  it("shows a Certificate row instead of the exam for a course with the exam off", async () => {
+    const progress = {
+      courseId: "0190a1b2-0000-7000-8000-00000000000c",
+      lessonCount: 2,
+      completedCount: 1,
+      percentDone: 50,
+      examEnabled: false,
+      examStatus: null,
+      certificate: { state: "locked" as const, certificateId: null },
+      continueLessonId: "l2",
+    };
+    const wrapper = await mountSuspended(CourseProgress, { props: { progress } });
+    expect(wrapper.find("[data-testid=course-progress-exam]").exists()).toBe(false);
+    expect(wrapper.get("[data-testid=course-progress-certificate]").text()).toBe("Locked");
+    await wrapper.setProps({ progress: { ...progress, certificate: { state: "issued" as const, certificateId: "abc" } } });
+    expect(wrapper.get("[data-testid=course-progress-certificate]").text()).toBe("Earned");
   });
 });

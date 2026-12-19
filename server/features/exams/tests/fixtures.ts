@@ -9,6 +9,8 @@ import type { Actor } from "#server/auth/actor";
 import { certificates } from "#server/db/schema/certificates";
 import { examTries } from "#server/db/schema/exams";
 import { pointEvents } from "#server/db/schema/points";
+import { getCourseView, updateCourse } from "#server/features/courses/courses.service";
+import { authorContext } from "#server/features/courses/tests/fixtures";
 import { saveExamAnswer } from "#server/features/exams/exams.service";
 import { getMyProfile, updateMyProfile } from "#server/features/profiles";
 import { carryOver, completeDocument } from "#server/features/progress/progress.service";
@@ -26,9 +28,9 @@ export const HOUR = 60 * MINUTE;
 /** 10 questions per try at 60 s each. */
 export const TRY_MS = 10 * MINUTE;
 
-export async function newExamLearner(db: Db, options: { key: string; userId: string; emailVerified?: boolean }) {
-  const { key, userId, emailVerified = true } = options;
-  const course = await buildLearnerCourse(db, { key });
+export async function newExamLearner(db: Db, options: { key: string; userId: string; emailVerified?: boolean; examEnabled?: boolean }) {
+  const { key, userId, emailVerified = true, examEnabled = true } = options;
+  const course = await buildLearnerCourse(db, { key, examEnabled });
   const learner = await newLearner(db, userId, emailVerified);
   return { course, learner, userId };
 }
@@ -82,4 +84,12 @@ export async function courseDonePoints(db: Db, userId: string) {
     .from(pointEvents)
     .where(and(eq(pointEvents.userId, userId), eq(pointEvents.reason, "course_done")))
     .all();
+}
+
+/** Turns the course's exam on or off as the author does (course.update with the version, M21). */
+export async function setExamEnabled(db: Db, options: { courseId: string; examEnabled: boolean }) {
+  const { courseId, examEnabled } = options;
+  const view = await getCourseView({ db, id: courseId });
+  const { version, title, summary, description, categoryId } = view;
+  return updateCourse({ ...authorContext(db), input: { id: courseId, expectedVersion: version, title, summary, description, categoryId, examEnabled } });
 }

@@ -5,6 +5,7 @@ export {
   deleteStaleCertificatePdfs,
   downloadCertificate,
   findMyCertificate,
+  findMyCertificateIds,
   fixCertificateName,
   isCertificateAlreadyIssued,
   listMyCertificates,

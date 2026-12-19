@@ -5,10 +5,10 @@ import { user } from "./auth";
 import { courses } from "./courses";
 import { examTries } from "./exams";
 
-// Certificates (data-model.md "certificates"; plan M10 inserts, M11 reads and fixes names). Written once, in the batch
-// that closes the passed exam try (or, when that batch couldn't, the learner's next exam page read), with its own
-// copy of the name and course title, so it stays true when the course changes or is unpublished (agreed). Only the
-// certificates feature writes here.
+// Certificates (data-model.md "certificates"; plan M10 inserts, M11 reads and fixes names, M21 adds the claim).
+// Written once: in the batch that closes the passed exam try (or the learner's next exam page read), or, for a course
+// with the exam off, in the certificate.claim batch. Each keeps its own copy of the name and course title, so it stays
+// true when the course changes or is unpublished (agreed). Only certificateIssueSteps writes a row.
 
 /** A GLOB character class of what a name may hold: the Latin letters the font draws, space, hyphen, apostrophe. */
 const NAME_CHARACTERS = `${CERTIFICATE_NAME_LETTERS}'' -`;
@@ -25,8 +25,9 @@ export const certificates = sqliteTable(
     courseId: text("course_id")
       .notNull()
       .references(() => courses.id, { onDelete: "restrict" }),
-    // The server-graded pass it came from.
-    examTryId: text("exam_try_id").notNull(),
+    // The server-graded pass it came from; null for a certificate earned by finishing every lesson of a course with
+    // the exam off (M21, decision 0057). SQLite skips the composite key below when this column is null.
+    examTryId: text("exam_try_id"),
     // Copied from profiles.certificate_name at issue.
     fullName: text("full_name").notNull(),
     // Copied from the course at issue.

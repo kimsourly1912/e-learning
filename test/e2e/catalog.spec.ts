@@ -51,7 +51,7 @@ test("a visitor finds a published course by category and by title, and never a d
   await rpc.lesson.create({ type: "document", sectionId, title: "Reading notes", durationSeconds: 600 });
   course = await rpc.course.get({ id: course.id });
   course = await rpc.course.update({
-    id: course.id, expectedVersion: course.version, title, summary: "Learn to query data.", description: "Tables, rows and SELECT.", categoryId: category.id, examQuestionsPerTry: 10,
+    id: course.id, expectedVersion: course.version, title, summary: "Learn to query data.", description: "Tables, rows and SELECT.", categoryId: category.id, examQuestionsPerTry: 10, examEnabled: true,
   });
   course = await rpc.course.uploadCover({ id: course.id, expectedVersion: course.version, file: new File([PNG], "cover.png", { type: "image/png" }) });
   // Before publishing the cover is the author's only, and never changes under its name: their browser keeps it a year.

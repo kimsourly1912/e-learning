@@ -105,7 +105,7 @@ async function seedCourse(options: SeedCourseOptions) {
   const current = await getCourseView({ db, id: course.id });
   const saved = await updateCourse({
     ...context,
-    input: { id: course.id, expectedVersion: current.version, title, summary, description, categoryId: category.id, examQuestionsPerTry: 10 },
+    input: { id: course.id, expectedVersion: current.version, title, summary, description, categoryId: category.id, examQuestionsPerTry: 10, examEnabled: true },
   });
   await publishCourse({ ...context, input: { id: course.id, expectedVersion: saved.version } });
   return { id: course.id, title, href: courseHref(course.id), created: true };

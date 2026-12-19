@@ -343,6 +343,7 @@ async function toCourseViews(options: { db: Db; userId: string; started: readonl
   const completedIds = new Set(completedRows.map((row) => row.lessonId));
   return started.map(({ course, progress }) => ({
     courseId: course.id,
+    examEnabled: course.examEnabled,
     view: toMyLearningCourse({ course, progress, lessons: lessonsByCourse.get(course.id) ?? [], completedIds }),
   }));
 }
@@ -379,8 +380,8 @@ export interface MyCourseSummaryOptions {
 }
 
 export interface MyCourseSummary {
-  /** The asked-for courses the learner started and may study, with their course id for other features. */
-  courses: { courseId: string; view: MyLearningCourse }[];
+  /** The asked-for courses the learner started and may study, with their course id and exam switch for other features. */
+  courses: { courseId: string; examEnabled: boolean; view: MyLearningCourse }[];
   /** The most recently active course in progress that has a lesson to open, or null. */
   continueCourse: MyLearningCourse | null;
   /** Null for the author's account. */

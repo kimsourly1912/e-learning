@@ -8,6 +8,8 @@ import { formatIssuedOn } from "./format";
 
 const props = defineProps<{ certificate: CertificateVerifyView }>();
 
+// How it was earned (M21): the exam, or finishing every lesson. Said on the page so a reader can tell them apart.
+const earnedFor = computed(() => (props.certificate.earnedBy === "lessons" ? "for completing every lesson of" : "for passing the final exam of"));
 const courseLink = computed(() => (props.certificate.courseId ? courseHref(props.certificate.courseId) : "/courses"));
 </script>
 
@@ -34,8 +36,11 @@ const courseLink = computed(() => (props.certificate.courseId ? courseHref(props
     >
       {{ certificate.fullName }}
     </h1>
-    <p class="mt-6 text-2xs font-medium uppercase tracking-label text-muted">
-      for passing the final exam of
+    <p
+      class="mt-6 text-2xs font-medium uppercase tracking-label text-muted"
+      data-testid="verify-earned-by"
+    >
+      {{ earnedFor }}
     </p>
     <p
       class="mt-1 text-xl font-medium"

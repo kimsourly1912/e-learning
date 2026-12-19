@@ -4,7 +4,8 @@ import { EXAM_PASS_PERCENT } from "#shared/exams";
 import { AdUnit, useAdSense } from "~/features/ads";
 import { useAccountView, useSignedIn, useSignedInKnown } from "~/features/auth";
 import { AccountBenefits, catalogPath, PublicOutline } from "~/features/catalog";
-import { CourseProgress, useMeCourses } from "~/features/me";
+import { CourseProgress, requestMeSummary, useMeCourses } from "~/features/me";
+import { GetCertificate } from "~/features/learn";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 import { courseHref, parseCoursePath, playerLessonPath } from "#shared/utils/lesson-pages";
 
@@ -52,6 +53,12 @@ const facts = computed(() => {
 // After the page loads in the browser: this learner's progress in the course, if they started it.
 const { progressOf } = useMeCourses(() => (course.value ? [course.value.id] : []));
 const progress = computed(() => (course.value ? progressOf(course.value.id) : null));
+// With the exam off (M21) the learner gets the certificate here: the panel shows the server's state and asks for a
+// fresh summary after a name is saved or Get certificate is pressed.
+const certificate = computed(() => progress.value?.certificate ?? null);
+function refreshProgress() {
+  if (course.value) void requestMeSummary({ courseIds: [course.value.id] });
+}
 // The lesson's own address from the outline (a document's public page, else the player); the player address for a
 // lesson the outline doesn't list, which the server sends on if it has moved.
 const startPath = computed(() => {
@@ -139,7 +146,12 @@ useHead({ link: [{ rel: "canonical", href: () => pageUrl.value }] });
             {{ facts }}
           </p>
           <p class="mt-2 text-sm text-muted">
-            Pass the final exam ({{ EXAM_PASS_PERCENT }}% or more) to earn a certificate.
+            <template v-if="course.examEnabled">
+              Pass the final exam ({{ EXAM_PASS_PERCENT }}% or more) to earn a certificate.
+            </template>
+            <template v-else>
+              Finish every lesson and press Get certificate to earn a certificate.
+            </template>
           </p>
           <div class="mt-4">
             <!-- The lesson player has its own CSP (YouTube and Vimeo), so this is a full page load. -->
@@ -175,6 +187,14 @@ useHead({ link: [{ rel: "canonical", href: () => pageUrl.value }] });
           <CourseProgress
             v-if="progress"
             :progress="progress"
+          />
+          <GetCertificate
+            v-if="progress && certificate"
+            :course-id="course.id"
+            :state="certificate.state"
+            :certificate-id="certificate.certificateId"
+            :lessons-left="progress.lessonCount - progress.completedCount"
+            @changed="refreshProgress"
           />
         </section>
         <AccountBenefits

@@ -1,5 +1,6 @@
 import * as v from "valibot";
 import { idSchema } from "#shared/courses";
+import { CERTIFICATE_CLAIM_STATES } from "#shared/exams";
 import { AVATAR_IDS } from "#shared/profiles";
 import { contractBase } from "./base";
 import type { ExamStatus } from "./exam";
@@ -24,8 +25,15 @@ export const meCourseProgressSchema = v.object({
   lessonCount: v.number(),
   completedCount: v.number(),
   percentDone: v.number(),
-  /** The exam page's own state: locked, ready, waiting, open or passed. */
-  examStatus: v.picklist(ME_EXAM_STATUSES),
+  /** The course's exam switch (M21). Off, there is no exam page to link to. */
+  examEnabled: v.boolean(),
+  /** With the exam on, the exam page's own state: locked, ready, waiting, open or passed. Null with the exam off. */
+  examStatus: v.nullable(v.picklist(ME_EXAM_STATUSES)),
+  /**
+   * With the exam off (M21), where Get certificate stands: locked (lessons left), needs_name, verify_email, ready, or
+   * issued with the certificate's id. Null with the exam on.
+   */
+  certificate: v.nullable(v.object({ state: v.picklist(CERTIFICATE_CLAIM_STATES), certificateId: v.nullable(v.string()) })),
   /** Where "Continue" goes; null when the course has no lessons now. */
   continueLessonId: v.nullable(v.string()),
 });

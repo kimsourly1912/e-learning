@@ -1,4 +1,5 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, inArray, sql } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
 import { certificates } from "#server/db/schema/certificates";
 import type { Db } from "#server/utils/db";
 
@@ -9,7 +10,8 @@ export interface CertificateValues {
   id: string;
   userId: string;
   courseId: string;
-  examTryId: string;
+  /** The passed try, or null for a certificate of a course with the exam off (M21). */
+  examTryId: string | null;
   fullName: string;
   courseTitle: string;
   now: number;
@@ -19,10 +21,40 @@ export interface CertificateValues {
  * Inserts the certificate. The unique keys (one per learner and course, one per try) make a second issue fail, so a
  * double submit or two racing reads roll their whole batch back; the three-column key ties the try to this learner
  * and course; the checks refuse a name the certificate font can't draw.
+ *
+ * With `onlyIf`, the row is inserted only while that SQL condition holds (an insert ... select ... where), so the
+ * caller's guard can count it: zero rows means the condition stopped holding after the caller's checks (M21: the
+ * author turned the exam on during a claim). Drizzle lists the table's columns in its `insert into`, so the select
+ * list is built from the same columns, each value looked up by its column name: a column added to the table later is
+ * a type error here until it gets a value, and can never shift the others.
  */
-export function insertCertificateStatement(options: CertificateValues & { db: Db }) {
-  const { db, now, ...values } = options;
-  return db.insert(certificates).values({ ...values, issuedAt: now });
+export function insertCertificateStatement(options: CertificateValues & { db: Db; onlyIf?: SQL }) {
+  const { db, now, onlyIf, id, userId, courseId, examTryId, fullName, courseTitle } = options;
+  if (!onlyIf) return db.insert(certificates).values({ id, userId, courseId, examTryId, fullName, courseTitle, issuedAt: now });
+  const row: Record<keyof typeof certificates.$inferSelect, string | number | null> = {
+    id,
+    userId,
+    courseId,
+    examTryId,
+    fullName,
+    courseTitle,
+    issuedAt: now,
+    nameCorrectedAt: null,
+    version: 1,
+  };
+  const values = Object.keys(getTableColumns(certificates)).map((name) => sql`${row[name as keyof typeof row]}`);
+  return db.insert(certificates).select(sql`select ${sql.join(values, sql`, `)} where ${onlyIf}`);
+}
+
+/** The learner's certificate ids in some courses, by course id (the signed-in summary, M21). Under 100 ids per call. */
+export async function listCertificatesOfCourses(options: { db: Db; userId: string; courseIds: string[] }) {
+  const { db, userId, courseIds } = options;
+  if (courseIds.length === 0) return [];
+  return db
+    .select({ id: certificates.id, courseId: certificates.courseId })
+    .from(certificates)
+    .where(and(eq(certificates.userId, userId), inArray(certificates.courseId, courseIds)))
+    .all();
 }
 
 /** The learner's certificate for one course, or undefined. */
@@ -39,6 +71,7 @@ const certificateColumns = {
   id: certificates.id,
   userId: certificates.userId,
   courseId: certificates.courseId,
+  examTryId: certificates.examTryId,
   fullName: certificates.fullName,
   courseTitle: certificates.courseTitle,
   issuedAt: certificates.issuedAt,

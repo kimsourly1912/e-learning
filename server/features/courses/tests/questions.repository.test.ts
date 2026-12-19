@@ -101,6 +101,26 @@ describe("publish guards in SQL", () => {
     await db.update(courses).set({ status: "draft", publishedAt: null }).where(eq(courses.id, course.courseId));
     expect(await raise()).toBe(false);
   });
+
+  it("with the exam off, publish and a higher number per try need no pool (M21)", async () => {
+    const course = await buildPublishableCourse(db, { poolSize: 0, examEnabled: false });
+    expect(await changesNothing(publishCourseStatement({ db, id: course.courseId, expectedVersion: course.version, now: NOW }))).toBe(false);
+    expect(await changesNothing(updateCourseStatement({ db, id: course.courseId, expectedVersion: course.version + 1, changes: { examQuestionsPerTry: 50 }, now: NOW }))).toBe(false);
+  });
+
+  it("turning the exam on changes no row once published if the pool is too small; a draft may; off always may (M21)", async () => {
+    const course = await buildPublishableCourse(db, { poolSize: 19, examEnabled: false });
+    const turn = async (examEnabled: boolean) =>
+      changesNothing(updateCourseStatement({ db, id: course.courseId, expectedVersion: await versionOf(course.courseId), changes: { examEnabled }, now: NOW }));
+    await setStatus(course.courseId, "published");
+    expect(await turn(true)).toBe(true);
+    await createQuestion({ ...authorContext(db), input: { pool: "exam", sectionId: course.sectionId, question: singleChoice(20) } });
+    expect(await turn(true)).toBe(false);
+    await db.run(sql`update questions set removed_at = ${NOW} where course_id = ${course.courseId}`);
+    expect(await turn(false)).toBe(false);
+    await db.update(courses).set({ status: "draft", publishedAt: null }).where(eq(courses.id, course.courseId));
+    expect(await turn(true)).toBe(false);
+  });
 });
 
 describe("exam pool guards in SQL", () => {
@@ -118,6 +138,13 @@ describe("exam pool guards in SQL", () => {
 
     await createQuestion({ ...authorContext(db), input: { pool: "exam", sectionId: course.sectionId, question: singleChoice(21) } });
     expect(await changesNothing(softRemoveQuestionStatement({ db, id: first, expectedVersion: 1, now: NOW }))).toBe(false);
+  });
+
+  it("with the exam off, a remove that empties a published pool changes its row (M21)", async () => {
+    const course = await buildPublishableCourse(db, { examEnabled: false });
+    await setStatus(course.courseId, "published");
+    expect(await changesNothing(softRemoveQuestionStatement({ db, id: course.questionIds[0]!, expectedVersion: 1, now: NOW }))).toBe(false);
+    expect(await changesNothing(softRemoveSectionStatement({ db, id: course.sectionId, expectedVersion: 1, now: NOW }))).toBe(false);
   });
 
   it("a stale version, a removed question or another lesson changes no row", async () => {

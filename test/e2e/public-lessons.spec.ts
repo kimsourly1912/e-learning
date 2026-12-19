@@ -63,7 +63,7 @@ async function publishPublicCourse(options: PublishPublicCourseOptions): Promise
     await rpc.question.create({ pool: "exam", sectionId, question: { type: "true_false", prompt: `Claim ${n}`, explanation: null, correct: n % 2 === 0 } });
   }
   course = await rpc.course.get({ id: course.id });
-  course = await rpc.course.update({ id: course.id, expectedVersion: course.version, title, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10 });
+  course = await rpc.course.update({ id: course.id, expectedVersion: course.version, title, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10, examEnabled: true });
   await rpc.course.publish({ id: course.id, expectedVersion: course.version });
   return { courseId: course.id, title, videoId: video.id, readingId: reading.id, quizId: quiz.id };
 }

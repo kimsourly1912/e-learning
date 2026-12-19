@@ -4,6 +4,7 @@ import type { Actor } from "#server/auth/actor";
 import { requireUserId } from "#server/auth/actor";
 import { certificateIssueSteps, findMyCertificate, isCertificateAlreadyIssued } from "#server/features/certificates";
 import {
+  courseExamOnCondition,
   courseNotFoundError,
   drawExamQuestions,
   findPlayerCourse,
@@ -25,6 +26,7 @@ import { newId } from "#server/utils/ids";
 import { insertTryQuestionsStatements, listTryAnswerKeys } from "./exam-keys.repository";
 import {
   certificateNameRequiredError,
+  courseHasNoExamError,
   examAlreadyPassedError,
   examLockedError,
   examNotReadyError,
@@ -46,7 +48,16 @@ import {
   saveAnswerStatement,
 } from "./exams.repository";
 import type { ExamTryRow } from "./exams.repository";
-import { acceptsAnswers, certificatePlan, examDeadline, examStatus, GRACE_MS, nextTry, sectionScores } from "./exams.rules";
+import {
+  acceptsAnswers,
+  certificatePlan,
+  examDeadline,
+  examStatus,
+  GRACE_MS,
+  lessonsDoneForCertificate,
+  nextTry,
+  sectionScores,
+} from "./exams.rules";
 
 // The final exam (plan M10). The user id always comes from the session actor. A try copies its questions and keys at
 // the start (courses feature, drawExamQuestions) and is graded from those copies, so an edit mid-try changes nothing.
@@ -59,6 +70,11 @@ import { acceptsAnswers, certificatePlan, examDeadline, examStatus, GRACE_MS, ne
 // is kept and the certificate is issued by the learner's next exam page read once the rule holds (decision 0028).
 // A pass with every visible lesson done finishes the course in the closing batch even then, so a lesson the author
 // adds after the pass is never required for its certificate (spec: new lessons count for learners in progress only).
+//
+// The exam switch (M21, decision 0057): with a course's exam off, the exam page, start, save and submit answer 404
+// COURSE_HAS_NO_EXAM, and the certificate comes from certificate.claim (certificate-claim.service.ts). A try left open
+// when the author turned the exam off is closed by the sweep and finishes nothing. A learner who already holds the
+// certificate (claimed while the exam was off) gets nothing new from a later pass.
 
 interface LearnerExam {
   course: PlayerCourse;
@@ -70,16 +86,21 @@ type ExamAccess = { preview: true; course: PlayerCourse } | ({ preview: false } 
 
 /**
  * The course of an exam page and who opens it: the author previews any course; a learner needs one they may study
- * (published, or unpublished and started). Anything else is 404 COURSE_NOT_FOUND, the same as a missing course.
+ * (published, or unpublished and started). Anything else is 404 COURSE_NOT_FOUND, the same as a missing course. A
+ * course whose exam is off is 404 COURSE_HAS_NO_EXAM, for the author too (M21).
  */
 async function examAccess(options: { db: Db; actor: Actor; courseId: string }): Promise<ExamAccess> {
   const { db, actor, courseId } = options;
   const userId = requireUserId(actor);
   const course = await findPlayerCourse({ db, id: courseId });
   if (!course) throw courseNotFoundError();
-  if (actor.kind === "user" && actor.isAuthor) return { preview: true, course };
+  if (actor.kind === "user" && actor.isAuthor) {
+    if (!course.examEnabled) throw courseHasNoExamError();
+    return { preview: true, course };
+  }
   const standing = await getCourseStanding({ db, userId, course });
   if (!standing.mayStudy) throw courseNotFoundError();
+  if (!course.examEnabled) throw courseHasNoExamError();
   return { preview: false, course, userId, standing };
 }
 
@@ -87,14 +108,6 @@ async function requireLearnerExam(options: { db: Db; actor: Actor; courseId: str
   const access = await examAccess(options);
   if (access.preview) throw examPreviewError();
   return access;
-}
-
-/**
- * Whether the lesson part of the certificate rule holds: the course was finished at a pass with every lesson done,
- * or every visible lesson is done now (a lesson added during the try, done since).
- */
-function lessonsDoneForCertificate(standing: CourseStanding) {
-  return standing.completedAt !== null || standing.examUnlocked;
 }
 
 interface FinishOptions {
@@ -138,15 +151,21 @@ interface PassStepsOptions {
   finish?: { actor: Actor; exam: LearnerExam };
   /** The learner submitted it now (not a deadline close noticed later). */
   payStreak: boolean;
+  /** False when the course's exam is off now (the sweep, M21): the pass finishes nothing. */
+  examEnabled: boolean;
 }
 
 /**
  * The statements a pass adds to its closing batch: the whole finish when the certificate's rule holds now (session
  * only); else the course's finish alone when every visible lesson is done at the pass, so the certificate waits only
- * for the email (or the learner's next read, after the sweep); else nothing (a lesson added during the try).
+ * for the email (or the learner's next read, after the sweep); else nothing (a lesson added during the try). Nothing
+ * either when the course's exam is off now, or the learner already holds the certificate (claimed while the exam was
+ * off, M21): the course was finished and paid then.
  */
 async function passSteps(options: PassStepsOptions): Promise<BatchStep[]> {
-  const { db, tryRow, closedAt, now, finish, payStreak } = options;
+  const { db, tryRow, closedAt, now, finish, payStreak, examEnabled } = options;
+  if (!examEnabled) return [];
+  if (await findMyCertificate({ db, userId: tryRow.userId, courseId: tryRow.courseId })) return [];
   if (finish) {
     const issue = await finishSteps({ db, ...finish, tryId: tryRow.id, now, payStreak });
     if (issue.length > 0) return issue;
@@ -163,6 +182,8 @@ interface CloseTryOptions {
   now: number;
   /** The learner's session and standing, to finish the course in the same batch on a pass. The sweep has none. */
   finish?: { actor: Actor; exam: LearnerExam };
+  /** The course's exam switch now. With a session (finish) it is on: examAccess refuses an exam that is off. */
+  examEnabled?: boolean;
 }
 
 /**
@@ -172,7 +193,7 @@ interface CloseTryOptions {
  * another request closed it first (its guard rolled this batch back).
  */
 async function closeTry(options: CloseTryOptions) {
-  const { db, tryRow, closedBy, now, finish } = options;
+  const { db, tryRow, closedBy, now, finish, examEnabled = true } = options;
   const rows = await listTryAnswerKeys({ db, tryId: tryRow.id });
   const results = gradeCopiedAnswers(rows);
   const correctCount = results.filter(Boolean).length;
@@ -196,7 +217,7 @@ async function closeTry(options: CloseTryOptions) {
     },
     { statement: markCorrectStatement({ db, tryId: tryRow.id, correctPositions: rows.filter((_, index) => results[index]).map((row) => row.position) }) },
   ];
-  if (passed) steps.push(...(await passSteps({ db, tryRow, closedAt, now, finish, payStreak: closedBy === "submit" })));
+  if (passed) steps.push(...(await passSteps({ db, tryRow, closedAt, now, finish, payStreak: closedBy === "submit", examEnabled })));
   try {
     await runBatch({ db, steps });
     return true;
@@ -267,6 +288,8 @@ export async function issueWaitingCertificates(options: IssueWaitingCertificates
   const courses = await listPlayerCourses({ db, ids: passes.map((row) => row.courseId) });
   let issued = 0;
   for (const course of courses) {
+    // With the exam off, the certificate comes from certificate.claim (M21).
+    if (!course.examEnabled) continue;
     const passedTry = passes.find((row) => row.courseId === course.id);
     if (!passedTry || (await findMyCertificate({ db, userId, courseId: course.id }))) continue;
     const standing = await getCourseStanding({ db, userId, course });
@@ -413,8 +436,10 @@ export interface SaveExamAnswerOptions {
 }
 
 /**
- * Saves one answer of the caller's open try, only until deadline + 30 seconds (agreed grace). Anything later, a closed
- * try or another learner's try is 409 EXAM_TRY_CLOSED and nothing changes; the page then reads the exam again.
+ * Saves one answer of the caller's open try, only until deadline + 30 seconds (agreed grace) and while the course's
+ * exam is on (M21; checked inside the statement). Anything later, a closed try or another learner's try is 409
+ * EXAM_TRY_CLOSED and nothing changes; the page then reads the exam again. A try of a course whose exam is off now is
+ * 404 COURSE_HAS_NO_EXAM.
  */
 export async function saveExamAnswer(options: SaveExamAnswerOptions) {
   const { db, actor, input, now } = options;
@@ -424,13 +449,25 @@ export async function saveExamAnswer(options: SaveExamAnswerOptions) {
     await runBatch({
       db,
       steps: [{
-        statement: saveAnswerStatement({ db, userId, tryId, position, answerJson: answer === null ? null : JSON.stringify(answer), graceMs: GRACE_MS, now }),
+        statement: saveAnswerStatement({
+          db,
+          userId,
+          tryId,
+          position,
+          answerJson: answer === null ? null : JSON.stringify(answer),
+          graceMs: GRACE_MS,
+          now,
+          courseCondition: (courseId) => courseExamOnCondition({ courseId }),
+        }),
         expectRows: 1,
       }],
     });
   } catch (error) {
-    if (isBatchGuardError(error)) throw examTryClosedError();
-    throw error;
+    if (!isBatchGuardError(error)) throw error;
+    const tryRow = await findMyTry({ db, userId, tryId });
+    const course = tryRow ? await findPlayerCourse({ db, id: tryRow.courseId }) : undefined;
+    if (course && !course.examEnabled) throw courseHasNoExamError();
+    throw examTryClosedError();
   }
   return { savedAt: now };
 }
@@ -469,15 +506,18 @@ export interface CloseExpiredTriesOptions {
 /**
  * The 5-minute sweep: closes and grades open tries whose time and grace ran out, so an abandoned try counts as one of
  * the three (agreed) even if the learner never comes back. It has no session, so a pass found here gets its
- * certificate on the learner's next exam page read. Safe to run twice or beside a learner's read: each close is
- * guarded on the try still being open.
+ * certificate on the learner's next exam page read. A try of a course whose exam is off now is closed and graded but
+ * finishes nothing (M21). Safe to run twice or beside a learner's read: each close is guarded on the try still being
+ * open.
  */
 export async function closeExpiredTries(options: CloseExpiredTriesOptions) {
   const { db, now, limit = 50 } = options;
   const expired = await listExpiredOpenTries({ db, deadlineBefore: now - GRACE_MS, limit });
+  const courses = await listPlayerCourses({ db, ids: expired.map((row) => row.courseId) });
+  const examOn = new Set(courses.filter((course) => course.examEnabled).map((course) => course.id));
   let closed = 0;
   for (const tryRow of expired) {
-    if (await closeTry({ db, tryRow, closedBy: "deadline", now })) closed += 1;
+    if (await closeTry({ db, tryRow, closedBy: "deadline", now, examEnabled: examOn.has(tryRow.courseId) })) closed += 1;
   }
   return { closed };
 }

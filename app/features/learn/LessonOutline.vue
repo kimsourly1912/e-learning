@@ -2,7 +2,7 @@
 import type { PlayerMode, PlayerSection } from "#shared/contracts/progress";
 import { formatDuration } from "#shared/courses";
 import { crossesPlayerBoundary } from "#shared/utils/player-pages";
-import { examPath } from "#shared/utils/lesson-pages";
+import { courseHref, examPath } from "#shared/utils/lesson-pages";
 
 // The course outline beside a lesson, in the player and on a public document page (M16): ticks for done lessons and
 // percent done (worked out on the server), the current lesson marked, a lock on quizzes for visitors (sign-up prompt
@@ -12,6 +12,8 @@ import { examPath } from "#shared/utils/lesson-pages";
 
 const props = defineProps<{
   courseId: string;
+  /** The course's exam switch (M21): "Final exam" when on, "Certificate" (the course page's panel) when off. */
+  examEnabled: boolean;
   sections: PlayerSection[];
   currentLessonId: string;
   mode: PlayerMode;
@@ -89,22 +91,23 @@ function isFullLoad(href: string) {
         </li>
       </ul>
     </section>
-    <!-- The final exam (M10). Its page says whether it is open; the server decides. -->
+    <!-- The final exam (M10), or with the exam off (M21) the certificate: Get certificate is on the course page. The
+         page says whether either is open; the server decides. -->
     <div
       v-if="mode !== 'visitor'"
       class="mt-5 border-t border-default pt-2"
     >
       <NuxtLink
-        :to="examPath(courseId)"
-        :external="isFullLoad(examPath(courseId))"
+        :to="examEnabled ? examPath(courseId) : courseHref(courseId)"
+        :external="isFullLoad(examEnabled ? examPath(courseId) : courseHref(courseId))"
         class="flex items-center gap-2 px-2 py-2 text-sm font-medium hover:bg-elevated"
-        data-testid="outline-exam"
+        :data-testid="examEnabled ? 'outline-exam' : 'outline-certificate'"
       >
         <UIcon
-          name="i-lucide-graduation-cap"
+          :name="examEnabled ? 'i-lucide-graduation-cap' : 'i-lucide-award'"
           class="size-4 shrink-0 text-muted"
         />
-        <span class="min-w-0 flex-1 truncate">Final exam</span>
+        <span class="min-w-0 flex-1 truncate">{{ examEnabled ? "Final exam" : "Certificate" }}</span>
       </NuxtLink>
     </div>
   </nav>

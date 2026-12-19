@@ -4,7 +4,9 @@ import { markdownImageKeys } from "./document.rules";
 import { buildOutline } from "./catalog.rules";
 import { listVisibleLessonsOfCourse } from "./catalog.repository";
 import { fileUrl } from "./files.rules";
+import type { AnyColumn } from "drizzle-orm";
 import {
+  examSwitchSql,
   findPlayerCourseById,
   findVisibleLessonContent,
   listPlayerCoursesByIds,
@@ -34,6 +36,8 @@ export interface PlayerCourse {
   coverUrl: string | null;
   /** Questions in each final exam try (M10). */
   examQuestionsPerTry: number;
+  /** The exam switch (M21): off, the certificate comes from certificate.claim, not the exam. */
+  examEnabled: boolean;
 }
 
 function toPlayerCourse(row: PlayerCourseRow): PlayerCourse {
@@ -43,7 +47,24 @@ function toPlayerCourse(row: PlayerCourseRow): PlayerCourse {
     status: row.status,
     coverUrl: row.coverKey ? fileUrl(row.coverKey) : null,
     examQuestionsPerTry: row.examQuestionsPerTry,
+    examEnabled: row.examEnabled,
   };
+}
+
+/**
+ * A condition for a statement in another feature's batch: true while the course's exam is still off (M21). The claim
+ * puts it on its certificate insert, so an author turning the exam on at the same moment makes the claim fail.
+ */
+export function courseExamOffCondition(options: { courseId: string | AnyColumn }) {
+  return examSwitchSql({ courseId: options.courseId, enabled: false });
+}
+
+/**
+ * The opposite condition: true while the course's exam is on (M21). Saving an exam answer carries it, so an answer
+ * to a try of a course whose exam was just turned off saves nothing.
+ */
+export function courseExamOnCondition(options: { courseId: string | AnyColumn }) {
+  return examSwitchSql({ courseId: options.courseId, enabled: true });
 }
 
 /** A course by id in any status, or undefined. */

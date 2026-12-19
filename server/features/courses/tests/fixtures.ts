@@ -68,21 +68,23 @@ export interface PublishableCourseOptions {
   title?: string;
   /** Exam questions to add to the course's one section. Default: 20 (the minimum at 10 per try). */
   poolSize?: number;
+  /** The exam switch (M21). Default: on, as every exam test needs; new courses start with it off. */
+  examEnabled?: boolean;
 }
 
 /**
- * A draft course that can be published: a category, one section with a video lesson, 10 exam questions per try
- * and a pool of `poolSize` exam questions in that section.
+ * A draft course that can be published: a category, one section with a video lesson, the exam on (unless
+ * `examEnabled: false`) at 10 questions per try, and a pool of `poolSize` exam questions in that section.
  */
 export async function buildPublishableCourse(db: Db, options: PublishableCourseOptions = {}) {
-  const { key = "ready-course", title = "Intro to SQL", poolSize = 20 } = options;
+  const { key = "ready-course", title = "Intro to SQL", poolSize = 20, examEnabled = true } = options;
   const context = authorContext(db);
   const ids = await buildCourse(db, title);
   const category = await createCategory({ ...context, input: { name: `Category ${key}`, slug: `category-${key}` } });
   const course = await getCourseView({ db, id: ids.courseId });
   await updateCourse({
     ...context,
-    input: { id: ids.courseId, expectedVersion: course.version, title: course.title, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10 },
+    input: { id: ids.courseId, expectedVersion: course.version, title: course.title, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10, examEnabled },
   });
   const questionIds: string[] = [];
   for (let n = 1; n <= poolSize; n += 1) {

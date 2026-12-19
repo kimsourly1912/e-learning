@@ -46,7 +46,7 @@ flowchart LR
 
 The app grows in one line from setup to launch. M15 and M16 were added on Dec 16, 2026, from
 [markdown-lessons.md](markdown-lessons.md); each is built in two sessions (part A server, part B UI) as that spec's
-session plan says. M20 (automatic addresses, Dec 18) runs before M19. The points engine (M7) is built before lessons (M8), so every completion pays points in its own write from the start.
+session plan says. M20 (automatic addresses, Dec 18) runs before M19; M21 (optional exam, Dec 19) follows M19. The points engine (M7) is built before lessons (M8), so every completion pays points in its own write from the start.
 
 ## Milestone details
 
@@ -410,6 +410,55 @@ the same import service.
   the check answers the same from `curl`, one import of the largest allowed file works on staging, and `pnpm check`
   and CI pass.
 - **Depends on:** M18 and M20.
+
+### M21. Optional final exam, certificate on completion
+
+Goal: each course gets an exam switch. With the exam off, a learner earns the certificate, the course finish and the
+100 course points by finishing every visible lesson and pressing Get certificate. With the exam on, everything works
+as today. Decision [0057](decisions/0057-optional-exam-and-certificate-on-completion.md).
+
+Owner's decisions (Dec 19, 2026): (1) a course with the exam on still needs the pass; (2) new courses start with the
+exam off, existing courses that have live exam questions stay on; (3) the certificate comes from a Get certificate
+button, not automatically at the last lesson (the button is where the name is typed); (4) the verify page says how the
+certificate was earned; (5) this is built after M19.
+
+- **Migration 0017:** `courses.exam_enabled` integer 0/1 with a CHECK, default 0; set to 1 for every course with at
+  least one live exam question in a live section. The same migration rebuilds `certificates` so `exam_try_id` can be
+  null (every other column, check, index and the composite foreign key to `exam_tries` kept; SQLite skips that key
+  when the column is null), dropping and recreating the `profiles_certificate_name_locked` trigger (0010) around the
+  rename. It must work with the old code still live.
+- **Exam switch:** publish rules (`publish.rules.ts`, `coursePublishableSql`), the remove guards
+  (`examPoolStaysValidSql`) and the per-try update guard check the pool only when `exam_enabled = 1`. `course.update`
+  takes `examEnabled` with `expectedVersion`; turning it on for a non-draft course checks the pool inside the update
+  SQL (409 `EXAM_POOL_TOO_SMALL`); turning it off is always allowed. The author course view returns `examEnabled`. The
+  M19 import sets it to 1 only when the course file has exam questions (no new file field).
+- **Exams with the exam off:** the exam page answers that the course has no exam (404-style for learners); start, save
+  and submit are refused. An open try is left for the sweep; a try closed after the switch went off issues nothing.
+  `issueWaitingCertificates` skips exam-off courses. Exam-on behavior is unchanged.
+- **certificate.claim** (policy `certificate.claim`: signed-in learner, not the author; input `courseId`): the learner
+  may study the course, the exam is off, every visible lesson is done, the email is verified and a certificate name is
+  saved, each with its own error code. One `runBatch`: course finish, certificate (`exam_try_id` = the learner's passed
+  try of the course if one exists, else null; the insert is guarded in SQL on `exam_enabled = 0`, so a racing exam-on
+  update makes the claim fail with 409) and `course_done` points with the streak day. A second claim returns the
+  existing certificate. The row is still written only through `certificateIssueSteps`.
+- **Views:** the signed-in summary gives exam-off courses a certificate state (locked, needs_name, verify_email, ready,
+  issued with the certificate id) and no exam state; exam-on courses keep `examStatus`. The verify view says how the
+  certificate was earned (`exam` when `exam_try_id` is set, `lessons` when null). The PDF text doesn't change.
+- **Scope (part A, server):** schema and migration, repositories, rules, services, procedures, mappers, policies,
+  contracts and their tests; decision 0057; spec and data-model updates. Server test helpers turn the exam on.
+- **Scope (part B, UI):** exam switch on the author Final exam tab (pool bar and questions per try only when on); Get
+  certificate panel on the course page reusing CertificateNameForm, with the verify-email prompt and the certificate
+  link; a "Certificate" row instead of "Final exam" in the outline and progress panel for exam-off courses; verify
+  page wording ("for completing every lesson of" or "for passing the final exam of"); sign-up benefits text ("Finish a
+  course and get a certificate anyone can verify"); e2e helpers turn the exam on; e2e for an exam-off certificate and
+  the refused exam-on switch; docs/current-state.md.
+- **Tests:** publish with the exam off and no pool; turning the exam on for a live course with a small pool refused;
+  remove guards ignore the pool when off; claim pays 100 points once and the first_course badge; claim refused for
+  each missing condition; claim racing an exam-on update; claim with an earlier passed try links it; exam procedures
+  refused when off; the migration copies certificates and sets exam_enabled. Every guard proven by removing it.
+- **Done when:** an exam-off course gives a certificate from the course page after the last lesson, an exam-on course
+  works as before, the verify page says how each was earned, and `pnpm check` and CI pass.
+- **Depends on:** M19.
 
 ## Handing a milestone to Claude Code
 

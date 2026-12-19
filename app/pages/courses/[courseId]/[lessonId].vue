@@ -154,6 +154,7 @@ useHead({ link: [{ rel: "canonical", href: () => pageUrl.value }] });
       <aside class="lg:col-start-1 lg:row-start-1">
         <LessonOutline
           :course-id="page.course.id"
+          :exam-enabled="page.course.examEnabled"
           :sections="sections"
           :current-lesson-id="page.lesson.id"
           :mode="state?.mode ?? 'visitor'"

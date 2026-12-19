@@ -214,7 +214,9 @@ describe("public payloads carry no question or answer data", () => {
       }
     }
     const catalog = await listCatalog({ db, input: {} });
-    for (const payload of [JSON.stringify(page), JSON.stringify(catalog)]) {
+    // The exam switch is the one exam fact a visitor may see (M21: the page says how the certificate is earned).
+    expect(typeof page.examEnabled).toBe("boolean");
+    for (const payload of [JSON.stringify({ ...page, examEnabled: undefined }), JSON.stringify(catalog)]) {
       expect(payload).not.toMatch(/SECRET|answer|correct|explanation|prompt|choices|question|exam|version|status/i);
     }
   });

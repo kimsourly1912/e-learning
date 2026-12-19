@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { getMeSummary } from "#server/features/me/me.service";
 import { publicLessonPath } from "#shared/utils/lesson-pages";
-import { answerTry, finishLessons, newExamLearner, setCertificateName, T0 } from "#server/features/exams/tests/fixtures";
+import { answerTry, finishLessons, HOUR, newExamLearner, setCertificateName, T0 } from "#server/features/exams/tests/fixtures";
 import { startExam, submitExam } from "#server/features/exams/exams.service";
+import { claimCertificate } from "#server/features/exams/certificate-claim.service";
 import { completeDocument, getMyLearning, openLesson } from "#server/features/progress/progress.service";
 import { AUTHOR, buildLearnerCourse, learnerActor, newLearner, unpublish, VISITOR } from "#server/features/progress/tests/fixtures";
 import type { Actor } from "#server/auth/actor";
@@ -74,7 +75,9 @@ describe("getMeSummary", () => {
         lessonCount: mine.lessonCount,
         completedCount: mine.completedCount,
         percentDone: mine.percentDone,
+        examEnabled: true,
         examStatus: "locked",
+        certificate: null,
         continueLessonId: mine.continueLessonId,
       },
     ]);
@@ -149,6 +152,29 @@ describe("getMeSummary", () => {
     expect(passed.courses[0]?.examStatus).toBe("passed");
     // The finished course is no longer the one to resume.
     expect(passed.continueLearning?.courseId).toBe(other.courseId);
+  });
+
+  it("gives a course with the exam off a certificate state and no exam state, read only (M21)", async () => {
+    const course = await buildLearnerCourse(db, { key: "no-exam", examEnabled: false });
+    const unverified = await newLearner(db, "learner-1", false);
+    await openLesson({ files: createMemoryFileStore().store, db, actor: unverified, courseId: course.courseId, lessonId: course.documentId, now: T0 });
+    const certificateOf = async (actor: Actor) => {
+      const view = await signedIn(actor, [course.courseId], T0 + HOUR);
+      expect(view.courses[0]).toMatchObject({ examEnabled: false, examStatus: null });
+      return view.courses[0]!.certificate;
+    };
+    expect(await certificateOf(unverified)).toEqual({ state: "locked", certificateId: null });
+
+    await finishLessons(db, { actor: unverified, course, now: T0 });
+    const before = await snapshot();
+    expect(await certificateOf(unverified)).toEqual({ state: "needs_name", certificateId: null });
+    expect(await snapshot()).toBe(before);
+    await setCertificateName(db, { userId: "learner-1", now: T0 });
+    expect(await certificateOf(unverified)).toEqual({ state: "verify_email", certificateId: null });
+    const verified = learnerActor("learner-1", true);
+    expect(await certificateOf(verified)).toEqual({ state: "ready", certificateId: null });
+    const claimed = await claimCertificate({ db, actor: verified, input: { courseId: course.courseId }, now: T0 + HOUR });
+    expect(await certificateOf(verified)).toEqual({ state: "issued", certificateId: claimed.id });
   });
 
   it("writes nothing: no owed points paid, no missing profile made; My learning still pays them", async () => {

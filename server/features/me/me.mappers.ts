@@ -1,5 +1,6 @@
 import type { MeSummaryView } from "#shared/contracts/me";
 import type { AvatarId } from "#shared/profiles";
+import type { CertificateClaimState } from "#shared/exams";
 import type { LearnerExamStatus } from "#server/features/exams";
 import type { MyCourseSummary } from "#server/features/progress";
 
@@ -10,13 +11,16 @@ export interface MeSummaryParts {
   isAuthor: boolean;
   profile: { nickname: string; avatarId: AvatarId } | null;
   learning: MyCourseSummary;
+  /** Courses with the exam on. */
   examStatuses: ReadonlyMap<string, LearnerExamStatus>;
+  /** Courses with the exam off (M21). */
+  certificateStates: ReadonlyMap<string, { state: CertificateClaimState; certificateId: string | null }>;
   /** The asked-for course ids, for the answer's order. */
   courseIds: readonly string[];
 }
 
 export function toMeSummary(parts: MeSummaryParts): MeSummaryView {
-  const { isAuthor, profile, learning, examStatuses, courseIds } = parts;
+  const { isAuthor, profile, learning, examStatuses, certificateStates, courseIds } = parts;
   const byId = new Map(learning.courses.map((item) => [item.view.id, item]));
   const courses = [...new Set(courseIds)].flatMap((courseId) => {
     const item = byId.get(courseId);
@@ -28,7 +32,9 @@ export function toMeSummary(parts: MeSummaryParts): MeSummaryView {
         lessonCount: view.lessonCount,
         completedCount: view.completedCount,
         percentDone: view.percentDone,
-        examStatus: examStatuses.get(item.courseId) ?? "locked",
+        examEnabled: item.examEnabled,
+        examStatus: item.examEnabled ? (examStatuses.get(item.courseId) ?? "locked") : null,
+        certificate: item.examEnabled ? null : (certificateStates.get(item.courseId) ?? { state: "locked", certificateId: null }),
         continueLessonId: view.continueLessonId,
       },
     ];

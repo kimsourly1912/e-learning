@@ -1,3 +1,4 @@
+import type { SQL } from "drizzle-orm";
 import type { Actor } from "#server/auth/actor";
 import { requireUserId } from "#server/auth/actor";
 import { auditEventStatement } from "#server/features/audit";
@@ -22,34 +23,48 @@ import {
   findCertificateOfUser,
   fixNameStatement,
   insertCertificateStatement,
+  listCertificatesOfCourses,
   listCertificatesOfUser,
   listExistingCertificateIds,
 } from "./certificates.repository";
 import { certificateIdFromCacheKey, issuedOnLabel, PDF_CACHE_PREFIX, pdfCacheKey, pdfFileName } from "./certificates.rules";
 
-// Certificates. M10 issues them (exams feature); M11 adds the verify page's read, the PDF and the author's typo fix.
-// A certificate is written once and never changes (agreed), except that fix. The caller of certificateIssueSteps (the
-// exams feature) decides when the rules hold: signed in, verified email, every visible lesson done and the exam
-// passed.
+// Certificates. M10 issues them (exams feature); M11 adds the verify page's read, the PDF and the author's typo fix;
+// M21 adds certificates of courses with the exam off (certificate.claim, also in the exams feature). A certificate is
+// written once and never changes (agreed), except that fix. The caller of certificateIssueSteps (the exams feature)
+// decides when the rules hold: signed in, verified email, every visible lesson done, and the exam passed when the
+// course has one.
 
 export interface CertificateIssueOptions {
   db: Db;
   /** From the session, never the client. */
   userId: string;
   courseId: string;
-  /** The passed try. */
-  examTryId: string;
+  /** The passed try; null for a course with the exam off and no passed try (M21). */
+  examTryId: string | null;
   /** Copied from the learner's profile now; later profile edits don't change it. */
   fullName: string;
   /** Copied from the course now; later course edits don't change it. */
   courseTitle: string;
   now: number;
+  /**
+   * An SQL condition the insert must still meet when the batch runs, from the feature that owns it (M21: the course's
+   * exam is still off). The step then expects one row, so the whole batch rolls back with a BatchGuardError if not.
+   */
+  onlyIf?: SQL;
 }
 
-/** The statement that issues the certificate, for the caller's own batch (the one that records the pass). */
+/** The statement that issues the certificate, for the caller's own batch (the one that records the pass or claim). */
 export function certificateIssueSteps(options: CertificateIssueOptions): BatchStep[] {
-  const { db, ...values } = options;
-  return [{ statement: insertCertificateStatement({ db, id: newCertificateId(), ...values }) }];
+  const { db, onlyIf, ...values } = options;
+  const statement = insertCertificateStatement({ db, id: newCertificateId(), onlyIf, ...values });
+  return [onlyIf ? { statement, expectRows: 1 } : { statement }];
+}
+
+/** The learner's certificate id per course, for some courses (the signed-in summary, M21). */
+export async function findMyCertificateIds(options: { db: Db; userId: string; courseIds: string[] }) {
+  const rows = await listCertificatesOfCourses(options);
+  return new Map(rows.map((row) => [row.courseId, row.id]));
 }
 
 /** The learner's certificate of a course, or null. */

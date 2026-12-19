@@ -81,7 +81,7 @@ async function publish(rpc: Rpc, course: { courseId: string; title: string; sect
     summary: "",
     description: "",
     categoryId: category.id,
-    examQuestionsPerTry: 10,
+    examQuestionsPerTry: 10, examEnabled: true,
   });
   for (let n = 1; n <= 20; n += 1) {
     await rpc.question.create({ pool: "exam", sectionId: course.sectionId, question: { type: "true_false", prompt: `Claim ${n}`, explanation: null, correct: n % 2 === 0 } });

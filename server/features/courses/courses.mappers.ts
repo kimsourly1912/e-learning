@@ -72,6 +72,7 @@ export function toCourseView(parts: CourseViewParts): CourseView {
     accessType: course.accessType,
     status: course.status,
     coverUrl: course.coverKey ? fileUrl(course.coverKey) : null,
+    examEnabled: course.examEnabled,
     examQuestionsPerTry: course.examQuestionsPerTry,
     examPoolSize,
     examPoolMinimum: examPoolMinimum(course.examQuestionsPerTry),

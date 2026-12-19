@@ -60,3 +60,4 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0054](0054-addresses-use-row-ids.md) | Course and lesson addresses use the row's id (supersedes 0020 and 0047) | Accepted |
 | [0055](0055-ci-runs-once-on-the-pull-request.md) | CI runs once, on the pull request; staging deploys on push to main | Accepted |
 | [0056](0056-course-file-v1-and-draft-import.md) | A course file format (course/v1) and import as a new draft | Accepted |
+| [0057](0057-optional-exam-and-certificate-on-completion.md) | An optional final exam per course; with it off, the certificate comes from finishing every lesson | Accepted |

@@ -44,6 +44,8 @@ describe("importCourse", () => {
       status: "draft",
       categoryId: category.id,
       examQuestionsPerTry: 10,
+      // The file brings exam questions, so the exam is on (M21).
+      examEnabled: true,
       version: 1,
       publishedAt: null,
     });
@@ -62,6 +64,17 @@ describe("importCourse", () => {
     expect(video).toMatchObject({ videoSource: "youtube", videoRef: "dQw4w9WgXcQ" });
     const reading = lessonRows.find((lesson) => lesson.title === "What is SQL?")!;
     expect(reading.description).toBe("SQL reads and changes data in tables.");
+  });
+
+  it("leaves the exam off when the file has no exam questions, and the pool blocks nothing then (M21)", async () => {
+    const manifest = {
+      ...SAMPLE_MANIFEST,
+      sections: SAMPLE_MANIFEST.sections.map((section) => ({ ...section, examQuestions: undefined })),
+    };
+    await createCategory({ ...authorContext(db), input: { name: "Databases", slug: "databases" } });
+    const result = await importZip(sampleZip(manifest));
+    expect(await db.select({ examEnabled: courses.examEnabled }).from(courses).where(eq(courses.id, result.courseId)).get()).toEqual({ examEnabled: false });
+    expect(result.notes.publishProblems).toEqual([]);
   });
 
   it("stores questions exactly as the editor does: they decode back to the file's questions", async () => {

@@ -34,6 +34,8 @@ export interface InsertCourseOptions {
   categoryId?: string | null;
   coverKey?: string | null;
   examQuestionsPerTry?: number;
+  /** The exam switch (M21). Left out, the course starts with the exam off. */
+  examEnabled?: boolean;
   now: number;
 }
 
@@ -42,9 +44,11 @@ export interface InsertCourseOptions {
  * pass a status. The hidden slug comes from the title (decision 0054).
  */
 export function insertCourseStatement(options: InsertCourseOptions) {
-  const { db, id, title, summary, description, categoryId, coverKey, examQuestionsPerTry, now } = options;
+  const { db, id, title, summary, description, categoryId, coverKey, examQuestionsPerTry, examEnabled, now } = options;
   const slug = hiddenSlugFromTitle({ title, fallback: "course" });
-  return db.insert(courses).values({ id, title, slug, summary, description, categoryId, coverKey, examQuestionsPerTry, createdAt: now, updatedAt: now });
+  return db
+    .insert(courses)
+    .values({ id, title, slug, summary, description, categoryId, coverKey, examQuestionsPerTry, examEnabled, createdAt: now, updatedAt: now });
 }
 
 export interface CourseChanges {
@@ -55,6 +59,7 @@ export interface CourseChanges {
   categoryId?: string | null;
   coverKey?: string | null;
   examQuestionsPerTry?: number;
+  examEnabled?: boolean;
 }
 
 export interface UpdateCourseOptions {
@@ -68,19 +73,31 @@ export interface UpdateCourseOptions {
 /**
  * Changes one row only if the version still matches, and moves the version on. With no changes it only moves the
  * version, which is how a reorder of the course's sections claims the course. A new number of exam questions per
- * try is saved only if the course is a draft or its exam pool is big enough for it.
+ * try, or turning the exam on (M21), is saved only if the course is a draft, its exam stays off, or its exam pool is
+ * big enough for it. Turning the exam off needs no pool.
  */
 export function updateCourseStatement(options: UpdateCourseOptions) {
   const { db, id, expectedVersion, changes, now } = options;
-  const { examQuestionsPerTry } = changes;
-  const poolGuard = examQuestionsPerTry === undefined
-    ? undefined
-    : sql`(${courses.status} = 'draft' or ${examPoolBigEnoughSql({ questionsPerTry: examQuestionsPerTry })})`;
-  const slug = changes.title === undefined ? {} : { slug: hiddenSlugFromTitle({ title: changes.title, fallback: "course" }) };
   return db
     .update(courses)
-    .set({ ...changes, ...slug, version: expectedVersion + 1, updatedAt: now })
-    .where(and(eq(courses.id, id), eq(courses.version, expectedVersion), poolGuard));
+    .set({ ...changes, ...slugOf(changes), version: expectedVersion + 1, updatedAt: now })
+    .where(and(eq(courses.id, id), eq(courses.version, expectedVersion), examPoolGuardSql(changes)));
+}
+
+function slugOf(changes: CourseChanges) {
+  return changes.title === undefined ? {} : { slug: hiddenSlugFromTitle({ title: changes.title, fallback: "course" }) };
+}
+
+/** The pool guard of an update, or undefined when the update can't make the exam need a bigger pool. */
+function examPoolGuardSql(changes: CourseChanges) {
+  const { examQuestionsPerTry, examEnabled } = changes;
+  if (examEnabled === false) return undefined;
+  if (examEnabled === undefined && examQuestionsPerTry === undefined) return undefined;
+  const bigEnough = examPoolBigEnoughSql({ questionsPerTry: examQuestionsPerTry ?? courses.examQuestionsPerTry });
+  // Turning it on checks the pool whatever the old value; otherwise only while the exam stays on.
+  return examEnabled === true
+    ? sql`(${courses.status} = 'draft' or ${bigEnough})`
+    : sql`(${courses.status} = 'draft' or ${courses.examEnabled} = 0 or ${bigEnough})`;
 }
 
 /**

@@ -1,6 +1,6 @@
 # Current state
 
-Rewritten at the end of each milestone. Last update: M19 part B, course import UI (2026-12-19). Keep under 12 KB. The record up to M11 is in
+Rewritten at the end of each milestone. Last update: M21 part B, optional exam UI (2026-12-19). Keep under 12 KB. The record up to M11 is in
 [history.md](history.md), an archive: grep it only for old detail.
 
 ## Built
@@ -16,7 +16,7 @@ Rewritten at the end of each milestone. Last update: M19 part B, course import U
   `20.rate-limit` (limits in [security.md](security.md)). CSP with hashes per page (0011); Turnstile pages and
   `/learn/**` get their own.
 - **Utils and infra (M2):** `runBatch` with in-SQL guards (0012), ids, Cambodia day and week helpers, JSON logs,
-  `isUniqueViolation`, `isForeignKeyViolation`, `isTriggerAbort`, crypto helpers.
+  error helpers (`isUniqueViolation` and others), crypto helpers.
   `runJob` with fenced lock; outbox written in the batch, sent after commit, retried every 5 minutes.
 - **Auth and profiles (M3):** Better Auth used directly (0013): Google + email/password, verification, reset;
   DB sessions idle 7 d, absolute 30 d (enforced on `/api/auth/*` and `/rpc`). `user.is_author` set by hand.
@@ -41,8 +41,8 @@ Rewritten at the end of each milestone. Last update: M19 part B, course import U
 - **Certificates (M11):** `{server,app}/features/certificates/`. `/verify/<id>` is SSR, `noindex` (0031). PDF
   (pdf-lib, QR) for the owner, cached in R2. The author's `fixName` (0032) fixes a typo and drops the cached PDF. Failed exam saves retry every 5 s (60 s after a 429; 0030).
 - **Leaderboards, badges and reports (M12):** `{server,app}/features/{leaderboard,reports}/`. Weekly (Monday 00:00
-  Cambodia) and all-time boards, top 50 plus your rank (0035); `weekly_top_10` badges by a Monday job; daily cap of 20
-  lessons (0033); points before verifying paid once on verify (0034). Detail: [history.md](history.md#m12-and-m13-detail).
+  Cambodia) and all-time boards, top 50 plus you (0035); `weekly_top_10` badges; daily cap of 20 lessons (0033);
+  points before verifying paid on verify (0034). Detail: [history.md](history.md#m12-and-m13-detail).
 - **Account deletion, cleanup and stats (M13):** `{server,app}/features/{accounts,cleanup,stats}/`
   ([0036](decisions/0036-account-deletion-cleanup-and-stats.md)). `account.delete` (one batch; sign-in within 24 h,
   never the author), task `cleanup:daily`, `stats.overview`; `/settings` delete section, `/author/stats`.
@@ -65,17 +65,16 @@ Rewritten at the end of each milestone. Last update: M19 part B, course import U
   [0047](decisions/0047-lesson-slugs-lock-once-public.md). `markdown.rules.ts` (Comark allowlist), Shiki tree in R2 per
   version, `lesson.previewDocument`; UI in `app/features/documents`. Spec: `markdown-lessons.spec.ts`.
 - **Public document lessons (M16, PR #37):** server-rendered readings at `/courses/<course id>/<lesson id>`
-  (`lesson.getPublic`), one ad below, a desktop outline. Signed-in state loads
-  via `learn.lessonState`. Old player URLs redirect (301), video and quiz addresses too (302). Sitemap, heading ids, migration 0014.
-  Spec: `public-lessons.spec.ts`.
+  (`lesson.getPublic`), one ad below, a desktop outline. Signed-in state via `learn.lessonState`. Old player URLs
+  redirect (301). Sitemap, heading ids, migration 0014. Spec: `public-lessons.spec.ts`.
 - **Visual lesson editor (M17, PR #41):** [0051](decisions/0051-visual-lesson-editor.md), the only editor since
   [0053](decisions/0053-one-visual-lesson-editor.md) (no Markdown box). Catalog in `shared/documents/blocks/`; editor in
   `app/features/documents/editor/`, loaded lazily by `LessonBodyEditor`; a block it can't hold opens locked. New
   block: [markdown-lessons.md](markdown-lessons.md#how-to-add-a-block). Spec: `visual-editor.spec.ts`.
 - **Public lesson format (M18, PR #42):** [0052](decisions/0052-public-lesson-format-v1.md).
   `shared/documents/lesson-file.ts` reads/writes `lesson/v1`; `POST /api/lesson-format/v1/check` (anyone, 20/min per
-  IP); `pnpm format:build` writes `public/lesson-format/*`, `llms.txt`; `/lesson-format` has a check box.
-  `LessonFileTools`: Export/Import .md (loads unsaved; Save uses the lower version). Specs: `lesson-file`, `lesson-format`.
+  IP); `pnpm format:build` writes `public/lesson-format/*`, `llms.txt`. `LessonFileTools`: Export/Import .md.
+  Specs: `lesson-file`, `lesson-format`.
 - **Automatic addresses (M20, PR #44):** [0054](decisions/0054-addresses-use-row-ids.md). Addresses use ids
   (`lesson-pages.ts`), slugs hidden; `AuthorAddress`. Import: **Replace anyway**. `lessons.slug_locked_at` was dropped by migration 0016.
 - **Course import (M19, PR #47):** [0056](decisions/0056-course-file-v1-and-draft-import.md). A `course/v1` .zip becomes
@@ -83,18 +82,20 @@ Rewritten at the end of each milestone. Last update: M19 part B, course import U
   5/min per IP); `pnpm format:build` writes `public/course-format/`. UI: `ImportCourseDialog` (problems by file,
   `CourseProblemList`), `CourseImportNotice` on the new Outline (`useState`, gone on reload), `/course-format` with
   `CourseCheckBox`. Spec: `course-import`.
-- **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0016` in `server/db/migrations/sqlite/`.
+- **Optional exam (M21):** [0057](decisions/0057-optional-exam-and-certificate-on-completion.md). `courses.exam_enabled`
+  (new courses off). Off: `certificate.claim` (Get certificate) after every lesson, certificate with no try; the verify
+  page says `earnedBy`. UI: switch on the author Final exam tab, `GetCertificate` in the course page aside, a
+  Certificate row in the outline and progress panel. Spec: `optional-exam.spec.ts`.
+- **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0017` in `server/db/migrations/sqlite/`.
 
 ## Waiting on the owner
 
 1. Set `E2E_YOUTUBE_VIDEO_ID` (an unlisted test video) and run the opt-in check with `E2E_YOUTUBE=1` (plan M8).
 2. M11 on staging: pass an exam, download the PDF, scan its QR. Review decisions 0029 to 0032.
-3. M12 on staging: two accounts on both boards, report and reset a nickname. Review 0033 (quizzes share the cap of
-   20), 0034 and 0035.
+3. M12 on staging: two accounts on both boards, report and reset a nickname. Review 0033 to 0035.
 4. M13 on staging: delete a test account that holds a certificate and open its verify link. Review
-   [0036](decisions/0036-account-deletion-cleanup-and-stats.md): older report audit rows lose whom they were about; a
-   narrow upload race (save check to commit) is accepted.
-5. Earlier milestones' staging checks and reviews, if not done yet: listed in [history.md](history.md).
+   [0036](decisions/0036-account-deletion-cleanup-and-stats.md).
+5. Earlier staging checks and reviews, if not done: [history.md](history.md).
 6. M14: everything in [launch.md](launch.md) (production resources, secrets, legal texts; ads stay off, M20),
    then one backup restore.
 7. M15 and M16 on staging: the CPU checks (warm render under 30 ms, cold under 150 ms, preview under 300 ms). Then
@@ -103,6 +104,7 @@ Rewritten at the end of each milestone. Last update: M19 part B, course import U
 9. M18 on staging: export a real lesson, edit it with an agent, import it; run the check from `curl`. Review 0052.
 10. M19 on staging: the three checks in [verification.md](verification.md#m19-staging-checks-the-owner) (`pnpm course:largest`).
     Review 0056 and the course file defaults in [open-questions.md](open-questions.md).
+11. M21 on staging: turn the exam off on a course, finish its lessons, press Get certificate, open the verify link.
 
 ## Known gaps and notes
 
@@ -123,15 +125,14 @@ Rules and traps:
 - e2e helpers write the local D1 file with their own short SQLite transaction (`test/e2e/author-helpers.ts`). A Worker
   write inside it (about 0.2 ms) can fail with 500 `SQLITE_BUSY`: rare, CI's retry covers it. Test-only.
 - e2e specs import `test` from `test/e2e/fixtures.ts` (per-test `cf-connecting-ip`).
-- `max-age=60` helps browsers only; Cloudflare doesn't cache Worker responses.
-- Small races, accepted: a double quiz submit saves two tries (pays once); two tabs at the 100-question limit.
-- Not run in the build container: Google sign-in, real email, the real YouTube player (CI uses a stand-in).
+- Small races, accepted: a double quiz submit saves two tries (pays once).
+- Not run in CI: Google sign-in, real email, the real YouTube player.
 - Settings doesn't show the certificate name (set on the exam page). Document videos have no thumbnail.
 - M16: format 1 trees in R2 are left unread. An M15 reading with the placeholder image text loses that image on rebuild.
 - M18: body problems have no line number yet (open-questions.md).
 
 ## Next
 
-M19 is ready for review (PR #47). Then API keys (0056).
+M21 is ready for review (PR #48). Then API keys (0056).
 
 Private course updates (0050).

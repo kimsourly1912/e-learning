@@ -45,19 +45,19 @@ function livePoolCountSql(options: PoolCountOptions): SQL {
 }
 
 /**
- * SQL that is true while the course stays publishable after a change: it is a draft, or its live exam pool (minus
- * what is being removed) still holds at least 2 x questions per try (spec "Final exam"; examPoolMinimum in
- * shared/questions.ts). Used inside the where of a remove, so a remove that races another one can't break a
- * published course's exam (decision 0012).
+ * SQL that is true while the course stays publishable after a change: it is a draft, its exam is off (M21), or its
+ * live exam pool (minus what is being removed) still holds at least 2 x questions per try (spec "Final exam";
+ * examPoolMinimum in shared/questions.ts). Used inside the where of a remove, so a remove that races another one, or
+ * an exam-on switch, can't break a published course's exam (decision 0012).
  */
 export function examPoolStaysValidSql(options: PoolCountOptions & { courseId: AnyColumn }): SQL {
-  return sql`exists (select 1 from ${courses} where ${courses.id} = ${options.courseId} and (${courses.status} = 'draft' or ${livePoolCountSql(options)} >= 2 * ${courses.examQuestionsPerTry}))`;
+  return sql`exists (select 1 from ${courses} where ${courses.id} = ${options.courseId} and (${courses.status} = 'draft' or ${courses.examEnabled} = 0 or ${livePoolCountSql(options)} >= 2 * ${courses.examQuestionsPerTry}))`;
 }
 
 /**
  * SQL that is true while the course in the outer statement (on courses) can be published: a category, at least one
- * live lesson, no live quiz lesson without a live question, and a big enough exam pool (spec, plan M5).
- * `questionsPerTry` is the course's own column, or a new value being saved.
+ * live lesson, no live quiz lesson without a live question, and, with the exam on, a big enough exam pool (spec,
+ * plan M5, M21). `questionsPerTry` is the course's own column, or a new value being saved.
  */
 export function coursePublishableSql(options: { questionsPerTry: number | AnyColumn }): SQL {
   const { questionsPerTry } = options;
@@ -67,7 +67,7 @@ export function coursePublishableSql(options: { questionsPerTry: number | AnyCol
       select 1 from ${lessons} where ${lessons.courseId} = ${courses.id} and ${lessons.type} = 'quiz' and ${lessons.removedAt} is null
       and not exists (select 1 from ${fromAs(questions, "quiz_question")} where ${quizQuestion.lessonId} = ${lessons.id} and ${quizQuestion.removedAt} is null)
     )
-    and ${examPoolBigEnoughSql({ questionsPerTry })})`;
+    and (${courses.examEnabled} = 0 or ${examPoolBigEnoughSql({ questionsPerTry })}))`;
 }
 
 /** SQL that is true while the course in the outer statement (on courses) has a pool of at least 2 x questionsPerTry. */

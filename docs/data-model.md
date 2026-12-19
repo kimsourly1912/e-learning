@@ -196,7 +196,8 @@ Only you write these tables, through the courses feature (M4, migration `0003_co
 | `category_id` | `TEXT` | Foreign key to `categories.id`, **on delete restrict**. Null only while a draft. |
 | `access_type` | `TEXT NOT NULL DEFAULT 'free'` | `CHECK (access_type in ('free', 'paid'))`. The service refuses `paid` in v1. |
 | `status` | `TEXT NOT NULL DEFAULT 'draft'` | `CHECK (status in ('draft', 'published', 'unpublished'))`. |
-| `exam_questions_per_try` | `INTEGER NOT NULL DEFAULT 20` | `CHECK (exam_questions_per_try >= 10)`. The API allows 10 to 100. Raising it on a published or unpublished course is refused if the pool would be too small. |
+| `exam_questions_per_try` | `INTEGER NOT NULL DEFAULT 20` | `CHECK (exam_questions_per_try >= 10)`. The API allows 10 to 100. Raising it on a published or unpublished course with the exam on is refused if the pool would be too small. |
+| `exam_enabled` | `INTEGER NOT NULL DEFAULT 0` | `CHECK (exam_enabled in (0, 1))` (M21, [decision 0057](decisions/0057-optional-exam-and-certificate-on-completion.md)). 1: the certificate needs a passed final exam. 0: no exam; the certificate comes from `certificate.claim` once every visible lesson is done. New courses start at 0; migration 0017 set 1 for every course with a live exam question in a live section, and an import sets 1 only when the file has exam questions. |
 | `published_at` | `INTEGER` | First time it was published. Never cleared by an unpublish. |
 | `version`, `created_at`, `updated_at` | `INTEGER NOT NULL` | `version` also covers the order of the course's sections. |
 
@@ -208,9 +209,9 @@ Table checks:
 
 Indexes: `courses_catalog_idx` on `(status, category_id)`. Migration 0015 dropped the unique `courses_slug_unique` and the lock trigger `courses_slug_locked` (decision 0054).
 
-Publish rules the database can't count with a check: a category, at least one live lesson, every live quiz lesson has at least one live question, and an exam pool of at least `2 × exam_questions_per_try` live exam questions in live sections. The service checks them first for a clear message (409 `COURSE_NOT_READY` with the list), and the publish `UPDATE` repeats them in its `WHERE` (decision 0012). States: `draft` → `published` ↔ `unpublished`, never back to draft (409 `INVALID_STATE`).
+Publish rules the database can't count with a check: a category, at least one live lesson, every live quiz lesson has at least one live question, and, with `exam_enabled = 1`, an exam pool of at least `2 × exam_questions_per_try` live exam questions in live sections. The service checks them first for a clear message (409 `COURSE_NOT_READY` with the list), and the publish `UPDATE` repeats them in its `WHERE` (decision 0012). States: `draft` → `published` ↔ `unpublished`, never back to draft (409 `INVALID_STATE`).
 
-Once a course has left draft, the pool must stay big enough. Removing an exam question, removing a section (its exam questions leave the pool) or raising `exam_questions_per_try` is refused with 409 `EXAM_POOL_TOO_SMALL` if the pool would drop below the minimum; each guard also sits inside its SQL statement. While a draft, the pool can be anything.
+Once a course has left draft and while its exam is on, the pool must stay big enough. Removing an exam question, removing a section (its exam questions leave the pool), raising `exam_questions_per_try` or turning the exam on is refused with 409 `EXAM_POOL_TOO_SMALL` if the pool would drop below the minimum; each guard also sits inside its SQL statement. While a draft, or with the exam off, the pool can be anything; turning the exam off is always allowed.
 
 Title search uses `instr(lower(title), lower(?)) > 0`, a full scan of a small table. The search box takes at most 40 characters (plan M6). Not LIKE: D1 caps a LIKE pattern at 50 bytes ([D1 limits](https://developers.cloudflare.com/d1/platform/limits/)), which 40 non-Latin characters pass, and `%` and `_` would act as wildcards ([decision 0022](decisions/0022-title-search-with-instr.md)).
 
@@ -418,7 +419,7 @@ Saving an answer is one guarded update: it changes the row only if the try belon
 
 ## Certificates
 
-A certificate is written once, in the same batch that closes the passed exam try, and keeps its own copy of the name and course title. That is how it stays true when the course changes or is unpublished (agreed).
+A certificate is written once, in the same batch that closes the passed exam try or, for a course with the exam off, in the `certificate.claim` batch (M21), and keeps its own copy of the name and course title. That is how it stays true when the course changes or is unpublished (agreed). Only `certificateIssueSteps` writes a row.
 
 ### `certificates`
 
@@ -427,7 +428,7 @@ A certificate is written once, in the same batch that closes the passed exam try
 | `id` | `TEXT` | Primary key. 128 random bits, base62 (22 characters, by `CHECK`). Used in `/verify/<id>` and the QR code. |
 | `user_id` | `TEXT NOT NULL` | Foreign key to `user.id`, **on delete cascade** (agreed: deleting the account deletes its certificates). |
 | `course_id` | `TEXT NOT NULL` | Foreign key to `courses.id`, **on delete restrict**. |
-| `exam_try_id` | `TEXT NOT NULL` | Unique. Composite foreign key `(exam_try_id, user_id, course_id)` to `exam_tries (id, user_id, course_id)`, **on delete cascade** (M10), so it can only name this learner's try of this course. The proof it came from a server-graded pass. |
+| `exam_try_id` | `TEXT` | Unique (several nulls allowed). Composite foreign key `(exam_try_id, user_id, course_id)` to `exam_tries (id, user_id, course_id)`, **on delete cascade** (M10), so it can only name this learner's try of this course; SQLite skips the key when the column is null. The proof it came from a server-graded pass. Null for a certificate claimed on a course with the exam off and no passed try (M21; migration 0017 rebuilt the table to allow it). The verify view reads it as `earnedBy`: `exam` when set, `lessons` when null. |
 | `full_name` | `TEXT NOT NULL` | Copied from `profiles.certificate_name` at issue. `CHECK (length(trim(full_name)) between 1 and 100)` and a `GLOB` check allowing only the Latin letters, spaces, hyphens and apostrophes of [the Dec 12 rule](#decided-dec-12-2026). |
 | `course_title` | `TEXT NOT NULL` | Copied from the course at issue. `CHECK (length(trim(course_title)) between 1 and 120)`. |
 | `issued_at` | `INTEGER NOT NULL` |  |
@@ -436,7 +437,7 @@ A certificate is written once, in the same batch that closes the passed exam try
 
 Keys and indexes: unique `(user_id, course_id)` (one certificate per course); unique `exam_try_id`; `certificates_mine_idx` on `(user_id, issued_at desc)` for My learning.
 
-The batch that issues it only runs when the try passed, the learner's email is verified and every visible lesson is done; the unique keys stop a double issue if two requests race. A pass whose rules don't hold yet (unverified email, a lesson added during the try, or a try closed by the sweep) is kept, and the learner's next exam page read issues the certificate once they hold ([decision 0028](decisions/0028-exam-tries-copy-questions-and-certificates-latin-names.md)). The same batch sets `course_progress.completed_at` and pays `course_done`. When the certificate waits, a pass with every visible lesson done still sets `course_progress.completed_at` in the batch that closes the try (the sweep's too), and a later issue counts that finish as "every lesson done", so a lesson added after the pass is never required.
+The batch that issues it only runs when the try passed (or, with the exam off, the learner claims it), the learner's email is verified and every visible lesson is done; the unique keys stop a double issue if two requests race. A pass whose rules don't hold yet (unverified email, a lesson added during the try, or a try closed by the sweep) is kept, and the learner's next exam page read issues the certificate once they hold ([decision 0028](decisions/0028-exam-tries-copy-questions-and-certificates-latin-names.md)). The same batch sets `course_progress.completed_at` and pays `course_done`. When the certificate waits, a pass with every visible lesson done still sets `course_progress.completed_at` in the batch that closes the try (the sweep's too), and a later issue counts that finish as "every lesson done", so a lesson added after the pass is never required.
 
 Verify page: a lookup by `id`. A missing row returns 404, and the page says "Certificate not found". That covers a deleted account (agreed). Every row found is valid: v1 has no revoking and a certificate never changes after issue, except the name fix below. The page links "Earn your own certificate" to the course while it is published, else to the catalog (decided Dec 12).
 

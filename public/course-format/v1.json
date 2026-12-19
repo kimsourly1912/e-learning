@@ -29,7 +29,7 @@
   },
   "courseJson": {
     "schema": "https://learn.angder.app/course-format/course.schema.json",
-    "rules": "Strict: an unknown field is refused, with the closest field suggested. No ids, slugs, versions or status: the site makes ids and every import is a draft. category is matched to the author's categories by name with case ignored; no match leaves the draft without one. examQuestionsPerTry defaults to 20.",
+    "rules": "Strict: an unknown field is refused, with the closest field suggested. No ids, slugs, versions or status: the site makes ids and every import is a draft. category is matched to the author's categories by name with case ignored; no match leaves the draft without one. examQuestionsPerTry defaults to 20. A course with any examQuestions has its final exam on; with none, it has no exam and its certificate comes from finishing every lesson.",
     "lessons": {
       "document": "{ \"type\": \"document\", \"file\": \"lessons/x.md\" }: a lesson/v1 file; its front matter gives title, description and minutes.",
       "video": "{ \"type\": \"video\", \"title\", \"video\": a YouTube or Vimeo link, \"minutes\" }",

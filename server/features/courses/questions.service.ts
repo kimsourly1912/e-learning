@@ -132,7 +132,8 @@ export async function getExamPool(options: { db: Db; courseId: string }): Promis
     examQuestionsPerTry: course.examQuestionsPerTry,
     size: rows.length,
     minimum: examPoolMinimum(course.examQuestionsPerTry),
-    minimumEnforced: course.status !== "draft",
+    examEnabled: course.examEnabled,
+    minimumEnforced: course.status !== "draft" && course.examEnabled,
     sections: sections.map((section) => ({
       id: section.id,
       title: section.title,
@@ -238,11 +239,11 @@ export interface RemoveQuestionOptions extends AuthorContext {
   input: QuestionVersionInput;
 }
 
-/** 409 EXAM_POOL_TOO_SMALL if removing one exam question would take a non-draft course below its minimum. */
+/** 409 EXAM_POOL_TOO_SMALL if removing one exam question would take a non-draft course with the exam on below its minimum. */
 async function checkPoolAfterRemove(db: Db, question: QuestionRow) {
   if (question.pool !== "exam") return;
   const course = await findCourse({ db, id: question.courseId });
-  if (!course || course.status === "draft") return;
+  if (!course || course.status === "draft" || !course.examEnabled) return;
   const size = await countLiveExamPool({ db, courseId: course.id });
   const minimum = examPoolMinimum(course.examQuestionsPerTry);
   if (size - 1 < minimum) throw examPoolTooSmallError({ size, minimum });

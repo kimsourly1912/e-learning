@@ -68,6 +68,7 @@ export function toPublicCourseView(parts: PublicCourseParts): PublicCourseView {
     lessonCount: outline.lessonCount,
     estimatedSeconds: outline.estimatedSeconds,
     firstLessonId: outline.firstLessonId,
+    examEnabled: course.examEnabled,
     sections: toPublicSections(course.id, outline),
   };
 }
@@ -87,7 +88,7 @@ export function toPublicLessonPageView(parts: PublicLessonPageParts): PublicLess
   const index = flat.findIndex((item) => item.id === lesson.id);
   const neighbour = (item: (typeof flat)[number] | undefined) => (item ? { title: item.title, type: item.type, href: item.href } : null);
   return {
-    course: { id: course.id, title: course.title, coverUrl: course.coverKey ? fileUrl(course.coverKey) : null },
+    course: { id: course.id, title: course.title, coverUrl: course.coverKey ? fileUrl(course.coverKey) : null, examEnabled: course.examEnabled },
     lesson: {
       id: lesson.id,
       title: lesson.title,

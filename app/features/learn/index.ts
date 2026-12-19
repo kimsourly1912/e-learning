@@ -1,6 +1,7 @@
 // Public door of the app's learn feature (lesson player, public document lessons, progress, My learning, visitor memory, final exam).
 export { default as CertificateNameForm } from "./CertificateNameForm.vue";
 export { default as DocumentLesson } from "./DocumentLesson.vue";
+export { default as GetCertificate } from "./GetCertificate.vue";
 export { default as ExamTry } from "./ExamTry.vue";
 export { default as ExamTryResult } from "./ExamTryResult.vue";
 export { default as LessonOutline } from "./LessonOutline.vue";

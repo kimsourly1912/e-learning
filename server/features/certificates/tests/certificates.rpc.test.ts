@@ -11,6 +11,7 @@ import { router } from "#server/orpc/router";
 import { createTestDb } from "#server/testing/db";
 import { callRpc, testContext } from "#server/testing/rpc";
 import type { Db } from "#server/utils/db";
+import { finishLessons, newExamLearner, setCertificateName, T0 } from "#server/features/exams/tests/fixtures";
 import { AUTHOR, issueCertificate, VISITOR } from "./fixtures";
 
 // The certificate procedures through the real router and policies, with the app's own client setup (GET for the
@@ -81,6 +82,20 @@ describe("certificate procedures", () => {
     expect(fixed).toMatchObject({ fullName: "John Smith", version: 2 });
     await expect(author.certificate.fixName({ certificateId: certificate.id, expectedVersion: 1, fullName: "John Smyth" })).rejects.toMatchObject({ code: "VERSION_CONFLICT", data: { currentVersion: 2 } });
     expect((await clientFor(learner).certificate.listMine()).certificates).toMatchObject([{ id: certificate.id, fullName: "John Smith" }]);
+  });
+
+  it("claim (M21) refuses a visitor with 401 and the author with 403; a learner gets the certificate through the router", async () => {
+    const { course, learner, userId } = await newExamLearner(db, { key: "rpc-claim-1", userId: "rpc-claim-learner-1", examEnabled: false });
+    await finishLessons(db, { actor: learner, course, now: T0 });
+    await setCertificateName(db, { userId, now: T0 });
+    const input = { courseId: course.courseId };
+    const asVisitor = await callRpc({ handler, context: testContext({ db }), path: "certificate/claim", input });
+    expect([asVisitor.status, asVisitor.body.code]).toEqual([401, "UNAUTHENTICATED"]);
+    await expect(clientFor(AUTHOR).certificate.claim(input)).rejects.toMatchObject({ code: "FORBIDDEN", status: 403 });
+    await expect(clientFor(learner).certificate.claim({ courseId: "not-an-id" })).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
+    const claimed = await clientFor(learner).certificate.claim(input);
+    expect(claimed).toMatchObject({ fullName: "Dara Sok", courseTitle: "Intro to SQL" });
+    expect(await clientFor(VISITOR).certificate.verify({ certificateId: claimed.id })).toMatchObject({ earnedBy: "lessons" });
   });
 
   it("profile.update refuses another certificate name with 409 once a certificate exists", async () => {

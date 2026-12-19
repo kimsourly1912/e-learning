@@ -30,7 +30,9 @@ export const examPoolViewSchema = v.object({
   examQuestionsPerTry: v.number(),
   size: v.number(),
   minimum: v.number(),
-  /** A published or unpublished course refuses a remove that takes the pool below the minimum. */
+  /** The course's exam switch (M21). Off, the pool is kept but not used and needs no minimum. */
+  examEnabled: v.boolean(),
+  /** A published or unpublished course with the exam on refuses a remove that takes the pool below the minimum. */
   minimumEnforced: v.boolean(),
   sections: v.array(v.object({ id: v.string(), title: v.string(), questions: v.array(questionViewSchema) })),
 });

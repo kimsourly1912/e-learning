@@ -3,6 +3,8 @@ export { deleteUnsavedUploads, findStoredFile } from "./files.service";
 export { FILE_FOLDERS } from "./files.rules";
 export type { StoredFile, StoredFileRequest } from "./files.service";
 export {
+  courseExamOffCondition,
+  courseExamOnCondition,
   findPlayerCourse,
   findPlayerLessonPdfKey,
   findPlayerLessons,

@@ -16,3 +16,12 @@ export const EXAM_TRIES_PER_ROUND = 3;
 
 /** The wait after every third failed try (agreed). */
 export const EXAM_WAIT_HOURS = 24;
+
+/**
+ * Where a learner stands with the certificate of a course whose exam is off (M21, decision 0057), checked in this
+ * order: issued; locked while visible lessons are left; needs_name until a certificate name is saved; verify_email
+ * until the email is verified; ready for Get certificate (certificate.claim).
+ */
+export const CERTIFICATE_CLAIM_STATES = ["locked", "needs_name", "verify_email", "ready", "issued"] as const;
+
+export type CertificateClaimState = (typeof CERTIFICATE_CLAIM_STATES)[number];

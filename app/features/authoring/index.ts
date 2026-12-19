@@ -21,5 +21,5 @@ export type { ImportCurrent } from "./lesson-import";
 export { LESSON_TYPE_ICONS } from "./lesson-types";
 export type { LessonEditFormData, LessonFormData } from "./form-schemas";
 export { missingImageNumbers, missingImageSrcs } from "./missing-images";
-export { authoringErrorMessage, publishCheckDoneMessage, publishProblemMessage } from "./messages";
+export { authoringErrorMessage, examSwitchOnRefusedMessage, publishCheckDoneMessage, publishProblemMessage } from "./messages";
 export { useAuthorErrors } from "./useAuthorErrors";
