@@ -14,7 +14,7 @@ const VISITOR_CHECK_EVERY_MS = 5_000;
 
 const props = defineProps<{
   lesson: LessonPageView["lesson"];
-  courseSlug: string;
+  courseId: string;
   mode: PlayerMode;
 }>();
 
@@ -74,7 +74,7 @@ async function checkVisitorProgress() {
 function markVisitorWatched() {
   if (visitorWatched) return;
   visitorWatched = true;
-  rememberWatchedVideo(props.lesson.id, props.courseSlug);
+  rememberWatchedVideo(props.lesson.id, props.courseId);
   emit("watched");
 }
 

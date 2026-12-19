@@ -70,7 +70,7 @@ export const courseProcedures = {
   removeCover: os.course.removeCover.handler(async ({ context, input }) => removeCourseCover({ ...authorContext(context), input })),
   publish: os.course.publish.handler(async ({ context, input }) => publishCourse({ ...authorContext(context), input })),
   unpublish: os.course.unpublish.handler(async ({ context, input }) => unpublishCourse({ ...authorContext(context), input })),
-  getPublic: os.course.getPublic.handler(async ({ context, input }) => getPublicCourse({ db: context.db, slug: input.slug })),
+  getPublic: os.course.getPublic.handler(async ({ context, input }) => getPublicCourse({ db: context.db, id: input.id })),
 };
 
 export const sectionProcedures = {
@@ -97,7 +97,7 @@ export const lessonProcedures = {
   uploadImage: os.lesson.uploadImage.handler(async ({ context, input }) =>
     uploadLessonImage({ ...authorContext(context), files: context.files, input })),
   getPublic: os.lesson.getPublic.handler(async ({ context, input }) =>
-    getPublicLesson({ db: context.db, files: context.files, courseSlug: input.courseSlug, lessonSlug: input.lessonSlug, requestId: context.requestId })),
+    getPublicLesson({ db: context.db, files: context.files, courseId: input.courseId, lessonId: input.lessonId, requestId: context.requestId })),
 };
 
 export const questionProcedures = {

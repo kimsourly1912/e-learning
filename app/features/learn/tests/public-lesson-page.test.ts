@@ -3,7 +3,7 @@ import { flushPromises } from "@vue/test-utils";
 import { ORPCError } from "@orpc/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useSignedIn, useSignedInKnown } from "~/features/auth";
-import LessonPage from "~/pages/courses/[slug]/[lessonSlug].vue";
+import LessonPage from "~/pages/courses/[courseId]/[lessonId].vue";
 
 const rpc = vi.hoisted(() => ({
   lesson: { getPublic: vi.fn() },
@@ -16,32 +16,33 @@ vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typ
 const LESSON_ID = "11111111-1111-4111-8111-111111111111";
 const VIDEO_ID = "22222222-2222-4222-8222-222222222222";
 const QUIZ_ID = "33333333-3333-4333-8333-333333333333";
+const COURSE_ID = "44444444-4444-4444-8444-444444444444";
+const PAGE = `/courses/${COURSE_ID}/${LESSON_ID}`;
 
 const view = {
-  course: { slug: "sql", title: "SQL basics", coverUrl: null },
+  course: { id: COURSE_ID, title: "SQL basics", coverUrl: null },
   lesson: {
     id: LESSON_ID,
-    slug: "reading",
     title: "Reading tables",
     durationSeconds: 300,
     description: "How to read a table.",
     hasPdf: true,
     document: { format: 2, nodes: [["h2", { id: "section-rows" }, "Rows"], ["p", {}, "A row is one record."]] },
   },
-  canonicalPath: "/courses/sql/reading",
+  canonicalPath: PAGE,
   sections: [
     {
       title: "Start",
       lessons: [
-        { id: VIDEO_ID, slug: "intro", type: "video", title: "Intro", durationSeconds: 60, needsAccount: false, href: `/learn/sql/${VIDEO_ID}` },
-        { id: LESSON_ID, slug: "reading", type: "document", title: "Reading tables", durationSeconds: 300, needsAccount: false, href: "/courses/sql/reading" },
-        { id: QUIZ_ID, slug: "check", type: "quiz", title: "Check", durationSeconds: 120, needsAccount: true, href: `/learn/sql/${QUIZ_ID}` },
+        { id: VIDEO_ID, type: "video", title: "Intro", durationSeconds: 60, needsAccount: false, href: `/learn/${COURSE_ID}/${VIDEO_ID}` },
+        { id: LESSON_ID, type: "document", title: "Reading tables", durationSeconds: 300, needsAccount: false, href: PAGE },
+        { id: QUIZ_ID, type: "quiz", title: "Check", durationSeconds: 120, needsAccount: true, href: `/learn/${COURSE_ID}/${QUIZ_ID}` },
       ],
     },
   ],
   lessonCount: 3,
-  previous: { title: "Intro", type: "video", href: `/learn/sql/${VIDEO_ID}` },
-  next: { title: "Check", type: "quiz", href: `/learn/sql/${QUIZ_ID}` },
+  previous: { title: "Intro", type: "video", href: `/learn/${COURSE_ID}/${VIDEO_ID}` },
+  next: { title: "Check", type: "quiz", href: `/learn/${COURSE_ID}/${QUIZ_ID}` },
 };
 
 const learnerState = {
@@ -58,6 +59,7 @@ const mounted: { unmount: () => void }[] = [];
 
 afterEach(() => {
   for (const wrapper of mounted.splice(0)) wrapper.unmount();
+  clearNuxtData();
   sessionStorage.clear();
 });
 
@@ -69,7 +71,7 @@ beforeEach(() => {
 });
 
 async function open() {
-  const wrapper = await mountSuspended(LessonPage, { route: "/courses/sql/reading" });
+  const wrapper = await mountSuspended(LessonPage, { route: PAGE });
   mounted.push(wrapper);
   await flushPromises();
   return wrapper;
@@ -82,14 +84,29 @@ async function openSignedIn(state: object = learnerState) {
 }
 
 describe("public lesson page", () => {
+  it("is a 404 for an address that is not two ids, without asking the server (decision 0054)", async () => {
+    for (const route of ["/courses/sql/reading", `/courses/${COURSE_ID}/reading`, `/courses/sql/${LESSON_ID}`]) {
+      mounted.push(await mountSuspended(LessonPage, { route }));
+      expect(useError().value, route).toMatchObject({ statusCode: 404 });
+      await clearError();
+    }
+    expect(rpc.lesson.getPublic).not.toHaveBeenCalled();
+  });
+
+  it("asks for the lower-case ids of an upper-case address", async () => {
+    const wrapper = await mountSuspended(LessonPage, { route: PAGE.toUpperCase().replace("/COURSES/", "/courses/") });
+    mounted.push(wrapper);
+    expect(rpc.lesson.getPublic).toHaveBeenCalledWith({ courseId: COURSE_ID, lessonId: LESSON_ID });
+  });
+
   it("draws the lesson for a visitor with the sign-up card at the end and asks nothing about them", async () => {
     const wrapper = await open();
-    expect(rpc.lesson.getPublic).toHaveBeenCalledWith({ courseSlug: "sql", lessonSlug: "reading" });
+    expect(rpc.lesson.getPublic).toHaveBeenCalledWith({ courseId: COURSE_ID, lessonId: LESSON_ID });
     expect(wrapper.get("h1").text()).toBe("Reading tables");
     expect(wrapper.get("[data-testid=lesson-document]").text()).toContain("A row is one record.");
     const card = wrapper.get("[data-testid=sign-up-prompt]");
     expect(card.text()).toContain("Sign up free to save your progress, take the quiz and earn a certificate.");
-    expect(card.get("[data-testid=prompt-sign-up]").attributes("href")).toBe(`/sign-up?returnTo=${encodeURIComponent("/courses/sql/reading")}`);
+    expect(card.get("[data-testid=prompt-sign-up]").attributes("href")).toBe(`/sign-up?returnTo=${encodeURIComponent(PAGE)}`);
     expect(wrapper.find("[data-testid=mark-complete]").exists()).toBe(false);
     expect(wrapper.find("[data-testid=download-pdf]").exists()).toBe(false);
     expect(rpc.learn.lessonState).not.toHaveBeenCalled();
@@ -116,16 +133,16 @@ describe("public lesson page", () => {
 
   it("links Previous and Next and the outline to each lesson's own address, the player as a full page load", async () => {
     const wrapper = await open();
-    expect(wrapper.get("[data-testid=previous-lesson]").attributes("href")).toBe(`/learn/sql/${VIDEO_ID}`);
-    expect(wrapper.get("[data-testid=next-lesson]").attributes("href")).toBe(`/learn/sql/${QUIZ_ID}`);
+    expect(wrapper.get("[data-testid=previous-lesson]").attributes("href")).toBe(`/learn/${COURSE_ID}/${VIDEO_ID}`);
+    expect(wrapper.get("[data-testid=next-lesson]").attributes("href")).toBe(`/learn/${COURSE_ID}/${QUIZ_ID}`);
     expect(wrapper.get(`[data-testid=outline-lesson-${LESSON_ID}]`).attributes("aria-current")).toBe("page");
-    expect(wrapper.get(`[data-testid=outline-lesson-${QUIZ_ID}]`).attributes("href")).toBe(`/learn/sql/${QUIZ_ID}`);
+    expect(wrapper.get(`[data-testid=outline-lesson-${QUIZ_ID}]`).attributes("href")).toBe(`/learn/${COURSE_ID}/${QUIZ_ID}`);
     expect(wrapper.find("[data-testid=outline-exam]").exists()).toBe(false);
   });
 
   it("asks for a signed-in learner's state after load: Mark as complete, the PDF and the outline's ticks", async () => {
     const wrapper = await openSignedIn();
-    expect(rpc.learn.lessonState).toHaveBeenCalledWith({ courseSlug: "sql", lessonSlug: "reading" });
+    expect(rpc.learn.lessonState).toHaveBeenCalledWith({ courseId: COURSE_ID, lessonId: LESSON_ID });
     expect(wrapper.find("[data-testid=sign-up-prompt]").exists()).toBe(false);
     expect(wrapper.find("[data-testid=mark-complete]").exists()).toBe(true);
     expect(wrapper.find("[data-testid=download-pdf]").exists()).toBe(true);

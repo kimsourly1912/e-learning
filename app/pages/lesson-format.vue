@@ -113,7 +113,7 @@ const KIND_LABELS: Record<string, string> = { block: "Block", inline: "Inline", 
             <UBadge
               :color="field.required ? 'primary' : 'neutral'"
               variant="outline"
-              :label="field.required ? 'required' : 'optional'"
+              :label="field.required ? 'required' : field.deprecated ? 'deprecated' : 'optional'"
             />
           </p>
           <p class="text-sm text-muted">

@@ -13,7 +13,6 @@ export function lessonNeedsAccount(type: LessonType) {
 
 export interface OutlineLesson {
   id: string;
-  slug: string;
   type: LessonType;
   title: string;
   durationSeconds: number;

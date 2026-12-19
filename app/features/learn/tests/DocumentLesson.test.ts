@@ -7,7 +7,7 @@ const rpc = vi.hoisted(() => ({ progress: { completeDocument: vi.fn() }, documen
 vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));
 
 const props = {
-  courseSlug: "intro",
+  courseId: "0190a1b2-0000-7000-8000-00000000000c",
   lessonId: "11111111-1111-4111-8111-111111111111",
   document: { format: 1, nodes: [["h2", {}, "Reading"], ["p", {}, "The reading text."]] as never },
   hasPdf: false,

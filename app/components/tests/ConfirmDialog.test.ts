@@ -16,7 +16,7 @@ const lesson = { id: "lesson-1", type: "video" as const, title: "Intro", duratio
 const course: CourseView = {
   id: "course-1", slug: "course", title: "Course", summary: "", description: "", categoryId: null, accessType: "free",
   status: "draft", coverUrl: null, examQuestionsPerTry: 5, examPoolSize: 0, examPoolMinimum: 10, publishProblems: [],
-  publishedAt: null, slugLocked: false, version: 1,
+  publishedAt: null, version: 1,
   sections: [{ id: "section-1", title: "Basics", version: 2, lessons: [lesson] }],
 };
 

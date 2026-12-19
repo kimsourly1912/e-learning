@@ -7,7 +7,6 @@ import type { LessonFileProblem, LessonFileProblemCode } from "#shared/documents
 
 const MESSAGES: Record<string, string> = {
   VERSION_CONFLICT: "This changed in another tab or window.",
-  SLUG_TAKEN: "That slug is already used. Choose another one.",
   CATEGORY_NAME_TAKEN: "A category with that name already exists.",
   CATEGORY_IN_USE: "A course uses this category. Move its courses to another category first.",
   CATEGORY_NOT_FOUND: "That category no longer exists. Pick another one.",
@@ -29,7 +28,6 @@ const MESSAGES: Record<string, string> = {
   QUIZ_FULL: "A quiz holds at most 100 questions. Split it into two quiz lessons.",
   EXAM_POOL_TOO_SMALL: "The course is live, so its exam pool can't hold fewer than twice the questions per try. Add questions first.",
   COURSE_NOT_READY: "The course isn't ready to publish yet. See the list under Publishing.",
-  SLUG_LOCKED: "The slug can't change after the course was first published, so old links keep working.",
   VALIDATION_FAILED: "Check the fields and try again.",
   UNAUTHENTICATED: "Your session ended. Sign in again.",
   FORBIDDEN: "This area is for the course author only.",
@@ -98,24 +96,62 @@ export function documentProblemMessage(problem: DocumentProblem) {
 /** What each field of a lesson file expects, for FIELD_INVALID (the rules are in docs: lessonFrontMatterSchema). */
 const FIELD_HINTS: Record<string, string> = {
   title: "1 to 120 characters",
-  slug: "lower-case letters, numbers and hyphens, up to 80 characters",
   description: "up to 160 characters",
   minutes: "a whole number from 1 to 1440",
   version: "a whole number, 1 or more",
 };
 
+/** The fields a lesson file takes (slug is read and ignored, so it is never "not allowed"). */
+const FILE_FIELDS = ["format", "title", "description", "minutes", "version"] as const;
+
+/** Edit distance, for suggesting the field an author probably meant. Short words only, so the plain version is fine. */
+function distance(a: string, b: string) {
+  let previous = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= a.length; i += 1) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j += 1) {
+      row[j] = Math.min(previous[j]! + 1, row[j - 1]! + 1, previous[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    previous = row;
+  }
+  return previous[b.length]!;
+}
+
+/** The lesson field closest to a misspelt one (`titel`, `minute`, `Title`, `desc`), or null when none is close. */
+export function closestFileField(name: string) {
+  const wanted = name.trim().toLowerCase();
+  if (wanted.length === 0) return null;
+  const prefix = wanted.length >= 3 ? FILE_FIELDS.find((field) => field.startsWith(wanted)) : undefined;
+  if (prefix) return prefix;
+  let best: { field: string; score: number } | null = null;
+  for (const field of FILE_FIELDS) {
+    const score = distance(wanted, field);
+    if (score <= 2 && (!best || score < best.score)) best = { field, score };
+  }
+  return best?.field ?? null;
+}
+
+function notAllowedMessage(detail: string | undefined) {
+  if (!detail) return "This line isn't a lesson field. A lesson file can use format, title, description, minutes and version.";
+  const suggestion = closestFileField(detail);
+  return suggestion
+    ? `"${detail}" isn't a lesson field. Did you mean "${suggestion}"?`
+    : `"${detail}" isn't a lesson field. A lesson file can use format, title, description, minutes and version.`;
+}
+
 const FILE_PROBLEM_MESSAGES: Record<LessonFileProblemCode, (detail: string | undefined) => string> = {
   FORMAT_MISSING: () => "The file must start with front matter: a --- line, format: lesson/v1, title: ..., then a --- line.",
-  FORMAT_UNSUPPORTED: (detail) => `format must be lesson/v1${detail ? `, this file says ${detail}` : ""}.`,
+  FORMAT_UNSUPPORTED: (detail) => `The format line must say lesson/v1${detail ? `; this file says ${detail}` : ""}.`,
   FRONT_MATTER_INVALID: (detail) => `The front matter can't be read${detail ? `: ${detail}` : ". Write one key: value per line"}.`,
-  FIELD_NOT_ALLOWED: (detail) => `"${detail ?? "this field"}" isn't a lesson field. Use format, title, slug, description, minutes and version.`,
-  FIELD_MISSING: (detail) => `The ${detail ?? "required"} field is missing.`,
-  FIELD_INVALID: (detail) => `The ${detail ?? "field"} field doesn't fit${detail && FIELD_HINTS[detail] ? `: use ${FIELD_HINTS[detail]}` : ""}.`,
+  FIELD_NOT_ALLOWED: notAllowedMessage,
+  FIELD_MISSING: (detail) => `The "${detail ?? "required"}" line is missing. Add it to the front matter.`,
+  FIELD_INVALID: (detail) => `The "${detail ?? "field"}" line doesn't fit${detail && FIELD_HINTS[detail] ? `: use ${FIELD_HINTS[detail]}` : ""}.`,
 };
 
 /** One line for a front matter problem of a lesson file being imported, with its line number. */
 export function lessonFileProblemMessage(problem: LessonFileProblem) {
   const message = (FILE_PROBLEM_MESSAGES as Record<string, (detail: string | undefined) => string>)[problem.code]?.(problem.detail);
-  const text = message ?? `${problem.code}${problem.detail ? ` (${problem.detail})` : ""}`;
+  // No code is ever shown to an author.
+  const text = message ?? "Something in the front matter isn't right.";
   return problem.line === undefined ? text : `Line ${problem.line}: ${text}`;
 }

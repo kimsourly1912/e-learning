@@ -49,8 +49,8 @@ describe("categories", () => {
   it("a category a course uses can't be deleted (409 CATEGORY_IN_USE)", async () => {
     const context = authorContext(db);
     const data = await createCategory({ ...context, input: { name: "Data", slug: "data" } });
-    const course = await createCourse({ ...context, input: { title: "SQL", slug: "sql" } });
-    await updateCourse({ ...context, input: { id: course.id, expectedVersion: 1, title: "SQL", slug: "sql", summary: "", description: "", categoryId: data.id } });
+    const course = await createCourse({ ...context, input: { title: "SQL" } });
+    await updateCourse({ ...context, input: { id: course.id, expectedVersion: 1, title: "SQL", summary: "", description: "", categoryId: data.id } });
     expect(await errorOf(deleteCategory({ ...context, input: { id: data.id, expectedVersion: 1 } }))).toMatchObject({ code: "CATEGORY_IN_USE", status: 409 });
   });
 });

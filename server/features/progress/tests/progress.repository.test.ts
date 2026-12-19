@@ -27,7 +27,7 @@ const learner = { kind: "user", userId, emailVerified: true, isAuthor: false } a
 
 beforeEach(async () => {
   ({ db } = await createTestDb());
-  course = await buildLearnerCourse(db, { slug: "race-course" });
+  course = await buildLearnerCourse(db, { key: "race-course" });
   await newLearner(db, userId);
   await runBatch({ db, steps: [{ statement: courseActivityStatement({ db, userId, courseId: course.courseId, lessonId: course.videoId, now: T0 }) }] });
 });

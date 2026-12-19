@@ -122,8 +122,8 @@ describe("sign-up", () => {
     const headers = await signUp();
     const actor = await actorFromHeaders({ auth, headers, now: Date.now() });
     if (actor.kind !== "user") throw new Error("expected a user");
-    const course = await buildLearnerCourse(db, { slug: "verify-replay" });
-    await openLesson({ files: createMemoryFileStore().store, db, actor, courseSlug: course.slug, lessonId: course.documentId, now: Date.now() });
+    const course = await buildLearnerCourse(db, { key: "verify-replay" });
+    await openLesson({ files: createMemoryFileStore().store, db, actor, courseId: course.courseId, lessonId: course.documentId, now: Date.now() });
     await completeDocument({ db, actor, lessonId: course.documentId, now: Date.now() });
     expect(await db.select().from(pointEvents).all()).toEqual([]);
 

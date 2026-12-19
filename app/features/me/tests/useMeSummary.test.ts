@@ -7,8 +7,8 @@ import { requestMeSummary, resetMeSummary, showSavedProfile, useMeCourses, useMe
 const rpc = vi.hoisted(() => ({ me: { summary: vi.fn() } }));
 vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));
 
-const progress = (slug: string, percentDone = 50) => ({
-  slug,
+const progress = (courseId: string, percentDone = 50) => ({
+  courseId,
   lessonCount: 2,
   completedCount: 1,
   percentDone,
@@ -34,29 +34,29 @@ describe("requestMeSummary", () => {
     rpc.me.summary.mockResolvedValue(signedIn([progress("a")]));
     const { me, pending, progressOf } = useMeSummary();
     expect(pending.value).toBe(true);
-    await Promise.all([requestMeSummary(), requestMeSummary({ courseSlugs: ["a", "b"] }), requestMeSummary({ courseSlugs: ["b", "c"] })]);
+    await Promise.all([requestMeSummary(), requestMeSummary({ courseIds: ["a", "b"] }), requestMeSummary({ courseIds: ["b", "c"] })]);
     await flushPromises();
     expect(rpc.me.summary).toHaveBeenCalledTimes(1);
-    expect(rpc.me.summary).toHaveBeenCalledWith({ courseSlugs: ["a", "b", "c"] });
+    expect(rpc.me.summary).toHaveBeenCalledWith({ courseIds: ["a", "b", "c"] });
     expect(pending.value).toBe(false);
     expect(me.value?.points?.currentStreak).toBe(2);
     expect(progressOf("a")?.percentDone).toBe(50);
     expect(progressOf("b")).toBeNull();
   });
 
-  it("sends more than 50 slugs in pieces of 50", async () => {
+  it("sends more than 50 course ids in pieces of 50", async () => {
     rpc.me.summary.mockResolvedValue(signedIn());
-    const slugs = Array.from({ length: 120 }, (_, index) => `course-${index}`);
-    await requestMeSummary({ courseSlugs: slugs });
+    const ids = Array.from({ length: 120 }, (_, index) => `course-${index}`);
+    await requestMeSummary({ courseIds: ids });
     await flushPromises();
     expect(rpc.me.summary).toHaveBeenCalledTimes(3);
-    expect(rpc.me.summary.mock.calls.map(([input]) => input.courseSlugs.length)).toEqual([50, 50, 20]);
+    expect(rpc.me.summary.mock.calls.map(([input]) => input.courseIds.length)).toEqual([50, 50, 20]);
   });
 
   it("shows nothing for a visitor", async () => {
     rpc.me.summary.mockResolvedValue({ signedIn: false });
     const { me, pending } = useMeSummary();
-    await requestMeSummary({ courseSlugs: ["a"] });
+    await requestMeSummary({ courseIds: ["a"] });
     await flushPromises();
     expect(me.value).toBeNull();
     expect(pending.value).toBe(false);
@@ -65,7 +65,7 @@ describe("requestMeSummary", () => {
   it("falls back to the signed-out look on an error", async () => {
     rpc.me.summary.mockRejectedValue(new ORPCError("INTERNAL", { status: 500 }));
     const { me, pending, progressOf } = useMeSummary();
-    await requestMeSummary({ courseSlugs: ["a"] });
+    await requestMeSummary({ courseIds: ["a"] });
     await flushPromises();
     expect(me.value).toBeNull();
     expect(pending.value).toBe(false);
@@ -75,10 +75,10 @@ describe("requestMeSummary", () => {
   it("keeps earlier courses and drops one that is no longer started", async () => {
     const { progressOf } = useMeSummary();
     rpc.me.summary.mockResolvedValueOnce(signedIn([progress("a"), progress("b")]));
-    await requestMeSummary({ courseSlugs: ["a", "b"] });
+    await requestMeSummary({ courseIds: ["a", "b"] });
     await flushPromises();
     rpc.me.summary.mockResolvedValueOnce(signedIn([progress("c", 10)]));
-    await requestMeSummary({ courseSlugs: ["b", "c"] });
+    await requestMeSummary({ courseIds: ["b", "c"] });
     await flushPromises();
     expect(progressOf("a")?.percentDone).toBe(50);
     expect(progressOf("b")).toBeNull();
@@ -89,7 +89,7 @@ describe("requestMeSummary", () => {
 describe("showSavedProfile", () => {
   it("puts the saved nickname and avatar into the summary at once, keeping the rest", async () => {
     rpc.me.summary.mockResolvedValue(signedIn([progress("a")]));
-    await requestMeSummary({ courseSlugs: ["a"] });
+    await requestMeSummary({ courseIds: ["a"] });
     const { me, progressOf } = useMeSummary();
     showSavedProfile({ nickname: "NewName", avatarId: "fox" });
     expect(me.value?.profile).toEqual({ nickname: "NewName", avatarId: "fox" });
@@ -130,7 +130,7 @@ describe("showSavedProfile", () => {
 describe("resetMeSummary", () => {
   // The page's course is asked for again: a sign-in check that changes the account after the page asked (main's e2e
   // failure after M16) left the course page with no progress panel.
-  it("asks again for the course slugs of the pages on screen, and forgets them once a page is gone", async () => {
+  it("asks again for the course ids of the pages on screen, and forgets them once a page is gone", async () => {
     rpc.me.summary.mockResolvedValue(signedIn([progress("a")]));
     const CoursePage = defineComponent({
       setup() {
@@ -140,19 +140,19 @@ describe("resetMeSummary", () => {
     });
     const wrapper = await mountSuspended(CoursePage);
     await flushPromises();
-    expect(rpc.me.summary).toHaveBeenLastCalledWith({ courseSlugs: ["a"] });
+    expect(rpc.me.summary).toHaveBeenLastCalledWith({ courseIds: ["a"] });
     expect(wrapper.text()).toBe("started");
 
     resetMeSummary();
     expect(wrapper.text()).toBe("started");
     await flushPromises();
     expect(rpc.me.summary).toHaveBeenCalledTimes(2);
-    expect(rpc.me.summary).toHaveBeenLastCalledWith({ courseSlugs: ["a"] });
+    expect(rpc.me.summary).toHaveBeenLastCalledWith({ courseIds: ["a"] });
     expect(wrapper.text()).toBe("started");
 
     wrapper.unmount();
     resetMeSummary();
     await flushPromises();
-    expect(rpc.me.summary).toHaveBeenLastCalledWith({ courseSlugs: [] });
+    expect(rpc.me.summary).toHaveBeenLastCalledWith({ courseIds: [] });
   });
 });

@@ -2,7 +2,7 @@
 import type { PlayerMode, PlayerSection } from "#shared/contracts/progress";
 import { formatDuration } from "#shared/courses";
 import { crossesPlayerBoundary } from "#shared/utils/player-pages";
-import { examPath } from "~/features/catalog";
+import { examPath } from "#shared/utils/lesson-pages";
 
 // The course outline beside a lesson, in the player and on a public document page (M16): ticks for done lessons and
 // percent done (worked out on the server), the current lesson marked, a lock on quizzes for visitors (sign-up prompt
@@ -11,7 +11,7 @@ import { examPath } from "~/features/catalog";
 // is a full page load.
 
 const props = defineProps<{
-  courseSlug: string;
+  courseId: string;
   sections: PlayerSection[];
   currentLessonId: string;
   mode: PlayerMode;
@@ -95,8 +95,8 @@ function isFullLoad(href: string) {
       class="mt-5 border-t border-default pt-2"
     >
       <NuxtLink
-        :to="examPath(courseSlug)"
-        :external="isFullLoad(examPath(courseSlug))"
+        :to="examPath(courseId)"
+        :external="isFullLoad(examPath(courseId))"
         class="flex items-center gap-2 px-2 py-2 text-sm font-medium hover:bg-elevated"
         data-testid="outline-exam"
       >

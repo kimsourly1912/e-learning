@@ -70,12 +70,12 @@ type ExamAccess = { preview: true; course: PlayerCourse } | ({ preview: false } 
 
 /**
  * The course of an exam page and who opens it: the author previews any course; a learner needs one they may study
- * (published, or unpublished and started). Anything else is 404 COURSE_NOT_FOUND, the same as a missing slug.
+ * (published, or unpublished and started). Anything else is 404 COURSE_NOT_FOUND, the same as a missing course.
  */
-async function examAccess(options: { db: Db; actor: Actor; courseSlug: string }): Promise<ExamAccess> {
-  const { db, actor, courseSlug } = options;
+async function examAccess(options: { db: Db; actor: Actor; courseId: string }): Promise<ExamAccess> {
+  const { db, actor, courseId } = options;
   const userId = requireUserId(actor);
-  const course = await findPlayerCourse({ db, slug: courseSlug });
+  const course = await findPlayerCourse({ db, id: courseId });
   if (!course) throw courseNotFoundError();
   if (actor.kind === "user" && actor.isAuthor) return { preview: true, course };
   const standing = await getCourseStanding({ db, userId, course });
@@ -83,7 +83,7 @@ async function examAccess(options: { db: Db; actor: Actor; courseSlug: string })
   return { preview: false, course, userId, standing };
 }
 
-async function requireLearnerExam(options: { db: Db; actor: Actor; courseSlug: string }): Promise<LearnerExam> {
+async function requireLearnerExam(options: { db: Db; actor: Actor; courseId: string }): Promise<LearnerExam> {
   const access = await examAccess(options);
   if (access.preview) throw examPreviewError();
   return access;
@@ -297,7 +297,7 @@ async function learnerView(options: { db: Db; actor: Actor; exam: LearnerExam; n
   const pending = passedTry && !certificate ? certificatePlan({ emailVerified, lessonsDone: lessonsDoneForCertificate(standing) }) : null;
   const questionsPerTry = open?.questionCount ?? course.examQuestionsPerTry;
   return {
-    course: { slug: course.slug, title: course.title },
+    course: { id: course.id, title: course.title },
     status,
     lessonsLeft: standing.lessonsLeft,
     questionsPerTry,
@@ -319,7 +319,7 @@ async function learnerView(options: { db: Db; actor: Actor; exam: LearnerExam; n
 
 function previewView(course: PlayerCourse, now: number): ExamView {
   return {
-    course: { slug: course.slug, title: course.title },
+    course: { id: course.id, title: course.title },
     status: "preview",
     lessonsLeft: 0,
     questionsPerTry: course.examQuestionsPerTry,
@@ -340,14 +340,14 @@ function previewView(course: PlayerCourse, now: number): ExamView {
 export interface ExamPageOptions {
   db: Db;
   actor: Actor;
-  courseSlug: string;
+  courseId: string;
   now: number;
 }
 
 /** The exam page. Closes a try whose time ran out and issues a pending certificate first (see settleExam). */
 export async function getExam(options: ExamPageOptions): Promise<ExamView> {
-  const { db, actor, courseSlug, now } = options;
-  const access = await examAccess({ db, actor, courseSlug });
+  const { db, actor, courseId, now } = options;
+  const access = await examAccess({ db, actor, courseId });
   if (access.preview) return previewView(access.course, now);
   return learnerView({ db, actor, exam: access, now });
 }
@@ -364,8 +364,8 @@ export interface StartExamOptions extends ExamPageOptions {
  * insert win, and the other returns the winner's try.
  */
 export async function startExam(options: StartExamOptions): Promise<ExamView> {
-  const { db, actor, courseSlug, now, shuffle } = options;
-  const exam = await requireLearnerExam({ db, actor, courseSlug });
+  const { db, actor, courseId, now, shuffle } = options;
+  const exam = await requireLearnerExam({ db, actor, courseId });
   const { tries } = await settleExam({ db, actor, exam, now });
   if (tries.some((row) => row.status === "passed")) throw examAlreadyPassedError();
   if (tries.some((row) => row.status === "open")) return learnerView({ db, actor, exam, now });
@@ -449,7 +449,7 @@ export interface SubmitExamOptions {
  */
 export async function submitExam(options: SubmitExamOptions): Promise<ExamView> {
   const { db, actor, input, now } = options;
-  const exam = await requireLearnerExam({ db, actor, courseSlug: input.courseSlug });
+  const exam = await requireLearnerExam({ db, actor, courseId: input.courseId });
   const tryRow = await findMyTry({ db, userId: exam.userId, tryId: input.tryId });
   if (!tryRow || tryRow.courseId !== exam.course.id) throw examTryNotFoundError();
   if (tryRow.status === "open") {

@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { durationSecondsSchema, lessonTitleSchema, slugSchema, videoLinkSchema } from "#shared/courses";
+import { durationSecondsSchema, lessonTitleSchema, videoLinkSchema } from "#shared/courses";
 import type { LessonType } from "#shared/courses";
 import { lessonDescriptionSchema } from "#shared/documents";
 
@@ -18,15 +18,14 @@ export function lessonFormSchema(type: LessonType) {
 export type LessonFormData = v.InferOutput<ReturnType<typeof lessonFormSchema>>;
 
 /**
- * The edit-lesson fields: the add fields plus the slug and the description, which only a document checks (it is the
- * one lesson type with a public address, M16).
+ * The edit-lesson fields: the add fields plus the description, which only a document checks (it is the one lesson type
+ * with a public page, M16).
  */
 export function lessonEditFormSchema(type: LessonType) {
   return v.object({
     title: lessonTitleSchema,
     videoLink: type === "video" ? videoLinkSchema : v.string(),
     durationSeconds: durationSecondsSchema,
-    slug: type === "document" ? slugSchema : v.string(),
     description: type === "document" ? lessonDescriptionSchema : v.string(),
   });
 }

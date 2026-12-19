@@ -97,7 +97,7 @@ There is no "become author" screen. The client never sends a role.
 
 - **Signed-in summary (redesign group 2):** `me.summary` uses `anyone` and is POST. A visitor gets `{ signedIn: false }`.
   Everything else is the session user's own: profile, points, the course to resume, and progress and exam state for the
-  course slugs sent (at most 50). The slugs are only a filter: courses the user didn't start or may not study give
+  course ids sent (at most 50). The ids are only a filter: courses the user didn't start or may not study give
   nothing. It writes nothing ([decision 0041](decisions/0041-signed-in-summary-after-page-load.md)).
 
 ## Data the client must never get

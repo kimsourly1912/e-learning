@@ -10,7 +10,7 @@ import PdfDownloadButton from "./PdfDownloadButton.vue";
 // documents have their own public page (M16).
 
 defineProps<{
-  courseSlug: string;
+  courseId: string;
   lessonId: string;
   /** The render tree, or null if the server sent none. */
   document: DocumentTree | null;
@@ -31,7 +31,7 @@ const emit = defineEmits<{ completed: [] }>();
     <PdfDownloadButton
       v-if="hasPdf"
       class="mb-4"
-      :course-slug="courseSlug"
+      :course-id="courseId"
       :lesson-id="lessonId"
     />
     <LessonDocument

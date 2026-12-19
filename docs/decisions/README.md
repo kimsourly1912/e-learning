@@ -23,7 +23,7 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0017](0017-document-lessons-sanitized-editor-json.md) | Document lessons are editor JSON, rebuilt from an allowlist on save | Superseded by [0046](0046-markdown-document-lessons.md) |
 | [0018](0018-reload-once-on-stale-chunks.md) | Reload once when a JS chunk from an old build is gone | Accepted |
 | [0019](0019-author-uploads-checked-by-bytes-in-private-r2.md) | Author uploads go through oRPC, are checked by their bytes and served by the Worker | Accepted |
-| [0020](0020-course-slug-locked-at-first-publish.md) | A course slug is locked once the course is first published | Accepted (for review) |
+| [0020](0020-course-slug-locked-at-first-publish.md) | A course slug is locked once the course is first published | Superseded by [0054](0054-addresses-use-row-ids.md) |
 | [0021](0021-question-content-and-answer-key-apart.md) | Question content and answer key are stored apart, with server-made ids | Accepted |
 | [0022](0022-title-search-with-instr.md) | Course title search uses instr, not LIKE | Accepted |
 | [0023](0023-public-pages-read-through-get-procedures.md) | Public pages read through GET procedures inside the Worker, and are cached as the visitor view | Accepted |
@@ -50,11 +50,12 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0044](0044-forms-use-uform-and-valibot.md) | Forms use UForm with Valibot schemas from shared/, never the browser's own checks | Accepted |
 | [0045](0045-author-link-hint-before-paint.md) | The author's account links to the author area on every page, with a hint set before paint | Accepted |
 | [0046](0046-markdown-document-lessons.md) | Document lessons are Markdown, refused (not stripped) by an allowlist, highlighted on save | Accepted |
-| [0047](0047-lesson-slugs-lock-once-public.md) | Lessons have a slug, unique per course, locked once set | Accepted |
+| [0047](0047-lesson-slugs-lock-once-public.md) | Lessons have a slug, unique per course, locked once set | Superseded by [0054](0054-addresses-use-row-ids.md) |
 | [0048](0048-reorder-board-saves-whole-outline.md) | The reorder board saves the whole outline in one write (section.arrange) | Accepted |
 | [0049](0049-warn-on-unsaved-author-edits.md) | Warn when leaving would lose unsaved author edits | Accepted |
 | [0050](0050-review-private-course-updates-before-publishing.md) | Review private course updates before publishing them together | Accepted |
 | [0051](0051-visual-lesson-editor.md) | A visual lesson editor that reads and writes Markdown through Comark (replaces the source-editor-only choice) | Accepted |
 | [0052](0052-public-lesson-format-v1.md) | A public lesson file format (lesson/v1) with an open check endpoint | Accepted |
 | [0053](0053-one-visual-lesson-editor.md) | One visual lesson editor: no Markdown box, locked parts, a learner preview (changes 0051) | Accepted |
+| [0054](0054-addresses-use-row-ids.md) | Course and lesson addresses use the row's id (supersedes 0020 and 0047) | Accepted |
 | [0055](0055-ci-runs-once-on-the-pull-request.md) | CI runs once, on the pull request; staging deploys on push to main | Accepted |

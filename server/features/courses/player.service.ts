@@ -5,7 +5,7 @@ import { buildOutline } from "./catalog.rules";
 import { listVisibleLessonsOfCourse } from "./catalog.repository";
 import { fileUrl } from "./files.rules";
 import {
-  findPlayerCourseBySlug,
+  findPlayerCourseById,
   findVisibleLessonContent,
   listPlayerCoursesByIds,
   listSectionTitlesByIds,
@@ -29,7 +29,6 @@ function inPieces<T>(items: readonly T[]) {
 
 export interface PlayerCourse {
   id: string;
-  slug: string;
   title: string;
   status: PlayerCourseRow["status"];
   coverUrl: string | null;
@@ -40,7 +39,6 @@ export interface PlayerCourse {
 function toPlayerCourse(row: PlayerCourseRow): PlayerCourse {
   return {
     id: row.id,
-    slug: row.slug,
     title: row.title,
     status: row.status,
     coverUrl: row.coverKey ? fileUrl(row.coverKey) : null,
@@ -48,9 +46,9 @@ function toPlayerCourse(row: PlayerCourseRow): PlayerCourse {
   };
 }
 
-/** A course by slug in any status, or undefined. */
-export async function findPlayerCourse(options: { db: Db; slug: string }): Promise<PlayerCourse | undefined> {
-  const row = await findPlayerCourseBySlug(options);
+/** A course by id in any status, or undefined. */
+export async function findPlayerCourse(options: { db: Db; id: string }): Promise<PlayerCourse | undefined> {
+  const row = await findPlayerCourseById(options);
   return row ? toPlayerCourse(row) : undefined;
 }
 
@@ -71,7 +69,6 @@ export type PlayerOutline = Awaited<ReturnType<typeof getPlayerOutline>>;
 /** Visible lesson ids per course: the lessons each course's finish rule and percent done count. */
 export interface VisibleLessonRef {
   id: string;
-  slug: string;
   type: LessonType;
 }
 
@@ -84,7 +81,7 @@ export async function listVisibleLessons(options: { db: Db; courseIds: string[] 
   const byCourse = new Map<string, VisibleLessonRef[]>();
   for (const row of pieces.flat()) {
     const list = byCourse.get(row.courseId) ?? [];
-    list.push({ id: row.id, slug: row.slug, type: row.type });
+    list.push({ id: row.id, type: row.type });
     byCourse.set(row.courseId, list);
   }
   return byCourse;

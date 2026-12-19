@@ -10,7 +10,7 @@ When the owner answers, move the answer into the right doc (spec, data model or 
 Spec prompt 4 now reads "Sign up free to save your progress." The player showed "You watched 1 of 3 videos. Sign up to
 keep this progress." Part B kept the count and changed the second sentence: "You watched 1 of 3 videos. Sign up free to
 save your progress." Recommendation: keep the count, since it tells the visitor what they would lose. If you want the
-spec's sentence alone, it is one line in `app/pages/learn/[courseSlug]/[lessonId].vue` and one in `test/e2e/learn.spec.ts`.
+spec's sentence alone, it is one line in `app/pages/learn/[courseId]/[lessonId].vue` and one in `test/e2e/learn.spec.ts`.
 
 ### Later: a saved reading link after its course is unpublished (M16 part B review)
 
@@ -27,6 +27,13 @@ lesson/v1 without breaking files or agents. Not needed for M18 (agents fix by co
 
 ## Answered
 
+### What does Open do on a draft course's Address? (answered 2026-12-18, M20 part B)
+
+The recommendation: on a draft course, the course page and a document lesson show the address with Copy and "This
+address goes live when you publish the course", with no Open. On a draft video or quiz lesson Open goes to the player.
+On a published course Open always works. Recorded in [decision 0054](decisions/0054-addresses-use-row-ids.md); the
+rule is `app/features/authoring/address.ts`.
+
 ### May document links point to a heading on the same page? (answered 2026-12-16, M16 part A)
 
 Yes. The shared link rule (`isAllowedLinkHref` in `shared/documents/index.ts`, used on save and on the page) allows `#` plus a
@@ -38,7 +45,8 @@ links work. Recorded in [spec.md](spec.md) under "Document lessons".
 No. The address table in [markdown-lessons.md](markdown-lessons.md#public-access-sign-up-prompts-and-seo) says the lesson
 slug replaces the id in `/learn/<course>/<lesson>`, but M16's scope doesn't include it. The owner decided to keep lesson
 ids in player addresses for M16, since the player is `noindex`; readable player addresses are left for a later milestone.
-Recorded in [decision 0047](decisions/0047-lesson-slugs-lock-once-public.md).
+Recorded in [decision 0047](decisions/0047-lesson-slugs-lock-once-public.md). Superseded by
+[decision 0054](decisions/0054-addresses-use-row-ids.md) (M20): every address uses the row ids.
 
 ### Should a `::prompt` block show its text? (answered 2026-12-16, M15 part B)
 
@@ -161,7 +169,8 @@ Recorded in the [plan's M8 section](plan.md#m8-lesson-player-and-progress).
 
 Built option (a): the slug is locked once the course is first published, also after an unpublish
 ([decision 0020](decisions/0020-course-slug-locked-at-first-publish.md)). The owner can still reverse it in the M5
-review; the decision lists the undo steps.
+review; the decision lists the undo steps. Reversed on 2026-12-18 (M20): addresses use the course id, and the slug is
+hidden and follows the title ([decision 0054](decisions/0054-addresses-use-row-ids.md)).
 
 ### Public site domain (answered 2026-12-11)
 

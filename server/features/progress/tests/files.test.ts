@@ -19,7 +19,7 @@ const { store } = createMemoryFileStore();
 
 beforeEach(async () => {
   ({ db } = await createTestDb());
-  course = await buildLearnerCourse(db, { slug: "files-course" });
+  course = await buildLearnerCourse(db, { key: "files-course" });
 });
 
 function partsOf(src: string) {
@@ -67,7 +67,7 @@ describe("lesson files for learners", () => {
     const src = await imageInDocument({ saved: true });
     const starter = await newLearner(db, "starter");
     const stranger = await newLearner(db, "stranger");
-    await openLesson({ files: createMemoryFileStore().store, db, actor: starter, courseSlug: course.slug, lessonId: course.documentId, now: T0 });
+    await openLesson({ files: createMemoryFileStore().store, db, actor: starter, courseId: course.courseId, lessonId: course.documentId, now: T0 });
     await unpublish(db, course.courseId);
 
     const stored = await findStoredFile({ db, ...partsOf(src) });
@@ -78,7 +78,7 @@ describe("lesson files for learners", () => {
   });
 
   it("never opens a draft's images to learners", async () => {
-    const draft = await buildLearnerCourse(db, { slug: "draft-files", publish: false });
+    const draft = await buildLearnerCourse(db, { key: "draft-files", publish: false });
     const learner = await newLearner(db, "reader");
     expect(await mayReadCourseFiles({ db, actor: learner, course: { id: draft.courseId, status: "draft" } })).toBe(false);
   });

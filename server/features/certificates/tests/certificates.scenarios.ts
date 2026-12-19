@@ -1,6 +1,6 @@
 // The certificate tests, written once and run on SQLite (certificates.service.test.ts) and on local D1
 // (certificates.d1.test.ts): the typo fix's batch, the name lock's trigger and the unique keys must hold on both drivers.
-// Every test uses its own course slugs and user ids, so one database can hold them all.
+// Every test uses its own course keys and user ids, so one database can hold them all.
 import { eq } from "drizzle-orm";
 import { expect, it } from "vitest";
 import { auditEvents } from "#server/db/schema/audit";
@@ -33,7 +33,7 @@ export function defineCertificateTests(getDb: () => Db) {
   async function issued(name = "Jhon Smith") {
     counter += 1;
     const db = getDb();
-    const result = await issueCertificate({ db, slug: `cert-course-${counter}`, userId: `cert-learner-${counter}`, name });
+    const result = await issueCertificate({ db, key: `cert-course-${counter}`, userId: `cert-learner-${counter}`, name });
     return { db, ...result };
   }
 
@@ -50,9 +50,9 @@ export function defineCertificateTests(getDb: () => Db) {
   it("verify shows the course, name, date and status of a certificate, and nothing about the learner", async () => {
     const { db, certificate, course } = await issued();
     const view = await verifyCertificate({ db, id: certificate.id });
-    expect(view).toEqual({ status: "valid", fullName: "Jhon Smith", courseTitle: "Intro to SQL", issuedAt: certificate.issuedAt, courseSlug: course.slug });
+    expect(view).toEqual({ status: "valid", fullName: "Jhon Smith", courseTitle: "Intro to SQL", issuedAt: certificate.issuedAt, courseId: course.courseId });
+    // The course id is public (it is the course's address, decision 0054); the learner and the try are not.
     expect(JSON.stringify(view)).not.toContain(certificate.userId);
-    expect(JSON.stringify(view)).not.toContain(certificate.courseId);
     expect(JSON.stringify(view)).not.toContain(certificate.examTryId);
   });
 
@@ -67,7 +67,7 @@ export function defineCertificateTests(getDb: () => Db) {
     const { db, certificate, course } = await issued();
     await unpublish(db, course.courseId);
     const view = await verifyCertificate({ db, id: certificate.id });
-    expect(view).toMatchObject({ status: "valid", courseTitle: "Intro to SQL", courseSlug: null });
+    expect(view).toMatchObject({ status: "valid", courseTitle: "Intro to SQL", courseId: null });
   });
 
   it("verify gives 404 once the account is deleted (the certificate goes with it)", async () => {
@@ -80,7 +80,7 @@ export function defineCertificateTests(getDb: () => Db) {
 
   it("lists the caller's own certificates, newest first, and nobody else's", async () => {
     const { db, learner, certificate } = await issued();
-    const second = await passAnotherCourse({ db, learner, slug: `cert-second-${counter}`, now: T0 + HOUR });
+    const second = await passAnotherCourse({ db, learner, key: `cert-second-${counter}`, now: T0 + HOUR });
     const stranger = await issued("Sok Dara");
 
     const mine = await listMyCertificates({ db, actor: learner });
@@ -247,7 +247,7 @@ export function defineCertificateTests(getDb: () => Db) {
 
   it("fixName leaves the learner's other certificates as issued, and a profile name that already differs alone", async () => {
     const { db, learner, certificate } = await issued();
-    const second = await passAnotherCourse({ db, learner, slug: `cert-second-${counter}`, now: T0 + HOUR });
+    const second = await passAnotherCourse({ db, learner, key: `cert-second-${counter}`, now: T0 + HOUR });
     await fixCertificateName(fixOptions(db, { certificateId: certificate.id, expectedVersion: 1, fullName: "John Smith" }));
 
     const [other] = await db.select().from(certificates).where(eq(certificates.id, second.certificate.id)).all();

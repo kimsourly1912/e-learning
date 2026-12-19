@@ -19,7 +19,7 @@ const { data, error, status, refresh } = await useAsyncData(
 );
 const newest = computed(() => data.value?.courses.slice(0, NEWEST) ?? []);
 // After the page loads in the browser: the learner's own progress (nothing for a visitor; the page is cached for all).
-const { me, progressOf } = useMeCourses(() => newest.value.map((course) => course.slug));
+const { me, progressOf } = useMeCourses(() => newest.value.map((course) => course.id));
 const hasResume = computed(() => Boolean(me.value?.continueLearning));
 const hasStreak = computed(() => (me.value?.points?.currentStreak ?? 0) > 0);
 const loading = computed(() => status.value === "idle" || status.value === "pending");
@@ -138,9 +138,9 @@ useHead({ link: [{ rel: "canonical", href: `${siteUrl}/` }] });
       >
         <CourseCard
           v-for="course in newest"
-          :key="course.slug"
+          :key="course.id"
           :course="course"
-          :percent-done="progressOf(course.slug)?.percentDone"
+          :percent-done="progressOf(course.id)?.percentDone"
         />
       </div>
     </section>

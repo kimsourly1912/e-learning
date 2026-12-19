@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { slugSchema } from "#shared/courses";
+import { idSchema } from "#shared/courses";
 import { AVATAR_IDS } from "#shared/profiles";
 import { contractBase } from "./base";
 import type { ExamStatus } from "./exam";
@@ -7,20 +7,20 @@ import type { ExamStatus } from "./exam";
 // The signed-in summary (redesign group 2): one call the browser makes after a page loads, because public pages are
 // cached and carry no per-learner data. It feeds the header chip and avatar, the progress bars on course cards, the
 // signed-in home's "Continue learning" and the course page's progress panel. Every value is the session user's own;
-// the course slugs sent are only a filter.
+// the course ids sent are only a filter.
 
-/** At most this many course slugs per call; a longer page sends them in pieces. */
+/** At most this many course ids per call; a longer page sends them in pieces. */
 export const ME_SUMMARY_MAX_COURSES = 50;
 
 export const meSummaryInputSchema = v.strictObject({
-  courseSlugs: v.pipe(v.array(slugSchema), v.maxLength(ME_SUMMARY_MAX_COURSES)),
+  courseIds: v.pipe(v.array(idSchema), v.maxLength(ME_SUMMARY_MAX_COURSES)),
 });
 
 /** The exam page's states without the author's "preview" (the author starts no course, so has no progress here). */
 export const ME_EXAM_STATUSES = ["locked", "ready", "waiting", "open", "passed"] as const satisfies readonly ExamStatus[];
 
 export const meCourseProgressSchema = v.object({
-  slug: v.string(),
+  courseId: v.string(),
   lessonCount: v.number(),
   completedCount: v.number(),
   percentDone: v.number(),
@@ -31,7 +31,7 @@ export const meCourseProgressSchema = v.object({
 });
 
 export const meContinueSchema = v.object({
-  slug: v.string(),
+  courseId: v.string(),
   title: v.string(),
   coverUrl: v.nullable(v.string()),
   lessonId: v.string(),

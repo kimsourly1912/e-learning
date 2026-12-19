@@ -1,5 +1,6 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { courses } from "#server/db/schema/courses";
+import { hiddenSlugFromTitle } from "#shared/courses";
 import type { Db } from "#server/utils/db";
 import { coursePublishableSql, examPoolBigEnoughSql } from "./questions.repository";
 
@@ -27,19 +28,22 @@ export interface InsertCourseOptions {
   db: Db;
   id: string;
   title: string;
-  slug: string;
   now: number;
 }
 
-/** A new draft. access_type stays 'free' (its default): v1 never sets 'paid'. */
+/**
+ * A new draft. access_type stays 'free' (its default): v1 never sets 'paid'. The hidden slug comes from the title
+ * (decision 0054).
+ */
 export function insertCourseStatement(options: InsertCourseOptions) {
-  const { db, id, title, slug, now } = options;
+  const { db, id, title, now } = options;
+  const slug = hiddenSlugFromTitle({ title, fallback: "course" });
   return db.insert(courses).values({ id, title, slug, createdAt: now, updatedAt: now });
 }
 
 export interface CourseChanges {
+  /** A new title also rewrites the hidden slug, in the same statement. */
   title?: string;
-  slug?: string;
   summary?: string;
   description?: string;
   categoryId?: string | null;
@@ -66,9 +70,10 @@ export function updateCourseStatement(options: UpdateCourseOptions) {
   const poolGuard = examQuestionsPerTry === undefined
     ? undefined
     : sql`(${courses.status} = 'draft' or ${examPoolBigEnoughSql({ questionsPerTry: examQuestionsPerTry })})`;
+  const slug = changes.title === undefined ? {} : { slug: hiddenSlugFromTitle({ title: changes.title, fallback: "course" }) };
   return db
     .update(courses)
-    .set({ ...changes, version: expectedVersion + 1, updatedAt: now })
+    .set({ ...changes, ...slug, version: expectedVersion + 1, updatedAt: now })
     .where(and(eq(courses.id, id), eq(courses.version, expectedVersion), poolGuard));
 }
 

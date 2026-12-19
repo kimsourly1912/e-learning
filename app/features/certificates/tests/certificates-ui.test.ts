@@ -27,16 +27,16 @@ describe("VerifiedCertificate", () => {
   const certificate = { status: "valid" as const, fullName: "Sok Dara", courseTitle: "SQL basics", issuedAt: NEW_YEAR_IN_CAMBODIA };
 
   it("shows the status, name, course and date, and links to the course while it is published", async () => {
-    const wrapper = await mountSuspended(VerifiedCertificate, { props: { certificate: { ...certificate, courseSlug: "sql-basics" } } });
+    const wrapper = await mountSuspended(VerifiedCertificate, { props: { certificate: { ...certificate, courseId: "0190a1b2-0000-7000-8000-00000000000c" } } });
     expect(wrapper.get("[data-testid=verify-status]").text()).toBe("Valid");
     expect(wrapper.get("[data-testid=verify-name]").text()).toBe("Sok Dara");
     expect(wrapper.get("[data-testid=verify-course]").text()).toBe("SQL basics");
     expect(wrapper.get("[data-testid=verify-date]").text()).toBe("Issued on 1 January 2027");
-    expect(wrapper.get("[data-testid=verify-earn]").attributes("href")).toBe("/courses/sql-basics");
+    expect(wrapper.get("[data-testid=verify-earn]").attributes("href")).toBe("/courses/0190a1b2-0000-7000-8000-00000000000c");
   });
 
   it("links to the catalog when the course is no longer published", async () => {
-    const wrapper = await mountSuspended(VerifiedCertificate, { props: { certificate: { ...certificate, courseSlug: null } } });
+    const wrapper = await mountSuspended(VerifiedCertificate, { props: { certificate: { ...certificate, courseId: null } } });
     expect(wrapper.get("[data-testid=verify-earn]").attributes("href")).toBe("/courses");
   });
 });
@@ -64,7 +64,7 @@ function conflict(currentVersion: number) {
 describe("FixCertificateName", () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    rpc.certificate.verify.mockResolvedValue({ status: "valid", fullName: "Sok Dra", courseTitle: "SQL basics", issuedAt: NEW_YEAR_IN_CAMBODIA, courseSlug: null });
+    rpc.certificate.verify.mockResolvedValue({ status: "valid", fullName: "Sok Dra", courseTitle: "SQL basics", issuedAt: NEW_YEAR_IN_CAMBODIA, courseId: null });
   });
   afterEach(() => {
     vi.useRealTimers();

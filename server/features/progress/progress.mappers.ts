@@ -36,7 +36,7 @@ export function toLessonPageView(parts: LessonPageParts): LessonPageView {
   const completedCount = flat.filter((item) => completedIds.has(item.id)).length;
   return {
     mode,
-    course: { slug: course.slug, title: course.title, status: course.status },
+    course: { id: course.id, title: course.title, status: course.status },
     sections: outline.sections.map((section) => ({
       title: section.title,
       lessons: section.lessons.map((item) => ({
@@ -46,7 +46,7 @@ export function toLessonPageView(parts: LessonPageParts): LessonPageView {
         durationSeconds: item.durationSeconds,
         needsAccount: lessonNeedsAccount(item.type),
         completed: completedIds.has(item.id),
-        href: lessonHref({ courseSlug: course.slug, coursePublished: course.status === "published", lesson: item }),
+        href: lessonHref({ courseId: course.id, coursePublished: course.status === "published", lesson: item }),
       })),
     })),
     lessonCount: flat.length,
@@ -110,7 +110,7 @@ export function toMyLearningCourse(parts: MyLearningCourseParts): MyLearningCour
   const continueLesson = lessons.find((lesson) => lesson.id === continueId);
   const completedCount = lessonIds.filter((id) => completedIds.has(id)).length;
   return {
-    slug: course.slug,
+    id: course.id,
     title: course.title,
     coverUrl: course.coverUrl,
     unpublished: course.status !== "published",
@@ -120,7 +120,7 @@ export function toMyLearningCourse(parts: MyLearningCourseParts): MyLearningCour
     continueLessonId: continueId,
     // A reading of a published course opens on its public page; any other lesson in the player (no redirect hop).
     continueHref: continueLesson
-      ? lessonHref({ courseSlug: course.slug, coursePublished: course.status === "published", lesson: continueLesson })
+      ? lessonHref({ courseId: course.id, coursePublished: course.status === "published", lesson: continueLesson })
       : null,
     startedAt: progress.startedAt,
     lastActivityAt: progress.lastActivityAt,

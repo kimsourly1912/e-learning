@@ -59,7 +59,7 @@ export function defineAccountTests(getDb: () => Db) {
     counter += 1;
     const db = getDb();
     const userId = crypto.randomUUID();
-    const { certificate } = await issueCertificate({ db, slug: `delete-me-${counter}-${userId.slice(0, 8)}`, userId });
+    const { certificate } = await issueCertificate({ db, key: `delete-me-${counter}-${userId.slice(0, 8)}`, userId });
     const nickname = (await getMyProfile({ db, userId, now: T0 })).nickname;
     await db.insert(pointReplays).values({ userId, replayedAt: T0 });
     // A password reset they asked for and never used: Better Auth keeps the user id as the token row's value.

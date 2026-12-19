@@ -134,7 +134,7 @@ describe("exam pool guards in SQL", () => {
 
   it("only a live quiz lesson of the course can be touched for a new question", async () => {
     const course = await buildPublishableCourse(db, { poolSize: 0 });
-    const other = await buildPublishableCourse(db, { slug: "other", poolSize: 0 });
+    const other = await buildPublishableCourse(db, { key: "other", poolSize: 0 });
     expect(await changesNothing(touchLiveQuizLessonStatement({ db, id: course.videoId, courseId: course.courseId, now: NOW }))).toBe(true);
     const quiz = await createLesson({ ...authorContext(db), input: { type: "quiz", sectionId: course.sectionId, title: "Q", durationSeconds: 60 } });
     expect(await changesNothing(touchLiveQuizLessonStatement({ db, id: quiz.id, courseId: other.courseId, now: NOW }))).toBe(true);

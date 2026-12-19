@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { QuestionInput } from "#shared/questions";
-import { canPublish, canUnpublish, isSlugLocked, publishProblems } from "#server/features/courses/publish.rules";
+import { canPublish, canUnpublish, publishProblems } from "#server/features/courses/publish.rules";
 import { decodeQuestion, encodeQuestion } from "#server/features/courses/questions.rules";
 import { randomToken, shuffled } from "#server/utils/random";
 
@@ -135,9 +135,5 @@ describe("publish rules", () => {
   it("states move draft -> published <-> unpublished only", () => {
     expect([canPublish("draft"), canPublish("unpublished"), canPublish("published")]).toEqual([true, true, false]);
     expect([canUnpublish("draft"), canUnpublish("unpublished"), canUnpublish("published")]).toEqual([false, false, true]);
-  });
-
-  it("locks the slug once published_at is set", () => {
-    expect([isSlugLocked({ publishedAt: null }), isSlugLocked({ publishedAt: 1 })]).toEqual([false, true]);
   });
 });

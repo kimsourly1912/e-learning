@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import { playerLessonPath } from "#shared/utils/lesson-pages";
 import { expect, test } from "./fixtures";
 import { rpcAs, seedAuthor, seedLearner } from "./author-helpers";
 
@@ -34,8 +35,7 @@ async function publishQuizCourse(page: Page, goto: (url: string, options: { wait
 
   const category = await rpc.category.create({ name: `Quizzes ${suffix}`, slug: `quizzes-${suffix}` });
   const title = `Quiz course ${suffix}`;
-  const slug = `quiz-course-${suffix}`;
-  let course = await rpc.course.create({ title, slug });
+  let course = await rpc.course.create({ title });
   course = await rpc.section.create({ courseId: course.id, title: "Basics" });
   const sectionId = course.sections[0]?.id ?? "";
   const quiz = await rpc.lesson.create({ type: "quiz", sectionId, title: "Check your SQL", durationSeconds: 300 });
@@ -50,12 +50,12 @@ async function publishQuizCourse(page: Page, goto: (url: string, options: { wait
   for (const question of questions) await rpc.question.create({ pool: "lesson", lessonId: quiz.id, question });
 
   course = await rpc.course.get({ id: course.id });
-  course = await rpc.course.update({ id: course.id, expectedVersion: course.version, title, slug, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10 });
+  course = await rpc.course.update({ id: course.id, expectedVersion: course.version, title, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10 });
   for (let n = 1; n <= 20; n += 1) {
     await rpc.question.create({ pool: "exam", sectionId, question: { type: "true_false", prompt: `Claim ${n}`, explanation: null, correct: n % 2 === 0 } });
   }
   await rpc.course.publish({ id: course.id, expectedVersion: course.version });
-  return { slug, quizId: quiz.id };
+  return { courseId: course.id, quizId: quiz.id };
 }
 
 /** Moves the ordering items, with the up buttons, into `target` order. */
@@ -92,7 +92,7 @@ test("done when: a learner fails, then passes a quiz with all six question types
     if (response.url().endsWith("/rpc/quiz/get")) quizPayloads.push(await response.text());
   });
 
-  const lessonPath = `/learn/${course.slug}/${course.quizId}`;
+  const lessonPath = playerLessonPath({ courseId: course.courseId, lessonId: course.quizId });
   await learner.goto(`${HOST}/sign-in?returnTo=${encodeURIComponent(lessonPath)}`);
   await signIn(learner, email, password);
   await learner.waitForURL((url) => url.pathname === lessonPath);
@@ -155,7 +155,7 @@ test("a visitor sees the quiz locked, with no questions sent", async ({ page, go
   const course = await publishQuizCourse(page, goto, suffix);
   const context = await browser.newContext();
   const visitor = await context.newPage();
-  await visitor.goto(`${HOST}/learn/${course.slug}/${course.quizId}`);
+  await visitor.goto(`${HOST}${playerLessonPath({ courseId: course.courseId, lessonId: course.quizId })}`);
   await expect(visitor.getByText("Sign up free to take this quiz.")).toBeVisible();
   await expect(visitor.getByTestId("quiz-lesson")).toHaveCount(0);
   await expect(visitor.getByText("Which keyword reads rows?")).toHaveCount(0);

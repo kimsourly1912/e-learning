@@ -135,17 +135,23 @@ function describeBlock(block: DocumentBlock) {
  * in $comment); any other action that can't be converted stops the build.
  */
 function frontMatterJsonSchema() {
+  const schema = toJsonSchema(lessonFrontMatterSchema, { errorMode: "throw", ignoreActions: ["trim"] });
+  const slug = { ...(schema.properties?.slug as object), deprecated: true, description: SLUG_DEPRECATED };
   return {
-    ...toJsonSchema(lessonFrontMatterSchema, { errorMode: "throw", ignoreActions: ["trim"] }),
+    ...schema,
+    properties: { ...schema.properties, slug },
     $comment: "Lengths count after spaces at the ends are trimmed. Values are on one line. The check endpoint is the authority.",
   };
 }
+
+/** The front matter slug since M20 (decision 0054): still valid in lesson/v1, never applied. */
+const SLUG_DEPRECATED = "deprecated: ignored, the site makes the address";
 
 type FieldName = keyof typeof lessonFrontMatterSchema.entries;
 
 /** What a schema can't say about a field. Its limits come from the schema itself. */
 const FIELD_NOTES: Partial<Record<FieldName, string>> = {
-  slug: "The lesson's address in its course. Can't change once the lesson was public (409 SLUG_LOCKED).",
+  slug: SLUG_DEPRECATED,
   description: "For search results. Empty: the start of the text is used.",
   minutes: "How long the lesson takes.",
   version: "The lesson version the file was exported from (Export .md writes it). Import saves with it; a stale file is refused (409).",
@@ -214,7 +220,7 @@ function example(blocks: readonly DocumentBlock[]) {
     "",
   );
   return writeLessonFile({
-    frontMatter: { title: "Every block of lesson/v1", slug: "lesson-format-example", description: "An example lesson file that uses every block.", minutes: 5 },
+    frontMatter: { title: "Every block of lesson/v1", description: "An example lesson file that uses every block.", minutes: 5 },
     body: parts.join("\n"),
   });
 }
@@ -274,8 +280,9 @@ editor (Import .md) and presses Save. You can't save it yourself: there is no wr
 
 ## Rules
 
-- Front matter: flat \`key: value\` lines only: \`format\` and \`title\` required; \`slug\`, \`description\`,
-  \`minutes\`, \`version\` optional. Any other field is refused. Quote values that contain \`: \`.
+- Front matter: flat \`key: value\` lines only: \`format\` and \`title\` required; \`description\`, \`minutes\`,
+  \`version\` optional. \`slug\` is deprecated: ignored, the site makes the address (leave it out). Any other field is
+  refused. Quote values that contain \`: \`.
 - Headings \`##\` to \`####\`. Raw HTML is shown as text, never rendered.
 - Links: \`https://\`, \`http://\`, \`mailto:\`, \`/courses/...\` or \`#heading-slug\` only.
 - Code blocks need a language from the manifest's list (\`text\` for plain code); \`mermaid\` draws a diagram.
@@ -302,7 +309,7 @@ function llms(options: { siteUrl: string; limits: CheckLimits }) {
 ## Format
 
 - [Manifest](${url(LESSON_FORMAT_FILES.manifest)}): every block with its Markdown snippet and props, the front matter fields, the problem codes and how to fix each
-- [Front matter JSON Schema](${url(LESSON_FORMAT_FILES.frontMatterSchema)})
+- [Front matter JSON Schema](${url(LESSON_FORMAT_FILES.frontMatterSchema)}). \`slug\`: ${SLUG_DEPRECATED}.
 - [Example lesson](${url(LESSON_FORMAT_FILES.example)}): uses every block and passes the check
 - [Agent skill](${url(LESSON_FORMAT_FILES.skill)}): how to write, check and fix a lesson file
 

@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { courseHref, examPath as examPathOf } from "#shared/utils/lesson-pages";
 import { expect, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 import jsQR from "jsqr";
@@ -42,7 +43,7 @@ test("done when: pass the exam, download the PDF, scan its QR and land on a vali
   const learnerContext = await browser.newContext({ acceptDownloads: true });
   const learner = await learnerContext.newPage();
   const problems = collectProblems(learner);
-  const examPath = `/learn/${first.slug}/exam`;
+  const examPath = examPathOf(first.courseId);
   await learner.goto(`${HOST}/sign-in?returnTo=${encodeURIComponent(examPath)}`);
   await signIn(learner, email, password);
   await learner.waitForURL((url) => url.pathname === examPath);
@@ -80,7 +81,7 @@ test("done when: pass the exam, download the PDF, scan its QR and land on a vali
   await expect(visitor.getByTestId("verify-status")).toHaveText("Valid");
   await expect(visitor.getByTestId("verify-name")).toHaveText("Sok Dra");
   await expect(visitor.getByTestId("verify-course")).toHaveText(`Exam course ${suffix}`);
-  await expect(visitor.getByTestId("verify-earn")).toHaveAttribute("href", `/courses/${first.slug}`);
+  await expect(visitor.getByTestId("verify-earn")).toHaveAttribute("href", courseHref(first.courseId));
   const verifyHtml = await valid?.text();
   // Nothing but the agreed fields: not the learner's email.
   expect(verifyHtml).not.toContain(email);
@@ -110,7 +111,7 @@ test("done when: pass the exam, download the PDF, scan its QR and land on a vali
 
   // The name is locked: on another course's exam page the learner can't change it.
   await finishLessons(learner, second.lessonIds);
-  await learner.goto(`${HOST}/learn/${second.slug}/exam`);
+  await learner.goto(`${HOST}${examPathOf(second.courseId)}`);
   await expect(learner.getByTestId("exam-certificate-name")).toContainText("Sok Dra");
   await expect(learner.getByTestId("exam-name-locked")).toContainText("Ask the author to fix a typo");
   await expect(learner.getByRole("button", { name: "Change" })).toHaveCount(0);

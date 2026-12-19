@@ -44,27 +44,17 @@ a time: newer ones queue behind it, and GitHub keeps only the newest queued one.
 was started for, which may be older than `main`. To deploy the newest commit, reject the waiting run, then approve the
 next one when it starts waiting. The first deploy creates the `learn.angder.app` custom domain.
 
-## Ads and legal pages
+## Legal pages
 
 1. Write the privacy policy and terms ([docs/legal/](legal/privacy-policy.md)): write below the marker line in each
    file, and `/privacy` and `/terms` show it after the next deploy (until then they say "being written"). The privacy
    policy must say backups are kept 30 days; the tests fail if a published one doesn't. Also say how to change the
    consent choice (visitors in the EEA, the UK and Switzerland: home page, footer link "Privacy and cookie settings").
-2. Apply to AdSense with `learn.angder.app` once production runs with the legal pages.
-3. After approval: put the publisher id (`ca-pub-` and 16 digits) in `NUXT_PUBLIC_ADSENSE_CLIENT` (`env.production`;
-   on staging too, to try ads there first). Ad pages then get the nonce CSP (decision 0037), and `/ads.txt` serves the
-   line `google.com, pub-…, DIRECT, f08c47fec0942fa0`. AdSense reads `ads.txt` on the root domain: put the same line at
-   `https://angder.app/ads.txt`. (Needs checking: AdSense's help pages couldn't be read from the build container.)
-4. In AdSense, make one responsive display ad unit and put its 10-digit id in `NUXT_PUBLIC_ADSENSE_SLOT` (same place as
-   the publisher id). Until it is set, ad pages load AdSense but show no ad box. Keep **Auto ads off** for
-   `learn.angder.app` (and the staging site, if you try ads there): AdSense > Ads > By site. The site places its one
-   box itself (decision 0039); with Auto ads on, Google would put ads anywhere on home, the catalog and course pages,
-   next to the course outline and the sign-up prompts.
-5. In AdSense, Privacy & messaging: create the European regulations message for the EEA, the UK and Switzerland, and
-   link the privacy policy from it. The footer link "Privacy and cookie settings" shows only to visitors the message
-   applies to (Google's consent script says so through `__tcfapi`, as in Google's Privacy & Messaging JavaScript API
-   docs), so a visitor in Cambodia doesn't see a link that does nothing. To check it, open the home page from the EEA
-   or the UK (or a VPN there), click the link and check the message opens again (`googlefc.showRevocationMessage`).
+
+Ads are off for now (owner, Dec 18, M20): `NUXT_PUBLIC_ADSENSE_CLIENT` and `NUXT_PUBLIC_ADSENSE_SLOT` stay empty, and
+the ad code stays as it is ([decision 0039](decisions/0039-legal-pages-show-the-owners-text-and-ads-use-one-unit.md)).
+AdSense is not on the launch list. The steps to turn ads on (apply, publisher id, `ads.txt`, the one ad unit with
+Auto ads off, the European consent message) are in this file's history at commit `6974614`.
 
 ## Backup keys
 

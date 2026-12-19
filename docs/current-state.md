@@ -28,14 +28,13 @@ Rewritten at the end of each milestone. Last update: M18 public lesson format (2
   content and answer key apart, 0021; only listed files read keys, `test/unit/answer-keys.test.ts`). Every edit takes
   `expectedVersion` (409 `VERSION_CONFLICT`); deletes fall back to soft remove (0016); audit event per write; R2
   deletes through the outbox. Documents are Markdown (M15 below); uploads checked by bytes in private R2
-  (0019), served by `/files/<folder>/<ownerId>/<file>`. Publish rules in service and SQL; slug locked at first
-  publish (trigger, 0020). Author pages under `/author` (SPA).
-- **Public pages (M6):** `/`, `/courses` (category, title search with `instr`, 0022), `/courses/<slug>`; SSR as
+  (0019), served by `/files/<folder>/<ownerId>/<file>`. Publish rules in service and SQL. Addresses use ids (M20). Author pages under `/author` (SPA).
+- **Public pages (M6):** `/`, `/courses` (category, title search 0022), `/courses/<course id>`; SSR as
   visitor, `public, max-age=60`; `useRpc()` calls the API in the Worker as a visitor (0023).
 - **Points (M7):** `pointAwardSteps` returns batch steps for `lesson_done` 5, `quiz_first_pass` 20, `course_done`
   100, streak day 5 and badges; totals follow the ledger row (0024); nothing for unverified learners or authors.
   Rebuild script `scripts/rebuild-point-totals.sql` (change it with any award rule).
-- **Player and progress (M8):** `/learn/<slug>/<lessonId>`, `/my-learning`. Heartbeat credit at most 2x real time,
+- **Player and progress (M8):** `/learn/<course id>/<lesson id>`, `/my-learning`. Heartbeat credit at most 2x real time,
   compare-and-set (0025), 90% completes; "Mark as complete" for documents; visitors watch videos and carry them over
   after sign-up or sign-in (no points). Files to learners through the Worker (0026).
 - **Lesson quizzes (M9):** grading beside the answer key (0027); all or nothing per question, 70% pass, first pass
@@ -73,9 +72,9 @@ Rewritten at the end of each milestone. Last update: M18 public lesson format (2
 - **Markdown documents (M15, PR #36):** [0046](decisions/0046-markdown-document-lessons.md),
   [0047](decisions/0047-lesson-slugs-lock-once-public.md). `markdown.rules.ts` (Comark allowlist), Shiki tree in R2 per
   version, `lesson.previewDocument`; UI in `app/features/documents`. Spec: `markdown-lessons.spec.ts`.
-- **Public document lessons (M16, PR #37):** server-rendered readings at `/courses/<course>/<lesson slug>`
+- **Public document lessons (M16, PR #37):** server-rendered readings at `/courses/<course id>/<lesson id>`
   (`lesson.getPublic`), one ad below, a desktop outline. Signed-in state loads
-  via `learn.lessonState`. Old player URLs redirect (301), video and quiz slugs too (302). Sitemap, heading ids, migration 0014.
+  via `learn.lessonState`. Old player URLs redirect (301), video and quiz addresses too (302). Sitemap, heading ids, migration 0014.
   Spec: `public-lessons.spec.ts`.
 - **Visual lesson editor (M17, PR #41):** [0051](decisions/0051-visual-lesson-editor.md), the only editor since
   [0053](decisions/0053-one-visual-lesson-editor.md) (no Markdown box). Catalog in `shared/documents/blocks/`; editor in
@@ -86,25 +85,26 @@ Rewritten at the end of each milestone. Last update: M18 public lesson format (2
   `shared/documents/lesson-file.ts` reads/writes `lesson/v1`; `POST /api/lesson-format/v1/check` (anyone, 20/min per
   IP); `pnpm format:build` writes `public/lesson-format/*`, `llms.txt`; `/lesson-format` has a check box.
   `LessonFileTools`: Export/Import .md (loads unsaved; Save uses the lower version). Specs: `lesson-file`, `lesson-format`.
-- **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0014` in `server/db/migrations/sqlite/`.
+- **Automatic addresses (M20, PR #44):** [0054](decisions/0054-addresses-use-row-ids.md). Addresses use ids
+  (`lesson-pages.ts`), slugs hidden; `AuthorAddress`. Import: **Replace anyway**. `lessons.slug_locked_at` still exists (unused).
+- **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0015` in `server/db/migrations/sqlite/`.
 
 ## Waiting on the owner
 
 1. Set `E2E_YOUTUBE_VIDEO_ID` (an unlisted test video) and run the opt-in check with `E2E_YOUTUBE=1` (plan M8).
-2. Confirm or reverse the slug lock ([decision 0020](decisions/0020-course-slug-locked-at-first-publish.md)).
-3. M11 on staging: pass an exam, download the PDF, scan its QR. Review decisions 0029 to 0032.
-4. M12 on staging: two accounts on both boards, report and reset a nickname. Review 0033 (quizzes share the cap of
+2. M11 on staging: pass an exam, download the PDF, scan its QR. Review decisions 0029 to 0032.
+3. M12 on staging: two accounts on both boards, report and reset a nickname. Review 0033 (quizzes share the cap of
    20), 0034 and 0035.
-5. M13 on staging: delete a test account that holds a certificate and open its verify link. Review
+4. M13 on staging: delete a test account that holds a certificate and open its verify link. Review
    [0036](decisions/0036-account-deletion-cleanup-and-stats.md): older report audit rows lose whom they were about; a
    narrow upload race (save check to commit) is accepted.
-6. Earlier milestones' staging checks and reviews, if not done yet: listed in [history.md](history.md).
-7. M14: everything in [launch.md](launch.md) (production resources, secrets, legal texts, AdSense, the ad unit id),
+5. Earlier milestones' staging checks and reviews, if not done yet: listed in [history.md](history.md).
+6. M14: everything in [launch.md](launch.md) (production resources, secrets, legal texts; ads stay off, M20),
    then one backup restore.
-8. M15 and M16 on staging: the CPU checks (warm render under 30 ms, cold under 150 ms, preview under 300 ms). Then
+7. M15 and M16 on staging: the CPU checks (warm render under 30 ms, cold under 150 ms, preview under 300 ms). Then
    open a reading signed out by its address, and answer [open-questions.md](open-questions.md).
-9. M17 on staging: edit the real lessons visually and compare the Markdown; try a phone and a screen reader.
-10. M18 on staging: export a real lesson, edit it with an agent, import it; run the check from `curl`. Review 0052.
+8. M17 on staging: edit the real lessons visually and compare the Markdown; try a phone and a screen reader.
+9. M18 on staging: export a real lesson, edit it with an agent, import it; run the check from `curl`. Review 0052.
 
 ## Known gaps and notes
 
@@ -135,5 +135,9 @@ Rules and traps:
 ## Next
 
 Review and merge the lesson page and single editor PR (0053).
+
+M20 (0054): parts A and B are in PR #44; merge it, then M19.
+
+Follow-up after M20 is deployed: a migration that drops `lessons.slug_locked_at` (0054).
 
 Private course updates (0050).

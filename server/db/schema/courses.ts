@@ -43,6 +43,8 @@ export const courses = sqliteTable(
   "courses",
   {
     id: text("id").primaryKey(),
+    // Hidden: written from the title on create and every title change (hiddenSlugFromTitle). Not unique, never shown;
+    // addresses use the id (decision 0054). Kept because the slug CHECK names it (dropping it rebuilds the table).
     slug: text("slug").notNull(),
     title: text("title").notNull(),
     summary: text("summary").notNull().default(""),
@@ -72,7 +74,6 @@ export const courses = sqliteTable(
       sql`${table.status} = 'draft' or (${table.categoryId} is not null and ${table.publishedAt} is not null)`,
     ),
     check("courses_version", sql`${table.version} >= 1`),
-    uniqueIndex("courses_slug_unique").on(table.slug),
     index("courses_catalog_idx").on(table.status, table.categoryId),
   ],
 );
@@ -117,11 +118,11 @@ export const lessons = sqliteTable(
     durationSeconds: integer("duration_seconds").notNull(),
     videoSource: text("video_source", { enum: VIDEO_SOURCES }),
     videoRef: text("video_ref"),
-    // Lesson address inside its course (/courses/<course>/<slug>, M16). Unique per course, removed lessons too, so
-    // an old address never points at another lesson.
+    // Hidden, like courses.slug: written from the title, not unique, never shown (decision 0054).
     slug: text("slug").notNull(),
-    // Set when the lesson first becomes public (M16). From then on the slug can't change (trigger in 0013).
-    slugLockedAt: integer("slug_locked_at"),
+    // The column slug_locked_at is still in the database but not here, so no query names it: part B's migration 0016
+    // drops it while this code is live (migrations run before the new code, server/AGENTS.md). The 0015 snapshot still
+    // lists it, so `pnpm db:generate` writes that drop.
     // Search snippet, up to 160 characters. Empty means the first paragraph is used.
     description: text("description").notNull().default(""),
     // Markdown (Comark syntax), checked against the allowlist on every save (markdown.rules.ts, decision 0046).
@@ -160,7 +161,6 @@ export const lessons = sqliteTable(
     check("lessons_version", sql`${table.version} >= 1`),
     // Target of the questions' two-column key.
     unique("lessons_course_id_unique").on(table.courseId, table.id),
-    uniqueIndex("lessons_course_slug_unique").on(table.courseId, table.slug),
     index("lessons_section_sort_idx").on(table.sectionId, table.sortOrder).where(sql`${table.removedAt} is null`),
     index("lessons_course_live_idx").on(table.courseId).where(sql`${table.removedAt} is null`),
   ],

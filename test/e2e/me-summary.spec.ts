@@ -13,7 +13,7 @@ test("me.summary: a visitor is signed out; a learner sees their progress, streak
   // A visitor: 200 and signed out, not an error.
   const visitor = await request.post(`${HOST}/rpc/me/summary`, {
     headers: { origin: HOST, "content-type": "application/json" },
-    data: { json: { courseSlugs: [course.slug] } },
+    data: { json: { courseIds: [course.courseId] } },
   });
   expect(visitor.status()).toBe(200);
   expect(await visitor.json()).toEqual({ json: { signedIn: false } });
@@ -36,18 +36,18 @@ test("me.summary: a visitor is signed out; a learner sees their progress, streak
   // Start the course and finish one of its two readings. A seeded account has no profile row (no sign-up hook), and
   // the summary never makes one, so open it the way the settings page does.
   const rpc = rpcAs(learner, HOST);
-  expect(await rpc.me.summary({ courseSlugs: [] })).toMatchObject({ signedIn: true, profile: null });
+  expect(await rpc.me.summary({ courseIds: [] })).toMatchObject({ signedIn: true, profile: null });
   const profile = await rpc.profile.get();
   const [first] = course.lessonIds;
-  await rpc.learn.openLesson({ courseSlug: course.slug, lessonId: first! });
+  await rpc.learn.openLesson({ courseId: course.courseId, lessonId: first! });
   await rpc.progress.completeDocument({ lessonId: first! });
 
-  const summary = await rpc.me.summary({ courseSlugs: [course.slug, "not-a-real-course"] });
+  const summary = await rpc.me.summary({ courseIds: [course.courseId, "01890000-0000-7000-8000-000000000000"] });
   expect(summary).toMatchObject({
     signedIn: true,
     points: { currentStreak: 1 },
-    continueLearning: { slug: course.slug, lessonId: first, percentDone: 50 },
-    courses: [{ slug: course.slug, lessonCount: 2, completedCount: 1, percentDone: 50, examStatus: "locked" }],
+    continueLearning: { courseId: course.courseId, lessonId: first, percentDone: 50 },
+    courses: [{ courseId: course.courseId, lessonCount: 2, completedCount: 1, percentDone: 50, examStatus: "locked" }],
   });
   if (!summary.signedIn) throw new Error("expected a signed-in summary");
   expect(summary.points!.totalPoints).toBeGreaterThan(0);
@@ -58,7 +58,7 @@ test("me.summary: a visitor is signed out; a learner sees their progress, streak
   expect(summary.points).toEqual({ totalPoints: myLearning.points!.totalPoints, currentStreak: myLearning.points!.currentStreak });
   const raw = await learner.request.post(`${HOST}/rpc/me/summary`, {
     headers: { origin: HOST, "content-type": "application/json" },
-    data: { json: { courseSlugs: [] } },
+    data: { json: { courseIds: [] } },
   });
   expect(raw.status()).toBe(200);
   expect(raw.headers()["cache-control"]).toBe("private, no-store");
@@ -78,10 +78,10 @@ test("me.summary: a visitor is signed out; a learner sees their progress, streak
   }
   const alert = learner.getByRole("alert").filter({ hasText: "Couldn’t load your certificates" });
   await expect(alert).toBeVisible();
-  await expect(learner.getByTestId(`my-course-${course.slug}`)).toContainText("1 of 2 lessons done");
+  await expect(learner.getByTestId(`my-course-${course.courseId}`)).toContainText("1 of 2 lessons done");
   await alert.getByRole("button", { name: "Try again" }).click();
   await expect(alert).toHaveCount(0);
   await expect(learner.getByRole("heading", { name: "No certificates yet" })).toBeVisible();
-  await expect(learner.getByTestId(`my-course-${course.slug}`).getByRole("link", { name: "Continue" })).toBeVisible();
+  await expect(learner.getByTestId(`my-course-${course.courseId}`).getByRole("link", { name: "Continue" })).toBeVisible();
   await context.close();
 });

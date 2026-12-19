@@ -15,7 +15,7 @@ import type { QuizDraft, QuizDraftEntry } from "./quiz-answers";
 // closes it at the deadline with the saved answers.
 
 const props = defineProps<{
-  courseSlug: string;
+  courseId: string;
   openTry: ExamOpenTry;
   serverNow: number;
 }>();
@@ -109,7 +109,7 @@ async function submit(options: { timeUp?: boolean } = {}) {
       submitting.value = false;
       return;
     }
-    const view = await rpc.exam.submit({ courseSlug: props.courseSlug, tryId: props.openTry.id });
+    const view = await rpc.exam.submit({ courseId: props.courseId, tryId: props.openTry.id });
     window.scrollTo({ top: 0, behavior: "smooth" });
     emit("finished", view);
   } catch (error) {

@@ -5,17 +5,19 @@ import { account, user } from "#server/db/schema/auth";
 import { listCourses } from "#server/features/courses/courses.service";
 import { createTestDb } from "#server/testing/db";
 import { DEV_ACCOUNTS, DEV_PASSWORD, seedDevData } from "#server/dev/seed";
+import { courseHref } from "#shared/utils/lesson-pages";
 
 const NOW = Date.parse("2026-12-15T00:00:00Z");
 
 it("makes both accounts able to sign in and publishes the courses, and a second run changes no data", { timeout: 30_000 }, async () => {
   const { db } = await createTestDb();
   const first = await seedDevData({ db, now: NOW });
-  expect(first.courses).toEqual([{ slug: "web-development-basics", created: true }]);
+  const [course] = first.courses;
+  expect(first.courses).toEqual([{ id: course!.id, title: "Web Development Basics", href: courseHref(course!.id), created: true }]);
 
   const second = await seedDevData({ db, now: NOW });
-  expect(second.courses).toEqual([{ slug: "web-development-basics", created: false }]);
-  expect(await listCourses({ db })).toMatchObject([{ slug: "web-development-basics", status: "published" }]);
+  expect(second.courses).toEqual([{ ...course, created: false }]);
+  expect(await listCourses({ db })).toMatchObject([{ id: course!.id, status: "published" }]);
   expect(await db.select().from(user)).toHaveLength(2);
   expect(await db.select().from(account)).toHaveLength(2);
 

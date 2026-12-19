@@ -6,7 +6,6 @@ import type { LessonFrontMatter } from "#shared/documents/lesson-file";
 
 export interface ImportCurrent {
   title: string;
-  slug: string;
   description: string;
   /** The length in the form now. */
   durationSeconds: number;
@@ -22,12 +21,14 @@ export interface ImportOptions {
   current: ImportCurrent;
 }
 
-/** The values the form takes from the file. */
+/**
+ * The values the form takes from the file. A `slug` line is never applied: the site makes the address (decision 0054),
+ * so Save never sends one.
+ */
 export function importedFields(options: ImportOptions) {
   const { frontMatter, current } = options;
   return {
     title: frontMatter.title,
-    slug: frontMatter.slug ?? current.slug,
     description: frontMatter.description ?? current.description,
     durationSeconds:
       frontMatter.minutes === undefined
@@ -41,17 +42,29 @@ export interface ImportVersionOptions {
   fileVersion: number | undefined;
   /** The version the page was filled from. */
   loadedVersion: number;
+  /** The author pressed Replace anyway for an older file: load it against the page's own version. */
+  replaceAnyway?: boolean;
 }
 
 /**
  * The version Save sends after an import (expectedVersion). The file's version guards its body. The fields the file
  * leaves out keep the page's values, so the page's version must guard them too: the lower of the two. A file from an
- * older version gets the 409; so does a file newer than the page, which would otherwise put the page's older slug,
+ * older version gets the 409; so does a file newer than the page, which would otherwise put the page's older
  * description or length back over the newer ones without a word.
+ *
+ * Replace anyway (an older file the author chose to put over the lesson) uses the page's own version, never the file's:
+ * Save still gets 409 if the lesson changed after the page opened.
  */
 export function importVersion(options: ImportVersionOptions) {
+  const { fileVersion, loadedVersion, replaceAnyway = false } = options;
+  if (replaceAnyway || fileVersion === undefined) return loadedVersion;
+  return Math.min(fileVersion, loadedVersion);
+}
+
+/** The file was written from an older version of the lesson than the page holds. */
+export function isOlderFile(options: ImportVersionOptions) {
   const { fileVersion, loadedVersion } = options;
-  return fileVersion === undefined ? loadedVersion : Math.min(fileVersion, loadedVersion);
+  return fileVersion !== undefined && fileVersion < loadedVersion;
 }
 
 /** What the review says about the file's version, or null when it matches the page (or the file has none). */
@@ -59,9 +72,16 @@ export function versionNote(options: ImportVersionOptions) {
   const { fileVersion, loadedVersion } = options;
   if (fileVersion === undefined || fileVersion === loadedVersion) return null;
   if (fileVersion < loadedVersion) {
-    return `This file was exported from version ${fileVersion}; the lesson is at version ${loadedVersion}. Save will be refused, so the newer changes aren't lost. To replace them with this file, remove the version line from the file and import it again.`;
+    return "This file is older than the lesson: the lesson was changed after the file was written. To put this file over the lesson as it is on this page, press Replace anyway, or Cancel to keep the lesson.";
   }
-  return `This file was exported from version ${fileVersion}, newer than this page (version ${loadedVersion}). Save will be refused if the lesson changed since the page opened: reload the page, then import the file again.`;
+  return "This file is newer than this page. If the lesson changed after you opened the page, Save will be refused: reload the page, then import the file again.";
+}
+
+/** The file has a slug line. It is never applied: the site makes the address (decision 0054). */
+export const IGNORED_SLUG_NOTE = "The slug line is ignored: the site makes the address.";
+
+export function hasSlugLine(frontMatter: LessonFrontMatter) {
+  return frontMatter.slug !== undefined;
 }
 
 export type ImportStatus = "changed" | "same" | "kept";
@@ -87,14 +107,13 @@ function row(options: { label: string; from: string; to: string; present: boolea
   return { label, status: from === to ? "same" : "changed", from, to };
 }
 
-/** The review's rows: title, slug, description, length and text, each changed, the same, or kept (not in the file). */
+/** The review's rows: title, description, length and text, each changed, the same, or kept (not in the file). */
 export function describeImport(options: ImportOptions): ImportRow[] {
   const { frontMatter, body, current } = options;
   const next = importedFields(options);
   const text = (value: string) => (value === "" ? "(empty)" : value);
   return [
     row({ label: "Title", from: current.title, to: next.title, present: true }),
-    row({ label: "Slug", from: current.slug, to: next.slug, present: frontMatter.slug !== undefined }),
     row({ label: "Description", from: text(current.description), to: text(next.description), present: frontMatter.description !== undefined }),
     row({ label: "Length", from: minutesText(current.durationSeconds), to: minutesText(next.durationSeconds), present: frontMatter.minutes !== undefined }),
     {

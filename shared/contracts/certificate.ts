@@ -25,7 +25,7 @@ export const certificateVerifyViewSchema = v.object({
   courseTitle: v.string(),
   issuedAt: v.number(),
   /** The course page for "Earn your own certificate": null unless the course is published (owner's decision, Dec 12). */
-  courseSlug: v.nullable(v.string()),
+  courseId: v.nullable(v.string()),
 });
 
 /** One certificate on My learning, newest first. */

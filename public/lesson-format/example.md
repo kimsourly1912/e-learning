@@ -1,7 +1,6 @@
 ---
 format: lesson/v1
 title: "Every block of lesson/v1"
-slug: lesson-format-example
 description: "An example lesson file that uses every block."
 minutes: 5
 ---
