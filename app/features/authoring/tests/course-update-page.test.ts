@@ -9,7 +9,7 @@ import ReviewPage from "~/pages/author/courses/[id]/review.vue";
 // it under a banner; Review lists what changes and publishes the version it described.
 
 const rpc = vi.hoisted(() => ({
-  course: { get: vi.fn(), update: vi.fn(), unpublish: vi.fn() },
+  course: { get: vi.fn(), update: vi.fn(), unpublish: vi.fn(), publish: vi.fn() },
   category: { list: vi.fn() },
   courseUpdate: { start: vi.fn(), get: vi.fn(), review: vi.fn(), publish: vi.fn(), discard: vi.fn() },
 }));
@@ -83,6 +83,7 @@ describe("a published course without an update", () => {
   it("is read-only: Start update is there, nothing can be added, and the details form is off", async () => {
     const wrapper = await openCourse(null);
     expect(wrapper.find("[data-testid=read-only-notice]").exists()).toBe(true);
+    expect(wrapper.get("[data-testid=read-only-notice]").text()).toContain("This course is published");
     expect(wrapper.find("[data-testid=update-banner]").exists()).toBe(false);
     expect(wrapper.get("[data-testid=save-bar]").attributes("style")).toContain("display: none");
     expect(wrapper.text()).not.toContain("Add section");
@@ -135,27 +136,57 @@ describe("a course with an open update", () => {
     expect(rpc.course.unpublish).toHaveBeenCalledWith({ id: COURSE_ID, expectedVersion: 2 });
   });
 
-  it("Discard reads the update's version now, asks first, and sends that version", async () => {
+  it("Discard asks first and sends the version the page loaded, not a fresher one", async () => {
     const wrapper = await openCourse(UPDATE);
-    rpc.courseUpdate.get.mockResolvedValue({ ...UPDATE, version: 9 });
     confirm.mockResolvedValueOnce(false);
     await wrapper.get("[data-testid=update-discard]").trigger("click");
     await flushPromises();
     expect(rpc.courseUpdate.discard).not.toHaveBeenCalled();
+    // The update moved on in another tab: the page must not read that version and discard it unseen.
+    rpc.courseUpdate.get.mockResolvedValue({ ...UPDATE, version: 9 });
     confirm.mockResolvedValueOnce(true);
     rpc.courseUpdate.discard.mockResolvedValue(courseView(null));
     rpc.course.get.mockResolvedValue(courseView(null));
     await wrapper.get("[data-testid=update-discard]").trigger("click");
     await flushPromises();
     expect(confirm).toHaveBeenLastCalledWith(expect.objectContaining({ title: "Discard this update?", confirmLabel: "Discard update" }));
-    expect(rpc.courseUpdate.discard).toHaveBeenCalledWith({ courseId: COURSE_ID, expectedVersion: 9 });
+    expect(rpc.courseUpdate.get).not.toHaveBeenCalled();
+    expect(rpc.courseUpdate.discard).toHaveBeenCalledWith({ courseId: COURSE_ID, expectedVersion: 5 });
     expect(wrapper.find("[data-testid=update-banner]").exists()).toBe(false);
     expect(wrapper.find("[data-testid=read-only-notice]").exists()).toBe(true);
   });
 
+  it("Discard on 409 VERSION_CONFLICT discards nothing, loads the course and says to check it first", async () => {
+    const wrapper = await openCourse(UPDATE);
+    confirm.mockResolvedValueOnce(true);
+    rpc.courseUpdate.discard.mockRejectedValueOnce(conflict());
+    rpc.course.get.mockResolvedValue(courseView({ ...UPDATE, version: 9 }));
+    await wrapper.get("[data-testid=update-discard]").trigger("click");
+    await flushPromises();
+    expect(toasts.add).toHaveBeenCalledWith(expect.objectContaining({ title: "This update changed in another tab. Check it, then discard again." }));
+    expect(wrapper.find("[data-testid=update-banner]").exists()).toBe(true);
+    // Pressing again sends the version the page just loaded.
+    confirm.mockResolvedValueOnce(true);
+    rpc.courseUpdate.discard.mockResolvedValue(courseView(null));
+    await wrapper.get("[data-testid=update-discard]").trigger("click");
+    await flushPromises();
+    expect(rpc.courseUpdate.discard).toHaveBeenLastCalledWith({ courseId: COURSE_ID, expectedVersion: 9 });
+  });
+
+  it("an unpublished course with an update shows Publish again, which sends the live version", async () => {
+    rpc.course.get.mockResolvedValue({ ...courseView(UPDATE), status: "unpublished" });
+    const wrapper = await mountSuspended(CoursePage, { route: `/author/courses/${COURSE_ID}` });
+    await flushPromises();
+    rpc.course.publish.mockResolvedValue({ ...courseView(UPDATE), status: "published" });
+    await wrapper.get("[data-testid=publish-again]").trigger("click");
+    await flushPromises();
+    expect(rpc.course.publish).toHaveBeenCalledWith({ id: COURSE_ID, expectedVersion: 2 });
+  });
+
   it("Discard on an update that is already gone says so and loads the course", async () => {
     const wrapper = await openCourse(UPDATE);
-    rpc.courseUpdate.get.mockRejectedValue(new ORPCError("UPDATE_NOT_FOUND", { status: 404 }));
+    confirm.mockResolvedValueOnce(true);
+    rpc.courseUpdate.discard.mockRejectedValue(new ORPCError("UPDATE_NOT_FOUND", { status: 404 }));
     rpc.course.get.mockResolvedValue(courseView(null));
     await wrapper.get("[data-testid=update-discard]").trigger("click");
     await flushPromises();
@@ -171,6 +202,15 @@ async function openReview() {
   await flushPromises();
   return wrapper;
 }
+
+describe("an unpublished course without an update", () => {
+  it("the read-only notice says unpublished", async () => {
+    rpc.course.get.mockResolvedValue({ ...courseView(null), status: "unpublished" });
+    const wrapper = await mountSuspended(CoursePage, { route: `/author/courses/${COURSE_ID}` });
+    await flushPromises();
+    expect(wrapper.get("[data-testid=read-only-notice]").text()).toContain("This course is unpublished");
+  });
+});
 
 describe("Review", () => {
   it("lists what changes in plain words, the exam pool before and after, the warning and the course-file hint", async () => {
@@ -195,6 +235,17 @@ describe("Review", () => {
     await flushPromises();
     expect(rpc.courseUpdate.publish).toHaveBeenCalledWith({ courseId: COURSE_ID, expectedVersion: 5 });
     expect(navigate).toHaveBeenCalledWith(`/author/courses/${COURSE_ID}`);
+  });
+
+  it("Publish update is off while the review lists problems, with the reason shown, and does not call the server", async () => {
+    rpc.course.get.mockResolvedValue(courseView(UPDATE));
+    rpc.courseUpdate.review.mockResolvedValue({ ...REVIEW, problems: ["EXAM_POOL_TOO_SMALL"] });
+    const wrapper = await mountSuspended(ReviewPage, { route: `/author/courses/${COURSE_ID}/review` });
+    await flushPromises();
+    expect(wrapper.get("[data-testid=publish-update]").attributes("disabled")).toBeDefined();
+    expect(wrapper.get("[data-testid=publish-update-reason]").text()).toContain("Needs fixing");
+    await wrapper.get("[data-testid=publish-update]").trigger("click");
+    expect(rpc.courseUpdate.publish).not.toHaveBeenCalled();
   });
 
   it("on 409 VERSION_CONFLICT loads the review again and asks the author to check it", async () => {

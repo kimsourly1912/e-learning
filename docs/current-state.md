@@ -1,6 +1,6 @@
 # Current state
 
-Rewritten at the end of each milestone. Last update: M23 part B, private updates UI (2026-12-19). Under 12 KB. The record up to M11 is in
+Last update: M23 UI fixes (2026-12-19). Under 12 KB. The record up to M11 is in
 [history.md](history.md), an archive: grep it only for old detail.
 
 ## Built
@@ -85,8 +85,9 @@ Rewritten at the end of each milestone. Last update: M23 part B, private updates
 - **Private updates (M23):** [0050](decisions/0050-review-private-course-updates-before-publishing.md),
   [0059](decisions/0059-private-course-updates-in-update-tables.md). A course that has left draft is edited only in its
   update (`course_updates`, `update_*`, same ids): `courseUpdate.*`. UI: read-only course + Start update,
-  `CourseUpdateBanner`, `/author/courses/:id/review`, `useCourseUpdateGate` (lesson, exam pages). `course.version` is
-  the update's; `liveVersion` for Start, Unpublish, Publish again, Delete. Spec: `course-update.spec`.
+  `CourseUpdateBanner`, `/author/courses/:id/review`, `useCourseUpdateGate`, `LessonReadOnlyView`. `course.version` is
+  the update's; `liveVersion` for Start, Unpublish, Publish again, Delete. Discard sends the loaded version (409: reload).
+  No course-level preview yet (open-questions.md). Spec: `course-update.spec`.
 - **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0019` in `server/db/migrations/sqlite/`.
 
 ## Waiting on the owner
@@ -109,7 +110,6 @@ Rewritten at the end of each milestone. Last update: M23 part B, private updates
 ## Known gaps and notes
 
 - The catalog isn't paginated.
-
 Rules and traps:
 
 - drizzle-orm 0.45's D1 batch crashes on raw SQL with bound parameters (0012): use query builders.

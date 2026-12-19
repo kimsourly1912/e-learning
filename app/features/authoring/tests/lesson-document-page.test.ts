@@ -366,7 +366,7 @@ describe("lesson page: a course that has left draft (M23)", () => {
     const wrapper = await open();
     expect(wrapper.get("[data-testid=lesson-needs-update]").text()).toContain("Start an update");
     expect(wrapper.find("[data-testid=lesson-title]").exists()).toBe(false);
-    expect(rpc.lesson.get).not.toHaveBeenCalled();
+    expect(wrapper.findComponent({ name: "UEditor" }).exists()).toBe(false);
   });
 
   it("with an open update opens the editor under the update banner", async () => {
@@ -375,5 +375,17 @@ describe("lesson page: a course that has left draft (M23)", () => {
     expect(wrapper.find("[data-testid=update-banner]").exists()).toBe(true);
     expect(wrapper.find("[data-testid=lesson-needs-update]").exists()).toBe(false);
     expect(wrapper.find("[data-testid=lesson-title]").exists()).toBe(true);
+  });
+});
+
+describe("a lesson of a published course without an update", () => {
+  it("shows the live content read-only under the Start an update notice, with no editor", async () => {
+    rpc.course.get.mockResolvedValue({ status: "published", update: null });
+    const wrapper = await open();
+    expect(wrapper.get("[data-testid=lesson-needs-update]").text()).toContain("This course is published");
+    const view = wrapper.get("[data-testid=lesson-read-only]");
+    expect(view.text()).toContain("Reading");
+    expect(rpc.lesson.previewDocument).toHaveBeenCalledWith({ id: LESSON_ID, documentBody: "## Hello\n" });
+    expect(wrapper.findComponent({ name: "UEditor" }).exists()).toBe(false);
   });
 });
