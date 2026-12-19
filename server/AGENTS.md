@@ -9,6 +9,8 @@
   Deploys apply migrations before the new code goes live, so each migration must work with the code
   still live: add tables and nullable or defaulted columns; rename or drop only after a deploy that
   stopped using them.
+- drizzle-kit adds an unneeded rebuild of the `courses` table to new migrations. A rebuild on D1 acts on every table
+  that points at `courses`, so remove it by hand and say why in a comment, as `0018_api_keys.sql` does.
 - Undo a bad deploy: re-run the deploy of the last good commit, or `wrangler rollback` for the code
   (migrations stay applied, hence the rule above); for data, `wrangler d1 time-travel restore` (D1 Time
   Travel: any minute of the last 30 days, 7 on Workers Free).

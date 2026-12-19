@@ -8,6 +8,8 @@ import NewCourseForm from "../NewCourseForm.vue";
 
 const rpc = vi.hoisted(() => ({ course: { get: vi.fn(), create: vi.fn(), update: vi.fn() }, category: { list: vi.fn() } }));
 vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));
+const confirm = vi.hoisted(() => vi.fn());
+vi.mock("~/utils/confirm", () => ({ useConfirm: () => confirm }));
 mockNuxtImport("useToast", () => () => ({ add: vi.fn() }));
 
 const COURSE_ID = "11111111-1111-4111-8111-111111111111";
@@ -44,6 +46,36 @@ async function openCourse(status: "draft" | "published") {
   await flushPromises();
   return wrapper;
 }
+
+describe("Replace from course file (M22)", () => {
+  it.each(["published", "unpublished"] as const)("has no button on a %s course", async (status) => {
+    rpc.course.get.mockResolvedValue({ ...courseView("published"), status });
+    const wrapper = await mountSuspended(CoursePage, { route: `/author/courses/${COURSE_ID}` });
+    await flushPromises();
+    expect(wrapper.find("[data-testid=course-replace-open]").exists()).toBe(false);
+  });
+
+  it("has the button on a draft", async () => {
+    const wrapper = await openCourse("draft");
+    expect(wrapper.get("[data-testid=course-replace-open]").text()).toBe("Replace from course file");
+  });
+
+  it("asks first with the exact warning, and opens the file step only after a yes", async () => {
+    const wrapper = await openCourse("draft");
+    confirm.mockResolvedValueOnce(false);
+    await wrapper.get("[data-testid=course-replace-open]").trigger("click");
+    await flushPromises();
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({
+      description: "This replaces all lessons, quizzes and exam questions in this draft. The course address stays the same.",
+    }));
+    expect(document.body.querySelector("[data-testid=course-replace-file]")).toBeNull();
+    confirm.mockResolvedValueOnce(true);
+    await wrapper.get("[data-testid=course-replace-open]").trigger("click");
+    await flushPromises();
+    expect(document.body.querySelector("[data-testid=course-replace-file]")).not.toBeNull();
+    wrapper.unmount();
+  });
+});
 
 describe("New course", () => {
   it("asks for a title only: no slug box", async () => {

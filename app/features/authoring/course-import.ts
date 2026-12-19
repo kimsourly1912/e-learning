@@ -39,6 +39,18 @@ export function importErrorMessage(code: string) {
   return IMPORT_ERROR_MESSAGES[code] ?? null;
 }
 
+/** What "Replace from course file" (M22) says for the errors an import doesn't have. */
+const REPLACE_ERROR_MESSAGES: Record<string, string> = {
+  COURSE_NOT_FOUND: "This course no longer exists.",
+  COURSE_NOT_DRAFT: "This course is no longer a draft, so it can't be replaced. Only drafts can be replaced from a file.",
+  COURSE_HAS_LEARNERS: "Learners have used this course, so its lessons can't be replaced.",
+  VERSION_CONFLICT: "This course changed in another tab or window. Nothing was replaced.",
+};
+
+export function replaceErrorMessage(code: string) {
+  return REPLACE_ERROR_MESSAGES[code] ?? importErrorMessage(code);
+}
+
 /** Shown in the dialog when the upload never reached the server. Nothing was imported. */
 export const IMPORT_OFFLINE_MESSAGE = "Check your connection and try again.";
 

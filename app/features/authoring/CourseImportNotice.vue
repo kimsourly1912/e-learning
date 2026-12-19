@@ -9,6 +9,7 @@ const props = defineProps<{ courseId: string }>();
 
 const pending = useImportNotes();
 const notice = computed(() => (pending.value?.courseId === props.courseId ? importNotice(pending.value.notes) : null));
+const title = computed(() => (pending.value?.replaced ? "Replaced from the course file" : "Imported as a draft"));
 const long = computed(() => (notice.value?.ignoredFiles.length ?? 0) > IGNORED_FILES_SHOWN_OPEN);
 const ignoredOpen = ref(false);
 
@@ -23,7 +24,7 @@ function dismiss() {
     color="info"
     variant="subtle"
     icon="i-lucide-file-check"
-    title="Imported as a draft"
+    :title="title"
     close
     class="mb-4"
     data-testid="course-import-notice"
