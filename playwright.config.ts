@@ -24,6 +24,10 @@ const NO_GOOGLE_ADS = `--host-resolver-rules=${GOOGLE_AD_HOSTS.map((host) => `MA
 
 export default defineConfig<ConfigOptions>({
   testDir: "test/e2e",
+  // Tests share no state (each makes its own users and courses), so `--shard` can split a file's tests across
+  // runners. Without this a shard takes whole files and one big spec decides the wall time. The worker count is
+  // unchanged.
+  fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? "github" : "list",

@@ -1,12 +1,12 @@
 name: Deploy staging
 
-# Merging to main deploys staging (the app Worker and the nightly backup Worker), once CI has passed on that commit.
+# Merging to main deploys staging (the app Worker and the nightly backup Worker). CI does not run again after the merge:
+# the pull request's CI already tested this code, because the main ruleset requires up-to-date branches (decision 0055).
+# A direct push to main would deploy untested code.
 # A successful run then starts "Deploy production", which waits for the owner's approval.
 # Needs the GitHub environment "staging" with secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
+  push:
     branches: [main]
 
 permissions:
@@ -22,21 +22,18 @@ env:
 
 jobs:
   deploy:
-    # Only a CI run for a push to main in this repository: a fork's run must never reach the secrets.
-    if: >-
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_repository.full_name == github.repository
+    # Only this repository: a fork must never reach the secrets. (A push to main can't come from a fork.)
+    if: github.repository == 'kimsourly1912/e-learning'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment:
       name: staging
       url: https://staging.learn.angder.app
     steps:
-      # The exact commit CI tested, not whatever main is now.
+      # The exact commit that was pushed, not whatever main is now.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

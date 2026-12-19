@@ -37,7 +37,7 @@ jobs:
       name: production
       url: https://learn.angder.app
     steps:
-      # The exact commit CI tested and staging runs, not whatever main is now.
+      # The exact commit staging deployed (the head_sha of the Deploy staging run), not whatever main is now.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.workflow_run.head_sha }}

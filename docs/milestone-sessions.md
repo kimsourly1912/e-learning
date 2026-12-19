@@ -24,7 +24,7 @@ Build part A (server) of milestone M<N> from docs/plan.md: "<milestone title>".
 4. Work on branch m<N>-<short-name>. Open a draft pull request. Never merge, never push to main.
 5. If the spec or data model doesn't answer something, add it to docs/open-questions.md and ask me. Don't guess a
    product rule.
-6. Finish with `pnpm check` passing and CI green. End the pull request description with a "Handoff to part B"
+6. Finish with `pnpm check` passing and CI green. Don't run e2e here; CI does. End the pull request description with a "Handoff to part B"
    section of 40 lines or fewer: each procedure (name, policy, input, output, errors), what each page must show,
    the e2e "Done when" checks still to build, and anything open. Don't update docs/current-state.md yet.
 ```
@@ -40,8 +40,8 @@ Build part B (UI) of milestone M<N> from docs/plan.md, on branch m<N>-<short-nam
    handoff and the contracts in shared/contracts/ don't answer a question.
 2. Build the pages and feature UI, their component tests, and the e2e "Done when" checks.
 3. Never merge, never push to main. Product questions go to docs/open-questions.md, then ask me.
-4. Finish with `pnpm check` and the full `pnpm test:e2e` passing, CI green, docs/current-state.md updated in place,
-   and the pull request's Before and After filled in.
+4. Finish with `pnpm check` passing and CI green (CI runs the full e2e in shards; don't run it in a cloud session),
+   docs/current-state.md updated in place, and the pull request's Before and After filled in.
 ```
 
 ## Single session
@@ -54,7 +54,8 @@ Build milestone M<N> from docs/plan.md: "<milestone title>".
 3. Work on branch m<N>-<short-name>. Open a draft pull request. Never merge, never push to main.
 4. If the spec or data model doesn't answer something, add it to docs/open-questions.md and ask me. Don't guess a
    product rule.
-5. Finish with CI green, every "Done when" check passing, and docs/current-state.md updated in place.
+5. Finish with `pnpm check` passing, CI green (it runs every "Done when" e2e check; don't run e2e in a cloud
+   session), and docs/current-state.md updated in place.
 ```
 
 ## Which model

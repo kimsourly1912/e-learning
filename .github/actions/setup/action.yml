@@ -1,0 +1,21 @@
+name: Set up the project
+description: Node, pnpm (store cached) and the locked dependencies. Run it after actions/checkout.
+
+runs:
+  using: composite
+  steps:
+    # pnpm version comes from "packageManager" in package.json. Corepack must be on before setup-node asks pnpm
+    # for its store path (the pnpm cache).
+    - name: Enable pnpm
+      shell: bash
+      run: corepack enable
+
+    # Actions are pinned by commit. The comment shows the tag the commit had when pinned.
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24
+        cache: pnpm
+
+    - name: Install
+      shell: bash
+      run: pnpm install --frozen-lockfile

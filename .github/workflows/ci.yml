@@ -1,11 +1,16 @@
 name: CI
 
+# Runs on the pull request only, not again after the merge (decision 0055). The main ruleset requires the checks
+# "Check" and "e2e" and "Require branches to be up to date before merging", so the commit that lands on main is
+# the code CI already tested. workflow_dispatch is for a manual run.
+#
+# The work is split into parallel jobs (decision 0055). "Check" and "e2e" at the end only collect the results, so
+# the ruleset keeps two stable names while the jobs behind them can change.
 on:
   pull_request:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
-# Read-only token: CI only reads the code. Deploys run in deploy-staging.yml after CI passes on main.
+# Read-only token: CI only reads the code. Deploys run in deploy-staging.yml when a pull request merges to main.
 permissions:
   contents: read
 
@@ -17,25 +22,17 @@ env:
   WRANGLER_SEND_METRICS: "false"
 
 jobs:
-  check:
+  # Lint, typecheck, dependency audit and the backup Worker bundle. Only static checks; no test runs here.
+  static:
+    name: Lint, typecheck, audit
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
-      # Actions are pinned by commit. The comment shows the tag the commit had when pinned.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-
-      # pnpm version comes from "packageManager" in package.json.
-      - name: Enable pnpm
-        run: corepack enable
-
-      - name: Install
-        run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
 
       - name: Lint
         run: pnpm lint
@@ -46,39 +43,84 @@ jobs:
       - name: Audit
         run: pnpm audit --audit-level high
 
-      # Unit, server (SQLite and local D1 through wrangler) and component tests.
-      - name: Test
-        run: pnpm test
-
       # The backup Worker bundles for both environments. Needs no Cloudflare credentials; nothing is deployed.
       - name: Bundle backup Worker
         run: |
           pnpm exec wrangler deploy --config wrangler.backup.jsonc --env staging --dry-run --outdir "$RUNNER_TEMP/backup-staging"
           pnpm exec wrangler deploy --config wrangler.backup.jsonc --env production --dry-run --outdir "$RUNNER_TEMP/backup-production"
 
-  e2e:
+  # Unit, server (SQLite) and component tests: the same set as `pnpm test:fast`.
+  test-fast:
+    name: Unit, server and component tests
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/setup
+
+      - name: Test
+        run: pnpm test:fast
+
+  # The slow project: the same scenarios on local D1 (Miniflare through wrangler). Split by test file across runners.
+  # With 12 files, 3 shards keep each runner busy for about a minute.
+  test-d1:
+    name: D1 tests (${{ matrix.shard }}/3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: 24
+          persist-credentials: false
 
-      - name: Enable pnpm
-        run: corepack enable
+      - uses: ./.github/actions/setup
 
-      # The certificate e2e renders the PDF with pdftoppm to read its QR code. The runner image has it; this keeps the job from breaking if that changes.
-      - name: PDF tools
-        run: command -v pdftoppm || (sudo apt-get update && sudo apt-get install -y poppler-utils)
+      - name: Test
+        run: pnpm vitest run --project d1 --shard=${{ matrix.shard }}/3
 
-      - name: Install
-        run: pnpm install --frozen-lockfile
+  # Must stay named exactly "Check": the main ruleset requires it. It passes only if every job above passed. A skipped
+  # or cancelled job counts as a failure.
+  check:
+    name: Check
+    if: always()
+    needs: [static, test-fast, test-d1]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: All jobs passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          for result in $RESULTS; do
+            [ "$result" = "success" ] || exit 1
+          done
 
-      # Builds the Worker with the staging bindings. Needs no Cloudflare credentials; nothing is deployed.
+  # Each shard has its own runner, its own `wrangler dev` and its own local D1, so shards never share a database.
+  # Each shard builds the Worker itself (about 45 s; no Cloudflare credentials, nothing is deployed). A separate build
+  # job that handed `.output` to the shards was measured slower: the shards waited for its runner, install and build
+  # before they could start their own.
+  e2e-shard:
+    name: e2e shard ${{ matrix.shard }}/4
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+
       - name: Build (staging config)
         run: pnpm build
         env:
@@ -109,10 +151,15 @@ jobs:
         if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: pnpm exec playwright install-deps chromium-headless-shell
 
+      # The certificate e2e renders the PDF with pdftoppm to read its QR code. The runner image may not have it. The
+      # step before just ran apt-get update, so install without updating again; fall back to an update if that fails.
+      - name: PDF tools
+        run: command -v pdftoppm || sudo apt-get install -y --no-install-recommends poppler-utils || (sudo apt-get update && sudo apt-get install -y poppler-utils)
+
       # Runs the built Worker under `wrangler dev` in local mode (local D1, no Cloudflare login).
       # E2E_NETWORK: the account flow calls Turnstile's siteverify with Cloudflare's public test secret.
       - name: End-to-end tests
-        run: pnpm test:e2e
+        run: pnpm test:e2e --shard=${{ matrix.shard }}/4
         env:
           E2E_NETWORK: "1"
 
@@ -121,3 +168,20 @@ jobs:
       - name: Page snapshots of failed tests
         if: failure()
         run: find test-results -name error-context.md -print -exec cat {} \; 2>/dev/null | head -n 400 || true
+
+  # Must stay named exactly "e2e": the main ruleset requires it. It passes only if every shard passed.
+  e2e:
+    name: e2e
+    if: always()
+    needs: [e2e-shard]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: All shards passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          for result in $RESULTS; do
+            [ "$result" = "success" ] || exit 1
+          done
