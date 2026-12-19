@@ -340,8 +340,10 @@ async function prepareCourse(options: { bytes: Uint8Array }): Promise<Preparatio
     problems.push({ code: "LIMIT_EXCEEDED", message: `The lessons show images ${uploads.size} times (each lesson keeps its own copy). One import takes at most ${COURSE_FILE_LIMITS.imageUses}.` });
   }
 
+  // With problems the walk above stopped early (a broken course.json names no lesson, a missing cover is never read), so
+  // `used` is incomplete and would list files that are fine. Say nothing about unused files until the file passes.
+  if (problems.length > 0 || !manifest) return { problems, course: null, ignoredFiles: [] };
   const ignored = ignoredFiles({ files, used });
-  if (problems.length > 0 || !manifest) return { problems, course: null, ignoredFiles: ignored };
 
   const sections: PreparedSection[] = manifest.sections.map((section, sectionIndex) => ({
     id: newId(),

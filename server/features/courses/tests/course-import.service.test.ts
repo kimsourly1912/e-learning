@@ -13,6 +13,7 @@ import { deleteUnsavedUploads, findStoredFile } from "#server/features/courses/f
 import { UNSAVED_UPLOAD_KEEP_MS } from "#server/features/courses/files.rules";
 import { decodeQuestion } from "#server/features/courses/questions.rules";
 import { lessonFile, SAMPLE_MANIFEST, sampleFiles, sampleZip, zipOf } from "./course-files";
+import type { FolderFiles } from "./course-files";
 import { authorContext, errorOf, NOW, PNG_BYTES } from "./fixtures";
 
 let db: Db;
@@ -255,5 +256,20 @@ describe("checkCoursePackage", () => {
     const result = await checkCoursePackage({ bytes: sampleZip(manifest) });
     expect(result).toMatchObject({ ok: false, course: null, moreProblems: 10 });
     expect(result.problems).toHaveLength(50);
+  });
+
+  it("lists no unused files when the file has problems, as the walk stopped early", async () => {
+    // course.json is not valid JSON, so it names no lesson, cover or image: every other file would look unused.
+    const broken = zipOf({ ...sampleFiles(), "course.json": "{ not json" });
+    expect(await checkCoursePackage({ bytes: broken })).toMatchObject({ ok: false, ignoredFiles: [] });
+
+    // A lesson file is missing and a stray file is present: the problem is reported, the stray file is not listed.
+    const files: FolderFiles = { ...sampleFiles(), "README.md": "hi" };
+    delete files["lessons/02-where.md"];
+    const result = await checkCoursePackage({ bytes: zipOf(files) });
+    expect(result.ok).toBe(false);
+    expect(result.problems.length).toBeGreaterThan(0);
+    expect(result.ignoredFiles).toEqual([]);
+    expect(result.moreIgnoredFiles).toBeUndefined();
   });
 });

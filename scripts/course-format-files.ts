@@ -61,7 +61,7 @@ function manifest(options: { siteUrl: string; limits: CheckLimits }) {
       method: "POST",
       url: `${siteUrl}${COURSE_FORMAT_CHECK_PATH}`,
       request: "the .zip itself as the body, content-type application/zip",
-      response: `{ ok, format, course, problems: [{ code, file?, where?, element?, detail?, line?, message }], moreProblems?, ignoredFiles, moreIgnoredFiles? } (at most ${limits.maxProblems} problems and ${COURSE_FILE_LIMITS.ignoredFiles} unused files; moreProblems and moreIgnoredFiles count the rest)`,
+      response: `{ ok, format, course, problems: [{ code, file?, where?, element?, detail?, line?, message }], moreProblems?, ignoredFiles, moreIgnoredFiles? } (at most ${limits.maxProblems} problems and ${COURSE_FILE_LIMITS.ignoredFiles} unused files; moreProblems and moreIgnoredFiles count the rest; ignoredFiles is empty while there are problems)`,
       limits,
       account: "none; stores nothing",
     },
@@ -70,7 +70,7 @@ function manifest(options: { siteUrl: string; limits: CheckLimits }) {
       wrapperFolder: "A zip holding one folder (as right-click > Compress makes it) is read as that folder.",
       refused: `Paths with .., a leading /, a backslash, a folder other than lessons/ and images/, more than ${COURSE_FILE_LIMITS.pathLength} characters, or the same name twice.`,
       skipped: "Folders, __MACOSX/ and .DS_Store.",
-      ignored: "Files no path in the course names are ignored; the answer lists them so a typo in a path is easy to spot.",
+      ignored: "Files no path in the course names are ignored; the answer lists them so a typo in a path is easy to spot. It lists none while the file has problems: the check stops early then, so it cannot tell which files are unused.",
       paths: `Paths in ${COURSE_MANIFEST_NAME} start at the folder holding it (lessons/01-intro.md, images/cover.png).`,
     },
     courseJson: {

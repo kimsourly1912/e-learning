@@ -44,7 +44,9 @@ the internet (a zip), so unpacking is a security boundary, not a convenience.
   central directory before anything is inflated, so the file count and unpacked total are refused first, and fflate
   inflates into a buffer of exactly the declared size, so an entry can't grow past what was counted. A stored
   (uncompressed) entry is copied at its compressed size whatever it declares, so that size is counted for it. An
-  answer lists at most 50 unused files and counts the rest (`moreIgnoredFiles`).
+  answer lists at most 50 unused files and counts the rest (`moreIgnoredFiles`). It lists none while the file has
+  problems: the check stops early then (a broken course.json names no lesson, a missing cover is never read), so
+  "unused" would be wrong.
 - **Who:** policy `course.import` uses `author`. `rpcBodyRule` already refuses a multipart body from anyone else
   before reading it. Team roles later change this one policy line.
 - **Public check:** `POST /api/course-format/v1/check` (policy `courseFormat.check`: anyone) takes the zip as the

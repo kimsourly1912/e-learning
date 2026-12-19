@@ -39,6 +39,17 @@ export function importErrorMessage(code: string) {
   return IMPORT_ERROR_MESSAGES[code] ?? null;
 }
 
+/** Shown in the dialog when the upload never reached the server. Nothing was imported. */
+export const IMPORT_OFFLINE_MESSAGE = "Check your connection and try again.";
+
+/**
+ * True when the request failed before the server answered. The browser's fetch rejects with a TypeError then, and
+ * every answer from the server (even an error) arrives as an ORPCError, so the two can't be mixed up.
+ */
+export function isConnectionError(error: unknown) {
+  return error instanceof TypeError && !(error instanceof ORPCError);
+}
+
 export interface ImportNotice {
   /** The category course.json named that matched none of the author's categories. */
   unmatchedCategory: string | null;

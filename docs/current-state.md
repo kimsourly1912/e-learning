@@ -101,7 +101,7 @@ Rewritten at the end of each milestone. Last update: M19 part B, course import U
    open a reading signed out by its address, and answer [open-questions.md](open-questions.md).
 8. M17 on staging: edit the real lessons visually and compare the Markdown; try a phone and a screen reader.
 9. M18 on staging: export a real lesson, edit it with an agent, import it; run the check from `curl`. Review 0052.
-10. M19 on staging: import the largest allowed course file (`largest-course.ts`) once and check it from `curl`.
+10. M19 on staging: the three checks in [verification.md](verification.md#m19-staging-checks-the-owner) (`pnpm course:largest`).
     Review 0056 and the course file defaults in [open-questions.md](open-questions.md).
 
 ## Known gaps and notes

@@ -2,7 +2,7 @@ import { ORPCError } from "@orpc/client";
 import { describe, expect, it } from "vitest";
 import { COURSE_PROBLEM_FIXES } from "#shared/documents/course-file";
 import { courseFileProblem, groupProblems } from "~/utils/course-file";
-import { importErrorMessage, importNotice, importProblemsOf } from "../course-import";
+import { importErrorMessage, importNotice, importProblemsOf, isConnectionError } from "../course-import";
 
 function file(name: string, size: number) {
   return new File([new Uint8Array(size)], name, { type: "application/zip" });
@@ -57,6 +57,12 @@ describe("importProblemsOf", () => {
     expect(importProblemsOf(new ORPCError("FORBIDDEN", { status: 403 }))).toBeNull();
     expect(importProblemsOf(invalid({ problems: "no" }))).toBeNull();
     expect(importProblemsOf(new Error("network"))).toBeNull();
+  });
+
+  it("tells a request that never got an answer from the server's own errors", () => {
+    expect(isConnectionError(new TypeError("Failed to fetch"))).toBe(true);
+    expect(isConnectionError(new ORPCError("INTERNAL_SERVER_ERROR", { status: 500 }))).toBe(false);
+    expect(isConnectionError(new Error("other"))).toBe(false);
   });
 });
 

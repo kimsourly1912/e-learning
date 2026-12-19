@@ -141,6 +141,16 @@ describe("ImportCourseDialog", () => {
     expect(submit().disabled).toBe(false);
   });
 
+  it("says to check the connection inside the dialog when the upload never reaches the server", async () => {
+    rpc.course.import.mockRejectedValue(new TypeError("Failed to fetch"));
+    const wrapper = await mountDialog();
+    await pick(wrapper);
+    submit().click();
+    await flushPromises();
+    expect(byId("course-import-failure")?.textContent).toContain("Check your connection and try again.");
+    expect(submit().disabled).toBe(false);
+  });
+
   it("closes with Cancel and forgets the file", async () => {
     const wrapper = await mountDialog();
     await pick(wrapper);

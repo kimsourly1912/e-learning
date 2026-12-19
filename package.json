@@ -26,6 +26,7 @@
     "test:e2e": "playwright test",
     "backup:decrypt": "node server/backup/decrypt-cli.ts",
     "db:m15-values": "node --import ./server/db/ts-resolve.ts server/db/m15-values-cli.ts",
+    "course:largest": "node --import ./server/db/ts-resolve.ts scripts/largest-course.ts",
     "editor:round-trip": "node --import ./server/db/ts-resolve.ts scripts/editor-round-trip.ts",
     "format:build": "node --import ./server/db/ts-resolve.ts scripts/lesson-format-build.ts"
   },

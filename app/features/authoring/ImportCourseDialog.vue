@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 import { COURSE_FILE_SIZE_WORDS, courseFileProblem } from "~/utils/course-file";
-import { importErrorMessage, importProblemsOf } from "./course-import";
+import { IMPORT_OFFLINE_MESSAGE, importErrorMessage, importProblemsOf, isConnectionError } from "./course-import";
 import type { ImportProblems } from "./course-import";
 import { useAuthorErrors } from "./useAuthorErrors";
 import { useImportNotes } from "./useImportNotice";
@@ -58,6 +58,7 @@ async function submit() {
     const code = rpcErrorCode(error);
     if (found) problems.value = found;
     else if (importErrorMessage(code)) failure.value = importErrorMessage(code);
+    else if (isConnectionError(error)) failure.value = IMPORT_OFFLINE_MESSAGE;
     else await report(error);
   }
 }

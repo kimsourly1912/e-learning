@@ -15,6 +15,7 @@
 | `pnpm test:nuxt` | The `nuxt` project: `app/**/tests/**` (Vue components with `@nuxt/test-utils` in happy-dom) |
 | `pnpm test:e2e` | Playwright with Nuxt's fixtures (`@nuxt/test-utils/playwright`, `nuxt.host` set to the Worker) against the built staging Worker under `wrangler dev` (local). Build first: `CLOUDFLARE_ENV=staging pnpm build` |
 | `pnpm format:build` | Rewrites the public lesson format files from the block catalog (M18): `public/lesson-format/*` and `public/llms.txt`. `test/unit/lesson-format-files.test.ts` fails while a committed copy differs |
+| `pnpm course:largest [path]` | Writes the largest allowed course file (`server/features/courses/tests/largest-course.ts`: 50 sections, 200 lessons, 100 images) to `path` (default `largest-course.zip`, ignored by git). For the staging checks of M19 below |
 | `node scripts/check-worker-config.ts staging` | The built `.output/server/wrangler.json` still has `DB`, every rate limiter, `EMAIL` and the crons |
 | `node scripts/check-worker-config.ts production --deploy` | As above, plus no placeholder left, only production indexed, and the backup Worker reads the same database into its own bucket. The deploy workflows run it |
 | `pnpm backup:decrypt <key.pem> <backup> <out.sql>` | Opens a backup on the owner's computer ([launch.md](launch.md#restore-a-backup)) |
@@ -57,6 +58,19 @@ Each check's output stays in the agent's context for the rest of the session, an
 Local D1 files are slow because every query makes a few round trips from Node to workerd (about 10 ms each). They
 run the same scenarios as the SQLite tests, so a pass on SQLite during work and on both before the pull request
 loses nothing.
+
+## M19 staging checks (the owner)
+
+Local D1 proves the largest import commits in one batch; only staging shows the real Worker's limits.
+
+1. Check the largest file from `curl` (public, no account; use the staging address):
+   `pnpm course:largest` then
+   `curl -sS -X POST https://<staging>/api/course-format/v1/check -H 'content-type: application/zip' --data-binary @largest-course.zip`.
+   Expect `"ok": true` and a course of 50 sections, 200 lessons and 1,000 questions, `ignoredFiles` empty.
+2. Import the same file once from the Import course dialog. Open the draft and confirm 50 sections and 200 lessons,
+   then delete the draft.
+3. Import a zip of about 9 MB with a few real photos (a phone photo is often over 2 MB: resize some to under 2 MB).
+   Confirm the draft opens and the images show. Delete the draft.
 
 ## Test layers
 
