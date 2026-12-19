@@ -113,13 +113,6 @@
       "when": 1797589524642,
       "tag": "0015_addresses_use_ids",
       "breakpoints": true
-    },
-    {
-      "idx": 16,
-      "version": "6",
-      "when": 1797608458634,
-      "tag": "0016_drop_slug_locked_at",
-      "breakpoints": true
     }
   ]
 }

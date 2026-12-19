@@ -29,9 +29,10 @@ what a slug is.
   / `lesson` for a title with no Latin letters or digits) on create and on every title change, in the same versioned
   statement. No address, view or form shows them. They are not unique.
 - **Migration 0015** drops the triggers `courses_slug_locked` and `lessons_slug_locked` and the unique indexes
-  `courses_slug_unique` and `lessons_course_slug_unique`. `lessons.slug_locked_at` stopped being read or written, and
-  migration 0016 (part B) dropped it, one deploy later: migrations run before the new code, and the code live during 0015
-  still writes that column (server/AGENTS.md).
+  `courses_slug_unique` and `lessons_course_slug_unique`. `lessons.slug_locked_at` stopped being read or written, but
+  the column stays. A later PR, after M20 is deployed, drops it in its own migration: migrations run before the new
+  code, and the code live during the M20 deploy still reads that column, so a drop in the same deploy breaks lesson
+  pages and cannot be rolled back (server/AGENTS.md).
 - **Lesson file v1:** the front matter `slug` field stays valid (v1 is additions only, 0052) and is ignored, whatever
   its value. Export no longer writes it. The generated format files mark it deprecated.
 - **Redirects** stay keyed by ids: a public document opened at its player address gets 301 (an hour's cache); a video or

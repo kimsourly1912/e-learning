@@ -338,7 +338,7 @@ to-do list; (4) this is M20 and runs before M19.
   triggers `courses_slug_locked` and `lessons_slug_locked` and the unique indexes `courses_slug_unique` and
   `lessons_course_slug_unique`. Both slug columns stay (a CHECK names them): the server writes them from the title on
   create and on every title change, in the same versioned statement; nobody sees them. `lessons.slug_locked_at` stops
-  being used in part A and is dropped by part B's migration 0016 (the deploy rule in server/AGENTS.md). The services
+  being used in part A; a later PR drops it, after this deploy (the deploy rule in server/AGENTS.md). The services
   lose the slug lock, `SLUG_LOCKED`, `SLUG_TAKEN` and the slug inputs; `expectedVersion` with 409 and one `db.batch`
   per use case stay. Reads by id: catalog course, the public lesson page, the player, the exam, verify, my learning,
   progress and `me.summary`; unpublished courses and removed lessons still answer 404 to visitors. The pages move to
@@ -354,7 +354,7 @@ to-do list; (4) this is M20 and runs before M19.
   Slug row, a quiet note for an ignored slug line, plain-word messages and a "Replace anyway" button that loads an
   older file against the page's own version (Save still gets 409 if the lesson changed after the page opened);
   per-field front matter messages with the closest field suggested; a plain save-conflict message after an import;
-  docs/markdown-lessons.md and the `/lesson-format` page text; migration 0016 drops `lessons.slug_locked_at`.
+  docs/markdown-lessons.md and the `/lesson-format` page text.
 - **Tables:** none new. `courses` and `lessons` lose their unique slug indexes and slug triggers.
 - **Tests:** builder and parser agree, the parser refuses a non-UUID and lowers upper case; the hidden slug from Latin,
   Khmer and symbol-only titles; two lessons with the same title in one course both save; renaming a published course

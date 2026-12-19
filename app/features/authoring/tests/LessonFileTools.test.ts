@@ -97,6 +97,10 @@ describe("Import .md", () => {
     const note = body().querySelector("[data-testid=lesson-file-stale]")?.textContent ?? "";
     expect(note).toContain("This file is older than the lesson");
     expect(note).not.toMatch(/\d/);
+    // Loading an older file normally always gets a 409 on Save, so only Cancel and Replace anyway are offered.
+    expect(body().querySelector("[data-testid=lesson-file-load]")).toBeNull();
+    expect([...body().querySelectorAll("[data-testid=lesson-file-review] button, [data-testid=lesson-file-cancel], [data-testid=lesson-file-replace-anyway]")].map((b) => b.textContent?.trim())).toEqual(expect.arrayContaining(["Cancel", "Replace anyway"]));
+    expect(body().textContent).not.toContain("Load into the editor");
     body().querySelector<HTMLElement>("[data-testid=lesson-file-replace-anyway]")!.click();
     await flushPromises();
     expect(onLoad).toHaveBeenCalledWith({ frontMatter: { format: "lesson/v1", title: "Reading", version: 1 }, body: "Text\n", replaceAnyway: true });

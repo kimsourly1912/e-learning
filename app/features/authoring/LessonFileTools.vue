@@ -263,9 +263,7 @@ const hasVersion = computed(() => review.value?.frontMatter?.version !== undefin
           @click="reviewOpen = false"
         />
         <UButton
-          v-if="review?.frontMatter"
-          :color="olderFile ? 'neutral' : 'primary'"
-          :variant="olderFile ? 'outline' : 'solid'"
+          v-if="review?.frontMatter && !olderFile"
           :label="hasVersion ? 'Load into the editor' : 'Replace the current text'"
           :disabled="disabled"
           data-testid="lesson-file-load"

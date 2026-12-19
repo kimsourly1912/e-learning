@@ -239,6 +239,7 @@ One table for all three lesson types. Check constraints make each type carry exa
 | `type` | `TEXT NOT NULL` | `CHECK (type in ('video', 'document', 'quiz'))`. Never changes after creation. |
 | `title` | `TEXT NOT NULL` |  |
 | `slug` | `TEXT NOT NULL` | Hidden, not unique: the server writes it from the title (`lesson` when the title has no Latin letters or digits) on create and on every title change, in the same versioned statement. Names the exported `.md` file. The lesson address is its `id` under its course's `id` ([decision 0054](decisions/0054-addresses-use-row-ids.md)). |
+| `slug_locked_at` | `INTEGER` | Unused since M20: no query names it and the Drizzle schema leaves it out. A later PR drops it, after the deploy of M20 has stopped using it (migrations run before the new code, so the drop cannot ship in the same deploy). |
 | `description` | `TEXT NOT NULL DEFAULT ''` | At most 160 characters, for the search snippet. |
 | `sort_order` | `INTEGER NOT NULL DEFAULT 0` |  |
 | `duration_seconds` | `INTEGER NOT NULL` | `CHECK (duration_seconds > 0)`. Video: its real length, used for the 90% rule and the heartbeat time cap. Others: estimated time. The catalog's "estimated time" is the sum. |
@@ -257,7 +258,7 @@ Table checks:
 - `CHECK (document_body is null or length(document_body) <= 100000)`
 - `CHECK` on the slug format and `length(description) <= 160`
 
-Keys and indexes: unique `(course_id, id)`; `lessons_section_sort_idx` on `(section_id, sort_order)` where `removed_at is null`; `lessons_course_live_idx` on `(course_id)` where `removed_at is null` (the finish rule counts these). Migration 0015 dropped the unique `lessons_course_slug_unique` and the lock trigger `lessons_slug_locked`; migration 0016 dropped the column `slug_locked_at` (decision 0054).
+Keys and indexes: unique `(course_id, id)`; `lessons_section_sort_idx` on `(section_id, sort_order)` where `removed_at is null`; `lessons_course_live_idx` on `(course_id)` where `removed_at is null` (the finish rule counts these). Migration 0015 dropped the unique `lessons_course_slug_unique` and the lock trigger `lessons_slug_locked`; the column `slug_locked_at` stays until a later PR drops it (decision 0054).
 
 ### `questions`
 

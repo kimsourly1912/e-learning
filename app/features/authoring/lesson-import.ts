@@ -72,7 +72,7 @@ export function versionNote(options: ImportVersionOptions) {
   const { fileVersion, loadedVersion } = options;
   if (fileVersion === undefined || fileVersion === loadedVersion) return null;
   if (fileVersion < loadedVersion) {
-    return "This file is older than the lesson: the lesson was changed after the file was written. Loading it normally can't be saved, so those changes aren't lost. To put this file over the lesson as it is on this page, press Replace anyway.";
+    return "This file is older than the lesson: the lesson was changed after the file was written. To put this file over the lesson as it is on this page, press Replace anyway, or Cancel to keep the lesson.";
   }
   return "This file is newer than this page. If the lesson changed after you opened the page, Save will be refused: reload the page, then import the file again.";
 }

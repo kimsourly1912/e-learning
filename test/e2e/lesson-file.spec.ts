@@ -160,6 +160,10 @@ test("Replace anyway loads an older file over the lesson, and a lesson changed a
   await importText(page, older);
   await expect(page.getByTestId("lesson-file-review")).toContainText("This file is older than the lesson");
   await expect(page.getByTestId("lesson-file-review")).not.toContainText(/version \d/);
+  // An older file can't be loaded normally (Save would always get the 409): only Cancel and Replace anyway.
+  await expect(page.getByTestId("lesson-file-load")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Load into the editor" })).toHaveCount(0);
+  await expect(page.getByTestId("lesson-file-cancel")).toBeVisible();
   await expect(page.getByTestId("lesson-file-slug-note")).toHaveText("The slug line is ignored: the site makes the address.");
   await expect(page.getByTestId("lesson-file-row-slug")).toHaveCount(0);
   await page.getByTestId("lesson-file-replace-anyway").click();
