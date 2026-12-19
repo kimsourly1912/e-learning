@@ -1,5 +1,6 @@
 import { courseHref } from "#shared/utils/lesson-pages";
 import { expect, test } from "./fixtures";
+import { blockGoogleAds, withoutBlockedRequests } from "./ads-helpers";
 import { queryLocalDb, rpcAs, seedLearner } from "./author-helpers";
 import { collectProblems, HOST, publishLessonsOnlyCourse, signIn, withoutHandledConflicts } from "./exam-helpers";
 
@@ -18,6 +19,8 @@ test("done when: an exam-off course gives a certificate from Get certificate, an
   const learnerContext = await browser.newContext();
   const learner = await learnerContext.newPage();
   const problems = collectProblems(learner);
+  // The course page carries an ad unit; its Google hosts don't resolve here, so the blocked requests are not problems.
+  await blockGoogleAds(learner);
   await learner.goto(`${HOST}/sign-in?returnTo=${encodeURIComponent(courseHref(course.courseId))}`);
   await signIn(learner, email, password);
   await learner.waitForURL((url) => url.pathname === courseHref(course.courseId));
@@ -57,7 +60,7 @@ test("done when: an exam-off course gives a certificate from Get certificate, an
   await expect(visitor.getByTestId("verify-earned-by")).toHaveText("for completing every lesson of");
   await expect(visitor.getByTestId("verify-course")).toHaveText(course.title);
 
-  expect(withoutHandledConflicts(problems)).toEqual([]);
+  expect(withoutBlockedRequests(withoutHandledConflicts(problems))).toEqual([]);
   await Promise.all([learnerContext.close(), visitorContext.close()]);
 });
 
