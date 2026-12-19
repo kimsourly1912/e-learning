@@ -21,9 +21,10 @@
 | `pnpm audit --audit-level high` | Known vulnerabilities at high or critical |
 | `pnpm wrangler d1 execute DB --env staging --remote --file scripts/rebuild-point-totals.sql` | By hand only: rebuilds point totals and streaks from the ledger (decision 0024) |
 
-CI runs lint, typecheck, audit and `pnpm test` in one job, and the staging build plus `pnpm test:e2e` in another,
-on every pull request (`.github/workflows/ci.yml`), with the built Worker config check between build and e2e. The
-e2e job installs only Chromium's headless shell (what headless tests use) and caches it by Playwright version.
+CI runs on every pull request (`.github/workflows/ci.yml`) as parallel jobs: lint, typecheck, audit and the backup
+bundle; `pnpm test:fast`; the d1 project in 3 shards (`vitest --shard`); and one staging build (with the built Worker
+config check) whose `.output` goes to 4 e2e shards (`playwright --shard`). The jobs named `Check` and `e2e` only collect
+those results; the main ruleset requires these two names. Each e2e shard installs only Chromium's headless shell (what headless tests use) and caches it by Playwright version.
 On a machine whose preinstalled Chromium differs from the Playwright version, set `PLAYWRIGHT_CHROMIUM_PATH` to
 that browser. The certificate test (`test/e2e/certificate.spec.ts`) renders the PDF with `pdftoppm` (poppler-utils) and reads its QR with `jsqr`; CI checks for it and installs it if the runner image lacks it. The account flow test (`test/e2e/account.spec.ts`) needs Turnstile's siteverify over the network,
 so it runs only with `E2E_NETWORK=1` (set in CI), as does the lesson player's sign-up test.
@@ -48,7 +49,9 @@ Each check's output stays in the agent's context for the rest of the session, an
    `pnpm eslint <paths>`; `pnpm typecheck` covers the whole app (about 10 s once warm).
 2. For e2e, build once (`CLOUDFLARE_ENV=staging pnpm build > build.log 2>&1`) and run the one spec you touched:
    `pnpm test:e2e quiz.spec.ts`. Rebuild only after a change to app or server code.
-3. Once, before opening the pull request: `pnpm check`, then the full `pnpm test:e2e`. CI runs both again.
+3. Once, at a milestone finish: `pnpm check`. Don't run the full `pnpm test:e2e` yourself: CI runs it in shards.
+   In a cloud session don't run e2e at all unless asked: the host Turnstile needs is blocked there. For a small fix,
+   the touched files and `pnpm test:fast`, then push and let CI run the d1 files and e2e.
 4. On a failure, rerun only the failing file, not the whole suite.
 
 Local D1 files are slow because every query makes a few round trips from Node to workerd (about 10 ms each). They

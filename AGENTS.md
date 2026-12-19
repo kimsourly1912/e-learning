@@ -35,10 +35,13 @@ Shared rules for Claude Code and Codex. Folder rules in [app/AGENTS.md](app/AGEN
 
 ## Verify
 
-While working, run only what you touched: `pnpm vitest run <file or folder>`, `pnpm test:fast` (everything but the
-slow local D1 files, about 20 s) and one e2e spec (`pnpm test:e2e <spec>`). Once, before the pull request:
-`pnpm check` (lint, typecheck, every test) and the staging build plus the full `pnpm test:e2e`. On a failure, rerun
-only the failing file. Details: [docs/verification.md](docs/verification.md).
+CI runs the slow parts in parallel (d1 tests, e2e in shards), so a session doesn't repeat them.
+
+- Every change: run the files you touched and `pnpm test:fast` (everything but the slow D1 files), push, and let CI
+  run d1 and e2e.
+- Milestone finish: `pnpm check` once, then CI green.
+- Never run e2e in a cloud session unless asked: the host Turnstile needs is blocked there, and CI runs it in shards.
+- On a failure, rerun only the failing file. Details: [docs/verification.md](docs/verification.md).
 
 A guard is proven only when removing it makes a test fail.
 

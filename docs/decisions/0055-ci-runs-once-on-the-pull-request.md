@@ -14,7 +14,15 @@ Accepted on 2026-12-19 (owner).
   successful "Deploy staging" run and checks out that run's `head_sha`.
 - Tests run once, on the pull request. This is safe only while the main ruleset requires the checks `Check` and `e2e`
   **and** "Require branches to be up to date before merging": then the commit that lands on main is the code CI tested.
-- Keep the job names `Check` and `e2e`: the ruleset requires them.
+- Keep the job names `Check` and `e2e`: the ruleset requires them. Both are final jobs that need every job behind
+  them and fail unless each one succeeded (a skipped or cancelled job fails them too).
+- The work runs as parallel jobs, because public repository minutes are free and the wall time is the slowest job:
+  static checks, `test:fast`, the d1 project in 3 `vitest --shard` runners, and one staging build whose `.output`
+  goes to 4 `playwright --shard` runners. Each shard has its own `wrangler dev` and local D1, so shards never share a
+  database. The build goes through `actions/cache` keyed by the commit, because the repository pins every action by
+  commit and `actions/cache` is the one already pinned.
+- Sessions don't repeat that work: small changes run the touched files and `pnpm test:fast`, then push; `pnpm check`
+  is for a milestone finish; e2e is never run in a cloud session unless asked (AGENTS.md, Verify).
 
 ## Alternatives
 
