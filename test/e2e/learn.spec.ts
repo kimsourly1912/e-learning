@@ -92,7 +92,7 @@ async function publishCourse(page: Page, goto: (url: string, options: { waitUnti
     documentBody: "The reading text.\n",
   });
   course = await rpc.course.get({ id: course.id });
-  course = await rpc.course.update({ id: course.id, expectedVersion: course.version, title, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10 });
+  course = await rpc.course.update({ id: course.id, expectedVersion: course.version, title, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10, examEnabled: true });
   for (let n = 1; n <= 20; n += 1) {
     await rpc.question.create({ pool: "exam", sectionId, question: { type: "true_false", prompt: `Claim ${n}`, explanation: null, correct: n % 2 === 0 } });
   }

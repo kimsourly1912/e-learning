@@ -60,7 +60,7 @@ test("an author writes questions, publishes a course and unpublishes it", async 
   const category = await rpc.category.create({ name: `Data ${suffix}`, slug: `data-${suffix}` });
   const course = await rpc.course.get({ id: courseId });
   await rpc.course.update({
-    id: courseId, expectedVersion: course.version, title: course.title, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10,
+    id: courseId, expectedVersion: course.version, title: course.title, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10, examEnabled: true,
   });
   const sectionId = course.sections[0]?.id ?? "";
   for (let n = 1; n <= 19; n += 1) {

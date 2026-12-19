@@ -64,7 +64,7 @@ export async function publishExamCourse(page: Page, goto: (url: string, options:
     }
   }
   course = await rpc.course.get({ id: course.id });
-  course = await rpc.course.update({ id: course.id, expectedVersion: course.version, title, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10 });
+  course = await rpc.course.update({ id: course.id, expectedVersion: course.version, title, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10, examEnabled: true });
   await rpc.course.publish({ id: course.id, expectedVersion: course.version });
   return { courseId: course.id, lessonIds };
 }
