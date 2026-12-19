@@ -1,7 +1,7 @@
 name: Deploy staging
 
 # Merging to main deploys staging (the app Worker and the nightly backup Worker). CI does not run again after the merge:
-# the pull request's CI already tested this code, because the main ruleset requires up-to-date branches (decision 0054).
+# the pull request's CI already tested this code, because the main ruleset requires up-to-date branches (decision 0055).
 # A direct push to main would deploy untested code.
 # A successful run then starts "Deploy production", which waits for the owner's approval.
 # Needs the GitHub environment "staging" with secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.

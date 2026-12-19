@@ -68,7 +68,7 @@ Rewritten at the end of each milestone. Last update: M18 public lesson format (2
 - **Error page:** `app/error.vue` (SVGs in `public/errors/`); e2e `launch.spec.ts`.
 - **UI:** [design/ui-standard.md](design/ui-standard.md) (Nuxt UI, tokens, 0044), checked by `ui-standard.test`.
 - **Tests and CI:** Vitest projects unit, server (SQLite), d1 (local D1), nuxt (components); Playwright on the built
-  staging Worker. CI: lint, typecheck, audit, tests, build, Worker config check, e2e. CI runs on the pull request only (0054);
+  staging Worker. CI: lint, typecheck, audit, tests, build, Worker config check, e2e. CI runs on the pull request only (0055);
   `deploy-staging.yml` runs on the push to main. Every guard is proven by removing it once.
 - **Markdown documents (M15, PR #36):** [0046](decisions/0046-markdown-document-lessons.md),
   [0047](decisions/0047-lesson-slugs-lock-once-public.md). `markdown.rules.ts` (Comark allowlist), Shiki tree in R2 per

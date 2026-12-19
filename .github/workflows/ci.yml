@@ -1,6 +1,6 @@
 name: CI
 
-# Runs on the pull request only, not again after the merge (decision 0054). The main ruleset requires the checks
+# Runs on the pull request only, not again after the merge (decision 0055). The main ruleset requires the checks
 # "Check" and "e2e" and "Require branches to be up to date before merging", so the commit that lands on main is
 # the code CI already tested. workflow_dispatch is for a manual run.
 on:
