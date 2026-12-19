@@ -17,10 +17,10 @@ Accepted on 2026-12-19 (owner).
 - Keep the job names `Check` and `e2e`: the ruleset requires them. Both are final jobs that need every job behind
   them and fail unless each one succeeded (a skipped or cancelled job fails them too).
 - The work runs as parallel jobs, because public repository minutes are free and the wall time is the slowest job:
-  static checks, `test:fast`, the d1 project in 3 `vitest --shard` runners, and one staging build whose `.output`
-  goes to 4 `playwright --shard` runners. Each shard has its own `wrangler dev` and local D1, so shards never share a
-  database. The build goes through `actions/cache` keyed by the commit, because the repository pins every action by
-  commit and `actions/cache` is the one already pinned.
+  static checks, `test:fast`, the d1 project in 3 `vitest --shard` runners, and e2e in 4 `playwright --shard` runners.
+  Each e2e shard has its own `wrangler dev` and local D1, so shards never share a database, and builds the Worker
+  itself. A shared build job that passed `.output` on was tried and was slower (the shards waited for it). Playwright
+  runs with `fullyParallel` so a shard takes tests, not whole files: one 16-test spec had made one shard twice as slow.
 - Sessions don't repeat that work: small changes run the touched files and `pnpm test:fast`, then push; `pnpm check`
   is for a milestone finish; e2e is never run in a cloud session unless asked (AGENTS.md, Verify).
 

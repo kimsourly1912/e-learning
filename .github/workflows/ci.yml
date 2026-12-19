@@ -102,42 +102,12 @@ jobs:
             [ "$result" = "success" ] || exit 1
           done
 
-  # Builds the Worker once with the staging bindings, for every e2e shard. Needs no Cloudflare credentials; nothing is
-  # deployed. The build goes to the shards through the cache, keyed by the commit: this repository pins every action
-  # by commit and the cache action is already pinned.
-  build:
-    name: Build (staging config)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: ./.github/actions/setup
-
-      # A re-run of the same commit finds the build and skips the work.
-      - name: Cache the build
-        id: build-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .output
-          key: e2e-build-${{ github.sha }}
-
-      - name: Build (staging config)
-        if: steps.build-cache.outputs.cache-hit != 'true'
-        run: pnpm build
-        env:
-          CLOUDFLARE_ENV: staging
-
-      # The build must keep every binding and cron: D1, every rate limiter, EMAIL and the crons.
-      - name: Check built Worker config
-        run: node scripts/check-worker-config.ts staging
-
   # Each shard has its own runner, its own `wrangler dev` and its own local D1, so shards never share a database.
+  # Each shard builds the Worker itself (about 45 s; no Cloudflare credentials, nothing is deployed). A separate build
+  # job that handed `.output` to the shards was measured slower: the shards waited for its runner, install and build
+  # before they could start their own.
   e2e-shard:
     name: e2e shard ${{ matrix.shard }}/4
-    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -151,17 +121,14 @@ jobs:
 
       - uses: ./.github/actions/setup
 
-      # Fails when the build is missing, so a shard never runs without it.
-      - name: Restore the build
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .output
-          key: e2e-build-${{ github.sha }}
-          fail-on-cache-miss: true
+      - name: Build (staging config)
+        run: pnpm build
+        env:
+          CLOUDFLARE_ENV: staging
 
-      # The certificate e2e renders the PDF with pdftoppm to read its QR code. The runner image has it; this keeps the job from breaking if that changes.
-      - name: PDF tools
-        run: command -v pdftoppm || (sudo apt-get update && sudo apt-get install -y poppler-utils)
+      # The build must keep every binding and cron: D1, every rate limiter, EMAIL and the crons.
+      - name: Check built Worker config
+        run: node scripts/check-worker-config.ts staging
 
       # Headless tests use Chromium's headless shell, so the full browser is not downloaded. The browser is cached
       # by Playwright version; on a cache hit only the system packages are installed.
@@ -184,6 +151,11 @@ jobs:
         if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: pnpm exec playwright install-deps chromium-headless-shell
 
+      # The certificate e2e renders the PDF with pdftoppm to read its QR code. The runner image may not have it. The
+      # step before just ran apt-get update, so install without updating again; fall back to an update if that fails.
+      - name: PDF tools
+        run: command -v pdftoppm || sudo apt-get install -y --no-install-recommends poppler-utils || (sudo apt-get update && sudo apt-get install -y poppler-utils)
+
       # Runs the built Worker under `wrangler dev` in local mode (local D1, no Cloudflare login).
       # E2E_NETWORK: the account flow calls Turnstile's siteverify with Cloudflare's public test secret.
       - name: End-to-end tests
@@ -197,11 +169,11 @@ jobs:
         if: failure()
         run: find test-results -name error-context.md -print -exec cat {} \; 2>/dev/null | head -n 400 || true
 
-  # Must stay named exactly "e2e": the main ruleset requires it. It passes only if the build and every shard passed.
+  # Must stay named exactly "e2e": the main ruleset requires it. It passes only if every shard passed.
   e2e:
     name: e2e
     if: always()
-    needs: [build, e2e-shard]
+    needs: [e2e-shard]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
