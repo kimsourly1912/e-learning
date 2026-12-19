@@ -8,6 +8,7 @@ import {
   sectionProcedures,
 } from "#server/features/courses/courses.procedures";
 import { certificateProcedures } from "#server/features/certificates/certificates.procedures";
+import { certificateClaimProcedure } from "#server/features/exams/certificate-claim.procedures";
 import { examProcedures } from "#server/features/exams/exams.procedures";
 import { healthProcedures } from "#server/features/health/health.procedures";
 import { leaderboardProcedures } from "#server/features/leaderboard/leaderboard.procedures";
@@ -24,7 +25,8 @@ export const router = os.router({
   account: accountProcedures,
   catalog: catalogProcedures,
   category: categoryProcedures,
-  certificate: certificateProcedures,
+  // certificate.claim (M21) is served by the exams feature, which finishes a course (certificate-claim.service.ts).
+  certificate: { ...certificateProcedures, claim: certificateClaimProcedure },
   course: courseProcedures,
   document: documentProcedures,
   exam: examProcedures,

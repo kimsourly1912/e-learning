@@ -145,6 +145,10 @@ All questions are graded on the server, because one person cannot grade 5,000 le
 
 ### Final exam (agreed rules)
 
+- **Optional per course (decided Dec 19, M21):** each course has an exam switch. New courses start with it off;
+  courses that had live exam questions kept it on. With it off, the course has no exam page, its exam questions are
+  kept but not used, and nothing below applies ([decision 0057](decisions/0057-optional-exam-and-certificate-on-completion.md)).
+  The rules below are for a course with the exam on.
 - **Pass mark:** 70%.
 - **Questions:** each try draws 20 random questions from a pool of 40. For short courses, the pool must hold at least twice the questions per try, with at least 10 per try (for example 10 from 20). A course can't be published until its pool is big enough (agreed Dec 11).
 - **Time limit:** about 1 minute per question. The server enforces it from the start time, not the browser clock.
@@ -155,7 +159,12 @@ All questions are graded on the server, because one person cannot grade 5,000 le
 
 ### Certificates
 
-- **Earned when:** the learner is signed in, has completed all lessons, and has passed the final exam (graded on the server).
+- **Earned when:** the learner is signed in, has a verified email, has completed all lessons, and, when the course's
+  exam is on, has passed the final exam (graded on the server). With the exam off, the learner presses **Get
+  certificate** after the last lesson; that button is where the name is typed, and it also finishes the course and
+  pays its 100 points (decided Dec 19, M21). A course with the exam on still needs the pass.
+- **How it was earned (decided Dec 19):** the verify page says whether the certificate came from passing the final
+  exam or from completing every lesson. The PDF reads the same for both.
 - **Verify:** each certificate has a public verify link and a QR code. The verify page shows the course, the learner's name, the date issued, and whether the certificate is valid.
 - **Name (agreed Dec 11):** learners type their full name the first time they earn a certificate. It is kept apart from the nickname and shows only on certificates. Issued certificates keep that name. You fix typos on request.
 - **Name characters (decided Dec 12):** Latin letters only for v1 (A to Z, accents allowed), plus spaces, hyphens and apostrophes, 1 to 100 characters. The page says so when a name has other characters. Khmer names come later, with a Khmer font.
@@ -231,6 +240,10 @@ Every rule in this section is agreed (most on Dec 11). Lines marked **known risk
 - **Agreed (Dec 11):** adding a lesson means learners still in progress must complete it to finish. Learners who already finished keep their certificate.
 - **Agreed (Dec 11):** deleting a lesson removes it from the finish rule. Points already earned for it stay.
 - **Agreed (Dec 11):** an unpublished course disappears from the catalog. Learners already in it can still finish it.
+- **Decided (Dec 19, M21):** you can turn a course's exam on or off at any time. Turning it on for a published or
+  unpublished course needs a big enough exam pool; turning it off is always allowed. A try open at that moment ends
+  at its deadline and gives no certificate; the learner gets it from Get certificate. Certificates already issued
+  never change, whichever way the switch goes.
 
 ### Final exam tries
 

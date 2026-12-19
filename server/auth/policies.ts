@@ -23,6 +23,15 @@ export function verifiedLearner(actor: Actor): PolicyResult {
   return actor.emailVerified ? "allow" : "email_not_verified";
 }
 
+/**
+ * A signed-in learner: any account but the author's, whose learning is a preview that earns nothing (M21,
+ * certificate.claim). The email is checked by the service, with its own message.
+ */
+export function learner(actor: Actor): PolicyResult {
+  if (actor.kind !== "user") return "unauthenticated";
+  return actor.isAuthor ? "forbidden" : "allow";
+}
+
 /** The owner only (user.is_author = 1, set by hand in the database). */
 export function author(actor: Actor): PolicyResult {
   if (actor.kind !== "user") return "unauthenticated";
@@ -72,6 +81,9 @@ export const POLICIES = {
   "certificate.listMine": signedIn,
   "certificate.download": signedIn,
   "certificate.fixName": author,
+  // A course with the exam off (M21): the learner presses Get certificate after the last lesson. Not the author, whose
+  // preview finishes nothing. The service checks course access, every lesson done, the name and a verified email.
+  "certificate.claim": learner,
   // Leaderboards and nickname reports (M12). Visitors view both boards (spec: view only). Reporting needs a verified
   // email (fewer fake-account reports, owner's decision, Dec 12); you can't report yourself (service and table). The
   // author reviews the queue.

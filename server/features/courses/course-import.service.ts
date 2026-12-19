@@ -468,6 +468,9 @@ export async function importCourse(options: ImportCourseOptions) {
   const category = matchCategory({ name: manifest.category, categories: await listCategoryRows(db) });
   const examQuestionsPerTry = manifest.examQuestionsPerTry ?? EXAM_QUESTIONS_PER_TRY_DEFAULT;
   const counts = countOf(course);
+  const examPoolSize = course.sections.reduce((sum, section) => sum + section.examQuestions.length, 0);
+  // The exam switch (M21, decision 0057): on only when the file brings exam questions. The format has no field for it.
+  const examEnabled = examPoolSize > 0;
   const steps: BatchStep[] = [
     {
       statement: insertCourseStatement({
@@ -479,6 +482,7 @@ export async function importCourse(options: ImportCourseOptions) {
         categoryId: category?.id ?? null,
         coverKey: course.coverKey,
         examQuestionsPerTry,
+        examEnabled,
         now,
       }),
     },
@@ -520,7 +524,6 @@ export async function importCourse(options: ImportCourseOptions) {
     throw error;
   }
 
-  const examPoolSize = course.sections.reduce((sum, section) => sum + section.examQuestions.length, 0);
   const notes: ImportNotes = {
     unmatchedCategory: manifest.category !== undefined && !category ? manifest.category : null,
     publishProblems: publishProblems({
@@ -530,6 +533,7 @@ export async function importCourse(options: ImportCourseOptions) {
       quizLessonsWithoutQuestions: 0,
       examPoolSize,
       examQuestionsPerTry,
+      examEnabled,
     }),
     ...limitIgnoredFiles(course.ignoredFiles),
   };

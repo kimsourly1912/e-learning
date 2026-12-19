@@ -46,16 +46,18 @@ export interface BuildLearnerCourseOptions {
   key: string;
   /** Publish it (default true). The empty quiz is added after publishing, since publish refuses an empty quiz. */
   publish?: boolean;
+  /** The exam switch (M21). Default: on, with the pool; off, the certificate comes from certificate.claim. */
+  examEnabled?: boolean;
 }
 
 /**
  * A course with one section: video (300 s), document, a quiz with a question and an empty quiz, plus a big enough
- * exam pool. Published unless `publish` is false.
+ * exam pool, the exam on unless `examEnabled` is false. Published unless `publish` is false.
  */
 export async function buildLearnerCourse(db: Db, options: BuildLearnerCourseOptions): Promise<BuiltCourse> {
-  const { key, publish = true } = options;
+  const { key, publish = true, examEnabled = true } = options;
   const context = authorContext(db);
-  const built = await buildPublishableCourse(db, { key });
+  const built = await buildPublishableCourse(db, { key, examEnabled });
   const quiz = await createLesson({ ...context, input: { type: "quiz", sectionId: built.sectionId, title: "Check", durationSeconds: 120 } });
   await createQuestion({ ...context, input: { pool: "lesson", lessonId: quiz.id, question: singleChoice() } });
   if (publish) {

@@ -12,6 +12,8 @@ export interface PublishFacts {
   quizLessonsWithoutQuestions: number;
   examPoolSize: number;
   examQuestionsPerTry: number;
+  /** The exam switch (M21): with the exam off, the pool needs no minimum. */
+  examEnabled: boolean;
 }
 
 /** Every reason the course can't be published yet, in a fixed order. Empty means it can be. */
@@ -20,7 +22,7 @@ export function publishProblems(facts: PublishFacts): PublishProblem[] {
   if (facts.categoryId === null) problems.push("CATEGORY_MISSING");
   if (facts.liveLessons === 0) problems.push("NO_LESSONS");
   if (facts.quizLessonsWithoutQuestions > 0) problems.push("QUIZ_WITHOUT_QUESTIONS");
-  if (facts.examPoolSize < examPoolMinimum(facts.examQuestionsPerTry)) problems.push("EXAM_POOL_TOO_SMALL");
+  if (facts.examEnabled && facts.examPoolSize < examPoolMinimum(facts.examQuestionsPerTry)) problems.push("EXAM_POOL_TOO_SMALL");
   return problems;
 }
 

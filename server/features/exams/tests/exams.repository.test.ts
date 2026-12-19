@@ -1,5 +1,6 @@
 import type { Client } from "@libsql/client";
 import { beforeEach, describe, expect, it } from "vitest";
+import { courseExamOnCondition } from "#server/features/courses";
 import { closeTryStatement, saveAnswerStatement } from "#server/features/exams/exams.repository";
 import { GRACE_MS } from "#server/features/exams/exams.rules";
 import { createTestDb } from "#server/testing/db";
@@ -18,7 +19,7 @@ const DEADLINE = NOW + 600_000;
 beforeEach(async () => {
   ({ db, client } = await createTestDb());
   await client.execute(`insert into user (id, name, email, email_verified, created_at, updated_at) values ('u1', 'u1', 'u1@example.com', 1, ${NOW}, ${NOW}), ('u2', 'u2', 'u2@example.com', 1, ${NOW}, ${NOW})`);
-  await client.execute(`insert into courses (id, slug, title, created_at, updated_at) values ('c1', 'one', 'One', ${NOW}, ${NOW})`);
+  await client.execute(`insert into courses (id, slug, title, exam_enabled, created_at, updated_at) values ('c1', 'one', 'One', 1, ${NOW}, ${NOW})`);
   await client.execute(`insert into sections (id, course_id, title, created_at, updated_at) values ('s1', 'c1', 'S1', ${NOW}, ${NOW})`);
   await client.execute(`insert into questions (id, course_id, pool, section_id, type, prompt, content_json, answer_key_json, created_at, updated_at) values ('q1', 'c1', 'exam', 's1', 'true_false', 'P', '{}', '{"correct":true}', ${NOW}, ${NOW})`);
   await client.execute(`insert into exam_tries (id, user_id, course_id, try_number, question_count, pass_percent, started_at, deadline_at) values ('t1', 'u1', 'c1', 1, 1, 70, ${NOW}, ${DEADLINE})`);
@@ -38,7 +39,7 @@ async function rowsOf(statement: Statement) {
 
 async function save(options: { userId?: string; tryId?: string; position?: number; now?: number } = {}) {
   const { userId = "u1", tryId = "t1", position = 1, now = NOW } = options;
-  return rowsOf(saveAnswerStatement({ db, userId, tryId, position, answerJson: '{"type":"true_false","value":true}', graceMs: GRACE_MS, now }));
+  return rowsOf(saveAnswerStatement({ db, userId, tryId, position, answerJson: '{"type":"true_false","value":true}', graceMs: GRACE_MS, now, courseCondition: (courseId) => courseExamOnCondition({ courseId }) }));
 }
 
 describe("saveAnswerStatement", () => {
@@ -56,6 +57,11 @@ describe("saveAnswerStatement", () => {
 
   it("changes nothing in a closed try", async () => {
     await client.execute(`update exam_tries set status = 'failed', closed_at = ${NOW}, closed_by = 'submit', correct_count = 0, score_percent = 0, section_scores_json = '[]'`);
+    expect(await save()).toBe(0);
+  });
+
+  it("changes nothing once the course's exam is off (M21)", async () => {
+    await client.execute("update courses set exam_enabled = 0 where id = 'c1'");
     expect(await save()).toBe(0);
   });
 

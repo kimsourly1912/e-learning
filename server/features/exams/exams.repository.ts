@@ -1,4 +1,5 @@
 import { and, asc, eq, inArray, lt, sql } from "drizzle-orm";
+import type { AnyColumn, SQL } from "drizzle-orm";
 import { examTries, examTryQuestions } from "#server/db/schema/exams";
 import type { Db } from "#server/utils/db";
 
@@ -121,14 +122,17 @@ export interface SaveAnswerOptions {
   /** The latest time an answer still counts: the deadline plus the grace. */
   graceMs: number;
   now: number;
+  /** A condition on the try's course, from the courses feature: its exam is still on (M21). */
+  courseCondition: (courseId: AnyColumn) => SQL;
 }
 
 /**
- * Saves one answer, only while the try is the caller's, still open, and `now` is at most deadline + grace (agreed).
- * Zero rows changed means it is closed (or not theirs); the service's guard turns that into 409 EXAM_TRY_CLOSED.
+ * Saves one answer, only while the try is the caller's, still open, `now` is at most deadline + grace (agreed), and
+ * its course's exam is on (M21). Zero rows changed means it is closed, not theirs, or the exam is off; the service's
+ * guard turns that into 409 EXAM_TRY_CLOSED (or 404 COURSE_HAS_NO_EXAM).
  */
 export function saveAnswerStatement(options: SaveAnswerOptions) {
-  const { db, userId, tryId, position, answerJson, graceMs, now } = options;
+  const { db, userId, tryId, position, answerJson, graceMs, now, courseCondition } = options;
   return db
     .update(examTryQuestions)
     .set({ answerJson, answeredAt: answerJson === null ? null : now })
@@ -136,7 +140,7 @@ export function saveAnswerStatement(options: SaveAnswerOptions) {
       and(
         eq(examTryQuestions.tryId, tryId),
         eq(examTryQuestions.position, position),
-        sql`exists (select 1 from ${examTries} where ${examTries.id} = ${tryId} and ${examTries.userId} = ${userId} and ${examTries.status} = 'open' and ${examTries.deadlineAt} + ${graceMs} >= ${now})`,
+        sql`exists (select 1 from ${examTries} where ${examTries.id} = ${tryId} and ${examTries.userId} = ${userId} and ${examTries.status} = 'open' and ${examTries.deadlineAt} + ${graceMs} >= ${now} and ${courseCondition(examTries.courseId)})`,
       ),
     );
 }

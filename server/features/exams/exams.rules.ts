@@ -1,5 +1,6 @@
 import type { ExamStatus } from "#shared/contracts/exam";
 import { EXAM_GRACE_SECONDS, EXAM_SECONDS_PER_QUESTION, EXAM_TRIES_PER_ROUND, EXAM_WAIT_HOURS } from "#shared/exams";
+import type { CertificateClaimState } from "#shared/exams";
 
 // Pure rules for final exam tries (spec "Final exam", "Final exam tries"). Tested without a database. Every time is
 // the server's (UTC milliseconds); the browser's clock is never used.
@@ -103,4 +104,33 @@ export function certificatePlan(options: { emailVerified: boolean; lessonsDone: 
   if (!emailVerified) return "verify_email";
   if (!lessonsDone) return "finish_lessons";
   return "issue";
+}
+
+/**
+ * Whether the lesson part of the certificate rule holds: the course was finished earlier with every lesson done (at a
+ * pass, or a claim), or every visible lesson is done now. A lesson the author adds after that finish is never required
+ * (spec: new lessons count for learners in progress only).
+ */
+export function lessonsDoneForCertificate(options: { completedAt: number | null; examUnlocked: boolean }) {
+  const { completedAt, examUnlocked } = options;
+  return completedAt !== null || examUnlocked;
+}
+
+export interface ClaimFacts {
+  issued: boolean;
+  lessonsDone: boolean;
+  hasName: boolean;
+  emailVerified: boolean;
+}
+
+/**
+ * The certificate state of a course with the exam off (M21; order in CERTIFICATE_CLAIM_STATES). The claim refuses
+ * every state but "ready" (and answers "issued" with the certificate it already has).
+ */
+export function certificateClaimState(facts: ClaimFacts): CertificateClaimState {
+  if (facts.issued) return "issued";
+  if (!facts.lessonsDone) return "locked";
+  if (!facts.hasName) return "needs_name";
+  if (!facts.emailVerified) return "verify_email";
+  return "ready";
 }

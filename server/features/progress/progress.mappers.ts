@@ -36,7 +36,7 @@ export function toLessonPageView(parts: LessonPageParts): LessonPageView {
   const completedCount = flat.filter((item) => completedIds.has(item.id)).length;
   return {
     mode,
-    course: { id: course.id, title: course.title, status: course.status },
+    course: { id: course.id, title: course.title, status: course.status, examEnabled: course.examEnabled },
     sections: outline.sections.map((section) => ({
       title: section.title,
       lessons: section.lessons.map((item) => ({

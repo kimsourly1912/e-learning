@@ -75,7 +75,7 @@ function manifest(options: { siteUrl: string; limits: CheckLimits }) {
     },
     courseJson: {
       schema: served(siteUrl, COURSE_FORMAT_FILES.schema),
-      rules: `Strict: an unknown field is refused, with the closest field suggested. No ids, slugs, versions or status: the site makes ids and every import is a draft. category is matched to the author's categories by name with case ignored; no match leaves the draft without one. examQuestionsPerTry defaults to ${EXAM_QUESTIONS_PER_TRY_DEFAULT}.`,
+      rules: `Strict: an unknown field is refused, with the closest field suggested. No ids, slugs, versions or status: the site makes ids and every import is a draft. category is matched to the author's categories by name with case ignored; no match leaves the draft without one. examQuestionsPerTry defaults to ${EXAM_QUESTIONS_PER_TRY_DEFAULT}. A course with any examQuestions has its final exam on; with none, it has no exam and its certificate comes from finishing every lesson.`,
       lessons: {
         document: `{ "type": "document", "file": "lessons/x.md" }: a ${LESSON_FORMAT} file; its front matter gives title, description and minutes.`,
         video: "{ \"type\": \"video\", \"title\", \"video\": a YouTube or Vimeo link, \"minutes\" }",

@@ -1,4 +1,4 @@
-import { appError } from "#server/utils/errors";
+import { appError, sharedError } from "#server/utils/errors";
 
 // Final exam error codes. A missing course, or one the learner may not open, reuses the courses feature's
 // COURSE_NOT_FOUND. The exam page shows a message for each.
@@ -41,4 +41,27 @@ export function examTryNotFoundError() {
 /** The author's preview shows the exam page but takes no tries (nothing is saved in the preview, owner's rule). */
 export function examPreviewError() {
   return appError("EXAM_PREVIEW", { status: 403, message: "The author's preview can't take the exam" });
+}
+
+/**
+ * The course's exam is off (M21): its certificate comes from finishing every lesson (certificate.claim). 404, like a
+ * missing page: the exam page, start, save and submit all answer it.
+ */
+export function courseHasNoExamError() {
+  return appError("COURSE_HAS_NO_EXAM", { status: 404, message: "This course has no final exam" });
+}
+
+/** certificate.claim on a course with the exam on: its certificate needs the pass (owner, Dec 19). */
+export function certificateNeedsExamError() {
+  return appError("CERTIFICATE_NEEDS_EXAM", { status: 409, message: "Pass the final exam to get this certificate" });
+}
+
+/** certificate.claim with visible lessons left. */
+export function certificateLessonsLeftError(lessonsLeft: number) {
+  return appError("CERTIFICATE_LESSONS_LEFT", { status: 409, message: "Finish every lesson to get the certificate", data: { lessonsLeft } });
+}
+
+/** certificate.claim before the email is verified (spec "Certificates": a verified email). */
+export function certificateEmailNotVerifiedError() {
+  return sharedError("EMAIL_NOT_VERIFIED", { message: "Verify your email to get the certificate" });
 }

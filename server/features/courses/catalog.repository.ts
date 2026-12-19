@@ -96,6 +96,7 @@ export function findPublishedCourse(options: { db: Db; id: string }) {
       summary: courses.summary,
       description: courses.description,
       coverKey: courses.coverKey,
+      examEnabled: courses.examEnabled,
       categoryName: categories.name,
       categorySlug: categories.slug,
     })

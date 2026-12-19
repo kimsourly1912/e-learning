@@ -57,6 +57,9 @@ export const courses = sqliteTable(
     accessType: text("access_type", { enum: ACCESS_TYPES }).notNull().default("free"),
     status: text("status", { enum: COURSE_STATUSES }).notNull().default("draft"),
     examQuestionsPerTry: integer("exam_questions_per_try").notNull().default(20),
+    // The exam switch (M21, decision 0057): 1 = the certificate needs a passed final exam, 0 = it comes from finishing
+    // every visible lesson (certificate.claim). New courses start with it off.
+    examEnabled: integer("exam_enabled", { mode: "boolean" }).notNull().default(false),
     publishedAt: integer("published_at"),
     // Also covers the order of the course's sections.
     version: integer("version").notNull().default(1),
@@ -69,6 +72,7 @@ export const courses = sqliteTable(
     check("courses_access_type", sql`${table.accessType} in ('free', 'paid')`),
     check("courses_status", sql`${table.status} in ('draft', 'published', 'unpublished')`),
     check("courses_exam_questions_per_try", sql`${table.examQuestionsPerTry} >= 10`),
+    check("courses_exam_enabled", sql`${table.examEnabled} in (0, 1)`),
     check(
       "courses_published_has_category",
       sql`${table.status} = 'draft' or (${table.categoryId} is not null and ${table.publishedAt} is not null)`,

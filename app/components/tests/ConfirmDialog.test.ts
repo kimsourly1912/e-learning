@@ -15,7 +15,7 @@ vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typ
 const lesson = { id: "lesson-1", type: "video" as const, title: "Intro", durationSeconds: 300, hasPdf: false, questionCount: 0, version: 4 };
 const course: CourseView = {
   id: "course-1", slug: "course", title: "Course", summary: "", description: "", categoryId: null, accessType: "free",
-  status: "draft", coverUrl: null, examQuestionsPerTry: 5, examPoolSize: 0, examPoolMinimum: 10, publishProblems: [],
+  status: "draft", coverUrl: null, examEnabled: true, examQuestionsPerTry: 5, examPoolSize: 0, examPoolMinimum: 10, publishProblems: [],
   publishedAt: null, version: 1,
   sections: [{ id: "section-1", title: "Basics", version: 2, lessons: [lesson] }],
 };

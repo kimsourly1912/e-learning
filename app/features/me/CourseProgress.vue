@@ -33,7 +33,11 @@ const EXAM_LABELS = {
       class="mt-2"
       aria-label="Lessons done"
     />
-    <p class="mt-3 flex justify-between text-sm">
+    <!-- An exam-off course (M21) has no exam row; part B adds its Certificate row. -->
+    <p
+      v-if="progress.examStatus"
+      class="mt-3 flex justify-between text-sm"
+    >
       <span class="text-muted">Final exam</span>
       <span
         class="font-medium"

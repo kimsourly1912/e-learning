@@ -5,6 +5,20 @@ When the owner answers, move the answer into the right doc (spec, data model or 
 
 ## Waiting on the owner
 
+### Exam switch edge cases picked in M21 part A (please confirm)
+
+The plan didn't settle these; part A picked a default for each ([decision 0057](decisions/0057-optional-exam-and-certificate-on-completion.md)):
+
+1. A learner who got the certificate while the exam was off, after the author turns it on: the exam page still lets
+   them take the exam, and a pass is recorded but issues nothing new (one certificate per course; no second 100
+   points). Alternative: the exam page says "You already have the certificate" and refuses a start.
+2. With the exam off, the exam page answers 404 `COURSE_HAS_NO_EXAM` for the author's preview too (the switch lives on
+   the author's Final exam tab).
+3. Get certificate asks for the name before the email check (states in order: locked, needs_name, verify_email,
+   ready). The name can be typed before verifying.
+4. A pass kept from when the exam was on is linked to a later claim, so that certificate's verify page says "for
+   passing the final exam".
+
 ### Course file defaults picked in M19 part A (please confirm)
 
 The spec and plan didn't settle these; part A picked a default for each, all easy to change in

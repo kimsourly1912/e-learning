@@ -1,9 +1,17 @@
 # Certificates feature: traps
 
 Design: [decision 0028](../../../docs/decisions/0028-exam-tries-copy-questions-and-certificates-latin-names.md) (issue),
-[0029](../../../docs/decisions/0029-certificate-name-locks-at-first-certificate.md) (name lock and typo fix).
+[0029](../../../docs/decisions/0029-certificate-name-locks-at-first-certificate.md) (name lock and typo fix),
+[0057](../../../docs/decisions/0057-optional-exam-and-certificate-on-completion.md) (optional exam, claim).
 
-- A certificate is issued only by the exams feature's batch (`certificateIssueSteps`). Nothing here inserts one.
+- A certificate row is written only through `certificateIssueSteps`, inside a batch of the exams feature: the one that
+  closes a passed try (or issues a waiting one), or `certificate.claim` for a course with the exam off
+  (`exams/certificate-claim.service.ts`). Nothing here decides when; this feature never imports `exams`.
+- `exam_try_id` may be null (a claim with no passed try, M21). The verify view says `earnedBy` from it and never sends
+  the try id. The claim passes `onlyIf` (the course's exam still off), so its insert is an `insert ... select ... where`
+  whose step expects one row: keep the select's values in the table's column order.
+- Migration 0017 rebuilt this table and recreated the name lock trigger around the rename. A later rebuild must do
+  the same: SQLite refuses `ALTER TABLE ... RENAME` while a trigger names a missing table.
 - Download finds the row by certificate id **and** session user id. Never by id alone: the id is public (verify page).
   An id that isn't yours answers 404 like an unknown one.
 - The cached PDF key is `pdfCacheKey(id)`. Anything that changes what the PDF shows (only `fixCertificateName` does)

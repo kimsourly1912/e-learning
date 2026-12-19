@@ -55,7 +55,13 @@ export const playerLessonSchema = v.object({
 /** One lesson page: the course outline with ticks, percent done and the lesson itself. */
 export const lessonPageViewSchema = v.object({
   mode: v.picklist(PLAYER_MODES),
-  course: v.object({ id: v.string(), title: v.string(), status: v.picklist(COURSE_STATUSES) }),
+  course: v.object({
+    id: v.string(),
+    title: v.string(),
+    status: v.picklist(COURSE_STATUSES),
+    /** The exam switch (M21): the outline ends with "Final exam" when on, "Certificate" when off. */
+    examEnabled: v.boolean(),
+  }),
   sections: v.array(playerSectionSchema),
   lessonCount: v.number(),
   completedCount: v.number(),

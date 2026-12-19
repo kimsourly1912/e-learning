@@ -120,6 +120,13 @@
       "when": 1797646778350,
       "tag": "0016_drop_lessons_slug_locked_at",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1797656400821,
+      "tag": "0017_optional_exam",
+      "breakpoints": true
     }
   ]
 }

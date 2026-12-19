@@ -58,6 +58,7 @@ async function buildCourseView(db: Db, course: CourseRow) {
     quizLessonsWithoutQuestions: lessons.filter((lesson) => lesson.type === "quiz" && !questionCounts.get(lesson.id)).length,
     examPoolSize,
     examQuestionsPerTry: course.examQuestionsPerTry,
+    examEnabled: course.examEnabled,
   });
   return toCourseView({ course, sections, lessons, questionCounts, examPoolSize, publishProblems: problems });
 }
@@ -135,23 +136,25 @@ export interface UpdateCourseOptions extends AuthorContext {
  * Saves the course's details. Sends the version it loaded: a stale one gets 409 VERSION_CONFLICT. Once a course
  * left draft:
  * - it must keep a category (the table check refuses clearing it; the service refuses first, clearly);
- * - its exam pool must stay at least 2 x questions per try, so a higher number is refused if the pool is too small
- *   (409 EXAM_POOL_TOO_SMALL; also guarded inside the update's SQL).
+ * - while its exam is on, its exam pool must stay at least 2 x questions per try, so a higher number, or turning the
+ *   exam on (M21), is refused if the pool is too small (409 EXAM_POOL_TOO_SMALL; also guarded inside the update's
+ *   SQL). Turning the exam off is always allowed: open tries are left for the sweep.
  * A new title also rewrites the hidden slug; the address (the id) never changes (decision 0054).
  */
 export async function updateCourse(options: UpdateCourseOptions) {
   const { input, ...context } = options;
   const { db } = context;
-  const { id, expectedVersion, title, summary, description, categoryId, examQuestionsPerTry } = input;
+  const { id, expectedVersion, title, summary, description, categoryId, examQuestionsPerTry, examEnabled } = input;
   const current = await findCourse({ db, id });
   if (!current) throw courseNotFoundError();
   if (current.version !== expectedVersion) throw versionConflictError(current.version);
   if (current.status !== "draft" && categoryId === null) throw categoryRequiredError();
   const perTry = examQuestionsPerTry ?? current.examQuestionsPerTry;
   const perTryChanged = perTry !== current.examQuestionsPerTry;
-  const poolCheck = () => (perTryChanged && current.status !== "draft"
-    ? poolTooSmallFor({ db, courseId: id, examQuestionsPerTry: perTry })
-    : Promise.resolve(undefined));
+  const enabled = examEnabled ?? current.examEnabled;
+  const enabledChanged = enabled !== current.examEnabled;
+  const needsPool = current.status !== "draft" && enabled && (perTryChanged || enabledChanged);
+  const poolCheck = () => (needsPool ? poolTooSmallFor({ db, courseId: id, examQuestionsPerTry: perTry }) : Promise.resolve(undefined));
   const tooSmall = await poolCheck();
   if (tooSmall) throw tooSmall;
 
@@ -159,7 +162,15 @@ export async function updateCourse(options: UpdateCourseOptions) {
     ...context,
     id,
     expectedVersion,
-    changes: { title, summary, description, categoryId, ...(perTryChanged ? { examQuestionsPerTry: perTry } : {}) },
+    changes: {
+      title,
+      summary,
+      description,
+      categoryId,
+      ...(perTryChanged ? { examQuestionsPerTry: perTry } : {}),
+      ...(enabledChanged ? { examEnabled: enabled } : {}),
+    },
+    metadata: enabledChanged ? { examEnabled: enabled } : undefined,
     action: "course.update",
     // The pool may have shrunk (another tab removed questions) between the check and the save.
     explainGuardFailure: poolCheck,

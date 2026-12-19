@@ -99,12 +99,12 @@ export interface RemoveSectionOptions extends AuthorContext {
 }
 
 /**
- * 409 EXAM_POOL_TOO_SMALL if the section's exam questions are needed: the course left draft and its pool without
- * them would hold fewer than 2 x questions per try.
+ * 409 EXAM_POOL_TOO_SMALL if the section's exam questions are needed: the course left draft, its exam is on, and its
+ * pool without them would hold fewer than 2 x questions per try.
  */
 async function checkPoolWithoutSection(db: Db, section: SectionRow) {
   const course = await findCourse({ db, id: section.courseId });
-  if (!course || course.status === "draft") return;
+  if (!course || course.status === "draft" || !course.examEnabled) return;
   const [size, inSection] = await Promise.all([
     countLiveExamPool({ db, courseId: course.id }),
     countLiveExamPool({ db, courseId: course.id, sectionId: section.id }),

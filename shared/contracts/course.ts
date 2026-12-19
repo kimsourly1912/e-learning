@@ -59,6 +59,11 @@ export const courseViewSchema = v.object({
   accessType: v.picklist(["free", "paid"]),
   status: v.picklist(COURSE_STATUSES),
   coverUrl: v.nullable(v.string()),
+  /**
+   * The exam switch (M21, decision 0057): on, the certificate needs a passed final exam; off, it comes from finishing
+   * every visible lesson (certificate.claim) and the pool needs no minimum. New courses start with it off.
+   */
+  examEnabled: v.boolean(),
   examQuestionsPerTry: v.number(),
   /** Live exam pool questions in live sections. */
   examPoolSize: v.number(),
@@ -86,6 +91,11 @@ export const courseUpdateInputSchema = v.strictObject({
   categoryId: v.nullable(idSchema),
   /** Leave out to keep the current number. */
   examQuestionsPerTry: v.optional(examQuestionsPerTrySchema),
+  /**
+   * Leave out to keep the switch. Turning it on for a published or unpublished course needs a pool of at least
+   * 2 x questions per try (409 EXAM_POOL_TOO_SMALL); turning it off is always allowed.
+   */
+  examEnabled: v.optional(v.boolean()),
 });
 
 export const courseVersionInputSchema = v.strictObject({ id: idSchema, expectedVersion: expectedVersionSchema });

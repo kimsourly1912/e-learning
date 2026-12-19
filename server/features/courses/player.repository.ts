@@ -1,4 +1,5 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import type { AnyColumn, SQL } from "drizzle-orm";
 import { courses, lessons, sections } from "#server/db/schema/courses";
 import type { Db } from "#server/utils/db";
 import { visibleLessonSql } from "./catalog.repository";
@@ -15,11 +16,21 @@ const playerCourseColumns = {
   status: courses.status,
   coverKey: courses.coverKey,
   examQuestionsPerTry: courses.examQuestionsPerTry,
+  examEnabled: courses.examEnabled,
 };
 
 export function findPlayerCourseById(options: { db: Db; id: string }) {
   const { db, id } = options;
   return db.select(playerCourseColumns).from(courses).where(eq(courses.id, id)).get();
+}
+
+/**
+ * SQL that is true while the course's exam is on (`enabled`) or off (M21), for a statement of another feature's batch.
+ * The course is an id, or a column of that statement.
+ */
+export function examSwitchSql(options: { courseId: string | AnyColumn; enabled: boolean }): SQL {
+  const { courseId, enabled } = options;
+  return sql`exists (select 1 from ${courses} where ${courses.id} = ${courseId} and ${courses.examEnabled} = ${enabled ? 1 : 0})`;
 }
 
 export type PlayerCourseRow = NonNullable<Awaited<ReturnType<typeof findPlayerCourseById>>>;

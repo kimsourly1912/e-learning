@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { idSchema } from "#shared/courses";
 import { certificateNameSchema } from "#shared/profiles";
 import { contractBase } from "./base";
 
@@ -24,6 +25,11 @@ export const certificateVerifyViewSchema = v.object({
   /** The course title as it was when the certificate was issued. */
   courseTitle: v.string(),
   issuedAt: v.number(),
+  /**
+   * How it was earned (M21, decision 0057): "exam" for a passed final exam, "lessons" for every lesson of a course
+   * with the exam off marked done. The PDF text is the same for both.
+   */
+  earnedBy: v.picklist(["exam", "lessons"]),
   /** The course page for "Earn your own certificate": null unless the course is published (owner's decision, Dec 12). */
   courseId: v.nullable(v.string()),
 });
@@ -53,6 +59,10 @@ export const certificateFixNameResultSchema = v.object({
   version: v.number(),
 });
 
+/** Get certificate on a course with the exam off (M21). The learner comes from the session. */
+export const certificateClaimInputSchema = v.strictObject({ courseId: idSchema });
+
+export type CertificateClaimInput = v.InferOutput<typeof certificateClaimInputSchema>;
 export type CertificateVerifyView = v.InferOutput<typeof certificateVerifyViewSchema>;
 export type MyCertificate = v.InferOutput<typeof myCertificateSchema>;
 export type CertificateFixNameInput = v.InferOutput<typeof certificateFixNameInputSchema>;
@@ -80,4 +90,12 @@ export const certificateContract = {
    * its cached PDF and writes an audit event. 404 CERTIFICATE_NOT_FOUND; 409 VERSION_CONFLICT with data.currentVersion.
    */
   fixName: contractBase.meta({ policy: "certificate.fixName" }).input(certificateFixNameInputSchema).output(certificateFixNameResultSchema),
+  /**
+   * A signed-in learner, not the author: the certificate of a course with the exam off (M21, decision 0057), with the
+   * course's finish and its 100 points. Returns the certificate; a second claim returns the same one. 404
+   * COURSE_NOT_FOUND (no such course, or not one the learner may study); 409 CERTIFICATE_NEEDS_EXAM (the exam is on,
+   * also when the author turned it on during the claim); 409 CERTIFICATE_LESSONS_LEFT with data.lessonsLeft; 409
+   * CERTIFICATE_NAME_REQUIRED; 403 EMAIL_NOT_VERIFIED.
+   */
+  claim: contractBase.meta({ policy: "certificate.claim" }).input(certificateClaimInputSchema).output(myCertificateSchema),
 };

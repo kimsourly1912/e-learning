@@ -119,17 +119,21 @@ describe("decodeQuestion", () => {
 });
 
 describe("publish rules", () => {
-  const ready = { categoryId: "k1", liveLessons: 1, quizLessonsWithoutQuestions: 0, examPoolSize: 20, examQuestionsPerTry: 10 };
+  const ready = { categoryId: "k1", liveLessons: 1, quizLessonsWithoutQuestions: 0, examPoolSize: 20, examQuestionsPerTry: 10, examEnabled: true };
 
   it("lists every problem in a fixed order", () => {
     expect(publishProblems(ready)).toEqual([]);
     expect(publishProblems({ ...ready, examPoolSize: 19 })).toEqual(["EXAM_POOL_TOO_SMALL"]);
-    expect(publishProblems({ categoryId: null, liveLessons: 0, quizLessonsWithoutQuestions: 1, examPoolSize: 0, examQuestionsPerTry: 10 })).toEqual([
+    expect(publishProblems({ categoryId: null, liveLessons: 0, quizLessonsWithoutQuestions: 1, examPoolSize: 0, examQuestionsPerTry: 10, examEnabled: true })).toEqual([
       "CATEGORY_MISSING",
       "NO_LESSONS",
       "QUIZ_WITHOUT_QUESTIONS",
       "EXAM_POOL_TOO_SMALL",
     ]);
+  });
+
+  it("asks nothing of the exam pool while the exam is off (M21)", () => {
+    expect(publishProblems({ ...ready, examPoolSize: 0, examEnabled: false })).toEqual([]);
   });
 
   it("states move draft -> published <-> unpublished only", () => {

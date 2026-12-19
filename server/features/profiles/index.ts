@@ -4,6 +4,7 @@ export {
   ensureProfile,
   findLearnerByNickname,
   findMyAvatar,
+  findMyCertificateName,
   getBoardProfiles,
   getCertificateName,
   getMyProfile,

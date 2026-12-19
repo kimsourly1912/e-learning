@@ -44,12 +44,25 @@ describe("publish rules", () => {
     expect(JSON.parse(event!.metadataJson)).toEqual({ firstPublish: true });
   });
 
-  it("names every problem of an empty draft", async () => {
+  it("names every problem of an empty draft; a new course starts with the exam off (M21)", async () => {
     const context = authorContext(db);
     const course = await createCourse({ ...context, input: { title: "Empty" } });
-    expect(course.publishProblems).toEqual(["CATEGORY_MISSING", "NO_LESSONS", "EXAM_POOL_TOO_SMALL"]);
-    const refused = await errorOf(publishCourse({ ...context, input: { id: course.id, expectedVersion: course.version } }));
+    expect(course).toMatchObject({ examEnabled: false, publishProblems: ["CATEGORY_MISSING", "NO_LESSONS"] });
+    const on = await updateCourse({
+      ...context,
+      input: { id: course.id, expectedVersion: course.version, title: course.title, summary: "", description: "", categoryId: null, examEnabled: true },
+    });
+    expect(on).toMatchObject({ examEnabled: true, publishProblems: ["CATEGORY_MISSING", "NO_LESSONS", "EXAM_POOL_TOO_SMALL"] });
+    const refused = await errorOf(publishCourse({ ...context, input: { id: course.id, expectedVersion: on.version } }));
     expect(refused).toMatchObject({ code: "COURSE_NOT_READY", data: { problems: ["CATEGORY_MISSING", "NO_LESSONS", "EXAM_POOL_TOO_SMALL"] } });
+  });
+
+  it("publishes a course with the exam off and no exam questions (M21)", async () => {
+    const context = authorContext(db);
+    const course = await buildPublishableCourse(db, { poolSize: 0, examEnabled: false });
+    expect(await getCourseView({ db, id: course.courseId })).toMatchObject({ examEnabled: false, examPoolSize: 0, publishProblems: [] });
+    const published = await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: course.version } });
+    expect(published).toMatchObject({ status: "published", examEnabled: false });
   });
 
   it("a quiz lesson without questions blocks publishing until it has one", async () => {
@@ -169,6 +182,45 @@ describe("the exam pool while published", () => {
     const { examQuestionsPerTry: _kept, ...withoutPerTry } = await detailsOf(course.courseId);
     const saved = await updateCourse({ ...context, input: { ...withoutPerTry, title: "Renamed" } });
     expect(saved).toMatchObject({ title: "Renamed", examQuestionsPerTry: 10 });
+  });
+
+  it("with the exam off, removes and a higher number per try ignore the pool (M21)", async () => {
+    const context = authorContext(db);
+    const course = await buildPublishableCourse(db, { examEnabled: false });
+    await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: course.version } });
+    await removeQuestion({ ...context, input: { id: course.questionIds[0]!, expectedVersion: 1 } });
+    const raised = await updateCourse({ ...context, input: { ...(await detailsOf(course.courseId)), examQuestionsPerTry: 50 } });
+    expect(raised).toMatchObject({ examEnabled: false, examQuestionsPerTry: 50, examPoolSize: 19, publishProblems: [] });
+    const withSecond = await createSection({ ...context, input: { courseId: course.courseId, title: "More" } });
+    await createLesson({ ...context, input: { type: "document", sectionId: withSecond.sections[1]!.id, title: "Notes", durationSeconds: 60 } });
+    const removed = await removeSection({ ...context, input: { id: course.sectionId, expectedVersion: 1 } });
+    expect(removed.examPoolSize).toBe(0);
+  });
+
+  it("turning the exam on for a live course needs the pool; a draft may turn it on, and off is always allowed (M21)", async () => {
+    const context = authorContext(db);
+    const course = await buildPublishableCourse(db, { poolSize: 19, examEnabled: false });
+    const published = await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: course.version } });
+    const refused = await errorOf(updateCourse({ ...context, input: { ...(await detailsOf(course.courseId)), examEnabled: true } }));
+    expect(refused).toMatchObject({ code: "EXAM_POOL_TOO_SMALL", status: 409, data: { size: 19, minimum: 20 } });
+    expect(await getCourseView({ db, id: course.courseId })).toMatchObject({ examEnabled: false, version: published.version });
+
+    await createQuestion({ ...context, input: { pool: "exam", sectionId: course.sectionId, question: singleChoice(20) } });
+    const on = await updateCourse({ ...context, input: { ...(await detailsOf(course.courseId)), examEnabled: true } });
+    expect(on).toMatchObject({ examEnabled: true, version: published.version + 1 });
+    const events = await db.select().from(auditEvents).where(eq(auditEvents.action, "course.update")).all();
+    expect(events.map((event) => JSON.parse(event.metadataJson))).toContainEqual({ examEnabled: true });
+
+    await db.run(sql`update questions set removed_at = ${NOW} where course_id = ${course.courseId}`);
+    const off = await updateCourse({ ...context, input: { ...(await detailsOf(course.courseId)), examEnabled: false } });
+    expect(off).toMatchObject({ examEnabled: false, examPoolSize: 0 });
+
+    const draft = await createCourse({ ...context, input: { title: "Draft" } });
+    const draftOn = await updateCourse({
+      ...context,
+      input: { id: draft.id, expectedVersion: draft.version, title: "Draft", summary: "", description: "", categoryId: null, examEnabled: true },
+    });
+    expect(draftOn.examEnabled).toBe(true);
   });
 
   it("soft-removing a lesson or section also soft-removes its questions", async () => {
