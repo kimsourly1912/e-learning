@@ -13,7 +13,8 @@ const ROOT = resolve(import.meta.dirname, "../..");
 const siteUrl = productionSiteUrl();
 const callsPerMinutePerIp = productionCallsPerMinute({ name: "RATE_LIMIT_FORMAT" });
 const courseCallsPerMinutePerIp = productionCallsPerMinute({ name: "RATE_LIMIT_COURSE_FORMAT" });
-const fresh = buildLessonFormatFiles({ blocks: DOCUMENT_BLOCKS, siteUrl, callsPerMinutePerIp, courseCallsPerMinutePerIp });
+const apiCallsPerMinutePerIp = productionCallsPerMinute({ name: "RATE_LIMIT_API" });
+const fresh = buildLessonFormatFiles({ blocks: DOCUMENT_BLOCKS, siteUrl, callsPerMinutePerIp, courseCallsPerMinutePerIp, apiCallsPerMinutePerIp });
 
 describe("lesson format files", () => {
   it("builds every file", () => {
@@ -30,6 +31,7 @@ describe("lesson format files", () => {
       siteUrl,
       callsPerMinutePerIp,
       courseCallsPerMinutePerIp,
+      apiCallsPerMinutePerIp,
     });
     for (const path of [LESSON_FORMAT_FILES.manifest, LESSON_FORMAT_FILES.example, LESSON_FORMAT_FILES.skill]) {
       expect(withoutTabs[path], path).not.toBe(fresh[path]);

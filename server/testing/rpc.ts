@@ -1,5 +1,7 @@
 // Server tests only: call an RPC handler the way the app's client does (RPC protocol over fetch).
 import type { Actor } from "#server/auth/actor";
+import type { Auth } from "#server/auth/auth";
+import { createTestAuth } from "#server/testing/auth";
 import type { CertificateFonts } from "#server/features/certificates";
 import type { OutboxSenders } from "#server/features/outbox";
 import type { RpcContext } from "#server/orpc/context";
@@ -12,6 +14,8 @@ import type { FileStore } from "#server/utils/file-store";
 export interface TestContextOptions {
   db: Db;
   actor?: Actor;
+  /** Defaults to the real config on this database (createTestAuth). */
+  auth?: Auth;
   outboxSenders?: OutboxSenders;
   files?: FileStore;
   loadCertificateFonts?: () => Promise<CertificateFonts>;
@@ -24,7 +28,8 @@ export function testContext(options: TestContextOptions): RpcContext {
   const outboxSenders = options.outboxSenders ?? { email: async () => {}, r2Delete: async () => {} };
   const files = options.files ?? createMemoryFileStore().store;
   const { loadCertificateFonts = loadTestFonts, siteOrigin = "https://test.example" } = options;
-  return { requestId: "test-request-id", actor, db, outboxSenders, files, loadCertificateFonts, siteOrigin, waitUntil };
+  const auth = options.auth ?? createTestAuth({ db });
+  return { requestId: "test-request-id", actor, db, auth, outboxSenders, files, loadCertificateFonts, siteOrigin, waitUntil };
 }
 
 export interface CallRpcOptions {

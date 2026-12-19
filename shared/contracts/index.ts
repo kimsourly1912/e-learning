@@ -1,5 +1,6 @@
 // The whole API contract, one entry per feature. Shared by the server router and the app client.
 import { accountContract } from "./account";
+import { apiKeyContract } from "./api-key";
 import { catalogContract } from "./catalog";
 import { categoryContract } from "./category";
 import { certificateContract } from "./certificate";
@@ -19,6 +20,7 @@ import { statsContract } from "./stats";
 
 export const contract = {
   account: accountContract,
+  apiKey: apiKeyContract,
   catalog: catalogContract,
   category: categoryContract,
   certificate: certificateContract,

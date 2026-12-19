@@ -105,7 +105,7 @@ describe("importCourse", () => {
     const audit = await db.select().from(auditEvents).where(eq(auditEvents.targetId, courseId)).all();
     expect(audit).toHaveLength(1);
     expect(audit[0]).toMatchObject({ action: "course.import", actorId: "author-1", targetType: "course", requestId: "request-1", createdAt: NOW });
-    expect(JSON.parse(audit[0]!.metadataJson)).toMatchObject({ sections: 2, lessons: 4, questions: 4, images: 2, ignoredFiles: 0 });
+    expect(JSON.parse(audit[0]!.metadataJson)).toEqual({ via: "app", sections: 2, lessons: 4, questions: 4, images: 2, bytes: sampleZip().byteLength, ignoredFiles: 0 });
   });
 
   it("makes a new draft each time; no existing course changes", async () => {

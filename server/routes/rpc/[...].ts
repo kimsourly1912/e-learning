@@ -1,7 +1,7 @@
 import { db } from "hub:db";
 import { defineEventHandler, toWebRequest } from "h3";
 import { useRuntimeConfig } from "nitropack/runtime";
-import { getActor } from "#server/auth/instance";
+import { getActor, getAuth } from "#server/auth/instance";
 import { author, POLICIES } from "#server/auth/policies";
 import type { PolicyResult } from "#server/auth/policies";
 import { createOutboxSenders } from "#server/features/outbox/outbox.senders";
@@ -59,6 +59,7 @@ export default defineEventHandler(async (event) => {
       requestId: event.context.requestId,
       actor,
       db,
+      auth: getAuth(event),
       outboxSenders,
       files,
       loadCertificateFonts,

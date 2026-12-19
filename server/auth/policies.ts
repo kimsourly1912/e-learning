@@ -1,11 +1,12 @@
-import type { Actor } from "./actor";
+import type { ApiKeyScope } from "#shared/api-keys";
+import type { PolicyActor } from "./actor";
 
 // Every oRPC procedure names exactly one policy from POLICIES (in its contract's meta).
 // Default deny: no policy = refused. Exact names only, no wildcards. Unknown name = internal error.
 // A test walks the whole router and fails if a procedure's policy is missing or unknown.
 
 export type PolicyResult = "allow" | "unauthenticated" | "email_not_verified" | "forbidden";
-export type PolicyCheck = (actor: Actor) => PolicyResult;
+export type PolicyCheck = (actor: PolicyActor) => PolicyResult;
 
 /** Anyone, signed in or not. */
 export function anyone(): PolicyResult {
@@ -13,12 +14,12 @@ export function anyone(): PolicyResult {
 }
 
 /** Any signed-in account. */
-export function signedIn(actor: Actor): PolicyResult {
+export function signedIn(actor: PolicyActor): PolicyResult {
   return actor.kind === "user" ? "allow" : "unauthenticated";
 }
 
 /** A signed-in account with a verified email (needed to earn points, rank or get a certificate). */
-export function verifiedLearner(actor: Actor): PolicyResult {
+export function verifiedLearner(actor: PolicyActor): PolicyResult {
   if (actor.kind !== "user") return "unauthenticated";
   return actor.emailVerified ? "allow" : "email_not_verified";
 }
@@ -27,15 +28,27 @@ export function verifiedLearner(actor: Actor): PolicyResult {
  * A signed-in learner: any account but the author's, whose learning is a preview that earns nothing (M21,
  * certificate.claim). The email is checked by the service, with its own message.
  */
-export function learner(actor: Actor): PolicyResult {
+export function learner(actor: PolicyActor): PolicyResult {
   if (actor.kind !== "user") return "unauthenticated";
   return actor.isAuthor ? "forbidden" : "allow";
 }
 
 /** The owner only (user.is_author = 1, set by hand in the database). */
-export function author(actor: Actor): PolicyResult {
+export function author(actor: PolicyActor): PolicyResult {
   if (actor.kind !== "user") return "unauthenticated";
   return actor.isAuthor ? "allow" : "forbidden";
+}
+
+/**
+ * An API key actor (M22, decision 0058) whose user is still the author and whose scopes hold exactly this scope (no
+ * wildcards, no prefixes). A session user or a visitor is refused: the /api/v1 routes need a key.
+ */
+export function keyScope(scope: ApiKeyScope): PolicyCheck {
+  return function checkKeyScope(actor: PolicyActor) {
+    if (actor.kind !== "apiKey") return "unauthenticated";
+    if (!actor.isAuthor) return "forbidden";
+    return actor.scopes.includes(scope) ? "allow" : "forbidden";
+  };
 }
 
 export const POLICIES = {
@@ -110,6 +123,17 @@ export const POLICIES = {
   "course.removeCover": author,
   // Import a course file as a new draft (M19, decision 0056): the author only. Team roles later swap this one rule.
   "course.import": author,
+  // Replace a draft with a course file (M22, decision 0058): the same service as the API's replace. The author only.
+  "course.replaceFromFile": author,
+  // The plain HTTP API for agents (M22, decision 0058): server/routes/api/v1/courses/*.post.ts. Never oRPC procedures.
+  // Only a verified API key actor can pass, and only with the exact scope.
+  "api.course.import": keyScope("course:import"),
+  "api.course.replace": keyScope("course:replace"),
+  // API keys (M22): the author makes, lists and revokes their own keys. Creating one also needs a recent sign-in
+  // (service). A key is never a session, so no key can reach these.
+  "apiKey.list": author,
+  "apiKey.create": author,
+  "apiKey.revoke": author,
   // Publishing (M5): the author only.
   "course.publish": author,
   "course.unpublish": author,

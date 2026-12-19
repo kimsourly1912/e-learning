@@ -13,7 +13,8 @@ import { DOCUMENT_BLOCKS } from "#shared/documents/blocks";
 const ROOT = resolve(import.meta.dirname, "../..");
 const siteUrl = productionSiteUrl();
 const callsPerMinutePerIp = productionCallsPerMinute({ name: "RATE_LIMIT_COURSE_FORMAT" });
-const fresh = buildCourseFormatFiles({ siteUrl, callsPerMinutePerIp });
+const apiCallsPerMinutePerIp = productionCallsPerMinute({ name: "RATE_LIMIT_API" });
+const fresh = buildCourseFormatFiles({ siteUrl, callsPerMinutePerIp, apiCallsPerMinutePerIp });
 
 function filesUnder(folder: string): string[] {
   return readdirSync(resolve(ROOT, folder), { withFileTypes: true, recursive: true })
@@ -45,7 +46,7 @@ describe("course format files", () => {
     const manifest = JSON.parse(fresh[COURSE_FORMAT_FILES.manifest] as string) as { problems: { code: string; fix: string }[] };
     expect(manifest.problems.map((problem) => problem.code)).toEqual([...COURSE_FILE_PROBLEM_CODES]);
     for (const problem of manifest.problems) expect(problem.fix.length, problem.code).toBeGreaterThan(20);
-    const lessonFiles = buildLessonFormatFiles({ blocks: DOCUMENT_BLOCKS, siteUrl, callsPerMinutePerIp: 20, courseCallsPerMinutePerIp: callsPerMinutePerIp });
+    const lessonFiles = buildLessonFormatFiles({ blocks: DOCUMENT_BLOCKS, siteUrl, callsPerMinutePerIp: 20, courseCallsPerMinutePerIp: callsPerMinutePerIp, apiCallsPerMinutePerIp });
     for (const code of COURSE_FILE_PROBLEM_CODES) expect(lessonFiles[LESSON_FORMAT_FILES.skill], code).toContain(`\`${code}\``);
     expect(lessonFiles[LESSON_FORMAT_FILES.llms]).toContain(`${siteUrl}${COURSE_FORMAT_CHECK_PATH} (no account, ${callsPerMinutePerIp} calls a minute)`);
   });

@@ -49,6 +49,11 @@ export function courseNotDraftError() {
   return sharedError("INVALID_STATE", { message: "Only a draft course can be deleted" });
 }
 
+/** Only a draft can be replaced from a course file (M22): a published or unpublished course never is. */
+export function courseNotDraftForReplaceError() {
+  return appError("COURSE_NOT_DRAFT", { status: 409, message: "Only a draft course can be replaced from a course file" });
+}
+
 /** Learner history points at the course (restrict keys from progress, tries or certificates). */
 export function courseHasLearnersError() {
   return appError("COURSE_HAS_LEARNERS", { status: 409, message: "Learners have used this course; unpublish it instead" });

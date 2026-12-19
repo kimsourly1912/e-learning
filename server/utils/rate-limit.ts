@@ -1,4 +1,5 @@
 import { cleanPath } from "#server/utils/path";
+import { COURSE_IMPORT_API_PATH, COURSE_REPLACE_API_PATH } from "#shared/api-keys";
 import { COURSE_FORMAT_CHECK_PATH } from "#shared/documents/course-file";
 import { LESSON_FORMAT_CHECK_PATH } from "#shared/documents/lesson-file";
 
@@ -73,7 +74,8 @@ export type RateLimitBindingName =
   | "RATE_LIMIT_REPORT"
   | "RATE_LIMIT_AUTH"
   | "RATE_LIMIT_FORMAT"
-  | "RATE_LIMIT_COURSE_FORMAT";
+  | "RATE_LIMIT_COURSE_FORMAT"
+  | "RATE_LIMIT_API";
 
 export interface RateLimitRule {
   binding: RateLimitBindingName;
@@ -103,6 +105,9 @@ export interface RateLimitRulesOptions {
  *   it with no account, and each call parses and checks a document, so the limit is its only cost guard.
  * - The public course format check (M19): RATE_LIMIT_COURSE_FORMAT by client IP (5 a minute). Fails closed for the same
  *   reason; tighter, because one call unpacks up to 10 MB and checks up to 200 lesson files.
+ * - The course import API (M22): RATE_LIMIT_API by client IP (20 a minute), on both paths, before the key is read.
+ *   Fails closed: it guards the key lookup and the unpacking. Each key has its own limit too (30 an hour, in the key's
+ *   row, checked by the plugin's verify).
  */
 export function rateLimitRules(options: RateLimitRulesOptions): RateLimitRule[] {
   const { method, path, ip, userId } = options;
@@ -121,6 +126,9 @@ export function rateLimitRules(options: RateLimitRulesOptions): RateLimitRule[] 
   }
   if (method === "POST" && clean === LESSON_FORMAT_CHECK_PATH) {
     return [{ binding: "RATE_LIMIT_FORMAT", key: `format:ip:${ip}`, failClosed: true }];
+  }
+  if (method === "POST" && (clean === COURSE_IMPORT_API_PATH || clean === COURSE_REPLACE_API_PATH)) {
+    return [{ binding: "RATE_LIMIT_API", key: `api:ip:${ip}`, failClosed: true }];
   }
   if (method === "POST" && clean === COURSE_FORMAT_CHECK_PATH) {
     return [{ binding: "RATE_LIMIT_COURSE_FORMAT", key: `course-format:ip:${ip}`, failClosed: true }];

@@ -11,6 +11,7 @@ what that code must do. Product rules come from [spec.md](spec.md); tables from
 | Visitor | Not signed in | No session |
 | Learner | Any account | A Better Auth session |
 | Author | The owner only | `user.is_author = 1`, set by hand in the database (`input: false` in Better Auth) |
+| Author's agent | An API key the author made (M22) | `Authorization: Bearer el_...` on the two `/api/v1/courses/*` routes only; see [API keys](#api-keys) |
 
 There is no "become author" screen. The client never sends a role.
 
@@ -105,6 +106,32 @@ There is no "become author" screen. The client never sends a role.
   course ids sent (at most 50). The ids are only a filter: courses the user didn't start or may not study give
   nothing. It writes nothing ([decision 0041](decisions/0041-signed-in-summary-after-page-load.md)).
 
+## API keys
+
+For course import by an AI agent (M22, [decision 0058](decisions/0058-api-keys-for-course-import.md)).
+
+- **What a key can do:** exactly its scopes, `course:import` (every key) and `course:replace` (off by default), on
+  `POST /api/v1/courses/import` and `POST /api/v1/courses/replace`. Nothing else: a key is never a session
+  (`enableSessionForAPIKeys: false`), so it can't publish, delete, edit single lessons or read answers, and `/rpc` and
+  `/api/auth/*` ignore it in any header. Policies `api.course.import` and `api.course.replace` use `keyScope`: a key
+  actor whose scopes hold that exact string and whose user is still the author (read from the user row on every call).
+  Every other policy refuses a key actor; a test walks the list.
+- **Who makes keys:** the author, through `apiKey.create` (policy `author`), with a sign-in in the last 24 hours, at
+  most 5 unexpired keys, 7, 30 or 90 days. The plugin's own HTTP endpoints (`/api/auth/api-key/create`, `/get`,
+  `/list`, `/update`, `/delete`) answer 404 (`disabledPaths`): Better Auth opens them to any signed-in user.
+- **Storage:** only the SHA-256 hash (base64url) and the first 8 characters. The full key is answered once, by
+  create; `apiKey.list` never returns it or the hash. Every key expires (`CHECK (expires_at IS NOT NULL)`); revoke
+  deletes the row at once. Audit rows and logs name a key by its id, never its key, hash or name.
+- **The routes:** the key comes from `Authorization` only, never a cookie, and is checked by the plugin's server-only
+  verify; a request with only the author's cookie gets 401. One answer for a missing, wrong, cut, expired or revoked key
+  (401 `API_KEY_INVALID`); a scope missing or a user who is no longer the author gets 403 `FORBIDDEN`. Both paths are
+  origin-exempt by exact path (another site's page can't send `Authorization` without a CORS preflight, and nothing
+  answers one). No CORS headers; `cache-control: no-store`.
+- **Limits:** `RATE_LIMIT_API` per IP before the key is read (fails closed), and 30 calls per key in the key's row.
+- **A leaked key:** the author revokes it on the API keys page; it can at most make drafts and, with `course:replace`,
+  overwrite drafts. The skill (`public/course-format/SKILL.md`) tells agents to read the key from `ELEARNING_API_KEY`
+  and never write it anywhere.
+
 ## Data the client must never get
 
 - Correct answers (`answer_key_json`) before a quiz or exam is submitted; for lesson quizzes and exam tries, never
@@ -124,17 +151,17 @@ Worker middleware runs in file order (`server/middleware/`):
 | --- | --- |
 | `00.request-id` | A fresh UUID v7 per request, returned as `x-request-id`; a client-sent id is ignored |
 | `05.security-headers` | `nosniff`, `Referrer-Policy`, `X-Frame-Options: DENY`, `COOP`, `Permissions-Policy`, HSTS (not in dev), `default-src 'none'` CSP for non-HTML, `Cache-Control: private, no-store` on `/rpc` |
-| `10.origin-check` | POST, PUT, PATCH and DELETE must carry an `Origin` whose host is the request's host, else 403 (CSRF guard). No `Origin` is refused too. Exceptions by exact path (`ORIGIN_EXEMPT_POSTS`): `POST /api/lesson-format/v1/check` and `POST /api/course-format/v1/check`, which store nothing and read no cookie ([decisions 0052](decisions/0052-public-lesson-format-v1.md) and [0056](decisions/0056-course-file-v1-and-draft-import.md)) |
+| `10.origin-check` | POST, PUT, PATCH and DELETE must carry an `Origin` whose host is the request's host, else 403 (CSRF guard). No `Origin` is refused too. Exceptions by exact path (`ORIGIN_EXEMPT_POSTS`): `POST /api/lesson-format/v1/check` and `POST /api/course-format/v1/check`, which store nothing and read no cookie ([decisions 0052](decisions/0052-public-lesson-format-v1.md) and [0056](decisions/0056-course-file-v1-and-draft-import.md)), and `POST /api/v1/courses/import` and `/replace`, which read only an API key from `Authorization` ([decision 0058](decisions/0058-api-keys-for-course-import.md)) |
 | `15.actor` | `/rpc/*`: reads the session cookie into the actor once (used by the rate limit and every procedure) |
-| `20.rate-limit` | `/rpc/*`: 300 requests per 60 s per user when signed in, else per client IP (`RATE_LIMIT_RPC`). Generous because Cambodian mobile carriers share one IP among many people. `quiz.submit` also counts against 10 per 60 s per learner (`RATE_LIMIT_QUIZ`), because every try is stored (M9). `exam.saveAnswer` also counts against 60 per 60 s per learner (`RATE_LIMIT_EXAM`, [decision 0030](decisions/0030-exam-answer-saves-have-a-per-learner-limit.md)). `report.create` also counts against 5 per 60 s per learner (`RATE_LIMIT_REPORT`, M12). Password and email auth endpoints (sign-in, sign-up, password reset, resend verification): 20 per 60 s per client IP (`RATE_LIMIT_AUTH`). The public lesson format check: 20 per 60 s per client IP (`RATE_LIMIT_FORMAT`, M18). The public course format check: 5 per 60 s per client IP (`RATE_LIMIT_COURSE_FORMAT`, M19). Else 429 |
+| `20.rate-limit` | `/rpc/*`: 300 requests per 60 s per user when signed in, else per client IP (`RATE_LIMIT_RPC`). Generous because Cambodian mobile carriers share one IP among many people. `quiz.submit` also counts against 10 per 60 s per learner (`RATE_LIMIT_QUIZ`), because every try is stored (M9). `exam.saveAnswer` also counts against 60 per 60 s per learner (`RATE_LIMIT_EXAM`, [decision 0030](decisions/0030-exam-answer-saves-have-a-per-learner-limit.md)). `report.create` also counts against 5 per 60 s per learner (`RATE_LIMIT_REPORT`, M12). Password and email auth endpoints (sign-in, sign-up, password reset, resend verification): 20 per 60 s per client IP (`RATE_LIMIT_AUTH`). The public lesson format check: 20 per 60 s per client IP (`RATE_LIMIT_FORMAT`, M18). The public course format check: 5 per 60 s per client IP (`RATE_LIMIT_COURSE_FORMAT`, M19). The course import API: 20 per 60 s per client IP on both paths (`RATE_LIMIT_API`, M22). Else 429 |
 
 - Under `nuxt dev` there are no bindings and nothing is limited.
 - `RATE_LIMIT_RPC` missing or failing: logged, and calls pass, so one limiter error can't break every API call.
 - `RATE_LIMIT_QUIZ`, `RATE_LIMIT_EXAM` and `RATE_LIMIT_REPORT` missing or failing: logged, and the calls pass, like `RATE_LIMIT_RPC`.
 - `RATE_LIMIT_AUTH` missing or failing: auth requests are refused with 503 `UNAVAILABLE`; there the limit is
   the protection. `RATE_LIMIT_FORMAT` and `RATE_LIMIT_COURSE_FORMAT` the same: the format checks need no account, so the limit is
-  their only cost guard.
-- CI checks the built Worker config keeps all seven limiters, `DB`, `EMAIL` and the crons
+  their only cost guard. `RATE_LIMIT_API` the same: it runs before the key is looked up.
+- CI checks the built Worker config keeps all eight limiters, `DB`, `EMAIL` and the crons
   (`scripts/check-worker-config.ts`).
 
 ## Errors

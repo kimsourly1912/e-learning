@@ -221,3 +221,12 @@ export function softRemoveLessonsOfSectionStatement(options: { db: Db; sectionId
     .set({ removedAt: now, version: sql`${lessons.version} + 1`, updatedAt: now })
     .where(and(eq(lessons.sectionId, sectionId), isNull(lessons.removedAt)));
 }
+
+/**
+ * Hard delete of every lesson of a course, removed ones too (a draft replaced from a course file, M22). Learner rows on
+ * a lesson (progress, quiz tries) restrict it.
+ */
+export function deleteLessonsOfCourseStatement(options: { db: Db; courseId: string }) {
+  const { db, courseId } = options;
+  return db.delete(lessons).where(eq(lessons.courseId, courseId));
+}

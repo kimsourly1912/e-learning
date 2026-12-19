@@ -46,7 +46,7 @@ flowchart LR
 
 The app grows in one line from setup to launch. M15 and M16 were added on Dec 16, 2026, from
 [markdown-lessons.md](markdown-lessons.md); each is built in two sessions (part A server, part B UI) as that spec's
-session plan says. M20 (automatic addresses, Dec 18) runs before M19; M21 (optional exam, Dec 19) follows M19. The points engine (M7) is built before lessons (M8), so every completion pays points in its own write from the start.
+session plan says. M20 (automatic addresses, Dec 18) runs before M19; M21 (optional exam, Dec 19) follows M19, and M22 (API keys, Dec 19) follows M21. The points engine (M7) is built before lessons (M8), so every completion pays points in its own write from the start.
 
 ## Milestone details
 
@@ -459,6 +459,62 @@ certificate was earned; (5) this is built after M19.
 - **Done when:** an exam-off course gives a certificate from the course page after the last lesson, an exam-on course
   works as before, the verify page says how each was earned, and `pnpm check` and CI pass.
 - **Depends on:** M19.
+
+### M22. API keys for course import
+
+Goal: the author's AI agent sends a course file (.zip, `course/v1`) with an API key, and the site saves a brand-new
+draft or replaces a draft it already made. No page has to be opened. Decision
+[0058](decisions/0058-api-keys-for-course-import.md).
+
+Owner's decisions (Dec 19, 2026): (1) a separate scope `course:replace`, off by default; (2) keys last 7, 30 or 90
+days (default 30), never longer; (3) exactly two scopes, `course:import` and `course:replace`, and the public course
+check stays without a key; (4) 20 calls a minute per IP and 30 calls an hour per key; (5) the app also gets "Replace
+from course file", using the same service. Earlier rules: only the author makes keys; a key is shown once and stored
+hashed; keys expire and can be revoked; a leaked key can't publish, delete, edit or read answers; imports record the
+key.
+
+- **Keys:** Better Auth's `@better-auth/api-key` plugin (pinned to the installed better-auth), config id
+  `course-import`, prefix `el_`, 64 random letters, SHA-256 hash stored, first characters kept for the list, a name of
+  1 to 32 characters, no sessions from keys, every plugin HTTP endpoint turned off (`disabledPaths`, 404). The app makes
+  and lists keys through its own procedures, calling the plugin on the server.
+- **Migration 0018:** the plugin's `apikey` table in snake_case: unique index on the hash, index on `reference_id`,
+  `reference_id` -> `user.id` on delete cascade, CHECK `expires_at IS NOT NULL`, CHECK `permissions` is null or valid
+  JSON. No change to `courses`.
+- **Procedures (author):** `apiKey.create` (name, 7/30/90 days, scopes with `course:import` always on; needs a sign-in
+  in the last 24 hours; at most 5 unexpired keys; answers the full key once), `apiKey.list` (id, name, first
+  characters, scopes, dates; never the key or hash), `apiKey.revoke` (deletes the row). Audit rows `apiKey.create` and
+  `apiKey.revoke` with the scopes and expiry, never the key, hash or name. `course.replaceFromFile` (id,
+  expectedVersion, file).
+- **HTTP API:** `POST /api/v1/courses/import` (201 `{ courseId, version, editUrl, notes }`) and `POST
+  /api/v1/courses/replace?courseId=&expectedVersion=` (200 `{ courseId, version, notes }`). Order: IP limit
+  (`RATE_LIMIT_API`, 20 a minute, fails closed), Bearer key from `Authorization` only (never cookies), the plugin's
+  verify (with the per-key limit, 30 an hour), the key actor (`kind: "apiKey"`, user re-read for `isAuthor`), the
+  policy (`api.course.import` / `api.course.replace`: `keyScope`), `application/zip` up to 10 MB, the service. Both
+  paths are origin-exempt (cookies are ignored; another site's page can't send `Authorization` without a preflight we
+  never answer). No CORS, `cache-control: no-store`. Errors: 401 `API_KEY_INVALID` (one message for missing, wrong,
+  expired and revoked), 403 `FORBIDDEN`, 429 `RATE_LIMITED` with `retry-after`, 400 `COURSE_FILE_INVALID`, 409
+  `COURSE_NOT_DRAFT` / `VERSION_CONFLICT` (no current version in the API's body).
+- **Replace a draft:** `replaceDraftCourse` beside `importCourse`: the same all-or-nothing preparation, new images to R2,
+  then one `runBatch`: the course row updated only while it is a draft at `expectedVersion` (version bumped), old
+  questions, lessons and sections deleted, the new ones inserted with new ids, old cover and lesson files queued for
+  R2 deletion, `course.replace` audit row. The course id stays. Published and unpublished courses are never replaced.
+  Audit metadata says `via: "api_key"` with the key id, or `via: "app"`.
+- **Scope (part A, server):** the plugin and its config, migration, actor and policies, the apiKey feature, replace
+  service and procedure, both routes, rate limit and origin rules, wrangler bindings, `public/course-format/SKILL.md`
+  and the "Course import API" part of `public/llms.txt`, decision 0058, spec, data-model and security updates.
+- **Scope (part B, UI):** an API keys page in the author area (create with the shown-once key, list, revoke), the
+  "Replace from course file" button on a draft's page, e2e.
+- **Tests:** a Bearer key on `/rpc` is a visitor; a key in `x-api-key` gives no session; the key actor is refused by
+  every policy but the `anyone` ones and the two `api.course.*` ones; wrong scope and ex-author 403; expired, revoked,
+  wrong and cut keys 401 with one message; the row holds only the hash; the five plugin endpoints 404 with the author's
+  cookie; create refused for a non-author, an old sign-in, a 6th key, another expiry; a row without `expires_at`
+  refused by the table; IP 429 and 503 without the binding; the 31st call an hour per key 429; both paths take no
+  Origin; an author cookie without a key 401; replace refused for published and unpublished courses, stale 409 without
+  the version, id kept and version bumped, old files queued, new uploads deleted after a failed batch; audit rows hold
+  the key id and no key text.
+- **Done when:** an agent with a key imports and replaces a draft from `curl`, a leaked key can do nothing else, the
+  author makes and revokes keys in the app, and `pnpm check` and CI pass.
+- **Depends on:** M19 and M21.
 
 ## Handing a milestone to Claude Code
 

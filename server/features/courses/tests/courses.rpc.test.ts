@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import type { ContractRouterClient } from "@orpc/contract";
@@ -11,8 +12,8 @@ import { createTestDb } from "#server/testing/db";
 import { createMemoryFileStore } from "#server/testing/files";
 import { testContext } from "#server/testing/rpc";
 import type { Db } from "#server/utils/db";
-import { courses } from "#server/db/schema/courses";
-import { sampleZip } from "./course-files";
+import { categories, courses } from "#server/db/schema/courses";
+import { SAMPLE_MANIFEST, sampleZip } from "./course-files";
 import { PDF_BYTES, PNG_BYTES } from "./fixtures";
 
 // The author area through the real router and the app's own oRPC client, files included (multipart).
@@ -198,5 +199,40 @@ describe("course.import over RPC (M19)", () => {
     await expect(clientFor(createMemoryFileStore(), { kind: "visitor" }).client.course.import({ file: zipFile(sampleZip()) }))
       .rejects.toMatchObject({ code: "UNAUTHENTICATED" });
     expect(await db.select().from(courses).all()).toHaveLength(0);
+  });
+});
+
+describe("course.replaceFromFile over RPC (M22)", () => {
+  const zipFile = (bytes: Uint8Array) => new File([new Uint8Array(bytes)], "intro-sql.zip", { type: "application/zip" });
+
+  it("replaces a draft: same id, next version, the file's content", async () => {
+    const { client } = clientFor();
+    const { courseId } = await client.course.import({ file: zipFile(sampleZip()) });
+    const result = await client.course.replaceFromFile({ id: courseId, expectedVersion: 1, file: zipFile(sampleZip({ ...SAMPLE_MANIFEST, title: "Intro to SQL, again" })) });
+    expect(result).toMatchObject({ courseId, version: 2 });
+    expect(await client.course.get({ id: courseId })).toMatchObject({ title: "Intro to SQL, again", version: 2, status: "draft" });
+  });
+
+  it("a stale version gets 409 VERSION_CONFLICT with the current version, like other app procedures", async () => {
+    const { client } = clientFor();
+    const { courseId } = await client.course.import({ file: zipFile(sampleZip()) });
+    await client.course.replaceFromFile({ id: courseId, expectedVersion: 1, file: zipFile(sampleZip()) });
+    await expect(client.course.replaceFromFile({ id: courseId, expectedVersion: 1, file: zipFile(sampleZip()) }))
+      .rejects.toMatchObject({ code: "VERSION_CONFLICT", status: 409, data: { currentVersion: 2 } });
+  });
+
+  it("a published course is refused (409 COURSE_NOT_DRAFT); learners and visitors by policy", async () => {
+    const { client } = clientFor();
+    const { courseId } = await client.course.import({ file: zipFile(sampleZip()) });
+    const [category] = await db.insert(categories).values({ id: crypto.randomUUID(), slug: "db", name: "DB", createdAt: 1, updatedAt: 1 }).returning();
+    await db.update(courses).set({ status: "published", categoryId: category!.id, publishedAt: 1 }).where(eq(courses.id, courseId));
+    await expect(client.course.replaceFromFile({ id: courseId, expectedVersion: 1, file: zipFile(sampleZip()) }))
+      .rejects.toMatchObject({ code: "COURSE_NOT_DRAFT", status: 409 });
+
+    const learner = { kind: "user", userId: "learner-1", emailVerified: true, isAuthor: false } as const;
+    await expect(clientFor(createMemoryFileStore(), learner).client.course.replaceFromFile({ id: courseId, expectedVersion: 1, file: zipFile(sampleZip()) }))
+      .rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(clientFor(createMemoryFileStore(), { kind: "visitor" }).client.course.replaceFromFile({ id: courseId, expectedVersion: 1, file: zipFile(sampleZip()) }))
+      .rejects.toMatchObject({ code: "UNAUTHENTICATED" });
   });
 });

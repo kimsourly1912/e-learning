@@ -18,6 +18,16 @@ export async function findUserEmail(options: UserRowOptions) {
 }
 
 /**
+ * Whether the user is the author right now, or null when the user row is gone. The API key actor (M22) reads it on every
+ * call, so a key stops working the moment its user stops being the author.
+ */
+export async function findUserIsAuthor(options: UserRowOptions) {
+  const { db, userId } = options;
+  const row = await db.select({ isAuthor: user.isAuthor }).from(user).where(eq(user.id, userId)).get();
+  return row ? row.isAuthor === true : null;
+}
+
+/**
  * Deletes the user row. Every learner table, the sessions and the logins go with it through `on delete cascade`;
  * a report the user filed keeps its row with no reporter (data-model.md "Delete and lifecycle rules"). Guarded:
  * the author account is never deleted by this statement, so it changes zero rows for them.

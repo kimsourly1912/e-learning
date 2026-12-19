@@ -87,6 +87,11 @@
           "name": "RATE_LIMIT_COURSE_FORMAT",
           "namespace_id": "1007",
           "simple": { "limit": 5, "period": 60 }
+        },
+        {
+          "name": "RATE_LIMIT_API",
+          "namespace_id": "1008",
+          "simple": { "limit": 20, "period": 60 }
         }
       ],
       // Cloudflare Email Sending (decision 0014): verification and password reset emails.
@@ -161,6 +166,11 @@
           "name": "RATE_LIMIT_COURSE_FORMAT",
           "namespace_id": "2007",
           "simple": { "limit": 5, "period": 60 }
+        },
+        {
+          "name": "RATE_LIMIT_API",
+          "namespace_id": "2008",
+          "simple": { "limit": 20, "period": 60 }
         }
       ],
       "send_email": [{ "name": "EMAIL" }]
