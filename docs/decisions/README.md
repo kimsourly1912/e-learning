@@ -59,3 +59,4 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0053](0053-one-visual-lesson-editor.md) | One visual lesson editor: no Markdown box, locked parts, a learner preview (changes 0051) | Accepted |
 | [0054](0054-addresses-use-row-ids.md) | Course and lesson addresses use the row's id (supersedes 0020 and 0047) | Accepted |
 | [0055](0055-ci-runs-once-on-the-pull-request.md) | CI runs once, on the pull request; staging deploys on push to main | Accepted |
+| [0056](0056-course-file-v1-and-draft-import.md) | A course file format (course/v1) and import as a new draft | Accepted |

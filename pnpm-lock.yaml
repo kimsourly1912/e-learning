@@ -281,6 +281,9 @@ importers:
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@cloudflare/workers-types@5.20261207.1)(@libsql/client@0.18.0)(@opentelemetry/api@1.9.1)(kysely@0.29.9)
+      fflate:
+        specifier: 0.8.4
+        version: 0.8.4
       mermaid:
         specifier: 12.4.1
         version: 12.4.1
@@ -4943,6 +4946,9 @@ packages:
 
   fetchdts@0.2.2:
     resolution: {integrity: sha512-K1uYQ9JMv2/r7gCMC+J8uX1YfRqakhgq0/38nvlDNgJf0DUif/Qhu+Za8j+cH2JMauziN0YO2QfcoVvSdfzgzQ==}
+
+  fflate@0.8.4:
+    resolution: {integrity: sha512-31zLjOeUJqsPvFbeH42HtJbWsD1yuoqmx8qkBr34rC7FbWbN8R8wdFydoXLcT2zM+LjOdXZxUQ6e7lcub5vuoQ==}
 
   figures@6.1.0:
     resolution: {integrity: sha512-d+l3qxjSesT4V7v2fh+QnmFnUWv9lSpjarhShNTgBOfA0ttejbQUAlHLitbjkoRiDulW0OPoQPYIGhIC8ohejg==}
@@ -12157,6 +12163,8 @@ snapshots:
       picomatch: 4.0.7
 
   fetchdts@0.2.2: {}
+
+  fflate@0.8.4: {}
 
   figures@6.1.0:
     dependencies:

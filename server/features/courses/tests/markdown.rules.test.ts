@@ -278,3 +278,21 @@ describe("lesson files (M18)", () => {
     expect(await problems("---\n\nText after a divider.\n")).toEqual([]);
   });
 });
+
+describe("course file lessons (M19)", () => {
+  const own = `/files/lesson-images/${LESSON}/0190a3b2-1c2d-7e3f-8a4b-5c6d7e8f9a0c.png`;
+
+  it("a relative image becomes the address packageImage gives, stored in the canonical text", async () => {
+    const result = await checkMarkdown({ markdown: "![A cat](../images/cat.png)\n", lessonId: LESSON, packageImage: () => own });
+    expect(result.problems).toEqual([]);
+    expect(result.markdown).toBe(`![A cat](${own})\n`);
+  });
+
+  it("stays IMAGE_NOT_UPLOADED when the package has no such image, or the address isn't this lesson's own upload", async () => {
+    const missing = await checkMarkdown({ markdown: "![A cat](cat.png)\n", lessonId: LESSON, packageImage: () => null });
+    expect(missing.problems).toEqual([{ code: "IMAGE_NOT_UPLOADED", element: "img", detail: "cat.png" }]);
+    const foreign = `/files/lesson-images/${OTHER_LESSON}/0190a3b2-1c2d-7e3f-8a4b-5c6d7e8f9a0c.png`;
+    const other = await checkMarkdown({ markdown: "![A cat](cat.png)\n", lessonId: LESSON, packageImage: () => foreign });
+    expect(other.problems).toEqual([{ code: "IMAGE_NOT_UPLOADED", element: "img", detail: "cat.png" }]);
+  });
+});

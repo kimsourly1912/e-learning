@@ -137,4 +137,11 @@ describe("rateLimitRules", () => {
     expect(rateLimitRules({ ...base, path: "/api//lesson-format/v1/check/?x=1", userId: "user-1" })).toEqual([rule]);
     expect(rateLimitRules({ ...base, method: "GET", path: "/api/lesson-format/v1/check", userId: null })).toEqual([]);
   });
+
+  it("the public course format check counts against its own, tighter limit by client IP, failing closed (M19)", () => {
+    const rule = { binding: "RATE_LIMIT_COURSE_FORMAT", key: "course-format:ip:203.0.113.5", failClosed: true };
+    expect(rateLimitRules({ ...base, path: "/api/course-format/v1/check", userId: null })).toEqual([rule]);
+    expect(rateLimitRules({ ...base, path: "/api//course-format/v1/check/?x=1", userId: "user-1" })).toEqual([rule]);
+    expect(rateLimitRules({ ...base, method: "GET", path: "/api/course-format/v1/check", userId: null })).toEqual([]);
+  });
 });

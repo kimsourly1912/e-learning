@@ -82,6 +82,8 @@ export interface InsertLessonOptions {
   videoSource: LessonRow["videoSource"];
   videoRef: string | null;
   documentBody: string | null;
+  /** The search snippet (a course file's lesson front matter, M19); left out, it defaults to empty. */
+  description?: string;
   now: number;
 }
 
@@ -90,13 +92,14 @@ export interface InsertLessonOptions {
  * comes from the title (decision 0054); the lesson's address is its id.
  */
 export function insertLessonStatement(options: InsertLessonOptions) {
-  const { db, id, courseId, sectionId, type, title, durationSeconds, videoSource, videoRef, documentBody, now } = options;
+  const { db, id, courseId, sectionId, type, title, durationSeconds, videoSource, videoRef, documentBody, description, now } = options;
   return db.insert(lessons).values({
     id,
     courseId,
     sectionId,
     type,
     title,
+    description,
     slug: hiddenSlugFromTitle({ title, fallback: "lesson" }),
     durationSeconds,
     videoSource,

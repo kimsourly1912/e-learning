@@ -12,3 +12,17 @@
 ## Check a file
 
 - POST https://learn.angder.app/api/lesson-format/v1/check with the file as `text/markdown`, or JSON `{ "file": "..." }`. The answer lists problems as `{ code, element, detail?, line? }`; `ok` is true when there are none.
+
+# Course file format (course/v1)
+
+> A whole course can be written as one .zip: course.json (the outline, quizzes and exam questions) with lesson/v1 lesson files and images. Anyone can check a course file at https://learn.angder.app/api/course-format/v1/check (no account, 5 calls a minute); the author imports it as a new draft.
+
+## Format
+
+- [Course manifest](https://learn.angder.app/course-format/v1.json): the layout, the fields, the limits, the problem codes and how to fix each
+- [course.json JSON Schema](https://learn.angder.app/course-format/course.schema.json)
+- [Example course.json](https://learn.angder.app/course-format/example/course.json): passes the check with its lesson files and images
+
+## Check a course file
+
+- POST https://learn.angder.app/api/course-format/v1/check with the .zip as the body (`application/zip`). The answer lists problems as `{ code, file?, where?, element?, detail?, line?, message }`; `ok` is true when there are none.

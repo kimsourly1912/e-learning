@@ -366,6 +366,51 @@ to-do list; (4) this is M20 and runs before M19.
   on an address, and `pnpm check`, the staging build and the full e2e pass.
 - **Depends on:** M18. Supersedes decisions 0020 and 0047.
 
+### M19. Import a whole course as a draft
+
+Goal: the author uploads one course file (a .zip, format `course/v1`) and gets a brand-new draft course with its
+sections, lessons, quizzes, exam questions, lesson images and cover. Nothing is published and no existing course
+changes. AI agents write the file. Decision [0056](decisions/0056-course-file-v1-and-draft-import.md).
+
+Owner's decisions (Dec 19, 2026): (1) re-import always makes a new draft; "Replace this draft" comes with API keys;
+(2) the file carries text, quizzes, exam questions, lesson images and the cover, no PDFs; (3) a public course check
+endpoint like the lesson check, 5 a minute per IP, failing closed; (4) no course export yet; (5) only the author
+imports (policy `course.import`: `author`), nothing built for team roles; (6) API keys are the next milestone and call
+the same import service.
+
+- **The file:** a .zip of one folder: `course.json` at the top (course fields and the outline in order: sections,
+  document, video and quiz lessons, quiz questions, exam questions per section), one `lesson/v1` file per document
+  lesson under `lessons/`, images under `images/`. One wrapper folder is accepted. Strict: an unknown field is
+  refused with the closest field suggested; no ids, slugs, versions or status. A lesson file in a course file needs
+  `minutes` and may show a package image by a path relative to itself; a lesson file on its own still refuses that.
+  Unnamed files are ignored and listed. Inside v1 only additions (as 0052).
+- **Import:** check everything first (unpack with path, size and count limits; course.json; every lesson file with
+  `parseLessonFile` and the save allowlist; every image by its bytes), up to 50 problems with the file, the place and a
+  fix sentence; one problem saves nothing. Then new ids, image paths rewritten to the new lesson's uploads, images
+  put to R2, and one `runBatch` (course as draft, sections, lessons, questions, `course.import` audit row). A failed
+  batch leaves unsaved uploads, removed at once and by the daily sweep. Answer: course id and notes (unmatched
+  category, `publishProblems`, ignored files).
+- **Limits:** 10 MB zip, 30 MB unpacked, 300 files, course.json 512 KB, 50 sections, 200 lessons, lesson file 256 KB,
+  100 images of 2 MB used at most 300 times, 100 questions per quiz, 1,000 in all.
+- **Scope (part A, server):** `shared/documents/course-file.ts`, `course-package.rules.ts` (fflate 0.8.4),
+  `course-import.service.ts`, the `course.import` contract, policy and procedure, `POST /api/course-format/v1/check`
+  (`courseFormat.check`: anyone, `RATE_LIMIT_COURSE_FORMAT` 5/min per IP, fails closed, origin-exempt),
+  `pnpm format:build` writes `public/course-format/` (v1.json, course.schema.json, an example folder) and course
+  sections in SKILL.md and llms.txt. Largest import tested on local D1.
+- **Scope (part B, UI):** Import course beside New course: a dialog to pick or drop a .zip, Import disabled while it
+  runs; problems grouped by file with their fix, the first 50 and a count of the rest; on success the draft's Outline
+  with the notes; a `/course-format` page linked from the dialog, like `/lesson-format`.
+- **Tables:** none new, no migration.
+- **Tests:** path, zip bomb and wrapper rules; strict schema with suggestions; a full import in file order with
+  questions decoding back; outside image refused; one bad question saves nothing; failed batch cleanup; one audit
+  row; learner and visitor refused before the body is read; largest import in one batch on local D1; fresh format
+  files equal the committed ones and the example passes the check and imports; e2e: import the example and preview a
+  lesson image, a broken file shows the problem list, a non-author sees no Import button.
+- **Done when:** the example course imports as a draft from the dialog, a broken file shows every problem by file,
+  the check answers the same from `curl`, one import of the largest allowed file works on staging, and `pnpm check`
+  and CI pass.
+- **Depends on:** M18 and M20.
+
 ## Handing a milestone to Claude Code
 
 Start each milestone in a fresh Claude Code session with the same short prompt. From M1 on, the repo's own docs (docs/spec.md, docs/data-model.md, docs/plan.md) are the copy Claude Code reads, so a change to a rule is made there.

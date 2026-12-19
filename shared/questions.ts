@@ -33,6 +33,8 @@ export const ITEM_TEXT_MAX = 200;
 /** Questions per exam try: at least 10 (spec), at most 100 (one minute each, so at most 100 minutes). */
 export const EXAM_QUESTIONS_PER_TRY_MIN = 10;
 export const EXAM_QUESTIONS_PER_TRY_MAX = 100;
+/** A new course's questions per try (the courses.exam_questions_per_try column default is the same). */
+export const EXAM_QUESTIONS_PER_TRY_DEFAULT = 20;
 export const examQuestionsPerTrySchema = v.pipe(
   v.number("Enter a number"),
   v.integer("Use a whole number"),

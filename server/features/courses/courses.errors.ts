@@ -1,4 +1,5 @@
 import { appError, sharedError } from "#server/utils/errors";
+import type { CourseFileProblem } from "#shared/documents/course-file";
 
 // Course content error codes. The author area shows a clear message for each (app/features/authoring/messages.ts).
 
@@ -74,6 +75,14 @@ export function fileTypeNotAllowedError() {
  */
 export function documentInvalidError(problems: readonly { code: string; element: string; detail?: string }[]) {
   return appError("DOCUMENT_INVALID", { status: 400, message: "The document has parts that aren't allowed", data: { problems } });
+}
+
+/**
+ * A course file has problems (M19): nothing was saved. `data.problems` lists the first 50, each with its file, place
+ * and plain message; `data.moreProblems` counts the rest.
+ */
+export function courseFileInvalidError(data: { problems: readonly CourseFileProblem[]; moreProblems?: number }) {
+  return appError("COURSE_FILE_INVALID", { status: 400, message: "The course file has problems; nothing was saved", data: { ...data } });
 }
 
 export function documentTooLargeError() {

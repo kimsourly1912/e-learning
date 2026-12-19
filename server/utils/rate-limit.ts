@@ -1,4 +1,5 @@
 import { cleanPath } from "#server/utils/path";
+import { COURSE_FORMAT_CHECK_PATH } from "#shared/documents/course-file";
 import { LESSON_FORMAT_CHECK_PATH } from "#shared/documents/lesson-file";
 
 // The decisions behind server/middleware/20.rate-limit.ts, kept pure so every branch is tested.
@@ -71,7 +72,8 @@ export type RateLimitBindingName =
   | "RATE_LIMIT_EXAM"
   | "RATE_LIMIT_REPORT"
   | "RATE_LIMIT_AUTH"
-  | "RATE_LIMIT_FORMAT";
+  | "RATE_LIMIT_FORMAT"
+  | "RATE_LIMIT_COURSE_FORMAT";
 
 export interface RateLimitRule {
   binding: RateLimitBindingName;
@@ -99,6 +101,8 @@ export interface RateLimitRulesOptions {
  * - Password and email auth endpoints: RATE_LIMIT_AUTH by client IP. Fails closed.
  * - The public lesson format check (M18): RATE_LIMIT_FORMAT by client IP (20 a minute). Fails closed: anyone may call
  *   it with no account, and each call parses and checks a document, so the limit is its only cost guard.
+ * - The public course format check (M19): RATE_LIMIT_COURSE_FORMAT by client IP (5 a minute). Fails closed for the same
+ *   reason; tighter, because one call unpacks up to 10 MB and checks up to 200 lesson files.
  */
 export function rateLimitRules(options: RateLimitRulesOptions): RateLimitRule[] {
   const { method, path, ip, userId } = options;
@@ -117,6 +121,9 @@ export function rateLimitRules(options: RateLimitRulesOptions): RateLimitRule[] 
   }
   if (method === "POST" && clean === LESSON_FORMAT_CHECK_PATH) {
     return [{ binding: "RATE_LIMIT_FORMAT", key: `format:ip:${ip}`, failClosed: true }];
+  }
+  if (method === "POST" && clean === COURSE_FORMAT_CHECK_PATH) {
+    return [{ binding: "RATE_LIMIT_COURSE_FORMAT", key: `course-format:ip:${ip}`, failClosed: true }];
   }
   return [];
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHECK_MAX_BYTES, declaredTooLarge, readCheckRequest } from "#server/features/lesson-format";
+import { CHECK_MAX_BYTES, COURSE_CHECK_MAX_BYTES, courseCheckContentType, courseCheckDeclaredTooLarge, declaredTooLarge, readCheckRequest } from "#server/features/lesson-format";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 
@@ -27,5 +27,23 @@ describe("declaredTooLarge", () => {
     expect(declaredTooLarge(String(CHECK_MAX_BYTES))).toBe(false);
     expect(declaredTooLarge(String(CHECK_MAX_BYTES + 1))).toBe(true);
     for (const value of [undefined, null, "", "abc", "-1"]) expect(declaredTooLarge(value), String(value)).toBe(false);
+  });
+});
+
+describe("course check request (M19)", () => {
+  it("takes a .zip body by its usual types and refuses others", () => {
+    for (const type of ["application/zip", "application/x-zip-compressed", "application/octet-stream; x=1"]) {
+      expect(courseCheckContentType(type), type).toEqual({ ok: true });
+    }
+    for (const type of ["application/json", "multipart/form-data; boundary=x", null]) {
+      expect(courseCheckContentType(type), String(type)).toMatchObject({ ok: false, status: 415 });
+    }
+  });
+
+  it("refuses a declared body over the course file limit before reading it", () => {
+    expect(COURSE_CHECK_MAX_BYTES).toBe(10 * 1024 * 1024);
+    expect(courseCheckDeclaredTooLarge(String(COURSE_CHECK_MAX_BYTES))).toBe(false);
+    expect(courseCheckDeclaredTooLarge(String(COURSE_CHECK_MAX_BYTES + 1))).toBe(true);
+    expect(courseCheckDeclaredTooLarge(undefined)).toBe(false);
   });
 });

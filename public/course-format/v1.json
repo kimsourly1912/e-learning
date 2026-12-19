@@ -1,0 +1,109 @@
+{
+  "format": "course/v1",
+  "version": "course/v1",
+  "about": "A course file is a .zip of one folder: course.json at the top (the course and its outline, in order), one lesson/v1 Markdown file per document lesson under lessons/, and the images under images/. An import always makes a new draft course; it never changes an existing one.",
+  "versioning": "Inside course/v1 there are only additions: a new optional field, problem code, optional problem field or a looser limit. Anything that would make a passing file fail becomes course/v2.",
+  "check": {
+    "method": "POST",
+    "url": "https://learn.angder.app/api/course-format/v1/check",
+    "request": "the .zip itself as the body, content-type application/zip",
+    "response": "{ ok, format, course, problems: [{ code, file?, where?, element?, detail?, line?, message }], moreProblems?, ignoredFiles } (at most 50 problems; moreProblems counts the rest)",
+    "limits": {
+      "requestBytes": 10485760,
+      "callsPerMinutePerIp": 5,
+      "maxProblems": 50
+    },
+    "account": "none; stores nothing"
+  },
+  "package": {
+    "layout": [
+      "course.json at the top",
+      "lessons/ for lesson files",
+      "images/ for the cover and lesson images"
+    ],
+    "wrapperFolder": "A zip holding one folder (as right-click > Compress makes it) is read as that folder.",
+    "refused": "Paths with .., a leading /, a backslash, or a folder other than lessons/ and images/.",
+    "skipped": "Folders, __MACOSX/ and .DS_Store.",
+    "ignored": "Files no path in the course names are ignored; the answer lists them so a typo in a path is easy to spot.",
+    "paths": "Paths in course.json start at the folder holding it (lessons/01-intro.md, images/cover.png)."
+  },
+  "courseJson": {
+    "schema": "https://learn.angder.app/course-format/course.schema.json",
+    "rules": "Strict: an unknown field is refused, with the closest field suggested. No ids, slugs, versions or status: the site makes ids and every import is a draft. category is matched to the author's categories by name with case ignored; no match leaves the draft without one. examQuestionsPerTry defaults to 20.",
+    "lessons": {
+      "document": "{ \"type\": \"document\", \"file\": \"lessons/x.md\" }: a lesson/v1 file; its front matter gives title, description and minutes.",
+      "video": "{ \"type\": \"video\", \"title\", \"video\": a YouTube or Vimeo link, \"minutes\" }",
+      "quiz": "{ \"type\": \"quiz\", \"title\", \"minutes\", \"questions\": 1 to 100 } "
+    },
+    "questions": "single, multi, true_false, fill_blank, matching and ordering, as the schema shows. A quiz question may have an explanation (shown after a try); an exam question has none."
+  },
+  "lessonFiles": {
+    "format": "lesson/v1",
+    "manifest": "https://learn.angder.app/lesson-format/v1.json",
+    "minutes": "Required in a course file (optional in a lesson file on its own).",
+    "images": "A lesson file may show an image from the course file by a path relative to itself (![What it shows](../images/a.png)). The import uploads it for that lesson. A lesson file on its own still can't carry images (IMAGE_NOT_UPLOADED).",
+    "ignoredFields": "version and slug lines are ignored: an import makes a new lesson."
+  },
+  "limits": {
+    "packageBytes": 10485760,
+    "unpackedBytes": 31457280,
+    "files": 300,
+    "manifestBytes": 524288,
+    "sections": 50,
+    "lessons": 200,
+    "lessonFileBytes": 262144,
+    "imageBytes": 2097152,
+    "images": 100,
+    "imageUses": 300,
+    "questionsPerQuiz": 100,
+    "questions": 1000,
+    "problems": 50
+  },
+  "problems": [
+    {
+      "code": "PACKAGE_INVALID",
+      "fix": "Zip the course folder again: course.json at the top, lesson files under lessons/, images under images/, no other folders, no .. or absolute paths."
+    },
+    {
+      "code": "PACKAGE_TOO_LARGE",
+      "fix": "Keep the .zip under 10 MB: import the lessons first and add large images in the editor."
+    },
+    {
+      "code": "MANIFEST_MISSING",
+      "fix": "Put course.json at the top of the course folder (or inside the one folder the zip holds)."
+    },
+    {
+      "code": "MANIFEST_INVALID",
+      "fix": "Make course.json one valid JSON object (check commas and quotes near the line given)."
+    },
+    {
+      "code": "FORMAT_UNSUPPORTED",
+      "fix": "Set \"format\": \"course/v1\", the only course format this site reads."
+    },
+    {
+      "code": "FIELD_NOT_ALLOWED",
+      "fix": "Remove the field, or fix its spelling: each object takes only the fields the manifest lists (no ids, slugs or status)."
+    },
+    {
+      "code": "FIELD_MISSING",
+      "fix": "Add the required field the message names."
+    },
+    {
+      "code": "FIELD_INVALID",
+      "fix": "Give the field a value that fits its rule in the manifest (the message says the rule)."
+    },
+    {
+      "code": "FILE_MISSING",
+      "fix": "Add the file at that path, or fix the path: paths start at the folder holding course.json; a lesson file's images are relative to the lesson file (../images/a.png)."
+    },
+    {
+      "code": "IMAGE_INVALID",
+      "fix": "Use a PNG, JPEG or WebP image up to 2 MB."
+    },
+    {
+      "code": "LIMIT_EXCEEDED",
+      "fix": "Split the course or make the part smaller: the message names the limit."
+    }
+  ],
+  "lessonProblems": "A problem in a lesson file uses the lesson format's codes and fixes: https://learn.angder.app/lesson-format/v1.json"
+}

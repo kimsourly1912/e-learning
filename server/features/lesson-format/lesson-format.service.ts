@@ -1,4 +1,5 @@
-import { checkFormatDocument } from "#server/features/courses";
+import { checkCoursePackage, checkFormatDocument } from "#server/features/courses";
+import type { CoursePackageCheck } from "#server/features/courses";
 import { LESSON_FORMAT, LESSON_FORMAT_CHECK_MAX_PROBLEMS, parseLessonFile } from "#shared/documents/lesson-file";
 import type { LessonFileProblem, LessonFrontMatter } from "#shared/documents/lesson-file";
 
@@ -35,4 +36,12 @@ export async function checkLessonFile(options: { text: string }): Promise<Lesson
   };
   const more = problems.length - LESSON_FORMAT_CHECK_MAX_PROBLEMS;
   return more > 0 ? { ...result, moreProblems: more } : result;
+}
+
+/**
+ * The public course check (M19, decision 0056): every problem an import would refuse a course file for, from the
+ * courses feature (the same preparation an import runs). Stores nothing, reads no database and no session.
+ */
+export async function checkCourseFile(options: { bytes: Uint8Array }): Promise<CoursePackageCheck> {
+  return checkCoursePackage(options);
 }

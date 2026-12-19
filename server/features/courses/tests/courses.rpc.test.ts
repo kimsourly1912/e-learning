@@ -11,6 +11,8 @@ import { createTestDb } from "#server/testing/db";
 import { createMemoryFileStore } from "#server/testing/files";
 import { testContext } from "#server/testing/rpc";
 import type { Db } from "#server/utils/db";
+import { courses } from "#server/db/schema/courses";
+import { sampleZip } from "./course-files";
 import { PDF_BYTES, PNG_BYTES } from "./fixtures";
 
 // The author area through the real router and the app's own oRPC client, files included (multipart).
@@ -169,5 +171,32 @@ describe("author procedures over RPC", () => {
     expect(published).toMatchObject({ status: "published", publishProblems: [] });
     const unpublished = await client.course.unpublish({ id: course.id, expectedVersion: published.version });
     expect(unpublished.status).toBe("unpublished");
+  });
+});
+
+describe("course.import over RPC (M19)", () => {
+  const zipFile = (bytes: Uint8Array) => new File([new Uint8Array(bytes)], "intro-sql.zip", { type: "application/zip" });
+
+  it("imports a course file as a new draft and answers its id and notes", async () => {
+    const { client, files } = clientFor();
+    const result = await client.course.import({ file: zipFile(sampleZip()) });
+    expect(result.notes).toEqual({ unmatchedCategory: "databases", publishProblems: ["CATEGORY_MISSING", "EXAM_POOL_TOO_SMALL"], ignoredFiles: [] });
+    const course = await client.course.get({ id: result.courseId });
+    expect(course).toMatchObject({ status: "draft", title: "Intro to SQL" });
+    expect(files.files.size).toBe(2);
+  });
+
+  it("refuses a broken file with every problem the client can read", async () => {
+    const { client } = clientFor();
+    const error = await client.course.import({ file: zipFile(new TextEncoder().encode("not a zip")) }).catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ code: "COURSE_FILE_INVALID", status: 400, data: { problems: [{ code: "PACKAGE_INVALID" }] } });
+  });
+
+  it("refuses learners and visitors by policy (course.import: author)", async () => {
+    const learner = { kind: "user", userId: "learner-1", emailVerified: true, isAuthor: false } as const;
+    await expect(clientFor(createMemoryFileStore(), learner).client.course.import({ file: zipFile(sampleZip()) })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(clientFor(createMemoryFileStore(), { kind: "visitor" }).client.course.import({ file: zipFile(sampleZip()) }))
+      .rejects.toMatchObject({ code: "UNAUTHENTICATED" });
+    expect(await db.select().from(courses).all()).toHaveLength(0);
   });
 });

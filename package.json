@@ -61,6 +61,7 @@
     "better-auth": "1.7.30",
     "comark": "0.10.1",
     "drizzle-orm": "0.45.4",
+    "fflate": "0.8.4",
     "mermaid": "12.4.1",
     "nuxt": "4.7.1",
     "pdf-lib": "1.17.1",

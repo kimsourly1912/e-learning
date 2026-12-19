@@ -12,7 +12,8 @@ import { productionCallsPerMinute, productionSiteUrl } from "../../scripts/worke
 const ROOT = resolve(import.meta.dirname, "../..");
 const siteUrl = productionSiteUrl();
 const callsPerMinutePerIp = productionCallsPerMinute({ name: "RATE_LIMIT_FORMAT" });
-const fresh = buildLessonFormatFiles({ blocks: DOCUMENT_BLOCKS, siteUrl, callsPerMinutePerIp });
+const courseCallsPerMinutePerIp = productionCallsPerMinute({ name: "RATE_LIMIT_COURSE_FORMAT" });
+const fresh = buildLessonFormatFiles({ blocks: DOCUMENT_BLOCKS, siteUrl, callsPerMinutePerIp, courseCallsPerMinutePerIp });
 
 describe("lesson format files", () => {
   it("builds every file", () => {
@@ -28,6 +29,7 @@ describe("lesson format files", () => {
       blocks: DOCUMENT_BLOCKS.filter((block) => block.id !== "tabs"),
       siteUrl,
       callsPerMinutePerIp,
+      courseCallsPerMinutePerIp,
     });
     for (const path of [LESSON_FORMAT_FILES.manifest, LESSON_FORMAT_FILES.example, LESSON_FORMAT_FILES.skill]) {
       expect(withoutTabs[path], path).not.toBe(fresh[path]);

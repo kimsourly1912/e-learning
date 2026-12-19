@@ -35,7 +35,7 @@ editor (Import .md) and presses Save. You can't save it yourself: there is no wr
    every problem using the list below, then check again. The check needs no account, stores nothing and allows
    20 calls a minute: fix all problems of one answer before checking again.
 4. Give the file to the author to import. Images: tell the author which images to upload in the editor; a file can't
-   carry them (a path like `images/a.png` gives `IMAGE_NOT_UPLOADED`).
+   carry them (a path like `images/a.png` gives `IMAGE_NOT_UPLOADED`). A course file can: see Whole courses.
 
 ## Rules
 
@@ -94,3 +94,42 @@ editor (Import .md) and presses Save. You can't save it yourself: there is no wr
 - `FIELD_NOT_ALLOWED`: Remove the field: the front matter takes only format, title, description, minutes and version (a slug line is ignored).
 - `FIELD_MISSING`: Add the field that detail names (title is required).
 - `FIELD_INVALID`: Give the field that detail names a value that fits its rule in the manifest.
+
+## Whole courses (course/v1)
+
+To write a whole course, make a course file: a .zip of one folder with `course.json`, `lessons/` and
+`images/`. The author imports it on the Courses page (Import course); every import makes a new draft.
+
+1. Read the course manifest: https://learn.angder.app/course-format/v1.json (layout, fields, limits, problem codes) and the
+   JSON Schema: https://learn.angder.app/course-format/course.schema.json. An example folder that passes the check:
+   https://learn.angder.app/course-format/example/course.json (with lessons/01-what-is-sql.md, lessons/02-where.md,
+   images/cover.png and images/users-table.png).
+2. Write `course.json` (sections in order; document, video and quiz lessons; exam questions per section)
+   and one lesson file per document lesson. In a course file a lesson file needs `minutes`, and may show an image of
+   the course file by a path relative to itself: `![What it shows](../images/a.png)`.
+3. Zip the folder and check it, until `ok` is true:
+
+   ```bash
+   cd my-course && zip -r ../my-course.zip . && cd ..
+   curl -sS -X POST https://learn.angder.app/api/course-format/v1/check -H 'content-type: application/zip' --data-binary @my-course.zip
+   ```
+
+   Each problem has a `message` naming the file and the place (section, lesson and question by number and title).
+   The check allows 5 calls a minute: fix every problem of one answer first.
+4. Give the .zip to the author to import.
+
+Limits: 50 sections, 200 lessons, 1,000 questions (100 per quiz), 100 images of up to 2 MB, a 10 MB zip.
+
+Course problem codes:
+
+- `PACKAGE_INVALID`: Zip the course folder again: course.json at the top, lesson files under lessons/, images under images/, no other folders, no .. or absolute paths.
+- `PACKAGE_TOO_LARGE`: Keep the .zip under 10 MB: import the lessons first and add large images in the editor.
+- `MANIFEST_MISSING`: Put course.json at the top of the course folder (or inside the one folder the zip holds).
+- `MANIFEST_INVALID`: Make course.json one valid JSON object (check commas and quotes near the line given).
+- `FORMAT_UNSUPPORTED`: Set "format": "course/v1", the only course format this site reads.
+- `FIELD_NOT_ALLOWED`: Remove the field, or fix its spelling: each object takes only the fields the manifest lists (no ids, slugs or status).
+- `FIELD_MISSING`: Add the required field the message names.
+- `FIELD_INVALID`: Give the field a value that fits its rule in the manifest (the message says the rule).
+- `FILE_MISSING`: Add the file at that path, or fix the path: paths start at the folder holding course.json; a lesson file's images are relative to the lesson file (../images/a.png).
+- `IMAGE_INVALID`: Use a PNG, JPEG or WebP image up to 2 MB.
+- `LIMIT_EXCEEDED`: Split the course or make the part smaller: the message names the limit.

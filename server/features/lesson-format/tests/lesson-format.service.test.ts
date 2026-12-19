@@ -47,3 +47,12 @@ describe("checkLessonFile", () => {
     await expect(checkLessonFile({ text: lessonFile("a".repeat(100_001)) })).rejects.toMatchObject({ code: "DOCUMENT_TOO_LARGE", status: 400 });
   });
 });
+
+describe("checkCourseFile (M19)", () => {
+  it("answers through the courses feature: ok for a valid course file, every problem for a broken one", async () => {
+    const { checkCourseFile } = await import("#server/features/lesson-format");
+    const { sampleZip, zipOf } = await import("#server/features/courses/tests/course-files");
+    expect(await checkCourseFile({ bytes: sampleZip() })).toMatchObject({ ok: true, problems: [] });
+    expect(await checkCourseFile({ bytes: zipOf({ "lessons/a.md": "x" }) })).toMatchObject({ ok: false, course: null, problems: [{ code: "MANIFEST_MISSING" }] });
+  });
+});

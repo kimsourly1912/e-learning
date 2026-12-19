@@ -1,0 +1,309 @@
+{
+  "format": "course/v1",
+  "title": "Intro to SQL",
+  "summary": "Read and filter data with SELECT.",
+  "description": "A short example course: two readings, a video, a quiz with every question type and a final exam pool.",
+  "category": "Databases",
+  "cover": "images/cover.png",
+  "examQuestionsPerTry": 10,
+  "sections": [
+    {
+      "title": "Getting started",
+      "lessons": [
+        {
+          "type": "document",
+          "file": "lessons/01-what-is-sql.md"
+        },
+        {
+          "type": "video",
+          "title": "Your first query",
+          "video": "https://youtu.be/dQw4w9WgXcQ",
+          "minutes": 8
+        },
+        {
+          "type": "quiz",
+          "title": "Check yourself",
+          "minutes": 5,
+          "questions": [
+            {
+              "type": "single",
+              "prompt": "Which keyword reads rows from a table?",
+              "choices": [
+                {
+                  "text": "SELECT",
+                  "correct": true
+                },
+                {
+                  "text": "DELETE",
+                  "correct": false
+                },
+                {
+                  "text": "DROP",
+                  "correct": false
+                }
+              ],
+              "explanation": "SELECT only reads; it never changes data."
+            },
+            {
+              "type": "multi",
+              "prompt": "Which of these filter or sort rows?",
+              "choices": [
+                {
+                  "text": "WHERE",
+                  "correct": true
+                },
+                {
+                  "text": "ORDER BY",
+                  "correct": true
+                },
+                {
+                  "text": "CREATE",
+                  "correct": false
+                }
+              ]
+            },
+            {
+              "type": "true_false",
+              "prompt": "SELECT changes the data in a table.",
+              "correct": false,
+              "explanation": "SELECT reads; UPDATE changes."
+            },
+            {
+              "type": "fill_blank",
+              "prompt": "Complete the query: SELECT name ___ users;",
+              "acceptedAnswers": [
+                "FROM"
+              ]
+            },
+            {
+              "type": "matching",
+              "prompt": "Match each keyword to what it does.",
+              "pairs": [
+                {
+                  "left": "WHERE",
+                  "right": "Keeps some rows"
+                },
+                {
+                  "left": "ORDER BY",
+                  "right": "Sorts rows"
+                }
+              ]
+            },
+            {
+              "type": "ordering",
+              "prompt": "Put the parts of a query in order.",
+              "items": [
+                "SELECT",
+                "FROM",
+                "WHERE"
+              ]
+            }
+          ]
+        }
+      ],
+      "examQuestions": [
+        {
+          "type": "true_false",
+          "prompt": "Section 1, statement 1: SELECT reads rows.",
+          "correct": true
+        },
+        {
+          "type": "single",
+          "prompt": "Section 1, question 2: which keyword filters rows?",
+          "choices": [
+            {
+              "text": "WHERE",
+              "correct": true
+            },
+            {
+              "text": "INSERT",
+              "correct": false
+            }
+          ]
+        },
+        {
+          "type": "true_false",
+          "prompt": "Section 1, statement 3: SELECT reads rows.",
+          "correct": true
+        },
+        {
+          "type": "single",
+          "prompt": "Section 1, question 4: which keyword filters rows?",
+          "choices": [
+            {
+              "text": "WHERE",
+              "correct": true
+            },
+            {
+              "text": "INSERT",
+              "correct": false
+            }
+          ]
+        },
+        {
+          "type": "true_false",
+          "prompt": "Section 1, statement 5: SELECT reads rows.",
+          "correct": true
+        },
+        {
+          "type": "single",
+          "prompt": "Section 1, question 6: which keyword filters rows?",
+          "choices": [
+            {
+              "text": "WHERE",
+              "correct": true
+            },
+            {
+              "text": "INSERT",
+              "correct": false
+            }
+          ]
+        },
+        {
+          "type": "true_false",
+          "prompt": "Section 1, statement 7: SELECT reads rows.",
+          "correct": true
+        },
+        {
+          "type": "single",
+          "prompt": "Section 1, question 8: which keyword filters rows?",
+          "choices": [
+            {
+              "text": "WHERE",
+              "correct": true
+            },
+            {
+              "text": "INSERT",
+              "correct": false
+            }
+          ]
+        },
+        {
+          "type": "true_false",
+          "prompt": "Section 1, statement 9: SELECT reads rows.",
+          "correct": true
+        },
+        {
+          "type": "single",
+          "prompt": "Section 1, question 10: which keyword filters rows?",
+          "choices": [
+            {
+              "text": "WHERE",
+              "correct": true
+            },
+            {
+              "text": "INSERT",
+              "correct": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Filtering rows",
+      "lessons": [
+        {
+          "type": "document",
+          "file": "lessons/02-where.md"
+        }
+      ],
+      "examQuestions": [
+        {
+          "type": "true_false",
+          "prompt": "Section 2, statement 1: SELECT reads rows.",
+          "correct": true
+        },
+        {
+          "type": "single",
+          "prompt": "Section 2, question 2: which keyword filters rows?",
+          "choices": [
+            {
+              "text": "WHERE",
+              "correct": true
+            },
+            {
+              "text": "INSERT",
+              "correct": false
+            }
+          ]
+        },
+        {
+          "type": "true_false",
+          "prompt": "Section 2, statement 3: SELECT reads rows.",
+          "correct": true
+        },
+        {
+          "type": "single",
+          "prompt": "Section 2, question 4: which keyword filters rows?",
+          "choices": [
+            {
+              "text": "WHERE",
+              "correct": true
+            },
+            {
+              "text": "INSERT",
+              "correct": false
+            }
+          ]
+        },
+        {
+          "type": "true_false",
+          "prompt": "Section 2, statement 5: SELECT reads rows.",
+          "correct": true
+        },
+        {
+          "type": "single",
+          "prompt": "Section 2, question 6: which keyword filters rows?",
+          "choices": [
+            {
+              "text": "WHERE",
+              "correct": true
+            },
+            {
+              "text": "INSERT",
+              "correct": false
+            }
+          ]
+        },
+        {
+          "type": "true_false",
+          "prompt": "Section 2, statement 7: SELECT reads rows.",
+          "correct": true
+        },
+        {
+          "type": "single",
+          "prompt": "Section 2, question 8: which keyword filters rows?",
+          "choices": [
+            {
+              "text": "WHERE",
+              "correct": true
+            },
+            {
+              "text": "INSERT",
+              "correct": false
+            }
+          ]
+        },
+        {
+          "type": "true_false",
+          "prompt": "Section 2, statement 9: SELECT reads rows.",
+          "correct": true
+        },
+        {
+          "type": "single",
+          "prompt": "Section 2, question 10: which keyword filters rows?",
+          "choices": [
+            {
+              "text": "WHERE",
+              "correct": true
+            },
+            {
+              "text": "INSERT",
+              "correct": false
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+import { COURSE_FORMAT_CHECK_PATH } from "#shared/documents/course-file";
 import { LESSON_FORMAT_CHECK_PATH } from "#shared/documents/lesson-file";
 
 const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -6,8 +7,9 @@ const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
  * POSTs open to any caller, with or without an Origin: they store nothing and read no cookie, so a forged request
  * can do nothing a direct one can't. Exact paths only (no query, no variants): anything else keeps the guard.
  * - The public lesson format check (M18, decision 0052). Rate limited per IP, failing closed.
+ * - The public course format check (M19, decision 0056). Rate limited per IP (its own, tighter limit), failing closed.
  */
-export const ORIGIN_EXEMPT_POSTS: ReadonlySet<string> = new Set([LESSON_FORMAT_CHECK_PATH]);
+export const ORIGIN_EXEMPT_POSTS: ReadonlySet<string> = new Set([LESSON_FORMAT_CHECK_PATH, COURSE_FORMAT_CHECK_PATH]);
 
 export interface OriginCheckOptions {
   method: string;
