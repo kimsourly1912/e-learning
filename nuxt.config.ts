@@ -170,6 +170,8 @@ export default defineNuxtConfig({
     "/terms": { headers: { "cache-control": PUBLIC_PAGE_CACHE } },
     // The public lesson file format (M18): text from a committed manifest, the same for everyone, strict CSP and no ads.
     "/lesson-format": { headers: { "cache-control": PUBLIC_PAGE_CACHE } },
+    // The public course file format (M19): the same kind of page.
+    "/course-format": { headers: { "cache-control": PUBLIC_PAGE_CACHE } },
     "/verify/**": { headers: { "cache-control": "private, max-age=60", "x-robots-tag": "noindex" } },
     "/sign-in": { ssr: false },
     "/sign-up": { ssr: false },

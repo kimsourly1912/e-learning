@@ -1,6 +1,6 @@
 # Current state
 
-Rewritten at the end of each milestone. Last update: M19 part A, course import (2026-12-19). Keep under 12 KB. The record up to M11 is in
+Rewritten at the end of each milestone. Last update: M19 part B, course import UI (2026-12-19). Keep under 12 KB. The record up to M11 is in
 [history.md](history.md), an archive: grep it only for old detail.
 
 ## Built
@@ -26,12 +26,12 @@ Rewritten at the end of each milestone. Last update: M19 part A, course import (
   content and answer key apart, 0021; only listed files read keys, `test/unit/answer-keys.test.ts`). Every edit takes
   `expectedVersion` (409 `VERSION_CONFLICT`); deletes fall back to soft remove (0016); audit event per write; R2
   deletes through the outbox. Documents are Markdown (M15 below); uploads checked by bytes in private R2
-  (0019), served by `/files/<folder>/<ownerId>/<file>`. Publish rules in service and SQL. Addresses use ids (M20). Author pages under `/author` (SPA).
+  (0019), served by `/files/<folder>/<ownerId>/<file>`. Publish rules in service and SQL. Author pages under `/author` (SPA).
 - **Public pages (M6):** `/`, `/courses` (category, title search 0022), `/courses/<course id>`; SSR as
   visitor, `public, max-age=60`; `useRpc()` calls the API in the Worker as a visitor (0023).
 - **Points (M7):** `pointAwardSteps` returns batch steps for `lesson_done` 5, `quiz_first_pass` 20, `course_done`
   100, streak day 5 and badges; totals follow the ledger row (0024); nothing for unverified learners or authors.
-  Rebuild script `scripts/rebuild-point-totals.sql` (change it with any award rule).
+  Rebuild script `scripts/rebuild-point-totals.sql` (change with any award rule).
 - **Player and progress (M8):** `/learn/<course id>/<lesson id>`, `/my-learning`. Heartbeat credit at most 2x real time
   (0025), 90% completes; visitors' watched videos carry over on sign-up (no points). Files through the Worker (0026).
 - **Lesson quizzes (M9):** grading beside the answer key (0027); all or nothing per question, 70% pass, first pass
@@ -78,9 +78,11 @@ Rewritten at the end of each milestone. Last update: M19 part A, course import (
   `LessonFileTools`: Export/Import .md (loads unsaved; Save uses the lower version). Specs: `lesson-file`, `lesson-format`.
 - **Automatic addresses (M20, PR #44):** [0054](decisions/0054-addresses-use-row-ids.md). Addresses use ids
   (`lesson-pages.ts`), slugs hidden; `AuthorAddress`. Import: **Replace anyway**. `lessons.slug_locked_at` still exists (unused).
-- **Course import (M19 part A, server):** [0056](decisions/0056-course-file-v1-and-draft-import.md). A `course/v1`
-  .zip becomes a new draft (`course.import`, author; `course-import.service.ts`, fflate). `POST
-  /api/course-format/v1/check` (anyone, 5/min per IP); `pnpm format:build` writes `public/course-format/`. Part B (UI) next.
+- **Course import (M19, PR #47):** [0056](decisions/0056-course-file-v1-and-draft-import.md). A `course/v1` .zip becomes
+  a new draft (`course.import`, author; `course-import.service.ts`, fflate). `POST /api/course-format/v1/check` (anyone,
+  5/min per IP); `pnpm format:build` writes `public/course-format/`. UI: `ImportCourseDialog` (problems by file,
+  `CourseProblemList`), `CourseImportNotice` on the new Outline (`useState`, gone on reload), `/course-format` with
+  `CourseCheckBox`. Spec: `course-import`.
 - **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0015` in `server/db/migrations/sqlite/`.
 
 ## Waiting on the owner
@@ -127,10 +129,9 @@ Rules and traps:
 - Settings doesn't show the certificate name (set on the exam page). Document videos have no thumbnail.
 - M16: format 1 trees in R2 are left unread. An M15 reading with the placeholder image text loses that image on rebuild.
 - M18: body problems have no line number yet (open-questions.md).
-- M19: the app has no message for `COURSE_FILE_INVALID` yet (part B shows its problem list).
 
 ## Next
 
-M19 part B (UI) on branch `m19-course-import`: the handoff is in its pull request. Then API keys (0056).
+M19 is ready for review (PR #47). Then API keys (0056).
 
 Follow-up after M20 is deployed: a migration that drops `lessons.slug_locked_at` (0054). Private course updates (0050).

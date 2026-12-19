@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { courseHref } from "#shared/utils/lesson-pages";
 import type { CourseSummaryView } from "#shared/contracts/course";
-import { CategoryManager, NewCourseForm, useAuthorErrors } from "~/features/authoring";
+import { CategoryManager, ImportCourseDialog, NewCourseForm, useAuthorErrors } from "~/features/authoring";
 import { FixCertificateName } from "~/features/certificates";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 import { useConfirmDiscard } from "~/utils/author-leave";
@@ -19,6 +19,7 @@ const courses = ref<CourseSummaryView[]>([]);
 const loading = ref(true);
 const blocked = ref<string | null>(null);
 const newCourseOpen = ref(false);
+const importOpen = ref(false);
 const newCourseForm = useTemplateRef("newCourseForm");
 const askDiscard = useConfirmDiscard();
 
@@ -58,6 +59,15 @@ onMounted(load);
         v-if="!loading && !blocked"
         #actions
       >
+        <UButton
+          icon="i-lucide-file-archive"
+          color="neutral"
+          variant="outline"
+          data-testid="course-import-open"
+          @click="importOpen = true"
+        >
+          Import course
+        </UButton>
         <UButton
           icon="i-lucide-plus"
           class="lg:hidden"
@@ -285,6 +295,8 @@ onMounted(load);
         </section>
       </aside>
     </div>
+
+    <ImportCourseDialog v-model:open="importOpen" />
 
     <UModal
       :open="newCourseOpen"
