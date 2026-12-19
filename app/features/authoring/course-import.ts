@@ -42,7 +42,8 @@ export function importErrorMessage(code: string) {
 /** What "Replace from course file" (M22) says for the errors an import doesn't have. */
 const REPLACE_ERROR_MESSAGES: Record<string, string> = {
   COURSE_NOT_FOUND: "This course no longer exists.",
-  COURSE_NOT_DRAFT: "This course is no longer a draft, so it can't be replaced. Only drafts can be replaced from a file.",
+  COURSE_NOT_DRAFT: "This course was published in another tab or window, so the draft can't be replaced. The page was reloaded: replacing a published course goes into its update.",
+  UPDATE_ALREADY_OPEN: "This course already has an update in progress. The page was reloaded: try again.",
   COURSE_HAS_LEARNERS: "Learners have used this course, so its lessons can't be replaced.",
   VERSION_CONFLICT: "This course changed in another tab or window. Nothing was replaced.",
 };

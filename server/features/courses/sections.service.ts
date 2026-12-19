@@ -131,6 +131,8 @@ export interface RemoveSectionOptions extends AuthorContext {
 /**
  * 409 EXAM_POOL_TOO_SMALL if a live section's exam questions are needed: the course left draft, its exam is on, and its
  * pool without them would hold fewer than 2 x questions per try. Never inside an update (M23): publish checks the pool.
+ * Since M23 a course that has left draft is edited only through its update, so this no longer runs on live rows; it
+ * stays as the last guard.
  */
 async function checkPoolWithoutSection(db: Db, target: CourseTarget, section: SectionRow) {
   const course = target.course;

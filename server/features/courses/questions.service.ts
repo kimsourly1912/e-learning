@@ -276,7 +276,8 @@ export interface RemoveQuestionOptions extends AuthorContext {
 
 /**
  * 409 EXAM_POOL_TOO_SMALL if removing one live exam question would take a non-draft course with the exam on below its
- * minimum. Never inside an update (M23): publish checks the pool.
+ * minimum. Never inside an update (M23): publish checks the pool. Since M23 a course that has left draft is edited only
+ * through its update, so this no longer runs on live rows; it stays as the last guard.
  */
 async function checkPoolAfterRemove(db: Db, target: CourseTarget, question: QuestionRow) {
   if (question.pool !== "exam" || target.update) return;

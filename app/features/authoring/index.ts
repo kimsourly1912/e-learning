@@ -1,6 +1,7 @@
 // Public door of the app's authoring feature (the author area).
 export { default as AuthorAddress } from "./AuthorAddress.vue";
 export { default as CategoryManager } from "./CategoryManager.vue";
+export { default as CourseUpdateBanner } from "./CourseUpdateBanner.vue";
 export { default as CourseOutline } from "./CourseOutline.vue";
 export { default as DurationInput } from "./DurationInput.vue";
 export { default as CourseImportNotice } from "./CourseImportNotice.vue";
@@ -15,6 +16,8 @@ export { default as LessonQuizEditor } from "./LessonQuizEditor.vue";
 export { default as NewCourseForm } from "./NewCourseForm.vue";
 export { default as QuestionForm } from "./QuestionForm.vue";
 export { default as ReplaceFromFileDialog } from "./ReplaceFromFileDialog.vue";
+export { REVIEW_FILE_HINT, reviewFieldLabel, reviewFieldLabels, reviewGroups, reviewIsEmpty, reviewWarningMessage } from "./course-update";
+export type { ReviewGroup } from "./course-update";
 export { courseAddress, lessonAddress } from "./address";
 export { lessonEditFormSchema, lessonFormSchema } from "./form-schemas";
 export { importVersion, importedFields } from "./lesson-import";
@@ -25,3 +28,4 @@ export { missingImageNumbers, missingImageSrcs } from "./missing-images";
 export { authoringErrorMessage, examSwitchOnRefusedMessage, publishCheckDoneMessage, publishProblemMessage } from "./messages";
 export { useAuthorErrors } from "./useAuthorErrors";
 export { useImportNotes } from "./useImportNotice";
+export { useCourseUpdateGate } from "./useCourseUpdateGate";

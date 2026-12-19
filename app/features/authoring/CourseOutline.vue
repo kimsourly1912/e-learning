@@ -21,7 +21,7 @@ import { useAuthorErrors } from "./useAuthorErrors";
 // server one at a time, in click order, and a refused one reloads the outline. The row buttons are the same on a
 // phone.
 
-const props = defineProps<{ course: CourseView }>();
+const props = defineProps<{ course: CourseView; readOnly?: boolean }>();
 const emit = defineEmits<{ update: [course: CourseView, ownVersionBump: boolean] }>();
 const { report } = useAuthorErrors();
 const askConfirm = useConfirm();
@@ -86,6 +86,8 @@ watch(() => props.course, (next) => {
 // course once the queue is empty.
 let queue: Promise<unknown> = Promise.resolve();
 let pending = 0;
+/** False once a change needed a reload, so the page knows the new course version may include another tab's work. */
+let ownVersions = true;
 
 /**
  * Runs one outline change. `work` gets the last confirmed course, to read the current versions from. A refused
@@ -103,12 +105,16 @@ function run(work: (current: CourseView) => Promise<CourseView>) {
       // A stale version, or a section or lesson removed meanwhile: start again from the latest.
       if (code === "VERSION_CONFLICT" || code === "SECTION_NOT_FOUND" || code === "LESSON_NOT_FOUND") {
         confirmed = await useRpc().course.get({ id: props.course.id });
+        ownVersions = false;
       }
       return false;
     } finally {
       pending -= 1;
       if (pending === 0) {
-        emit("update", confirmed, false);
+        // Inside an update every change moves the course version. The answers came from this tab, so the page may take
+        // the version for its next course-level save, unless a reload brought in something this tab didn't see.
+        emit("update", confirmed, ownVersions);
+        ownVersions = true;
         busy.value = false;
       }
     }
@@ -235,7 +241,7 @@ async function closeNewSection() {
         Sections hold the lessons in the order learners take them. Open a lesson to edit its content.
       </p>
       <UButton
-        v-if="canReorder"
+        v-if="canReorder && !props.readOnly"
         color="neutral"
         variant="outline"
         size="sm"
@@ -312,7 +318,10 @@ async function closeNewSection() {
                 {{ sectionSummary(section) }}
               </p>
             </div>
-            <span class="flex shrink-0 gap-1">
+            <span
+              v-if="!props.readOnly"
+              class="flex shrink-0 gap-1"
+            >
               <UButton
                 size="sm"
                 variant="ghost"
@@ -381,7 +390,10 @@ async function closeNewSection() {
               </div>
             </div>
             <!-- Moves happen on the reorder board: a row keeps only its remove button, on a phone too. -->
-            <span class="relative shrink-0">
+            <span
+              v-if="!props.readOnly"
+              class="relative shrink-0"
+            >
               <UButton
                 size="sm"
                 variant="ghost"
@@ -394,7 +406,10 @@ async function closeNewSection() {
           </li>
         </ul>
 
-        <div class="p-3 sm:p-4">
+        <div
+          v-if="!props.readOnly"
+          class="p-3 sm:p-4"
+        >
           <UForm
             v-if="adding?.sectionId === section.id"
             ref="addingForm"
@@ -474,7 +489,7 @@ async function closeNewSection() {
 
     <!-- Open from the start while the course has no section; it stays open after an add, for the next one. -->
     <UForm
-      v-if="addingSection"
+      v-if="!props.readOnly && addingSection"
       ref="newSectionForm"
       :schema="sectionSchema"
       :state="newSection"
@@ -515,7 +530,7 @@ async function closeNewSection() {
       </div>
     </UForm>
     <UButton
-      v-else
+      v-else-if="!props.readOnly"
       block
       variant="ghost"
       color="neutral"

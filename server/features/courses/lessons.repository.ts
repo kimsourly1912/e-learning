@@ -140,6 +140,8 @@ export interface InsertLessonOptions {
   documentBody: string | null;
   /** The search snippet (a course file's lesson front matter, M19); left out, it defaults to empty. */
   description?: string;
+  /** The R2 key of a PDF the lesson already has (a course file replacing a published course keeps a matched lesson's, M23). */
+  pdfKey?: string | null;
   now: number;
 }
 
@@ -148,7 +150,7 @@ export interface InsertLessonOptions {
  * comes from the title (decision 0054); the lesson's address is its id.
  */
 export function insertLessonStatement(options: InsertLessonOptions) {
-  const { db, target, id, courseId, sectionId, type, title, durationSeconds, videoSource, videoRef, documentBody, description, now } = options;
+  const { db, target, id, courseId, sectionId, type, title, durationSeconds, videoSource, videoRef, documentBody, description, pdfKey, now } = options;
   return db.insert(target.lessons).values({
     id,
     courseId,
@@ -161,6 +163,7 @@ export function insertLessonStatement(options: InsertLessonOptions) {
     videoSource,
     videoRef,
     documentBody,
+    pdfKey,
     sortOrder: nextSortOrder(target, sectionId),
     createdAt: now,
     updatedAt: now,

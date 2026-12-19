@@ -9,7 +9,7 @@ import { createCategory } from "#server/features/courses/categories.service";
 import { importCourse, replaceCourseFromFile } from "#server/features/courses/course-import.service";
 import { publishCourseUpdate, reviewCourseUpdate } from "#server/features/courses/course-updates.service";
 import { getCourseView } from "#server/features/courses/courses.service";
-import { SAMPLE_MANIFEST, sampleZip } from "./course-files";
+import { SAMPLE_MANIFEST, lessonFile, sampleFiles, sampleZip, zipOf } from "./course-files";
 import { authorContext, errorOf } from "./fixtures";
 
 // A course file replacing a course that has left draft (M23, decision 0059): the file goes into the course's private
@@ -129,5 +129,45 @@ describe("replacing a published course from a course file", () => {
     expect(rows.find((row) => row.id === live.get("Your first query"))).toMatchObject({ removedAt: expect.any(Number) });
     expect(rows.find((row) => row.title === "Your first SELECT")).toMatchObject({ removedAt: null, version: 1 });
     for (const [title, id] of live) if (title !== "Your first query") expect(rows.find((row) => row.id === id)).toMatchObject({ title, removedAt: null });
+  });
+
+  it("a file whose category matches none keeps the course's category, and the notes agree with what was saved", async () => {
+    const courseId = await publishedSample();
+    const liveCategory = (await db.select().from(courses).where(eq(courses.id, courseId)).get())!.categoryId;
+    const manifest = edited((file) => {
+      file.category = "no-such-category";
+    });
+
+    const result = await replace({ courseId, expectedVersion: 1, manifest });
+    const update = await db.select().from(courseUpdates).where(eq(courseUpdates.courseId, courseId)).get();
+    expect(update!.categoryId).toBe(liveCategory);
+    // The agent still learns the name didn't match, but the kept category means CATEGORY_MISSING is not a problem.
+    expect(result.notes.unmatchedCategory).toBe("no-such-category");
+    expect(result.notes.publishProblems).not.toContain("CATEGORY_MISSING");
+    expect(result.notes.publishProblems).toEqual((await reviewCourseUpdate({ db, courseId, countLearnersInProgress: async () => 0 })).problems);
+  });
+
+  it("a matched document lesson keeps its PDF; a renamed or new one has none; publishing keeps the file and queues no delete", async () => {
+    const courseId = await publishedSample();
+    const live = await idsByTitle(courseId, lessons);
+    const keptKey = `lesson-pdfs/${live.get("What is SQL?")}/old.pdf`;
+    await db.update(lessons).set({ pdfKey: keptKey }).where(eq(lessons.id, live.get("What is SQL?")!));
+    await db.update(lessons).set({ pdfKey: `lesson-pdfs/${live.get("WHERE")}/where.pdf` }).where(eq(lessons.id, live.get("WHERE")!));
+    const manifest = edited((file) => {
+      const more = Array.from({ length: 18 }, (_, n) => ({ type: "single", prompt: `Question ${n}?`, choices: [{ text: "Yes", correct: true }, { text: "No", correct: false }] }));
+      file.sections[0]!.examQuestions!.push(...(more as never[]));
+    });
+    // The second document is renamed in the file, so it is a new lesson (its old one is removed) and has no PDF.
+    const bytes = zipOf({ ...sampleFiles(manifest), "lessons/02-where.md": lessonFile({ title: "Renamed filter lesson", body: "## Filter rows\n\nUse `WHERE`.\n" }) });
+    const { version } = await replaceCourseFromFile({ ...authorContext(db), files: createMemoryFileStore().store, bytes, courseId, expectedVersion: 1 });
+
+    const inUpdate = await db.select().from(updateLessons).where(eq(updateLessons.courseId, courseId)).all();
+    expect(inUpdate.find((row) => row.title === "What is SQL?")).toMatchObject({ id: live.get("What is SQL?"), pdfKey: keptKey });
+    expect(inUpdate.filter((row) => row.pdfKey !== null).map((row) => row.title)).toEqual(["What is SQL?"]);
+
+    await publishCourseUpdate({ ...authorContext(db), input: { courseId, expectedVersion: version } });
+    expect((await db.select().from(lessons).where(eq(lessons.id, live.get("What is SQL?")!)).get())!.pdfKey).toBe(keptKey);
+    const queued = (await db.select().from(outboxMessages).all()).map((row) => row.payloadJson);
+    expect(queued.some((payload) => payload.includes(keptKey))).toBe(false);
   });
 });

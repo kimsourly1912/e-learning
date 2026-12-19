@@ -91,7 +91,7 @@ describe("lesson page: a document", () => {
   });
 
   it("opens the public address once the course is published", async () => {
-    rpc.course.get.mockResolvedValue({ status: "published" });
+    rpc.course.get.mockResolvedValue({ status: "published", update: { id: "u-1", version: 5, baseVersion: 2, createdAt: 1, updatedAt: 2 } });
     const wrapper = await open();
     await vi.waitFor(() => expect(wrapper.find("[data-testid=author-address-open]").exists()).toBe(true));
     expect(wrapper.get("[data-testid=author-address-url]").text()).toContain(`/courses/22222222-2222-4222-8222-222222222222/${LESSON_ID}`);
@@ -355,5 +355,25 @@ describe("lesson page: other lesson types", () => {
     expect(wrapper.find("[data-testid=lesson-body-editor]").exists()).toBe(false);
     await submit(wrapper);
     expect(rpc.lesson.update).toHaveBeenCalledWith({ id: LESSON_ID, expectedVersion: 3, title: "Reading", durationSeconds: 600, video: { source: "youtube", ref: "dQw4w9WgXcQ" } });
+  });
+});
+
+describe("lesson page: a course that has left draft (M23)", () => {
+  const UPDATE = { id: "u-1", version: 5, baseVersion: 2, createdAt: 1, updatedAt: 2 };
+
+  it("without an open update shows a way back to the course, not an editor whose saves would be refused", async () => {
+    rpc.course.get.mockResolvedValue({ status: "published", update: null });
+    const wrapper = await open();
+    expect(wrapper.get("[data-testid=lesson-needs-update]").text()).toContain("Start an update");
+    expect(wrapper.find("[data-testid=lesson-title]").exists()).toBe(false);
+    expect(rpc.lesson.get).not.toHaveBeenCalled();
+  });
+
+  it("with an open update opens the editor under the update banner", async () => {
+    rpc.course.get.mockResolvedValue({ status: "published", update: UPDATE });
+    const wrapper = await open();
+    expect(wrapper.find("[data-testid=update-banner]").exists()).toBe(true);
+    expect(wrapper.find("[data-testid=lesson-needs-update]").exists()).toBe(false);
+    expect(wrapper.find("[data-testid=lesson-title]").exists()).toBe(true);
   });
 });

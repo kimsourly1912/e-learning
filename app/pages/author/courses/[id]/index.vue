@@ -18,6 +18,7 @@ import {
   AuthorAddress,
   CourseImportNotice,
   CourseOutline,
+  CourseUpdateBanner,
   CoverPanel,
   ReplaceFromFileDialog,
   courseAddress,
@@ -38,6 +39,10 @@ import { rpcErrorCode, rpcPoolShortfall, useRpc } from "~/utils/rpc";
 // older tab gets 409: the page shows the latest course but keeps the author's unsaved edits in the form until they
 // choose to load the latest version, so nothing typed is thrown away. "Questions per try" lives on the Final exam tab
 // but belongs to the same form: every tab stays mounted, so switching tabs keeps what was typed.
+// A course that has left draft (M23) opens read-only with Start update. While it has an open update, every tab edits
+// the update under a banner, and `course.version` is the update's version: it moves with every change inside the
+// update, so each answer's version is taken before the next course-level save. `liveVersion` is for Start update,
+// Unpublish, Publish again and Delete, which act on the published course.
 
 definePageMeta({ layout: "author" });
 useSeoMeta({ title: "Edit course · E-learning", robots: "noindex" });
@@ -124,6 +129,9 @@ const switchingExam = ref(false);
 /** Why the last try to turn the exam on was refused (a pool that is too small), shown under the switch. */
 const examSwitchError = ref<string | null>(null);
 const reviewing = ref(false);
+const starting = ref(false);
+/** A course that has left draft with no open update can't be edited: it shows what is live, with Start update. */
+const readOnly = computed(() => !!course.value && course.value.status !== "draft" && course.value.update === null);
 const hasUnsavedChanges = computed(() => leaveGuard?.hasUnsavedChanges.value ?? dirty.value);
 // The same field schemas the server uses, for early messages only.
 const detailsSchema = v.object({
@@ -170,6 +178,36 @@ function applyCourse(next: CourseView, ownVersionBump: boolean) {
   if (ownVersionBump && previous && formVersion.value === previous.version) formVersion.value = next.version;
   else if (!dirty.value) fillForm(next);
   course.value = next;
+}
+
+/** Shows the course as the server has it now and drops what was typed (an update was discarded or just started). */
+async function reloadCourse() {
+  try {
+    const view = await useRpc().course.get({ id: courseId });
+    course.value = view;
+    fillForm(view);
+    conflict.value = false;
+  } catch (error) {
+    await report(error);
+  }
+}
+
+/** Start update: copies the published course into a private update. Guarded by the published course's version. */
+async function startUpdate() {
+  if (!course.value || starting.value) return;
+  starting.value = true;
+  try {
+    const view = await useRpc().courseUpdate.start({ courseId, expectedVersion: course.value.liveVersion });
+    course.value = view;
+    fillForm(view);
+    toast.add({ title: "Update started" });
+  } catch (error) {
+    const code = await report(error);
+    // A double press, or another tab started it: show the editor. A stale version: show the latest course.
+    if (code === "UPDATE_ALREADY_OPEN" || code === "VERSION_CONFLICT") await reloadCourse();
+  } finally {
+    starting.value = false;
+  }
 }
 
 /** After a 409: show the latest course, and keep unsaved edits in the form (they are only dropped on request). */
@@ -300,7 +338,8 @@ async function changeStatus(to: "published" | "unpublished") {
   }
   publishing.value = true;
   try {
-    const input = { id: courseId, expectedVersion: course.value.version };
+    // The published course's own version, not the update's.
+    const input = { id: courseId, expectedVersion: course.value.liveVersion };
     const view = to === "published" ? await useRpc().course.publish(input) : await useRpc().course.unpublish(input);
     applyCourse(view, true);
     reviewing.value = false;
@@ -313,7 +352,10 @@ async function changeStatus(to: "published" | "unpublished") {
   }
 }
 
-/** "Replace from course file" (M22). Only a draft is replaced; unsaved edits would be lost, so they come first. */
+/**
+ * "Replace from course file" (M22, M23). A draft is replaced in place. A course that has left draft gets the file in its
+ * private update (started if none is open). Unsaved edits would be lost, so they come first.
+ */
 const replaceOpen = ref(false);
 const pendingNotes = useImportNotes();
 
@@ -325,22 +367,31 @@ const replaceBlockedReason = computed(() => {
 });
 
 async function askReplace() {
-  if (!course.value || course.value.status !== "draft" || replaceBlockedReason.value) return;
-  const confirmed = await askConfirm({
-    title: "Replace this draft from a course file?",
-    description: "This replaces all lessons, quizzes and exam questions in this draft. The course address stays the same.",
-    confirmLabel: "Choose a file",
-    icon: "i-lucide-replace",
-  });
+  if (!course.value || replaceBlockedReason.value) return;
+  const draft = course.value.status === "draft";
+  const confirmed = await askConfirm(draft
+    ? {
+        title: "Replace this draft from a course file?",
+        description: "This replaces all lessons, quizzes and exam questions in this draft. The course address stays the same.",
+        confirmLabel: "Choose a file",
+        icon: "i-lucide-replace",
+      }
+    : {
+        title: "Replace from a course file?",
+        description: "The file goes into a private update of this course, started now if none is open. It replaces everything in the update. Learners see nothing until you publish it.",
+        confirmLabel: "Choose a file",
+        icon: "i-lucide-replace",
+      });
   if (confirmed) replaceOpen.value = true;
 }
 
-/** The draft was replaced: show the new course and what the file left to do, like after an import. */
+/** The draft or update was replaced: show the new course and what the file left to do, like after an import. */
 async function onReplaced(result: CourseReplaceFromFileOutput) {
   try {
-    applyCourse(await useRpc().course.get({ id: courseId }), false);
+    const view = await useRpc().course.get({ id: courseId });
+    applyCourse(view, false);
     pendingNotes.value = { courseId, notes: result.notes, replaced: true };
-    toast.add({ title: "Draft replaced from the course file" });
+    toast.add({ title: view.status === "draft" ? "Draft replaced from the course file" : "Update replaced from the course file" });
   } catch (error) {
     await report(error);
   }
@@ -443,6 +494,14 @@ onMounted(load);
           >
             Free
           </UBadge>
+          <UBadge
+            v-if="course.update"
+            variant="subtle"
+            color="info"
+            data-testid="update-badge"
+          >
+            Update in progress
+          </UBadge>
         </template>
         <template #meta>
           <p class="mt-1 text-sm text-muted">
@@ -472,15 +531,13 @@ onMounted(load);
             color="neutral"
             variant="outline"
             icon="i-lucide-eye"
-            :label="course.status === 'draft' ? 'Preview draft' : 'Preview as learner'"
+            :label="course.status === 'draft' ? 'Preview draft' : course.update ? 'See what learners see' : 'Preview as learner'"
             data-testid="preview-as-learner"
             @click="leaveGuard?.followDocumentLink($event)"
           />
-          <!-- Drafts only (the server refuses any other course). The reason is text, not only a tooltip. -->
-          <div
-            v-if="course.status === 'draft'"
-            class="flex flex-col items-start gap-1 sm:items-end"
-          >
+          <!-- A draft is replaced in place; a course that has left draft gets the file in its update (the server starts
+               one). The reason it is off is text, not only a tooltip. -->
+          <div class="flex flex-col items-start gap-1 sm:items-end">
             <UButton
               color="neutral"
               variant="outline"
@@ -531,6 +588,36 @@ onMounted(load);
         />
       </div>
 
+      <CourseUpdateBanner
+        v-if="course.update"
+        :course-id="courseId"
+        @discarded="reloadCourse"
+        @changed="showLatestAfterConflict"
+      />
+      <UAlert
+        v-else-if="readOnly"
+        color="neutral"
+        variant="subtle"
+        icon="i-lucide-lock"
+        title="This course is published, so it can't be edited directly"
+        :description="course.status === 'published'
+          ? 'Start an update to change it. Learners keep seeing the published version until you publish your update.'
+          : 'Start an update to change it. Learners keep seeing the course as it is until you publish your update.'"
+        orientation="horizontal"
+        class="mb-6"
+        data-testid="read-only-notice"
+      >
+        <template #actions>
+          <UButton
+            icon="i-lucide-pencil-line"
+            label="Start update"
+            :loading="starting"
+            data-testid="start-update"
+            @click="startUpdate"
+          />
+        </template>
+      </UAlert>
+
       <CourseImportNotice :course-id="courseId" />
 
       <!-- One column on a small screen: publishing, the cover row, the tabs, then delete (the aside is display:contents
@@ -559,6 +646,7 @@ onMounted(load);
           >
             <CourseOutline
               :course="course"
+              :read-only="readOnly"
               @update="applyCourse"
             />
           </div>
@@ -568,6 +656,7 @@ onMounted(load);
             id="course-details"
             :schema="detailsSchema"
             :state="form"
+            :disabled="readOnly"
             class="mt-4 border border-default bg-default"
             @submit="saveDetails"
             @error="showFormError"
@@ -676,7 +765,7 @@ onMounted(load);
                 <USwitch
                   :model-value="course.examEnabled"
                   :loading="switchingExam"
-                  :disabled="switchingExam"
+                  :disabled="switchingExam || readOnly"
                   aria-label="Final exam"
                   aria-describedby="exam-switch-help"
                   data-testid="exam-switch"
@@ -738,7 +827,7 @@ onMounted(load);
                     :to="`/author/courses/${courseId}/exam`"
                     class="max-sm:w-full max-sm:justify-center"
                   >
-                    Edit the exam questions
+                    {{ readOnly ? "See the exam questions" : "Edit the exam questions" }}
                   </UButton>
                 </div>
                 <UProgress
@@ -757,7 +846,7 @@ onMounted(load);
           <!-- The save bar belongs to the details form (form="course-details"), so it works from the exam tab too. It
                sticks to the bottom of the screen and shows on the outline tab only while there are unsaved changes. -->
           <div
-            v-show="tab !== 'outline' || dirty"
+            v-show="!readOnly && (tab !== 'outline' || dirty)"
             class="sticky bottom-0 z-10 mt-4 flex flex-col gap-2 border border-default bg-default p-3 sm:flex-row sm:items-center sm:gap-3 sm:px-5"
             data-testid="save-bar"
           >
@@ -790,13 +879,53 @@ onMounted(load);
                 Publishing
               </h2>
               <p
-                v-if="course.status !== 'published'"
+                v-if="course.status !== 'published' && !course.update"
                 class="text-xs text-muted tabular-nums"
               >
                 {{ publishChecksDone }} of {{ publishChecks.length }} done
               </p>
             </div>
-            <template v-if="course.status !== 'published'">
+            <!-- An open update: it is published from Review, which lists what changes and what is missing. -->
+            <div
+              v-if="course.update"
+              class="flex flex-col gap-4"
+              data-testid="update-publishing"
+            >
+              <p class="flex gap-2 text-sm text-muted">
+                <UIcon
+                  name="i-lucide-pencil-line"
+                  class="mt-0.5 size-4 shrink-0 text-info"
+                />
+                <span>Learners see the {{ course.status === 'published' ? 'published version' : 'course as it was' }} until you publish your update.</span>
+              </p>
+              <UButton
+                :to="`/author/courses/${courseId}/review`"
+                icon="i-lucide-list-checks"
+                class="w-full justify-center"
+                :disabled="hasUnsavedChanges || uploading"
+                data-testid="review-update"
+              >
+                Review &amp; publish update
+              </UButton>
+              <p
+                v-if="hasUnsavedChanges"
+                class="text-sm text-warning"
+                role="status"
+              >
+                Save or discard your open edits before reviewing the update.
+              </p>
+              <UButton
+                v-if="course.status === 'published'"
+                color="warning"
+                variant="outline"
+                class="w-full justify-center"
+                :loading="publishing"
+                @click="changeStatus('unpublished')"
+              >
+                Unpublish
+              </UButton>
+            </div>
+            <template v-else-if="course.status !== 'published'">
               <!-- Two columns of checks between a phone and the wide layout, where the card spans the page. -->
               <ul
                 class="mb-4 grid gap-2 text-sm sm:max-lg:grid-cols-2 sm:max-lg:gap-x-6"
@@ -904,7 +1033,7 @@ onMounted(load);
                   name="i-lucide-globe"
                   class="mt-0.5 size-4 shrink-0 text-success"
                 />
-                <span>Saved edits are visible to learners. Unpublishing removes the course from the catalog. Learners who started it can still finish it.</span>
+                <span>This course is live. To change it, start an update: learners see your changes when you publish them. Unpublishing removes the course from the catalog. Learners who started it can still finish it.</span>
               </p>
               <UButton
                 color="warning"
@@ -926,6 +1055,7 @@ onMounted(load);
             <CoverPanel
               :cover-url="course.coverUrl"
               :uploading="uploading"
+              :read-only="readOnly"
               @pick="uploadCover"
               @remove="removeCover"
             />
@@ -961,11 +1091,11 @@ onMounted(load);
             <UButton
               color="neutral"
               variant="outline"
-              :icon="course.coverUrl ? 'i-lucide-pencil' : 'i-lucide-upload'"
+              :icon="readOnly ? 'i-lucide-eye' : course.coverUrl ? 'i-lucide-pencil' : 'i-lucide-upload'"
               class="w-full justify-center"
               @click="coverOpen = true"
             >
-              {{ course.coverUrl ? "Change cover" : "Add a cover" }}
+              {{ readOnly ? "See the cover" : course.coverUrl ? "Change cover" : "Add a cover" }}
             </UButton>
             <UModal
               v-model:open="coverOpen"
@@ -976,6 +1106,7 @@ onMounted(load);
                 <CoverPanel
                   :cover-url="course.coverUrl"
                   :uploading="uploading"
+                  :read-only="readOnly"
                   @pick="uploadCover"
                   @remove="removeCover"
                 />

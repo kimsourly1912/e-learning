@@ -113,6 +113,7 @@ describe("course authoring on local D1", () => {
     expect(await errorOf(publishCourseUpdate({ ...context, input: { courseId: course.courseId, expectedVersion: raised.version } }))).toMatchObject({ code: "COURSE_NOT_READY" });
     // Renaming once public rewrites the hidden slug at publish; the address (the id) stays. A stale tab still gets 409.
     const renamed = await updateCourse({ ...context, input: { ...details, expectedVersion: raised.version, title: "D1 renamed", examQuestionsPerTry: 10 } });
+    expect(renamed.title).toBe("D1 renamed");
     expect(await errorOf(updateCourse({ ...context, input: { ...details, title: "Stale" } }))).toMatchObject({ code: "VERSION_CONFLICT", status: 409 });
     // A lesson of the published course takes the title of its neighbour.
     const reading = await getLesson({ db, id: course.documentId });
@@ -122,7 +123,6 @@ describe("course authoring on local D1", () => {
     const afterPublish = await publishCourseUpdate({ ...context, input: { courseId: course.courseId, expectedVersion: (await getCourseView({ db, id: course.courseId })).version } });
     expect(afterPublish).toMatchObject({ title: "D1 renamed", slug: "d1-renamed", version: live.liveVersion + 1 });
     expect(await getPublicCourse({ db, id: course.courseId })).toMatchObject({ title: "D1 renamed" });
-    expect(renamed.title).toBe("D1 renamed");
     // Raw SQL too: no trigger refuses a slug change any more (migration 0015).
     await db.run(sql`update courses set slug = 'd1-moved' where id = ${course.courseId}`);
     await db.run(sql`update lessons set slug = 'welcome' where id = ${course.videoId}`);

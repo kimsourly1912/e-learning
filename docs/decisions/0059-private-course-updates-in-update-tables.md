@@ -77,3 +77,14 @@ question ids.
   before a course-level save.
 - A course file replacing a published course uploads its cover and images again under new names, so Review lists the
   cover and documents with images as changed.
+
+## Owner's answers (Dec 19)
+
+The owner confirmed the three choices made in part A ("Go with the picks"):
+
+1. Publishing an update checks every publish rule, empty quizzes and no lessons included. The Dec 11 answer kept
+   editing free; editing inside an update still is.
+2. A course file replacing a course that has left draft keeps a matched document lesson's PDF (by title and type). New
+   and unmatched lessons get none. A draft replace stays as it is.
+3. An unmatched category keeps the course's category, and the notes say the name didn't match. The re-uploaded cover
+   and images show as changed in Review for v1.

@@ -93,6 +93,8 @@ interface PreparedLesson {
   videoSource: "youtube" | "vimeo" | null;
   videoRef: string | null;
   documentBody: string | null;
+  /** Kept from the matched lesson when a course that has left draft is replaced (M23); a draft and new lessons have none. */
+  pdfKey?: string | null;
   questions: PreparedQuestion[];
 }
 
@@ -483,8 +485,8 @@ function contentSteps(options: { db: AuthorContext["db"]; target: ContentTarget;
   for (const section of course.sections) {
     steps.push({ statement: insertSectionStatement({ db, target, id: section.id, courseId: course.id, title: section.title, now }) });
     for (const lesson of section.lessons) {
-      const { id, type, title, description, durationSeconds, videoSource, videoRef, documentBody } = lesson;
-      steps.push({ statement: insertLessonStatement({ db, target, id, courseId: course.id, sectionId: section.id, type, title, description, durationSeconds, videoSource, videoRef, documentBody, now }) });
+      const { id, type, title, description, durationSeconds, videoSource, videoRef, documentBody, pdfKey } = lesson;
+      steps.push({ statement: insertLessonStatement({ db, target, id, courseId: course.id, sectionId: section.id, type, title, description, durationSeconds, videoSource, videoRef, documentBody, pdfKey, now }) });
       for (const question of lesson.questions) {
         steps.push({ statement: insertQuestionStatement({ db, target, id: question.id, courseId: course.id, parent: { lessonId: id }, fields: question.fields, now }) });
       }
@@ -499,16 +501,18 @@ function contentSteps(options: { db: AuthorContext["db"]; target: ContentTarget;
 interface ImportNotesOptions {
   course: PreparedCourse;
   settings: Awaited<ReturnType<typeof courseSettings>>;
+  /** The category the course ends up with when it isn't the file's match (an update keeps the course's). */
+  keptCategoryId?: string | null;
 }
 
 function importNotes(options: ImportNotesOptions): ImportNotes {
-  const { course, settings } = options;
+  const { course, settings, keptCategoryId } = options;
   const { manifest } = course;
   const { category, examQuestionsPerTry, examPoolSize, examEnabled } = settings;
   return {
     unmatchedCategory: manifest.category !== undefined && !category ? manifest.category : null,
     publishProblems: publishProblems({
-      categoryId: category?.id ?? null,
+      categoryId: category?.id ?? keptCategoryId ?? null,
       liveLessons: countOf(course).lessons,
       // A quiz in a course file holds at least one question (the schema).
       quizLessonsWithoutQuestions: 0,
@@ -742,6 +746,20 @@ function keepUnchangedQuestions(options: { course: PreparedCourse; existing: Map
 }
 
 /**
+ * A document lesson matched by title and type keeps its current PDF (owner's pick, Dec 19, M23): a course file has no
+ * PDFs, and a matched lesson is the same lesson. Its row in the update points at the same file as the one it was
+ * matched to, so publish queues no delete for it. New and unmatched lessons get none.
+ */
+function keepMatchedPdfs(options: { course: PreparedCourse; existing: Map<string, { pdfKey: string | null }> }) {
+  const { course, existing } = options;
+  for (const section of course.sections) {
+    for (const lesson of section.lessons) {
+      if (lesson.type === "document") lesson.pdfKey = existing.get(lesson.id)?.pdfKey ?? null;
+    }
+  }
+}
+
+/**
  * A course that has left draft, replaced from a course file (M23): the file goes into the course's private update,
  * which is started if none is open. Rows are matched to the update's (or the live course's) by title, type and prompt
  * (course-match.rules.ts), so they keep their ids, and learners keep their progress once it is published; the rest are
@@ -768,15 +786,18 @@ async function replaceIntoUpdate(options: ReplaceCourseOptions) {
   if (!prepared.course) throw courseFileInvalidError(limitProblems(prepared.problems));
   const course = prepared.course;
   keepUnchangedQuestions({ course, existing: new Map(content.questions.map((row) => [row.id, row])) });
+  keepMatchedPdfs({ course, existing: new Map(content.lessons.map((row) => [row.id, row])) });
   const { manifest } = course;
 
   const settings = await courseSettings({ db, course });
   const { category, examQuestionsPerTry, examEnabled } = settings;
+  // A file whose category matches nothing keeps the course's (a course that has left draft always has one).
+  const keptCategoryId = (open ? open.categoryId : live.categoryId) ?? null;
   const details = {
     title: manifest.title,
     summary: manifest.summary ?? "",
     description: manifest.description ?? "",
-    categoryId: category?.id ?? (open ? open.categoryId : live.categoryId) ?? undefined,
+    categoryId: category?.id ?? keptCategoryId ?? undefined,
     coverKey: course.coverKey,
     examQuestionsPerTry,
     examEnabled,
@@ -824,5 +845,5 @@ async function replaceIntoUpdate(options: ReplaceCourseOptions) {
     throw error;
   }
   const saved = await findCourseUpdate({ db, courseId });
-  return { courseId, version: saved?.version ?? expectedVersion, notes: importNotes({ course, settings }) };
+  return { courseId, version: saved?.version ?? expectedVersion, notes: importNotes({ course, settings, keptCategoryId }) };
 }

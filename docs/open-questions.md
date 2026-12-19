@@ -56,23 +56,18 @@ agent importing courses this is rarely reached, and it errs on the strict side. 
 says so in the skill and llms.txt. If a true hourly window matters, the choice is a counter of our own (a small table or
 D1 row per key and hour, checked in the route before the import). Recommendation: keep the plugin's behavior.
 
-### Private updates: choices made in M23 part A (please confirm)
-
-1. **Publishing an update checks every publish rule, empty quizzes included.** The M23 plan says publish reuses the
-   publish rules. The Dec 11 answer below ("Quiz lessons without questions after publish") let a published course hold
-   an empty quiz or lose its last lesson through direct edits; those edits no longer exist, and an update with an empty
-   quiz or no lessons can't be published (Review lists `QUIZ_WITHOUT_QUESTIONS` or `NO_LESSONS`). A course published
-   before M23 that still has an empty quiz can publish no update until the quiz gets a question or is removed.
-   Recommendation: keep this, since it is what a draft needs too.
-2. **Replace from a course file drops lesson PDFs, as on a draft.** A course file carries no PDFs, so a published
-   course replaced from a file loses its lessons' PDFs once the update is published (Review lists the lesson as
-   changed, field `pdfKey`). The alternative is to keep a matched lesson's PDF. Recommendation: keep a matched lesson's
-   PDF, because an agent can't send one; this is a small change in `course-import.service.ts`. Shipped as drop for now.
-3. **A replace whose category matches none of the author's keeps the course's category** (a course that has left draft
-   always has one); on a draft it stays empty, as before. The cover and images are uploaded again under new names, so
-   Review shows the cover and documents with images as changed even when the file's pictures are the same.
-
 ## Answered
+
+### Private updates: choices made in M23 part A (answered 2026-12-19, M23 part B)
+
+The owner confirmed all three picks ("Go with the picks"). Recorded in [decision 0059](decisions/0059-private-course-updates-in-update-tables.md).
+
+1. Publishing an update checks every publish rule, empty quizzes and no lessons included. This replaces the Dec 11
+   answer for published courses; editing inside an update is still free.
+2. A course file replacing a course that has left draft keeps a matched document lesson's PDF (matched by title and
+   type). New and unmatched lessons get none. A draft replace is unchanged (no PDFs).
+3. A file whose category matches none keeps the course's category, and the notes say the name didn't match. The cover
+   and images are uploaded again, so Review shows them as changed in v1.
 
 ### What does Open do on a draft course's Address? (answered 2026-12-18, M20 part B)
 
