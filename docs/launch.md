@@ -5,7 +5,7 @@ GitHub or Google resources; they list them here.
 
 ## Before merging the M14 part A pull request
 
-Merging deploys staging, and the staging deploy now also deploys the backup Worker. Its config check fails until these exist:
+Merging deploys staging (CI does not run again after the merge: see [0054](decisions/0054-ci-runs-once-on-the-pull-request.md); the main ruleset must require up-to-date branches), and the staging deploy now also deploys the backup Worker. Its config check fails until these exist:
 
 1. R2 bucket `elearning-staging-backups` (private: no public access, no r2.dev URL).
 2. A staging backup key pair (see [Backup keys](#backup-keys)). Put the public key in `wrangler.backup.jsonc` under

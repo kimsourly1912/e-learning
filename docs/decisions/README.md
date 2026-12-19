@@ -57,3 +57,4 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0051](0051-visual-lesson-editor.md) | A visual lesson editor that reads and writes Markdown through Comark (replaces the source-editor-only choice) | Accepted |
 | [0052](0052-public-lesson-format-v1.md) | A public lesson file format (lesson/v1) with an open check endpoint | Accepted |
 | [0053](0053-one-visual-lesson-editor.md) | One visual lesson editor: no Markdown box, locked parts, a learner preview (changes 0051) | Accepted |
+| [0054](0054-ci-runs-once-on-the-pull-request.md) | CI runs once, on the pull request; staging deploys on push to main | Accepted |
