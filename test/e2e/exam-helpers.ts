@@ -69,6 +69,46 @@ export async function publishExamCourse(page: Page, goto: (url: string, options:
   return { courseId: course.id, lessonIds };
 }
 
+/**
+ * A published course with the exam off (the default for a new course): two sections with one reading each and, when
+ * `poolQuestions` is more than 0, that many exam questions kept in the pool (too few to turn the exam on at 20 per try).
+ */
+export async function publishLessonsOnlyCourse(
+  page: Page,
+  goto: (url: string, options: { waitUntil: "hydration" }) => Promise<unknown>,
+  options: { suffix: string; poolQuestions?: number },
+) {
+  const { suffix, poolQuestions = 0 } = options;
+  const email = `lessons-author-${suffix}@example.com`;
+  const password = "author password long enough";
+  await seedAuthor(email, password);
+  await goto("/sign-in?returnTo=/author", { waitUntil: "hydration" });
+  await signIn(page, email, password);
+  await page.waitForURL((url) => url.pathname === "/author");
+  const rpc = rpcAs(page, HOST);
+
+  const category = await rpc.category.create({ name: `Lessons ${suffix}`, slug: `lessons-${suffix}` });
+  const title = `Lessons course ${suffix}`;
+  let course = await rpc.course.create({ title });
+  course = await rpc.section.create({ courseId: course.id, title: "Basics" });
+  course = await rpc.section.create({ courseId: course.id, title: "Joins" });
+  const lessonIds: string[] = [];
+  for (const [index, section] of course.sections.entries()) {
+    const lesson = await rpc.lesson.create({ type: "document", sectionId: section.id, title: `Read ${index + 1}`, durationSeconds: 60 });
+    await rpc.lesson.update({ id: lesson.id, expectedVersion: lesson.version, title: `Read ${index + 1}`, durationSeconds: 60, documentBody: "Reading.\n" });
+    lessonIds.push(lesson.id);
+  }
+  const firstSection = course.sections[0];
+  if (!firstSection) throw new Error("The course has no section");
+  for (let n = 1; n <= poolQuestions; n += 1) {
+    await rpc.question.create({ pool: "exam", sectionId: firstSection.id, question: { type: "true_false", prompt: `Claim ${n}`, explanation: null, correct: n % 2 === 0 } });
+  }
+  course = await rpc.course.get({ id: course.id });
+  course = await rpc.course.update({ id: course.id, expectedVersion: course.version, title, summary: "", description: "", categoryId: category.id });
+  await rpc.course.publish({ id: course.id, expectedVersion: course.version });
+  return { courseId: course.id, lessonIds, title };
+}
+
 /** Answers every question of the open try: right when `right` says so for that question, else wrong. */
 export async function answerAll(page: Page, right: (position: number) => boolean) {
   for (let position = 1; position <= 10; position += 1) {

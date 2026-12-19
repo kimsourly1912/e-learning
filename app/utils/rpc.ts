@@ -86,6 +86,13 @@ export function rpcRequestId(error: unknown) {
   return typeof data?.requestId === "string" ? data.requestId : undefined;
 }
 
+/** The numbers the server sent with a 409 EXAM_POOL_TOO_SMALL (`size` and `minimum`), or undefined for any other error. */
+export function rpcPoolShortfall(error: unknown) {
+  if (!(error instanceof ORPCError)) return undefined;
+  const data = error.data as { size?: unknown; minimum?: unknown } | undefined;
+  return typeof data?.size === "number" && typeof data.minimum === "number" ? { size: data.size, minimum: data.minimum } : undefined;
+}
+
 /** The version the server holds, sent with a 409 VERSION_CONFLICT, or undefined for any other error. */
 export function rpcCurrentVersion(error: unknown) {
   if (!(error instanceof ORPCError)) return undefined;

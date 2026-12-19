@@ -40,6 +40,17 @@ export function authoringErrorMessage(code: string) {
 }
 
 /**
+ * Why the exam switch refused to turn on (409 EXAM_POOL_TOO_SMALL), in plain words, from the pool size and minimum the
+ * server sent. Without the numbers it still says what to do.
+ */
+export function examSwitchOnRefusedMessage(shortfall: { size: number; minimum: number } | undefined) {
+  if (!shortfall) return "The exam can't be turned on yet because its question pool is too small. Add questions, then try again.";
+  const { size, minimum } = shortfall;
+  const missing = Math.max(0, minimum - size);
+  return `The exam can't be turned on yet. The pool has ${size} ${size === 1 ? "question" : "questions"} and needs at least ${minimum}. Add ${missing} more, then try again.`;
+}
+
+/**
  * Why a picked file can't be uploaded (too large or the wrong type), from the schema the server checks it with, or
  * null when it may be sent. Checking first saves sending a file the server would refuse with a generic error.
  */

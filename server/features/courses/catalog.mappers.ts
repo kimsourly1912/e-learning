@@ -68,6 +68,7 @@ export function toPublicCourseView(parts: PublicCourseParts): PublicCourseView {
     lessonCount: outline.lessonCount,
     estimatedSeconds: outline.estimatedSeconds,
     firstLessonId: outline.firstLessonId,
+    examEnabled: course.examEnabled,
     sections: toPublicSections(course.id, outline),
   };
 }

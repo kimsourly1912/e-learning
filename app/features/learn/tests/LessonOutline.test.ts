@@ -1,0 +1,45 @@
+import { mountSuspended } from "@nuxt/test-utils/runtime";
+import { describe, expect, it } from "vitest";
+import LessonOutline from "~/features/learn/LessonOutline.vue";
+
+// M21 part B: the outline ends with "Final exam" when the course has the exam on, "Certificate" (the course page,
+// where Get certificate is) when it is off. Visitors see neither.
+
+const COURSE_ID = "0190a1b2-0000-7000-8000-00000000000c";
+
+function outline(options: { examEnabled: boolean; mode: "learner" | "visitor" }) {
+  return mountSuspended(LessonOutline, {
+    props: {
+      courseId: COURSE_ID,
+      examEnabled: options.examEnabled,
+      sections: [{ title: "Basics", lessons: [{ id: "l1", type: "document", title: "One", durationSeconds: 60, completed: false, needsAccount: false, href: `/learn/${COURSE_ID}/l1` }] }],
+      currentLessonId: "l1",
+      mode: options.mode,
+      completedCount: 0,
+      lessonCount: 1,
+      percentDone: 0,
+    },
+  });
+}
+
+describe("LessonOutline last row", () => {
+  it("shows Final exam, linking to the exam page, when the exam is on", async () => {
+    const wrapper = await outline({ examEnabled: true, mode: "learner" });
+    expect(wrapper.get("[data-testid=outline-exam]").text()).toBe("Final exam");
+    expect(wrapper.get("[data-testid=outline-exam]").attributes("href")).toBe(`/learn/${COURSE_ID}/exam`);
+    expect(wrapper.find("[data-testid=outline-certificate]").exists()).toBe(false);
+  });
+
+  it("shows Certificate, linking to the course page, when the exam is off", async () => {
+    const wrapper = await outline({ examEnabled: false, mode: "learner" });
+    expect(wrapper.get("[data-testid=outline-certificate]").text()).toBe("Certificate");
+    expect(wrapper.get("[data-testid=outline-certificate]").attributes("href")).toBe(`/courses/${COURSE_ID}`);
+    expect(wrapper.find("[data-testid=outline-exam]").exists()).toBe(false);
+  });
+
+  it("shows neither to a visitor", async () => {
+    const wrapper = await outline({ examEnabled: false, mode: "visitor" });
+    expect(wrapper.find("[data-testid=outline-certificate]").exists()).toBe(false);
+    expect(wrapper.find("[data-testid=outline-exam]").exists()).toBe(false);
+  });
+});

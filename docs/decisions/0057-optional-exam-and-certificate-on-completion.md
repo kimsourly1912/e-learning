@@ -52,6 +52,13 @@ without an exam and still give a certificate anyone can verify.
   `examEnabled`. The verify view says how the certificate was earned: `earnedBy: "exam"` when `exam_try_id` is set,
   `"lessons"` when null (owner, Dec 19). The PDF text stays "has successfully completed the course".
 
+- **Four edge cases, confirmed by the owner (Dec 19):** (1) a learner who got the certificate while the exam was off can
+  still take the exam after the author turns it on; a pass is recorded and adds nothing (no second certificate, no
+  second 100 points). (2) With the exam off the exam page answers 404 for the author's preview too. (3) Get certificate
+  asks for the name before the email is verified (states in order: locked, needs_name, verify_email, ready, issued).
+  (4) A pass kept from when the exam was on is linked to a later claim, so that certificate's verify page says "for
+  passing the final exam".
+
 ## Alternatives
 
 - **Exam implied by the pool size** (an exam when the pool reaches the minimum): no switch to explain, but adding the

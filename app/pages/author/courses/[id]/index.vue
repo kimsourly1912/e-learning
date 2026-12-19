@@ -20,6 +20,7 @@ import {
   CourseOutline,
   CoverPanel,
   courseAddress,
+  examSwitchOnRefusedMessage,
   publishCheckDoneMessage,
   publishProblemMessage,
   useAuthorErrors,
@@ -27,7 +28,7 @@ import {
 import { courseHref, playerLessonPath } from "#shared/utils/lesson-pages";
 import { useConfirm } from "~/utils/confirm";
 import { useAuthorDraft, useAuthorLeaveGuard } from "~/utils/author-leave";
-import { rpcErrorCode, useRpc } from "~/utils/rpc";
+import { rpcErrorCode, rpcPoolShortfall, useRpc } from "~/utils/rpc";
 
 // One course in the author area: tabs for the outline, the details and the final exam, and an aside with publishing,
 // cover and delete (sticky on a wide screen; on a phone publishing comes first, above the tabs).
@@ -68,8 +69,8 @@ const PROBLEM_TAB: Record<PublishProblem, EditorTab> = {
   QUIZ_WITHOUT_QUESTIONS: "outline",
   EXAM_POOL_TOO_SMALL: "exam",
 };
-/** Every publish check, done or not, in a fixed order. */
-const publishChecks = computed(() => PUBLISH_PROBLEMS.map((problem) => ({
+/** Every publish check, done or not, in a fixed order. The pool check is left out while the exam is off (M21). */
+const publishChecks = computed(() => PUBLISH_PROBLEMS.filter((problem) => problem !== "EXAM_POOL_TOO_SMALL" || course.value?.examEnabled).map((problem) => ({
   problem,
   done: !course.value?.publishProblems.includes(problem),
 })));
@@ -117,6 +118,9 @@ const uploading = ref(false);
 /** The cover modal, on a small screen. */
 const coverOpen = ref(false);
 const publishing = ref(false);
+const switchingExam = ref(false);
+/** Why the last try to turn the exam on was refused (a pool that is too small), shown under the switch. */
+const examSwitchError = ref<string | null>(null);
 const reviewing = ref(false);
 const hasUnsavedChanges = computed(() => leaveGuard?.hasUnsavedChanges.value ?? dirty.value);
 // The same field schemas the server uses, for early messages only.
@@ -216,6 +220,40 @@ async function saveDetails(event: FormSubmitEvent<v.InferOutput<typeof detailsSc
     if (code === "VERSION_CONFLICT") await showLatestAfterConflict();
   } finally {
     saving.value = false;
+  }
+}
+
+/**
+ * Turns the final exam on or off (M21). Sends the saved details with the course version this tab holds, like a cover
+ * change, so unsaved edits in the form stay untouched. The server checks the pool when turning on a course that left
+ * draft: the refusal is shown in words under the switch and the switch stays where it was.
+ */
+async function setExamEnabled(enabled: boolean) {
+  const current = course.value;
+  if (!current || switchingExam.value || enabled === current.examEnabled) return;
+  switchingExam.value = true;
+  examSwitchError.value = null;
+  try {
+    const view = await useRpc().course.update({
+      id: courseId,
+      expectedVersion: current.version,
+      title: current.title,
+      summary: current.summary,
+      description: current.description,
+      categoryId: current.categoryId,
+      examEnabled: enabled,
+    });
+    applyCourse(view, true);
+    toast.add({ title: enabled ? "Final exam turned on" : "Final exam turned off" });
+  } catch (error) {
+    if (rpcErrorCode(error) === "EXAM_POOL_TOO_SMALL") {
+      examSwitchError.value = examSwitchOnRefusedMessage(rpcPoolShortfall(error));
+    } else {
+      const code = await report(error);
+      if (code === "VERSION_CONFLICT") await showLatestAfterConflict();
+    }
+  } finally {
+    switchingExam.value = false;
   }
 }
 
@@ -553,21 +591,56 @@ onMounted(load);
               </p>
             </div>
             <div class="space-y-5 p-5">
-              <UFormField
-                label="Questions per try"
-                name="examQuestionsPerTry"
-                :help="`Between ${EXAM_QUESTIONS_PER_TRY_MIN} and ${EXAM_QUESTIONS_PER_TRY_MAX}. The pool needs twice as many.`"
-              >
-                <UInputNumber
-                  v-model="form.examQuestionsPerTry"
-                  :min="EXAM_QUESTIONS_PER_TRY_MIN"
-                  :max="EXAM_QUESTIONS_PER_TRY_MAX"
-                  :maxlength="String(EXAM_QUESTIONS_PER_TRY_MAX).length"
-                  :format-options="{ useGrouping: false }"
-                  class="w-32"
+              <div class="flex items-start justify-between gap-4">
+                <div>
+                  <p class="text-sm font-medium">
+                    Final exam
+                  </p>
+                  <p
+                    id="exam-switch-help"
+                    class="mt-1 text-sm text-muted"
+                  >
+                    {{ course.examEnabled
+                      ? "Learners must pass the exam to get the certificate."
+                      : "No exam. Learners get the certificate when they finish every lesson and press Get certificate." }}
+                  </p>
+                </div>
+                <USwitch
+                  :model-value="course.examEnabled"
+                  :loading="switchingExam"
+                  :disabled="switchingExam"
+                  aria-label="Final exam"
+                  aria-describedby="exam-switch-help"
+                  data-testid="exam-switch"
+                  @update:model-value="setExamEnabled"
                 />
-              </UFormField>
-              <USeparator />
+              </div>
+              <UAlert
+                v-if="examSwitchError"
+                color="warning"
+                variant="subtle"
+                icon="i-lucide-circle-alert"
+                :title="examSwitchError"
+                role="alert"
+                data-testid="exam-switch-error"
+              />
+              <template v-if="course.examEnabled">
+                <UFormField
+                  label="Questions per try"
+                  name="examQuestionsPerTry"
+                  :help="`Between ${EXAM_QUESTIONS_PER_TRY_MIN} and ${EXAM_QUESTIONS_PER_TRY_MAX}. The pool needs twice as many.`"
+                >
+                  <UInputNumber
+                    v-model="form.examQuestionsPerTry"
+                    :min="EXAM_QUESTIONS_PER_TRY_MIN"
+                    :max="EXAM_QUESTIONS_PER_TRY_MAX"
+                    :maxlength="String(EXAM_QUESTIONS_PER_TRY_MAX).length"
+                    :format-options="{ useGrouping: false }"
+                    class="w-32"
+                  />
+                </UFormField>
+                <USeparator />
+              </template>
               <div>
                 <div class="flex flex-wrap items-start justify-between gap-3">
                   <div>
@@ -575,11 +648,19 @@ onMounted(load);
                       Question pool
                     </p>
                     <p
+                      v-if="course.examEnabled"
                       class="mt-1 text-sm tabular-nums"
                       data-testid="exam-pool-summary"
                     >
                       {{ course.examPoolSize }} of at least {{ course.examPoolMinimum }} questions in the pool
                       ({{ course.examQuestionsPerTry }} per try).
+                    </p>
+                    <p
+                      v-else
+                      class="mt-1 text-sm tabular-nums"
+                      data-testid="exam-pool-summary"
+                    >
+                      {{ course.examPoolSize }} {{ course.examPoolSize === 1 ? "question" : "questions" }} saved. They are kept if you turn the exam on later.
                     </p>
                   </div>
                   <UButton
@@ -593,11 +674,13 @@ onMounted(load);
                   </UButton>
                 </div>
                 <UProgress
+                  v-if="course.examEnabled"
                   class="mt-4"
                   :model-value="examPoolPercent"
                   :color="examPoolPercent < 100 ? 'secondary' : 'success'"
                   size="sm"
                   aria-label="Exam pool filled"
+                  data-testid="exam-pool-bar"
                 />
               </div>
             </div>
@@ -717,7 +800,8 @@ onMounted(load);
                     </div>
                     <ul class="space-y-2 text-sm">
                       <li>{{ outlineLine }}</li>
-                      <li>{{ course.examQuestionsPerTry }} questions per exam try</li>
+                      <li v-if="course.examEnabled">{{ course.examQuestionsPerTry }} questions per exam try</li>
+                      <li v-else>No final exam: learners get the certificate by finishing every lesson</li>
                       <li>{{ course.coverUrl ? 'Cover image added' : 'No cover image' }}</li>
                     </ul>
                     <UAlert

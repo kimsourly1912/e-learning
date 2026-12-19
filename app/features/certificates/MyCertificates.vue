@@ -15,7 +15,7 @@ defineProps<{ certificates: readonly MyCertificate[] }>();
     v-if="certificates.length === 0"
     class="mt-3 text-muted"
   >
-    Pass a course's final exam to earn a certificate.
+    Finish a course to earn a certificate.
   </p>
   <ul
     v-else

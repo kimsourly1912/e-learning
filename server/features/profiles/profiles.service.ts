@@ -167,16 +167,16 @@ export async function updateMyProfile(options: UpdateMyProfileOptions) {
   return toProfileView(saved, now);
 }
 
-/**
- * The learner's certificate name, or null until they type one. Read by the exam (M10): a try can't start without
- * it, and a pass copies it into the certificate.
- */
 /** The learner's certificate name, or null; read only, never makes the profile (the signed-in summary, M21). */
 export async function findMyCertificateName(options: { db: Db; userId: string }) {
   const row = await findProfile(options);
   return row?.certificateName ?? null;
 }
 
+/**
+ * The learner's certificate name, or null until they type one. Read by the exam (M10): a try can't start without
+ * it, and a pass copies it into the certificate.
+ */
 export async function getCertificateName(options: { db: Db; userId: string; now: number }) {
   const row = await ensureProfile(options);
   return row.certificateName;

@@ -35,6 +35,13 @@ describe("VerifiedCertificate", () => {
     expect(wrapper.get("[data-testid=verify-earn]").attributes("href")).toBe("/courses/0190a1b2-0000-7000-8000-00000000000c");
   });
 
+  it("says how it was earned: the exam, or every lesson", async () => {
+    const exam = await mountSuspended(VerifiedCertificate, { props: { certificate: { ...certificate, courseId: null } } });
+    expect(exam.get("[data-testid=verify-earned-by]").text()).toBe("for passing the final exam of");
+    const lessons = await mountSuspended(VerifiedCertificate, { props: { certificate: { ...certificate, earnedBy: "lessons" as const, courseId: null } } });
+    expect(lessons.get("[data-testid=verify-earned-by]").text()).toBe("for completing every lesson of");
+  });
+
   it("links to the catalog when the course is no longer published", async () => {
     const wrapper = await mountSuspended(VerifiedCertificate, { props: { certificate: { ...certificate, courseId: null } } });
     expect(wrapper.get("[data-testid=verify-earn]").attributes("href")).toBe("/courses");
@@ -52,7 +59,7 @@ describe("MyCertificates", () => {
     expect(item.get("[data-testid=certificate-verify-link]").attributes("href")).toBe(`/verify/${ID}`);
 
     const empty = await mountSuspended(MyCertificates, { props: { certificates: [] } });
-    expect(empty.text()).toContain("Pass a course's final exam");
+    expect(empty.text()).toContain("Finish a course to earn a certificate");
     expect(empty.find("[data-testid=my-certificates]").exists()).toBe(false);
   });
 });

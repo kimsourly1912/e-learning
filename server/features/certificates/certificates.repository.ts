@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
 import { certificates } from "#server/db/schema/certificates";
 import type { Db } from "#server/utils/db";
@@ -24,14 +24,26 @@ export interface CertificateValues {
  *
  * With `onlyIf`, the row is inserted only while that SQL condition holds (an insert ... select ... where), so the
  * caller's guard can count it: zero rows means the condition stopped holding after the caller's checks (M21: the
- * author turned the exam on during a claim). The columns go in table order, as drizzle lists them.
+ * author turned the exam on during a claim). Drizzle lists the table's columns in its `insert into`, so the select
+ * list is built from the same columns, each value looked up by its column name: a column added to the table later is
+ * a type error here until it gets a value, and can never shift the others.
  */
 export function insertCertificateStatement(options: CertificateValues & { db: Db; onlyIf?: SQL }) {
   const { db, now, onlyIf, id, userId, courseId, examTryId, fullName, courseTitle } = options;
   if (!onlyIf) return db.insert(certificates).values({ id, userId, courseId, examTryId, fullName, courseTitle, issuedAt: now });
-  return db
-    .insert(certificates)
-    .select(sql`select ${id}, ${userId}, ${courseId}, ${examTryId}, ${fullName}, ${courseTitle}, ${now}, ${null}, ${1} where ${onlyIf}`);
+  const row: Record<keyof typeof certificates.$inferSelect, string | number | null> = {
+    id,
+    userId,
+    courseId,
+    examTryId,
+    fullName,
+    courseTitle,
+    issuedAt: now,
+    nameCorrectedAt: null,
+    version: 1,
+  };
+  const values = Object.keys(getTableColumns(certificates)).map((name) => sql`${row[name as keyof typeof row]}`);
+  return db.insert(certificates).select(sql`select ${sql.join(values, sql`, `)} where ${onlyIf}`);
 }
 
 /** The learner's certificate ids in some courses, by course id (the signed-in summary, M21). Under 100 ids per call. */

@@ -37,7 +37,7 @@ let focusId: string | undefined;
 
 const coursePath = computed(() => `/author/courses/${props.courseId}`);
 const sectionItems = computed(() => pool.value?.sections.map(({ id, title }) => ({ label: title, value: id })) ?? []);
-const missing = computed(() => pool.value ? Math.max(0, pool.value.minimum - pool.value.size) : 0);
+const missing = computed(() => pool.value?.examEnabled ? Math.max(0, pool.value.minimum - pool.value.size) : 0);
 const atMinimum = computed(() => pool.value?.minimumEnforced && pool.value.size <= pool.value.minimum);
 const latestQuestion = computed(() => {
   const id = editing.value?.question?.id;
@@ -276,10 +276,13 @@ onMounted(load);
         <section aria-label="Question pool summary" class="space-y-3 border border-default bg-default p-5" data-testid="pool-status">
           <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h2 class="text-xl font-semibold tabular-nums">{{ pool.size }} {{ pool.size === 1 ? "question" : "questions" }}</h2>
-            <span class="text-sm text-muted tabular-nums">Minimum {{ pool.minimum }}</span>
+            <span v-if="pool.examEnabled" class="text-sm text-muted tabular-nums">Minimum {{ pool.minimum }}</span>
           </div>
-          <p class="text-sm text-muted tabular-nums">
+          <p v-if="pool.examEnabled" class="text-sm text-muted tabular-nums">
             {{ pool.examQuestionsPerTry }} random questions per try · {{ EXAM_SECONDS_PER_QUESTION / 60 }} min per question · {{ EXAM_PASS_PERCENT }}% to pass
+          </p>
+          <p v-else class="text-sm text-muted" data-testid="pool-exam-off">
+            The final exam is off, so these questions aren't used. They are kept if you turn the exam on.
           </p>
           <div v-if="missing" class="space-y-2">
             <UProgress :model-value="pool.size" :max="pool.minimum" color="secondary" aria-label="Questions added toward the pool minimum" />

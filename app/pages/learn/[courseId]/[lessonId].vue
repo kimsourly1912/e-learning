@@ -250,6 +250,7 @@ watch(() => page.value?.mode, async (mode) => {
       <aside class="lg:col-start-1 lg:row-start-1">
         <LessonOutline
           :course-id="page.course.id"
+          :exam-enabled="page.course.examEnabled"
           :sections="page.sections"
           :current-lesson-id="page.lesson.id"
           :mode="page.mode"

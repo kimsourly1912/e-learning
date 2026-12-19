@@ -1,0 +1,78 @@
+import { courseHref } from "#shared/utils/lesson-pages";
+import { expect, test } from "./fixtures";
+import { queryLocalDb, rpcAs, seedLearner } from "./author-helpers";
+import { collectProblems, HOST, publishLessonsOnlyCourse, signIn, withoutHandledConflicts } from "./exam-helpers";
+
+// M21's "done when" on the built Worker: a course with the exam off gives a certificate from its course page once
+// every lesson is done, and the verify page says it was for the lessons; turning the exam on for a live course with a
+// pool that is too small is refused in plain words.
+
+test("done when: an exam-off course gives a certificate from Get certificate, and its verify page says lessons", async ({ page, goto, browser }) => {
+  test.setTimeout(180_000);
+  const suffix = `o${Date.now().toString(36)}`;
+  const course = await publishLessonsOnlyCourse(page, goto, { suffix });
+  const password = "learner password long enough";
+  const email = `optional-learner-${suffix}@example.com`;
+  await seedLearner(email, password);
+
+  const learnerContext = await browser.newContext();
+  const learner = await learnerContext.newPage();
+  const problems = collectProblems(learner);
+  await learner.goto(`${HOST}/sign-in?returnTo=${encodeURIComponent(courseHref(course.courseId))}`);
+  await signIn(learner, email, password);
+  await learner.waitForURL((url) => url.pathname === courseHref(course.courseId));
+
+  // One lesson done: the certificate is locked and the progress panel has a Certificate row, no Final exam row.
+  const rpc = rpcAs(learner, HOST);
+  const [firstLesson, secondLesson] = course.lessonIds;
+  await rpc.progress.completeDocument({ lessonId: firstLesson as string });
+  await learner.reload();
+  await expect(learner.getByTestId("course-progress-certificate")).toHaveText("Locked");
+  await expect(learner.getByTestId("course-progress-exam")).toHaveCount(0);
+  await expect(learner.getByTestId("get-certificate-locked")).toContainText("Finish the last lesson");
+
+  // Every lesson done: type the name, then press Get certificate twice, quickly.
+  await rpc.progress.completeDocument({ lessonId: secondLesson as string });
+  await learner.reload();
+  await learner.getByTestId("certificate-name").fill("Sok Dara");
+  await learner.getByTestId("certificate-name-save").click();
+  await expect(learner.getByTestId("get-certificate-button")).toBeVisible();
+  await learner.getByTestId("get-certificate-button").dblclick();
+  const link = learner.getByTestId("certificate-verify-link");
+  await expect(link).toBeVisible();
+  await expect(learner.getByTestId("course-progress-certificate")).toHaveText("Earned");
+  const certificateId = (await link.getAttribute("href"))?.replace("/verify/", "") ?? "";
+  expect(certificateId).not.toBe("");
+  expect(queryLocalDb<{ n: number }>(`select count(*) as n from certificates where course_id = '${course.courseId}'`)[0]?.n).toBe(1);
+  expect(queryLocalDb<{ exam_try_id: string | null }>(`select exam_try_id from certificates where id = '${certificateId}'`)[0]?.exam_try_id).toBeNull();
+
+  // Reloading shows the same certificate, and a visitor's verify page says it was for the lessons.
+  await learner.reload();
+  await expect(learner.getByTestId("certificate-verify-link")).toHaveAttribute("href", `/verify/${certificateId}`);
+  const visitorContext = await browser.newContext();
+  const visitor = await visitorContext.newPage();
+  await visitor.goto(`${HOST}/verify/${certificateId}`);
+  await expect(visitor.getByTestId("verify-status")).toHaveText("Valid");
+  await expect(visitor.getByTestId("verify-name")).toHaveText("Sok Dara");
+  await expect(visitor.getByTestId("verify-earned-by")).toHaveText("for completing every lesson of");
+  await expect(visitor.getByTestId("verify-course")).toHaveText(course.title);
+
+  expect(withoutHandledConflicts(problems)).toEqual([]);
+  await Promise.all([learnerContext.close(), visitorContext.close()]);
+});
+
+test("done when: turning the exam on for a live course with a small pool is refused in plain words", async ({ page, goto }) => {
+  test.setTimeout(120_000);
+  const suffix = `p${Date.now().toString(36)}`;
+  const course = await publishLessonsOnlyCourse(page, goto, { suffix, poolQuestions: 3 });
+  const problems = collectProblems(page);
+  await page.goto(`${HOST}/author/courses/${course.courseId}?tab=exam`);
+  const exam = page.getByTestId("exam-switch");
+  await expect(exam).toHaveAttribute("aria-checked", "false");
+  await expect(page.getByText("Questions per try")).toHaveCount(0);
+  await exam.click();
+  await expect(page.getByTestId("exam-switch-error")).toContainText("The pool has 3 questions and needs at least 40. Add 37 more");
+  await expect(exam).toHaveAttribute("aria-checked", "false");
+  expect(queryLocalDb<{ exam_enabled: number }>(`select exam_enabled from courses where id = '${course.courseId}'`)[0]?.exam_enabled).toBe(0);
+  expect(withoutHandledConflicts(problems)).toEqual([]);
+});

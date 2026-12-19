@@ -148,7 +148,8 @@ export const publicSectionViewSchema = v.object({
 
 /**
  * A published course's page (plan M6). The outline holds live sections and lessons a learner can open: quiz lessons
- * with no live questions are left out, and so are sections left with no lessons. No exam or question data.
+ * with no live questions are left out, and so are sections left with no lessons. No question data; the only exam
+ * fact is the switch (`examEnabled`).
  */
 export const publicCourseViewSchema = v.object({
   id: v.string(),
@@ -161,6 +162,8 @@ export const publicCourseViewSchema = v.object({
   estimatedSeconds: v.number(),
   /** The lesson "Start learning free" opens; null when the course has no lessons yet (no button then). */
   firstLessonId: v.nullable(v.string()),
+  /** The exam switch (M21): the page says how the certificate is earned. Public, like the page. */
+  examEnabled: v.boolean(),
   sections: v.array(publicSectionViewSchema),
 });
 

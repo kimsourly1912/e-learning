@@ -2,7 +2,7 @@
 // What a free account gets on a course page (spec sign-up prompt 3).
 
 const BENEFITS = [
-  { icon: "i-lucide-award", title: "A certificate", text: "Pass the final exam and get a certificate anyone can verify." },
+  { icon: "i-lucide-award", title: "A certificate", text: "Finish a course and get a certificate anyone can verify." },
   { icon: "i-lucide-star", title: "Points", text: "Earn points for lessons, quizzes and finishing the course." },
   { icon: "i-lucide-medal", title: "Badges", text: "Collect badges for streaks and finished courses." },
   { icon: "i-lucide-bookmark-check", title: "Saved progress", text: "Pick up where you left off, on any device." },
