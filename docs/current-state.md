@@ -86,8 +86,8 @@ Rewritten at the end of each milestone. Last update: M18 public lesson format (2
   IP); `pnpm format:build` writes `public/lesson-format/*`, `llms.txt`; `/lesson-format` has a check box.
   `LessonFileTools`: Export/Import .md (loads unsaved; Save uses the lower version). Specs: `lesson-file`, `lesson-format`.
 - **Automatic addresses (M20, PR #44):** [0054](decisions/0054-addresses-use-row-ids.md). Addresses use ids
-  (`lesson-pages.ts`), slugs hidden; `AuthorAddress`. Import: **Replace anyway**. `lessons.slug_locked_at` still exists (unused).
-- **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0015` in `server/db/migrations/sqlite/`.
+  (`lesson-pages.ts`), slugs hidden; `AuthorAddress`. Import: **Replace anyway**. `lessons.slug_locked_at` was dropped by migration 0016.
+- **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0016` in `server/db/migrations/sqlite/`.
 
 ## Waiting on the owner
 
@@ -134,10 +134,6 @@ Rules and traps:
 
 ## Next
 
-Review and merge the lesson page and single editor PR (0053).
-
-M20 (0054): parts A and B are in PR #44; merge it, then M19.
-
-Follow-up after M20 is deployed: a migration that drops `lessons.slug_locked_at` (0054).
+M20 (0054) is done and merged. M19 (course import as a draft) is being planned.
 
 Private course updates (0050).
