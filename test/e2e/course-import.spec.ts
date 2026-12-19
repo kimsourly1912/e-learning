@@ -25,7 +25,7 @@ async function signInAsAuthor(options: { page: Page; goto: Goto; suffix: string 
 async function chooseZip(page: Page, buffer: Buffer, name = "course.zip") {
   await page.getByTestId("course-import-open").click();
   await expect(page.getByRole("dialog", { name: "Import a course" })).toBeVisible();
-  await page.getByTestId("course-import-file").locator("input[type=file]").setInputFiles({ name, mimeType: "application/zip", buffer });
+  await page.getByTestId("course-import-file").setInputFiles({ name, mimeType: "application/zip", buffer });
 }
 
 // Other tests make courses at the same time, so "nothing was created" is checked by this test's own title.
@@ -93,7 +93,7 @@ test("a broken zip lists both problems under course.json, keeps the dialog open 
   expect(page.url()).toMatch(/\/author$/);
 
   // The author can choose a fixed file in the same dialog.
-  await dialog.getByTestId("course-import-file").locator("input[type=file]").setInputFiles({ name: "fixed.zip", mimeType: "application/zip", buffer: exampleCourseZip() });
+  await dialog.getByTestId("course-import-file").setInputFiles({ name: "fixed.zip", mimeType: "application/zip", buffer: exampleCourseZip() });
   await expect(dialog.getByTestId("course-import-problems-title")).toHaveCount(0);
   await dialog.getByTestId("course-import-cancel").click();
   await expect(dialog).toHaveCount(0);
@@ -136,7 +136,7 @@ test("/course-format lists the format and its check box shows the problems of a 
     await expect(page.locator(`a[href="${path}"]`).first(), path).toBeVisible();
   }
 
-  const input = page.getByTestId("course-check-file").locator("input[type=file]");
+  const input = page.getByTestId("course-check-file");
   await input.setInputFiles({ name: "broken.zip", mimeType: "application/zip", buffer: brokenCourseZip() });
   await page.getByTestId("course-check-submit").click();
   const result = page.getByTestId("course-check-result");
