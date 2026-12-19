@@ -6,6 +6,7 @@ import {
   COURSE_PROBLEM_CODES,
   COURSE_PROBLEM_FIXES,
   courseProblemFix,
+  limitIgnoredFiles,
   limitProblems,
   readCourseManifest,
 } from "#shared/documents/course-file";
@@ -120,6 +121,14 @@ describe("readCourseManifest", () => {
   it("needs at least one section; a section may have no lessons", () => {
     expect(read({ ...valid, sections: [] }).problems).toMatchObject([{ code: "FIELD_INVALID" }]);
     expect(read(withSection({ lessons: [] })).problems).toEqual([]);
+  });
+});
+
+describe("limitIgnoredFiles", () => {
+  it("lists at most 50 unused files and counts the rest", () => {
+    const files = Array.from({ length: COURSE_FILE_LIMITS.ignoredFiles + 7 }, (_, index) => `images/${index}.png`);
+    expect(limitIgnoredFiles(files)).toEqual({ ignoredFiles: files.slice(0, COURSE_FILE_LIMITS.ignoredFiles), moreIgnoredFiles: 7 });
+    expect(limitIgnoredFiles(["README.md"])).toEqual({ ignoredFiles: ["README.md"] });
   });
 });
 

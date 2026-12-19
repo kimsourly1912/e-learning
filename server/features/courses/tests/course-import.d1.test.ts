@@ -12,8 +12,10 @@ import { authorContext } from "./fixtures";
 import { largestCourseZip } from "./largest-course";
 
 // The Worker's driver (M19, decision 0056): an import is one D1 batch of about 1,250 statements for the largest file
-// allowed. D1's limits on a whole batch aren't documented, so this proves the largest import commits in one batch on
-// local D1 (Miniflare) and records its time.
+// allowed. D1 counts a batch as one query against the per-request limit and applies its other limits (100 KB of SQL,
+// 100 bound values, 2 MB per row) to each statement, which these inserts stay under. This proves the largest import
+// commits in one batch on local D1 (Miniflare) and records its time; memory and the batch's total size are confirmed
+// on staging.
 
 let db: Db;
 let dispose: () => Promise<void>;

@@ -15,8 +15,8 @@ the internet (a zip), so unpacking is a security boundary, not a convenience.
 - **One file, `course/v1`:** a .zip of one folder. `course.json` at the top holds the course fields and the outline
   in order (sections; document, video and quiz lessons; quiz questions; exam questions per section). Each document
   lesson is a `lesson/v1` file under `lessons/`; images sit under `images/`. A zip with one wrapper folder (as
-  right-click > Compress makes it) is read as that folder. Any other folder, `..`, a leading `/`, a drive letter or a
-  backslash is refused. Folders, `__MACOSX/` and `.DS_Store` are skipped; other files no path names are ignored and
+  right-click > Compress makes it) is read as that folder. Any other folder, `..`, a leading `/`, a drive letter, a
+  backslash, a name over 300 characters or a name that appears twice is refused. Folders, `__MACOSX/` and `.DS_Store` are skipped; other files no path names are ignored and
   listed in the answer.
 - **Strict contract, like lesson front matter:** one Valibot schema (`shared/documents/course-file.ts`) is the
   server's check and, through `@valibot/to-json-schema`, the published JSON Schema. Unknown fields are refused, all of
@@ -42,7 +42,9 @@ the internet (a zip), so unpacking is a security boundary, not a convenience.
   D1; staging confirms it.
 - **Unzip with fflate 0.8.4** (`unzipSync` with a `filter`). The filter sees each entry's declared size from the
   central directory before anything is inflated, so the file count and unpacked total are refused first, and fflate
-  inflates into a buffer of exactly the declared size, so an entry can't grow past what was counted.
+  inflates into a buffer of exactly the declared size, so an entry can't grow past what was counted. A stored
+  (uncompressed) entry is copied at its compressed size whatever it declares, so that size is counted for it. An
+  answer lists at most 50 unused files and counts the rest (`moreIgnoredFiles`).
 - **Who:** policy `course.import` uses `author`. `rpcBodyRule` already refuses a multipart body from anyone else
   before reading it. Team roles later change this one policy line.
 - **Public check:** `POST /api/course-format/v1/check` (policy `courseFormat.check`: anyone) takes the zip as the

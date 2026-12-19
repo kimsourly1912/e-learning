@@ -109,8 +109,10 @@ export const courseImportOutputSchema = v.object({
     unmatchedCategory: v.nullable(v.string()),
     /** What still blocks publishing the draft, as the course view's publishProblems. */
     publishProblems: v.array(v.picklist(PUBLISH_PROBLEMS)),
-    /** Files in the course file that the outline never names (ignored), so a typo in a path is easy to spot. */
+    /** Files in the course file that the outline never names (ignored), so a typo in a path is easy to spot. At most 50. */
     ignoredFiles: v.array(v.string()),
+    /** How many more unused files there are, left out when none. */
+    moreIgnoredFiles: v.optional(v.number()),
   }),
 });
 

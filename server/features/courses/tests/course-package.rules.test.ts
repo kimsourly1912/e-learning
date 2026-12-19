@@ -1,3 +1,4 @@
+import { zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { COURSE_FILE_LIMITS } from "#shared/documents/course-file";
 import {
@@ -85,6 +86,45 @@ describe("unpackCoursePackage", () => {
     }
     const result = unpackCoursePackage(zip);
     expect(result.ok && result.package.files.get("images/big.png")?.byteLength).toBe(10);
+  });
+});
+
+describe("unpackCoursePackage: names and stored sizes (review fixes)", () => {
+  /** Overwrites every copy of a name in the zip (local and central headers) with another of the same length. */
+  function renamed(zip: Uint8Array, from: string, to: string) {
+    const bytes = new Uint8Array(zip);
+    const source = text(from);
+    const target = text(to);
+    for (let offset = 0; offset <= bytes.length - source.length; offset += 1) {
+      if (source.every((byte, index) => bytes[offset + index] === byte)) bytes.set(target, offset);
+    }
+    return bytes;
+  }
+
+  it("refuses a name that appears twice, instead of keeping the last", () => {
+    const zip = renamed(zipOf({ "course.json": "{}", "lessons/a.md": "one", "lessons/b.md": "two" }), "lessons/b.md", "lessons/a.md");
+    expect(problemsOf(zip)).toMatchObject([{ code: "PACKAGE_INVALID", file: "lessons/a.md", message: "lessons/a.md is in the zip twice. Zip the course folder again." }]);
+  });
+
+  it("refuses a name over the path length limit and shows it shortened", () => {
+    const name = `images/${"a".repeat(COURSE_FILE_LIMITS.pathLength)}.png`;
+    expect(entryNameProblem(name)).toBe(`has a name over ${COURSE_FILE_LIMITS.pathLength} characters`);
+    expect(entryNameProblem(`images/${"a".repeat(COURSE_FILE_LIMITS.pathLength - 11)}.png`)).toBeNull();
+    const [problem] = problemsOf(zipOf({ "course.json": "{}", [name]: "x" }));
+    expect(problem).toMatchObject({ code: "PACKAGE_INVALID" });
+    expect(problem!.message.length).toBeLessThan(200);
+  });
+
+  it("counts a stored entry at its real size, even when its header says less", () => {
+    const big = new Uint8Array(COURSE_FILE_LIMITS.unpackedBytes + 1024);
+    const zip = zipSync({ "course.json": text("{}"), "images/big.png": [big, { level: 0 }] });
+    // Set the central directory's unpacked size of the stored entry to 10 bytes.
+    const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+    let found = 0;
+    for (let offset = 0; offset < zip.length - 4; offset += 1) {
+      if (view.getUint32(offset, true) === 0x02014B50 && (found += 1) === 2) view.setUint32(offset + 24, 10, true);
+    }
+    expect(problemsOf(zip)).toMatchObject([{ code: "LIMIT_EXCEEDED" }]);
   });
 });
 

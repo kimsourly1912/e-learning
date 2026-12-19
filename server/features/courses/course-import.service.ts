@@ -14,6 +14,7 @@ import {
   COURSE_LIMIT_WORDS,
   COURSE_MANIFEST_NAME,
   courseProblemFix,
+  limitIgnoredFiles,
   limitProblems,
   placeOf,
   readCourseManifest,
@@ -388,8 +389,10 @@ export interface CoursePackageCheck {
   /** At most 50; `moreProblems` counts the rest. */
   problems: CourseFileProblem[];
   moreProblems?: number;
-  /** Files the outline never names (ignored by an import), so a typo in a path is easy to spot. */
+  /** Files the outline never names (ignored by an import), so a typo in a path is easy to spot. At most 50. */
   ignoredFiles: string[];
+  /** How many more unused files there are, left out when none. */
+  moreIgnoredFiles?: number;
 }
 
 /**
@@ -399,7 +402,13 @@ export interface CoursePackageCheck {
 export async function checkCoursePackage(options: { bytes: Uint8Array }): Promise<CoursePackageCheck> {
   const prepared = await prepareCourse(options);
   const course = prepared.course ? { title: prepared.course.manifest.title, ...countOf(prepared.course) } : null;
-  return { ok: prepared.problems.length === 0, format: COURSE_FORMAT, course, ...limitProblems(prepared.problems), ignoredFiles: prepared.ignoredFiles };
+  return {
+    ok: prepared.problems.length === 0,
+    format: COURSE_FORMAT,
+    course,
+    ...limitProblems(prepared.problems),
+    ...limitIgnoredFiles(prepared.ignoredFiles),
+  };
 }
 
 export interface ImportNotes {
@@ -407,8 +416,10 @@ export interface ImportNotes {
   unmatchedCategory: string | null;
   /** What still blocks publishing the draft (publishProblems), for example a small exam pool. */
   publishProblems: PublishProblem[];
-  /** Files the outline never names, ignored. */
+  /** Files the outline never names, ignored. At most 50. */
   ignoredFiles: string[];
+  /** How many more unused files there are, left out when none. */
+  moreIgnoredFiles?: number;
 }
 
 export interface ImportCourseOptions extends AuthorContext {
@@ -518,7 +529,7 @@ export async function importCourse(options: ImportCourseOptions) {
       examPoolSize,
       examQuestionsPerTry,
     }),
-    ignoredFiles: course.ignoredFiles,
+    ...limitIgnoredFiles(course.ignoredFiles),
   };
   return { courseId: course.id, notes };
 }

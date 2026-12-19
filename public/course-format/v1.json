@@ -7,7 +7,7 @@
     "method": "POST",
     "url": "https://learn.angder.app/api/course-format/v1/check",
     "request": "the .zip itself as the body, content-type application/zip",
-    "response": "{ ok, format, course, problems: [{ code, file?, where?, element?, detail?, line?, message }], moreProblems?, ignoredFiles } (at most 50 problems; moreProblems counts the rest)",
+    "response": "{ ok, format, course, problems: [{ code, file?, where?, element?, detail?, line?, message }], moreProblems?, ignoredFiles, moreIgnoredFiles? } (at most 50 problems and 50 unused files; moreProblems and moreIgnoredFiles count the rest)",
     "limits": {
       "requestBytes": 10485760,
       "callsPerMinutePerIp": 5,
@@ -22,7 +22,7 @@
       "images/ for the cover and lesson images"
     ],
     "wrapperFolder": "A zip holding one folder (as right-click > Compress makes it) is read as that folder.",
-    "refused": "Paths with .., a leading /, a backslash, or a folder other than lessons/ and images/.",
+    "refused": "Paths with .., a leading /, a backslash, a folder other than lessons/ and images/, more than 300 characters, or the same name twice.",
     "skipped": "Folders, __MACOSX/ and .DS_Store.",
     "ignored": "Files no path in the course names are ignored; the answer lists them so a typo in a path is easy to spot.",
     "paths": "Paths in course.json start at the folder holding it (lessons/01-intro.md, images/cover.png)."
@@ -57,7 +57,9 @@
     "imageUses": 300,
     "questionsPerQuiz": 100,
     "questions": 1000,
-    "problems": 50
+    "problems": 50,
+    "ignoredFiles": 50,
+    "pathLength": 300
   },
   "problems": [
     {

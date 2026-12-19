@@ -63,13 +63,21 @@ export const COURSE_FILE_LIMITS = {
   questions: 1000,
   /** Problems one answer lists; the rest are counted. */
   problems: 50,
+  /** Unused files one answer lists; the rest are counted (`moreIgnoredFiles`). */
+  ignoredFiles: 50,
+  /** Characters in one path inside the zip (as in course.json), so an answer naming files stays small. */
+  pathLength: 300,
 } as const;
 
 // Both image limits are the same today; the cover check uses this one value.
 const IMAGE_MAX_BYTES = Math.min(COVER_MAX_BYTES, COURSE_FILE_LIMITS.imageBytes);
 
 /** A path inside the package, relative to the folder holding course.json, with `/` between folders. */
-const packagePathSchema = v.pipe(v.string(), v.minLength(1, "Give a path in the course file"), v.maxLength(300, "A path has at most 300 characters"));
+const packagePathSchema = v.pipe(
+  v.string(),
+  v.minLength(1, "Give a path in the course file"),
+  v.maxLength(COURSE_FILE_LIMITS.pathLength, `A path has at most ${COURSE_FILE_LIMITS.pathLength} characters`),
+);
 
 const minutesSchema = v.pipe(
   v.number("Give whole minutes as a number"),
@@ -248,6 +256,13 @@ export function limitProblems(problems: readonly CourseFileProblem[]) {
   const shown = problems.slice(0, COURSE_FILE_LIMITS.problems);
   const more = problems.length - shown.length;
   return more > 0 ? { problems: shown, moreProblems: more } : { problems: shown };
+}
+
+/** The first `COURSE_FILE_LIMITS.ignoredFiles` unused files, and how many more there are (left out when none). */
+export function limitIgnoredFiles(files: readonly string[]) {
+  const shown = files.slice(0, COURSE_FILE_LIMITS.ignoredFiles);
+  const more = files.length - shown.length;
+  return more > 0 ? { ignoredFiles: shown, moreIgnoredFiles: more } : { ignoredFiles: shown };
 }
 
 /** Edit distance, for "Did you mean". Short names only, so the simple table is fine. */

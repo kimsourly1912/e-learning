@@ -7,11 +7,11 @@ import type { CourseFileProblem } from "#shared/documents/course-file";
 // without a database or a server.
 //
 // The zip is read with fflate 0.8.4 `unzipSync` (central directory, so a damaged zip fails instead of being half read).
-// Its `filter` sees each entry's declared sizes before the entry is inflated: the declared unpacked sizes and the file
-// count are added up there and the unzip stops past a limit, before inflating anything more. fflate inflates each entry
-// into a buffer of exactly its declared size and refuses a declared size over 1,032 times the compressed size (the
-// most DEFLATE can reach), so an entry that lies about its size can't grow past what was counted: memory stays under
-// the unpacked limit.
+// Its `filter` sees each entry's sizes before the entry is inflated: the unpacked sizes and the file count are added up
+// there and the unzip stops past a limit, before inflating anything more. fflate inflates a compressed entry into a
+// buffer of exactly its declared size and refuses a declared size over 1,032 times the compressed size (the most
+// DEFLATE can reach), so it can't grow past what was counted. A stored (uncompressed) entry is copied at its compressed
+// size whatever it declares, so that size is counted. Memory stays under the unpacked limit.
 
 /** One unpacked file, by its path from the folder holding course.json. */
 export type PackageFiles = Map<string, Uint8Array>;
@@ -47,10 +47,11 @@ function isPackageLimitError(value: unknown): value is PackageLimitError {
 }
 
 /**
- * Why a zip entry's name isn't allowed, or null when it is. Refused: an absolute path, a backslash, an empty, `.` or
- * `..` part (no path may leave the folder), and control characters.
+ * Why a zip entry's name isn't allowed, or null when it is. Refused: a name over the path length limit, an absolute
+ * path, a backslash, an empty, `.` or `..` part (no path may leave the folder), and control characters.
  */
 export function entryNameProblem(name: string) {
+  if (name.length > COURSE_FILE_LIMITS.pathLength) return `has a name over ${COURSE_FILE_LIMITS.pathLength} characters`;
   if (name.includes("\\")) return "uses a backslash; zip the folder again with forward slashes";
   if (name.startsWith("/") || /^[a-z]:/i.test(name)) return "is an absolute path";
   // A control character in a path would make the messages and the R2 keys hard to read.
@@ -63,10 +64,15 @@ export function entryNameProblem(name: string) {
 
 const invalid = (message: string, file?: string): CourseFileProblem => ({ code: "PACKAGE_INVALID", ...(file ? { file } : {}), message });
 
+/** An entry name shown back in a problem, shortened (a refused name may be very long). */
+function shownName(name: string) {
+  return name.length > 80 ? `${name.slice(0, 77)}...` : name;
+}
+
 /**
- * Unpacks a course file. Refuses a zip that isn't one or is damaged, a path that isn't allowed, and a package past the
- * unpacked size or file count limits (counted from each entry's header before it is inflated). The size of the zip
- * itself is checked by the caller first.
+ * Unpacks a course file. Refuses a zip that isn't one or is damaged, a path that isn't allowed, a name that appears
+ * twice, and a package past the unpacked size or file count limits (counted from each entry's header before it is
+ * inflated). The size of the zip itself is checked by the caller first.
  */
 export function unpackCoursePackage(bytes: Uint8Array): UnpackResult {
   if (!looksLikeZip(bytes)) return { ok: false, problems: [invalid("This file isn't a zip, or it is damaged. Zip the course folder again.")] };
@@ -75,6 +81,8 @@ export function unpackCoursePackage(bytes: Uint8Array): UnpackResult {
   let files = 0;
   let unpackedBytes = 0;
   let skipped = 0;
+  // fflate keeps the last of two entries with one name: refuse instead, so the file checked is the file meant.
+  const names = new Set<string>();
   let entries: Record<string, Uint8Array>;
   try {
     entries = unzipSync(bytes, {
@@ -85,11 +93,17 @@ export function unpackCoursePackage(bytes: Uint8Array): UnpackResult {
         }
         const problem = entryNameProblem(entry.name);
         if (problem) {
-          problems.push(invalid(`${entry.name} ${problem}.`, entry.name));
+          problems.push(invalid(`${shownName(entry.name)} ${problem}.`, shownName(entry.name)));
           return false;
         }
+        if (names.has(entry.name)) {
+          problems.push(invalid(`${entry.name} is in the zip twice. Zip the course folder again.`, entry.name));
+          return false;
+        }
+        names.add(entry.name);
         files += 1;
-        unpackedBytes += entry.originalSize;
+        // A stored entry (compression 0) is copied at its compressed size, whatever size it declares.
+        unpackedBytes += entry.compression === 0 ? Math.max(entry.size, entry.originalSize) : entry.originalSize;
         if (files > COURSE_FILE_LIMITS.files) {
           throw packageLimitError({ code: "LIMIT_EXCEEDED", message: `The course file holds more than ${COURSE_FILE_LIMITS.files} files. One import takes at most ${COURSE_FILE_LIMITS.files}.` });
         }
