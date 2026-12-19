@@ -11,6 +11,7 @@ const WRANGLER_BIN = resolve(import.meta.dirname, "../../../node_modules/wrangle
 const MIGRATION_0013 = migrationFiles().find((file) => basename(file).startsWith("0013_"))!;
 const MIGRATION_0014 = migrationFiles().find((file) => basename(file).startsWith("0014_"))!;
 const MIGRATION_0015 = migrationFiles().find((file) => basename(file).startsWith("0015_"))!;
+const MIGRATION_0016 = migrationFiles().find((file) => basename(file).startsWith("0016_"))!;
 
 // Migration 0013 (decision 0046) run the way a deploy runs it: `wrangler d1 migrations apply` on a local D1 that is
 // at 0012 and holds rows in every table of the chain it rebuilds. Every row must survive with its keys, the values
@@ -220,5 +221,21 @@ describe("migration 0015 on local D1", () => {
     expect(query("SELECT id, slug FROM lessons WHERE id IN ('l1', 'l2') ORDER BY id")).toEqual([{ id: "l1", slug: "moved" }, { id: "l2", slug: "moved" }]);
     expect(d1Error("UPDATE lessons SET slug = 'Not A Slug' WHERE id = 'l1'")).toContain("CHECK constraint failed");
     expect(query("SELECT name FROM d1_migrations WHERE name GLOB '0015*'")).toHaveLength(1);
+  }, 120_000);
+});
+
+// Migration 0016 (decision 0054): the unused lessons.slug_locked_at column goes, the rows and their slugs stay.
+describe("migration 0016 on local D1", () => {
+  it("drops lessons.slug_locked_at and keeps the lessons", () => {
+    const lessons = query("SELECT id, slug FROM lessons ORDER BY id");
+    expect(query("SELECT name FROM pragma_table_info('lessons') WHERE name = 'slug_locked_at'")).toHaveLength(1);
+
+    copyFileSync(MIGRATION_0016, join(migrationsDir, basename(MIGRATION_0016)));
+    expect(apply()).toBeNull();
+
+    expect(query("SELECT name FROM pragma_table_info('lessons') WHERE name = 'slug_locked_at'")).toEqual([]);
+    expect(query("SELECT id, slug FROM lessons ORDER BY id")).toEqual(lessons);
+    expect(d1Error("UPDATE lessons SET slug = 'Not A Slug' WHERE id = 'l1'")).toContain("CHECK constraint failed");
+    expect(query("SELECT name FROM d1_migrations WHERE name GLOB '0016*'")).toHaveLength(1);
   }, 120_000);
 });
