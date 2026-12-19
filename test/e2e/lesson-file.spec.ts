@@ -116,20 +116,21 @@ test("an edited file loads unsaved and Save stores only its body, with the file'
   expect(saved.version).toBeGreaterThan(lesson.version);
 });
 
-test("a file exported from an older version gets the 409 and Load the latest version", async ({ page }) => {
+test("an older file replaced anyway still gets the 409 when the lesson changed after the page opened, and Load the latest version recovers", async ({ page }) => {
   test.setTimeout(90_000);
   const { rpc, lesson, url } = await draftLesson(page, `c${Date.now().toString(36)}`);
   await openLesson(page, url);
   const file = await exportFile(page);
 
-  // Someone else saves a newer version after the file was exported.
-  const newer = await rpc.lesson.update({ id: lesson.id, expectedVersion: lesson.version, title: lesson.title, durationSeconds: 90, description: "", documentBody: `${BODY}\nAdded by someone else.\n` });
+  // The lesson moves on after the file was exported, then this page opens, then someone else saves once more.
+  const middle = await rpc.lesson.update({ id: lesson.id, expectedVersion: lesson.version, title: lesson.title, durationSeconds: 90, description: "", documentBody: `${BODY}\nA middle change.\n` });
   await page.reload();
   await expect(page.getByTestId("lesson-file-import")).toBeEnabled();
+  const newer = await rpc.lesson.update({ id: lesson.id, expectedVersion: middle.version, title: lesson.title, durationSeconds: 90, description: "", documentBody: `${BODY}\nAdded by someone else.\n` });
 
   await importText(page, file.text.replace("The first paragraph.", "The old file's paragraph."));
   await expect(page.getByTestId("lesson-file-review")).toContainText("This file is older than the lesson");
-  await page.getByTestId("lesson-file-load").click();
+  await page.getByTestId("lesson-file-replace-anyway").click();
   await page.getByRole("button", { name: "Save lesson" }).click();
 
   await expect(page.getByTestId("version-conflict")).toBeVisible();
