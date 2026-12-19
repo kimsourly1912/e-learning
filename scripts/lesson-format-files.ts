@@ -16,6 +16,7 @@ import {
   lessonFrontMatterSchema,
   writeLessonFile,
 } from "#shared/documents/lesson-file";
+import { courseLlmsSection, courseSkillSection } from "./course-format-files.ts";
 
 /** The day lesson/v1 began: every block in the catalog then is listed as added on it. */
 export const LESSON_FORMAT_V1_DATE = "2026-12-18";
@@ -236,8 +237,8 @@ function blockList(blocks: readonly DocumentBlock[]) {
     .join("\n");
 }
 
-function skill(options: { blocks: readonly DocumentBlock[]; siteUrl: string; limits: CheckLimits }) {
-  const { blocks, siteUrl, limits } = options;
+function skill(options: { blocks: readonly DocumentBlock[]; siteUrl: string; limits: CheckLimits; courseCallsPerMinutePerIp: number }) {
+  const { blocks, siteUrl, limits, courseCallsPerMinutePerIp } = options;
   const url = (path: string) => `${siteUrl}/${path.replace(/^public\//, "")}`;
   return `---
 name: lesson-file
@@ -276,7 +277,7 @@ editor (Import .md) and presses Save. You can't save it yourself: there is no wr
    every problem using the list below, then check again. The check needs no account, stores nothing and allows
    ${limits.callsPerMinutePerIp} calls a minute: fix all problems of one answer before checking again.
 4. Give the file to the author to import. Images: tell the author which images to upload in the editor; a file can't
-   carry them (a path like \`images/a.png\` gives \`IMAGE_NOT_UPLOADED\`).
+   carry them (a path like \`images/a.png\` gives \`IMAGE_NOT_UPLOADED\`). A course file can: see Whole courses.
 
 ## Rules
 
@@ -296,11 +297,12 @@ ${blockList(blocks)}
 ## Problem codes
 
 ${problemList()}
-`;
+
+${courseSkillSection({ siteUrl, callsPerMinutePerIp: courseCallsPerMinutePerIp })}`;
 }
 
-function llms(options: { siteUrl: string; limits: CheckLimits }) {
-  const { siteUrl, limits } = options;
+function llms(options: { siteUrl: string; limits: CheckLimits; courseCallsPerMinutePerIp: number }) {
+  const { siteUrl, limits, courseCallsPerMinutePerIp } = options;
   const url = (path: string) => `${siteUrl}/${path.replace(/^public\//, "")}`;
   return `# Lesson file format (${LESSON_FORMAT})
 
@@ -316,7 +318,8 @@ function llms(options: { siteUrl: string; limits: CheckLimits }) {
 ## Check a file
 
 - POST ${siteUrl}${LESSON_FORMAT_CHECK_PATH} with the file as \`text/markdown\`, or JSON \`{ "file": "..." }\`. The answer lists problems as \`{ code, element, detail?, line? }\`; \`ok\` is true when there are none.
-`;
+
+${courseLlmsSection({ siteUrl, callsPerMinutePerIp: courseCallsPerMinutePerIp })}`;
 }
 
 export interface BuildLessonFormatFilesOptions {
@@ -326,17 +329,19 @@ export interface BuildLessonFormatFilesOptions {
   siteUrl: string;
   /** Calls a minute per IP that production's RATE_LIMIT_FORMAT allows (wrangler.jsonc). */
   callsPerMinutePerIp: number;
+  /** Calls a minute per IP that production's RATE_LIMIT_COURSE_FORMAT allows: SKILL.md and llms.txt cover courses too. */
+  courseCallsPerMinutePerIp: number;
 }
 
 /** Every public lesson format file, by path from the repository root. */
 export function buildLessonFormatFiles(options: BuildLessonFormatFilesOptions): Record<string, string> {
-  const { blocks, siteUrl, callsPerMinutePerIp } = options;
+  const { blocks, siteUrl, callsPerMinutePerIp, courseCallsPerMinutePerIp } = options;
   const limits = checkLimits(callsPerMinutePerIp);
   return {
     [LESSON_FORMAT_FILES.manifest]: `${JSON.stringify(manifest({ blocks, siteUrl, limits }), null, 2)}\n`,
     [LESSON_FORMAT_FILES.frontMatterSchema]: `${JSON.stringify(frontMatterJsonSchema(), null, 2)}\n`,
     [LESSON_FORMAT_FILES.example]: example(blocks),
-    [LESSON_FORMAT_FILES.skill]: skill({ blocks, siteUrl, limits }),
-    [LESSON_FORMAT_FILES.llms]: llms({ siteUrl, limits }),
+    [LESSON_FORMAT_FILES.skill]: skill({ blocks, siteUrl, limits, courseCallsPerMinutePerIp }),
+    [LESSON_FORMAT_FILES.llms]: llms({ siteUrl, limits, courseCallsPerMinutePerIp }),
   };
 }

@@ -44,6 +44,9 @@ export const POLICIES = {
   // (server/routes/api/lesson-format/v1/check.post.ts): it asks this policy for a visitor and never reads the session,
   // so the answer is the same for everyone. Stores nothing; rate limited per IP.
   "lessonFormat.check": anyone,
+  // The public course format check (M19, decision 0056), the same kind of route
+  // (server/routes/api/course-format/v1/check.post.ts): asked for a visitor, stores nothing, rate limited per IP.
+  "courseFormat.check": anyone,
   // Lesson player and progress (M8). Visitors open videos and documents (M16); quizzes come back locked. Everything
   // that reads or writes a learner's own progress, or a document's PDF, needs an account. An unverified
   // learner keeps progress too; only points wait for verification (pointAwardSteps).
@@ -93,6 +96,8 @@ export const POLICIES = {
   "course.delete": author,
   "course.uploadCover": author,
   "course.removeCover": author,
+  // Import a course file as a new draft (M19, decision 0056): the author only. Team roles later swap this one rule.
+  "course.import": author,
   // Publishing (M5): the author only.
   "course.publish": author,
   "course.unpublish": author,

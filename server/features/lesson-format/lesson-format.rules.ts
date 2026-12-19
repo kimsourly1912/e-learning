@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { COURSE_FILE_LIMITS } from "#shared/documents/course-file";
 import { LESSON_FORMAT_CHECK_MAX_BYTES } from "#shared/documents/lesson-file";
 
 // How the public check reads its request (M18, decision 0052). Pure and tested without a server.
@@ -54,4 +55,33 @@ export function readCheckRequest(options: { contentType: string | null | undefin
   }
   const parsed = v.safeParse(jsonRequestSchema, json);
   return parsed.success ? { ok: true, text: parsed.output.file } : invalid("Send { \"file\": \"<the lesson file>\" } and nothing else");
+}
+
+// The public course check (M19, decision 0056): the request body is the course file itself.
+
+/** Largest course check request: the course file limit. A bigger file gets a 413 without being read. */
+export const COURSE_CHECK_MAX_BYTES = COURSE_FILE_LIMITS.packageBytes;
+
+/** Types a .zip is sent as (Windows browsers and curl differ). The bytes are checked anyway. */
+const ZIP_TYPES = new Set(["application/zip", "application/x-zip-compressed", "application/octet-stream"]);
+
+export type CourseCheckRequest =
+  | { ok: true }
+  | { ok: false; status: 413 | 415; code: "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE"; message: string };
+
+export function courseCheckTooLarge(): Extract<CourseCheckRequest, { ok: false }> {
+  return { ok: false, status: 413, code: "PAYLOAD_TOO_LARGE", message: `Send at most ${COURSE_CHECK_MAX_BYTES / 1024 / 1024} MB` };
+}
+
+/** A declared Content-Length over the course limit is refused before a byte is read. */
+export function courseCheckDeclaredTooLarge(contentLength: string | null | undefined) {
+  const declared = contentLength && /^\d+$/.test(contentLength.trim()) ? Number(contentLength.trim()) : null;
+  return declared !== null && declared > COURSE_CHECK_MAX_BYTES;
+}
+
+/** The course check takes the .zip as the whole body, sent as application/zip. */
+export function courseCheckContentType(contentType: string | null | undefined): CourseCheckRequest {
+  const type = (contentType ?? "").split(";")[0]!.trim().toLowerCase();
+  if (ZIP_TYPES.has(type)) return { ok: true };
+  return { ok: false, status: 415, code: "UNSUPPORTED_MEDIA_TYPE", message: "Send the course file (.zip) as the body, with content-type application/zip" };
 }

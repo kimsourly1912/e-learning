@@ -16,6 +16,7 @@ import type { PublishProblem } from "#shared/courses";
 import { EXAM_QUESTIONS_PER_TRY_MAX, EXAM_QUESTIONS_PER_TRY_MIN, examQuestionsPerTrySchema } from "#shared/questions";
 import {
   AuthorAddress,
+  CourseImportNotice,
   CourseOutline,
   CoverPanel,
   courseAddress,
@@ -423,6 +424,8 @@ onMounted(load);
           @click="loadLatest"
         />
       </div>
+
+      <CourseImportNotice :course-id="courseId" />
 
       <!-- One column on a small screen: publishing, the cover row, the tabs, then delete (the aside is display:contents
            there). -->

@@ -16,6 +16,7 @@ import type { RateLimitBinding, RateLimitBindingName } from "#server/utils/rate-
 //   limiter refuses the request (503): there the limit is the protection.
 // - The public lesson format check (M18): RATE_LIMIT_FORMAT, keyed by client IP, 20 a minute. Fails closed (503) like
 //   the auth limit: no account is needed, so the limit is the only cost guard.
+// - The public course format check (M19): RATE_LIMIT_COURSE_FORMAT, keyed by client IP, 5 a minute, failing closed.
 
 const warned = new Set<string>();
 

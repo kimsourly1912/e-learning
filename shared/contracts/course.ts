@@ -96,6 +96,26 @@ export const courseCoverInputSchema = v.strictObject({
   file: coverFileSchema,
 });
 
+/** A course file (M19, course/v1): the .zip as uploaded. Its size and contents are checked by the server. */
+export const courseImportInputSchema = v.strictObject({
+  file: v.file("Choose a course file (.zip)."),
+});
+
+/** What an import made: the new draft's id, and notes for the author (nothing in them stops the import). */
+export const courseImportOutputSchema = v.object({
+  courseId: v.string(),
+  notes: v.object({
+    /** The category course.json names when none of the author's categories matches it (case ignored): pick one before publishing. */
+    unmatchedCategory: v.nullable(v.string()),
+    /** What still blocks publishing the draft, as the course view's publishProblems. */
+    publishProblems: v.array(v.picklist(PUBLISH_PROBLEMS)),
+    /** Files in the course file that the outline never names (ignored), so a typo in a path is easy to spot. At most 50. */
+    ignoredFiles: v.array(v.string()),
+    /** How many more unused files there are, left out when none. */
+    moreIgnoredFiles: v.optional(v.number()),
+  }),
+});
+
 /** One lesson in the public outline. Never carries content, questions, files or author fields. */
 export const publicLessonViewSchema = v.object({
   id: v.string(),
@@ -144,6 +164,8 @@ export type CourseCreateInput = v.InferOutput<typeof courseCreateInputSchema>;
 export type CourseUpdateInput = v.InferOutput<typeof courseUpdateInputSchema>;
 export type CourseVersionInput = v.InferOutput<typeof courseVersionInputSchema>;
 export type CourseCoverInput = v.InferOutput<typeof courseCoverInputSchema>;
+export type CourseImportInput = v.InferOutput<typeof courseImportInputSchema>;
+export type CourseImportOutput = v.InferOutput<typeof courseImportOutputSchema>;
 export type PublicCourseView = v.InferOutput<typeof publicCourseViewSchema>;
 export type PublicSectionView = v.InferOutput<typeof publicSectionViewSchema>;
 export type PublicLessonView = v.InferOutput<typeof publicLessonViewSchema>;
@@ -159,6 +181,12 @@ export const courseContract = {
     .output(v.object({ ok: v.literal(true) })),
   uploadCover: contractBase.meta({ policy: "course.uploadCover" }).input(courseCoverInputSchema).output(courseViewSchema),
   removeCover: contractBase.meta({ policy: "course.removeCover" }).input(courseVersionInputSchema).output(courseViewSchema),
+  /**
+   * A course file (course/v1, a .zip) as a brand-new draft (M19). Never changes an existing course. 400
+   * COURSE_FILE_INVALID with `data.problems` (at most 50, each with file, place and message) and `data.moreProblems`
+   * when anything in the file is wrong: nothing is saved then.
+   */
+  import: contractBase.meta({ policy: "course.import" }).input(courseImportInputSchema).output(courseImportOutputSchema),
   /** draft or unpublished -> published, if every publish rule holds (409 COURSE_NOT_READY with the problems). */
   publish: contractBase.meta({ policy: "course.publish" }).input(courseVersionInputSchema).output(courseViewSchema),
   /** published -> unpublished. Learners who started it can still finish it (from M8). */

@@ -5,6 +5,28 @@ When the owner answers, move the answer into the right doc (spec, data model or 
 
 ## Waiting on the owner
 
+### Course file defaults picked in M19 part A (please confirm)
+
+The spec and plan didn't settle these; part A picked a default for each, all easy to change in
+`shared/documents/course-file.ts` or `course-package.rules.ts`:
+
+1. A lesson file inside a course file must have `minutes` (optional in a lesson file on its own), because a course
+   shows each lesson's length. Alternative: default to 5 minutes.
+2. `version` and `slug` lines in a packaged lesson file are ignored (each import makes new lessons).
+3. A course needs at least one section; a section may have no lessons; a quiz needs at least one question.
+4. `__MACOSX/` and `.DS_Store` are skipped silently; other unnamed files are ignored and listed.
+5. Images may be used at most 300 times in total (an image shown in many lessons is uploaded once per lesson, so this
+   caps R2 writes per import).
+
+Part B (UI) picked these, also easy to change:
+
+6. The import notes show once on the new draft's Outline and are gone after a reload (the Publishing panel still lists
+   what blocks publishing). Alternative: keep them on the course.
+7. Ignored files are listed in the notice, folded behind "Show the list" above 5 files.
+8. A problem list shows the server's sentence and its fix sentence; the problem code is never shown to the author.
+9. `/course-format` is not in the sitemap yet (`/lesson-format` is). Adding it is one line in `catalog.service.ts` and
+   two lines in its tests.
+
 ### Does the progress hint keep the video count? (M16 part B)
 
 Spec prompt 4 now reads "Sign up free to save your progress." The player showed "You watched 1 of 3 videos. Sign up to

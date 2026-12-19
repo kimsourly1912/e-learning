@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isAllowedOrigin } from "#server/utils/origin";
+import { COURSE_FORMAT_CHECK_PATH } from "#shared/documents/course-file";
 import { LESSON_FORMAT_CHECK_PATH } from "#shared/documents/lesson-file";
 
 const host = "staging.learn.angder.app";
@@ -44,6 +45,20 @@ describe("isAllowedOrigin", () => {
       ["POST", "/api/lesson-format/v2/check"],
       ["POST", "/rpc/lesson/update"],
       ["POST", "/api/auth/sign-in/email"],
+    ] as const) {
+      expect(isAllowedOrigin({ method, origin: undefined, host, path: other }), `${method} ${other}`).toBe(false);
+    }
+  });
+
+  it("lets a POST to the public course format check through with any Origin or none, on its exact path only (M19)", () => {
+    for (const origin of [undefined, "https://evil.example"]) {
+      expect(isAllowedOrigin({ method: "POST", origin, host, path: COURSE_FORMAT_CHECK_PATH }), origin).toBe(true);
+    }
+    for (const [method, other] of [
+      ["PUT", COURSE_FORMAT_CHECK_PATH],
+      ["POST", `${COURSE_FORMAT_CHECK_PATH}/`],
+      ["POST", "/api/course-format/v2/check"],
+      ["POST", "/rpc/course/import"],
     ] as const) {
       expect(isAllowedOrigin({ method, origin: undefined, host, path: other }), `${method} ${other}`).toBe(false);
     }

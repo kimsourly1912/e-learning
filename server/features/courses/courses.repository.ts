@@ -28,17 +28,23 @@ export interface InsertCourseOptions {
   db: Db;
   id: string;
   title: string;
+  /** Optional details a course file brings (M19); left out, the column defaults apply. */
+  summary?: string;
+  description?: string;
+  categoryId?: string | null;
+  coverKey?: string | null;
+  examQuestionsPerTry?: number;
   now: number;
 }
 
 /**
- * A new draft. access_type stays 'free' (its default): v1 never sets 'paid'. The hidden slug comes from the title
- * (decision 0054).
+ * A new draft. Status stays 'draft' and access_type 'free' (their defaults): v1 never sets 'paid', and no caller can
+ * pass a status. The hidden slug comes from the title (decision 0054).
  */
 export function insertCourseStatement(options: InsertCourseOptions) {
-  const { db, id, title, now } = options;
+  const { db, id, title, summary, description, categoryId, coverKey, examQuestionsPerTry, now } = options;
   const slug = hiddenSlugFromTitle({ title, fallback: "course" });
-  return db.insert(courses).values({ id, title, slug, createdAt: now, updatedAt: now });
+  return db.insert(courses).values({ id, title, slug, summary, description, categoryId, coverKey, examQuestionsPerTry, createdAt: now, updatedAt: now });
 }
 
 export interface CourseChanges {

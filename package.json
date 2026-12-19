@@ -26,6 +26,7 @@
     "test:e2e": "playwright test",
     "backup:decrypt": "node server/backup/decrypt-cli.ts",
     "db:m15-values": "node --import ./server/db/ts-resolve.ts server/db/m15-values-cli.ts",
+    "course:largest": "node --import ./server/db/ts-resolve.ts scripts/largest-course.ts",
     "editor:round-trip": "node --import ./server/db/ts-resolve.ts scripts/editor-round-trip.ts",
     "format:build": "node --import ./server/db/ts-resolve.ts scripts/lesson-format-build.ts"
   },
@@ -61,6 +62,7 @@
     "better-auth": "1.7.30",
     "comark": "0.10.1",
     "drizzle-orm": "0.45.4",
+    "fflate": "0.8.4",
     "mermaid": "12.4.1",
     "nuxt": "4.7.1",
     "pdf-lib": "1.17.1",

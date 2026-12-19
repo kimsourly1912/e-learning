@@ -25,6 +25,11 @@ type Props = Record<string, unknown>;
 interface WalkState {
   /** The lesson whose uploads images may show; null for the public format check, which has no lesson (shape only). */
   lessonId: string | null;
+  /**
+   * A course file's lesson (M19): gives the upload address a relative image path stands for, or null when the
+   * package has no such image. Absent everywhere else, so a lesson file on its own still refuses relative images.
+   */
+  packageImage?: (src: string) => string | null;
   nodes: number;
   problems: Map<string, DocumentProblem>;
 }
@@ -88,8 +93,12 @@ const SERVER_RULES: Record<string, ServerRule> = {
   img: {
     props: {
       src: (value, context) => {
-        if (isRelativeImagePath(value)) return "IMAGE_NOT_UPLOADED";
-        const { lessonId } = context.state;
+        const { lessonId, packageImage } = context.state;
+        if (isRelativeImagePath(value)) {
+          const uploaded = packageImage?.(value as string);
+          // The address must still be one of this lesson's own uploads, like any saved image.
+          return uploaded && lessonId !== null && isOwnLessonImage(uploaded, lessonId) ? { keep: uploaded } : "IMAGE_NOT_UPLOADED";
+        }
         // No lesson (the public format check): any lesson upload's shape passes; the save checks the lesson again.
         if (lessonId === null) return catalogCheck(context.tag, "src")(value, context);
         return isOwnLessonImage(value, lessonId) ? { keep: value } : "IMAGE_NOT_ALLOWED";
@@ -297,13 +306,19 @@ export interface CheckMarkdownOptions {
   markdown: string;
   /** Images may only show this lesson's uploads. */
   lessonId: string;
+  /**
+   * Only for a lesson of a course file (M19): turns a relative image path into the address of the image the import
+   * uploads for this lesson (`/files/lesson-images/<lesson id>/<file id>.<ext>`), which the rule above then accepts as
+   * the lesson's own. Null keeps IMAGE_NOT_UPLOADED.
+   */
+  packageImage?: (src: string) => string | null;
 }
 
-async function check(options: { markdown: string; lessonId: string | null }): Promise<CheckedDocument> {
-  const { markdown, lessonId } = options;
+async function check(options: { markdown: string; lessonId: string | null; packageImage?: (src: string) => string | null }): Promise<CheckedDocument> {
+  const { markdown, lessonId, packageImage } = options;
   if (markdown.length > DOCUMENT_LIMITS.maxLength) throw documentTooLargeError();
   const tree = await parseDocumentMarkdown(markdown);
-  const state: WalkState = { lessonId, nodes: 0, problems: new Map() };
+  const state: WalkState = { lessonId, packageImage, nodes: 0, problems: new Map() };
   // A lesson file pasted or sent whole: its front matter would be stored as a divider and a heading (M18).
   if (startsWithLessonFrontMatter(markdown)) report(state, { code: "FRONT_MATTER_IN_BODY", element: "front-matter" });
   const nodes = walk(tree.nodes, "root", 1, state);
@@ -319,8 +334,8 @@ async function check(options: { markdown: string; lessonId: string | null }): Pr
  * Returns the canonical Markdown, the rebuilt tree and the problems (empty when the document may be saved).
  */
 export async function checkMarkdown(options: CheckMarkdownOptions): Promise<CheckedDocument> {
-  const { markdown, lessonId } = options;
-  return check({ markdown, lessonId });
+  const { markdown, lessonId, packageImage } = options;
+  return check({ markdown, lessonId, packageImage });
 }
 
 /**
