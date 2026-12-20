@@ -29,7 +29,7 @@ async function leaveToCourse() {
         color="neutral"
         variant="subtle"
         icon="i-lucide-lock"
-        title="This course is published, so its exam questions can't be edited directly"
+        :title="`This course is ${gate.status.value}, so its exam questions can't be edited directly`"
         description="Start an update on the course page, then open the exam questions from there."
         orientation="horizontal"
         data-testid="exam-needs-update"
@@ -50,13 +50,16 @@ async function leaveToCourse() {
       >
         <CourseUpdateBanner
           :course-id="courseId"
+          :version="gate.update.value.version"
           @discarded="leaveToCourse"
           @changed="leaveToCourse"
+          @stale="gate.load"
         />
       </UContainer>
       <ExamQuestionPool
         :key="courseId"
         :course-id="courseId"
+        @saved="gate.load"
       />
     </template>
   </div>

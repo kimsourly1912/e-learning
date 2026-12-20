@@ -1,19 +1,26 @@
 <script setup lang="ts">
 import { useConfirm } from "~/utils/confirm";
-import { useRpc } from "~/utils/rpc";
+import { rpcErrorCode, useRpc } from "~/utils/rpc";
 import { useAuthorErrors } from "./useAuthorErrors";
 
 // The banner on every tab of a course that has an open update (M23, decision 0059): learners still see the published
 // version, and everything the author edits goes into the update. It links to Review and discards the update after a
-// confirm. Discard sends the update's version as the server has it right now: a lesson or question saved on another
-// page moves it, so the page's own copy may be old.
+// confirm. Discard sends the version the page last loaded, never a fresher one read just before: a change saved in
+// another tab would otherwise be thrown away without the author seeing it. If the update moved on, the server answers
+// 409 and the page loads it again, so the author can look before discarding.
 
-const props = defineProps<{ courseId: string }>();
+const props = defineProps<{
+  courseId: string;
+  /** The update's version as the page last loaded it. */
+  version: number;
+}>();
 const emit = defineEmits<{
   /** The update was thrown away: the page shows the published course. */
   discarded: [];
-  /** The update changed or is gone (published, discarded or edited elsewhere): the page loads the course again. */
+  /** The update is gone (published or discarded elsewhere): the page loads the course again. */
   changed: [];
+  /** The update has changes this page hasn't seen: nothing was discarded; the page loads the course again. */
+  stale: [];
 }>();
 
 const { report } = useAuthorErrors();
@@ -25,8 +32,6 @@ async function discard() {
   if (discarding.value) return;
   discarding.value = true;
   try {
-    const rpc = useRpc();
-    const latest = await rpc.courseUpdate.get({ courseId: props.courseId });
     const confirmed = await askConfirm({
       title: "Discard this update?",
       description: "Every change you made in the update is thrown away. Learners keep seeing the published course. This can't be undone.",
@@ -34,13 +39,19 @@ async function discard() {
       icon: "i-lucide-trash-2",
     });
     if (!confirmed) return;
-    await rpc.courseUpdate.discard({ courseId: props.courseId, expectedVersion: latest.version });
+    await useRpc().courseUpdate.discard({ courseId: props.courseId, expectedVersion: props.version });
     toast.add({ title: "Update discarded" });
     emit("discarded");
   } catch (error) {
+    if (rpcErrorCode(error) === "VERSION_CONFLICT") {
+      // Nothing was discarded. Show what changed, and let the author press Discard again once they have seen it.
+      toast.add({ title: "This update changed in another tab. Check it, then discard again.", color: "warning" });
+      emit("stale");
+      return;
+    }
     // A double press or another tab got there first: say so, then show the course as it is now.
     const code = await report(error);
-    if (code === "UPDATE_NOT_FOUND" || code === "VERSION_CONFLICT") emit("changed");
+    if (code === "UPDATE_NOT_FOUND") emit("changed");
   } finally {
     discarding.value = false;
   }

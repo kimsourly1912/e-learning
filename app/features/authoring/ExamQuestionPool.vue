@@ -11,6 +11,10 @@ import QuestionForm from "./QuestionForm.vue";
 import { useAuthorErrors } from "./useAuthorErrors";
 
 const props = defineProps<{ courseId: string }>();
+const emit = defineEmits<{
+  /** A question was saved or removed: the update's version moved on (the page takes the new one). */
+  saved: [];
+}>();
 const { question: rpc } = useRpc();
 const { messageFor, report } = useAuthorErrors();
 const askConfirm = useConfirm();
@@ -152,6 +156,7 @@ async function save(options: SaveQuestionOptions) {
       ? await rpc.update({ id: original.id, expectedVersion: original.version, question, sectionId })
       : await rpc.create({ pool: "exam", sectionId, question });
     applySavedQuestion(saved);
+    emit("saved");
     if (removeError.value?.id === saved.id) removeError.value = undefined;
     focusId = `exam-edit-${saved.id}`;
     editorOpen.value = false;
@@ -187,6 +192,7 @@ async function remove(question: QuestionView) {
     removal.value.submitting = true;
     removeError.value = undefined;
     await rpc.remove({ id: question.id, expectedVersion: question.version });
+    emit("saved");
     const section = pool.value?.sections.find(({ id }) => id === question.sectionId);
     if (pool.value && section) {
       section.questions = section.questions.filter(({ id }) => id !== question.id);

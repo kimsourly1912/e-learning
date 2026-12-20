@@ -17,7 +17,11 @@ import { useAuthorErrors } from "./useAuthorErrors";
 const props = defineProps<{ lessonId: string }>();
 const askConfirm = useConfirm();
 const askDiscard = useConfirmDiscard();
-const emit = defineEmits<{ lessonVersion: [previous: number, next: number] }>();
+const emit = defineEmits<{
+  lessonVersion: [previous: number, next: number];
+  /** A question was saved, removed or moved: the update's version moved on (the page takes the new one). */
+  saved: [];
+}>();
 const { report } = useAuthorErrors();
 
 const quiz = ref<LessonQuizView | null>(null);
@@ -59,6 +63,7 @@ async function save(question: QuestionInput) {
   try {
     if (target === "new") await useRpc().question.create({ pool: "lesson", lessonId: props.lessonId, question });
     else await useRpc().question.update({ id: target.id, expectedVersion: target.version, question });
+    emit("saved");
     close();
     await load();
   } catch (error) {
@@ -81,6 +86,7 @@ async function remove(question: QuestionView) {
   busy.value = true;
   try {
     await useRpc().question.remove({ id: question.id, expectedVersion: question.version });
+    emit("saved");
   } catch (error) {
     await report(error);
   } finally {
@@ -100,6 +106,7 @@ async function move(index: number, offset: number) {
   try {
     const next = await useRpc().question.reorder({ lessonId: props.lessonId, expectedVersion: current.lessonVersion, questionIds: ids });
     emit("lessonVersion", current.lessonVersion, next.lessonVersion);
+    emit("saved");
     quiz.value = next;
   } catch (error) {
     const code = rpcErrorCode(error);

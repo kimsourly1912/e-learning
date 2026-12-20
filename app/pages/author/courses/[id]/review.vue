@@ -37,6 +37,8 @@ const notice = ref<{ kind: "stale" | "not-ready"; text: string } | null>(null);
 
 const groups = computed(() => (review.value ? reviewGroups(review.value) : []));
 const empty = computed(() => !!review.value && reviewIsEmpty(review.value));
+/** The server refuses a publish with problems (COURSE_NOT_READY); the button stays off until the review lists none. */
+const hasProblems = computed(() => (review.value?.problems.length ?? 0) > 0);
 
 async function loadReview() {
   try {
@@ -64,7 +66,7 @@ async function load() {
 }
 
 async function publish() {
-  if (!review.value || publishing.value) return;
+  if (!review.value || publishing.value || hasProblems.value) return;
   publishing.value = true;
   notice.value = null;
   try {
@@ -119,6 +121,7 @@ onMounted(load);
             icon="i-lucide-upload"
             label="Publish update"
             :loading="publishing"
+            :disabled="hasProblems"
             data-testid="publish-update"
             @click="publish"
           />
@@ -165,6 +168,15 @@ onMounted(load);
         class="space-y-4"
         data-testid="review-page"
       >
+        <p
+          v-if="hasProblems"
+          class="text-sm text-warning"
+          role="status"
+          data-testid="publish-update-reason"
+        >
+          Publish update is off until the problems under "Needs fixing" are fixed.
+        </p>
+
         <UAlert
           v-if="notice"
           :color="notice.kind === 'stale' ? 'warning' : 'error'"
