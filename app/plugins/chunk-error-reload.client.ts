@@ -17,9 +17,11 @@ export default defineNuxtPlugin({
     const config = useRuntimeConfig();
     let navigatingTo: string | null = null;
 
-    router.beforeEach((to) => {
+    // A global middleware, not router.beforeEach: Nuxt's own guard runs before ours and loads the page's named
+    // middleware (guest, signed-in), whose chunk can be gone too. Global middleware runs before that load.
+    addRouteMiddleware("chunk-error-target", (to) => {
       navigatingTo = to.fullPath;
-    });
+    }, { global: true });
     router.afterEach(() => {
       navigatingTo = null;
     });
