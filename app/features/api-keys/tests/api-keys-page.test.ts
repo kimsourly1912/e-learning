@@ -3,6 +3,7 @@ import { flushPromises } from "@vue/test-utils";
 import { ORPCError } from "@orpc/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiKeyView } from "#shared/contracts/api-key";
+import { setSignedIn } from "~/features/auth";
 import ApiKeysPage from "~/pages/author/api-keys.vue";
 
 // The API keys page: the empty state with its link, the list, and revoke with a confirm that names the key.
@@ -19,6 +20,8 @@ function key(overrides: Partial<ApiKeyView>): ApiKeyView {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  // These pages need an account (the signed-in middleware).
+  setSignedIn(true);
 });
 
 async function openPage() {

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { safeReturnPath } from "#shared/utils/return-path";
 import { needsFullPageLoad } from "#shared/utils/player-pages";
-import { AuthCard, authClient, authErrorMessage, useTurnstile } from "~/features/auth";
+import { AuthCard, authClient, authErrorMessage, useTurnstile, verifyEmailCallback } from "~/features/auth";
 
+definePageMeta({ middleware: "guest" });
 useSeoMeta({ title: "Verify email · E-learning", robots: "noindex" });
 
 // Better Auth verifies the link at /api/auth/verify-email, then sends the learner here,
@@ -32,7 +33,7 @@ async function resend() {
   error.value = null;
   const result = await authClient.sendVerificationEmail({
     email,
-    callbackURL: `/verify-email?returnTo=${encodeURIComponent(returnTo.value)}`,
+    callbackURL: verifyEmailCallback(returnTo.value),
     fetchOptions: { headers: { "x-captcha-response": turnstile.token.value } },
   });
   busy.value = false;

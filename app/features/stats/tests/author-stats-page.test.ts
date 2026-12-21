@@ -2,6 +2,7 @@ import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { flushPromises } from "@vue/test-utils";
 import { ORPCError } from "@orpc/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { setSignedIn } from "~/features/auth";
 import StatsPage from "~/pages/author/stats.vue";
 
 const rpc = vi.hoisted(() => ({ stats: { overview: vi.fn() } }));
@@ -9,6 +10,8 @@ vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typ
 
 beforeEach(() => {
   vi.resetAllMocks();
+  // These pages need an account (the signed-in middleware).
+  setSignedIn(true);
 });
 
 const empty = {

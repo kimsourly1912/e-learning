@@ -63,3 +63,4 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0057](0057-optional-exam-and-certificate-on-completion.md) | An optional final exam per course; with it off, the certificate comes from finishing every lesson | Accepted |
 | [0058](0058-api-keys-for-course-import.md) | API keys for course import: an author's agent imports or replaces a draft | Accepted |
 | [0059](0059-private-course-updates-in-update-tables.md) | Private course updates in update tables that reuse the live ids | Accepted |
+| [0060](0060-route-guards-for-guest-and-signed-in-pages.md) | Route guards: signed-in users skip the sign-in pages, visitors sign in before account pages | Accepted |

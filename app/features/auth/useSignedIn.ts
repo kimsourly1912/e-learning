@@ -76,16 +76,24 @@ export function setSignedIn(signedIn: boolean) {
   useSignedInKnown().value = true;
 }
 
-/** Asks the server once (the layouts call it when they mount). A failed check leaves the visitor view. */
-export async function refreshSignedIn() {
-  let signedIn: boolean;
+/** Who is signed in, asked from the server: null for a visitor, undefined when there was no answer. */
+export async function fetchSessionUser() {
   try {
-    const { data } = await authClient.getSession();
-    signedIn = Boolean(data?.user);
+    const { data, error } = await authClient.getSession();
+    return error ? undefined : (data?.user ?? null);
   } catch {
-    signedIn = false;
+    return undefined;
   }
+}
+
+/** Takes the server's answer into the state and the hint. */
+export function applySignedIn(signedIn: boolean) {
   setSignedIn(signedIn);
   // An unchanged state fires no watcher, but the hint may still be stale (a session that ended): write it anyway.
   if (import.meta.client) writeSignedInHint(signedIn);
+}
+
+/** Asks the server once (the layouts call it when they mount). A failed check leaves the visitor view. */
+export async function refreshSignedIn() {
+  applySignedIn(Boolean(await fetchSessionUser()));
 }

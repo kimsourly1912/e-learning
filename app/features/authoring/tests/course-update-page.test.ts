@@ -2,6 +2,7 @@ import { mockNuxtImport, mountSuspended } from "@nuxt/test-utils/runtime";
 import { flushPromises } from "@vue/test-utils";
 import { ORPCError } from "@orpc/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { setSignedIn } from "~/features/auth";
 import CoursePage from "~/pages/author/courses/[id]/index.vue";
 import ReviewPage from "~/pages/author/courses/[id]/review.vue";
 
@@ -69,6 +70,8 @@ const conflict = () => new ORPCError("VERSION_CONFLICT", { status: 409 });
 
 beforeEach(() => {
   vi.resetAllMocks();
+  // These pages need an account (the signed-in middleware).
+  setSignedIn(true);
   rpc.category.list.mockResolvedValue([]);
 });
 

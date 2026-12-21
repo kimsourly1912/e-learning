@@ -76,7 +76,7 @@ describe("DeleteAccount", () => {
     await button().trigger("click");
     await flushPromises();
     expect(wrapper.get("[data-testid=delete-error]").text()).toContain(accountErrorMessage(code));
-    expect(wrapper.get("[data-testid=delete-sign-in-link]").attributes("href")).toBe("/sign-in?returnTo=/settings");
+    expect(wrapper.get("[data-testid=delete-sign-in-link]").attributes("href")).toBe("/sign-in?returnTo=/settings&reauth=1");
     expect(navigate).not.toHaveBeenCalled();
   });
 

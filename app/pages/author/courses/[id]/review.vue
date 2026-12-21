@@ -17,7 +17,7 @@ import { rpcErrorCode, useRpc } from "~/utils/rpc";
 // review describes: if the update (or the live course) changed since, the server answers 409 and the review is loaded
 // again, so nothing is published that the author did not see.
 
-definePageMeta({ layout: "author" });
+definePageMeta({ layout: "author", middleware: "signed-in" });
 useSeoMeta({ title: "Review update · E-learning", robots: "noindex" });
 
 const route = useRoute();

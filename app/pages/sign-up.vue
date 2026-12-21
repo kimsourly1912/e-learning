@@ -4,8 +4,9 @@ import type * as v from "valibot";
 import { PASSWORD_MIN, signUpSchema } from "#shared/auth";
 import { safeReturnPath } from "#shared/utils/return-path";
 import { needsFullPageLoad } from "#shared/utils/player-pages";
-import { AuthCard, authClient, authErrorMessage, setSignedIn, useTurnstile } from "~/features/auth";
+import { AuthCard, authClient, authErrorMessage, setSignedIn, useTurnstile, verifyEmailCallback } from "~/features/auth";
 
+definePageMeta({ middleware: "guest" });
 useSeoMeta({ title: "Sign up · E-learning", robots: "noindex" });
 
 const route = useRoute();
@@ -31,7 +32,7 @@ async function signUpWithEmail(event: FormSubmitEvent<v.InferOutput<typeof signU
     password: event.data.password,
     // Required by Better Auth, never shown: learners appear by nickname only.
     name: "Learner",
-    callbackURL: `/verify-email?returnTo=${encodeURIComponent(returnTo.value)}`,
+    callbackURL: verifyEmailCallback(returnTo.value),
     fetchOptions: { headers: { "x-captcha-response": turnstile.token.value } },
   });
   busy.value = false;

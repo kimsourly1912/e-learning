@@ -3,7 +3,7 @@ import { ReportQueue } from "~/features/reports";
 
 // Nickname reports to review (plan M12). The author area is SPA (routeRules); the server allows only the author.
 
-definePageMeta({ layout: "author" });
+definePageMeta({ layout: "author", middleware: "signed-in" });
 useSeoMeta({ title: "Nickname reports · E-learning", robots: "noindex" });
 </script>
 

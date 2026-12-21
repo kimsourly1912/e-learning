@@ -14,7 +14,7 @@ import { rpcErrorCode, useRpc } from "~/utils/rpc";
 // passed, from M10) and certificates (M11). Percent done is worked out on the server on each read. Links into a lesson are full page loads:
 // the player pages have their own CSP (YouTube and Vimeo).
 
-definePageMeta({ layout: "learn" });
+definePageMeta({ layout: "learn", middleware: "signed-in" });
 useSeoMeta({ title: "My learning · E-learning", robots: "noindex" });
 
 const rpc = useRpc();

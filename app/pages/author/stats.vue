@@ -7,7 +7,7 @@ import { rpcErrorCode, useRpc } from "~/utils/rpc";
 // Author stats (plan M13). The author area is SPA (routeRules); the server allows only the author, this page only
 // explains its answer.
 
-definePageMeta({ layout: "author" });
+definePageMeta({ layout: "author", middleware: "signed-in" });
 useSeoMeta({ title: "Stats · E-learning", robots: "noindex" });
 
 const { report, messageFor } = useAuthorErrors();

@@ -42,7 +42,7 @@ import { rpcErrorCode, useRpc } from "~/utils/rpc";
 // fields (title, address, description, time, PDF) are in the settings panel: a column on the right on a wide screen, which
 // the author can hide, and a dialog opened from the header on a narrow one.
 
-definePageMeta({ layout: "lesson-editor" });
+definePageMeta({ layout: "lesson-editor", middleware: "signed-in" });
 useSeoMeta({ title: "Edit lesson · E-learning", robots: "noindex" });
 
 const route = useRoute();

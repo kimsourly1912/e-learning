@@ -1,8 +1,11 @@
 import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { describe, expect, it } from "vitest";
 import AuthorSubBar from "~/components/AuthorSubBar.vue";
+import { setSignedIn } from "~/features/auth";
 
 async function mountAt(path: string) {
+  // These pages need an account (the signed-in middleware).
+  setSignedIn(true);
   return mountSuspended(AuthorSubBar, { route: path });
 }
 

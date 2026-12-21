@@ -9,7 +9,7 @@ import { rpcErrorCode, useRpc } from "~/utils/rpc";
 // The author's API keys (M22, decision 0058): list, create (the key is shown once, inside the dialog) and revoke. The
 // author area is SPA (routeRules); the server allows only the author and decides every rule, this page explains its answer.
 
-definePageMeta({ layout: "author" });
+definePageMeta({ layout: "author", middleware: "signed-in" });
 useSeoMeta({ title: "API keys · E-learning", robots: "noindex" });
 
 const { report } = useAuthorErrors();

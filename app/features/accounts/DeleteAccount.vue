@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { REAUTH_QUERY } from "~/features/auth";
 import { rpcErrorCode, rpcRequestId, useRpc } from "~/utils/rpc";
 import { DELETE_CONFIRM_WORD, accountErrorMessage } from "./messages";
 
@@ -89,7 +90,7 @@ async function deleteAccount() {
         #description
       >
         <NuxtLink
-          :to="{ path: '/sign-in', query: { returnTo: '/settings' } }"
+          :to="{ path: '/sign-in', query: { returnTo: '/settings', ...REAUTH_QUERY } }"
           class="underline"
           data-testid="delete-sign-in-link"
         >

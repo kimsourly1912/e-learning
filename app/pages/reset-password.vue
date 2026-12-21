@@ -2,8 +2,9 @@
 import type { FormSubmitEvent } from "@nuxt/ui";
 import type * as v from "valibot";
 import { PASSWORD_MIN, requestResetSchema, setPasswordSchema } from "#shared/auth";
-import { AuthCard, authClient, authErrorMessage, useTurnstile } from "~/features/auth";
+import { AuthCard, authClient, authErrorMessage, REAUTH_QUERY, useTurnstile } from "~/features/auth";
 
+definePageMeta({ middleware: "guest" });
 useSeoMeta({ title: "Reset password · E-learning", robots: "noindex" });
 
 // Two steps on one page. Without a token: ask for the email (with Turnstile). Better Auth's email link
@@ -11,6 +12,8 @@ useSeoMeta({ title: "Reset password · E-learning", robots: "noindex" });
 const route = useRoute();
 const token = computed(() => (typeof route.query.token === "string" ? route.query.token : null));
 const linkError = computed(() => (typeof route.query.error === "string" ? authErrorMessage({ code: route.query.error }) : null));
+// Someone signing in again (see sign-in.vue) can go back to it.
+const signInTarget = computed(() => ({ path: "/sign-in", query: route.query.reauth ? REAUTH_QUERY : {} }));
 
 const requestState = reactive({ email: "" });
 const passwordState = reactive({ newPassword: "" });
@@ -163,7 +166,7 @@ async function setPassword(event: FormSubmitEvent<v.InferOutput<typeof setPasswo
 
     <p class="mt-6 text-sm">
       <NuxtLink
-        to="/sign-in"
+        :to="signInTarget"
         class="text-primary"
         data-testid="back-to-sign-in"
       >
