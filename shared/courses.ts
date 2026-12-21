@@ -190,6 +190,17 @@ export const lessonImageFileSchema = fileSchema({
   kind: "image",
   allowed: IMAGE_TYPES_TEXT,
 });
+/** A link to a picture, which the server copies into the lesson (decision 0061). The server checks the address again. */
+export const imageLinkSchema = v.pipe(
+  v.string(),
+  v.trim(),
+  v.minLength(1, "Paste a link to a picture."),
+  v.maxLength(2048, "This link is too long."),
+  v.url("This isn't a link. Copy the picture's whole address."),
+  v.startsWith("https://", "The link must start with https://."),
+);
+/** What the author searches free photos for (decision 0062). */
+export const photoQuerySchema = v.pipe(v.string(), v.trim(), v.minLength(1, "Type what the photo should show."), v.maxLength(100, "Use at most 100 characters."));
 export const lessonPdfFileSchema = fileSchema({ maxBytes: LESSON_PDF_MAX_BYTES, mimeTypes: ["application/pdf"], kind: "PDF", allowed: "a PDF" });
 
 /** Lesson length for lists: "1h 23m 10s", "5m", "45s". Parts that are 0 are left out. */

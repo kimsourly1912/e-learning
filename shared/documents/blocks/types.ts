@@ -35,17 +35,30 @@ export interface BlockElement {
 }
 
 /** What the author can add from the visual editor's slash menu and Insert menu. */
+/** The editor toolbar's dropdowns, in order. Every insertable block is in one of them. */
+export const INSERT_GROUPS = [
+  { id: "text", label: "Text", icon: "i-lucide-pilcrow" },
+  { id: "list", label: "List", icon: "i-lucide-list" },
+  { id: "media", label: "Media", icon: "i-lucide-image" },
+  { id: "code", label: "Code", icon: "i-lucide-code-xml" },
+  { id: "callout", label: "Callout", icon: "i-lucide-info" },
+  { id: "layout", label: "Layout", icon: "i-lucide-panels-top-left" },
+] as const;
+export type InsertGroup = (typeof INSERT_GROUPS)[number]["id"];
+
 export interface BlockInsert {
+  /** The toolbar dropdown the block is in. */
+  group: InsertGroup;
   /** A lucide icon name (`i-lucide-...`); add new ones to the icon list in nuxt.config.ts. */
   icon: string;
   /** Extra words the slash menu matches, besides the label. */
   keywords: readonly string[];
-  /** Markdown the menu inserts. Ends with a newline. Passes the allowlist unchanged. None: the block needs an upload. */
+  /** Example Markdown: shown on the lesson format page; the menus insert it with its words taken out. Ends with a newline. Passes the allowlist unchanged. None: the block needs an upload. */
   snippet?: string;
 }
 
 export interface DocumentBlock {
-  /** Stable id: the slash menu and the Insert menu use it. */
+  /** Stable id: the slash menu and the toolbar use it. */
   id: string;
   label: string;
   /** block: Markdown block. inline: text marks and inline nodes. component: a `::name` block. */

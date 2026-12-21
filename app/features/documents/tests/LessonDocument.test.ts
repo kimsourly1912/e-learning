@@ -63,6 +63,13 @@ describe("LessonDocument: Markdown", () => {
     expect(image.attributes("loading")).toBe("lazy");
   });
 
+  it("draws an image at its width, and ignores a width the server never writes", async () => {
+    const width = async (value: string) => (await render(tree(["img", { src: "/files/lesson-images/a/b.webp", alt: "A", width: value }]))).get("img").attributes("style");
+    expect(await width("60")).toBe("width: 60%;");
+    expect(await width("60%;position:fixed")).toBeUndefined();
+    expect(await width("500")).toBeUndefined();
+  });
+
   it("draws task list boxes read only", async () => {
     const wrapper = await render(tree(
       ["ul", { class: "contains-task-list" }, ["li", { class: "task-list-item" }, ["input", { type: "checkbox", disabled: true, checked: true }], " done"], ["li", { class: "task-list-item" }, ["input", { type: "checkbox", disabled: true, checked: false }], " open"]],

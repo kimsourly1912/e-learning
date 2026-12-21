@@ -14,7 +14,7 @@ import Strike from "@tiptap/extension-strike";
 import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import type { Schema } from "@tiptap/pm/model";
 import StarterKit from "@tiptap/starter-kit";
-import { isAllowedLinkHref } from "#shared/documents";
+import { IMAGE_WIDTH_PATTERN, isAllowedLinkHref } from "#shared/documents";
 import { DOCUMENT_ELEMENTS } from "#shared/documents/blocks";
 import type { BlockElement } from "#shared/documents/blocks";
 
@@ -121,6 +121,43 @@ const LockedBlock = Node.create({
   },
 });
 
+/**
+ * The box a picture starts as (decision 0061): where it goes while the author picks a file and it is sent. It has no
+ * Markdown form: a save leaves it out, and a copy of it isn't pasted (no parse rule).
+ */
+const ImageUpload = Node.create({
+  name: "imageUpload",
+  group: "block",
+  atom: true,
+  // The block handle moves it. Draggable itself, a drag that selects text in its fields would pick the card up.
+  draggable: false,
+  selectable: true,
+  addAttributes() {
+    return { id: { default: "", rendered: false } };
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ["div", mergeAttributes(HTMLAttributes, { "data-image-upload": "" })];
+  },
+});
+
+/** The width is ours (percent of the text): a pasted picture's `width` in pixels isn't read. */
+const DocumentImage = Image.extend({
+  addAttributes() {
+    return {
+      src: { default: null },
+      alt: { default: null },
+      title: { default: null },
+      width: {
+        ...dataAttribute("width"),
+        parseHTML: (element: HTMLElement) => {
+          const width = element.getAttribute("data-width") ?? "";
+          return IMAGE_WIDTH_PATTERN.test(width) ? width : null;
+        },
+      },
+    };
+  },
+});
+
 /** Table cells hold one paragraph (GFM: inline marks only) and the column's alignment. */
 function documentCell(base: typeof TableCell | typeof TableHeader) {
   return base.extend({
@@ -215,13 +252,14 @@ export function documentExtensions(options: DocumentExtensionsOptions = {}): Any
     drawn(DocumentListItem, "listItem", views),
     drawn(DocumentCodeBlock, "codeBlock", views),
     // Inline, as Markdown has it: an image sits in a paragraph, a list item or a table cell, with or without text.
-    drawn(Image, "image", views).configure({ inline: true, allowBase64: false }),
+    drawn(DocumentImage, "image", views).configure({ inline: true, allowBase64: false }),
     Table.configure({ resizable: false }),
     TableRow,
     documentCell(TableHeader),
     documentCell(TableCell),
     ...componentElements().map((element) => componentNode(element, views)),
     drawn(LockedBlock, "lockedBlock", views),
+    drawn(ImageUpload, "imageUpload", views),
   ];
 }
 

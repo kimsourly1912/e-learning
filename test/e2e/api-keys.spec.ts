@@ -96,6 +96,7 @@ test("an author makes a key, sees it once, and an agent imports and replaces a d
 
   // The same replace from the app, on the draft: confirm, pick the file, the page shows the new content.
   const appTitle = `App replace ${suffix}`;
+  await page.getByTestId("course-more-actions").click();
   await page.getByTestId("course-replace-open").click();
   await page.getByTestId("confirm-accept").click();
   const replaceDialog = page.getByRole("dialog", { name: "Replace from course file" });

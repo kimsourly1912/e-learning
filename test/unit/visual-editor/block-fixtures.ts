@@ -32,7 +32,7 @@ export const BLOCK_FIXTURES: Record<string, readonly string[]> = {
     "| Only | Header |\n| ---- | ------ |\n",
     "| a | b |\n| - | - |\n|   | x |\n",
   ],
-  image: [`![An uploaded diagram](${IMAGE})\n`, `![With a title](${IMAGE} "A title")\n`, `Text before ![inline](${IMAGE}) and after.\n`],
+  image: [`![An uploaded diagram](${IMAGE})\n`, `![With a title](${IMAGE} "A title")\n`, `![Smaller](${IMAGE} "A title"){width="60"}\n`, `Text \\{width="60"} ![icon](${IMAGE})\\{width="60"}\n`, `Text before ![inline](${IMAGE}) and after.\n`],
   "code-block": [
     "```ts\nconst a = 1;\n```\n",
     "```ts [app.ts] {1,3}\nconst a = 1;\nconst b = 2;\nconsole.log(a + b);\n```\n",

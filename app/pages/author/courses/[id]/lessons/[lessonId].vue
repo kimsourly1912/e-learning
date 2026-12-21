@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { createReusableTemplate, useMediaQuery } from "@vueuse/core";
-import { useAuthorDraft, useAuthorLeaveGuard } from "~/utils/author-leave";
+import { useAuthorDraft } from "~/utils/author-leave";
 import type { FormErrorEvent, FormSubmitEvent } from "@nuxt/ui";
 import type { LessonView } from "#shared/contracts/lesson";
 import type { LessonFrontMatter } from "#shared/documents/lesson-file";
@@ -9,7 +9,6 @@ import { LESSON_DESCRIPTION_MAX } from "#shared/documents";
 import type { DocumentProblem } from "#shared/documents";
 import {
   AuthorAddress,
-  CourseUpdateBanner,
   DurationInput,
   FilePickButton,
   LESSON_TYPE_ICONS,
@@ -137,19 +136,12 @@ function fill(view: LessonView) {
  * way back to the course instead of an editor whose every save would be refused.
  */
 const gate = useCourseUpdateGate(courseId);
-const leaveGuard = useAuthorLeaveGuard();
 const coursePublished = computed(() => (gate.status.value === null ? null : gate.status.value === "published"));
 const address = computed(() =>
   lesson.value && coursePublished.value !== null
     ? lessonAddress({ courseId, published: coursePublished.value, lesson: lesson.value })
     : null,
 );
-
-/** The update was discarded, or is gone: this lesson may not exist in the course any more. */
-async function leaveToCourse() {
-  const leave = async () => navigateTo(`/author/courses/${courseId}`);
-  await (leaveGuard ? leaveGuard.withoutPrompt(leave) : leave());
-}
 
 /** The published lesson, shown read-only while the course has no update. */
 const liveLesson = ref<LessonView | null>(null);
@@ -220,7 +212,6 @@ async function save(event: FormSubmitEvent<LessonEditFormData>) {
       ...(lesson.value.type === "document" ? { description, documentBody: body } : {}),
     });
     fill(view);
-    void gate.load();
     await editor.value?.rebase(view.documentBody ?? "");
     conflict.value = false;
     toast.add({ title: "Lesson saved" });
@@ -280,7 +271,7 @@ async function loadLessonFile(file: { frontMatter: LessonFrontMatter; body: stri
   fromFile.value = true;
   missingSrcs.value = [];
   await editor.value?.importText({ text: body });
-  toast.add({ title: "File loaded. Nothing is saved until you press Save lesson." });
+  toast.add({ title: "File loaded. Nothing is saved until you press Save." });
 }
 
 /** The problems a refused save lists (400 DOCUMENT_INVALID, `data.problems`). */
@@ -303,7 +294,6 @@ function applyPdfChange(view: LessonView) {
   const ownBump = lesson.value !== null && formVersion.value === lesson.value.version;
   lesson.value = view;
   if (ownBump) formVersion.value = view.version;
-  void gate.load();
 }
 
 async function uploadPdf(file: File) {
@@ -367,7 +357,7 @@ onMounted(load);
             name="description"
             :help="`${form.description.length} / ${LESSON_DESCRIPTION_MAX} · Shown in search results`"
           >
-            <UTextarea
+            <AutoTextarea
               v-model="form.description"
               :rows="2"
               :maxlength="LESSON_DESCRIPTION_MAX"
@@ -494,28 +484,31 @@ onMounted(load);
             aria-live="polite"
             data-testid="save-state"
           >{{ unsaved ? "Unsaved changes" : "All changes saved" }}</span>
-          <UColorModeButton />
-          <UButton
-            v-if="lesson?.type === 'document'"
-            type="button"
-            color="neutral"
-            variant="ghost"
-            icon="i-lucide-eye"
-            aria-label="Preview as learner"
-            data-testid="preview-toggle"
-            @click="previewOpen = true"
-          />
-          <UButton
-            v-if="lesson?.type === 'document'"
-            type="button"
-            color="neutral"
-            variant="ghost"
-            icon="i-lucide-settings-2"
-            :aria-label="wide && panelOpen ? 'Hide lesson settings' : 'Show lesson settings'"
-            :aria-expanded="settingsShown"
-            data-testid="settings-toggle"
-            @click="toggleSettings"
-          />
+          <!-- The icon buttons touch: their own padding is the space between the icons. -->
+          <div class="flex items-center">
+            <UColorModeButton />
+            <UButton
+              v-if="lesson?.type === 'document'"
+              type="button"
+              color="neutral"
+              variant="ghost"
+              icon="i-lucide-eye"
+              aria-label="Preview as learner"
+              data-testid="preview-toggle"
+              @click="previewOpen = true"
+            />
+            <UButton
+              v-if="lesson?.type === 'document'"
+              type="button"
+              color="neutral"
+              variant="ghost"
+              icon="i-lucide-settings-2"
+              :aria-label="wide && panelOpen ? 'Hide lesson settings' : 'Show lesson settings'"
+              :aria-expanded="settingsShown"
+              data-testid="settings-toggle"
+              @click="toggleSettings"
+            />
+          </div>
           <UTooltip
             v-if="lesson"
             text="Save"
@@ -523,10 +516,12 @@ onMounted(load);
           >
             <UButton
               type="submit"
+              size="sm"
+              icon="i-lucide-save"
+              label="Save"
+              aria-label="Save lesson"
               :loading="saving"
-            >
-              Save lesson
-            </UButton>
+            />
           </UTooltip>
         </div>
       </UContainer>
@@ -562,6 +557,7 @@ onMounted(load);
             :title="`This course is ${gate.status.value}, so its lessons can't be edited directly`"
             description="Start an update on the course page, then open the lesson from there. Below is the lesson as learners see it now."
             orientation="horizontal"
+            :ui="{ icon: 'self-start' }"
             class="mb-6"
             data-testid="lesson-needs-update"
           >
@@ -584,14 +580,6 @@ onMounted(load);
         v-else
         :class="lesson.type === 'document' ? undefined : 'mx-auto max-w-4xl'"
       >
-        <CourseUpdateBanner
-          v-if="gate.update.value"
-          :course-id="courseId"
-          :version="gate.update.value.version"
-          @discarded="leaveToCourse"
-          @changed="leaveToCourse"
-          @stale="gate.load"
-        />
         <div
           class="grid gap-6"
           :class="lesson.type === 'document' && wide && panelOpen ? 'lg:grid-cols-[minmax(0,1fr)_20rem]' : undefined"
@@ -701,7 +689,6 @@ onMounted(load);
           class="mt-6"
           :lesson-id="lessonId"
           @lesson-version="applyQuestionOrderBump"
-          @saved="gate.load"
         />
       </div>
     </UContainer>

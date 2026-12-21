@@ -37,7 +37,7 @@ describe("the props form comes from the block catalog", () => {
       ["filename", "text"],
       ["highlights", "lines"],
     ]);
-    expect(blockFields("image").map((field) => field.key)).toEqual(["alt", "title"]);
+    expect(blockFields("image").map((field) => field.key)).toEqual(["alt", "title", "width"]);
   });
 
   it("has no fields for a node the author sets nothing on, and none for the parser-written props", () => {

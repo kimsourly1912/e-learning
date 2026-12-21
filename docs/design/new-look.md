@@ -84,8 +84,11 @@ Notes from part 6:
 - Author pages: white bordered cards (`border border-default bg-default p-5`), page titles `text-3xl`, back links kept.
   Author home: courses list with `CourseStatusBadge` (Published solid, Draft outline, Unpublished muted; the badge
   shows the status word as before), then cards for the new-course form, categories, stats, reports and the certificate
-  name fix. Course editor: details form, outline and exam on the left; aside (320px, from `lg`) with Publishing,
-  Cover image and Delete this draft; below `lg` they are in the Course settings dialog. Outline sections, quiz questions and exam sections are bordered boxes, not
+  name fix. Course editor: details form, outline and exam on the left; aside (320px, from `lg`) with Publishing
+  (the checklist, only while a draft or an unpublished course has no open update),
+  Cover image and Delete this draft; below `lg` they are in the Course settings dialog. The header's `⋯` menu has
+  Replace from file, Unpublish and Publish again; an open update is reviewed and discarded from its banner,
+  which is on the course page only (not on the lesson or exam pages). Outline sections, quiz questions and exam sections are bordered boxes, not
   `UCard`. Stats: a white bordered table with an 11px uppercase header row. Reports: one bordered list; decisions get
   a green 2px left bar.
 - The courses list and the stats table stay native markup, not `UTable`: the e2e and unit tests read their rows and
@@ -94,7 +97,8 @@ Notes from part 6:
 - Second pass (Dec 15, 2026): every author page starts with `AuthorPageHeader` (back link, title, badges, help line,
   actions) and loads with skeletons shaped like each page (`LoadingSkeleton`). Author home is two columns: courses (whole row is the link, cover
   thumbnail) and categories; aside with New course, links to stats and reports, and the certificate name fix. Below `lg` it is one column: a header "New course" button opens the form in a dialog, and the stats and reports links hide (the sub-bar has them). Course
-  editor: Details card with a footer save bar ("Unsaved changes"), exam pool bar, publishing checklist with icons, a
+  editor: Details card with Discard and Save in the first box of the aside, on every tab (below `lg`: at the right of the Details and Final exam
+  headings); both stay in view while scrolling, exam pool bar, publishing checklist with icons, a
   red-bordered "Danger zone" for deleting a draft. Lesson editor: Basics, Content and PDF cards. Below `sm` the
   stats table becomes one labelled card per row (values carry `data-testid="stats-value"`).
 

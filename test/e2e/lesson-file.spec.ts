@@ -81,7 +81,7 @@ test("export, import the same file and Save sends nothing", async ({ page }) => 
   await expect(review.getByTestId("lesson-file-row-text")).toContainText("no change");
   await expect(review.getByTestId("lesson-file-row-title")).toContainText("no change");
   await page.getByTestId("lesson-file-load").click();
-  await expect(toast(page, "File loaded. Nothing is saved until you press Save lesson.")).toBeVisible();
+  await expect(toast(page, "File loaded. Nothing is saved until you press Save.")).toBeVisible();
 
   await page.getByRole("button", { name: "Save lesson" }).click();
   await expect(toast(page, "No changes to save")).toBeVisible();

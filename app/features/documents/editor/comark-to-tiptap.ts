@@ -86,7 +86,7 @@ function inline(nodes: readonly ComarkNode[], marks: Mark[], state: State): JSON
       out.push(...text(children.filter((child) => typeof child === "string").join(""), [...marks, { type: "code" }]));
     } else if (tag === "br") out.push(withMarks({ type: "hardBreak" }, marks));
     else if (tag === "img") {
-      const attrs: Record<string, unknown> = { src: nodeProps.src, alt: nodeProps.alt ?? null, title: nodeProps.title ?? null };
+      const attrs: Record<string, unknown> = { src: nodeProps.src, alt: nodeProps.alt ?? null, title: nodeProps.title ?? null, width: nodeProps.width ?? null };
       out.push(withMarks({ type: "image", attrs }, marks));
     } else report(state, `"${tag}" can't sit inside text`);
   }

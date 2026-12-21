@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100" fill="#18181b" role="img" aria-labelledby="title">
+  <title id="title">E-learning · Daybreak</title>
+  <style>@media (prefers-color-scheme: dark) { svg { fill: #fafafa } }</style>
+  <path transform="rotate(0 50 50)" fill="#ff6900" d="M38 36 56 5Q78 10 88 30Q68 17 38 36Z"/>
+  <path transform="rotate(60 50 50)" d="M38 36 56 5Q78 10 88 30Q68 17 38 36Z"/>
+  <path transform="rotate(120 50 50)" d="M38 36 56 5Q78 10 88 30Q68 17 38 36Z"/>
+  <path transform="rotate(180 50 50)" d="M38 36 56 5Q78 10 88 30Q68 17 38 36Z"/>
+  <path transform="rotate(240 50 50)" d="M38 36 56 5Q78 10 88 30Q68 17 38 36Z"/>
+  <path transform="rotate(300 50 50)" fill="#ff6900" d="M38 36 56 5Q78 10 88 30Q68 17 38 36Z"/>
+  <path fill="#ff6900" d="M43.5 49a6.5 6.5 0 0 1 13 0Q53 49 50 51Q47 49 43.5 49Z"/>
+  <path d="M39 50Q45 50 49 53V60Q45 57 39 57ZM61 50Q55 50 51 53V60Q55 57 61 57Z"/>
+</svg>

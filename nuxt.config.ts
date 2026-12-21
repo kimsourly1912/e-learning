@@ -16,6 +16,7 @@ export default defineNuxtConfig({
   // Keep the key and class in step with app/features/auth/useSignedIn.ts. The CSP hashes this script like Nuxt's own.
   app: {
     head: {
+      link: [{ rel: "icon", type: "image/svg+xml", href: "/favicon.svg", sizes: "any" }],
       script: [
         {
           innerHTML:
@@ -138,6 +139,7 @@ export default defineNuxtConfig({
     googleClientId: "", // NUXT_GOOGLE_CLIENT_ID
     googleClientSecret: "", // NUXT_GOOGLE_CLIENT_SECRET (secret)
     turnstileSecretKey: "", // NUXT_TURNSTILE_SECRET_KEY (secret)
+    pexelsApiKey: "", // NUXT_PEXELS_API_KEY (secret, optional): the author's free photo search; empty turns it off
     emailFrom: "", // NUXT_EMAIL_FROM: the sender address on the domain onboarded to Email Sending
     // NUXT_SEARCH_INDEXING=true lets search engines index this deployment (production only). Unset, every response
     // sends `X-Robots-Tag: noindex`, so staging and local copies stay out of search results.

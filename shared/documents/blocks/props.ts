@@ -1,6 +1,6 @@
 import * as v from "valibot";
 import { VIMEO_ID_PATTERN, YOUTUBE_ID_PATTERN } from "#shared/courses";
-import { CODE_LANGUAGES, IMAGE_ALT_PLACEHOLDER, isAllowedLinkHref } from "#shared/documents";
+import { CODE_LANGUAGES, IMAGE_ALT_PLACEHOLDER, IMAGE_WIDTH_PATTERN, isAllowedLinkHref } from "#shared/documents";
 import type { BlockProp } from "./types";
 
 // Value checks shared by the catalog's props. The server keeps a prop only when its check passes, so these are the
@@ -41,6 +41,11 @@ export const imageSrcProp: BlockProp = {
 export const imageAltProp: BlockProp = {
   label: "Description",
   schema: v.pipe(shortText(300), v.check((value) => value !== IMAGE_ALT_PLACEHOLDER, "Describe the image")),
+};
+
+export const imageWidthProp: BlockProp = {
+  label: "Width, in percent of the text",
+  schema: v.pipe(v.string(), v.regex(IMAGE_WIDTH_PATTERN, "A whole number from 20 to 100")),
 };
 
 export const codeLanguageProp: BlockProp = {

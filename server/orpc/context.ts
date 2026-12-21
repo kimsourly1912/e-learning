@@ -20,6 +20,8 @@ export interface RpcContext {
   loadCertificateFonts: () => Promise<CertificateFonts>;
   /** The public site's origin ("https://learn.angder.app", no trailing slash): the QR code links to it. */
   siteOrigin: string;
+  /** The Pexels API key for the author's photo search; empty when it isn't set (decision 0062). */
+  pexelsApiKey: string;
   /** Keeps the Worker alive for work after the response (outbox delivery). */
   waitUntil: (promise: Promise<unknown>) => void;
 }

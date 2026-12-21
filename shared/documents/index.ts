@@ -21,6 +21,11 @@ export type CodeLanguage = (typeof CODE_LANGUAGES)[number];
 /** The image description the editor's Insert image writes for the author to replace. A save with it is refused. */
 export const IMAGE_ALT_PLACEHOLDER = "Describe the image";
 
+/** An image's optional width: a whole percentage of the text's width (decision 0063). */
+export const IMAGE_WIDTH_MIN = 20;
+export const IMAGE_WIDTH_MAX = 100;
+export const IMAGE_WIDTH_PATTERN = /^(?:[2-9][0-9]|100)$/;
+
 /** Why a save or preview was refused. `element` is the tag or component, `detail` the attribute, value or language. */
 export const DOCUMENT_PROBLEM_CODES = [
   /** A tag or component not on the allowlist (`::chart`), or one in a place it can't be (`tabs-item` outside tabs). */
@@ -60,7 +65,7 @@ export type DocumentProblem = v.InferOutput<typeof documentProblemSchema>;
  * the allowlist keeps, rebuilt by the server:
  * - Markdown: h2 to h4, p, strong, em, del, code, a {href} (a link title is refused on save), br, ul, ol {start?}, li, input {type: "checkbox",
  *   disabled: true, checked: boolean} (first child of a task list item), blockquote, hr, table, thead, tbody, tr,
- *   th and td {style?: "text-align:left|center|right"}, img {src, alt, title?}.
+ *   th and td {style?: "text-align:left|center|right"}, img {src, alt, title?, width?: "20" to "100"}.
  * - pre {language?, filename?, highlights?: number[], code: string} with one `code` child. Its children are line
  *   spans `["span", {class: "line"} or {class: "line highlight"}, ...tokens]` joined by "\n" text, each token a
  *   `["span", {style: "--shiki-light:#..;--shiki-dark:#.."}, text]` or plain text. A `mermaid` block holds the

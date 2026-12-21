@@ -64,3 +64,6 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0058](0058-api-keys-for-course-import.md) | API keys for course import: an author's agent imports or replaces a draft | Accepted |
 | [0059](0059-private-course-updates-in-update-tables.md) | Private course updates in update tables that reuse the live ids | Accepted |
 | [0060](0060-route-guards-for-guest-and-signed-in-pages.md) | Route guards: signed-in users skip the sign-in pages, visitors sign in before account pages | Accepted |
+| [0061](0061-pictures-from-a-file-or-a-link.md) | Pictures come from a file or a link the server copies, through a box in the text | Accepted |
+| [0062](0062-free-photos-from-pexels.md) | Free photos from Pexels, searched and copied by the server | Accepted |
+| [0063](0063-image-card-size-and-no-description-field.md) | One card for a new picture, a width in percent, no description field | Accepted |

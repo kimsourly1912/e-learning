@@ -10,7 +10,7 @@ function callout(id: string, label: string, icon: string): DocumentBlock {
     label,
     kind: "component",
     elements: [{ tag: id, node: id }],
-    insert: { icon, keywords: ["callout", "alert", "box"], snippet: `::${id}\nWrite the ${id} here.\n::\n` },
+    insert: { group: "callout", icon, keywords: ["callout", "alert", "box"], snippet: `::${id}\nWrite the ${id} here.\n::\n` },
   };
 }
 
@@ -28,6 +28,7 @@ export const COMPONENT_BLOCKS: readonly DocumentBlock[] = [
       { tag: "tabs-item", node: "tabsItem", parents: ["tabs"], required: ["label"], props: { label: textProp("Tab label", 40) } },
     ],
     insert: {
+      group: "layout",
       icon: "i-lucide-panels-top-left",
       keywords: ["tab", "switch", "options"],
       snippet: [
@@ -50,6 +51,7 @@ export const COMPONENT_BLOCKS: readonly DocumentBlock[] = [
     kind: "component",
     elements: [{ tag: "code-group", node: "codeGroup", children: ["pre"], noText: true }],
     insert: {
+      group: "code",
       icon: "i-lucide-square-code",
       keywords: ["code", "tabs", "install"],
       snippet: ["::code-group", "```bash [npm]", "npm install", "```", "", "```bash [pnpm]", "pnpm install", "```", "::", ""].join("\n"),
@@ -67,6 +69,7 @@ export const COMPONENT_BLOCKS: readonly DocumentBlock[] = [
       },
     ],
     insert: {
+      group: "layout",
       icon: "i-lucide-list-ordered",
       keywords: ["guide", "how to", "walkthrough"],
       snippet: ['::steps{level="3"}', "### First step", "", "What to do first.", "", "### Second step", "", "What to do next.", "::", ""].join("\n"),
@@ -78,6 +81,7 @@ export const COMPONENT_BLOCKS: readonly DocumentBlock[] = [
     kind: "component",
     elements: [{ tag: "prompt", node: "prompt", props: { description: textProp("Description", 120) } }],
     insert: {
+      group: "code",
       icon: "i-lucide-terminal",
       keywords: ["ai", "copy"],
       snippet: '::prompt{description="What this prompt does"}\nWrite the prompt here.\n::\n',
@@ -89,6 +93,7 @@ export const COMPONENT_BLOCKS: readonly DocumentBlock[] = [
     kind: "component",
     elements: [{ tag: "collapsible", node: "collapsible", props: { name: textProp("Name", 40) } }],
     insert: {
+      group: "layout",
       icon: "i-lucide-chevrons-up-down",
       keywords: ["details", "toggle", "hidden", "more"],
       snippet: '::collapsible{name="More detail"}\nThe hidden text.\n::\n',
@@ -113,6 +118,7 @@ export const COMPONENT_BLOCKS: readonly DocumentBlock[] = [
       },
     ],
     insert: {
+      group: "media",
       icon: "i-lucide-circle-play",
       keywords: ["youtube", "vimeo", "embed"],
       // Stored with the id as `#id` (Comark's own way to write it); `id="..."` is read the same.

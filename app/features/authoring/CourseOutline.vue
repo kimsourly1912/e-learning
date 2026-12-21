@@ -59,14 +59,14 @@ const TYPE_ITEMS = (["video", "document", "quiz"] as const).map((type) => ({
   value: type,
   icon: LESSON_TYPE_ICONS[type],
 }));
-/** Card-style choices; the checked one gets the strong border. Under 640px they stack as rows (icon beside the label). */
+/** Card-style choices; the checked one gets the strong border. Always one row, the icon over the label:
+ * under 640px smaller, so "Document" fits a third of a 320px screen. */
 const TYPE_RADIO_UI = {
-  fieldset: "grid gap-2 sm:grid-cols-3",
+  fieldset: "grid grid-cols-3 gap-2",
   legend: "mb-1.5 text-sm",
-  item: "bg-default px-3 py-2.5 has-data-[state=checked]:border-inverted has-data-[state=checked]:bg-elevated sm:justify-center sm:px-2 sm:py-3",
-  wrapper: "max-sm:flex-row max-sm:gap-2.5 max-sm:text-left",
+  item: "justify-center bg-default px-1 py-2 has-data-[state=checked]:border-inverted has-data-[state=checked]:bg-elevated sm:px-2 sm:py-3",
   icon: "size-4 sm:size-5",
-  label: "text-sm",
+  label: "text-xs sm:text-sm",
 };
 /** Icon buttons in the rows: a hover fill that shows on a hovered row too. */
 const ICON_BUTTON_CLASS = "hover:bg-accented";
@@ -275,7 +275,7 @@ async function closeNewSection() {
             class="flex flex-col gap-2 sm:flex-row sm:items-start"
             @submit="saveRename"
           >
-            <!-- On a phone the field takes its own line and the two buttons share the next one. -->
+            <!-- On a phone the field takes its own line and the two small buttons share the next one. -->
             <UFormField
               name="title"
               class="min-w-0 sm:flex-1"
@@ -289,18 +289,18 @@ async function closeNewSection() {
                 @keydown.esc.stop="closeRename"
               />
             </UFormField>
-            <div class="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
+            <div class="flex shrink-0 gap-2 sm:mt-1">
               <UButton
                 type="submit"
-                class="justify-center"
+                size="sm"
                 :loading="busy"
               >
                 Save
               </UButton>
               <UButton
+                size="sm"
                 variant="outline"
                 color="neutral"
-                class="justify-center"
                 @click="closeRename"
               >
                 Cancel
@@ -456,19 +456,19 @@ async function closeNewSection() {
               v-model="adding.durationSeconds"
               :legend="adding.type === 'video' ? 'Video length' : 'Estimated time'"
             />
-            <div class="flex flex-col gap-2 border-t border-default pt-4 sm:flex-row">
+            <div class="flex gap-2 border-t border-default pt-4">
               <UButton
                 type="submit"
+                size="sm"
                 icon="i-lucide-plus"
-                class="justify-center"
                 :loading="busy"
               >
                 Add lesson
               </UButton>
               <UButton
+                size="sm"
                 variant="outline"
                 color="neutral"
-                class="justify-center"
                 @click="closeAddLesson"
               >
                 Cancel
@@ -510,20 +510,20 @@ async function closeNewSection() {
           class="w-full"
         />
       </UFormField>
-      <div class="flex w-full flex-col gap-2 sm:mt-6 sm:w-auto sm:flex-row">
+      <div class="flex gap-2 sm:mt-7">
         <UButton
           type="submit"
+          size="sm"
           icon="i-lucide-plus"
-          class="justify-center"
           :loading="busy"
         >
           Add section
         </UButton>
         <UButton
           v-if="props.course.sections.length > 0"
+          size="sm"
           variant="outline"
           color="neutral"
-          class="justify-center"
           @click="closeNewSection"
         >
           Cancel

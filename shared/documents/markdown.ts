@@ -25,11 +25,34 @@ const blockComponents = defineComarkPlugin(() => ({
   ],
 }));
 
+const IMAGE_WIDTH = /^\{width="([^"{}\n]{1,20})"\}/;
+
+/**
+ * `{width="60"}` right after an image (decision 0063): the one attribute plain Markdown takes. Comark writes it this way;
+ * its own rule stays off, as it would read `{.class}` and any other attribute too. The allowlist checks the value.
+ */
+const imageWidth = defineComarkPlugin(() => ({
+  name: "image-width",
+  markdownItPlugins: [
+    (md: Parameters<typeof markdownItComponents>[0]) => {
+      md.inline.ruler.push("image_width", (state, silent) => {
+        const image = state.tokens.at(-1);
+        if (silent || state.pending !== "" || image?.type !== "image" || image.attrGet("width") !== null) return false;
+        const match = IMAGE_WIDTH.exec(state.src.slice(state.pos, state.posMax));
+        if (!match) return false;
+        image.attrSet("width", match[1]!);
+        state.pos += match[0].length;
+        return true;
+      });
+    },
+  ],
+}));
+
 let parser: ReturnType<typeof createMarkdownParser> | undefined;
 
 /** Parses document Markdown into Comark's tree (`[tag, props, ...children]`), with the settings above. */
 export async function parseDocumentMarkdown(markdown: string) {
-  parser ??= createMarkdownParser({ registerDefaultPlugins: false, autoClose: false, plugins: [blockComponents(), taskList()] });
+  parser ??= createMarkdownParser({ registerDefaultPlugins: false, autoClose: false, plugins: [blockComponents(), imageWidth(), taskList()] });
   return parser(markdown);
 }
 

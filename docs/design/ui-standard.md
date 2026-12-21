@@ -98,7 +98,7 @@ the installed version (`node_modules/@nuxt/ui/dist/runtime/components/<Name>.vue
 | Text, email, password, search | `UInput` in a `UFormField` | `<input>` |
 | Number | `UInputNumber orientation="vertical"` (up and down arrows on the right) | `<input type="number">` |
 | Choice from a list | `USelect`, `URadioGroup`, `UCheckbox(Group)`, `USwitch` | `<select>`, raw radios and checkboxes |
-| Long text / rich text | `UTextarea` / `UEditor` | `<textarea>`, contenteditable |
+| Long text / rich text | `AutoTextarea` (as tall as its text; `rows` is the least, `maxrows` the most) / `UEditor` | a bare `UTextarea`, `<textarea>`, contenteditable |
 | Form | `UForm` (see Forms) | `<form>` |
 | Error, warning, info in place | `UAlert` | a styled `<div>` or `<p>` in red |
 | Status word | `UBadge` (`CourseStatusBadge` for course status) | a styled `<span>` |
@@ -132,6 +132,12 @@ Buttons default to size `lg` (36px, `app.config.ts`); don't pass `size` unless t
 | Second action (Cancel, Back, Preview) | `color="neutral" variant="outline"` |
 | Quiet action in a list or toolbar | `color="neutral" variant="ghost"` |
 | Delete, destroy | `color="error"` (solid in a confirm, `variant="outline"` on the page) |
+
+A page header shows at most two short `sm` buttons (one or two words); rare actions go in a "More actions" `⋯`
+`UDropdownMenu`. An action has one place on a page, never a second button in a banner or an aside.
+
+A form's or dialog's buttons (Save, Cancel) sit side by side at their own width, on a phone too: never stacked or
+stretched. A small form inside a list uses `sm`.
 
 One main action per form or dialog. Icons come from Lucide: `icon="i-lucide-plus"`.
 

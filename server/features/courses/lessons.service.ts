@@ -1,6 +1,7 @@
 import type {
   LessonCreateInput,
   LessonImageInput,
+  LessonImageLinkInput,
   LessonMoveInput,
   LessonPdfInput,
   LessonPreviewDocumentInput,
@@ -34,7 +35,10 @@ import { documentTreeKey, lessonFileKeys, markdownImageKeys } from "./document.r
 import { loadDocumentTree, prepareDocument, requireValidDocument, storeDocumentTree } from "./document.service";
 import type { PreparedDocument } from "./document.service";
 import { fileKey, fileUrl, sniffImage, sniffPdf } from "./files.rules";
+import type { FileKind } from "./files.rules";
 import { r2DeleteSteps, readUpload, requireStoredImages, withStoredFile } from "./files.service";
+import { readImageLink } from "./image-link.service";
+import type { FetchLink } from "./image-link.service";
 import {
   deleteLessonStatement,
   findLesson,
@@ -522,18 +526,26 @@ export interface UploadLessonImageOptions extends AuthorContext {
   input: LessonImageInput;
 }
 
-/**
- * Stores an image for a document lesson and returns its URL for the editor. The lesson row doesn't change until
- * the author saves the document; an image left out of the saved document stays unused in R2 (current-state.md).
- */
-export async function uploadLessonImage(options: UploadLessonImageOptions) {
-  const { files, input, ...context } = options;
-  const { db, requestId, now } = context;
-  const { target, lesson } = await requireLessonTarget({ db, id: input.id });
-  if (lesson.type !== "document") throw lessonFieldsDontFitError();
+async function requireDocumentLesson(options: { db: Db; id: string }) {
+  const found = await requireLessonTarget(options);
+  if (found.lesson.type !== "document") throw lessonFieldsDontFitError();
+  return found;
+}
 
-  const { bytes, kind } = await readUpload({ file: input.file, sniff: sniffImage });
+interface StoreLessonImageOptions extends AuthorContext {
+  files: FileStore;
+  target: CourseTarget;
+  lesson: LessonRow;
+  bytes: Uint8Array;
+  kind: FileKind;
+  source: "file" | "link";
+}
+
+async function storeLessonImage(options: StoreLessonImageOptions) {
+  const { files, target, lesson, bytes, kind, source, ...context } = options;
+  const { db, requestId, now } = context;
   const key = fileKey({ folder: "lessonImage", ownerId: lesson.id, fileId: newId(), kind });
+  const metadata = { bytes: bytes.byteLength, type: kind.extension, ...(source === "link" ? { source } : {}) };
   await withStoredFile({
     files,
     key,
@@ -544,8 +556,33 @@ export async function uploadLessonImage(options: UploadLessonImageOptions) {
       db,
       target,
       now,
-      steps: [{ statement: auditLesson(context, { action: "lesson.image.upload", lessonId: lesson.id, target, metadata: { bytes: bytes.byteLength, type: kind.extension } }) }],
+      steps: [{ statement: auditLesson(context, { action: "lesson.image.upload", lessonId: lesson.id, target, metadata }) }],
     }),
   });
   return { src: fileUrl(key) };
+}
+
+/**
+ * Stores an image for a document lesson and returns its URL for the editor. The lesson row doesn't change until
+ * the author saves the document; an image left out of the saved document stays unused in R2 (current-state.md).
+ */
+export async function uploadLessonImage(options: UploadLessonImageOptions) {
+  const { files, input, ...context } = options;
+  const { target, lesson } = await requireDocumentLesson({ db: context.db, id: input.id });
+  const { bytes, kind } = await readUpload({ file: input.file, sniff: sniffImage });
+  return storeLessonImage({ ...context, files, target, lesson, bytes, kind, source: "file" });
+}
+
+export interface AddLessonImageFromLinkOptions extends AuthorContext {
+  files: FileStore;
+  input: LessonImageLinkInput;
+  fetchLink?: FetchLink;
+}
+
+/** The same for a picture on another site: the server copies it, so the lesson never depends on that site. */
+export async function addLessonImageFromLink(options: AddLessonImageFromLinkOptions) {
+  const { files, input, fetchLink, ...context } = options;
+  const { target, lesson } = await requireDocumentLesson({ db: context.db, id: input.id });
+  const { bytes, kind } = await readImageLink({ url: input.url, fetchLink });
+  return storeLessonImage({ ...context, files, target, lesson, bytes, kind, source: "link" });
 }

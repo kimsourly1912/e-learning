@@ -176,10 +176,9 @@ watch([draft, sectionId, () => props.sectionItems], () => {
         :label="draft.type === 'fill_blank' ? 'Sentence or question (show the blank as ___)' : 'Question'"
         name="prompt"
       >
-        <UTextarea
+        <AutoTextarea
           v-model="draft.prompt"
           :maxlength="QUESTION_PROMPT_MAX"
-          autoresize
           :rows="1"
           :maxrows="8"
           class="w-full"
@@ -458,10 +457,9 @@ watch([draft, sectionId, () => props.sectionItems], () => {
         name="explanation"
         help="Shown to the learner after each try."
       >
-        <UTextarea
+        <AutoTextarea
           v-model="draft.explanation"
           :maxlength="QUESTION_EXPLANATION_MAX"
-          autoresize
           :rows="2"
           :maxrows="8"
           class="w-full"

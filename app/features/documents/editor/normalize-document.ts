@@ -1,4 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
+import { checkField } from "./block-fields";
+import { IMAGE_ALT_PLACEHOLDER } from "#shared/documents";
+import { DEFAULT_ALT } from "./image-uploads";
 
 // The editor's document in the shape Markdown can hold (M17, decision 0051). Before a save, documentToMarkdown takes
 // out what has no Markdown form but nothing the author would miss, so the save writes it cleanly and the read-back
@@ -9,8 +12,10 @@ import type { JSONContent } from "@tiptap/core";
 //   outside it (`** b **` isn't bold in Markdown);
 // - empty paragraphs and headings (Markdown has none), keeping one empty paragraph in a container that would
 //   otherwise be empty, as comarkToTiptap opens it;
+// - task items with nothing in them, and a task list left with none (Markdown would read `- [ ]` back as the text "[ ]");
+// - the box of a picture that isn't there yet (image-uploads.ts);
 // - a list with an item of two paragraphs is loose, as Markdown writes it;
-// - an image's missing description becomes "", so the server reports it as missing.
+// - an image whose description is missing or can't be saved gets a plain one: the author has no field for it (0063).
 
 type Mark = NonNullable<JSONContent["marks"]>[number];
 
@@ -25,6 +30,18 @@ const TRAILING_SPACE = /[ \t]+$/;
 
 function isEmptyTextBlock(node: JSONContent) {
   return node.type !== undefined && TEXT_BLOCKS.has(node.type) && (node.content ?? []).length === 0;
+}
+
+/** A task item with no text, or a list that had only those. */
+function isEmptyTask(node: JSONContent) {
+  if (node.type !== undefined && LISTS.has(node.type)) return node.content?.length === 0;
+  if (node.type !== "listItem" || typeof node.attrs?.checked !== "boolean") return false;
+  return (node.content ?? []).every(isEmptyTextBlock);
+}
+
+/** What a save leaves out (checked on a normalized node). */
+function isDropped(node: JSONContent) {
+  return isEmptyTextBlock(node) || isEmptyTask(node) || node.type === "imageUpload";
 }
 
 function markTypes(node: JSONContent | undefined) {
@@ -68,6 +85,14 @@ function trimLines(content: readonly JSONContent[]): JSONContent[] {
   return out.filter((node) => node.type !== "text" || node.text !== "");
 }
 
+function describedImage(node: JSONContent): JSONContent {
+  const alt: unknown = node.attrs?.alt;
+  if (checkField({ node: "image", key: "alt", value: alt }) === null) return node;
+  // Too long, or on several lines: keep what fits.
+  const line = typeof alt === "string" && alt !== IMAGE_ALT_PLACEHOLDER ? alt.replace(/\s+/g, " ").trim().slice(0, 300).trim() : "";
+  return { ...node, attrs: { ...node.attrs, alt: line || DEFAULT_ALT } };
+}
+
 /** Line breaks: no marks, none at the edges, one where several sit in a row. */
 function cleanBreaks(content: readonly JSONContent[]): JSONContent[] {
   const out: JSONContent[] = [];
@@ -76,8 +101,7 @@ function cleanBreaks(content: readonly JSONContent[]): JSONContent[] {
       if (out.length > 0 && out.at(-1)?.type !== "hardBreak") out.push({ type: "hardBreak" });
       continue;
     }
-    if (node.type === "image" && node.attrs?.alt == null) out.push({ ...node, attrs: { ...node.attrs, alt: "" } });
-    else out.push(node);
+    out.push(node.type === "image" ? describedImage(node) : node);
   }
   while (out.at(-1)?.type === "hardBreak") out.pop();
   return out;
@@ -97,7 +121,9 @@ function normalizeNode(node: JSONContent): JSONContent {
   }
   const children = content.map(normalizeNode);
   if (node.type !== undefined && KEEP_EMPTY.has(node.type)) return { ...rest, content: children };
-  const kept = children.filter((child) => !isEmptyTextBlock(child));
+  const kept = children.filter((child) => !isDropped(child));
+  // A list with no items left is empty, so its parent drops it.
+  if (node.type !== undefined && LISTS.has(node.type) && kept.length === 0) return { ...rest, content: [] };
   if (kept.length === 0 && (children.length > 0 || node.type === "doc")) return { ...rest, content: [{ type: "paragraph" }] };
   if (node.type !== undefined && LISTS.has(node.type) && kept.some((item) => (item.content ?? []).filter((child) => child.type === "paragraph").length > 1)) {
     return { ...rest, attrs: { ...rest.attrs, tight: false }, content: kept };
@@ -118,9 +144,9 @@ export function normalizeDocument(options: NormalizeDocumentOptions): JSONConten
 
 /**
  * The positions, in the editor's document, of its top-level blocks that normalizeDocument keeps (it drops the empty
- * paragraphs and headings). A block number in the normalized document maps back to the editor's with this list.
+ * paragraphs, headings and task lists). A block number in the normalized document maps back to the editor's with this list.
  */
 export function keptBlockIndexes(options: NormalizeDocumentOptions) {
   const { doc } = options;
-  return (doc.content ?? []).flatMap((child, index) => (isEmptyTextBlock(normalizeNode(child)) ? [] : [index]));
+  return (doc.content ?? []).flatMap((child, index) => (isDropped(normalizeNode(child)) ? [] : [index]));
 }

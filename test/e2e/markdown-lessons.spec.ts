@@ -182,9 +182,10 @@ test("an author uploads an image, saves, and the learner sees it", async ({ page
   await page.keyboard.type("Before the picture.");
   await page.keyboard.press("Enter");
   await page.keyboard.type("/image");
-  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("option", { name: "Image", exact: true }).click()]);
-  await chooser.setFiles({ name: "pixel.png", mimeType: "image/png", buffer: PNG_BYTES });
-  await page.getByTestId("image-view").getByTestId("prop-alt").fill("A single pixel");
+  await page.getByRole("option", { name: "Image", exact: true }).click();
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByTestId("image-choose").click()]);
+  await chooser.setFiles({ name: "A single pixel.png", mimeType: "image/png", buffer: PNG_BYTES });
+  await expect(page.getByTestId("image-view")).toBeVisible();
   await page.getByRole("button", { name: "Save lesson" }).click();
   await expect(page.getByText("Lesson saved", { exact: true })).toBeVisible();
   await publish(rpc, course, suffix);

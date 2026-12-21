@@ -4,6 +4,8 @@ import {
   expectedVersionSchema,
   idSchema,
   LESSON_TYPES,
+  imageLinkSchema,
+  photoQuerySchema,
   lessonImageFileSchema,
   lessonPdfFileSchema,
   lessonTitleSchema,
@@ -124,6 +126,23 @@ export const lessonPdfInputSchema = v.strictObject({
 });
 
 export const lessonImageInputSchema = v.strictObject({ id: idSchema, file: lessonImageFileSchema });
+export const lessonImageLinkInputSchema = v.strictObject({ id: idSchema, url: imageLinkSchema });
+
+export const photoSearchInputSchema = v.strictObject({ query: photoQuerySchema, page: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(50)) });
+const photoSearchViewSchema = v.object({
+  photos: v.array(v.object({
+    id: v.number(),
+    /** The small preview itself, as a data: URL (the page may not load other sites' pictures). */
+    preview: v.string(),
+    /** The photo's address, for addImageFromLink. */
+    src: v.string(),
+    pageUrl: v.string(),
+    photographer: v.string(),
+    /** Pexels' description, a starting point for the image's own; may be empty. */
+    alt: v.string(),
+  })),
+  nextPage: v.nullable(v.number()),
+});
 
 export const lessonPublicInputSchema = v.strictObject({ courseId: idSchema, lessonId: idSchema });
 
@@ -170,6 +189,9 @@ export type LessonMoveInput = v.InferOutput<typeof lessonMoveInputSchema>;
 export type LessonReorderInput = v.InferOutput<typeof lessonReorderInputSchema>;
 export type LessonPdfInput = v.InferOutput<typeof lessonPdfInputSchema>;
 export type LessonImageInput = v.InferOutput<typeof lessonImageInputSchema>;
+export type LessonImageLinkInput = v.InferOutput<typeof lessonImageLinkInputSchema>;
+export type PhotoSearchInput = v.InferOutput<typeof photoSearchInputSchema>;
+export type PhotoSearchView = v.InferOutput<typeof photoSearchViewSchema>;
 export type LessonPreviewDocumentInput = v.InferOutput<typeof lessonPreviewDocumentInputSchema>;
 export type LessonPreviewDocumentView = v.InferOutput<typeof lessonPreviewDocumentViewSchema>;
 export type LessonExportDocumentView = v.InferOutput<typeof lessonExportDocumentViewSchema>;
@@ -203,6 +225,19 @@ export const lessonContract = {
     .meta({ policy: "lesson.uploadImage" })
     .input(lessonImageInputSchema)
     .output(v.object({ src: v.string() })),
+  /**
+   * Copies the picture at a link into the lesson's images, like an upload (decision 0061). 400 IMAGE_LINK_NOT_ALLOWED,
+   * IMAGE_LINK_UNREACHABLE, IMAGE_LINK_TOO_LARGE or IMAGE_LINK_NOT_IMAGE.
+   */
+  addImageFromLink: contractBase
+    .meta({ policy: "lesson.addImageFromLink" })
+    .input(lessonImageLinkInputSchema)
+    .output(v.object({ src: v.string() })),
+  /**
+   * Free photos from Pexels for the author's image box (decision 0062); stores nothing. 400 PHOTO_SEARCH_OFF (no key),
+   * PHOTO_SEARCH_BUSY (Pexels' limit) or PHOTO_SEARCH_FAILED.
+   */
+  searchPhotos: contractBase.meta({ policy: "lesson.searchPhotos" }).input(photoSearchInputSchema).output(photoSearchViewSchema),
   /**
    * Anyone: a document lesson of a published course by course id and lesson id, for its public page (M16). 404
    * COURSE_NOT_FOUND for a missing, draft or unpublished course; 404 LESSON_NOT_FOUND for a missing, removed or hidden

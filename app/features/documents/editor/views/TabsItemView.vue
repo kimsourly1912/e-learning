@@ -24,7 +24,7 @@ function update(change: PropChange) {
 <template>
   <NodeViewWrapper>
     <BlockFrame
-      :label="`Tab: ${node.attrs.label ?? ''}`"
+      :label="node.attrs.label ? `Tab: ${node.attrs.label}` : 'Tab'"
       icon="i-lucide-panel-top"
       :problems="problems"
       :selected="selected"

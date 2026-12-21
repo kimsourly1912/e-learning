@@ -91,7 +91,7 @@ The author writes CommonMark and GFM plus a short list of components. Anything n
 | Quote, divider | `>` and `---` |  |
 | Tables | GFM tables | text and inline marks only in cells |
 | Links | `https:`, `http:`, `mailto:` and site paths starting `/courses/` | no `javascript:` or `data:` |
-| Images | `![alt](/files/lesson-images/<lessonId>/<uuid>.webp)` | own lesson's uploads only, alt text required |
+| Images | `![alt](/files/lesson-images/<lessonId>/<uuid>.webp)` | own lesson's uploads only, alt text required; optional `{width="60"}` after it, 20 to 100 percent of the text ([0063](decisions/0063-image-card-size-and-no-description-field.md)) |
 | Code blocks | fenced, with language, optional `[filename]` and line highlights | language from a fixed list, unknown ones shown as plain text **Replaced:** see "Changed by the spike", item 14. |
 | Diagrams | a fenced block with language `mermaid` | drawn in the browser only |
 
@@ -191,8 +191,8 @@ fed from Comark's own tree. Since [decision 0053](decisions/0053-one-visual-less
 no Markdown text box. The Dec 16 reasoning below still explains why UEditor's own Markdown mode is not used.
 
 **Built (M17 part B):** UEditor with our own node views (callouts, tabs, video, code and Mermaid, image with a required
-description; every other component gets the generic view with a props form from the catalog), a slash menu and an Insert
-menu from the catalog, a drag handle (drag, move up and down, duplicate, delete; Alt+Shift+Up and Down move the block with the cursor
+description, added through a box by upload, paste, drop or link, [decision 0061](decisions/0061-pictures-from-a-file-or-a-link.md); every other component gets the generic view with a props form from the catalog), a slash menu and a
+toolbar (one dropdown per group: Text, List, Media, Code, Callout, Layout) from the catalog, a drag handle (drag, move up and down, duplicate, delete; Alt+Shift+Up and Down move the block with the cursor
 from the keyboard), a bubble toolbar (no underline), Markdown
 shortcuts (`## `, `- `, a fence, `::tip `) and pasted Markdown (through Comark, as plain text with a notice if it holds
 something a lesson can't), task checkboxes. A lesson opens when it reads the same (same Comark tree, not same bytes); a
@@ -225,8 +225,9 @@ For agents and authors of new components (M17). Every block lives in one catalog
 
 1. Add an entry to `markdown-blocks.ts` or `components.ts`: its tags (`elements`), each prop with a Valibot `schema`
    (the server keeps the prop only when it passes) and a `label` if the author sets it, `children`/`parents`/
-   `noChildren`/`noText`, and for a component its TipTap `node` name (camelCase). Give it `insert` (icon, keywords,
-   snippet) to put it in the slash menu and the Insert menu. New icons go in
+   `noChildren`/`noText`, and for a component its TipTap `node` name (camelCase). Give it `insert` (group, icon,
+   keywords, snippet) to put it in the slash menu and in its group's dropdown in the toolbar. The snippet is an example:
+   the lesson format page shows it, and the menus insert it blank (no text, empty fields). New icons go in
    the icon list in `nuxt.config.ts`.
 2. Add the tag to `SERVER_RULES` in `server/features/courses/markdown.rules.ts` (`{}` when the catalog says it all).
    `document-blocks.test.ts` fails until both sides name the same tags.

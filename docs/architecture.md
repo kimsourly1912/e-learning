@@ -83,6 +83,7 @@ Each backend feature folder has the same files; see [server/AGENTS.md](../server
 | `EMAIL` | Cloudflare Email Sending (`send_email`), account emails ([decision 0014](decisions/0014-cloudflare-email-sending.md)) | `wrangler.jsonc`, per environment |
 | `NUXT_PUBLIC_TURNSTILE_SITE_KEY`, `NUXT_EMAIL_FROM` | Turnstile widget key, email sender address | `wrangler.jsonc` vars |
 | `NUXT_BETTER_AUTH_SECRET`, `NUXT_GOOGLE_CLIENT_ID`, `NUXT_GOOGLE_CLIENT_SECRET`, `NUXT_TURNSTILE_SECRET_KEY` | Auth secrets | Worker secrets (never in the repo) |
+| `NUXT_PEXELS_API_KEY` | Optional: the author's free photo search ([decision 0062](decisions/0062-free-photos-from-pexels.md)). Unset, the search says it isn't set up | Worker secret (never in the repo) |
 | `NUXT_PUBLIC_SITE_URL` | Public site URL (`runtimeConfig.public.siteUrl`), for absolute links like the verify URL | `wrangler.jsonc` vars, per environment |
 
 NuxtHub (`hub.db`, `hub.blob` in `nuxt.config.ts`) uses a local SQLite file and a local blob folder in

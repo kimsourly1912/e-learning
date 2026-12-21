@@ -13,10 +13,12 @@ export { editorBehaviour, looksLikeMarkdown, markdownPaste } from "./editor-beha
 export type { PasteMarkdownOptions } from "./editor-behaviour";
 export { documentExtensions, documentSchema } from "./extensions";
 export type { DocumentExtensionsOptions, NodeViews } from "./extensions";
+export { finishImageBox, imageBoxes, insertImageBoxes } from "./image-uploads";
+export type { ImageSource, ImageUploadResult, SearchPhotos, UploadImage } from "./image-uploads";
 export { normalizeDocument } from "./normalize-document";
 export { documentToMarkdown, openDocument } from "./open-document";
 export type { DocumentToMarkdownResult, OpenDocumentResult } from "./open-document";
-export { SLASH_ITEMS, slashItemContent } from "./slash-items";
+export { SLASH_ITEMS, selectInserted, slashItemContent, toolbarGroups } from "./slash-items";
 export type { SlashItem } from "./slash-items";
 export { tiptapToComark } from "./tiptap-to-comark";
 export type { TiptapToComarkOptions, TiptapToComarkResult } from "./tiptap-to-comark";

@@ -30,7 +30,7 @@ placeholder is left (`node scripts/check-worker-config.ts production --deploy`).
 7. **Worker secrets** (new values, never staging's), with
    `pnpm exec wrangler secret put <NAME> --config wrangler.jsonc --env production`:
    `NUXT_BETTER_AUTH_SECRET` (at least 32 random characters), `NUXT_GOOGLE_CLIENT_ID`, `NUXT_GOOGLE_CLIENT_SECRET`,
-   `NUXT_TURNSTILE_SECRET_KEY`.
+   `NUXT_TURNSTILE_SECRET_KEY`. Optional: `NUXT_PEXELS_API_KEY` (a free key from pexels.com/api) for photo search.
 8. **Email:** `no-reply@angder.app` already sends for staging (Cloudflare Email Sending); nothing new.
 9. **Backup key:** a production key pair (see [Backup keys](#backup-keys)). Put the public key in `wrangler.backup.jsonc`
    under `env.production.vars.BACKUP_PUBLIC_KEY`.

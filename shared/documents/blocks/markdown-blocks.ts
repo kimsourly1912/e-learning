@@ -6,6 +6,7 @@ import {
   hrefProp,
   imageAltProp,
   imageSrcProp,
+  imageWidthProp,
   textProp,
 } from "./props";
 import type { DocumentBlock } from "./types";
@@ -18,7 +19,7 @@ export const MARKDOWN_BLOCKS: readonly DocumentBlock[] = [
     label: "Text",
     kind: "block",
     elements: [{ tag: "p" }],
-    insert: { icon: "i-lucide-pilcrow", keywords: ["paragraph", "plain"], snippet: "Write here.\n" },
+    insert: { group: "text", icon: "i-lucide-pilcrow", keywords: ["paragraph", "plain"], snippet: "Write here.\n" },
   },
   {
     id: "heading-2",
@@ -26,21 +27,21 @@ export const MARKDOWN_BLOCKS: readonly DocumentBlock[] = [
     kind: "block",
     // `#` is read too and stored as `##` (the one automatic change).
     elements: [{ tag: "h1" }, { tag: "h2" }],
-    insert: { icon: "i-lucide-heading-2", keywords: ["title", "h2", "section"], snippet: "## Heading\n" },
+    insert: { group: "text", icon: "i-lucide-heading-2", keywords: ["title", "h2", "section"], snippet: "## Heading\n" },
   },
   {
     id: "heading-3",
     label: "Heading 3",
     kind: "block",
     elements: [{ tag: "h3" }],
-    insert: { icon: "i-lucide-heading-3", keywords: ["subtitle", "h3"], snippet: "### Heading\n" },
+    insert: { group: "text", icon: "i-lucide-heading-3", keywords: ["subtitle", "h3"], snippet: "### Heading\n" },
   },
   {
     id: "heading-4",
     label: "Heading 4",
     kind: "block",
     elements: [{ tag: "h4" }],
-    insert: { icon: "i-lucide-heading-4", keywords: ["h4"], snippet: "#### Heading\n" },
+    insert: { group: "text", icon: "i-lucide-heading-4", keywords: ["h4"], snippet: "#### Heading\n" },
   },
   {
     id: "bullet-list",
@@ -48,14 +49,14 @@ export const MARKDOWN_BLOCKS: readonly DocumentBlock[] = [
     kind: "block",
     // Comark marks a list that holds a task item with this class, and reads it back to write `- [ ]`.
     elements: [{ tag: "ul", props: { class: { schema: v.literal("contains-task-list") } } }],
-    insert: { icon: "i-lucide-list", keywords: ["unordered", "ul", "points"], snippet: "- First point\n- Second point\n" },
+    insert: { group: "list", icon: "i-lucide-list", keywords: ["unordered", "ul", "points"], snippet: "- First point\n- Second point\n" },
   },
   {
     id: "numbered-list",
     label: "Numbered list",
     kind: "block",
     elements: [{ tag: "ol", props: { start: { label: "Start at", schema: v.pipe(v.string(), v.regex(/^\d{1,9}$/)) } } }],
-    insert: { icon: "i-lucide-list-ordered", keywords: ["ordered", "ol", "1."], snippet: "1. First\n2. Second\n" },
+    insert: { group: "list", icon: "i-lucide-list-ordered", keywords: ["ordered", "ol", "1."], snippet: "1. First\n2. Second\n" },
   },
   {
     id: "list-item",
@@ -69,21 +70,21 @@ export const MARKDOWN_BLOCKS: readonly DocumentBlock[] = [
     kind: "block",
     // The checkbox of a task item. The server rebuilds it to the exact shape Comark writes.
     elements: [{ tag: "input", parents: ["li"] }],
-    insert: { icon: "i-lucide-list-checks", keywords: ["todo", "checkbox", "check"], snippet: "- [ ] First task\n- [ ] Second task\n" },
+    insert: { group: "list", icon: "i-lucide-list-checks", keywords: ["todo", "checkbox", "check"], snippet: "- [ ] First task\n- [ ] Second task\n" },
   },
   {
     id: "quote",
     label: "Quote",
     kind: "block",
     elements: [{ tag: "blockquote" }],
-    insert: { icon: "i-lucide-text-quote", keywords: ["blockquote", "citation"], snippet: "> A quote.\n" },
+    insert: { group: "text", icon: "i-lucide-text-quote", keywords: ["blockquote", "citation"], snippet: "> A quote.\n" },
   },
   {
     id: "divider",
     label: "Divider",
     kind: "block",
     elements: [{ tag: "hr", noChildren: true }],
-    insert: { icon: "i-lucide-minus", keywords: ["hr", "line", "separator"], snippet: "---\n" },
+    insert: { group: "layout", icon: "i-lucide-minus", keywords: ["hr", "line", "separator"], snippet: "---\n" },
   },
   {
     id: "table",
@@ -97,7 +98,7 @@ export const MARKDOWN_BLOCKS: readonly DocumentBlock[] = [
       { tag: "th", props: { style: alignProp } },
       { tag: "td", props: { style: alignProp } },
     ],
-    insert: { icon: "i-lucide-table", keywords: ["grid", "columns", "rows"], snippet: "| Column | Column |\n| ------ | ------ |\n| Cell   | Cell   |\n" },
+    insert: { group: "layout", icon: "i-lucide-table", keywords: ["grid", "columns", "rows"], snippet: "| Column | Column |\n| ------ | ------ |\n| Cell   | Cell   |\n" },
   },
   {
     id: "image",
@@ -108,11 +109,11 @@ export const MARKDOWN_BLOCKS: readonly DocumentBlock[] = [
         tag: "img",
         required: ["src", "alt"],
         noChildren: true,
-        props: { src: imageSrcProp, alt: imageAltProp, title: textProp("Title", 300) },
+        props: { src: imageSrcProp, alt: imageAltProp, title: textProp("Title", 300), width: imageWidthProp },
       },
     ],
     // No snippet: an image needs an upload first.
-    insert: { icon: "i-lucide-image", keywords: ["picture", "photo", "upload"] },
+    insert: { group: "media", icon: "i-lucide-image", keywords: ["picture", "photo", "upload"] },
   },
   {
     id: "code-block",
@@ -126,7 +127,7 @@ export const MARKDOWN_BLOCKS: readonly DocumentBlock[] = [
         props: { language: codeLanguageProp, filename: textProp("File name", 100), highlights: highlightsProp },
       },
     ],
-    insert: { icon: "i-lucide-code-xml", keywords: ["code", "snippet", "fence", "```"], snippet: "```ts\nconst answer = 42;\n```\n" },
+    insert: { group: "code", icon: "i-lucide-code-xml", keywords: ["code", "snippet", "fence", "```"], snippet: "```ts\nconst answer = 42;\n```\n" },
   },
   {
     id: "diagram",
@@ -135,6 +136,7 @@ export const MARKDOWN_BLOCKS: readonly DocumentBlock[] = [
     elements: [],
     variantOf: "code-block",
     insert: {
+      group: "media",
       icon: "i-lucide-git-fork",
       keywords: ["mermaid", "chart", "flowchart"],
       snippet: "```mermaid\nflowchart LR\n  A[Start] --> B[Finish]\n```\n",
