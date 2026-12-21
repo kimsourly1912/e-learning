@@ -85,7 +85,7 @@ Notes from part 6:
   Author home: courses list with `CourseStatusBadge` (Published solid, Draft outline, Unpublished muted; the badge
   shows the status word as before), then cards for the new-course form, categories, stats, reports and the certificate
   name fix. Course editor: details form, outline and exam on the left; aside (320px, from `lg`) with Publishing,
-  Cover image and Delete this draft. Outline sections, quiz questions and exam sections are bordered boxes, not
+  Cover image and Delete this draft; below `lg` they are in the Course settings dialog. Outline sections, quiz questions and exam sections are bordered boxes, not
   `UCard`. Stats: a white bordered table with an 11px uppercase header row. Reports: one bordered list; decisions get
   a green 2px left bar.
 - The courses list and the stats table stay native markup, not `UTable`: the e2e and unit tests read their rows and
@@ -106,7 +106,7 @@ Built in the group-1 pass (no new data or server call):
 - Exam: "Less than a minute left." in the exam bar when under 60 seconds.
 - Reset password: "Back to sign in" link.
 - Author pages: the sub-bar (`AuthorSubBar.vue`, in `layouts/author.vue`) with the "Author" label and tabs Courses,
-  Nickname reports, Stats.
+  Reports, Stats.
 - Author stats: three number tiles (Learners, Lesson completions, Pass rate) from the totals, above the table.
 - Leaderboard "Your place": "Continue learning" button to My learning (verified learners).
 
@@ -210,7 +210,7 @@ pass. Items marked [NEW] are behaviour the app doesn't have: skip them or flag t
   - Author right (author pages, and every page once the signed-in summary says the account is the author): "Author
     area" link instead of My learning, and the avatar. A hint set before paint picks the link (decision 0045).
 - Every page gets this same header (before part 1 the leaderboard, settings and sign-in pages had none).
-- Author pages: a white sub-bar under the header with tabs Courses, Nickname reports, Stats (2px black underline on
+- Author pages: a white sub-bar under the header with tabs Courses, Reports, Stats (2px black underline on
   active; no "Author" label since Dec 15, 2026; the tabs scroll sideways on a narrow screen). Keep the back links.
 - No footer (removed Dec 15, 2026): Nothing links the legal pages. `SiteFooter` shows only the ad consent button.
 - Main: padding 24px top, 64px bottom; 16px between cards, 24px between columns.

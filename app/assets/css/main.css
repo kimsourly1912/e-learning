@@ -46,14 +46,9 @@
   --ui-text-accent: var(--ui-color-secondary-400);
 }
 
-/* The header is sticky. isolate keeps its z-index inside the app, so dialogs and menus (added to body) stay above it;
-   the scroll padding keeps anchors and focused fields from landing under it. */
+/* The header is sticky. isolate keeps its z-index inside the app, so dialogs and menus (added to body) stay above it. */
 #__nuxt {
   isolation: isolate;
-}
-
-html {
-  scroll-padding-top: 4rem;
 }
 
 /* Signed in or not (decision 0043). While a server-rendered page hydrates, both views are in the HTML; the head
@@ -73,6 +68,13 @@ html.is-author .learner-only {
 @layer base {
   body {
     @apply bg-muted text-sm dark:bg-neutral-950;
+  }
+
+  /* Anchors and focused fields don't land under the sticky header. On the page's content and not as scroll padding on
+     html: the header's own buttons would count as out of view, and giving one its focus back (a closed dialog does)
+     would scroll the page. */
+  main * {
+    scroll-margin-top: 4rem;
   }
 
   /* Thin scroll bars everywhere (the page, text boxes, menus), in the border colour, so they don't stand out. */

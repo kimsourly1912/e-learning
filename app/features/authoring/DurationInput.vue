@@ -8,7 +8,7 @@ const props = withDefaults(defineProps<{
   legend: string;
   /** The form state key the total lives in. */
   name?: string;
-  /** For a narrow column (the lesson page's settings panel): three columns at every width, the +/- buttons stacked. */
+  /** For a narrow column (the lesson page's settings panel): three columns at every width. */
   compact?: boolean;
 }>(), { name: "durationSeconds", compact: false });
 
@@ -58,7 +58,7 @@ function setPart(part: Part, value: number | null | undefined) {
             :max="part.max"
             maxlength="2"
             :format-options="{ useGrouping: false }"
-            :orientation="compact ? 'vertical' : 'horizontal'"
+            orientation="vertical"
             class="w-full"
             :class="compact ? undefined : 'sm:w-28'"
             @update:model-value="setPart(part, $event)"

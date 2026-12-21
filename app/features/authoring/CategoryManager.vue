@@ -211,6 +211,7 @@ onMounted(load);
           >
             <UInputNumber
               v-model="editing.sortOrder"
+              orientation="vertical"
               :min="0"
               :max="10000"
               maxlength="5"

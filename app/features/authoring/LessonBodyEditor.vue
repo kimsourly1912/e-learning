@@ -4,6 +4,7 @@ import { lessonImageFileSchema } from "#shared/courses";
 import type { DocumentProblem } from "#shared/documents";
 import { useRpc } from "~/utils/rpc";
 import { documentProblemMessage } from "./messages";
+import LessonBodySkeleton from "./LessonBodySkeleton.vue";
 import { useAuthorErrors } from "./useAuthorErrors";
 
 // The body of a document lesson: one visual editor (M17, decision 0051; decision 0053). Authors never see Markdown.
@@ -21,9 +22,13 @@ const { checkUpload, report } = useAuthorErrors();
 type Mode = "loading" | "ready" | "failed";
 type CollectResult = { ok: true; markdown: string } | { ok: false };
 
-const VisualEditor = defineAsyncComponent(() => import("~/features/documents/editor/VisualEditor.vue"));
+/** The editor component, once its code is here. Loaded by `start`, not by an async component, which would leave the
+ * box empty meanwhile and say nothing when the code can't load. */
+const VisualEditor = shallowRef<typeof import("~/features/documents/editor/VisualEditor.vue")["default"] | null>(null);
 
 const mode = ref<Mode>("loading");
+/** The editor has drawn the lesson: until then the placeholder covers it. */
+const drawn = ref(false);
 const content = shallowRef<JSONContent | null>(null);
 /** How many parts of the lesson are locked (shown once, above the editor). */
 const locked = ref(0);
@@ -56,13 +61,23 @@ async function openText(text: string) {
   }
 }
 
+async function loadEditor() {
+  try {
+    return (await import("~/features/documents/editor/VisualEditor.vue")).default;
+  } catch {
+    return null;
+  }
+}
+
 async function start() {
   mode.value = "loading";
-  const result = await openText(model.value);
-  if (!result) {
+  drawn.value = false;
+  const [result, component] = await Promise.all([openText(model.value), loadEditor()]);
+  if (!result || !component) {
     mode.value = "failed";
     return;
   }
+  VisualEditor.value = component;
   content.value = result.content;
   locked.value = result.locked;
   mode.value = "ready";
@@ -157,10 +172,7 @@ onMounted(start);
 </script>
 
 <template>
-  <div
-    class="space-y-3"
-    data-testid="lesson-body-editor"
-  >
+  <div data-testid="lesson-body-editor">
     <!-- Read out at the next pause: the note appears while the author is working, it is not an alert. -->
     <div
       aria-live="polite"
@@ -168,6 +180,7 @@ onMounted(start);
     >
       <UAlert
         v-if="mode === 'ready' && locked > 0"
+        class="mb-3"
         color="info"
         variant="subtle"
         :title="locked === 1 ? 'One part of this lesson can\'t be edited here' : `${locked} parts of this lesson can't be edited here`"
@@ -176,19 +189,8 @@ onMounted(start);
       />
     </div>
 
-    <LoadingSkeleton
-      v-if="mode === 'loading'"
-      label="Opening the lesson"
-      class="space-y-4"
-      data-testid="lesson-body-loading"
-    >
-      <SkeletonPanel
-        :fields="0"
-        textarea
-      />
-    </LoadingSkeleton>
     <UAlert
-      v-else-if="mode === 'failed'"
+      v-if="mode === 'failed'"
       color="warning"
       variant="subtle"
       title="The editor couldn't load"
@@ -196,12 +198,36 @@ onMounted(start);
       :actions="[{ label: 'Try again', color: 'neutral', variant: 'outline', onClick: start }]"
       data-testid="editor-failed"
     />
-    <VisualEditor
-      v-else-if="content"
-      ref="visual"
-      :content="content"
-      :upload-image="uploadImage"
-      :autofocus="autofocus"
-    />
+    <!-- The placeholder and the editor share one grid cell. The editor draws itself underneath, unseen, and the
+         placeholder then fades out over the finished text: the box never empties and never moves. -->
+    <div
+      v-else
+      class="grid"
+    >
+      <component
+        :is="VisualEditor"
+        v-if="mode === 'ready' && VisualEditor && content"
+        ref="visual"
+        class="col-start-1 row-start-1 min-w-0"
+        :class="drawn ? undefined : 'opacity-0'"
+        :content="content"
+        :upload-image="uploadImage"
+        :autofocus="autofocus"
+        @drawn="drawn = true"
+      />
+      <Transition
+        leave-active-class="transition-opacity duration-200 ease-out motion-reduce:transition-none"
+        leave-to-class="opacity-0"
+      >
+        <LoadingSkeleton
+          v-if="!drawn"
+          label="Opening the lesson"
+          class="pointer-events-none z-10 col-start-1 row-start-1 grid min-w-0"
+          data-testid="lesson-body-loading"
+        >
+          <LessonBodySkeleton />
+        </LoadingSkeleton>
+      </Transition>
+    </div>
   </div>
 </template>

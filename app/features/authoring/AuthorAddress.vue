@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import type { AddressInfo } from "./address";
 
-// The address of a course or lesson, read only, with Copy and Open. The author never types it: it is made from the
-// row's id (decision 0054). Until the course is published the public page answers 404, so the box says when it goes
+// Copy and Open for the address of a course or lesson. The address itself isn't shown (it is long and made of ids) and
+// the author never types it (decision 0054). Until the course is published the public page answers 404, so a line says when it goes
 // live; Open is left off where the address would not open yet.
 
-const props = defineProps<{ address: AddressInfo; label?: string }>();
+const props = defineProps<{ address: AddressInfo; label?: string; /** The buttons sit beside the label, not under it. */ inline?: boolean }>();
 
 const toast = useToast();
 const origin = useRequestURL().origin;
@@ -16,7 +16,8 @@ async function copy() {
     await navigator.clipboard.writeText(url.value);
     toast.add({ title: "Address copied" });
   } catch {
-    toast.add({ title: "Couldn't copy the address. Select it and copy it by hand.", color: "warning" });
+    // The address shows only here, so it can still be copied by hand.
+    toast.add({ title: "Couldn't copy the address. Copy it by hand:", description: url.value, color: "warning", ui: { description: "break-all" } });
   }
 }
 </script>
@@ -26,16 +27,11 @@ async function copy() {
     class="space-y-1.5"
     data-testid="author-address"
   >
-    <p class="text-sm font-medium">
-      {{ label ?? "Address" }}
-    </p>
-    <div class="flex items-center gap-2">
-      <p
-        class="min-w-0 flex-1 break-all border border-default bg-muted px-2.5 py-1.5 text-sm"
-        data-testid="author-address-url"
-      >
-        {{ url }}
+    <div :class="inline ? 'flex flex-wrap items-center justify-between gap-2' : 'space-y-1.5'">
+      <p class="text-sm font-medium">
+        {{ label ?? "Address" }}
       </p>
+      <div class="flex flex-wrap items-center gap-2">
       <UButton
         color="neutral"
         variant="outline"
@@ -57,13 +53,14 @@ async function copy() {
         label="Open"
         data-testid="author-address-open"
       />
+      </div>
     </div>
     <p
       v-if="!address.live"
       class="text-xs text-muted"
       data-testid="author-address-note"
     >
-      This address goes live when you publish the course.
+      It goes live when you publish the course.
     </p>
   </div>
 </template>

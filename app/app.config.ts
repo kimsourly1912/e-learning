@@ -18,5 +18,32 @@ export default defineAppConfig({
     select: {
       defaultVariants: { size: "lg" },
     },
+    // A horizontal alert's buttons drop under the text when there is no room for both, instead of squeezing the text.
+    // max-w-full lets two buttons wrap as well.
+    alert: {
+      variants: {
+        orientation: {
+          horizontal: {
+            root: "flex-wrap",
+            wrapper: "basis-48 sm:basis-80",
+            actions: "max-w-full",
+          },
+        },
+      },
+    },
+    // The close button has its own place beside the title and description (Nuxt UI puts it on top of them).
+    modal: {
+      slots: {
+        // shrink-0: long content scrolls in the body and never squeezes the header or footer out of their padding.
+        header: "shrink-0 items-start gap-3",
+        footer: "shrink-0",
+        wrapper: "min-w-0 flex-1 self-center",
+        close: "static shrink-0",
+      },
+    },
+    prose: {
+      // Inline code wraps like the text around it: a long file path no longer runs off a narrow screen.
+      code: { base: "inline break-words" },
+    },
   },
 });

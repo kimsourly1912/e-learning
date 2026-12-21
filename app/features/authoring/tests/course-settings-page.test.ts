@@ -142,7 +142,10 @@ describe("course settings", () => {
     expect(wrapper.text()).not.toMatch(/slug/i);
     const box = wrapper.get("[data-testid=author-address]");
     expect(box.text()).toContain("Course address");
-    expect(box.get("[data-testid=author-address-url]").text()).toContain(`/courses/${COURSE_ID}`);
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    await box.get("[data-testid=author-address-copy]").trigger("click");
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining(`/courses/${COURSE_ID}`));
     expect(box.get("[data-testid=author-address-note]").text()).toContain("goes live when you publish the course");
     expect(box.find("[data-testid=author-address-open]").exists()).toBe(false);
   });

@@ -82,6 +82,9 @@ UForm validates asynchronously. In a component test, `await wrapper.get("form").
 - Confirm: an action that removes, deletes or hides something asks first with `useConfirm()` (`~/utils/confirm`),
   which opens `ConfirmDialog` in a `UModal` and resolves true only on its action button. Never `window.confirm`,
   `alert` or `prompt`. Name the thing in the description and the action on the button ("Remove lesson").
+- Narrow screens: `app.config.ts` handles these for every screen, so don't repeat them. A `UAlert` with
+  `orientation="horizontal"` drops its buttons under the text when both don't fit, a `UModal`'s close button sits
+  beside the title (never on top of it), and inline code in a lesson wraps.
 
 ## Components
 
@@ -93,7 +96,7 @@ the installed version (`node_modules/@nuxt/ui/dist/runtime/components/<Name>.vue
 | --- | --- | --- |
 | Button, button-styled link | `UButton` (`to=` for a link) | `<button>`, a `NuxtLink` dressed as a button |
 | Text, email, password, search | `UInput` in a `UFormField` | `<input>` |
-| Number | `UInputNumber` | `<input type="number">` |
+| Number | `UInputNumber orientation="vertical"` (up and down arrows on the right) | `<input type="number">` |
 | Choice from a list | `USelect`, `URadioGroup`, `UCheckbox(Group)`, `USwitch` | `<select>`, raw radios and checkboxes |
 | Long text / rich text | `UTextarea` / `UEditor` | `<textarea>`, contenteditable |
 | Form | `UForm` (see Forms) | `<form>` |
@@ -102,7 +105,7 @@ the installed version (`node_modules/@nuxt/ui/dist/runtime/components/<Name>.vue
 | Progress bar | `UProgress` (`color="secondary"` for the orange fill) | a `<div>` with a width |
 | Dialog, confirm | `UModal`; `useConfirm()` for a yes/no before a remove | `<dialog>`, a fixed overlay, `window.confirm` |
 | Menu | `UDropdownMenu` | a hand-built popover |
-| Tabs | `UTabs` | buttons that toggle a ref |
+| Tabs | `PageTabs` (`UTabs` inside `TabScroller`: scrolls to the active tab, arrows when tabs are hidden); links to pages go in a `TabScroller` | a bare `UTabs`, which cuts names short on a narrow screen; buttons that toggle a ref |
 | Icon | `UIcon name="i-lucide-…"` | inline `<svg>` (except a logo or illustration) |
 | Divider | `USeparator` | `<hr>`, a bordered empty div |
 | Loading placeholder | `USkeleton` | a pulsing div |
@@ -181,6 +184,8 @@ Weights: `font-medium` and `font-semibold`; `font-normal` only to undo a parent'
   the semantic token. The only exception is media: the video player's `bg-black` / `text-white`.
 - **`dark:` classes.** A token that looks wrong in dark mode is fixed once under `.dark` in `main.css`.
 - **Rounded corners, shadows, gradients** (`rounded-lg`, `shadow-sm`, `bg-gradient-*`). `--ui-radius` is 0.
+  One exception: the fade (`mask-l-from-*`, `mask-r-from-*`) in `TabScroller`, which says more tabs are hidden
+  there.
   `rounded-full` only for circular avatars.
 - **Other colours** (blue, purple, emerald…), `font-bold`/`font-light`, other font families.
 - **`style="…"`** for anything a class can do. `:style` is fine for a computed value (a progress width, a preset

@@ -180,27 +180,32 @@ onMounted(load);
                   </div>
                 </template>
               </CoverImage>
-              <div class="min-w-0 flex-1">
-                <!-- The link's after: box covers the row, so the whole row opens the course. -->
-                <NuxtLink
-                  :to="`/author/courses/${course.id}`"
-                  class="font-medium break-words after:absolute after:inset-0 hover:underline"
-                >
-                  {{ course.title }}
-                </NuxtLink>
-                <p class="truncate text-xs text-muted sm:text-sm">
-                  {{ courseHref(course.id) }}
-                </p>
+              <!-- On a narrow screen the badges go under the title. -->
+              <div class="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+                <div class="min-w-0 sm:flex-1">
+                  <!-- The link's after: box covers the row, so the whole row opens the course. -->
+                  <NuxtLink
+                    :to="`/author/courses/${course.id}`"
+                    class="font-medium break-words after:absolute after:inset-0 hover:underline"
+                  >
+                    {{ course.title }}
+                  </NuxtLink>
+                  <p class="truncate text-xs text-muted sm:text-sm">
+                    {{ courseHref(course.id) }}
+                  </p>
+                </div>
+                <div class="flex shrink-0 flex-wrap items-center gap-2">
+                  <UBadge
+                    v-if="course.hasUpdate"
+                    variant="subtle"
+                    color="info"
+                    data-testid="course-has-update"
+                  >
+                    Update in progress
+                  </UBadge>
+                  <CourseStatusBadge :status="course.status" />
+                </div>
               </div>
-              <UBadge
-                v-if="course.hasUpdate"
-                variant="subtle"
-                color="info"
-                data-testid="course-has-update"
-              >
-                Update in progress
-              </UBadge>
-              <CourseStatusBadge :status="course.status" />
               <UIcon
                 name="i-lucide-chevron-right"
                 class="size-4 shrink-0 text-muted"
