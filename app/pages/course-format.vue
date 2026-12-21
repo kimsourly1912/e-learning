@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ApiKeyGuide, API_KEY_GUIDE_PATH } from "~/features/api-keys";
 import { COURSE_FORMAT_DOWNLOADS, CourseCheckBox, EXAMPLE_FILES, example, limitLines, manifest } from "~/features/course-format";
 
 // The public course file format (M19, decision 0056), for authors and for the AI agents that write courses for them.
@@ -35,6 +36,12 @@ const limits = limitLines(manifest.limits);
           to="/author"
           class="underline"
         >author area</NuxtLink>.
+        To send a course from an AI agent or a terminal instead, see
+        <NuxtLink
+          :to="API_KEY_GUIDE_PATH"
+          class="underline"
+          data-testid="course-format-guide-link"
+        >Use an API key</NuxtLink>.
         For a single lesson, see the
         <NuxtLink
           to="/lesson-format"
@@ -249,5 +256,7 @@ const limits = limitLines(manifest.limits);
       </p>
       <CourseCheckBox />
     </section>
+
+    <ApiKeyGuide />
   </UContainer>
 </template>

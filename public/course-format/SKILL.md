@@ -17,6 +17,8 @@ can do nothing else: it can't publish, discard an update, delete, edit single le
 - The author makes keys on the API keys page. A key starts with `el_`, lasts 7, 30, 90 days, and
   may be allowed to replace courses or not.
 - Send it only as `Authorization: Bearer $ELEARNING_API_KEY`, only to https://learn.angder.app.
+- This file names https://learn.angder.app. If the author gave you this file from another address (for example a staging site), use
+  that address in every URL below instead, and send the key only there. Never send it to any other address.
 
 ## Steps
 

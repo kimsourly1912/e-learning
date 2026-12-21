@@ -6,6 +6,7 @@ import type { ApiKeyExpiryDays, ApiKeyScope } from "#shared/api-keys";
 import { apiKeyCreateInputSchema } from "#shared/contracts/api-key";
 import type { ApiKeyCreated, ApiKeyView } from "#shared/contracts/api-key";
 import { rpcErrorCode, rpcRequestId, useRpc } from "~/utils/rpc";
+import { API_KEY_GUIDE_PATH } from "./guide";
 import { CREATE_UNCONFIRMED_MESSAGE, EXPIRY_ITEMS, KEY_SHOWN_ONCE_TEXT, SIGN_IN_AGAIN_CODES, apiKeyErrorMessage } from "./messages";
 
 // "Create API key" (M22, decision 0058), in two steps inside one dialog: the form, then the new key, shown once.
@@ -170,6 +171,20 @@ async function copyKey() {
           :title="KEY_SHOWN_ONCE_TEXT"
           data-testid="api-key-once-warning"
         />
+        <!-- A new tab, so this page and the key in it stay. Only a path goes in the link, never the key. -->
+        <NuxtLink
+          :to="API_KEY_GUIDE_PATH"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="inline-flex items-center gap-1 text-sm underline"
+          data-testid="api-key-guide-link"
+        >
+          How to use this key (opens in a new tab)
+          <UIcon
+            name="i-lucide-external-link"
+            class="size-4"
+          />
+        </NuxtLink>
       </div>
 
       <UForm
@@ -223,7 +238,7 @@ async function copyKey() {
             v-model="state.replaceDrafts"
             :disabled="saving"
             label="Replace drafts"
-            description="Can overwrite the lessons, quizzes and exam questions of a draft."
+            description="Overwrites a draft. On a published course, fills its private update, which you still review and publish."
             data-testid="api-key-scope-replace"
           />
         </fieldset>
