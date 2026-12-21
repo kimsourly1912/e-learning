@@ -238,7 +238,7 @@ async function copyKey() {
             v-model="state.replaceDrafts"
             :disabled="saving"
             label="Replace drafts"
-            description="Can overwrite the lessons, quizzes and exam questions of a draft."
+            description="Overwrites a draft. On a published course, fills its private update, which you still review and publish."
             data-testid="api-key-scope-replace"
           />
         </fieldset>

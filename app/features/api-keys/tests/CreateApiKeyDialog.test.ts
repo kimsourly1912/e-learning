@@ -89,7 +89,8 @@ describe("CreateApiKeyDialog form", () => {
     const replace = byId("api-key-scope-replace") as HTMLElement;
     expect(replace.getAttribute("aria-checked")).toBe("false");
     expect(document.body.textContent).toContain("Always on");
-    expect(document.body.textContent).toContain("overwrite");
+    expect(document.body.textContent).toContain("Overwrites a draft");
+    expect(document.body.textContent).toContain("private update, which you still review and publish");
   });
 
   it("sends the name, 30 days and no extra scope by default", async () => {
