@@ -5,6 +5,7 @@ import { API_KEY_EXPIRY_DEFAULT_DAYS, API_KEY_NAME_MAX } from "#shared/api-keys"
 import type { ApiKeyExpiryDays, ApiKeyScope } from "#shared/api-keys";
 import { apiKeyCreateInputSchema } from "#shared/contracts/api-key";
 import type { ApiKeyCreated, ApiKeyView } from "#shared/contracts/api-key";
+import { REAUTH_QUERY } from "~/features/auth";
 import { rpcErrorCode, rpcRequestId, useRpc } from "~/utils/rpc";
 import { API_KEY_GUIDE_PATH } from "./guide";
 import { CREATE_UNCONFIRMED_MESSAGE, EXPIRY_ITEMS, KEY_SHOWN_ONCE_TEXT, SIGN_IN_AGAIN_CODES, apiKeyErrorMessage } from "./messages";
@@ -40,7 +41,7 @@ const copied = ref<"yes" | "failed" | null>(null);
 let copiedTimer: ReturnType<typeof setTimeout> | undefined;
 
 const needsSignIn = computed(() => errorCode.value !== null && SIGN_IN_AGAIN_CODES.includes(errorCode.value));
-const signInTarget = computed(() => ({ path: "/sign-in", query: { returnTo: route.path } }));
+const signInTarget = computed(() => ({ path: "/sign-in", query: { returnTo: route.path, ...REAUTH_QUERY } }));
 
 function forgetKey() {
   shownKey.value = null;

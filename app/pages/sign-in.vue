@@ -4,14 +4,20 @@ import type * as v from "valibot";
 import { signInSchema } from "#shared/auth";
 import { safeReturnPath } from "#shared/utils/return-path";
 import { needsFullPageLoad } from "#shared/utils/player-pages";
-import { AuthCard, authClient, authErrorMessage, googleSignInErrorMessage, setSignedIn } from "~/features/auth";
+import { AuthCard, authClient, authErrorMessage, googleSignInErrorMessage, REAUTH_QUERY, setSignedIn } from "~/features/auth";
 
+definePageMeta({ middleware: "guest" });
 useSeoMeta({ title: "Sign in · E-learning", robots: "noindex" });
 
 const route = useRoute();
 // Only a path on this site; anything else returns to the home page.
 const returnTo = computed(() => safeReturnPath(route.query.returnTo));
 const withReturn = (path: string) => `${path}?returnTo=${encodeURIComponent(returnTo.value)}`;
+
+// Signing in again while signed in (deleting the account, making an API key). Kept on the links that lead back here, so
+// the guest middleware lets them through.
+const reauthQuery = computed(() => (route.query.reauth ? new URLSearchParams(REAUTH_QUERY).toString() : ""));
+const resetHref = computed(() => (reauthQuery.value ? `/reset-password?${reauthQuery.value}` : "/reset-password"));
 
 const state = reactive({ email: "", password: "" });
 const busy = ref(false);
@@ -38,7 +44,7 @@ async function signInWithGoogle() {
     provider: "google",
     callbackURL: returnTo.value,
     // Better Auth adds ?error=<code> to this URL when Google sign-in fails.
-    errorCallbackURL: withReturn("/sign-in"),
+    errorCallbackURL: withReturn("/sign-in") + (reauthQuery.value && `&${reauthQuery.value}`),
   });
   if (result.error) {
     busy.value = false;
@@ -94,7 +100,7 @@ async function signInWithGoogle() {
         <!-- Full page load: the reset page carries its own CSP (Turnstile). -->
         <template #hint>
           <a
-            href="/reset-password"
+            :href="resetHref"
             class="text-muted hover:text-default"
           >Forgot password?</a>
         </template>

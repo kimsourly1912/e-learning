@@ -51,6 +51,7 @@ Updated 2026-12-21 (API key guide). Under 12 KB. Record up to M11 is in
   setup list and restore runbook. Nonce CSP on ad pages while `NUXT_PUBLIC_ADSENSE_CLIENT` is set, `noindex` unless
   `NUXT_SEARCH_INDEXING=true`, `/ads.txt`, backup Worker (`server/backup/`), `deploy-production.yml`. `/privacy`,
   `/terms`, one `AdUnit` per page. e2e never resolves Google's ad hosts. Specs: `launch.spec.ts`, `smoke.spec.ts`.
+- **Route guards:** `app/middleware/` (0060).
 - **Header:** sticky; menu below `md` (0043, 0045).
 - **Redesign:** done (every screen), dark mode (0042), confirm modals, page-shaped skeletons. `me.summary` and its UI
   (0041, `app/features/me`, e2e `signed-in-ui.spec.ts`). Still skipped: QR panel and course box on verify.

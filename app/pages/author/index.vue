@@ -11,7 +11,7 @@ import { useConfirmDiscard } from "~/utils/author-leave";
 // opens the form in a dialog from the header, and the stats and reports links give way to the sub-bar's tabs.
 // The server allows only the author; this page only explains its answer.
 
-definePageMeta({ layout: "author" });
+definePageMeta({ layout: "author", middleware: "signed-in" });
 useSeoMeta({ title: "Author · E-learning", robots: "noindex" });
 
 const { report, messageFor } = useAuthorErrors();

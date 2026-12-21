@@ -247,6 +247,8 @@ test("done when: sign up, study, pass a quiz, pass the exam and open the verify 
     expect(signUp.status()).toBe(200);
     // The verification email isn't sent here: certificates wait for a verified email, so verify it the way a click would.
     verifyEmailLocally(email);
+    // Signing up also signs in, and /sign-in opens for a visitor only (decision 0060).
+    await learnerContext.clearCookies();
   } else {
     await seedLearner(email, password);
   }

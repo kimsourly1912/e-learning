@@ -44,7 +44,7 @@ import { rpcErrorCode, rpcPoolShortfall, useRpc } from "~/utils/rpc";
 // update, so each answer's version is taken before the next course-level save. `liveVersion` is for Start update,
 // Unpublish, Publish again and Delete, which act on the published course.
 
-definePageMeta({ layout: "author" });
+definePageMeta({ layout: "author", middleware: "signed-in" });
 useSeoMeta({ title: "Edit course · E-learning", robots: "noindex" });
 
 const route = useRoute();

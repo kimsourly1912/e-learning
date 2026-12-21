@@ -11,7 +11,7 @@ import { rpcErrorCode, useRpc } from "~/utils/rpc";
 // the exam is open, the questions (fixed and shuffled at the start), the deadline, the grade and the certificate.
 // This page shows the state the server sends and reads the exam again whenever the server says a try changed.
 
-definePageMeta({ layout: "learn" });
+definePageMeta({ layout: "learn", middleware: "signed-in" });
 useSeoMeta({ robots: "noindex" });
 
 const route = useRoute();

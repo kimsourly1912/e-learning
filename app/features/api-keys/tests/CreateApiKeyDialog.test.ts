@@ -131,7 +131,7 @@ describe("CreateApiKeyDialog form", () => {
     await mountDialog();
     await fillAndCreate();
     expect(byId("api-key-create-error")?.textContent).toMatch(/sign in again/i);
-    expect(byId("api-key-sign-in-link")?.getAttribute("href")).toMatch(/^\/sign-in\?returnTo=/);
+    expect(byId("api-key-sign-in-link")?.getAttribute("href")).toMatch(/^\/sign-in\?returnTo=.*&reauth=1$/);
     expect(byId("api-key-shown")).toBeNull();
   });
 

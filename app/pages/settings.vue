@@ -10,6 +10,7 @@ import { showSavedProfile } from "~/features/me";
 import { AvatarPicker, profileErrorMessage } from "~/features/profiles";
 import { rpcErrorCode, rpcRequestId, useRpc } from "~/utils/rpc";
 
+definePageMeta({ middleware: "signed-in" });
 useSeoMeta({ title: "Settings · E-learning", robots: "noindex" });
 
 const toast = useToast();

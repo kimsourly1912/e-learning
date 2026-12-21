@@ -3,6 +3,7 @@ import { flushPromises } from "@vue/test-utils";
 import { ORPCError } from "@orpc/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent } from "vue";
+import { setSignedIn } from "~/features/auth";
 import LessonPage from "~/pages/author/courses/[id]/lessons/[lessonId].vue";
 
 const rpc = vi.hoisted(() => ({ lesson: { get: vi.fn(), update: vi.fn(), previewDocument: vi.fn() }, question: { list: vi.fn() } }));
@@ -12,6 +13,8 @@ mockNuxtImport("useToast", () => () => toast);
 
 beforeEach(() => {
   vi.resetAllMocks();
+  // These pages need an account (the signed-in middleware).
+  setSignedIn(true);
 });
 
 const lesson = {

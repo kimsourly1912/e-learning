@@ -2,7 +2,7 @@
 import { CourseUpdateBanner, ExamQuestionPool, useCourseUpdateGate } from "~/features/authoring";
 import { useAuthorLeaveGuard } from "~/utils/author-leave";
 
-definePageMeta({ layout: "author" });
+definePageMeta({ layout: "author", middleware: "signed-in" });
 useSeoMeta({ title: "Final exam · E-learning", robots: "noindex" });
 const route = useRoute();
 const courseId = computed(() => String(route.params.id));

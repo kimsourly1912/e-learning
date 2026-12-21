@@ -1,6 +1,7 @@
 import { mockNuxtImport, mountSuspended } from "@nuxt/test-utils/runtime";
 import { flushPromises } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { setSignedIn } from "~/features/auth";
 import CoursePage from "~/pages/author/courses/[id]/index.vue";
 import CoverPanel from "../CoverPanel.vue";
 import NewCourseForm from "../NewCourseForm.vue";
@@ -49,6 +50,8 @@ function courseView(status: "draft" | "published", update: UpdateInfo | null = n
 
 beforeEach(() => {
   vi.resetAllMocks();
+  // These pages need an account (the signed-in middleware).
+  setSignedIn(true);
   rpc.category.list.mockResolvedValue([]);
 });
 

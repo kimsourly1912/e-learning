@@ -3,6 +3,7 @@ import { flushPromises } from "@vue/test-utils";
 import { ORPCError } from "@orpc/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent } from "vue";
+import { setSignedIn } from "~/features/auth";
 import type { Editor } from "@tiptap/core";
 import { LessonFileTools } from "~/features/authoring";
 import LessonPage from "~/pages/author/courses/[id]/lessons/[lessonId].vue";
@@ -39,6 +40,8 @@ beforeEach(() => {
 const TooltipStub = defineComponent({ inheritAttrs: false, render() { return this.$slots.default?.(); } });
 
 async function open(view: object = lesson) {
+  // The page needs an account (the signed-in middleware).
+  setSignedIn(true);
   rpc.lesson.get.mockResolvedValue(view);
   const wrapper = await mountSuspended(LessonPage, { ...{ route: `/author/courses/22222222-2222-4222-8222-222222222222/lessons/${LESSON_ID}` }, global: { stubs: { UTooltip: TooltipStub } } });
   await flushPromises();

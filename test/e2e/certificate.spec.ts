@@ -33,6 +33,8 @@ test("done when: pass the exam, download the PDF, scan its QR and land on a vali
   test.setTimeout(240_000);
   const suffix = `c${Date.now().toString(36)}`;
   const first = await publishExamCourse(page, goto, suffix);
+  // Another author publishes the second course: /sign-in opens for a visitor only (decision 0060).
+  await page.context().clearCookies();
   const second = await publishExamCourse(page, goto, `${suffix}b`);
   const password = "learner password long enough";
   const email = `cert-learner-${suffix}@example.com`;
