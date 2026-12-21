@@ -37,6 +37,17 @@ describe("API keys page", () => {
     expect(wrapper.find("[data-testid=api-key-open]").exists()).toBe(true);
   });
 
+  it("always shows the link to the guide: empty, with keys and after a failed load", async () => {
+    rpc.apiKey.list.mockResolvedValueOnce([]);
+    expect((await openPage()).get("[data-testid=api-keys-guide-link]").attributes("href")).toBe("/course-format#use-an-api-key");
+    rpc.apiKey.list.mockResolvedValueOnce([key({})]);
+    expect((await openPage()).get("[data-testid=api-keys-guide-link]").attributes("href")).toBe("/course-format#use-an-api-key");
+    rpc.apiKey.list.mockRejectedValueOnce(new ORPCError("INTERNAL_SERVER_ERROR", { status: 500 }));
+    const failed = await openPage();
+    expect(failed.find("[data-testid=api-keys-load-error]").exists()).toBe(true);
+    expect(failed.find("[data-testid=api-keys-guide-link]").exists()).toBe(true);
+  });
+
   it("lists the keys, and labels an expired one that is still listed", async () => {
     rpc.apiKey.list.mockResolvedValue([key({ id: "a", name: "Fresh" }), key({ id: "b", name: "Stale", expiresAt: Date.now() - DAY })]);
     const wrapper = await openPage();

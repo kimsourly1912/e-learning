@@ -1,6 +1,6 @@
 # Current state
 
-Last update: M23 UI fixes (2026-12-19). Under 12 KB. The record up to M11 is in
+Updated 2026-12-21 (API key guide). Under 12 KB. Record up to M11 is in
 [history.md](history.md), an archive: grep it only for old detail.
 
 ## Built
@@ -81,7 +81,7 @@ Last update: M23 UI fixes (2026-12-19). Under 12 KB. The record up to M11 is in
   the Final exam tab, `GetCertificate`. Spec: `optional-exam.spec.ts`.
 - **API keys (M22):** [0058](decisions/0058-api-keys-for-course-import.md). Better Auth api-key plugin; scopes
   `course:import` and `course:replace`; 7/30/90 days; 5 keys; `POST /api/v1/courses/{import,replace}` with a Bearer
-  key; `course.replaceFromFile`. UI: `/author/api-keys` (`app/features/api-keys`; the shown key is cleared on every close), `ReplaceFromFileDialog`. Spec: `api-keys.spec`.
+  key; `course.replaceFromFile`. UI: `/author/api-keys` (`app/features/api-keys`; shown key cleared on close), `ReplaceFromFileDialog`. Guide `ApiKeyGuide` at `/course-format#use-an-api-key` (uses `siteUrl`); SKILL.md and llms.txt stay static. Spec: `api-keys.spec`.
 - **Private updates (M23):** [0050](decisions/0050-review-private-course-updates-before-publishing.md),
   [0059](decisions/0059-private-course-updates-in-update-tables.md). A course that has left draft is edited only in its
   update (`course_updates`, `update_*`, same ids): `courseUpdate.*`. UI: read-only course + Start update,
@@ -97,14 +97,14 @@ Last update: M23 UI fixes (2026-12-19). Under 12 KB. The record up to M11 is in
 3. M12 on staging: two accounts on both boards; report and reset a nickname. Review 0033 to 0035.
 4. M13 on staging: delete a test account with a certificate; open its verify link. Review 0036.
 5. Earlier staging checks and reviews, if not done: [history.md](history.md).
-6. M14: everything in [launch.md](launch.md) (production resources, secrets, legal texts; ads stay off, M20),
+6. M14: everything in [launch.md](launch.md) (production resources, secrets, legal texts; ads off, M20),
    then one backup restore.
 7. M15 and M16 on staging: the CPU checks (warm render under 30 ms, cold under 150 ms, preview under 300 ms). Then
    open a reading signed out by its address; see [open-questions.md](open-questions.md).
-8. M17 on staging: edit the real lessons visually and compare the Markdown; try a phone and a screen reader.
+8. M17 on staging: edit real lessons visually, compare the Markdown; try a phone and a screen reader.
 9. M18 on staging: export a real lesson, edit it with an agent, import it; run the check from `curl`. Review 0052.
 10. M19 on staging: the three checks in [verification.md](verification.md#m19-staging-checks-the-owner) (`pnpm course:largest`).
-    Review 0056 and the course file defaults in [open-questions.md](open-questions.md).
+    Review 0056 and the defaults in [open-questions.md](open-questions.md).
 11. M21 on staging: turn the exam off on a course, finish it, press Get certificate, open the verify link.
 
 ## Known gaps and notes
@@ -124,12 +124,12 @@ Rules and traps:
 - `profiles.certificate_name` has only a length check in SQL; `certificates.full_name` has the Latin rule.
 - e2e helpers write the local D1 file with their own short SQLite transaction (`test/e2e/author-helpers.ts`). A Worker
   write inside it (about 0.2 ms) can fail with 500 `SQLITE_BUSY`: rare, CI's retry covers it. Test-only.
-- e2e specs import `test` from `test/e2e/fixtures.ts` (per-test `cf-connecting-ip`).
-- Small races, accepted: a double quiz submit saves two tries (pays once).
-- Not run in CI: Google sign-in, real email, real YouTube.
-- Settings doesn't show the certificate name (exam page sets it). Document videos have no thumbnail.
-- M16: format 1 trees in R2 are left unread. An M15 reading with the placeholder image text loses that image on rebuild.
-- M18: body problems have no line number yet (open-questions.md).
+- e2e specs import `test` from `test/e2e/fixtures.ts`.
+- Accepted race: a double quiz submit saves two tries (pays once).
+- Not in CI: Google sign-in, real email, real YouTube.
+- Settings hides the certificate name (exam page sets it). Document videos have no thumbnail.
+- M16: format 1 trees in R2 are left unread. An M15 reading with placeholder image text loses that image on rebuild.
+- M18: body problems have no line number (open-questions.md).
 
 ## Next
 

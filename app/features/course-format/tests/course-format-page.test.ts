@@ -37,6 +37,15 @@ describe("/course-format", () => {
     expect(wrapper.get("[data-testid=course-format-example]").text()).toContain('"format": "course/v1"');
   });
 
+  it("has the Use an API key guide with its own anchor, linked from the top, with the site's own address in the commands", async () => {
+    const wrapper = await open();
+    expect(wrapper.get("[data-testid=course-format-guide-link]").attributes("href")).toBe("/course-format#use-an-api-key");
+    expect(wrapper.get("h2#use-an-api-key").text()).toBe("Use an API key");
+    const commands = wrapper.findAll("[data-testid=guide-code]").map((block) => block.text()).join("\n");
+    expect(commands).toContain("/api/v1/courses/import");
+    expect(commands).not.toContain("learn.angder.app");
+  });
+
   it("lists every problem code with its fix, the three lesson types and the limits", async () => {
     const wrapper = await open();
     for (const problem of manifest.problems) expect(wrapper.get(`[data-testid=course-format-problem-${problem.code}]`).text()).toContain(problem.fix);

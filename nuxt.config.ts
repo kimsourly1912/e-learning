@@ -52,6 +52,7 @@ export default defineNuxtConfig({
         "lucide:circle-check",
         "lucide:circle-x",
         "lucide:triangle-alert",
+        "lucide:external-link",
         "lucide:eye",
         "lucide:eye-off",
         "lucide:minus",

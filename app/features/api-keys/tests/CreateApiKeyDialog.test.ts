@@ -64,6 +64,20 @@ function pageHoldsKey() {
   return document.body.innerHTML.includes(KEY) || (document.body.textContent ?? "").includes(KEY) || values.some((value) => value.includes(KEY));
 }
 
+describe("CreateApiKeyDialog guide link", () => {
+  it("links the guide in a new tab next to the shown key, with a path only (the key goes nowhere)", async () => {
+    rpc.apiKey.create.mockResolvedValue(createdKey());
+    await mountDialog();
+    expect(byId("api-key-guide-link")).toBeNull();
+    await fillAndCreate();
+    const link = byId("api-key-guide-link") as HTMLAnchorElement;
+    expect(link.getAttribute("href")).toBe("/course-format#use-an-api-key");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toContain("noopener");
+    expect(link.outerHTML).not.toContain(KEY);
+  });
+});
+
 describe("CreateApiKeyDialog form", () => {
   it("starts with 30 days chosen, Import as new draft on and disabled, and Replace drafts off with one line about overwriting", async () => {
     await mountDialog();

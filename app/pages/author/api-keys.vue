@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { API_KEY_MAX_ACTIVE } from "#shared/api-keys";
 import type { ApiKeyView } from "#shared/contracts/api-key";
-import { ApiKeyList, CreateApiKeyDialog, apiKeyErrorMessage } from "~/features/api-keys";
+import { API_KEY_GUIDE_PATH, ApiKeyList, CreateApiKeyDialog, apiKeyErrorMessage } from "~/features/api-keys";
 import { useAuthorErrors } from "~/features/authoring";
 import { useConfirm } from "~/utils/confirm";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
@@ -94,6 +94,20 @@ onMounted(load);
         </UButton>
       </template>
     </AuthorPageHeader>
+
+    <p class="-mt-3 mb-6 text-sm">
+      <NuxtLink
+        :to="API_KEY_GUIDE_PATH"
+        class="inline-flex items-center gap-1 underline"
+        data-testid="api-keys-guide-link"
+      >
+        <UIcon
+          name="i-lucide-book-open"
+          class="size-4"
+        />
+        How to use an API key
+      </NuxtLink>
+    </p>
 
     <LoadingSkeleton
       v-if="loading"
