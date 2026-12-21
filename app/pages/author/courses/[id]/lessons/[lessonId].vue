@@ -14,6 +14,7 @@ import {
   FilePickButton,
   LESSON_TYPE_ICONS,
   LessonBodyEditor,
+  LessonPageSkeleton,
   LessonPreview,
   LessonReadOnlyView,
   LessonFileTools,
@@ -25,6 +26,7 @@ import {
   lessonEditFormSchema,
   missingImageNumbers,
   missingImageSrcs,
+  readLessonLink,
   useAuthorErrors,
   useCourseUpdateGate,
 } from "~/features/authoring";
@@ -39,7 +41,7 @@ import { rpcErrorCode, useRpc } from "~/utils/rpc";
 //
 // Layout (writing first, its own `lesson-editor` layout with no site navigation): the page's header stays at the top
 // with the back link, the lesson's name, the save state and Save (also Ctrl/Cmd+S). Under it is the text. The lesson's
-// fields (title, address, description, time, PDF) are in the settings panel: a column on the right on a wide screen, which
+// fields (title, address, description, time, PDF) and its file (export, import) are in the settings panel: a column on the right on a wide screen, which
 // the author can hide, and a dialog opened from the header on a narrow one.
 
 definePageMeta({ layout: "lesson-editor", middleware: "signed-in" });
@@ -52,6 +54,8 @@ const { checkUpload, report, messageFor } = useAuthorErrors();
 const toast = useToast();
 
 const lesson = ref<LessonView | null>(null);
+/** What the link here said about the lesson, for the placeholder's shape only. */
+const linkHint = readLessonLink(useRouter().options.history.state);
 const blocked = ref<string | null>(null);
 const saving = ref(false);
 const uploading = ref(false);
@@ -83,7 +87,7 @@ const panelOpen = ref(true);
 const dialogOpen = ref(false);
 const settingsShown = computed(() => (wide.value ? panelOpen.value : dialogOpen.value));
 const [DefineFields, LessonFields] = createReusableTemplate();
-const [DefinePdf, LessonPdf] = createReusableTemplate();
+const [DefineFiles, LessonFiles] = createReusableTemplate();
 const SETTINGS_FIELDS = new Set(["title", "description", "durationSeconds"]);
 
 function toggleSettings() {
@@ -151,19 +155,19 @@ async function leaveToCourse() {
 const liveLesson = ref<LessonView | null>(null);
 
 async function load() {
-  await gate.load();
+  // Both at once: the lesson is read the same way whether or not it can be edited. It is shown only when both are
+  // known, so the page is drawn in one step.
+  const [, read] = await Promise.allSettled([gate.load(), useRpc().lesson.get({ id: lessonId })]);
   if (gate.needsUpdate.value) {
-    // No update yet: the lesson is shown as learners see it, read-only (the server allows reading it).
-    try {
-      liveLesson.value = await useRpc().lesson.get({ id: lessonId });
-    } catch {
-      // The notice above still says how to get to an editor; a lesson that can't be read is not worth an error here.
-    }
+    // No update yet: the lesson is shown as learners see it, read-only (the server allows reading it). If it can't be
+    // read, the notice above still says how to get to an editor, which is not worth an error here.
+    if (read.status === "fulfilled") liveLesson.value = read.value;
     return;
   }
-  try {
-    fill(await useRpc().lesson.get({ id: lessonId }));
-  } catch (error) {
+  if (read.status === "fulfilled") {
+    fill(read.value);
+  } else {
+    const error: unknown = read.reason;
     const code = rpcErrorCode(error);
     if (code === "FORBIDDEN" || code === "LESSON_NOT_FOUND") blocked.value = messageFor(error);
     else await report(error);
@@ -361,11 +365,11 @@ onMounted(load);
           <UFormField
             label="Description (optional)"
             name="description"
-            :help="`${form.description.length} / ${LESSON_DESCRIPTION_MAX}. Shown under the title in search results.`"
+            :help="`${form.description.length} / ${LESSON_DESCRIPTION_MAX} · Shown in search results`"
           >
             <UTextarea
               v-model="form.description"
-              :rows="3"
+              :rows="2"
               :maxlength="LESSON_DESCRIPTION_MAX"
               class="w-full"
               data-testid="lesson-description"
@@ -399,54 +403,65 @@ onMounted(load);
           v-if="address"
           :address="address"
           label="Lesson address"
+          inline
         />
       </div>
     </DefineFields>
 
-    <DefinePdf>
+    <DefineFiles>
       <div
         v-if="lesson"
         class="space-y-3"
       >
+        <h2 class="text-base font-semibold">
+          Files
+        </h2>
         <div>
-          <h2 class="text-base font-semibold">
-            PDF for download (optional)
-          </h2>
-          <p class="mt-1 text-xs text-muted">
-            At most 10 MB. Signed-in learners will download it.
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-sm font-medium">
+              PDF for learners (optional)
+            </h3>
+            <a
+              v-if="lesson.pdfUrl"
+              :href="lesson.pdfUrl"
+              class="text-sm underline"
+              aria-label="Download the attached PDF"
+            >
+              Download
+            </a>
+          </div>
+          <p class="text-xs text-muted">
+            At most 10 MB. Only signed-in learners get it.
           </p>
+          <div class="mt-2 flex flex-wrap items-center gap-2">
+            <FilePickButton
+              :label="lesson.pdfUrl ? 'Replace PDF' : 'Attach PDF'"
+              accept="application/pdf"
+              :loading="uploading"
+              @pick="uploadPdf"
+            />
+            <UButton
+              v-if="lesson.pdfUrl"
+              size="sm"
+              variant="ghost"
+              color="error"
+              :disabled="uploading"
+              @click="removePdf"
+            >
+              Remove PDF
+            </UButton>
+          </div>
         </div>
-        <a
-          v-if="lesson.pdfUrl"
-          :href="lesson.pdfUrl"
-          class="inline-flex items-center gap-1 text-sm underline"
-        >
-          <UIcon
-            name="i-lucide-file-text"
-            class="size-4"
-          />
-          Download the attached PDF
-        </a>
-        <div class="flex flex-wrap items-center gap-2">
-          <FilePickButton
-            :label="lesson.pdfUrl ? 'Replace PDF' : 'Attach PDF'"
-            accept="application/pdf"
-            :loading="uploading"
-            @pick="uploadPdf"
-          />
-          <UButton
-            v-if="lesson.pdfUrl"
-            size="sm"
-            variant="ghost"
-            color="error"
-            :disabled="uploading"
-            @click="removePdf"
-          >
-            Remove PDF
-          </UButton>
-        </div>
+        <LessonFileTools
+          :lesson-id="lessonId"
+          :current="importCurrent"
+          :loaded-version="filledVersion"
+          :unsaved="hasUnsavedChanges"
+          :disabled="!editor?.ready || saving"
+          @load="loadLessonFile"
+        />
       </div>
-    </DefinePdf>
+    </DefineFiles>
 
     <!-- The page's header (this layout has no site header): it stays at the top, so Save is always in reach. -->
     <header class="sticky top-0 z-40 border-b border-default bg-default">
@@ -521,10 +536,16 @@ onMounted(load);
       as="main"
       class="pb-16 pt-6"
     >
-      <!-- Documents use the full width for the text and its settings column; the other types, and the page while it
-           loads, keep a narrow column. -->
+      <LessonPageSkeleton
+        v-if="!lesson && !blocked && !gate.needsUpdate.value"
+        :hint="linkHint"
+        :settings="wide && panelOpen"
+        data-testid="lesson-editor-loading"
+      />
+
+      <!-- Documents use the full width for the text and its settings column; the other types keep a narrow column. -->
       <div
-        v-if="!lesson"
+        v-else-if="!lesson"
         class="mx-auto max-w-4xl"
       >
         <UAlert
@@ -557,17 +578,6 @@ onMounted(load);
             :lesson="liveLesson"
           />
         </template>
-        <LoadingSkeleton
-          v-else
-          label="Loading the lesson"
-          class="space-y-4"
-          data-testid="lesson-editor-loading"
-        >
-          <SkeletonPanel
-            :fields="0"
-            textarea
-          />
-        </LoadingSkeleton>
       </div>
 
       <div
@@ -619,14 +629,6 @@ onMounted(load);
                 role="alert"
                 data-testid="missing-images"
               />
-              <LessonFileTools
-                :lesson-id="lessonId"
-                :current="importCurrent"
-                :loaded-version="filledVersion"
-                :unsaved="hasUnsavedChanges"
-                :disabled="!editor?.ready || saving"
-                @load="loadLessonFile"
-              />
               <LessonBodyEditor
                 :key="editorKey"
                 ref="editor"
@@ -647,21 +649,24 @@ onMounted(load);
             </section>
           </div>
 
+          <!-- Kept short enough to fit a laptop screen whole. In a lower window it scrolls on its own, or its end would be
+               out of reach beside a long text.
+               The negative margin reaches into the page's bottom padding, so it stays put to the very end of the page. -->
           <aside
             v-if="lesson.type === 'document' && wide && panelOpen"
             id="lesson-settings"
-            class="space-y-4 lg:sticky lg:top-20.25 lg:self-start"
+            class="space-y-3 lg:sticky lg:top-20.25 lg:-mb-14 lg:max-h-lesson-outline lg:self-start lg:overflow-y-auto lg:scrollbar-none"
             aria-label="Lesson settings"
             data-testid="lesson-settings"
           >
-            <section class="space-y-4 border border-default bg-default p-5">
+            <section class="space-y-3 border border-default bg-default p-4">
               <h2 class="text-base font-semibold">
                 Lesson settings
               </h2>
               <LessonFields />
             </section>
-            <section class="border border-default bg-default p-5">
-              <LessonPdf />
+            <section class="border border-default bg-default p-4">
+              <LessonFiles />
             </section>
           </aside>
         </div>
@@ -679,7 +684,7 @@ onMounted(load);
             >
               <LessonFields />
               <USeparator />
-              <LessonPdf />
+              <LessonFiles />
             </div>
           </template>
         </UModal>

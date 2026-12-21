@@ -62,6 +62,30 @@ describe("LessonBodyEditor", () => {
     expect(wrapper.find("[data-testid=locked-note]").exists()).toBe(false);
   });
 
+  it("covers the editor with the placeholder until the lesson is drawn, so the box is never empty", async () => {
+    const wrapper = await mountSuspended(LessonBodyEditor, {
+      global: { stubs: { UTooltip: TooltipStub } },
+      props: { lessonId: LESSON_ID, modelValue: "Some text.\n" },
+    });
+    const loading = () => wrapper.find("[data-testid=lesson-body-loading]").exists();
+    const seen: string[] = [];
+    // Every change of the box, from the first drawing on: a placeholder, then the finished text, and nothing between.
+    const note = () => {
+      const text = wrapper.find("[data-testid=visual-editor]").exists() && wrapper.text().includes("Some text.");
+      const now = loading() ? "placeholder" : text ? "text" : "empty";
+      if (seen.at(-1) !== now) seen.push(now);
+    };
+    note();
+    const watcher = new MutationObserver(note);
+    watcher.observe(wrapper.element, { childList: true, subtree: true });
+    await vi.waitFor(() => expect(loading()).toBe(false), { timeout: 5000 });
+    await flushPromises();
+    note();
+    watcher.disconnect();
+    expect(seen).toEqual(["placeholder", "text"]);
+    expect(wrapper.get("[data-testid=visual-editor-box]").classes()).not.toContain("opacity-0");
+  });
+
   it("locks a part it can't hold, says so in a polite live region, and saves that part exactly as written", async () => {
     const wrapper = await open("Before.\n\n::chart\nx\n::\n");
     const editor = await tiptapOf(wrapper);

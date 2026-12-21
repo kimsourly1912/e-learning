@@ -153,6 +153,9 @@ test("an author's lesson shows in Preview as learner, saves from the editor, and
 
   // The diagram is drawn in the browser; the note is a Nuxt UI prose note.
   await expect(document.getByTestId("mermaid").locator("svg")).toBeVisible({ timeout: 30_000 });
+  // On and off a box: Mermaid hides its tooltip with a d3 transition, which throws if the bundle lacks d3-transition.
+  await document.getByTestId("mermaid").locator("g.node").first().hover();
+  await document.getByText("A note for the learner.").hover();
   await expect(document.getByText("A note for the learner.")).toBeVisible();
 
   // The video loads only after a click.

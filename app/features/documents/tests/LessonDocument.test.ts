@@ -206,11 +206,16 @@ describe("LessonDocument: video", () => {
 
 describe("LessonDocument: diagrams", () => {
   it("shows the diagram text first and loads Mermaid in strict mode after mounting", async () => {
+    // Read during the call: the drawing moves onto the page afterwards.
+    let given: string | null | undefined;
+    mermaid.run.mockImplementationOnce(({ nodes }: { nodes: HTMLElement[] }) => {
+      given = nodes[0]?.textContent;
+      return Promise.resolve();
+    });
     const wrapper = await render(tree(codeBlock({ code: "graph TD\n  A --> B", language: "mermaid" })));
     await vi.waitFor(() => expect(mermaid.run).toHaveBeenCalledTimes(1));
     expect(mermaid.initialize).toHaveBeenCalledWith(expect.objectContaining({ securityLevel: "strict", startOnLoad: false }));
-    const [{ nodes }] = mermaid.run.mock.calls[0] as [{ nodes: HTMLElement[] }];
-    expect(nodes[0]?.textContent).toBe("graph TD\n  A --> B");
+    expect(given).toBe("graph TD\n  A --> B");
     expect(wrapper.find("[data-testid=code-block]").exists()).toBe(false);
   });
 
@@ -233,6 +238,29 @@ describe("LessonDocument: diagrams", () => {
     expect(wrapper.get("[data-testid=mermaid] pre").attributes("aria-hidden")).toBe("true");
   });
 
+  it("keeps the last drawing on the page until the new one is ready", async () => {
+    const draw = (label: string) => ({ nodes }: { nodes: HTMLElement[] }) => {
+      if (nodes[0]) nodes[0].innerHTML = `<svg>${label}</svg>`;
+      return Promise.resolve();
+    };
+    mermaid.run.mockImplementationOnce(draw("first"));
+    const { default: LessonMermaid } = await import("~/features/documents/LessonMermaid.vue");
+    const wrapper = await mountSuspended(LessonMermaid, { props: { source: "graph TD\n  A" } });
+    const shown = () => wrapper.get("[data-testid=mermaid] > pre").text();
+    await vi.waitFor(() => expect(shown()).toBe("first"));
+
+    const ready = Promise.withResolvers<undefined>();
+    mermaid.run.mockImplementationOnce(async (options: { nodes: HTMLElement[] }) => {
+      await ready.promise;
+      return draw("second")(options);
+    });
+    await wrapper.setProps({ source: "graph TD\n  B" });
+    await vi.waitFor(() => expect(mermaid.run).toHaveBeenCalledTimes(2));
+    expect(shown()).toBe("first");
+    ready.resolve(undefined);
+    await vi.waitFor(() => expect(shown()).toBe("second"));
+  });
+
   it("draws only the newest text when it changes while a draw is running", async () => {
     let finishFirst: () => void = () => {};
     mermaid.run.mockImplementationOnce(() => new Promise<void>((resolve) => { finishFirst = resolve; }));
@@ -245,8 +273,7 @@ describe("LessonDocument: diagrams", () => {
     await vi.waitFor(() => expect(mermaid.run).toHaveBeenCalledTimes(2));
     await flushPromises();
     expect(mermaid.run).toHaveBeenCalledTimes(2);
-    const [{ nodes }] = mermaid.run.mock.calls[1] as [{ nodes: HTMLElement[] }];
-    expect(nodes[0]?.textContent).toBe("graph TD\n  C");
+    expect(wrapper.get("[data-testid=mermaid] > pre").text()).toBe("graph TD\n  C");
   });
 
   it("never loads Mermaid for a page without a diagram", async () => {

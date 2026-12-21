@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { createReusableTemplate, useMediaQuery } from "@vueuse/core";
 import type { FormErrorEvent, FormSubmitEvent } from "@nuxt/ui";
 import * as v from "valibot";
 import type { CategoryView } from "#shared/contracts/category";
@@ -33,8 +34,9 @@ import { useConfirm } from "~/utils/confirm";
 import { useAuthorDraft, useAuthorLeaveGuard } from "~/utils/author-leave";
 import { rpcErrorCode, rpcPoolShortfall, useRpc } from "~/utils/rpc";
 
-// One course in the author area: tabs for the outline, the details and the final exam, and an aside with publishing,
-// cover and delete (sticky on a wide screen; on a phone publishing comes first, above the tabs).
+// One course in the author area: tabs for the outline, the details and the final exam, and publishing, cover and
+// delete: a sticky aside on a wide screen, the Course settings dialog on a narrower one, so the tabs come first there.
+// Above them a slim row still says how far publishing is (the update banner says it while an update is open).
 // The details form remembers the course version it was filled from and sends it as expectedVersion. A save from an
 // older tab gets 409: the page shows the latest course but keeps the author's unsaved edits in the form until they
 // choose to load the latest version, so nothing typed is thrown away. "Questions per try" lives on the Final exam tab
@@ -66,6 +68,31 @@ function setTab(value: string | number) {
   const next = isTab(value) ? value : "outline";
   return router.replace({ query: { ...route.query, tab: next === "outline" ? undefined : next } });
 }
+/** At `lg` and up publishing, cover and delete are a column next to the tabs; below it, a dialog. */
+const wide = useMediaQuery("(min-width: 1024px)");
+const settingsOpen = ref(false);
+const [DefinePublishing, PublishingBox] = createReusableTemplate();
+const [DefineDanger, DangerBox] = createReusableTemplate();
+/** What to do once the settings dialog has closed and given the focus back to its button (where the review dialog, opened
+ * next, gives it back in turn). */
+let afterSettings: (() => unknown) | null = null;
+
+/** Closes the settings dialog, then runs `next` (at once when it isn't open). */
+function leaveSettings(next: () => unknown) {
+  if (wide.value || !settingsOpen.value) {
+    void next();
+    return;
+  }
+  afterSettings = next;
+  settingsOpen.value = false;
+}
+
+function onSettingsClosed() {
+  const next = afterSettings;
+  afterSettings = null;
+  if (next) void nextTick(next);
+}
+
 const tabsTop = useTemplateRef("tabsTop");
 const categoryField = useTemplateRef("categoryField");
 
@@ -82,6 +109,9 @@ const publishChecks = computed(() => PUBLISH_PROBLEMS.filter((problem) => proble
   done: !course.value?.publishProblems.includes(problem),
 })));
 const publishChecksDone = computed(() => publishChecks.value.filter((check) => check.done).length);
+
+/** Nothing is missing, so the course can go to review. */
+const readyToPublish = computed(() => course.value?.publishProblems.length === 0);
 
 /** Opens the tab where the problem is fixed and brings it into view (the category field gets the focus). */
 async function goFix(problem: PublishProblem) {
@@ -122,8 +152,6 @@ const categories = ref<CategoryView[]>([]);
 const blocked = ref<string | null>(null);
 const saving = ref(false);
 const uploading = ref(false);
-/** The cover modal, on a small screen. */
-const coverOpen = ref(false);
 const publishing = ref(false);
 const switchingExam = ref(false);
 /** Why the last try to turn the exam on was refused (a pool that is too small), shown under the switch. */
@@ -467,7 +495,7 @@ onMounted(load);
             </div>
           </div>
         </div>
-        <div class="space-y-4">
+        <div class="space-y-4 max-lg:hidden">
           <SkeletonPanel
             :fields="0"
             description
@@ -523,6 +551,15 @@ onMounted(load);
           </p>
         </template>
         <template #actions>
+          <UButton
+            v-if="!wide && course.update"
+            color="neutral"
+            variant="outline"
+            icon="i-lucide-settings-2"
+            label="Course settings"
+            data-testid="course-settings-open"
+            @click="settingsOpen = true"
+          />
           <!-- The lesson player has its own CSP (YouTube and Vimeo): a plain link, a full page load. -->
           <UButton
             v-if="previewLessonId"
@@ -622,21 +659,222 @@ onMounted(load);
 
       <CourseImportNotice :course-id="courseId" />
 
-      <!-- One column on a small screen: publishing, the cover row, the tabs, then delete (the aside is display:contents
-           there). -->
+      <!-- Publishing and delete, drawn once here and shown where they fit: the aside (wide screen) or the settings dialog. -->
+      <DefinePublishing>
+        <template v-if="course">
+          <div class="mb-3 flex items-baseline justify-between gap-2">
+            <h2 class="text-base font-semibold">
+              Publishing
+            </h2>
+            <p
+              v-if="course.status !== 'published' && !course.update"
+              class="text-xs text-muted tabular-nums"
+            >
+              {{ publishChecksDone }} of {{ publishChecks.length }} done
+            </p>
+          </div>
+          <!-- An open update: it is published from Review, which lists what changes and what is missing. -->
+          <div
+            v-if="course.update"
+            class="flex flex-col gap-4"
+            data-testid="update-publishing"
+          >
+            <p class="flex gap-2 text-sm text-muted">
+              <UIcon
+                name="i-lucide-pencil-line"
+                class="mt-0.5 size-4 shrink-0 text-info"
+              />
+              <span>Learners see the {{ course.status === 'published' ? 'published version' : 'course as it was' }} until you publish your update.</span>
+            </p>
+            <UButton
+              :to="`/author/courses/${courseId}/review`"
+              icon="i-lucide-list-checks"
+              class="w-full justify-center"
+              :disabled="hasUnsavedChanges || uploading"
+              data-testid="review-update"
+            >
+              Review &amp; publish update
+            </UButton>
+            <p
+              v-if="hasUnsavedChanges"
+              class="text-sm text-warning"
+              role="status"
+            >
+              Save or discard your open edits before reviewing the update.
+            </p>
+            <UButton
+              v-if="course.status === 'published'"
+              color="warning"
+              variant="outline"
+              class="w-full justify-center"
+              :loading="publishing"
+              @click="changeStatus('unpublished')"
+            >
+              Unpublish
+            </UButton>
+            <template v-else-if="course.status === 'unpublished'">
+              <UButton
+                color="neutral"
+                variant="outline"
+                class="w-full justify-center"
+                :loading="publishing"
+                :disabled="hasUnsavedChanges || uploading"
+                data-testid="publish-again"
+                @click="changeStatus('published')"
+              >
+                Publish again
+              </UButton>
+              <p class="text-sm text-muted">
+                Publish again puts the course back in the catalog as it was before. Your update stays open.
+              </p>
+            </template>
+          </div>
+          <template v-else-if="course.status !== 'published'">
+            <ul
+              class="mb-4 grid gap-2 text-sm"
+              data-testid="publish-checks"
+            >
+              <li
+                v-for="check in publishChecks"
+                :key="check.problem"
+                class="flex gap-2"
+              >
+                <UIcon
+                  :name="check.done ? 'i-lucide-circle-check' : 'i-lucide-circle-alert'"
+                  class="mt-0.5 size-4 shrink-0"
+                  :class="check.done ? 'text-success' : 'text-warning'"
+                />
+                <span
+                  v-if="check.done"
+                  class="text-muted"
+                >{{ publishCheckDoneMessage(check.problem) }}</span>
+                <UButton
+                  v-else
+                  variant="link"
+                  color="neutral"
+                  size="sm"
+                  trailing-icon="i-lucide-arrow-right"
+                  class="w-full justify-between gap-2 p-0 text-left font-normal text-default"
+                  @click="leaveSettings(() => goFix(check.problem))"
+                >
+                  {{ publishProblemMessage(check.problem) }}
+                </UButton>
+              </li>
+            </ul>
+            <p
+              v-if="hasUnsavedChanges"
+              class="mb-4 text-sm text-warning"
+              role="status"
+            >
+              Save or discard your open edits before reviewing this course.
+            </p>
+            <p
+              v-else-if="course.publishProblems.length === 0"
+              class="mb-4 text-sm text-muted"
+            >
+              Ready for review.
+            </p>
+            <div>
+              <UButton
+                icon="i-lucide-list-checks"
+                class="w-full justify-center"
+                :loading="publishing"
+                :disabled="hasUnsavedChanges || uploading || course.publishProblems.length > 0"
+                @click="leaveSettings(() => (reviewing = true))"
+              >
+                Review &amp; publish
+              </UButton>
+            </div>
+          </template>
+          <div
+            v-else
+            class="flex flex-col gap-4"
+          >
+            <p class="flex gap-2 text-sm text-muted">
+              <UIcon
+                name="i-lucide-globe"
+                class="mt-0.5 size-4 shrink-0 text-success"
+              />
+              <span>This course is live. To change it, start an update: learners see your changes when you publish them. Unpublishing removes the course from the catalog. Learners who started it can still finish it.</span>
+            </p>
+            <UButton
+              color="warning"
+              variant="outline"
+              class="w-full justify-center"
+              :loading="publishing"
+              @click="changeStatus('unpublished')"
+            >
+              Unpublish
+            </UButton>
+          </div>
+        </template>
+      </DefinePublishing>
+      <DefineDanger>
+        <h2 class="text-base font-semibold">
+          Danger zone
+        </h2>
+        <p class="mt-1 text-sm text-muted">
+          Only a draft can be deleted. Its sections, lessons and questions go with it.
+        </p>
+        <UButton
+          class="mt-3"
+          color="error"
+          variant="outline"
+          icon="i-lucide-trash-2"
+          @click="deleteCourse"
+        >
+          Delete this draft
+        </UButton>
+      </DefineDanger>
+
+      <!-- A narrower screen: how far publishing is, in one row, so the tabs stay near the top. While an update is open the
+           banner above says it, and the settings button is with the page's actions. -->
+      <div
+        v-if="!wide && !course.update"
+        class="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border border-default bg-default p-3"
+        data-testid="publishing-row"
+      >
+        <p class="flex items-center gap-2 text-sm">
+          <UIcon
+            :name="course.status === 'published' ? 'i-lucide-globe' : readyToPublish ? 'i-lucide-circle-check' : 'i-lucide-circle-alert'"
+            class="size-4 shrink-0"
+            :class="course.status === 'published' || readyToPublish ? 'text-success' : 'text-warning'"
+          />
+          <span v-if="course.status === 'published'">This course is live</span>
+          <span
+            v-else-if="!readyToPublish"
+            class="tabular-nums"
+          >Publishing: {{ publishChecksDone }} of {{ publishChecks.length }} done</span>
+          <span v-else>{{ hasUnsavedChanges ? "Save or discard your edits to publish" : "Ready to publish" }}</span>
+        </p>
+        <div class="flex flex-wrap gap-2">
+          <UButton
+            color="neutral"
+            variant="outline"
+            icon="i-lucide-settings-2"
+            label="Course settings"
+            data-testid="course-settings-open"
+            @click="settingsOpen = true"
+          />
+          <UButton
+            v-if="course.status !== 'published' && readyToPublish"
+            icon="i-lucide-list-checks"
+            label="Review & publish"
+            :disabled="hasUnsavedChanges || uploading"
+            @click="reviewing = true"
+          />
+        </div>
+      </div>
+
       <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-6">
-        <div class="min-w-0 max-lg:order-3">
+        <div class="min-w-0">
           <div
             ref="tabsTop"
             class="scroll-mt-20"
           >
-            <UTabs
+            <PageTabs
               :model-value="tab"
               :items="TABS"
-              :content="false"
-              variant="link"
-              color="neutral"
-              :ui="{ leadingIcon: 'max-sm:hidden' }"
               data-testid="course-editor-tabs"
               @update:model-value="setTab"
             />
@@ -791,6 +1029,7 @@ onMounted(load);
                 >
                   <UInputNumber
                     v-model="form.examQuestionsPerTry"
+                    orientation="vertical"
                     :min="EXAM_QUESTIONS_PER_TRY_MIN"
                     :max="EXAM_QUESTIONS_PER_TRY_MAX"
                     :maxlength="String(EXAM_QUESTIONS_PER_TRY_MAX).length"
@@ -871,202 +1110,17 @@ onMounted(load);
           </div>
         </div>
 
-        <aside class="max-lg:contents lg:sticky lg:top-20 lg:space-y-4">
+        <aside
+          v-if="wide"
+          class="sticky top-20 space-y-4"
+        >
           <section
-            class="border border-default bg-default p-5 max-lg:order-1"
+            class="border border-default bg-default p-5"
             data-testid="publishing"
           >
-            <div class="mb-3 flex items-baseline justify-between gap-2">
-              <h2 class="text-base font-semibold">
-                Publishing
-              </h2>
-              <p
-                v-if="course.status !== 'published' && !course.update"
-                class="text-xs text-muted tabular-nums"
-              >
-                {{ publishChecksDone }} of {{ publishChecks.length }} done
-              </p>
-            </div>
-            <!-- An open update: it is published from Review, which lists what changes and what is missing. -->
-            <div
-              v-if="course.update"
-              class="flex flex-col gap-4"
-              data-testid="update-publishing"
-            >
-              <p class="flex gap-2 text-sm text-muted">
-                <UIcon
-                  name="i-lucide-pencil-line"
-                  class="mt-0.5 size-4 shrink-0 text-info"
-                />
-                <span>Learners see the {{ course.status === 'published' ? 'published version' : 'course as it was' }} until you publish your update.</span>
-              </p>
-              <UButton
-                :to="`/author/courses/${courseId}/review`"
-                icon="i-lucide-list-checks"
-                class="w-full justify-center"
-                :disabled="hasUnsavedChanges || uploading"
-                data-testid="review-update"
-              >
-                Review &amp; publish update
-              </UButton>
-              <p
-                v-if="hasUnsavedChanges"
-                class="text-sm text-warning"
-                role="status"
-              >
-                Save or discard your open edits before reviewing the update.
-              </p>
-              <UButton
-                v-if="course.status === 'published'"
-                color="warning"
-                variant="outline"
-                class="w-full justify-center"
-                :loading="publishing"
-                @click="changeStatus('unpublished')"
-              >
-                Unpublish
-              </UButton>
-              <template v-else-if="course.status === 'unpublished'">
-                <UButton
-                  color="neutral"
-                  variant="outline"
-                  class="w-full justify-center"
-                  :loading="publishing"
-                  :disabled="hasUnsavedChanges || uploading"
-                  data-testid="publish-again"
-                  @click="changeStatus('published')"
-                >
-                  Publish again
-                </UButton>
-                <p class="text-sm text-muted">
-                  Publish again puts the course back in the catalog as it was before. Your update stays open.
-                </p>
-              </template>
-            </div>
-            <template v-else-if="course.status !== 'published'">
-              <!-- Two columns of checks between a phone and the wide layout, where the card spans the page. -->
-              <ul
-                class="mb-4 grid gap-2 text-sm sm:max-lg:grid-cols-2 sm:max-lg:gap-x-6"
-                data-testid="publish-checks"
-              >
-                <li
-                  v-for="check in publishChecks"
-                  :key="check.problem"
-                  class="flex gap-2"
-                >
-                  <UIcon
-                    :name="check.done ? 'i-lucide-circle-check' : 'i-lucide-circle-alert'"
-                    class="mt-0.5 size-4 shrink-0"
-                    :class="check.done ? 'text-success' : 'text-warning'"
-                  />
-                  <span
-                    v-if="check.done"
-                    class="text-muted"
-                  >{{ publishCheckDoneMessage(check.problem) }}</span>
-                  <UButton
-                    v-else
-                    variant="link"
-                    color="neutral"
-                    size="sm"
-                    trailing-icon="i-lucide-arrow-right"
-                    class="w-full justify-between gap-2 p-0 text-left font-normal text-default"
-                    @click="goFix(check.problem)"
-                  >
-                    {{ publishProblemMessage(check.problem) }}
-                  </UButton>
-                </li>
-              </ul>
-              <p
-                v-if="hasUnsavedChanges"
-                class="mb-4 text-sm text-warning"
-                role="status"
-              >
-                Save or discard your open edits before reviewing this course.
-              </p>
-              <p
-                v-else-if="course.publishProblems.length === 0"
-                class="mb-4 text-sm text-muted"
-              >
-                Ready for review.
-              </p>
-              <div class="sm:max-lg:flex sm:max-lg:justify-end">
-                <UButton
-                  icon="i-lucide-list-checks"
-                  class="w-full justify-center sm:max-lg:w-auto sm:max-lg:px-8"
-                  :loading="publishing"
-                  :disabled="hasUnsavedChanges || uploading || course.publishProblems.length > 0"
-                  @click="reviewing = true"
-                >
-                  Review &amp; publish
-                </UButton>
-              </div>
-              <UModal
-                v-model:open="reviewing"
-                title="Review course before publishing"
-                :description="course.status === 'draft' ? 'Publishing adds the course to the catalog and makes its address work.' : 'Publishing adds the course back to the catalog.'"
-                :dismissible="!publishing"
-                :close="!publishing"
-              >
-                <template #body>
-                  <div class="space-y-3">
-                    <div>
-                      <p class="font-semibold">{{ course.title }}</p>
-                      <p class="break-all text-sm text-muted">{{ courseHref(course.id) }}</p>
-                    </div>
-                    <ul class="space-y-2 text-sm">
-                      <li>{{ outlineLine }}</li>
-                      <li v-if="course.examEnabled">{{ course.examQuestionsPerTry }} questions per exam try</li>
-                      <li v-else>No final exam: learners get the certificate by finishing every lesson</li>
-                      <li>{{ course.coverUrl ? 'Cover image added' : 'No cover image' }}</li>
-                    </ul>
-                    <UAlert
-                      v-if="course.publishProblems.length > 0"
-                      color="warning"
-                      variant="subtle"
-                      title="The course needs changes before it can be published."
-                      description="Go back to see the publishing checklist."
-                    />
-                  </div>
-                </template>
-                <template #footer>
-                  <UButton color="neutral" variant="outline" :disabled="publishing" @click="reviewing = false">
-                    Keep editing
-                  </UButton>
-                  <UButton
-                    :loading="publishing"
-                    :disabled="hasUnsavedChanges || uploading || course.publishProblems.length > 0"
-                    @click="changeStatus('published')"
-                  >
-                    {{ course.status === 'draft' ? 'Publish course' : 'Publish again' }}
-                  </UButton>
-                </template>
-              </UModal>
-            </template>
-            <div
-              v-else
-              class="flex flex-col gap-4 sm:max-lg:flex-row sm:max-lg:items-center sm:max-lg:justify-between"
-            >
-              <p class="flex gap-2 text-sm text-muted">
-                <UIcon
-                  name="i-lucide-globe"
-                  class="mt-0.5 size-4 shrink-0 text-success"
-                />
-                <span>This course is live. To change it, start an update: learners see your changes when you publish them. Unpublishing removes the course from the catalog. Learners who started it can still finish it.</span>
-              </p>
-              <UButton
-                color="warning"
-                variant="outline"
-                class="w-full shrink-0 justify-center sm:max-lg:w-auto sm:max-lg:px-8"
-                :loading="publishing"
-                @click="changeStatus('unpublished')"
-              >
-                Unpublish
-              </UButton>
-            </div>
+            <PublishingBox />
           </section>
-
-          <!-- Wide screen: the cover in the aside. -->
-          <section class="space-y-3 border border-default bg-default p-5 max-lg:hidden">
+          <section class="space-y-3 border border-default bg-default p-5">
             <h2 class="text-base font-semibold">
               Cover image
             </h2>
@@ -1078,82 +1132,98 @@ onMounted(load);
               @remove="removeCover"
             />
           </section>
-          <!-- Small screen: a card like Publishing (heading, one line, a full-width button). The button opens the cover
-               in a modal, so the outline stays in focus. -->
-          <section
-            class="border border-default bg-default p-5 max-lg:order-2 lg:hidden"
-            data-testid="cover-row"
-          >
-            <h2 class="mb-3 text-base font-semibold">
-              Cover image
-            </h2>
-            <div class="mb-4 flex items-center gap-3">
-              <CoverImage
-                :src="course.coverUrl"
-                alt=""
-                class="aspect-video w-16 shrink-0 border border-default"
-              >
-                <template #fallback>
-                  <div class="flex size-full items-center justify-center bg-muted text-muted">
-                    <UIcon
-                      name="i-lucide-image"
-                      class="size-4"
-                    />
-                  </div>
-                </template>
-              </CoverImage>
-              <p class="min-w-0 text-sm text-muted">
-                {{ course.coverUrl ? "Shown on the catalog card and the course page." : "No cover yet. Learners see a plain card." }}
-              </p>
-            </div>
-            <UButton
-              color="neutral"
-              variant="outline"
-              :icon="readOnly ? 'i-lucide-eye' : course.coverUrl ? 'i-lucide-pencil' : 'i-lucide-upload'"
-              class="w-full justify-center"
-              @click="coverOpen = true"
-            >
-              {{ readOnly ? "See the cover" : course.coverUrl ? "Change cover" : "Add a cover" }}
-            </UButton>
-            <UModal
-              v-model:open="coverOpen"
-              title="Cover image"
-              description="Shown on the catalog card and at the top of the course page."
-            >
-              <template #body>
-                <CoverPanel
-                  :cover-url="course.coverUrl"
-                  :uploading="uploading"
-                  :read-only="readOnly"
-                  @pick="uploadCover"
-                  @remove="removeCover"
-                />
-              </template>
-            </UModal>
-          </section>
-
           <section
             v-if="course.status === 'draft'"
-            class="border border-error bg-default p-5 max-lg:order-4"
+            class="border border-error bg-default p-5"
           >
-            <h2 class="text-base font-semibold">
-              Danger zone
-            </h2>
-            <p class="mt-1 text-sm text-muted">
-              Only a draft can be deleted. Its sections, lessons and questions go with it.
-            </p>
-            <UButton
-              class="mt-3"
-              color="error"
-              variant="outline"
-              icon="i-lucide-trash-2"
-              @click="deleteCourse"
-            >
-              Delete this draft
-            </UButton>
+            <DangerBox />
           </section>
         </aside>
       </div>
+
+      <!-- A narrower screen: the same boxes in one dialog. -->
+      <UModal
+        v-if="!wide"
+        v-model:open="settingsOpen"
+        title="Course settings"
+        description="Publishing and the cover image."
+        :content="{ onCloseAutoFocus: onSettingsClosed }"
+      >
+        <template #body>
+          <div
+            class="space-y-6"
+            data-testid="course-settings-dialog"
+          >
+            <section data-testid="publishing">
+              <PublishingBox />
+            </section>
+            <USeparator />
+            <section class="space-y-3">
+              <h2 class="text-base font-semibold">
+                Cover image
+              </h2>
+              <p class="text-sm text-muted">
+                Shown on the catalog card and at the top of the course page.
+              </p>
+              <CoverPanel
+                :cover-url="course.coverUrl"
+                :uploading="uploading"
+                :read-only="readOnly"
+                @pick="uploadCover"
+                @remove="removeCover"
+              />
+            </section>
+            <template v-if="course.status === 'draft'">
+              <USeparator />
+              <section>
+                <DangerBox />
+              </section>
+            </template>
+          </div>
+        </template>
+      </UModal>
+
+      <UModal
+        v-model:open="reviewing"
+        title="Review course before publishing"
+        :description="course.status === 'draft' ? 'Publishing adds the course to the catalog and makes its address work.' : 'Publishing adds the course back to the catalog.'"
+        :dismissible="!publishing"
+        :close="!publishing"
+      >
+        <template #body>
+          <div class="space-y-3">
+            <div>
+              <p class="font-semibold">{{ course.title }}</p>
+              <p class="break-all text-sm text-muted">{{ courseHref(course.id) }}</p>
+            </div>
+            <ul class="space-y-2 text-sm">
+              <li>{{ outlineLine }}</li>
+              <li v-if="course.examEnabled">{{ course.examQuestionsPerTry }} questions per exam try</li>
+              <li v-else>No final exam: learners get the certificate by finishing every lesson</li>
+              <li>{{ course.coverUrl ? 'Cover image added' : 'No cover image' }}</li>
+            </ul>
+            <UAlert
+              v-if="course.publishProblems.length > 0"
+              color="warning"
+              variant="subtle"
+              title="The course needs changes before it can be published."
+              description="Go back to see the publishing checklist."
+            />
+          </div>
+        </template>
+        <template #footer>
+          <UButton color="neutral" variant="outline" :disabled="publishing" @click="reviewing = false">
+            Keep editing
+          </UButton>
+          <UButton
+            :loading="publishing"
+            :disabled="hasUnsavedChanges || uploading || course.publishProblems.length > 0"
+            @click="changeStatus('published')"
+          >
+            {{ course.status === 'draft' ? 'Publish course' : 'Publish again' }}
+          </UButton>
+        </template>
+      </UModal>
     </template>
   </UContainer>
 </template>

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AuthorAddress from "../AuthorAddress.vue";
 import type { AddressInfo } from "../address";
 
-// The read-only Address of a course or lesson: Copy and Open, and a line saying when a draft's address goes live.
+// The address of a course or lesson: Copy and Open, and a line saying when a draft's address goes live.
 
 const toast = vi.hoisted(() => ({ add: vi.fn() }));
 mockNuxtImport("useToast", () => () => toast);
@@ -26,11 +26,10 @@ async function mountAddress(address: AddressInfo, label?: string) {
 }
 
 describe("AuthorAddress", () => {
-  it("shows the full address read only: an element of text, not a field the author could edit", async () => {
+  it("shows its label and buttons, not the address", async () => {
     const wrapper = await mountAddress(LIVE, "Course address");
     expect(wrapper.text()).toContain("Course address");
-    expect(wrapper.get("[data-testid=author-address-url]").text()).toMatch(/^https?:\/\/.+\/courses\/c1$/);
-    expect(wrapper.find("input, textarea").exists()).toBe(false);
+    expect(wrapper.text()).not.toContain("/courses/c1");
   });
 
   it("copies the full address, then says so", async () => {
@@ -42,12 +41,15 @@ describe("AuthorAddress", () => {
     expect(toast.add).toHaveBeenCalledWith({ title: "Address copied" });
   });
 
-  it("says plainly when the browser refuses to copy", async () => {
+  it("gives the address to copy by hand when the browser refuses to copy", async () => {
     writeText.mockRejectedValue(new Error("denied"));
     const wrapper = await mountAddress(LIVE);
     await wrapper.get("[data-testid=author-address-copy]").trigger("click");
     await flushPromises();
-    expect(toast.add).toHaveBeenCalledWith(expect.objectContaining({ title: expect.stringContaining("Couldn't copy") }));
+    expect(toast.add).toHaveBeenCalledWith(expect.objectContaining({
+      title: expect.stringContaining("Couldn't copy"),
+      description: expect.stringMatching(/^https?:\/\/.+\/courses\/c1$/),
+    }));
   });
 
   it("opens a live address in a new tab and has no draft note", async () => {
@@ -60,7 +62,7 @@ describe("AuthorAddress", () => {
 
   it("on a draft says the address goes live at publish and offers Copy but no Open", async () => {
     const wrapper = await mountAddress(DRAFT);
-    expect(wrapper.get("[data-testid=author-address-note]").text()).toBe("This address goes live when you publish the course.");
+    expect(wrapper.get("[data-testid=author-address-note]").text()).toBe("It goes live when you publish the course.");
     expect(wrapper.find("[data-testid=author-address-copy]").exists()).toBe(true);
     expect(wrapper.find("[data-testid=author-address-open]").exists()).toBe(false);
   });

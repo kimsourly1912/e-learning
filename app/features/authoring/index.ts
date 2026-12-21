@@ -10,6 +10,7 @@ export { default as ExamQuestionPool } from "./ExamQuestionPool.vue";
 export { default as FilePickButton } from "./FilePickButton.vue";
 export { default as ImportCourseDialog } from "./ImportCourseDialog.vue";
 export { default as LessonBodyEditor } from "./LessonBodyEditor.vue";
+export { default as LessonPageSkeleton } from "./LessonPageSkeleton.vue";
 export { default as LessonPreview } from "./LessonPreview.vue";
 export { default as LessonReadOnlyView } from "./LessonReadOnlyView.vue";
 export { default as LessonFileTools } from "./LessonFileTools.vue";
@@ -21,6 +22,7 @@ export { REVIEW_FILE_HINT, reviewFieldLabel, reviewFieldLabels, reviewGroups, re
 export type { ReviewGroup } from "./course-update";
 export { courseAddress, lessonAddress } from "./address";
 export { lessonEditFormSchema, lessonFormSchema } from "./form-schemas";
+export { readLessonLink } from "./lesson-link";
 export { importVersion, importedFields } from "./lesson-import";
 export type { ImportCurrent } from "./lesson-import";
 export { LESSON_TYPE_ICONS } from "./lesson-types";

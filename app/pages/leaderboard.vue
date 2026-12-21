@@ -68,12 +68,9 @@ function onSent() {
         data-testid="join-week"
       />
     </div>
-    <UTabs
+    <PageTabs
       v-model="tab"
       :items="TABS"
-      :content="false"
-      variant="link"
-      color="neutral"
       class="mt-6"
     />
 

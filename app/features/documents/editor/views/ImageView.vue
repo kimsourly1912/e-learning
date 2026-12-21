@@ -12,6 +12,18 @@ const props = defineProps(nodeViewProps);
 const problems = computed(() => problemsOf(props.decorations));
 const altError = computed(() => checkField({ node: "image", key: "alt", value: props.node.attrs.alt }));
 
+// Its size isn't known before it loads, so it holds the place of a usual photo (3:2, at the greatest height below)
+// and fades in: the text under it hardly moves. An image the browser already has shows at once.
+const image = useTemplateRef<HTMLImageElement>("image");
+const loading = ref(true);
+
+onMounted(() => {
+  if (image.value?.complete) loading.value = false;
+});
+watch(() => props.node.attrs.src, () => {
+  loading.value = true;
+});
+
 function setAlt(value: string) {
   props.updateAttributes({ alt: value });
 }
@@ -28,11 +40,20 @@ function setAlt(value: string) {
       contenteditable="false"
       data-testid="image-view"
     >
-      <img
-        :src="node.attrs.src"
-        :alt="node.attrs.alt ?? ''"
-        class="block h-auto max-h-80 max-w-full"
+      <span
+        class="block"
+        :class="loading ? 'aspect-3/2 w-120 max-w-full animate-pulse bg-elevated motion-reduce:animate-none' : ''"
       >
+        <img
+          ref="image"
+          :src="node.attrs.src"
+          :alt="node.attrs.alt ?? ''"
+          class="block h-auto max-h-80 max-w-full transition-opacity duration-300 motion-reduce:transition-none"
+          :class="loading ? 'opacity-0' : ''"
+          @load="loading = false"
+          @error="loading = false"
+        >
+      </span>
       <UFormField
         label="Image description (required)"
         name="alt"

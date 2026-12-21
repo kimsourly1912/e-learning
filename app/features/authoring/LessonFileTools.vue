@@ -128,14 +128,21 @@ const hasVersion = computed(() => review.value?.frontMatter?.version !== undefin
 
 <template>
   <div
-    class="space-y-2 border border-dashed p-3"
-    :class="dragging ? 'border-accented bg-muted' : 'border-default'"
+    :class="dragging ? 'outline outline-offset-8 outline-dashed outline-accented' : undefined"
     data-testid="lesson-file-tools"
     @dragover.prevent="dragging = !disabled"
     @dragleave="dragging = false"
     @drop.prevent="onDrop"
   >
-    <div class="flex flex-wrap items-center gap-2">
+    <div>
+      <h3 class="text-sm font-medium">
+        Lesson as a file (.md)
+      </h3>
+      <p class="text-xs text-muted">
+        Import doesn't save yet. You can drop a file here.
+      </p>
+    </div>
+    <div class="mt-2 flex flex-wrap items-center gap-2">
       <UButton
         color="neutral"
         variant="outline"
@@ -164,14 +171,11 @@ const hasVersion = computed(() => review.value?.frontMatter?.version !== undefin
         data-testid="lesson-file-import"
         @click="input?.click()"
       />
-      <p class="text-xs text-muted">
-        Export saves the lesson as a file. Import reads a lesson file, picked here or dropped on this box, and loads it
-        without saving.
-      </p>
     </div>
     <div aria-live="polite">
       <UAlert
         v-if="note"
+        class="mt-2"
         color="warning"
         variant="subtle"
         :title="note"

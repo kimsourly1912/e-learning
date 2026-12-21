@@ -8,6 +8,7 @@ import { formatDuration, parseVideoLink, sectionTitleSchema } from "#shared/cour
 import { useConfirm } from "~/utils/confirm";
 import { useRpc } from "~/utils/rpc";
 import { lessonFormSchema } from "./form-schemas";
+import type { LessonLinkState } from "./lesson-link";
 import { LESSON_TYPE_ICONS } from "./lesson-types";
 import DurationInput from "./DurationInput.vue";
 import ReorderBoard from "./ReorderBoard.vue";
@@ -364,7 +365,7 @@ async function closeNewSection() {
             </span>
             <div class="min-w-0 flex-1">
               <NuxtLink
-                :to="`/author/courses/${props.course.id}/lessons/${lesson.id}`"
+                :to="{ path: `/author/courses/${props.course.id}/lessons/${lesson.id}`, state: { lessonType: lesson.type, courseUpdate: !!props.course.update } satisfies LessonLinkState }"
                 class="font-medium break-words after:absolute after:inset-0 hover:underline"
               >
                 {{ lesson.title }}

@@ -73,6 +73,20 @@ async function submit(wrapper: Awaited<ReturnType<typeof open>>) {
 }
 
 describe("lesson page: a document", () => {
+  it("asks for the course and the lesson at once, and shows the placeholder until both are here", async () => {
+    const course = Promise.withResolvers<object>();
+    rpc.course.get.mockReturnValue(course.promise);
+    const wrapper = await open();
+    expect(rpc.lesson.get).toHaveBeenCalledTimes(1);
+    expect(wrapper.find("[data-testid=lesson-editor-loading]").exists()).toBe(true);
+    expect(wrapper.find("[data-testid=lesson-body-editor]").exists()).toBe(false);
+
+    course.resolve({ status: "draft" });
+    await flushPromises();
+    expect(wrapper.find("[data-testid=lesson-editor-loading]").exists()).toBe(false);
+    expect(wrapper.find("[data-testid=lesson-body-editor]").exists()).toBe(true);
+  });
+
   it("fills the description and text from the lesson", async () => {
     const wrapper = await open({ ...lesson, description: "About this lesson" });
     expect((wrapper.get("[data-testid=lesson-description]").element as HTMLTextAreaElement).value).toBe("About this lesson");
@@ -80,12 +94,15 @@ describe("lesson page: a document", () => {
     expect(wrapper.text()).toContain("17 / 160");
   });
 
-  it("has no slug field, only the read-only Address (decision 0054)", async () => {
+  it("has no slug field, only the Address to copy (decision 0054)", async () => {
     const wrapper = await open();
     expect(wrapper.find("[data-testid=lesson-slug]").exists()).toBe(false);
     expect(wrapper.text()).not.toMatch(/slug/i);
     await vi.waitFor(() => expect(wrapper.find("[data-testid=author-address]").exists()).toBe(true));
-    expect(wrapper.get("[data-testid=author-address-url]").text()).toContain(`/learn/22222222-2222-4222-8222-222222222222/${LESSON_ID}`);
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    await wrapper.get("[data-testid=author-address-copy]").trigger("click");
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining(`/learn/22222222-2222-4222-8222-222222222222/${LESSON_ID}`));
   });
 
   it("says a draft course's document address goes live at publish, with no Open", async () => {
@@ -99,7 +116,7 @@ describe("lesson page: a document", () => {
     rpc.course.get.mockResolvedValue({ status: "published", update: { id: "u-1", version: 5, baseVersion: 2, createdAt: 1, updatedAt: 2 } });
     const wrapper = await open();
     await vi.waitFor(() => expect(wrapper.find("[data-testid=author-address-open]").exists()).toBe(true));
-    expect(wrapper.get("[data-testid=author-address-url]").text()).toContain(`/courses/22222222-2222-4222-8222-222222222222/${LESSON_ID}`);
+    expect(wrapper.get("[data-testid=author-address-open]").attributes("href")).toBe(`/courses/22222222-2222-4222-8222-222222222222/${LESSON_ID}`);
     expect(wrapper.find("[data-testid=author-address-note]").exists()).toBe(false);
   });
 

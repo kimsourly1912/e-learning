@@ -39,6 +39,11 @@ const props = defineProps<{
   autofocus?: boolean;
 }>();
 
+const emit = defineEmits<{
+  /** The lesson is on the page, its blocks and the first screen's images included: the placeholder can go. */
+  drawn: [];
+}>();
+
 provide(EMBEDS_ALLOWED, false);
 provide(AUTHOR_VIEW, true);
 
@@ -124,9 +129,29 @@ function checkDirty() {
   }, DIRTY_DELAY_MS);
 }
 
+/** How long the first screen's images may hold back the text. A slower one shows its own placeholder. */
+const IMAGE_WAIT_MS = 600;
+
+/** TipTap puts the text on the page a tick after the editor exists, then adds the blocks that have a view of their own. */
+async function announceDrawn() {
+  await nextTick();
+  await new Promise((resolve) => setTimeout(resolve));
+  const images = [...(root.value?.querySelectorAll<HTMLImageElement>("[data-testid=image-view] img") ?? [])];
+  const pending = images.filter((image) => !image.complete && image.getBoundingClientRect().top < window.innerHeight);
+  if (pending.length > 0) {
+    await Promise.race([
+      // A broken image is as settled as a loaded one.
+      Promise.allSettled(pending.map((image) => image.decode())),
+      new Promise((resolve) => setTimeout(resolve, IMAGE_WAIT_MS)),
+    ]);
+  }
+  emit("drawn");
+}
+
 watch(
   () => editorBox.value?.editor,
   (editor) => {
+    if (editor) void announceDrawn();
     if (editor && baseline === "") markClean();
     // Focused once the editor exists (TipTap's own `autofocus` option runs before the box is drawn).
     if (editor && props.autofocus) editor.commands.focus("start", { scrollIntoView: false });
@@ -339,7 +364,7 @@ function remove(options: { editor: Editor; pos: number }) {
       :handlers="handlers"
       placeholder="Type / to add a block"
       class="border border-default bg-default"
-      :ui="{ base: 'min-h-96 px-8 py-4 outline-none sm:px-10' }"
+      :ui="{ base: 'min-h-96 px-8 py-4 outline-none sm:px-10 [&_code]:inline' }"
       role="textbox"
       aria-multiline="true"
       aria-label="Lesson content"
