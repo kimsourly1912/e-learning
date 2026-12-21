@@ -86,18 +86,8 @@ const menuItems = computed(() => {
   <header class="sticky top-0 z-40 border-b border-default bg-default">
     <UContainer class="flex h-14 items-center justify-between gap-2 lg:gap-4">
       <div class="flex min-w-0 items-center gap-1">
-        <NuxtLink
-          to="/"
-          class="flex shrink-0 items-center gap-2 whitespace-nowrap font-semibold text-highlighted md:mr-3"
-        >
-          <span
-            aria-hidden="true"
-            class="relative flex size-7 items-center justify-center bg-inverted text-sm text-inverted"
-          >
-            E
-            <span class="absolute right-0 top-0 size-2 bg-secondary" />
-          </span>
-          E-learning
+        <NuxtLink to="/" class="shrink-0 md:mr-3">
+          <img src="/logo.svg" alt="E-learning" width="424" height="100" class="h-auto w-28 sm:w-36">
         </NuxtLink>
         <NuxtLink
           to="/courses"

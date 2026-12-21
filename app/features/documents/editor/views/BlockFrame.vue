@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { SELECTED_RING } from "~/features/documents/editor/selected";
+
 // The frame of a block in the visual editor (M17): its name, optional props form, the block's own content, and the
 // problems found on it. The problems sit in a polite live region that is always on the page, so a new one is read out
 // at the next pause and never cuts in (role="alert" is for a refused save elsewhere; here the author is still editing).
@@ -17,7 +19,7 @@ defineProps<{
   <div
     class="my-3 border border-default bg-default"
     :class="[
-      selected ? 'outline outline-2 outline-primary' : '',
+      selected ? SELECTED_RING : '',
       tone === 'success' ? 'border-l-4 border-l-success' : '',
       tone === 'warning' ? 'border-l-4 border-l-warning' : '',
       tone === 'error' ? 'border-l-4 border-l-error' : '',

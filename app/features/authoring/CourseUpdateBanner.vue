@@ -3,7 +3,7 @@ import { useConfirm } from "~/utils/confirm";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 import { useAuthorErrors } from "./useAuthorErrors";
 
-// The banner on every tab of a course that has an open update (M23, decision 0059): learners still see the published
+// The banner on the course page, and only there, while the course has an open update (M23, decision 0059): learners still see the published
 // version, and everything the author edits goes into the update. It links to Review and discards the update after a
 // confirm. Discard sends the version the page last loaded, never a fresher one read just before: a change saved in
 // another tab would otherwise be thrown away without the author seeing it. If the update moved on, the server answers
@@ -63,29 +63,31 @@ async function discard() {
     color="info"
     variant="subtle"
     icon="i-lucide-pencil-line"
-    title="You are editing an update"
-    description="Learners still see the published version. Your changes go live only when you publish the update."
+    title="Editing an update"
+    description="Learners still see the published version until you review and publish."
     orientation="horizontal"
+    :ui="{ icon: 'self-start' }"
     class="mb-6"
     data-testid="update-banner"
   >
     <template #actions>
       <UButton
-        :to="`/author/courses/${courseId}/review`"
-        color="neutral"
-        variant="outline"
-        icon="i-lucide-list-checks"
-        label="Review & publish"
-        data-testid="update-review-link"
-      />
-      <UButton
+        size="sm"
         color="neutral"
         variant="ghost"
-        icon="i-lucide-trash-2"
-        label="Discard update"
+        label="Discard"
+        aria-label="Discard update"
         :loading="discarding"
         data-testid="update-discard"
         @click="discard"
+      />
+      <UButton
+        :to="`/author/courses/${courseId}/review`"
+        size="sm"
+        icon="i-lucide-list-checks"
+        label="Review"
+        aria-label="Review update"
+        data-testid="update-review-link"
       />
     </template>
   </UAlert>

@@ -56,6 +56,7 @@ function inlineItems(content: readonly JSONContent[], state: State): InlineItem[
 function image(node: JSONContent): ElementNode {
   const props: Record<string, unknown> = { src: node.attrs?.src };
   if (node.attrs?.title != null) props.title = node.attrs.title;
+  if (node.attrs?.width != null) props.width = node.attrs.width;
   props.alt = node.attrs?.alt ?? "";
   return ["img", props];
 }

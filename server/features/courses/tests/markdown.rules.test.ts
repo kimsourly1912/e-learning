@@ -71,6 +71,19 @@ describe("checkMarkdown: the fixture with every allowed element", () => {
     expect(nodes[1]).toEqual(["p", {}, "see [1], arr[0], :smile: and <b>x</b>"]);
   });
 
+  it("keeps an image's width in percent, and refuses any other value or attribute (decision 0063)", async () => {
+    const sized = `![A cat](${IMAGE}){width="60"}\n`;
+    const { markdown, nodes, problems: none } = await check(sized);
+    expect(none).toEqual([]);
+    expect(markdown).toBe(sized);
+    expect(nodes).toEqual([["p", {}, ["img", { src: IMAGE, alt: "A cat", width: "60" }]]]);
+    for (const width of ["19", "101", "060", "50%", "300px", "60;position:fixed"]) {
+      expect((await check(`![A cat](${IMAGE}){width="${width}"}\n`)).problems, width).toEqual([{ code: "ATTRIBUTE_INVALID", element: "img", detail: `width: ${width}` }]);
+    }
+    // Anything else in braces stays text, as before.
+    expect((await check(`![A cat](${IMAGE}){.big style="x"}\n`)).nodes[0]).toEqual(["p", {}, ["img", { src: IMAGE, alt: "A cat" }], "{.big style=\"x\"}"]);
+  });
+
   it("gives an empty document for empty text", async () => {
     expect(await check("")).toEqual({ markdown: "", nodes: [], problems: [] });
     expect(await check("\n\n  \n")).toEqual({ markdown: "", nodes: [], problems: [] });

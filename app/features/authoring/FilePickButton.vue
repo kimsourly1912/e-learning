@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // A button that opens the file picker and emits the chosen file. The server checks the file again.
-const props = defineProps<{ label: string; accept: string; loading?: boolean; icon?: string }>();
+const props = defineProps<{ label: string; accept: string; loading?: boolean; disabled?: boolean; icon?: string }>();
 const emit = defineEmits<{ pick: [file: File] }>();
 const input = ref<HTMLInputElement | null>(null);
 
@@ -27,6 +27,7 @@ function onChange(event: Event) {
       color="neutral"
       size="sm"
       :loading="props.loading"
+      :disabled="props.disabled"
       @click="input?.click()"
     >
       {{ props.label }}

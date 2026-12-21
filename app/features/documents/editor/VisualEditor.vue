@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { VueNodeViewRenderer } from "@tiptap/vue-3";
 import type { Editor, JSONContent } from "@tiptap/core";
+import { NodeSelection } from "@tiptap/pm/state";
+import type { EditorState } from "@tiptap/pm/state";
+import type { EditorView } from "@tiptap/pm/view";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { DropdownMenuItem, EditorToolbarItem } from "@nuxt/ui";
 import { IMAGE_MIME_TYPES } from "#shared/courses";
@@ -11,13 +14,16 @@ import { moveTarget } from "./block-moves";
 import type { MoveDirection } from "./block-moves";
 import { editorBehaviour } from "./editor-behaviour";
 import { componentElements, documentExtensions } from "./extensions";
+import { IMAGE_UPLOADS, finishImageBox, imageBoxes, imageFiles, insertImageBoxes, sourceDetails, sourceName } from "./image-uploads";
+import type { ImageSource, ImageUploadState, SearchPhotos, UploadImage } from "./image-uploads";
 import { normalizeDocument } from "./normalize-document";
 import { documentToMarkdown } from "./open-document";
-import { SLASH_ITEMS, slashItemContent } from "./slash-items";
+import { SLASH_ITEMS, selectInserted, slashItemContent, toolbarGroups } from "./slash-items";
 import LinkDialog from "./LinkDialog.vue";
 import CalloutView from "./views/CalloutView.vue";
 import CodeBlockView from "./views/CodeBlockView.vue";
 import ComponentView from "./views/ComponentView.vue";
+import ImageUploadView from "./views/ImageUploadView.vue";
 import ImageView from "./views/ImageView.vue";
 import ListItemView from "./views/ListItemView.vue";
 import LockedBlockView from "./views/LockedBlockView.vue";
@@ -33,8 +39,10 @@ import VideoView from "./views/VideoView.vue";
 const props = defineProps<{
   /** The lesson as TipTap JSON, from `openDocument`. Read once: a different lesson needs a new editor (a key). */
   content: JSONContent;
-  /** Uploads an image to this lesson and gives its address, or null when it was refused (the page tells the author). */
-  uploadImage?: (file: File) => Promise<string | null>;
+  /** Stores a picture for this lesson, from a file or a link, and gives its address or why it was refused. */
+  uploadImage?: UploadImage;
+  /** Finds free photos to add (decision 0062). */
+  searchPhotos?: SearchPhotos;
   /** Put the cursor at the start of the text when the editor opens. */
   autofocus?: boolean;
 }>();
@@ -58,6 +66,7 @@ const SPECIFIC_VIEWS = {
   videoEmbed: VideoView,
   codeBlock: CodeBlockView,
   image: ImageView,
+  imageUpload: ImageUploadView,
   listItem: ListItemView,
   lockedBlock: LockedBlockView,
 } as const;
@@ -78,7 +87,11 @@ const views = Object.fromEntries(
 );
 
 const notices = ref<string[]>([]);
-const extensions = [...documentExtensions({ views }), ...editorBehaviour({ onProblems: (messages) => (notices.value = messages) })];
+const extensions = [
+  ...documentExtensions({ views }),
+  ...editorBehaviour({ onProblems: (messages) => (notices.value = messages) }),
+  ...(props.uploadImage ? [imageFiles({ onFiles: ({ files, pos }) => addImages({ pos, sources: files }) })] : []),
+];
 
 const editorBox = useTemplateRef<{ editor: Editor | undefined }>("editorBox");
 const root = useTemplateRef<HTMLElement>("root");
@@ -88,6 +101,54 @@ function currentEditor() {
   const editor = editorBox.value?.editor;
   if (!editor) throw new Error("The editor isn't ready");
   return editor;
+}
+
+// ---- Pictures on their way (image-uploads.ts): each is a box in the text until it is stored.
+const uploadStates = reactive(new Map<string, ImageUploadState>());
+const openId = ref<string | null>(null);
+
+async function send(options: { id: string; source: ImageSource }) {
+  const { id, source } = options;
+  if (!props.uploadImage) return;
+  uploadStates.set(id, { status: "uploading", name: sourceName(source) });
+  const result = await props.uploadImage(source);
+  if (!result.ok) {
+    uploadStates.set(id, { status: "failed", name: sourceName(source), message: result.message, retry: result.retry, source });
+    return;
+  }
+  // The author may have left the lesson meanwhile.
+  editorBox.value?.editor?.commands.command(({ tr }) => {
+    finishImageBox({ tr, id, src: result.src, details: sourceDetails(source) });
+    return true;
+  });
+  uploadStates.delete(id);
+}
+
+/** Adds a box per picture and sends them. */
+function addImages(options: { pos: number; sources: readonly ImageSource[] }) {
+  const { pos, sources } = options;
+  const boxes = sources.map((source) => ({ id: crypto.randomUUID(), source }));
+  currentEditor().commands.command(({ tr }) => {
+    insertImageBoxes({ tr, pos, ids: boxes.map((box) => box.id) });
+    return true;
+  });
+  for (const box of boxes) void send(box);
+}
+
+if (props.uploadImage) {
+  provide(IMAGE_UPLOADS, {
+    upload: props.uploadImage,
+    searchPhotos: props.searchPhotos,
+    states: uploadStates,
+    openId,
+    fill({ id, sources }) {
+      const [first, ...others] = sources;
+      if (!first) return;
+      const [box] = imageBoxes({ doc: currentEditor().state.doc, id });
+      if (box && others.length > 0) addImages({ pos: box.to, sources: others });
+      void send({ id, source: first });
+    },
+  });
 }
 
 // ---- Unsaved changes: the editor's document compared with the one it opened (normalized, as a save writes it).
@@ -197,7 +258,7 @@ function snapshotOf(content: JSONContent) {
 
 defineExpose({ dirty, isDirty, toMarkdown, showProblems, clearProblems, replace, current, snapshotOf, setBaseline });
 
-// ---- Slash menu, Insert menu: the same items, from the block catalog.
+// ---- Slash menu and toolbar dropdowns: the same items, from the block catalog.
 const contents = new Map<string, JSONContent[]>();
 
 // A snippet that doesn't convert has a test of its own (guards.test.ts), so a failure here only leaves its item empty.
@@ -209,25 +270,34 @@ onMounted(async () => {
   );
 });
 
+/** Nuxt UI's editor has no table styles: the grid of the lesson page's table, so a blank table can be seen and clicked. */
+const TABLE_CLASSES =
+  "[&_table]:w-full [&_table]:table-fixed [&_table]:border-collapse [&_:is(th,td)]:border [&_:is(th,td)]:border-default [&_:is(th,td)]:px-4 [&_:is(th,td)]:py-3 [&_:is(th,td)]:align-top [&_:is(th,td)]:text-sm [&_th]:text-start [&_th]:font-semibold";
+
+/** What the cursor's empty line says: an empty heading says which one it is, as nothing else shows it. */
+function emptyLineHint(options: { node: ProseMirrorNode }) {
+  const { node } = options;
+  return node.type.name === "heading" ? `Heading ${node.attrs.level}` : "Type / to add a block";
+}
+
 const insertable = SLASH_ITEMS.filter((item) => item.id !== "image" || props.uploadImage !== undefined);
 const slashItems = insertable.map((item) => ({ kind: "insertBlock", id: item.id, label: item.label, icon: item.icon, keywords: [...item.keywords] }));
 
-function chooseImage() {
+const toast = useToast();
+
+/** A table cell holds one line, so it takes no box: the picture goes straight into the cell's text. */
+function chooseCellImage() {
   fileInput.value?.click();
 }
 
-async function onImagePicked(event: Event) {
+async function onCellImagePicked(event: Event) {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
   input.value = "";
   if (!file || !props.uploadImage) return;
-  const src = await props.uploadImage(file);
-  if (!src) return;
-  currentEditor().chain().focus().insertContent({ type: "image", attrs: { src, alt: "" } }).run();
-  await nextTick();
-  // The description is required, so the cursor goes there: the first image field that is still empty.
-  const empty = [...(root.value?.querySelectorAll<HTMLInputElement>("[data-testid=prop-alt] input, input[data-testid=prop-alt]") ?? [])].find((field) => field.value === "");
-  empty?.focus();
+  const result = await props.uploadImage(file);
+  if (result.ok) editorBox.value?.editor?.chain().focus().insertContent({ type: "image", attrs: { src: result.src, ...sourceDetails(file) } }).run();
+  else toast.add({ title: result.message, color: "error" });
 }
 
 // ---- The link box (a modal, not the browser's prompt).
@@ -255,11 +325,23 @@ const handlers = {
     canExecute: () => true,
     execute: (editor: Editor, item: { id: string }) => {
       if (item.id === "image") {
-        chooseImage();
-        return editor.chain();
+        if (editor.isActive("tableCell") || editor.isActive("tableHeader")) {
+          chooseCellImage();
+          return editor.chain();
+        }
+        const id = crypto.randomUUID();
+        openId.value = id;
+        return editor.chain().focus().command(({ tr }) => {
+          insertImageBoxes({ tr, pos: tr.selection.from, ids: [id] });
+          return true;
+        });
       }
       const content = contents.get(item.id);
-      return content ? editor.chain().focus().insertContent(content) : editor.chain();
+      if (!content) return editor.chain();
+      return editor.chain().focus().insertContent(content).command(({ tr }) => {
+        selectInserted(tr);
+        return true;
+      });
     },
     isActive: () => false,
   },
@@ -280,13 +362,16 @@ const toolbarItems: EditorToolbarItem[][] = [
     { kind: "redo", icon: "i-lucide-redo-2", tooltip: { text: "Redo" } },
   ],
   [
-    {
-      label: "Insert",
-      icon: "i-lucide-plus",
+    // One dropdown per kind of block. In a narrow editor only their icons show; the name stays for screen readers and in
+    // the tooltip.
+    ...toolbarGroups(insertable).map((group) => ({
+      label: group.label,
+      icon: group.icon,
       trailingIcon: "i-lucide-chevron-down",
-      variant: "outline",
-      items: slashItems.map(({ kind, id, label, icon }) => ({ kind, id, label, icon })),
-    },
+      tooltip: { text: group.label },
+      ui: { base: "@max-2xl:px-1.5", label: "@max-2xl:sr-only", trailingIcon: "@max-2xl:hidden" },
+      items: group.items.map(({ id, label, icon }) => ({ kind: "insertBlock", id, label, icon })),
+    })),
   ],
 ];
 
@@ -304,6 +389,14 @@ const bubbleItems: EditorToolbarItem[][] = [
     { kind: "heading", level: 4, icon: "i-lucide-heading-4", tooltip: { text: "Heading 4" } },
   ],
 ];
+
+/** The bubble toolbar changes text, so it shows for selected text only, not for a picture or another whole block. */
+function showsBubble(options: { view: EditorView; state: EditorState; element: HTMLElement }) {
+  const { view, state, element } = options;
+  const { selection, doc } = state;
+  if (selection instanceof NodeSelection || doc.textBetween(selection.from, selection.to).trim() === "") return false;
+  return view.editable && (view.hasFocus() || element.contains(document.activeElement));
+}
 
 // ---- The drag handle: drag to move; its menu moves (also Alt+Shift+Up and Down, see block-moves.ts), duplicates and deletes.
 const selectedNode = ref<{ pos: number } | null>(null);
@@ -362,16 +455,16 @@ function remove(options: { editor: Editor; pos: number }) {
       :mention="false"
       :extensions="extensions"
       :handlers="handlers"
-      placeholder="Type / to add a block"
+      :placeholder="{ placeholder: emptyLineHint }"
       class="border border-default bg-default"
-      :ui="{ base: 'min-h-96 px-8 py-4 outline-none sm:px-10 [&_code]:inline' }"
+      :ui="{ base: ['min-h-96 px-8 py-4 outline-none sm:px-10 [&_code]:inline', TABLE_CLASSES] }"
       role="textbox"
       aria-multiline="true"
       aria-label="Lesson content"
       data-testid="visual-editor"
       @update:model-value="checkDirty"
     >
-      <div class="flex flex-wrap items-center justify-between gap-1 border-b border-default px-2 py-1">
+      <div class="@container border-b border-default px-2 py-1">
         <UEditorToolbar
           :editor="editor"
           :items="toolbarItems"
@@ -381,6 +474,7 @@ function remove(options: { editor: Editor; pos: number }) {
         :editor="editor"
         :items="bubbleItems"
         layout="bubble"
+        :should-show="showsBubble"
         class="border border-default bg-default"
         :ui="{ root: 'z-20' }"
       />
@@ -429,7 +523,7 @@ function remove(options: { editor: Editor; pos: number }) {
       aria-hidden="true"
       :accept="IMAGE_MIME_TYPES.join(',')"
       data-testid="visual-image-input"
-      @change="onImagePicked"
+      @change="onCellImagePicked"
     >
 
     <!-- Polite: the author is still editing, so these are read out at the next pause and never cut in. Each block with a

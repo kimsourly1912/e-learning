@@ -186,7 +186,7 @@ const hasVersion = computed(() => review.value?.frontMatter?.version !== undefin
     <UModal
       v-model:open="reviewOpen"
       :title="`Import ${review?.fileName ?? 'lesson file'}`"
-      :description="review?.problems.length ? 'This file can\'t be loaded yet.' : 'Nothing is saved until you press Save lesson.'"
+      :description="review?.problems.length ? 'This file can\'t be loaded yet.' : 'Nothing is saved until you press Save.'"
       :ui="{ footer: 'justify-end' }"
     >
       <template #body>

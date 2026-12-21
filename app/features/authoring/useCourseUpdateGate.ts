@@ -5,9 +5,6 @@ import { useRpc } from "~/utils/rpc";
  * Whether a course's content can be edited on this page (M23). A draft always can; a course that has left draft only
  * while it has an open update, otherwise every save would be refused with UPDATE_NOT_STARTED. The server decides:
  * this only keeps the editor from opening on a course the author can't change yet.
- *
- * `load` is also called after every save on the page: the update's version moves on with each change to it, and the
- * Discard button must send the version this page itself produced, or the author's own save would look like another tab.
  */
 export function useCourseUpdateGate(courseId: string) {
   const status = ref<"draft" | "published" | "unpublished" | null>(null);
@@ -28,5 +25,5 @@ export function useCourseUpdateGate(courseId: string) {
     }
   }
 
-  return { status, update, settled, needsUpdate, load };
+  return { status, settled, needsUpdate, load };
 }

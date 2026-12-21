@@ -226,6 +226,9 @@ too ([decision 0031](decisions/0031-verify-page-is-noindex.md)), and no sitemap 
   (`server/utils/request-body.ts`).
 - Uploads are checked by their bytes (PNG, JPEG, WebP, PDF magic numbers), not the browser's type or name, and
   by size (cover and lesson image 2 MB, PDF 10 MB) ([decision 0019](decisions/0019-author-uploads-checked-by-bytes-in-private-r2.md)).
+- A picture from a link (`lesson.addImageFromLink`, author only) is read by the server: public `https` names only, checked
+  again at each redirect, 10 seconds and 2 MB at most, known by its bytes
+  ([decision 0061](decisions/0061-pictures-from-a-file-or-a-link.md)).
 - Document lessons store Markdown checked by an allowlist on the server: a save with an unknown element, prop, link
   (only `http`, `https`, `mailto` and `/courses/` paths), image (only that lesson's own uploads, with alt text) or code
   language is refused with every problem listed. HTML stays text. Learners get a render tree, never HTML
@@ -259,6 +262,7 @@ encrypted for the owner's offline key, in a bucket only the backup Worker can re
 
 Secrets never go in the repo. Local values go in `.env` (ignored by git); Worker secrets are set with
 `wrangler secret put` or the dashboard: `NUXT_BETTER_AUTH_SECRET` (at least 32 characters; the Worker refuses
-to start auth without it), `NUXT_GOOGLE_CLIENT_ID`, `NUXT_GOOGLE_CLIENT_SECRET`, `NUXT_TURNSTILE_SECRET_KEY`.
+to start auth without it), `NUXT_GOOGLE_CLIENT_ID`, `NUXT_GOOGLE_CLIENT_SECRET`, `NUXT_TURNSTILE_SECRET_KEY`,
+and the optional `NUXT_PEXELS_API_KEY` (sent only to `api.pexels.com`, never logged or sent to a browser).
 Public values (`NUXT_PUBLIC_TURNSTILE_SITE_KEY`, `NUXT_EMAIL_FROM`) are `wrangler.jsonc` vars. The CI token
 is read-only.

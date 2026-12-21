@@ -55,7 +55,7 @@ function update(change: PropChange) {
         :data-language="node.attrs.language ?? undefined"
       ><NodeViewContent as="code" /></pre>
       <div
-        v-if="isDiagram"
+        v-if="isDiagram && source.trim() !== ''"
         contenteditable="false"
         data-testid="mermaid-preview"
       >

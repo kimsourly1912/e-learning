@@ -1,31 +1,124 @@
 <script setup lang="ts">
+import { closeHistory } from "@tiptap/pm/history";
 import { NodeViewWrapper, nodeViewProps } from "@tiptap/vue-3";
-import { checkField } from "~/features/documents/editor/block-fields";
+import { IMAGE_WIDTH_MAX, IMAGE_WIDTH_MIN } from "#shared/documents";
 import { problemsOf } from "~/features/documents/editor/block-problems";
+import { IMAGE_UPLOADS, sourceDetails } from "~/features/documents/editor/image-uploads";
+import type { ImageSource } from "~/features/documents/editor/image-uploads";
+import { SELECTED_RING } from "~/features/documents/editor/selected";
+import ImageSourcePicker from "./ImageSourcePicker.vue";
 
-// An image (M17): an inline node, as Markdown has it, shown with a field for its description under it. The
-// description is required: it is what a screen reader says and what shows if the picture can't load. The placeholder
-// the Markdown box inserts ("Describe the image") is refused like an empty one.
+// An image (M17, decisions 0061 and 0063): an inline node, as Markdown has it, drawn as the learner sees it. Its actions
+// sit in a bar on the picture and its size handles on the sides, shown on hover, focus or selection. Its description
+// comes from the file's name or the found photo, so the author is never asked for one.
 
 const props = defineProps(nodeViewProps);
+const uploads = inject(IMAGE_UPLOADS, null);
 
 const problems = computed(() => problemsOf(props.decorations));
-const altError = computed(() => checkField({ node: "image", key: "alt", value: props.node.attrs.alt }));
 
-// Its size isn't known before it loads, so it holds the place of a usual photo (3:2, at the greatest height below)
-// and fades in: the text under it hardly moves. An image the browser already has shows at once.
+const choosing = ref(false);
+const replacing = ref(false);
+const replaceError = ref("");
+
+// Its size isn't known before it loads, so it holds the place of a usual photo (3:2) and fades in: the text under it
+// hardly moves. An image the browser already has shows at once.
 const image = useTemplateRef<HTMLImageElement>("image");
 const loading = ref(true);
+/** A table's column sets its picture's size, so there are no handles in one. */
+const resizable = ref(false);
 
 onMounted(() => {
   if (image.value?.complete) loading.value = false;
+  // The view is put in the text just after it is drawn.
+  void nextTick(() => {
+    resizable.value = room() > 0 && !frame.value?.closest("td, th");
+  });
 });
 watch(() => props.node.attrs.src, () => {
   loading.value = true;
 });
 
-function setAlt(value: string) {
-  props.updateAttributes({ alt: value });
+/** The new picture is stored first; until then, and if it is refused, the old one stays. It keeps the size. */
+async function replace(sources: ImageSource[]) {
+  const [source] = sources;
+  choosing.value = false;
+  if (!source || !uploads || replacing.value) return;
+  replacing.value = true;
+  replaceError.value = "";
+  const result = await uploads.upload(source);
+  replacing.value = false;
+  if (!result.ok) replaceError.value = result.message;
+  // The author may have deleted the picture meanwhile.
+  else if (props.getPos() !== undefined) props.updateAttributes({ src: result.src, ...sourceDetails(source) });
+}
+
+/** The popover would focus its first tab; the button that chooses a file is what the author came for. */
+const REPLACE_CONTENT = {
+  align: "end" as const,
+  onOpenAutoFocus: (event: Event) => {
+    event.preventDefault();
+    (event.target as HTMLElement).querySelector<HTMLElement>("[data-autofocus]")?.focus();
+  },
+};
+
+// ---- Size: a percentage of the text's width, so it fits a phone too. Dragging only draws; letting go changes the
+// document once, so it is one undo step.
+const HANDLES = [
+  { side: "left", place: "left-0", grows: -1 },
+  { side: "right", place: "right-0", grows: 1 },
+] as const;
+const KEY_STEP = 5;
+const DRAG_STARTS_PX = 3;
+
+const frame = useTemplateRef<HTMLElement>("frame");
+const dragWidth = ref<number | null>(null);
+const width = computed(() => dragWidth.value ?? (props.node.attrs.width == null ? null : Number(props.node.attrs.width)));
+let drag: { x: number; from: number; room: number; grows: number } | null = null;
+
+/** The width of the text the picture sits in. */
+function room() {
+  return frame.value?.closest("p, h2, h3, h4")?.clientWidth ?? 0;
+}
+
+function clampWidth(value: number) {
+  return Math.min(IMAGE_WIDTH_MAX, Math.max(IMAGE_WIDTH_MIN, Math.round(value)));
+}
+
+function saveWidth(value: number | null) {
+  const next = value === null ? null : String(value);
+  const pos = props.getPos();
+  if (pos === undefined || next === props.node.attrs.width) return;
+  // An undo step of its own: undo joins changes made within half a second, and would take back the picture too.
+  props.editor.commands.command(({ tr }) => {
+    closeHistory(tr).setNodeAttribute(pos, "width", next);
+    return true;
+  });
+}
+
+function startDrag(options: { event: PointerEvent; grows: number }) {
+  const { event, grows } = options;
+  if (event.button !== 0 || !frame.value) return;
+  (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+  drag = { x: event.clientX, from: frame.value.offsetWidth, room: room(), grows };
+}
+
+function onDrag(event: PointerEvent) {
+  if (!drag) return;
+  const moved = event.clientX - drag.x;
+  if (dragWidth.value === null && Math.abs(moved) < DRAG_STARTS_PX) return;
+  dragWidth.value = clampWidth(((drag.from + moved * drag.grows) / drag.room) * 100);
+}
+
+function endDrag(options: { keep: boolean }) {
+  if (options.keep && dragWidth.value !== null) saveWidth(dragWidth.value);
+  drag = null;
+  dragWidth.value = null;
+}
+
+function stepWidth(step: number) {
+  if (!frame.value) return;
+  saveWidth(clampWidth((width.value ?? (frame.value.offsetWidth / room()) * 100) + step));
 }
 </script>
 
@@ -33,54 +126,104 @@ function setAlt(value: string) {
   <NodeViewWrapper
     as="span"
     class="inline-block max-w-full align-top"
+    :style="width === null ? undefined : { width: `${width}%` }"
   >
     <span
-      class="block border border-default bg-default p-2"
-      :class="selected ? 'outline outline-2 outline-primary' : ''"
+      ref="frame"
+      class="group/image relative block min-h-12 min-w-36 max-w-full"
+      :class="selected ? SELECTED_RING : ''"
       contenteditable="false"
       data-testid="image-view"
     >
       <span
         class="block"
-        :class="loading ? 'aspect-3/2 w-120 max-w-full animate-pulse bg-elevated motion-reduce:animate-none' : ''"
+        :class="loading ? ['aspect-3/2 max-w-full animate-pulse bg-elevated motion-reduce:animate-none', width === null ? 'w-120' : 'w-full'] : ''"
       >
         <img
           ref="image"
           :src="node.attrs.src"
           :alt="node.attrs.alt ?? ''"
-          class="block h-auto max-h-80 max-w-full transition-opacity duration-300 motion-reduce:transition-none"
-          :class="loading ? 'opacity-0' : ''"
+          class="block h-auto max-w-full border border-default transition-opacity duration-300 motion-reduce:transition-none"
+          :class="[loading ? 'opacity-0' : '', width === null ? '' : 'w-full']"
           @load="loading = false"
           @error="loading = false"
         >
       </span>
-      <UFormField
-        label="Image description (required)"
-        name="alt"
-        :error="altError ?? undefined"
-        size="sm"
-        class="mt-2"
-      >
-        <UInput
-          :model-value="node.attrs.alt ?? ''"
-          placeholder="What the picture shows"
-          class="w-full"
-          data-testid="prop-alt"
-          @keydown.enter.prevent
-          @update:model-value="setAlt(String($event))"
-        />
-      </UFormField>
-      <span
-        aria-live="polite"
-        data-testid="block-problems"
-      >
+
+      <template v-if="resizable">
+        <!-- One size, so one slider for the keyboard and screen readers; the left handle is for the mouse and touch. -->
         <span
-          v-for="problem in problems"
-          :key="problem"
-          class="mt-1 block text-xs text-error"
-          data-testid="block-problem"
-        >{{ problem }}</span>
+          v-for="handle in HANDLES"
+          :key="handle.side"
+          class="absolute top-1/2 flex h-16 max-h-full w-5 -translate-y-1/2 cursor-ew-resize touch-none items-center justify-center outline-primary/50 transition-opacity focus-visible:outline-3 group-focus-within/image:opacity-100 group-hover/image:opacity-100 motion-reduce:transition-none"
+          :class="[handle.place, selected || dragWidth !== null ? 'opacity-100' : 'opacity-0']"
+          v-bind="handle.side === 'right'
+            ? { 'role': 'slider', 'tabindex': 0, 'aria-label': 'Image width', 'aria-valuemin': IMAGE_WIDTH_MIN, 'aria-valuemax': IMAGE_WIDTH_MAX, 'aria-valuenow': width ?? IMAGE_WIDTH_MAX, 'aria-valuetext': width === null ? 'Original size' : `${width}%` }
+            : { 'aria-hidden': true }"
+          :data-testid="`image-resize-${handle.side}`"
+          @mousedown.stop.prevent
+          @pointerdown.stop="startDrag({ event: $event, grows: handle.grows })"
+          @pointermove="onDrag"
+          @pointerup="endDrag({ keep: true })"
+          @pointercancel="endDrag({ keep: false })"
+          @dblclick.stop.prevent="saveWidth(null)"
+          @keydown.left.stop.prevent="stepWidth(-KEY_STEP)"
+          @keydown.right.stop.prevent="stepWidth(KEY_STEP)"
+        >
+          <span class="h-12 max-h-full w-1.5 border border-inverted bg-default" />
+        </span>
+      </template>
+
+      <span
+        class="absolute top-2 right-2 flex border border-default bg-default transition-opacity group-focus-within/image:opacity-100 group-hover/image:opacity-100 motion-reduce:transition-none"
+        :class="selected || choosing || replacing ? 'opacity-100' : 'opacity-0'"
+        data-testid="image-actions"
+      >
+        <UPopover
+          v-if="uploads"
+          v-model:open="choosing"
+          :content="REPLACE_CONTENT"
+        >
+          <UButton
+            color="neutral"
+            variant="ghost"
+            size="sm"
+            label="Replace"
+            :loading="replacing"
+          />
+          <template #content>
+            <ImageSourcePicker
+              name="Replace the image"
+              @pick="replace"
+            />
+          </template>
+        </UPopover>
+        <UButton
+          color="error"
+          variant="ghost"
+          size="sm"
+          icon="i-lucide-trash-2"
+          aria-label="Delete image"
+          @click="deleteNode"
+        />
       </span>
+    </span>
+    <span
+      aria-live="polite"
+      contenteditable="false"
+      data-testid="block-problems"
+    >
+      <span
+        v-if="replaceError"
+        class="mt-1 block text-xs text-error"
+        data-testid="image-replace-error"
+      >{{ replaceError }}</span>
+      <span
+        v-for="problem in problems"
+        :key="problem"
+        class="mt-1 block text-xs text-error"
+        data-testid="block-problem"
+      >{{ problem }}</span>
     </span>
   </NodeViewWrapper>
 </template>

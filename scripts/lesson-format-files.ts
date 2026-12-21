@@ -288,7 +288,8 @@ editor (Import .md) and presses Save. You can't save it yourself: there is no wr
 - Headings \`##\` to \`####\`. Raw HTML is shown as text, never rendered.
 - Links: \`https://\`, \`http://\`, \`mailto:\`, \`/courses/...\` or \`#heading-slug\` only.
 - Code blocks need a language from the manifest's list (\`text\` for plain code); \`mermaid\` draws a diagram.
-- Every image needs a real description: \`![What the image shows](...)\`.
+- Every image needs a real description: \`![What the image shows](...)\`. To show it smaller, add its width in percent of
+  the text, 20 to 100, right after it: \`![What the image shows](...){width="60"}\`.
 - At most ${DOCUMENT_MAX_LENGTH.toLocaleString("en-US")} characters of body.
 
 ## Blocks

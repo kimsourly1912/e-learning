@@ -18,7 +18,8 @@
       // host (a certificate is issued even two levels below angder.app).
       "routes": [{ "pattern": "staging.learn.angder.app", "custom_domain": true }],
       // Public values only. Secrets (NUXT_BETTER_AUTH_SECRET, NUXT_GOOGLE_CLIENT_SECRET,
-      // NUXT_TURNSTILE_SECRET_KEY) and NUXT_GOOGLE_CLIENT_ID are Worker secrets: wrangler secret put.
+      // NUXT_TURNSTILE_SECRET_KEY, optional NUXT_PEXELS_API_KEY) and NUXT_GOOGLE_CLIENT_ID are Worker secrets:
+      // wrangler secret put.
       "vars": {
         "NUXT_PUBLIC_SITE_URL": "https://staging.learn.angder.app",
         // The staging Turnstile widget's site key (public; widget "e-learning staging" for

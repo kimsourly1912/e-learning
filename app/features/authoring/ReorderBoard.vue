@@ -238,23 +238,21 @@ async function save() {
     </template>
 
     <template #footer>
-      <div class="flex w-full flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
+      <div class="flex w-full flex-wrap items-center justify-end gap-2">
         <p
           v-if="changed"
-          class="text-sm text-warning max-sm:text-center sm:mr-auto"
+          class="mr-auto text-sm text-warning"
         >
           Unsaved order
         </p>
         <UButton
           color="neutral"
           variant="outline"
-          class="justify-center"
           @click="requestClose()"
         >
           Cancel
         </UButton>
         <UButton
-          class="justify-center"
           :loading="saving"
           :disabled="!changed"
           data-testid="save-order"

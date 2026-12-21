@@ -13,11 +13,10 @@ const problems = computed(() => problemsOf(props.decorations));
 function addTab() {
   const position = props.getPos();
   if (position === undefined) return;
-  const label = `Tab ${props.node.childCount + 1}`;
   props.editor
     .chain()
     .focus()
-    .insertContentAt(position + props.node.nodeSize - 1, { type: "tabsItem", attrs: { label }, content: [{ type: "paragraph" }] })
+    .insertContentAt(position + props.node.nodeSize - 1, { type: "tabsItem", content: [{ type: "paragraph" }] })
     .run();
 }
 </script>

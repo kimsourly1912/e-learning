@@ -75,6 +75,14 @@ beforeEach(() => {
   rpc.category.list.mockResolvedValue([]);
 });
 
+/** Opens the header's More actions menu and presses one item (the menu is drawn in the body). */
+async function pressMore(wrapper: Awaited<ReturnType<typeof mountSuspended>>, testId: string) {
+  await wrapper.get("[data-testid=course-more-actions]").trigger("click");
+  await flushPromises();
+  document.querySelector<HTMLElement>(`[data-testid=${testId}]`)!.click();
+  await flushPromises();
+}
+
 async function openCourse(update: typeof UPDATE | null) {
   rpc.course.get.mockResolvedValue(courseView(update));
   const wrapper = await mountSuspended(CoursePage, { route: `/author/courses/${COURSE_ID}` });
@@ -88,7 +96,7 @@ describe("a published course without an update", () => {
     expect(wrapper.find("[data-testid=read-only-notice]").exists()).toBe(true);
     expect(wrapper.get("[data-testid=read-only-notice]").text()).toContain("This course is published");
     expect(wrapper.find("[data-testid=update-banner]").exists()).toBe(false);
-    expect(wrapper.get("[data-testid=save-bar]").attributes("style")).toContain("display: none");
+    expect(wrapper.find("[data-testid=save-actions]").exists()).toBe(false);
     expect(wrapper.text()).not.toContain("Add section");
     expect(wrapper.get("[data-testid=exam-switch]").attributes("disabled")).toBeDefined();
   });
@@ -120,6 +128,8 @@ describe("a course with an open update", () => {
     const wrapper = await openCourse(UPDATE);
     expect(wrapper.find("[data-testid=update-banner]").exists()).toBe(true);
     expect(wrapper.get("[data-testid=update-review-link]").attributes("href")).toBe(`/author/courses/${COURSE_ID}/review`);
+    // The banner is the only place to publish an update from.
+    expect(wrapper.find("[data-testid=publishing]").exists()).toBe(false);
     expect(wrapper.get("[data-testid=update-badge]").text()).toBe("Update in progress");
     rpc.course.update.mockResolvedValue(courseView({ ...UPDATE, version: 6 }));
     const titleLabel = wrapper.findAll("label").find((label) => label.text() === "Title")!;
@@ -133,9 +143,7 @@ describe("a course with an open update", () => {
     const wrapper = await openCourse(UPDATE);
     confirm.mockResolvedValueOnce(true);
     rpc.course.unpublish.mockResolvedValue({ ...courseView(UPDATE), status: "unpublished" });
-    const unpublish = wrapper.findAll("button").find((button) => button.text() === "Unpublish")!;
-    await unpublish.trigger("click");
-    await flushPromises();
+    await pressMore(wrapper, "unpublish");
     expect(rpc.course.unpublish).toHaveBeenCalledWith({ id: COURSE_ID, expectedVersion: 2 });
   });
 
@@ -181,8 +189,7 @@ describe("a course with an open update", () => {
     const wrapper = await mountSuspended(CoursePage, { route: `/author/courses/${COURSE_ID}` });
     await flushPromises();
     rpc.course.publish.mockResolvedValue({ ...courseView(UPDATE), status: "published" });
-    await wrapper.get("[data-testid=publish-again]").trigger("click");
-    await flushPromises();
+    await pressMore(wrapper, "publish-again");
     expect(rpc.course.publish).toHaveBeenCalledWith({ id: COURSE_ID, expectedVersion: 2 });
   });
 

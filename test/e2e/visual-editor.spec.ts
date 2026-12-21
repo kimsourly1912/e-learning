@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+import { crc32, deflateSync } from "node:zlib";
 import type { Locator, Page, Response } from "@playwright/test";
 import { courseHref, publicLessonPath } from "#shared/utils/lesson-pages";
 import { expect, test } from "./fixtures";
@@ -248,7 +250,7 @@ test("a save from an older tab gets the conflict, keeps what was typed, and load
   await expect(editorOf(older)).not.toContainText("Older tab.");
 });
 
-test("every slash item inserts its block and the lesson saves with no problems", async ({ page }) => {
+test("every slash item inserts a blank block with the cursor in it, and the lesson saves with no problems", async ({ page }) => {
   test.setTimeout(240_000);
   const { rpc, lesson, url } = await draftLesson(page, `s${Date.now().toString(36)}`);
   await openLesson(page, url);
@@ -262,17 +264,33 @@ test("every slash item inserts its block and the lesson saves with no problems",
     const query = block.label.includes(" ") ? (block.insert?.keywords[0] ?? block.label) : block.label.toLowerCase();
     await page.keyboard.type(`/${query}`);
     await page.getByRole("option", { name: block.label, exact: true }).click();
-    // Each block is on the page before the next goes in.
-    await expect(editorOf(page)).toBeVisible();
+    // The block has no words of its own: what is typed next is the only text in it.
+    if (block.id === "divider") continue;
+    if (block.id === "video") {
+      await expect(editorOf(page).getByTestId("prop-id")).toHaveValue("");
+      await editorOf(page).getByTestId("prop-id").fill("dQw4w9WgXcQ");
+      continue;
+    }
+    await page.keyboard.type(block.id === "diagram" ? "flowchart LR" : `Typed ${block.id}`);
+    await expect(editorOf(page)).toContainText(block.id === "diagram" ? "flowchart LR" : `Typed ${block.id}`);
+  }
+
+  // A tab's label is required and starts empty.
+  const labels = editorOf(page).getByTestId("prop-label");
+  await expect(labels).toHaveCount(2);
+  for (const [index, label] of ["One", "Two"].entries()) {
+    await expect(labels.nth(index)).toHaveValue("");
+    await labels.nth(index).fill(label);
   }
 
   await save(page);
   await expect(toast(page, "Lesson saved")).toBeVisible();
   await expect(page.getByTestId("visual-problems")).toHaveCount(0);
   const body = (await rpc.lesson.get({ id: lesson.id })).documentBody ?? "";
-  for (const expected of ["## Heading", "### Heading", "#### Heading", "- First point", "1. First", "- [ ] First task", "> A quote.", "---", "| Column | Column |", "```ts", "```mermaid", "::note", "::tip", "::warning", "::caution", "::tabs", "::code-group", "::steps", "::prompt", "::collapsible", "::video-embed"]) {
+  for (const expected of ["## Typed heading-2", "### Typed heading-3", "#### Typed heading-4", "- Typed bullet-list", "1. Typed numbered-list", "- [ ] Typed task-list", "> Typed quote", "---", "| Typed table |", "```\nTyped code-block", "```mermaid\nflowchart LR", "::note", "::tip", "::warning", "::caution", "::tabs", "::code-group", "::steps", "::prompt", "::collapsible", "::video-embed"]) {
     expect(body, expected).toContain(expected);
   }
+  for (const example of ["Heading\n", "First point", "A quote.", "Column", "const answer", "Write the", "npm install"]) expect(body, example).not.toContain(example);
 });
 
 test("a server problem shows on its block, in a polite live region, and a fix saves", async ({ page }) => {
@@ -327,35 +345,205 @@ test("a save the editor can't write cleanly is refused on its block and sends no
   expect((await rpc.lesson.get({ id: lesson.id })).version).toBe(lesson.version);
 });
 
-test("an image is uploaded from the slash menu, needs its description, and saves", async ({ page }) => {
+test("an image is uploaded from the slash menu and saves with its file's name as the description", async ({ page }) => {
   test.setTimeout(90_000);
   const { rpc, lesson, url } = await draftLesson(page, `i${Date.now().toString(36)}`);
   await openLesson(page, url);
 
   await lastLine(page);
   await page.keyboard.type("/image");
-  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("option", { name: "Image", exact: true }).click()]);
-  await chooser.setFiles({ name: "pixel.png", mimeType: "image/png", buffer: PNG_BYTES });
+  await page.getByRole("option", { name: "Image", exact: true }).click();
+  // The box is in the text and its picker is open.
+  await expect(page.getByTestId("image-upload")).toBeVisible();
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByTestId("image-choose").click()]);
+
+  // A file that can't be used: the reason shows in the box, and nothing is lost.
+  await chooser.setFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("text") });
+  await expect(page.getByTestId("image-upload-error")).toContainText("notes.txt");
+  await expect(page.getByTestId("image-upload-error")).toContainText("Choose a PNG, JPEG or WebP image");
+  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  const [again] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Choose another" }).click()]);
+  await again.setFiles({ name: "single-pixel.png", mimeType: "image/png", buffer: PNG_BYTES });
   const view = page.getByTestId("image-view");
   await expect(view).toBeVisible();
-  const alt = view.getByTestId("prop-alt");
-  await expect(alt).toBeFocused();
+  await expect(page.getByTestId("image-upload")).toHaveCount(0);
 
-  // No description: the field says it is required and the server's refusal lands on the image.
-  await save(page);
-  await expect(page.getByTestId("visual-problems")).toBeVisible();
-  await expect(view.getByTestId("block-problem")).toBeVisible();
-  expect((await rpc.lesson.get({ id: lesson.id })).version).toBe(lesson.version);
-
-  // The upload's placeholder description is refused too.
-  await alt.fill("Describe the image");
-  await expect(view).toContainText("Describe the image");
-  await expect(view.getByText(/Describe the image/).first()).toBeVisible();
-  await alt.fill("A single pixel");
+  // It saves as it is: nobody is asked for a description.
   await save(page);
   await expect(toast(page, "Lesson saved")).toBeVisible();
-  expect((await rpc.lesson.get({ id: lesson.id })).documentBody).toMatch(new RegExp(`!\\[A single pixel\\]\\(/files/lesson-images/${lesson.id}/[0-9a-f-]{36}\\.(png|webp|jpg)\\)`));
+  expect((await rpc.lesson.get({ id: lesson.id })).documentBody).toMatch(new RegExp(`!\\[single pixel\\]\\(/files/lesson-images/${lesson.id}/[0-9a-f-]{36}\\.(png|webp|jpg)\\)`));
   await expect.poll(() => page.getByTestId("image-view").locator("img").evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+});
+
+/** A PNG of random dots, which hardly compresses: `width` x `height` x 3 bytes. */
+function noisePng(options: { width: number; height: number }) {
+  const { width, height } = options;
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc32(body), body.length + 4);
+    return out;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 2, 0, 0, 0], 8);
+  const rows = randomBytes(height * (width * 3 + 1));
+  for (let row = 0; row < height; row += 1) rows[row * (width * 3 + 1)] = 0;
+  return Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), chunk("IHDR", header), chunk("IDAT", deflateSync(rows, { level: 1 })), chunk("IEND", Buffer.alloc(0))]);
+}
+
+test("a big picture is made smaller, then sized with its handles, and the learner's page has that size", async ({ page }) => {
+  test.setTimeout(90_000);
+  const { rpc, lesson, url } = await draftLesson(page, `w${Date.now().toString(36)}`);
+  await openLesson(page, url);
+  await lastLine(page);
+  await page.keyboard.type("/image");
+  await page.getByRole("option", { name: "Image", exact: true }).click();
+  const big = noisePng({ width: 1100, height: 800 });
+  expect(big.length).toBeGreaterThan(2 * 1024 * 1024);
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByTestId("image-choose").click()]);
+  await chooser.setFiles({ name: "big photo.png", mimeType: "image/png", buffer: big });
+  const view = page.getByTestId("image-view");
+  await expect.poll(() => view.locator("img").evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(100);
+
+  // Selected, it has its own bar and no text toolbar.
+  await view.locator("img").click();
+  await expect(view.getByRole("button", { name: "Replace" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Bold" })).toHaveCount(0);
+
+  // Dragging the right handle in makes it narrower; the text's width is 100%.
+  const full = (await view.boundingBox())!;
+  const grip = (await view.getByTestId("image-resize-right").boundingBox())!;
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + grip.width / 2 - full.width / 2, grip.y + grip.height / 2, { steps: 5 });
+  await page.mouse.up();
+  const slider = view.getByRole("slider", { name: "Image width" });
+  await expect(slider).toHaveAttribute("aria-valuetext", /^(49|50|51)%$/);
+  expect((await view.boundingBox())!.width).toBeLessThan(full.width * 0.55);
+
+  // One drag is one undo step.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(slider).toHaveAttribute("aria-valuetext", "Original size");
+  await expect(view).toBeVisible();
+  // The arrow keys change it too, and the other handle gives the original size back on a double click.
+  await slider.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(slider).toHaveAttribute("aria-valuetext", "95%");
+  await view.getByTestId("image-resize-left").dblclick();
+  await expect(slider).toHaveAttribute("aria-valuetext", "Original size");
+  await slider.focus();
+  for (let press = 0; press < 8; press += 1) await page.keyboard.press("ArrowLeft");
+  await expect(slider).toHaveAttribute("aria-valuetext", "60%");
+  await save(page);
+  await expect(toast(page, "Lesson saved")).toBeVisible();
+  const { documentBody } = await rpc.lesson.get({ id: lesson.id });
+  expect(documentBody).toMatch(/^!\[big photo\]\(\S+\)\{width="60"\}\n$/);
+
+  // It opens at that size, and the preview (the learner's own component) has it.
+  await openLesson(page, url);
+  await expect(page.getByTestId("image-view").getByRole("slider")).toHaveAttribute("aria-valuetext", "60%");
+  await page.getByTestId("preview-toggle").click();
+  await expect(page.getByTestId("lesson-preview").getByRole("img", { name: "big photo" })).toHaveAttribute("style", /width: ?60%/);
+});
+
+/** Pastes or drops files on an element, as the browser hands them over. */
+async function giveFiles(target: Locator, options: { type: "paste" | "drop"; names: string[] }) {
+  await target.evaluate((element, { type, names, base64 }) => {
+    const data = new DataTransfer();
+    const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+    for (const name of names) data.items.add(new File([bytes], name, { type: "image/png" }));
+    const box = element.getBoundingClientRect();
+    const event = type === "paste"
+      ? new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true })
+      : new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true, clientX: box.x + 5, clientY: box.y + 5 });
+    element.dispatchEvent(event);
+  }, { ...options, base64: PNG_BYTES.toString("base64") });
+}
+
+test("pictures come in by paste, by drop and from a link, and one can be replaced or deleted", async ({ page }) => {
+  test.setTimeout(90_000);
+  const { url } = await draftLesson(page, `j${Date.now().toString(36)}`, "First line.\n");
+  await openLesson(page, url);
+  const views = page.getByTestId("image-view");
+
+  await lastLine(page);
+  await giveFiles(editorOf(page), { type: "paste", names: ["screenshot.png"] });
+  await expect(views).toHaveCount(1);
+
+  // Two files dropped on the first line go under it, in order.
+  await giveFiles(editorOf(page).getByText("First line."), { type: "drop", names: ["one.png", "two.png"] });
+  await expect(views).toHaveCount(3);
+  await expect(editorOf(page)).toContainText("First line.");
+
+  // Replace keeps the place, with another file and its name.
+  const first = views.first();
+  await expect(first.locator("img")).toHaveAttribute("alt", "one");
+  const before = await first.locator("img").getAttribute("src");
+  await first.hover();
+  await first.getByRole("button", { name: "Replace" }).click();
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByTestId("image-choose").click()]);
+  await chooser.setFiles({ name: "new.png", mimeType: "image/png", buffer: PNG_BYTES });
+  await expect(first.locator("img")).not.toHaveAttribute("src", before ?? "");
+  await expect(first.locator("img")).toHaveAttribute("alt", "new");
+
+  await views.nth(1).hover();
+  await views.nth(1).getByRole("button", { name: "Delete image" }).click();
+  await expect(views).toHaveCount(2);
+
+  // A link: checked in the form, then by the server, whose refusal shows in the box with the link kept to try again.
+  await lastLine(page);
+  await page.keyboard.type("/image");
+  await page.getByRole("option", { name: "Image", exact: true }).click();
+  await expect(page.getByRole("group", { name: "Add an image" })).toBeVisible();
+  await page.getByRole("tab", { name: "Link" }).click();
+  const link = page.getByTestId("image-link");
+  await link.fill("http://example.com/a.png");
+  await page.getByTestId("image-source").getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByTestId("image-source")).toContainText("The link must start with https://");
+  await link.fill("https://127.0.0.1/a.png");
+  await page.getByTestId("image-source").getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByTestId("image-upload-error")).toContainText("This link can't be used");
+  // That link can never work; it stays in its field to be corrected.
+  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  await expect(link).toHaveValue("https://127.0.0.1/a.png");
+  await page.getByRole("button", { name: "Remove this image box" }).click();
+  await expect(page.getByTestId("image-upload")).toHaveCount(0);
+});
+
+test("a free photo is found, added with its credit, and a site without a key says so", async ({ page }) => {
+  test.setTimeout(90_000);
+  const { rpc, lesson, url } = await draftLesson(page, `k${Date.now().toString(36)}`);
+  await openLesson(page, url);
+  await lastLine(page);
+  await page.keyboard.type("/image");
+  await page.getByRole("option", { name: "Image", exact: true }).click();
+  await page.getByRole("tab", { name: "Pexels" }).click();
+  await expect(page.getByRole("link", { name: "Photos provided by Pexels" })).toHaveAttribute("href", "https://www.pexels.com");
+
+  // The test Worker has no key, so nothing is asked of Pexels.
+  await page.getByTestId("photo-query").fill("rocks");
+  await page.getByTestId("photo-query").press("Enter");
+  await expect(page.getByTestId("photo-message")).toContainText("Photo search isn't set up yet");
+
+  // With an answer from Pexels (made here), under the page's real CSP: the preview shows, and the photo is added.
+  const { src } = await rpc.lesson.uploadImage({ id: lesson.id, file: new File([PNG_BYTES], "a.png", { type: "image/png" }) });
+  const photo = { id: 1, preview: `data:image/png;base64,${PNG_BYTES.toString("base64")}`, src: "https://images.pexels.com/photos/1/a.jpeg", pageUrl: "https://www.pexels.com/photo/1/", photographer: "Ana Lee", alt: "Brown rocks" };
+  await page.route("**/rpc/lesson/searchPhotos", (route) => route.fulfill({ json: { json: { photos: [photo], nextPage: null } } }));
+  await page.route("**/rpc/lesson/addImageFromLink", (route) => route.fulfill({ json: { json: { src } } }));
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  const found = page.getByTestId("photo");
+  await expect(found).toHaveCount(1);
+  await expect.poll(() => found.locator("img").evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await expect(page.getByRole("link", { name: "Ana Lee" })).toHaveAttribute("href", photo.pageUrl);
+  await found.click();
+  await expect(page.getByTestId("image-view").getByRole("img", { name: "Brown rocks" })).toBeVisible();
+  await save(page);
+  await expect(toast(page, "Lesson saved")).toBeVisible();
+  expect((await rpc.lesson.get({ id: lesson.id })).documentBody).toBe(`![Brown rocks](${src} "Photo by Ana Lee on Pexels")\n`);
 });
 
 async function paste(page: Page, text: string) {
@@ -422,7 +610,8 @@ test("the bubble toolbar has bold, italic, strike, code, link and headings 2 to 
   await page.keyboard.press("Control+Shift+ArrowLeft");
 
   for (const name of ["Bold", "Italic", "Strikethrough", "Code", "Link", "Heading 2", "Heading 3", "Heading 4"]) {
-    await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
+    // The block toolbar has a "Code" dropdown too; the bubble toolbar comes after it.
+    await expect(page.getByRole("button", { name, exact: true }).last()).toBeVisible();
   }
   await expect(page.getByRole("button", { name: /underline/i })).toHaveCount(0);
 

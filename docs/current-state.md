@@ -1,12 +1,12 @@
 # Current state
 
-Updated 2026-12-21 (API key guide). Under 12 KB. Record up to M11 is in
-[history.md](history.md), an archive: grep it only for old detail.
+Updated 2026-12-21. [Archive through M11](history.md).
 
 ## Built
 
 - **Stack (M1):** Nuxt 4.7 + NuxtHub 0.10 (D1 `DB`, R2 `BLOB`), Drizzle, Valibot, Nuxt UI 4, strict TypeScript,
   ESLint, Vitest 5, pnpm 12. Domains: production `learn.angder.app`, staging `staging.learn.angder.app`.
+- Daybreak (`logo.svg`, `favicon.svg`).
 - **Dev seed:** `pnpm dev:seed` (`server/dev/`, README).
 - **API (M2):** oRPC contract in `shared/contracts/` (one policy per procedure), router `server/orpc/router.ts` at
   `/rpc`. Policy runs before input validation; no policy = 403, unknown = 500. Policies `anyone`, `signedIn`,
@@ -66,7 +66,7 @@ Updated 2026-12-21 (API key guide). Under 12 KB. Record up to M11 is in
   [0047](decisions/0047-lesson-slugs-lock-once-public.md)) and public readings at `/courses/<course id>/<lesson id>`.
   Detail: [history.md](history.md#m15-m16-and-m18-detail).
 - **Visual lesson editor (M17, PR #41):** [0051](decisions/0051-visual-lesson-editor.md), the only editor since
-  [0053](decisions/0053-one-visual-lesson-editor.md) (no Markdown box). Catalog in `shared/documents/blocks/`; editor in
+  [0053](decisions/0053-one-visual-lesson-editor.md). Pictures: 0061 to 0063. Catalog in `shared/documents/blocks/`; editor in
   `app/features/documents/editor/`, loaded lazily by `LessonBodyEditor`; a block it can't hold opens locked. New
   block: [markdown-lessons.md](markdown-lessons.md#how-to-add-a-block). Spec: `visual-editor.spec.ts`.
 - **Public lesson format (M18):** [0052](decisions/0052-public-lesson-format-v1.md), `lesson/v1` files, `LessonFileTools`.
@@ -134,4 +134,4 @@ Rules and traps:
 
 ## Next
 
-M23 (PR #50) stays a draft until the owner asks.
+M23 (#50) stays a draft until the owner asks.

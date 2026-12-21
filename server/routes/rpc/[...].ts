@@ -64,6 +64,7 @@ export default defineEventHandler(async (event) => {
       files,
       loadCertificateFonts,
       siteOrigin: useRuntimeConfig(event).public.siteUrl.replace(/\/+$/, ""),
+      pexelsApiKey: useRuntimeConfig(event).pexelsApiKey,
       waitUntil: (promise) => event.waitUntil(promise),
     },
   });

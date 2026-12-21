@@ -381,6 +381,11 @@
               ],
               "maxLength": 300,
               "label": "Title"
+            },
+            "width": {
+              "type": "string",
+              "pattern": "^(?:[2-9][0-9]|100)$",
+              "label": "Width, in percent of the text"
             }
           },
           "required": [

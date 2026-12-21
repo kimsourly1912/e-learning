@@ -159,6 +159,8 @@ export const POLICIES = {
   "lesson.uploadPdf": author,
   "lesson.removePdf": author,
   "lesson.uploadImage": author,
+  "lesson.addImageFromLink": author,
+  "lesson.searchPhotos": author,
   "lesson.previewDocument": author,
   "lesson.exportDocument": author,
   // Questions (M5): the author only. Answers are part of these payloads.

@@ -17,12 +17,12 @@ test("a published course is read-only until Start update; the change reaches lea
   const renamed = `${course.title} v2`;
   const visitorSees = async () => (await request.get(`${HOST}${courseHref(course.courseId)}`)).text();
 
-  // Read-only: a notice with Start update, no save bar, no add buttons, the details form is off.
+  // Read-only: a notice with Start update, no Save, no add buttons, the details form is off.
   await goto(`${courseUrl(course.courseId)}?tab=details`, { waitUntil: "hydration" });
   await expect(page.getByTestId("read-only-notice")).toContainText("Start an update to change it");
   await expect(page.getByTestId("update-banner")).toHaveCount(0);
   await expect(page.getByLabel("Title")).toBeDisabled();
-  await expect(page.getByTestId("save-bar")).toBeHidden();
+  await expect(page.getByTestId("save-actions")).toHaveCount(0);
   await page.getByRole("tab", { name: "Outline" }).click();
   await expect(page.getByRole("button", { name: "Add section" })).toHaveCount(0);
 

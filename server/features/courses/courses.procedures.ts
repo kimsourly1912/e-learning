@@ -19,6 +19,7 @@ import {
   uploadCourseCover,
 } from "./courses.service";
 import type { AuthorContext } from "./courses.types";
+import { searchPhotos } from "./photo-search.service";
 import {
   createLesson,
   exportLessonDocument,
@@ -28,6 +29,7 @@ import {
   removeLessonPdf,
   reorderLessons,
   updateLesson,
+  addLessonImageFromLink,
   uploadLessonImage,
   uploadLessonPdf,
   previewLessonDocument,
@@ -119,6 +121,10 @@ export const lessonProcedures = {
   exportDocument: os.lesson.exportDocument.handler(async ({ context, input }) => exportLessonDocument({ db: context.db, id: input.id })),
   uploadImage: os.lesson.uploadImage.handler(async ({ context, input }) =>
     uploadLessonImage({ ...authorContext(context), files: context.files, input })),
+  addImageFromLink: os.lesson.addImageFromLink.handler(async ({ context, input }) =>
+    addLessonImageFromLink({ ...authorContext(context), files: context.files, input })),
+  searchPhotos: os.lesson.searchPhotos.handler(async ({ context, input }) =>
+    searchPhotos({ apiKey: context.pexelsApiKey, input, requestId: context.requestId })),
   getPublic: os.lesson.getPublic.handler(async ({ context, input }) =>
     getPublicLesson({ db: context.db, files: context.files, courseId: input.courseId, lessonId: input.lessonId, requestId: context.requestId })),
 };

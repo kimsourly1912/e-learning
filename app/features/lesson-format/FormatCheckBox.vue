@@ -51,9 +51,10 @@ function where(problem: FormatCheckAnswer["problems"][number]) {
       name="file"
       help="Paste the whole file, front matter first. Nothing is stored, and no account is needed."
     >
-      <UTextarea
+      <AutoTextarea
         v-model="state.file"
         :rows="10"
+        :maxrows="24"
         class="w-full font-mono"
         spellcheck="false"
         data-testid="format-check-input"

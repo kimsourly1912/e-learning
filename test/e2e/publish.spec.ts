@@ -211,7 +211,8 @@ test("an author writes questions, publishes a course and unpublishes it", async 
   await review.getByRole("button", { name: "Publish course" }).click();
   await expect(page.getByText("published", { exact: true })).toBeVisible();
 
-  await publishing.getByRole("button", { name: "Unpublish" }).click();
+  await page.getByTestId("course-more-actions").click();
+  await page.getByTestId("unpublish").click();
   // Unpublish asks first, in a modal (not the browser's confirm box).
   await page.getByRole("dialog", { name: "Unpublish this course?" }).getByRole("button", { name: "Unpublish" }).click();
   await expect(page.getByText("unpublished", { exact: true })).toBeVisible();
@@ -224,7 +225,7 @@ test("an author writes questions, publishes a course and unpublishes it", async 
   await expect(page.getByTestId("update-banner")).toBeVisible();
   // Inside an update the pool is free, as in a draft: no minimum is enforced on removes (publish checks it).
   await goto(`${courseUrl}/exam`, { waitUntil: "hydration" });
-  await expect(page.getByTestId("update-banner")).toBeVisible();
+  await expect(page.getByTestId("exam-needs-update")).toHaveCount(0);
   await expect(page.getByTestId("pool-status")).not.toContainText("Add a question before removing one.");
   await expect(examSection.getByRole("listitem").filter({ hasText: "Updated in another tab" }).getByRole("button", { name: "Remove" })).toBeEnabled();
   expect(pageErrors).toEqual([]);

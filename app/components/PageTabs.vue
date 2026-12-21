@@ -23,7 +23,6 @@ const model = defineModel<T>({ required: true });
           list: 'mb-0 border-b-0',
           indicator: 'bottom-0',
           trigger: 'shrink-0',
-          leadingIcon: 'max-sm:hidden',
         }"
       />
     </TabScroller>

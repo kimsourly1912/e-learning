@@ -29,7 +29,7 @@ export function testContext(options: TestContextOptions): RpcContext {
   const files = options.files ?? createMemoryFileStore().store;
   const { loadCertificateFonts = loadTestFonts, siteOrigin = "https://test.example" } = options;
   const auth = options.auth ?? createTestAuth({ db });
-  return { requestId: "test-request-id", actor, db, auth, outboxSenders, files, loadCertificateFonts, siteOrigin, waitUntil };
+  return { requestId: "test-request-id", actor, db, auth, outboxSenders, files, loadCertificateFonts, siteOrigin, pexelsApiKey: "", waitUntil };
 }
 
 export interface CallRpcOptions {

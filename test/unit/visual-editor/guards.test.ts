@@ -1,13 +1,17 @@
+import { EditorState } from "@tiptap/pm/state";
 import { describe, expect, it } from "vitest";
 import { DOCUMENT_BLOCKS } from "#shared/documents/blocks";
 import { checkMarkdown } from "#server/features/courses/markdown.rules";
 import {
   SLASH_ITEMS,
+  blockFields,
   comarkToTiptap,
   documentSchema,
   documentToMarkdown,
   openDocument,
+  selectInserted,
   slashItemContent,
+  toolbarGroups,
   tiptapToComark,
 } from "../../../app/features/documents/editor/index.ts";
 import { roundTrip } from "./round-trip";
@@ -197,13 +201,31 @@ describe("saving what the author typed", () => {
 });
 
 describe("slash menu", () => {
+  const text = (value: string) => ({ type: "text", text: value });
+  const paragraph = (...content: object[]) => ({ type: "paragraph", content });
+
   it("has one item per insertable catalog block, in catalog order", () => {
     expect(SLASH_ITEMS.map((item) => item.id)).toEqual(DOCUMENT_BLOCKS.filter((block) => block.insert).map((block) => block.id));
+  });
+
+  it("is in the toolbar too: every item once, under its group", () => {
+    const groups = toolbarGroups(SLASH_ITEMS);
+    expect(groups.map((group) => group.label)).toEqual(["Text", "List", "Media", "Code", "Callout", "Layout"]);
+    expect(groups.flatMap((group) => group.items.map((item) => item.id)).sort()).toEqual(SLASH_ITEMS.map((item) => item.id).sort());
   });
 
   it("covers every block an author adds as a block (not marks, line breaks or list parts)", () => {
     const notInserted = DOCUMENT_BLOCKS.filter((block) => !block.insert).map((block) => block.id);
     expect(notInserted.sort()).toEqual(["bold", "inline-code", "italic", "line-break", "link", "list-item", "strike"]);
+  });
+
+  it("starts a list with one item, and a save drops only the task items left empty", async () => {
+    const { content } = await slashItemContent(SLASH_ITEMS.find((item) => item.id === "task-list")!);
+    const [list] = content;
+    expect(list?.content).toHaveLength(1);
+    const [empty] = list!.content!;
+    const doc = { type: "doc", content: [{ ...list, content: [{ ...empty, content: [paragraph(text("Read"))] }, empty] }] };
+    expect(await documentToMarkdown({ doc: doc as never })).toEqual({ ok: true, markdown: "- [ ] Read\n" });
   });
 
   for (const item of SLASH_ITEMS) {
@@ -215,10 +237,38 @@ describe("slash menu", () => {
       const checked = await checkMarkdown({ markdown: item.snippet, lessonId: LESSON });
       expect(checked.problems).toEqual([]);
       expect(checked.markdown).toBe(item.snippet);
+      expect((await roundTrip(item.snippet)).markdown).toBe(item.snippet);
+    });
+
+    it(`"${item.id}" goes in blank, takes the cursor and never blocks the editor's own save check`, async () => {
+      if (item.snippet === undefined) return;
       const { content, problems } = await slashItemContent(item);
       expect(problems).toEqual([]);
-      documentSchema().nodeFromJSON({ type: "doc", content }).check();
-      expect((await roundTrip(item.snippet)).markdown).toBe(item.snippet);
+      const schema = documentSchema();
+      const doc = schema.nodeFromJSON({ type: "doc", content });
+      doc.check();
+      expect(doc.textContent).toBe("");
+      doc.descendants((node) => {
+        for (const field of blockFields(node.type.name)) if (field.kind !== "choice") expect(node.attrs[field.key], field.key).toBeNull();
+      });
+
+      // Into the empty line between two paragraphs, as the slash menu does.
+      const before = schema.nodeFromJSON({ type: "doc", content: [paragraph(text("a")), { type: "paragraph" }, paragraph(text("b"))] });
+      const tr = EditorState.create({ doc: before }).tr;
+      tr.replaceWith(3, 5, doc.content);
+      selectInserted(tr);
+      if (!["divider", "video"].includes(item.id)) {
+        expect(tr.selection.$from.parent.content.size).toBe(0);
+        expect(tr.selection.from).toBeGreaterThan(3);
+        expect(tr.selection.from).toBeLessThan(3 + doc.content.size);
+      }
+
+      const saved = await documentToMarkdown({ doc: tr.doc.toJSON() });
+      expect(saved.ok, JSON.stringify(saved)).toBe(true);
+      const checked = await checkMarkdown({ markdown: saved.ok ? saved.markdown : "", lessonId: LESSON });
+      // Only a required field left empty is refused, by the server, on its block.
+      const required = { tabs: "ATTRIBUTE_MISSING", video: "ATTRIBUTE_MISSING" }[item.id];
+      expect([...new Set(checked.problems.map((problem) => problem.code))]).toEqual(required ? [required] : []);
     });
   }
 });

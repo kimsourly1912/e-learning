@@ -74,6 +74,39 @@ export function fileTypeNotAllowedError() {
   return appError("FILE_TYPE_NOT_ALLOWED", { status: 400, message: "This file type is not allowed" });
 }
 
+/** The server won't open this address: not https, or not a public site (decision 0061). */
+export function imageLinkNotAllowedError() {
+  return appError("IMAGE_LINK_NOT_ALLOWED", { status: 400, message: "This link can't be used" });
+}
+
+/** The other site gave no picture: it is down, slow, refuses, or redirects too often. Says no more than that. */
+export function imageLinkUnreachableError() {
+  return appError("IMAGE_LINK_UNREACHABLE", { status: 400, message: "The picture could not be read from this link" });
+}
+
+export function imageLinkTooLargeError() {
+  return appError("IMAGE_LINK_TOO_LARGE", { status: 400, message: "The picture at this link is too large" });
+}
+
+/** The link opens something else: a page, a GIF, an SVG. */
+export function imageLinkNotImageError() {
+  return appError("IMAGE_LINK_NOT_IMAGE", { status: 400, message: "This link doesn't open a PNG, JPEG or WebP image" });
+}
+
+/** The owner hasn't given the server a Pexels key (decision 0062). */
+export function photoSearchOffError() {
+  return appError("PHOTO_SEARCH_OFF", { status: 400, message: "Photo search isn't set up" });
+}
+
+/** Pexels' own limit for the site's key is used up. */
+export function photoSearchBusyError() {
+  return appError("PHOTO_SEARCH_BUSY", { status: 400, message: "Photo search has reached its limit" });
+}
+
+export function photoSearchFailedError() {
+  return appError("PHOTO_SEARCH_FAILED", { status: 400, message: "Photo search didn't work" });
+}
+
 /**
  * A document save with anything not on the allowlist (decision 0046). `data.problems` lists every problem
  * (shared/documents/index.ts DocumentProblem); nothing is removed quietly.
