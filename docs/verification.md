@@ -89,7 +89,7 @@ Local D1 proves the largest import commits in one batch; only staging shows the 
 
 | Layer | Where | What it covers | From |
 | --- | --- | --- | --- |
-| Docs | `test/unit/docs.test.ts` | Markdown links and anchors resolve, decision files are named and listed, AGENTS.md files stay small | M1 |
+| Docs | `test/unit/docs.test.ts` | Markdown links and anchors resolve, decision files are named and listed, AGENTS.md files stay small, every one below the root has a `CLAUDE.md` that loads it | M1 |
 | Architecture | `test/unit/architecture.test.ts` | Repositories import only their own feature's schema file (decision 0010) | M1 |
 | Answer keys | `test/unit/answer-keys.test.ts` | No repository but the author-only `questions.repository.ts` names `answer_key_json` or selects whole question rows (decision 0021) | M5 |
 | Certificate PDF | `server/features/certificates/tests/certificate-pdf.test.ts`, `name-glyphs.test.ts` | The builder returns a PDF with a QR code; every allowed name letter has a glyph in the font | M1, M11 |
@@ -120,4 +120,7 @@ checks for a nicer message, UI states) need a test, but not this removal run. Wh
 - Every relative link in a Markdown file must point at a file or folder that exists, and every `#anchor` must
   match a heading in the target file.
 - Every file in `docs/decisions/` is named `NNNN-kebab-title.md` and is linked from `docs/decisions/README.md`.
-- `AGENTS.md` stays under 6 KiB; `app/AGENTS.md` under 3 KiB; `server/AGENTS.md` under 4 KiB.
+- `AGENTS.md` stays under 6 KiB and 100 lines; `app/AGENTS.md` under 3 KiB; `server/AGENTS.md` under 4 KiB;
+  `server/db/AGENTS.md` and `shared/AGENTS.md` under 3 KiB.
+- Every `AGENTS.md` below the root has a `CLAUDE.md` beside it, and every `CLAUDE.md` is exactly `@AGENTS.md`
+  ([0070](decisions/0070-agent-docs-load-by-folder.md)).

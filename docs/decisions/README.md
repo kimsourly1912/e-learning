@@ -69,3 +69,4 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0063](0063-image-card-size-and-no-description-field.md) | One card for a new picture, a width in percent, no description field | Accepted |
 | [0064](0064-editor-blocks-drawn-as-learners-see-them.md) | Editor blocks drawn as learners see them: a block bar, tables within Markdown, code colours, diagrams drawn first | Accepted |
 | [0069](0069-session-checks-by-risk.md) | Agent sessions check by risk; CI is the full check | Accepted |
+| [0070](0070-agent-docs-load-by-folder.md) | Agent docs load by folder and name their checks | Accepted |

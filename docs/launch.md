@@ -82,5 +82,5 @@ whenever data is lost.
 6. Delete `restore.sql` and `backup.enc` (they hold personal data), and the scratch database once you are done.
 
 To replace production's data after a real loss, load the file into a new database and point `wrangler.jsonc` at it.
-For mistakes within the last 30 days, D1 Time Travel is faster (`wrangler d1 time-travel restore`, server/AGENTS.md).
+For mistakes within the last 30 days, D1 Time Travel is faster (`wrangler d1 time-travel restore`, server/db/AGENTS.md).
 Each production deploy logs the Time Travel bookmark from before its migrations.
