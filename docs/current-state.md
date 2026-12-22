@@ -14,7 +14,7 @@ Updated 2026-12-22. [Archive through M11](history.md).
   `20.rate-limit` ([security.md](security.md)). CSP with hashes per page (0011); Turnstile pages and
   `/learn/**` get their own.
 - **Utils and infra (M2):** `runBatch` with in-SQL guards (0012), ids, Cambodia day and week helpers, JSON logs,
-  error helpers (`isUniqueViolation` and others), crypto helpers.
+  error and crypto helpers.
   `runJob` with fenced lock; outbox written in the batch, sent after commit, retried every 5 minutes.
 - **Auth and profiles (M3):** Better Auth used directly (0013): Google + email/password, verification, reset;
   DB sessions idle 7 d, absolute 30 d (enforced on `/api/auth/*` and `/rpc`).
@@ -84,12 +84,13 @@ Updated 2026-12-22. [Archive through M11](history.md).
 - **Private updates (M23):** [0050](decisions/0050-review-private-course-updates-before-publishing.md),
   [0059](decisions/0059-private-course-updates-in-update-tables.md). A course that has left draft is edited only in its
   update (`course_updates`, `update_*`, same ids): `courseUpdate.*`. UI: read-only course + Start update,
-  `/author/courses/:id/review`. `course.version` is the update's; `liveVersion` for Start, Unpublish, Publish again, Delete. Discard sends the loaded version (409: reload).
+  `/author/courses/:id/review`. `course.version` is the update's; `liveVersion` for Start, Unpublish, Publish again, Delete.
   No course-level preview yet (open-questions.md). Spec: `course-update.spec`.
 - **Approve first, then upload (M26, PR #62):** [0066](decisions/0066-approve-first-then-upload.md). An AI follows `/ai.md`
   and the author allows its code at `/approve` (`{server,app}/features/device-grants/`); `/course-format` opens with the
   message to paste. Spec: `device-grant.spec`.
-- **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0021` in `server/db/migrations/sqlite/`.
+- **Draft versions:** every edit in a draft moves `courses.version`; `file_version` is the last file's (0072).
+- **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0022` in `server/db/migrations/sqlite/`.
 
 ## Waiting on the owner
 
@@ -126,7 +127,7 @@ Rules and traps:
   less than a day ago; don't add `minimumReleaseAgeExclude` entries.
 - `profiles.certificate_name` has only a length check in SQL; `certificates.full_name` has the Latin rule.
 - e2e helpers write the local D1 file with their own short SQLite transaction (`test/e2e/author-helpers.ts`). A Worker
-  write inside it (about 0.2 ms) can fail with 500 `SQLITE_BUSY`: rare, CI's retry covers it. Test-only.
+  write inside it can fail with 500 `SQLITE_BUSY`: rare, CI's retry covers it.
 - e2e specs import `test` from `test/e2e/fixtures.ts`.
 - Accepted: a double quiz submit saves two tries.
 - Not in CI: Google, email, YouTube.

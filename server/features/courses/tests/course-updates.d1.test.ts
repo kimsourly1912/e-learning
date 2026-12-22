@@ -44,8 +44,9 @@ describe("course updates on local D1", () => {
     const course = await publishedCourse("d1-triggers");
     const context = authorContext(db);
     const started = await startCourseUpdate({ ...context, input: { courseId: course.courseId, expectedVersion: course.liveVersion } });
-    // The copy itself moved the version: one bump per copied row (1 section, 2 lessons, 20 questions) on top of 1.
-    expect(started.version).toBe(1 + 1 + 2 + 20);
+    // The copy itself moved the version: one bump per copied row (1 section, 2 lessons, 20 questions) on top of
+    // its start just above the live version.
+    expect(started.version).toBe(course.liveVersion + 1 + 1 + 2 + 20);
     await createQuestion({ ...context, input: { pool: "exam", sectionId: course.sectionId, question: singleChoice({ n: 50 }) } });
     expect(await updateVersion(course.courseId)).toBeGreaterThan(started.version);
 

@@ -57,7 +57,8 @@ describe("author procedures over RPC", () => {
     const document = await client.lesson.create({ type: "document", sectionId: queries!.id, title: "Select", durationSeconds: 600 });
     const withPdf = await client.lesson.uploadPdf({ id: document.id, expectedVersion: 1, file: new File([PDF_BYTES], "notes.pdf", { type: "application/pdf" }) });
     expect(withPdf.pdfUrl).toMatch(/^\/files\/lesson-pdfs\//);
-    const withCover = await client.course.uploadCover({ id: course.id, expectedVersion: withSections.version, file: new File([PNG_BYTES], "c.png", { type: "image/png" }) });
+    const { version } = await client.course.get({ id: course.id });
+    const withCover = await client.course.uploadCover({ id: course.id, expectedVersion: version, file: new File([PNG_BYTES], "c.png", { type: "image/png" }) });
     expect(files.files.size).toBe(3); // The PDF, the cover and the document's tree under its new version.
 
     const reordered = await client.section.reorder({ courseId: course.id, expectedVersion: withCover.version, sectionIds: [queries!.id, basics!.id] });
@@ -168,7 +169,7 @@ describe("author procedures over RPC", () => {
     expect(lessonQuiz.questions[0]?.question).toMatchObject({ type: "ordering", items: ["SELECT", "FROM", "WHERE"] });
 
     const loaded = await client.course.get({ id: course.id });
-    const details = await client.course.update({
+    await client.course.update({
       id: course.id, expectedVersion: loaded.version, title: loaded.title, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10,
     });
     for (let n = 1; n <= 20; n += 1) {
@@ -177,7 +178,8 @@ describe("author procedures over RPC", () => {
     const pool = await client.question.examPool({ courseId: course.id });
     expect(pool).toMatchObject({ size: 20, minimum: 20 });
 
-    const published = await client.course.publish({ id: course.id, expectedVersion: details.version });
+    // The pool names the course's version as it is after the questions.
+    const published = await client.course.publish({ id: course.id, expectedVersion: pool.courseVersion });
     expect(published).toMatchObject({ status: "published", publishProblems: [] });
     const unpublished = await client.course.unpublish({ id: course.id, expectedVersion: published.version });
     expect(unpublished.status).toBe("unpublished");
@@ -217,34 +219,38 @@ describe("course.replaceFromFile over RPC (M22)", () => {
   it("replaces a draft: same id, next version, the file's content", async () => {
     const { client } = clientFor();
     const { courseId } = await client.course.import({ file: zipFile(sampleZip()) });
-    const result = await client.course.replaceFromFile({ id: courseId, expectedVersion: 1, file: zipFile(sampleZip({ ...SAMPLE_MANIFEST, title: "Intro to SQL, again" })) });
-    expect(result).toMatchObject({ courseId, version: 2 });
-    expect(await client.course.get({ id: courseId })).toMatchObject({ title: "Intro to SQL, again", version: 2, status: "draft" });
+    const { version } = await client.course.get({ id: courseId });
+    const result = await client.course.replaceFromFile({ id: courseId, expectedVersion: version, file: zipFile(sampleZip({ ...SAMPLE_MANIFEST, title: "Intro to SQL, again" })) });
+    expect(result.courseId).toBe(courseId);
+    expect(result.version).toBeGreaterThan(version);
+    expect(await client.course.get({ id: courseId })).toMatchObject({ title: "Intro to SQL, again", version: result.version, status: "draft" });
   });
 
   it("a stale version gets 409 VERSION_CONFLICT with the current version, like other app procedures", async () => {
     const { client } = clientFor();
     const { courseId } = await client.course.import({ file: zipFile(sampleZip()) });
-    await client.course.replaceFromFile({ id: courseId, expectedVersion: 1, file: zipFile(sampleZip()) });
-    await expect(client.course.replaceFromFile({ id: courseId, expectedVersion: 1, file: zipFile(sampleZip()) }))
-      .rejects.toMatchObject({ code: "VERSION_CONFLICT", status: 409, data: { currentVersion: 2 } });
+    const { version } = await client.course.get({ id: courseId });
+    const replaced = await client.course.replaceFromFile({ id: courseId, expectedVersion: version, file: zipFile(sampleZip()) });
+    await expect(client.course.replaceFromFile({ id: courseId, expectedVersion: version, file: zipFile(sampleZip()) }))
+      .rejects.toMatchObject({ code: "VERSION_CONFLICT", status: 409, data: { currentVersion: replaced.version } });
   });
 
   it("a published course gets the file in its update (M23), then the update's version; learners and visitors by policy", async () => {
     const { client } = clientFor();
     const { courseId } = await client.course.import({ file: zipFile(sampleZip()) });
+    const { version } = await client.course.get({ id: courseId });
     const [category] = await db.insert(categories).values({ id: crypto.randomUUID(), slug: "db", name: "DB", createdAt: 1, updatedAt: 1 }).returning();
     await db.update(courses).set({ status: "published", categoryId: category!.id, publishedAt: 1 }).where(eq(courses.id, courseId));
-    const first = await client.course.replaceFromFile({ id: courseId, expectedVersion: 1, file: zipFile(sampleZip()) });
+    const first = await client.course.replaceFromFile({ id: courseId, expectedVersion: version, file: zipFile(sampleZip()) });
     const view = await client.course.get({ id: courseId });
-    expect(view).toMatchObject({ liveVersion: 1, version: first.version, update: { version: first.version, baseVersion: 1 } });
-    await expect(client.course.replaceFromFile({ id: courseId, expectedVersion: 1, file: zipFile(sampleZip()) }))
+    expect(view).toMatchObject({ liveVersion: version, version: first.version, update: { version: first.version, baseVersion: version } });
+    await expect(client.course.replaceFromFile({ id: courseId, expectedVersion: version, file: zipFile(sampleZip()) }))
       .rejects.toMatchObject({ code: "VERSION_CONFLICT", status: 409, data: { currentVersion: first.version } });
 
     const learner = { kind: "user", userId: "learner-1", emailVerified: true, isAdmin: false, isAuthor: false } as const;
-    await expect(clientFor({ files: createMemoryFileStore(), actor: learner }).client.course.replaceFromFile({ id: courseId, expectedVersion: 1, file: zipFile(sampleZip()) }))
+    await expect(clientFor({ files: createMemoryFileStore(), actor: learner }).client.course.replaceFromFile({ id: courseId, expectedVersion: version, file: zipFile(sampleZip()) }))
       .rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(clientFor({ files: createMemoryFileStore(), actor: { kind: "visitor" } }).client.course.replaceFromFile({ id: courseId, expectedVersion: 1, file: zipFile(sampleZip()) }))
+    await expect(clientFor({ files: createMemoryFileStore(), actor: { kind: "visitor" } }).client.course.replaceFromFile({ id: courseId, expectedVersion: version, file: zipFile(sampleZip()) }))
       .rejects.toMatchObject({ code: "UNAUTHENTICATED" });
   });
 });

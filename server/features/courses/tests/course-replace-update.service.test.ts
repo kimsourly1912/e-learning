@@ -7,8 +7,9 @@ import { createMemoryFileStore } from "#server/testing/files";
 import type { Db } from "#server/utils/db";
 import { createCategory } from "#server/features/courses/categories.service";
 import { importCourse, replaceCourseFromFile } from "#server/features/courses/course-import.service";
-import { publishCourseUpdate, reviewCourseUpdate } from "#server/features/courses/course-updates.service";
+import { publishCourseUpdate, reviewCourseUpdate, startCourseUpdate } from "#server/features/courses/course-updates.service";
 import { getCourseView } from "#server/features/courses/courses.service";
+import { updateSection } from "#server/features/courses/sections.service";
 import { SAMPLE_MANIFEST, lessonFile, sampleFiles, sampleZip, zipOf } from "./course-files";
 import { authorContext, errorOf } from "./fixtures";
 
@@ -27,9 +28,9 @@ type Manifest = typeof SAMPLE_MANIFEST;
 async function publishedSample() {
   const context = authorContext(db);
   await createCategory({ ...context, input: { name: "Databases", slug: "databases" } });
-  const { courseId } = await importCourse({ ...context, files: createMemoryFileStore().store, bytes: sampleZip() });
+  const { courseId, version } = await importCourse({ ...context, files: createMemoryFileStore().store, bytes: sampleZip() });
   await db.update(courses).set({ status: "published", publishedAt: 1 }).where(eq(courses.id, courseId));
-  return courseId;
+  return { courseId, version };
 }
 
 function edited(change: (manifest: Manifest) => void) {
@@ -65,7 +66,7 @@ function replace(options: { courseId: string; expectedVersion: number; manifest?
 
 describe("replacing a published course from a course file", () => {
   it("writes the update with matched rows keeping their ids; a renamed lesson is removed plus added in Review", async () => {
-    const courseId = await publishedSample();
+    const { courseId, version: liveVersion } = await publishedSample();
     const before = await liveRows(courseId);
     const liveLessons = await idsByTitle({ courseId, table: lessons });
     const manifest = edited((file) => {
@@ -74,10 +75,10 @@ describe("replacing a published course from a course file", () => {
       file.sections[0]!.examQuestions!.push({ type: "single", prompt: "Which keyword filters rows?", choices: [{ text: "WHERE", correct: true }, { text: "FROM", correct: false }] });
     });
 
-    const result = await replace({ courseId, expectedVersion: 1, manifest, keyId: "key-1" });
+    const result = await replace({ courseId, expectedVersion: liveVersion, manifest, keyId: "key-1" });
     expect(await liveRows(courseId)).toEqual(before);
     const update = await db.select().from(courseUpdates).where(eq(courseUpdates.courseId, courseId)).get();
-    expect(update).toMatchObject({ title: "Intro to SQL, revised", baseVersion: 1, version: result.version });
+    expect(update).toMatchObject({ title: "Intro to SQL, revised", baseVersion: liveVersion, version: result.version });
 
     // Sections, documents, the quiz and its questions, and the exam questions matched: same ids.
     const updateLessonIds = await idsByTitle({ courseId, table: updateLessons });
@@ -111,17 +112,44 @@ describe("replacing a published course from a course file", () => {
   });
 
   it("a second replace sends the update's version and matches the update's rows, so the ids stay; a stale one is 409", async () => {
-    const courseId = await publishedSample();
-    const first = await replace({ courseId, expectedVersion: 1 });
+    const { courseId, version: liveVersion } = await publishedSample();
+    const first = await replace({ courseId, expectedVersion: liveVersion });
     const ids = await idsByTitle({ courseId, table: updateLessons });
-    expect(await errorOf(replace({ courseId, expectedVersion: 1 }))).toMatchObject({ code: "VERSION_CONFLICT", data: { currentVersion: first.version } });
+    expect(await errorOf(replace({ courseId, expectedVersion: liveVersion }))).toMatchObject({ code: "VERSION_CONFLICT", data: { currentVersion: first.version } });
     const second = await replace({ courseId, expectedVersion: first.version });
     expect(await idsByTitle({ courseId, table: updateLessons })).toEqual(ids);
     expect((await getCourseView({ db, actorId: "author-1", id: courseId })).version).toBe(second.version);
   });
 
+  it("remembers the file's version on the update; an update a person starts has none, though the course came from a file", async () => {
+    const { courseId, version: liveVersion } = await publishedSample();
+    const fileVersionOf = async () => (await db.select().from(courseUpdates).where(eq(courseUpdates.courseId, courseId)).get())!.fileVersion;
+    expect((await liveRows(courseId)).course!.fileVersion).toBe(liveVersion);
+    const started = await startCourseUpdate({ ...authorContext(db), input: { courseId, expectedVersion: liveVersion } });
+    expect(await fileVersionOf()).toBeNull();
+    const { version } = await replace({ courseId, expectedVersion: started.version });
+    expect(await fileVersionOf()).toBe(version);
+    expect((await getCourseView({ db, actorId: "author-1", id: courseId })).version).toBe(version);
+  });
+
+  it("the live version never matches an update opened since, however many edits it holds: 409, the edits kept", async () => {
+    // A draft's version now counts its rows (decision 0072), and so does an update's: started at 1, the update would
+    // pass the live number after a few edits, and a replace sent with that number would delete them.
+    const { courseId, version } = await publishedSample();
+    const liveVersion = version + 3; // As publishing and two saves of the details leave it.
+    await db.update(courses).set({ version: liveVersion }).where(eq(courses.id, courseId));
+    await startCourseUpdate({ ...authorContext(db), input: { courseId, expectedVersion: liveVersion } });
+    const [section] = await db.select().from(updateSections).where(eq(updateSections.courseId, courseId)).all();
+    for (let edit = 0; edit < 5; edit += 1) {
+      const title = `Edit ${edit}`;
+      await updateSection({ ...authorContext(db), input: { id: section!.id, expectedVersion: section!.version + edit, title } });
+      expect(await errorOf(replace({ courseId, expectedVersion: liveVersion })), title).toMatchObject({ code: "VERSION_CONFLICT" });
+      expect((await getCourseView({ db, actorId: "author-1", id: courseId })).sections.map((row) => row.title)).toContain(title);
+    }
+  });
+
   it("publishing the replaced update keeps the matched ids live and soft-removes the renamed lesson", async () => {
-    const courseId = await publishedSample();
+    const { courseId, version: liveVersion } = await publishedSample();
     const live = await idsByTitle({ courseId, table: lessons });
     const manifest = edited((file) => {
       file.sections[0]!.lessons[1] = { ...file.sections[0]!.lessons[1]!, title: "Your first SELECT" } as never;
@@ -129,7 +157,7 @@ describe("replacing a published course from a course file", () => {
       const more = Array.from({ length: 18 }, (_, n) => ({ type: "single", prompt: `Question ${n}?`, choices: [{ text: "Yes", correct: true }, { text: "No", correct: false }] }));
       file.sections[0]!.examQuestions!.push(...(more as never[]));
     });
-    const { version } = await replace({ courseId, expectedVersion: 1, manifest });
+    const { version } = await replace({ courseId, expectedVersion: liveVersion, manifest });
     await publishCourseUpdate({ ...authorContext(db), input: { courseId, expectedVersion: version } });
     const rows = await db.select().from(lessons).where(eq(lessons.courseId, courseId)).all();
     expect(rows.find((row) => row.id === live.get("Your first query"))).toMatchObject({ removedAt: expect.any(Number) });
@@ -138,13 +166,13 @@ describe("replacing a published course from a course file", () => {
   });
 
   it("a file whose category matches none keeps the course's category, and the notes agree with what was saved", async () => {
-    const courseId = await publishedSample();
+    const { courseId, version: liveVersion } = await publishedSample();
     const liveCategory = (await db.select().from(courses).where(eq(courses.id, courseId)).get())!.categoryId;
     const manifest = edited((file) => {
       file.category = "no-such-category";
     });
 
-    const result = await replace({ courseId, expectedVersion: 1, manifest });
+    const result = await replace({ courseId, expectedVersion: liveVersion, manifest });
     const update = await db.select().from(courseUpdates).where(eq(courseUpdates.courseId, courseId)).get();
     expect(update!.categoryId).toBe(liveCategory);
     // The agent still learns the name didn't match, but the kept category means CATEGORY_MISSING is not a problem.
@@ -154,7 +182,7 @@ describe("replacing a published course from a course file", () => {
   });
 
   it("a matched document lesson keeps its PDF; a renamed or new one has none; publishing keeps the file and queues no delete", async () => {
-    const courseId = await publishedSample();
+    const { courseId, version: liveVersion } = await publishedSample();
     const live = await idsByTitle({ courseId, table: lessons });
     const keptKey = `lesson-pdfs/${live.get("What is SQL?")}/old.pdf`;
     await db.update(lessons).set({ pdfKey: keptKey }).where(eq(lessons.id, live.get("What is SQL?")!));
@@ -165,7 +193,7 @@ describe("replacing a published course from a course file", () => {
     });
     // The second document is renamed in the file, so it is a new lesson (its old one is removed) and has no PDF.
     const bytes = zipOf({ ...sampleFiles(manifest), "lessons/02-where.md": lessonFile({ title: "Renamed filter lesson", body: "## Filter rows\n\nUse `WHERE`.\n" }) });
-    const { version } = await replaceCourseFromFile({ ...authorContext(db), files: createMemoryFileStore().store, bytes, courseId, expectedVersion: 1 });
+    const { version } = await replaceCourseFromFile({ ...authorContext(db), files: createMemoryFileStore().store, bytes, courseId, expectedVersion: liveVersion });
 
     const inUpdate = await db.select().from(updateLessons).where(eq(updateLessons.courseId, courseId)).all();
     expect(inUpdate.find((row) => row.title === "What is SQL?")).toMatchObject({ id: live.get("What is SQL?"), pdfKey: keptKey });

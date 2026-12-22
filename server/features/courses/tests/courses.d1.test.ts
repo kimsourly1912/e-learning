@@ -70,7 +70,8 @@ describe("course authoring on local D1", { timeout: 60_000 }, () => {
     const context = authorContext(db);
     const { courseId } = await buildCourse({ db, title: "d1-delete" });
     const { store } = createMemoryFileStore();
-    const withCover = await uploadCourseCover({ ...context, files: store, input: { id: courseId, expectedVersion: 1, file: fileOf({
+    const { version } = await getCourseView({ db, actorId: "author-1", id: courseId });
+    const withCover = await uploadCourseCover({ ...context, files: store, input: { id: courseId, expectedVersion: version, file: fileOf({
       bytes: PNG_BYTES,
       name: "a.png",
       type: "image/png",
@@ -103,10 +104,11 @@ describe("course authoring on local D1", { timeout: 60_000 }, () => {
     const reordered = await reorderQuestions({ ...context, input: { lessonId: quiz.id, expectedVersion: 1, questionIds: [second.id, first.id] } });
     expect(reordered.questions.map((question) => question.id)).toEqual([second.id, first.id]);
 
-    const tooSmall = await errorOf(publishCourse({ ...context, input: { id: course.courseId, expectedVersion: course.version } }));
+    const versionNow = async () => (await getCourseView({ db, actorId: "author-1", id: course.courseId })).version;
+    const tooSmall = await errorOf(publishCourse({ ...context, input: { id: course.courseId, expectedVersion: await versionNow() } }));
     expect(tooSmall).toMatchObject({ code: "COURSE_NOT_READY", data: { problems: ["EXAM_POOL_TOO_SMALL"] } });
     await createQuestion({ ...context, input: { pool: "exam", sectionId: course.sectionId, question: singleChoice({ n: 20 }) } });
-    const published = await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: course.version } });
+    const published = await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: await versionNow() } });
     expect(published).toMatchObject({ status: "published" });
 
     // Once published, edits go through a private update (M23): the pool rules are checked when it is published.

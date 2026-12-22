@@ -10,6 +10,9 @@ import { createMemoryFileStore } from "#server/testing/files";
 import type { Db } from "#server/utils/db";
 import { createCategory } from "#server/features/courses/categories.service";
 import { importCourse, replaceCourseFromFile } from "#server/features/courses/course-import.service";
+import { updateLesson } from "#server/features/courses/lessons.service";
+import { getQuestion, updateQuestion } from "#server/features/courses/questions.service";
+import { updateSection } from "#server/features/courses/sections.service";
 import { getCourseView } from "#server/features/courses/courses.service";
 import { documentTreeKey } from "#server/features/courses/document.rules";
 import { lessonFile, SAMPLE_MANIFEST, sampleZip, zipOf } from "./course-files";
@@ -49,15 +52,15 @@ function newZip() {
   });
 }
 
-/** An imported draft (version 1) with a cover and a lesson image in the store. */
+/** An imported draft, at the version the import answered, with a cover and a lesson image in the store. */
 async function importedDraft() {
   const memory = createMemoryFileStore();
-  const { courseId } = await importCourse({ ...authorContext(db), files: memory.store, bytes: sampleZip() });
+  const { courseId, version } = await importCourse({ ...authorContext(db), files: memory.store, bytes: sampleZip() });
   const before = await db.select().from(courses).where(eq(courses.id, courseId)).get();
   const oldLessonIds = (await db.select({ id: lessons.id }).from(lessons).where(eq(lessons.courseId, courseId)).all()).map((row) => row.id);
   const documents = await db.select({ id: lessons.id, version: lessons.version }).from(lessons).where(eq(lessons.type, "document")).all();
   const oldTreeKeys = documents.map((lesson) => documentTreeKey({ lessonId: lesson.id, version: lesson.version }));
-  return { courseId, memory, oldCover: before!.coverKey!, oldLessonIds, oldKeys: [...memory.files.keys()], oldTreeKeys };
+  return { courseId, version, memory, oldCover: before!.coverKey!, oldLessonIds, oldKeys: [...memory.files.keys()], oldTreeKeys };
 }
 
 function replace(options: { courseId: string; expectedVersion: number; bytes?: Uint8Array; files?: ReturnType<typeof createMemoryFileStore>; database?: Db; keyId?: string }) {
@@ -84,12 +87,15 @@ async function contentOf(courseId: string) {
 describe("replaceCourseFromFile", () => {
   it("keeps the id, moves the version on and puts the file's content in place of the old", async () => {
     const draft = await importedDraft();
-    const { result, context } = replace({ courseId: draft.courseId, expectedVersion: 1, files: draft.memory });
-    expect(await result).toEqual({
+    const { result, context } = replace({ courseId: draft.courseId, expectedVersion: draft.version, files: draft.memory });
+    const saved = await result;
+    expect(saved).toEqual({
       courseId: draft.courseId,
-      version: 2,
+      version: expect.any(Number),
       notes: { unmatchedCategory: null, publishProblems: ["CATEGORY_MISSING"], ignoredFiles: [] },
     });
+
+    expect(saved.version).toBeGreaterThan(draft.version);
 
     const after = await contentOf(draft.courseId);
     expect(after.course).toMatchObject({
@@ -103,8 +109,8 @@ describe("replaceCourseFromFile", () => {
       // The new file has no exam questions, so the exam is off (the M19 rule).
       examEnabled: false,
       examQuestionsPerTry: 20,
-      version: 2,
-      updatedAt: NOW,
+      version: saved.version,
+      fileVersion: saved.version,
     });
     expect(after.course!.coverKey).toMatch(new RegExp(`^covers/${draft.courseId}/`));
     expect(after.course!.coverKey).not.toBe(draft.oldCover);
@@ -126,8 +132,8 @@ describe("replaceCourseFromFile", () => {
 
   it("writes a course.replace audit row saying the app or the key sent it, never the key", async () => {
     const draft = await importedDraft();
-    await replace({ courseId: draft.courseId, expectedVersion: 1 }).result;
-    await replace({ courseId: draft.courseId, expectedVersion: 2, keyId: "key-123" }).result;
+    const first = await replace({ courseId: draft.courseId, expectedVersion: draft.version }).result;
+    await replace({ courseId: draft.courseId, expectedVersion: first.version, keyId: "key-123" }).result;
     const rows = await db.select().from(auditEvents).where(eq(auditEvents.action, "course.replace")).all();
     expect(rows.map((row) => [row.targetId, row.actorId, JSON.parse(row.metadataJson)])).toEqual([
       [draft.courseId, "author-1", { via: "app", sections: 1, lessons: 2, questions: 1, images: 2, bytes: newZip().byteLength, ignoredFiles: 0 }],
@@ -137,15 +143,82 @@ describe("replaceCourseFromFile", () => {
 
   it("refuses a stale version with 409 VERSION_CONFLICT and the current version; nothing changes", async () => {
     const draft = await importedDraft();
-    await replace({ courseId: draft.courseId, expectedVersion: 1 }).result;
+    const { version } = await replace({ courseId: draft.courseId, expectedVersion: draft.version }).result;
     const before = await contentOf(draft.courseId);
     const files = createMemoryFileStore();
-    expect(await errorOf(replace({ courseId: draft.courseId, expectedVersion: 1, files }).result)).toMatchObject({
+    expect(await errorOf(replace({ courseId: draft.courseId, expectedVersion: draft.version, files }).result)).toMatchObject({
       code: "VERSION_CONFLICT",
-      data: { currentVersion: 2 },
+      data: { currentVersion: version },
     });
     expect(await contentOf(draft.courseId)).toEqual(before);
     expect(files.files.size).toBe(0);
+  });
+
+  it("answers the version the file was saved at, not one a save right after it made, for an import and a replace", async () => {
+    // Another tab renames a section between the batch and the read of the version.
+    const database = new Proxy(db, {
+      get: (target, key) => (key === "batch"
+        ? async (statements: Parameters<Db["batch"]>[0]) => {
+          const result = await target.batch(statements);
+          await target.update(sections).set({ title: "Edited by hand" });
+          return result;
+        }
+        : Reflect.get(target, key)),
+    });
+    const imported = await importCourse({ ...authorContext(database), files: createMemoryFileStore().store, bytes: sampleZip() });
+    const { courseId } = imported;
+    const edited = (await contentOf(courseId)).course!;
+    expect(edited.fileVersion).toBe(imported.version);
+    expect(edited.version).toBeGreaterThan(imported.version);
+    // So the next replace is refused instead of deleting the edit.
+    expect(await errorOf(replace({ courseId, expectedVersion: imported.version }).result)).toMatchObject({ code: "VERSION_CONFLICT" });
+
+    const replaced = await replace({ courseId, expectedVersion: edited.version, database }).result;
+    const after = (await contentOf(courseId)).course!;
+    expect(after.fileVersion).toBe(replaced.version);
+    expect(after.version).toBeGreaterThan(replaced.version);
+  });
+
+  // The author's edits on the site after the import (decision 0072). Without the triggers of migration 0022 the course
+  // version stays, the replace is accepted and the edit is deleted.
+  describe("an edit made on the site since the import: 409 VERSION_CONFLICT, the edit kept", () => {
+    /** Imports a draft, makes the edit, then sends a file with the version the import answered. */
+    async function replaceAfter(edit: (courseId: string) => Promise<unknown>) {
+      const { store } = createMemoryFileStore();
+      const { courseId, version } = await importCourse({ ...authorContext(db), files: store, bytes: sampleZip() });
+      await edit(courseId);
+      const edited = await contentOf(courseId);
+      const error = await errorOf(replace({ courseId, expectedVersion: version }).result);
+      expect(error).toMatchObject({ code: "VERSION_CONFLICT", status: 409, data: { currentVersion: edited.course!.version } });
+      expect(await contentOf(courseId)).toEqual(edited);
+      return edited;
+    }
+
+    it("a lesson", async () => {
+      const after = await replaceAfter(async (courseId) => {
+        const lesson = (await contentOf(courseId)).lessons.find((row) => row.type === "document")!;
+        const { id, version, durationSeconds } = lesson;
+        await updateLesson({ ...authorContext(db), files: createMemoryFileStore().store, input: { id, expectedVersion: version, title: "Edited by hand", durationSeconds } });
+      });
+      expect(after.lessons.map((row) => row.title)).toContain("Edited by hand");
+    });
+
+    it("a question", async () => {
+      const after = await replaceAfter(async (courseId) => {
+        const { id, version } = (await contentOf(courseId)).questions.find((row) => row.type === "single")!;
+        const { question } = await getQuestion({ db, actorId: "author-1", id });
+        await updateQuestion({ ...authorContext(db), input: { id, expectedVersion: version, question: { ...question, prompt: "Edited by hand?" } } });
+      });
+      expect(after.questions.map((row) => row.prompt)).toContain("Edited by hand?");
+    });
+
+    it("a section title", async () => {
+      const after = await replaceAfter(async (courseId) => {
+        const { id, version } = (await contentOf(courseId)).sections[0]!;
+        await updateSection({ ...authorContext(db), input: { id, expectedVersion: version, title: "Edited by hand" } });
+      });
+      expect(after.sections.map((row) => row.title)).toContain("Edited by hand");
+    });
   });
 
   it("a published or unpublished course gets the file in its update, the live content untouched; a missing one 404", async () => {
@@ -155,7 +228,7 @@ describe("replaceCourseFromFile", () => {
       await db.delete(courseUpdates).where(eq(courseUpdates.courseId, draft.courseId));
       await db.update(courses).set({ status, categoryId: category!.id, publishedAt: NOW }).where(eq(courses.id, draft.courseId));
       const before = await contentOf(draft.courseId);
-      const result = await replace({ courseId: draft.courseId, expectedVersion: 1 }).result;
+      const result = await replace({ courseId: draft.courseId, expectedVersion: draft.version }).result;
       const update = await db.select().from(courseUpdates).where(eq(courseUpdates.courseId, draft.courseId)).get();
       expect([result.version, update?.title], status).toEqual([update!.version, NEW_MANIFEST.title]);
       expect(await contentOf(draft.courseId)).toEqual(before);
@@ -167,7 +240,7 @@ describe("replaceCourseFromFile", () => {
   it("a bad file is refused whole (400 COURSE_FILE_INVALID) and changes nothing", async () => {
     const draft = await importedDraft();
     const before = await contentOf(draft.courseId);
-    const error = await errorOf(replace({ courseId: draft.courseId, expectedVersion: 1, bytes: sampleZip({ ...SAMPLE_MANIFEST, title: "" }) }).result);
+    const error = await errorOf(replace({ courseId: draft.courseId, expectedVersion: draft.version, bytes: sampleZip({ ...SAMPLE_MANIFEST, title: "" }) }).result);
     expect(error.code).toBe("COURSE_FILE_INVALID");
     expect(await contentOf(draft.courseId)).toEqual(before);
   });
@@ -187,10 +260,10 @@ describe("replaceCourseFromFile", () => {
     it("another save moved the version: 409 VERSION_CONFLICT, the new uploads deleted, the old content kept", async () => {
       const draft = await importedDraft();
       const files = createMemoryFileStore();
-      const database = racing((target) => target.update(courses).set({ version: 5 }).where(eq(courses.id, draft.courseId)));
-      expect(await errorOf(replace({ courseId: draft.courseId, expectedVersion: 1, files, database }).result)).toMatchObject({
+      const database = racing((target) => target.update(courses).set({ version: 500 }).where(eq(courses.id, draft.courseId)));
+      expect(await errorOf(replace({ courseId: draft.courseId, expectedVersion: draft.version, files, database }).result)).toMatchObject({
         code: "VERSION_CONFLICT",
-        data: { currentVersion: 5 },
+        data: { currentVersion: 500 },
       });
       expect(files.files.size).toBe(0);
       const after = await contentOf(draft.courseId);
@@ -202,7 +275,7 @@ describe("replaceCourseFromFile", () => {
       const draft = await importedDraft();
       const category = await createCategory({ ...authorContext(db), input: { name: "Databases", slug: "databases" } });
       const database = racing((target) => target.update(courses).set({ status: "published", categoryId: category.id, publishedAt: NOW }).where(eq(courses.id, draft.courseId)));
-      expect(await errorOf(replace({ courseId: draft.courseId, expectedVersion: 1, database }).result)).toMatchObject({ code: "COURSE_NOT_DRAFT" });
+      expect(await errorOf(replace({ courseId: draft.courseId, expectedVersion: draft.version, database }).result)).toMatchObject({ code: "COURSE_NOT_DRAFT" });
     });
 
     it("learner rows on an old lesson (restrict keys): 409 COURSE_HAS_LEARNERS, nothing changed", async () => {
@@ -213,18 +286,18 @@ describe("replaceCourseFromFile", () => {
         await target.insert(courseProgress).values({ userId: "learner-1", courseId: draft.courseId, startedAt: NOW, lastActivityAt: NOW });
         await target.insert(lessonProgress).values({ userId: "learner-1", courseId: draft.courseId, lessonId: draft.oldLessonIds[0]!, createdAt: NOW, updatedAt: NOW });
       });
-      expect(await errorOf(replace({ courseId: draft.courseId, expectedVersion: 1, files, database }).result)).toMatchObject({ code: "COURSE_HAS_LEARNERS", status: 409 });
+      expect(await errorOf(replace({ courseId: draft.courseId, expectedVersion: draft.version, files, database }).result)).toMatchObject({ code: "COURSE_HAS_LEARNERS", status: 409 });
       expect(files.files.size).toBe(0);
-      expect((await contentOf(draft.courseId)).course?.version).toBe(1);
+      expect((await contentOf(draft.courseId)).course?.version).toBe(draft.version);
     });
 
     it("a failed batch deletes the new uploads and keeps the old draft", async () => {
       const draft = await importedDraft();
       const files = createMemoryFileStore();
       const failing = new Proxy(db, { get: (target, key) => (key === "batch" ? () => Promise.reject(new Error("D1 down")) : Reflect.get(target, key)) });
-      await expect(replace({ courseId: draft.courseId, expectedVersion: 1, files, database: failing }).result).rejects.toThrow("D1 down");
+      await expect(replace({ courseId: draft.courseId, expectedVersion: draft.version, files, database: failing }).result).rejects.toThrow("D1 down");
       expect(files.files.size).toBe(0);
-      expect((await contentOf(draft.courseId)).course).toMatchObject({ version: 1, title: "Intro to SQL" });
+      expect((await contentOf(draft.courseId)).course).toMatchObject({ version: draft.version, title: "Intro to SQL" });
     });
   });
 });

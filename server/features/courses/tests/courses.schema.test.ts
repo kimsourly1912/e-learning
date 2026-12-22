@@ -174,3 +174,55 @@ describe("questions", () => {
     await expect(run(`update courses set slug = 'Not A Slug' where id = 'c1'`)).rejects.toThrow(/CHECK constraint failed/);
   });
 });
+
+describe("a draft's version counts every edit (triggers, migration 0022, decision 0072)", () => {
+  const lesson = (id: string) => insertLesson({ values: `'${id}', 'c1', 's1', 'quiz', 'Q', 60, null, null, null, null` });
+  const question = (id: string) => run(`insert into questions (id, course_id, pool, section_id, type, prompt, content_json, answer_key_json, created_at, updated_at) values ('${id}', 'c1', 'exam', 's1', 'true_false', 'P', '{}', '{}', ${NOW}, ${NOW})`);
+  const section = (id: string) => run(`insert into sections (id, course_id, title, created_at, updated_at) values ('${id}', 'c1', 'S', ${NOW}, ${NOW})`);
+
+  async function courseRow(id = "c1") {
+    const { rows } = await run(`select version, updated_at from courses where id = '${id}'`);
+    return { version: Number(rows[0]!.version), updatedAt: Number(rows[0]!.updated_at) };
+  }
+
+  /** Runs one write and says how far it moved the course's version. */
+  async function movedBy(write: () => Promise<unknown>) {
+    const before = await courseRow();
+    await write();
+    return (await courseRow()).version - before.version;
+  }
+
+  const GROUPS = [
+    { table: "sections", insert: section, change: "title = 'New'" },
+    { table: "lessons", insert: lesson, change: "sort_order = 5" },
+    { table: "questions", insert: question, change: "prompt = 'New'" },
+  ] as const;
+
+  it.each(GROUPS)("$table: an insert, an update and a delete each move it by one, and updated_at with it", async ({ table, insert, change }) => {
+    expect(await movedBy(() => insert("x1"))).toBe(1);
+    await run(`update courses set updated_at = ${NOW} where id = 'c1'`);
+    expect(await movedBy(() => run(`update ${table} set ${change} where id = 'x1'`))).toBe(1);
+    expect((await courseRow()).updatedAt).not.toBe(NOW);
+    expect(await movedBy(() => run(`delete from ${table} where id = 'x1'`))).toBe(1);
+    // The other draft stays.
+    expect((await courseRow("c2")).version).toBe(2);
+  });
+
+  it.each(["published", "unpublished"])("a %s course never moves: publishing an update writes its live rows", async (status) => {
+    await run(`insert into categories (id, slug, name, created_at, updated_at) values ('cat', 'cat', 'Cat', ${NOW}, ${NOW})`);
+    await run(`update courses set status = '${status}', category_id = 'cat', published_at = ${NOW} where id = 'c1'`);
+    for (const { table, insert, change } of GROUPS) {
+      expect(await movedBy(() => insert("x1")), `${table} insert`).toBe(0);
+      expect(await movedBy(() => run(`update ${table} set ${change} where id = 'x1'`)), `${table} update`).toBe(0);
+      expect(await movedBy(() => run(`delete from ${table} where id = 'x1'`)), `${table} delete`).toBe(0);
+    }
+  });
+
+  it("a draft with content can still be deleted: the cascade's triggers find no course row", async () => {
+    await lesson("x1");
+    await question("x2");
+    await run("delete from courses where id = 'c1'");
+    expect((await run("select id from courses")).rows).toHaveLength(1);
+    expect((await run("select id from questions")).rows).toHaveLength(0);
+  });
+});

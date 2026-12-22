@@ -786,8 +786,10 @@ test("no learner page loads the editor; the author lesson page loads it only for
   // Publish, then a visitor and a signed-in learner read it: no editor on the home page, the course or the lesson.
   const category = await rpc.category.create({ name: `Visual ${suffix}`, slug: `visual-${suffix}` });
   let view = await rpc.course.get({ id: courseId });
-  view = await rpc.course.update({ id: courseId, expectedVersion: view.version, title: view.title, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10, examEnabled: true });
+  await rpc.course.update({ id: courseId, expectedVersion: view.version, title: view.title, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10, examEnabled: true });
   for (let n = 1; n <= 20; n += 1) await rpc.question.create({ pool: "exam", sectionId, question: { type: "true_false", prompt: `Claim ${n}`, explanation: null, correct: n % 2 === 0 } });
+  // Each question moved the draft's version on.
+  view = await rpc.course.get({ id: courseId });
   await rpc.course.publish({ id: courseId, expectedVersion: view.version });
 
   const visitor = await browser.newContext();
