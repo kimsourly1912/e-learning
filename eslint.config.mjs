@@ -38,7 +38,6 @@ const EDITOR_DOOR = "documents/editor$";
 // Route files that still hold their page. Pull requests 4 and 5 remove their lines. Never add one.
 const PAGES_TO_MOVE = [
   "app/pages/author/api-keys.vue",
-  "app/pages/author/courses/[id]/index.vue",
   "app/pages/author/courses/[id]/lessons/[lessonId].vue",
 ];
 

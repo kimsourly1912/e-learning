@@ -14,24 +14,20 @@ import {
 } from "#shared/courses";
 import type { PublishProblem } from "#shared/courses";
 import { EXAM_QUESTIONS_PER_TRY_MAX, EXAM_QUESTIONS_PER_TRY_MIN, examQuestionsPerTrySchema } from "#shared/questions";
-import {
-  AuthorAddress,
-  CourseImportNotice,
-  CourseOutline,
-  CourseUpdateBanner,
-  CoverPanel,
-  ReplaceFromFileDialog,
-  courseAddress,
-  examSwitchOnRefusedMessage,
-  publishCheckDoneMessage,
-  publishProblemMessage,
-  useAuthorErrors,
-  useImportNotes,
-} from "~/features/authoring";
+import { useAuthorErrors } from "~/features/authoring/composables/useAuthorErrors";
+import { useImportNotes } from "~/features/authoring/composables/useImportNotice";
+import { courseAddress } from "~/features/authoring/utils/address";
+import { examSwitchOnRefusedMessage, publishCheckDoneMessage, publishProblemMessage } from "~/features/authoring/utils/messages";
 import { courseHref, playerLessonPath } from "#shared/utils/lesson-pages";
 import { useConfirm } from "~/utils/confirm";
 import { useAuthorDraft, useAuthorLeaveGuard } from "~/utils/author-leave";
 import { rpcErrorCode, rpcPoolShortfall, useRpc } from "~/utils/rpc";
+import AuthorAddress from "./AuthorAddress.vue";
+import CourseImportNotice from "./CourseImportNotice.vue";
+import CourseOutline from "./CourseOutline.vue";
+import CourseUpdateBanner from "./CourseUpdateBanner.vue";
+import CoverPanel from "./CoverPanel.vue";
+import ReplaceFromFileDialog from "./ReplaceFromFileDialog.vue";
 
 // One course in the author area: tabs for the outline, the details and the final exam, and publishing, cover and
 // delete: a sticky aside on a wide screen, the Course settings dialog on a narrower one, so the tabs come first there.
@@ -45,9 +41,6 @@ import { rpcErrorCode, rpcPoolShortfall, useRpc } from "~/utils/rpc";
 // update, as a draft's does with every outline change (decision 0072), so each answer's version is taken before the next
 // course-level save. `liveVersion` is for Start update, Unpublish, Publish again and Delete, which act on the published
 // course.
-
-definePageMeta({ layout: "author", middleware: "signed-in" });
-useSeoMeta({ title: "Edit course · E-learning", robots: "noindex" });
 
 const route = useRoute();
 const router = useRouter();
