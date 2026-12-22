@@ -16,7 +16,10 @@ export default defineNuxtConfig({
   // Keep the key and class in step with app/features/auth/useSignedIn.ts. The CSP hashes this script like Nuxt's own.
   app: {
     head: {
-      link: [{ rel: "icon", type: "image/svg+xml", href: "/favicon.svg", sizes: "any" }],
+      link: [
+        { rel: "icon", type: "image/svg+xml", href: "/favicon.svg", sizes: "any" },
+        { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
+      ],
       script: [
         {
           innerHTML:

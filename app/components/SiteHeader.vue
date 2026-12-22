@@ -103,7 +103,10 @@ const menuItems = computed(() => {
     <UContainer class="flex h-14 items-center justify-between gap-2 lg:gap-4">
       <div class="flex min-w-0 items-center gap-1">
         <NuxtLink to="/" class="shrink-0 md:mr-3">
-          <img src="/logo.svg" alt="E-learning" width="424" height="100" class="h-auto w-28 sm:w-36">
+          <!-- <use>, not <img>: the logo takes the header's text color, so it follows the app's light/dark button. -->
+          <svg viewBox="0 0 424 100" role="img" aria-label="E-learning" class="h-auto w-28 fill-current text-highlighted sm:w-36">
+            <use href="/logo.svg#logo" />
+          </svg>
         </NuxtLink>
         <NuxtLink
           to="/courses"
