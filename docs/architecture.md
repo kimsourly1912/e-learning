@@ -63,6 +63,7 @@ reads and writes only its own feature's tables; another feature's data comes thr
 
 ```text
 app/          Vue side (pages, features/<feature>, shared components, composables)
+              features/<feature>/: components, composables, schemas, utils, tests, index.ts (decision 0071)
 shared/       oRPC contracts and types used by both sides
 server/       middleware, orpc, auth, db (schema, migrations), features/<feature>, tasks, plugins, utils,
               testing (server-test helpers only)
