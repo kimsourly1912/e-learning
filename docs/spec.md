@@ -249,7 +249,9 @@ Lessons pay the least, because their progress is easiest to fake.
   longer), is shown once, and can be revoked at any time. A key always allows import; replacing drafts is a second
   permission, off by default. A key can't publish, delete, edit single lessons or read answers, and works only while
   its owner is the author. At most 5 keys at a time; making one needs a sign-in in the last 24 hours. Calls are limited
-  to 20 a minute per IP and 30 per key. Every import and replace records which key sent it.
+  to 20 a minute per IP and 30 per key. Every import and replace records which key sent it. **Changed Dec 22:** a key that
+  may replace also lists its author's courses (titles and versions, never content), so a script can keep a course up to
+  date; it stops and tells the author when a person edited the course on the site.
 - **Decided (Dec 19, M22):** replace a draft from a course file, in the app (Replace from course file) or with a key.
   The draft keeps its address; its details, cover, sections, lessons and questions become the file's. A replace works
   only from the version the caller last saw.

@@ -6,7 +6,7 @@ import { LIVE_CONTENT, UPDATE_CONTENT } from "./content-target";
 import type { ContentTarget } from "./content-target";
 import { findCourseUpdate, touchOpenUpdateStatement } from "./course-updates.repository";
 import type { CourseUpdateRow } from "./course-updates.repository";
-import { courseChangedError, courseNotFoundError, updateNotStartedError } from "./courses.errors";
+import { courseChangedError, courseNotFoundError, updateNotStartedError, versionConflictError } from "./courses.errors";
 import { findCourse } from "./courses.repository";
 import type { CourseRow } from "./courses.repository";
 import { findLesson } from "./lessons.repository";
@@ -61,6 +61,22 @@ export async function readTargetOf(options: ReadTargetOptions): Promise<CourseTa
 export async function replaceTargetOf(options: ReadTargetOptions) {
   const { course, update } = await readTargetOf(options);
   return update ? { version: update.version, updateId: update.id } : { version: course.version, updateId: null };
+}
+
+export interface CheckReplaceTargetOptions extends ReadTargetOptions {
+  expectedVersion: number;
+  /** The private update that version belongs to, null for the course itself. */
+  expectedUpdateId: string | null;
+}
+
+/**
+ * Refuses a stale replace before work that costs something, such as opening picture links (decision 0073). Only an early
+ * answer: the replace checks again, and its batch guard decides.
+ */
+export async function checkReplaceTarget(options: CheckReplaceTargetOptions) {
+  const { expectedVersion, expectedUpdateId, ...target } = options;
+  const { version, updateId } = await replaceTargetOf(target);
+  if (version !== expectedVersion || updateId !== expectedUpdateId) throw versionConflictError(version);
 }
 
 type ContentKind = "section" | "lesson" | "question";

@@ -92,6 +92,7 @@ describe("replaceCourseFromFile", () => {
     expect(saved).toEqual({
       courseId: draft.courseId,
       version: expect.any(Number),
+      updateId: null,
       notes: { unmatchedCategory: null, publishProblems: ["CATEGORY_MISSING"], ignoredFiles: [] },
     });
 

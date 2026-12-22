@@ -12,7 +12,7 @@ what that code must do. Product rules come from [spec.md](spec.md); tables from
 | Learner | Any account | A Better Auth session |
 | Author | An approved learner (M27) | `user.author_status = 'active'` |
 | Admin | The site's owner | `user.is_admin = 1` |
-| Author's agent | An API key the author made (M22) | `Authorization: Bearer el_...` on `/api/v1/courses/import` and `/replace` only; see [API keys](#api-keys) |
+| Author's agent | An API key the author made (M22) | `Authorization: Bearer el_...` on `/api/v1/courses`, `/import` and `/replace` there only; see [API keys](#api-keys) |
 | An AI an author allowed | One upload token (M26) | `Authorization: Bearer elu_...` on `/api/v1/courses/upload` only; see [Approve first, then upload](#approve-first-then-upload) |
 
 Both flags are Better Auth fields with `input: false`, so sign-up and profile updates can't set them, and the server reads
@@ -134,12 +134,14 @@ them from the session's user row on every request. A missing flag counts as "not
 
 ## API keys
 
-For course import by an AI agent (M22, [decision 0058](decisions/0058-api-keys-for-course-import.md)).
+For scripts and AI agents that send courses (M22, [decision 0058](decisions/0058-api-keys-for-course-import.md); the list, JSON
+and the update id, [decision 0073](decisions/0073-keys-list-courses-and-name-the-update.md)).
 
 - **What a key can do:** exactly its scopes, `course:import` (every key) and `course:replace` (off by default), on
-  `POST /api/v1/courses/import` and `POST /api/v1/courses/replace`. Nothing else: a key is never a session
-  (`enableSessionForAPIKeys: false`), so it can't publish, delete, edit single lessons or read answers, and `/rpc` and
-  `/api/auth/*` ignore it in any header. Policies `api.course.import` and `api.course.replace` use `keyScope`: a key
+  `POST /api/v1/courses/import`, and with `course:replace` on `POST /api/v1/courses/replace` and `GET /api/v1/courses`.
+  Nothing else: a key is never a session (`enableSessionForAPIKeys: false`), so it can't publish, delete, edit single
+  lessons, or read lessons, questions or answers, and `/rpc` and `/api/auth/*` ignore it in any header. Policies
+  `api.course.import`, `api.course.replace` and `api.course.list` use `keyScope`: a key
   actor whose scopes hold that exact string and whose user is still an active author (read from the user row on every call), and only for that user's courses.
   Every other policy refuses a key actor; a test walks the list.
 - **Who makes keys:** an author, for their own courses, through `apiKey.create` (policy `author`), with a sign-in in the last 24 hours, at
@@ -150,15 +152,23 @@ For course import by an AI agent (M22, [decision 0058](decisions/0058-api-keys-f
   deletes the row at once. Audit rows and logs name a key by its id, never its key, hash or name.
 - **The routes:** the key comes from `Authorization` only, never a cookie, and is checked by the plugin's server-only
   verify; a request with only the author's cookie gets 401. One answer for a missing, wrong, cut, expired or revoked key
-  (401 `API_KEY_INVALID`); a scope missing or a user who is no longer the author gets 403 `FORBIDDEN`. Both paths are
+  (401 `API_KEY_INVALID`); a scope missing or a user who is no longer the author gets 403 `FORBIDDEN`. Both POST paths are
   origin-exempt by exact path (another site's page can't send `Authorization` without a CORS preflight, and nothing
   answers one). No CORS headers; `cache-control: no-store`.
-- **Limits:** `RATE_LIMIT_API` per IP before the key is read (fails closed), and 30 calls per key in the key's row.
+- **The list** holds only the key owner's courses (the filter is in the query; `after` is only a position), and per course
+  its id, title, status, version, update id, `editedOnSite`, creation time and edit path. A test pins these fields.
+- **A replace names what it saw:** the version and the private update's id, checked early and in the batch's guard. No id means
+  the course itself, so a number from one update never writes into a later one. The 409 carries neither.
+- **JSON** goes through the same packing and picture link rules as [the Allow upload](#approve-first-then-upload); a stale replace opens
+  no link.
+- **Limits:** `RATE_LIMIT_API` per IP before the key is read (one count for the three paths, fails closed), and 30 calls per key in
+  the key's row.
 - **Replace on a published course (M23):** with `course:replace` a key writes the course's private update, starting one
   if none is open. It can never publish or discard one: those are oRPC procedures under `author`, which a key can't
   reach. Learners see nothing until the author publishes.
 - **A leaked key:** the author revokes it on the API keys page; it can at most make drafts and, with `course:replace`,
-  overwrite drafts and write private updates the author still has to review and publish (or discard). The skill (`public/course-format/SKILL.md`) tells agents to read the key from `ELEARNING_API_KEY`
+  read the titles of all the author's courses (drafts included), overwrite drafts and write private updates the author still
+  has to review and publish (or discard). The skill (`public/course-format/SKILL.md`) tells agents to read the key from `ELEARNING_API_KEY`
   and never write it anywhere.
 
 ## Approve first, then upload

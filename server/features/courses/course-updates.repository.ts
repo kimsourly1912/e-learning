@@ -30,6 +30,19 @@ export async function listCourseIdsWithUpdate(options: { db: Db; ownerId: string
   return rows.map((row) => row.courseId);
 }
 
+/**
+ * The open updates of one page of the course list (decision 0073), in one query. At most 100 ids: D1 binds no more than
+ * 100 values in a statement.
+ */
+export function listUpdateVersions(options: { db: Db; courseIds: string[] }) {
+  const { db, courseIds } = options;
+  return db
+    .select({ courseId: courseUpdates.courseId, id: courseUpdates.id, title: courseUpdates.title, version: courseUpdates.version, fileVersion: courseUpdates.fileVersion })
+    .from(courseUpdates)
+    .where(inArray(courseUpdates.courseId, courseIds))
+    .all();
+}
+
 /** The cover keys of open updates of these courses (the daily job's unsaved upload check). */
 export async function listUpdateCoversByCourseIds(options: { db: Db; ids: string[] }) {
   const { db, ids } = options;
@@ -145,14 +158,20 @@ export interface UpdateDetailsChanges {
 /**
  * Saves an open update's course details at this update version and moves the version on (with no changes it only
  * moves the version, which is how a reorder of the update's sections claims it). No pool guard: inside an update the
- * pool and quiz rules are free, and publish checks them.
+ * pool and quiz rules are free, and publish checks them. With `updateId`, only while that update is the open one: a later
+ * update of the course can reach the same number (decision 0073).
  */
-export function updateCourseUpdateStatement(options: { db: Db; courseId: string; expectedVersion: number; changes: UpdateDetailsChanges; now: number }) {
-  const { db, courseId, expectedVersion, changes, now } = options;
+export function updateCourseUpdateStatement(options: { db: Db; courseId: string; updateId?: string; expectedVersion: number; changes: UpdateDetailsChanges; now: number }) {
+  const { db, courseId, updateId, expectedVersion, changes, now } = options;
   return db
     .update(courseUpdates)
     .set({ ...changes, version: expectedVersion + 1, updatedAt: now })
-    .where(and(eq(courseUpdates.courseId, courseId), eq(courseUpdates.version, expectedVersion), eq(courseUpdates.applying, 0)));
+    .where(and(
+      eq(courseUpdates.courseId, courseId),
+      updateId === undefined ? undefined : eq(courseUpdates.id, updateId),
+      eq(courseUpdates.version, expectedVersion),
+      eq(courseUpdates.applying, 0),
+    ));
 }
 
 /** Remembers the open update's version as the one its course file was saved at: the last content step of a replace's batch. */
