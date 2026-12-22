@@ -154,9 +154,9 @@ in `shared/contracts/me.ts`. Read that file and `app/AGENTS.md`; the server code
   square showing the preset's SVG (`/avatars/<avatarId>.svg`, as on the leaderboard). Add no colour list (owner's
   decision).
 - Course cards (`app/features/catalog/`): orange `UProgress` from `percentDone` for course ids in `courses`.
-- Home (`app/pages/index.vue`): when signed in, a "Continue learning" card to the lesson's own address (`continueLearning.href`, full page
+- Home (`app/features/catalog/components/HomePage.vue`): when signed in, a "Continue learning" card to the lesson's own address (`continueLearning.href`, full page
   load, decision 0011) with title, cover and percent, and the streak.
-- Course aside (`app/pages/courses/`): "N of M lessons done" from `completedCount`/`lessonCount`, the exam state, and the
+- Course aside (`app/features/catalog/components/CoursePage.vue`): "N of M lessons done" from `completedCount`/`lessonCount`, the exam state, and the
   start button going to `continueLessonId` when set.
 - e2e still to build: signed-in header chip and avatar letter; a started course's bar on the catalog; Continue on home
   opens the right lesson; aside counts and exam state after finishing every lesson. Server checks are in

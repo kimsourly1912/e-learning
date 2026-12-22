@@ -1,7 +1,7 @@
 import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { flushPromises } from "@vue/test-utils";
 import { describe, expect, it, vi } from "vitest";
-import { DocumentLesson } from "~/features/learn";
+import DocumentLesson from "~/features/learn/components/DocumentLesson.vue";
 
 const rpc = vi.hoisted(() => ({ progress: { completeDocument: vi.fn() }, document: { download: vi.fn() } }));
 vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));

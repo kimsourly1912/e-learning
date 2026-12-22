@@ -31,20 +31,19 @@ Updated 2026-12-22. [Archive through M11](history.md).
 - **Points (M7):** `pointAwardSteps` returns batch steps for `lesson_done` 5, `quiz_first_pass` 20, `course_done`
   100, streak day 5 and badges; totals follow the ledger row (0024); nothing for unverified learners or authors.
   Rebuild: `scripts/rebuild-point-totals.sql` (change with any award rule).
-- **Player and progress (M8):** `/learn/<course id>/<lesson id>`, `/my-learning`. Heartbeat credit at most 2x real time
-  (0025), 90% completes; visitors' watched videos carry over on sign-up (no points). Files through the Worker (0026).
+- **Player and progress (M8):** `/learn/<course id>/<lesson id>`, `/my-learning`. Heartbeat credit (0025);
+  visitors' watched videos carry over on sign-up (no points). Files through the Worker (0026).
 - **Lesson quizzes (M9):** grading beside the answer key (0027); all or nothing per question, 70% pass, first pass
-  pays 20; stale quiz 409 `QUIZ_CHANGED`; max 100 questions.
+  pays 20.
 - **Final exam (M10):** tries copy their questions and keys (0028); 60 s per question, 3 tries then 24 h; a 5-minute
-  sweep closes expired tries. A pass writes the certificate and `course_done` in one batch.
+  sweep closes expired tries.
 - **Certificates (M11):** `{server,app}/features/certificates/`. `/verify/<id>` is SSR, `noindex` (0031). PDF
   (pdf-lib, QR) for the owner, cached in R2. `fixName` (0032) fixes a typo and drops the cached PDF. Failed exam saves retry every 5 s (0030).
 - **Leaderboards, badges and reports (M12):** `{server,app}/features/{leaderboard,reports}/`. Weekly (Monday 00:00
   Cambodia) and all-time boards, top 50 plus you (0035); `weekly_top_10` badges; daily cap of 20 lessons (0033);
   points before verifying paid on verify (0034). Detail: [history.md](history.md#m12-and-m13-detail).
 - **Account deletion, cleanup and stats (M13):** `{server,app}/features/{accounts,cleanup,stats}/`
-  ([0036](decisions/0036-account-deletion-cleanup-and-stats.md)). `account.delete` (one batch; sign-in within 24 h,
-  never the author), task `cleanup:daily`, `stats.overview`; `/settings` delete section, `/author/stats`.
+  ([0036](decisions/0036-account-deletion-cleanup-and-stats.md)). `account.delete`, task `cleanup:daily`, `stats.overview`; `/settings` delete section, `/author/stats`.
 - **Ads, legal pages and launch (M14):** [0037](decisions/0037-ad-pages-get-a-nonce-csp.md) to
   [0039](decisions/0039-legal-pages-show-the-owners-text-and-ads-use-one-unit.md); [launch.md](launch.md) is the owner's
   setup list and restore runbook. Nonce CSP on ad pages while `NUXT_PUBLIC_ADSENSE_CLIENT` is set, `noindex` unless
@@ -77,14 +76,12 @@ Updated 2026-12-22. [Archive through M11](history.md).
   draft (`course.import`, `course-import.service.ts`, fflate). `POST /api/course-format/v1/check` (anyone, 5/min per
   IP); `pnpm format:build` writes `public/course-format/`. UI: `ImportCourseDialog`, `/course-format`.
   Spec: `course-import`.
-- **Optional exam (M21):** [0057](decisions/0057-optional-exam-and-certificate-on-completion.md). `courses.exam_enabled`
-  (off for new courses). Off: `certificate.claim` after every lesson. Spec: `optional-exam.spec.ts`.
-- **API keys (M22):** [0058](decisions/0058-api-keys-for-course-import.md). `course:import`,
-  `course:replace`; 7/30/90 days; `/api/v1/courses` (list), `/import`, `/replace` (.zip or JSON;
+- **Optional exam (M21):** [0057](decisions/0057-optional-exam-and-certificate-on-completion.md). `courses.exam_enabled`. Off: `certificate.claim` after every lesson. Spec: `optional-exam.spec.ts`.
+- **API keys (M22):** [0058](decisions/0058-api-keys-for-course-import.md). `/api/v1/courses` (list), `/import`, `/replace` (.zip or JSON;
   0073). UI: `/author/api-keys`, `/course-format`. Spec: `api-keys.spec`.
 - **Private updates (M23):** [0050](decisions/0050-review-private-course-updates-before-publishing.md),
   [0059](decisions/0059-private-course-updates-in-update-tables.md). A course that has left draft is edited only in its
-  update (`course_updates`, `update_*`, same ids): `courseUpdate.*`. UI: read-only course + Start update,
+  update: `courseUpdate.*`. UI: read-only course + Start update,
   `/author/courses/:id/review`. `course.version` is the update's; `liveVersion` for Start, Unpublish, Publish again, Delete.
   No course-level preview yet (open-questions.md). Spec: `course-update.spec`.
 - **Approve first, then upload (M26):** [0066](decisions/0066-approve-first-then-upload.md). An AI follows `/ai.md`
