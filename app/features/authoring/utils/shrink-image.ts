@@ -1,12 +1,20 @@
-// Pictures are made in the browser before they are sent, so a photo from a phone just works (decision 0063):
-// `shrinkImage` makes a too large file smaller and leaves one that fits, and `redrawImage` always draws a new picture,
-// for the picture editor. The server's own limit and checks stay as they are.
+// Every picture an author sends is drawn again in the browser first (decision 0076): smaller, upright, and without what
+// the file carried besides its pixels. The server's own limit and checks stay as they are.
 
+import { LESSON_IMAGE_MAX_BYTES } from "#shared/courses";
 import { fitWithin, turnedSize } from "~/features/authoring/utils/crop";
 import type { Rect, Size } from "~/features/authoring/utils/crop";
 
-/** The longest side `shrinkImage` keeps: more than twice the lesson's text width, so it stays sharp on a dense screen. */
-const MAX_SIDE = 2400;
+/**
+ * A lesson picture. The width is about twice the lesson's text, so it stays sharp on a dense screen; a screenshot may be
+ * wider when it stays exact and small. The heights keep a canvas under iOS's limit of about 16 million pixels.
+ */
+export const LESSON_PICTURE = {
+  maxWidth: 1600,
+  maxHeight: 8000,
+  maxBytes: LESSON_IMAGE_MAX_BYTES,
+  exact: { maxWidth: 2400, maxHeight: 6600, maxBytes: 400 * 1024 },
+};
 const QUALITY = 0.85;
 const SMALLER = 0.75;
 const TRIES = 8;
@@ -49,9 +57,9 @@ function draw(options: Omit<EncodeOptions, "type">) {
   return canvas;
 }
 
-function encode(options: { canvas: HTMLCanvasElement; type: string }) {
-  const { canvas, type } = options;
-  return new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, QUALITY));
+function encode(options: { canvas: HTMLCanvasElement; type: string; quality?: number }) {
+  const { canvas, type, quality = QUALITY } = options;
+  return new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, quality));
 }
 
 function hasSeeThrough(canvas: HTMLCanvasElement) {
@@ -97,22 +105,22 @@ async function encodeWithin(options: EncodeWithinOptions): Promise<File | null> 
   return null;
 }
 
-/** The picture in at most `maxBytes` (the file itself when it already fits), or null when the browser can't read it. */
-export async function shrinkImage(options: { file: File; maxBytes: number }): Promise<File | null> {
-  const { file, maxBytes } = options;
-  if (file.size <= maxBytes) return file;
-  let bitmap: ImageBitmap | undefined;
-  try {
-    bitmap = await createImageBitmap(file);
-    const rect = { x: 0, y: 0, width: bitmap.width, height: bitmap.height };
-    const size = fitWithin({ size: rect, maxWidth: MAX_SIDE, maxHeight: MAX_SIDE });
-    // Only a JPEG source is known to have no see-through parts.
-    return await encodeWithin({ bitmap, turns: 0, rect, size, name: file.name, maxBytes, asJpeg: () => file.type === "image/jpeg" });
-  } catch {
-    return null;
-  } finally {
-    bitmap?.close();
-  }
+interface ExactLimits {
+  maxWidth: number;
+  maxHeight: number;
+  maxBytes: number;
+}
+
+/**
+ * One try at quality 1, which loses nothing, so the text of a screenshot stays sharp. Where WebP can't be written
+ * (Safari) the browser gives a PNG, which is exact too. Null when it doesn't fit.
+ */
+async function encodeExact(options: { bitmap: ImageBitmap; turns: number; rect: Rect; name: string; exact: ExactLimits }) {
+  const { bitmap, turns, rect, name, exact } = options;
+  const size = fitWithin({ size: rect, maxWidth: exact.maxWidth, maxHeight: exact.maxHeight });
+  const canvas = draw({ bitmap, turns, rect, size });
+  const blob = await encode({ canvas, type: "image/webp", quality: 1 });
+  return blob && blob.size <= exact.maxBytes ? new File([blob], name, { type: blob.type }) : null;
 }
 
 interface RedrawImageOptions {
@@ -126,6 +134,8 @@ interface RedrawImageOptions {
   turns?: number;
   /** The part to keep, in pixels of the turned picture. The whole picture without it. */
   rect?: Rect;
+  /** A first try that loses nothing, for a PNG or WebP source: kept when it fits. */
+  exact?: ExactLimits;
 }
 
 /**
@@ -134,13 +144,18 @@ interface RedrawImageOptions {
  * A WebP, or where that can't be written a JPEG, or a PNG when it has see-through parts. Null when it can't be made.
  */
 export async function redrawImage(options: RedrawImageOptions): Promise<File | null> {
-  const { file, maxWidth, maxHeight, maxBytes, turns = 0 } = options;
+  const { file, maxWidth, maxHeight, maxBytes, turns = 0, exact } = options;
   let opened: ImageBitmap | undefined;
   try {
     const bitmap = options.bitmap ?? (opened = await createImageBitmap(file));
     const full = turnedSize({ size: bitmap, turns });
     const rect = options.rect ?? { x: 0, y: 0, width: full.width, height: full.height };
     if (rect.x + rect.width > full.width || rect.y + rect.height > full.height) return null;
+    // A JPEG has already lost what an exact copy would keep.
+    if (exact && (file.type === "image/png" || file.type === "image/webp")) {
+      const made = await encodeExact({ bitmap, turns, rect, name: file.name, exact });
+      if (made) return made;
+    }
     const size = fitWithin({ size: rect, maxWidth, maxHeight });
     return await encodeWithin({ bitmap, turns, rect, size, name: file.name, maxBytes, asJpeg: (canvas) => file.type === "image/jpeg" || !hasSeeThrough(canvas) });
   } catch {

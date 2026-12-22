@@ -16,7 +16,7 @@ export type { PasteMarkdownOptions } from "./editor-behaviour";
 export { documentExtensions, documentSchema } from "./extensions";
 export type { DocumentExtensionsOptions, NodeViews } from "./extensions";
 export { finishImageBox, imageBoxes, insertImageBoxes } from "./image-uploads";
-export type { ImageSource, ImageUploadResult, SearchPhotos, UploadImage } from "./image-uploads";
+export type { EditPicture, EditedPicture, ImageSource, ImageUploadResult, SearchPhotos, UploadImage } from "./image-uploads";
 export { normalizeDocument } from "./normalize-document";
 export { documentToMarkdown, openDocument } from "./open-document";
 export type { DocumentToMarkdownResult, OpenDocumentResult } from "./open-document";

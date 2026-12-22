@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import type { JSONContent } from "@tiptap/core";
-import { IMAGE_MIME_TYPES, LESSON_IMAGE_MAX_BYTES, lessonImageFileSchema } from "#shared/courses";
 import type { DocumentProblem } from "#shared/documents";
 import type { PhotoSearchInput } from "#shared/contracts/lesson";
-import type { ImageSource, ImageUploadResult } from "~/features/documents/editor";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
-import { documentProblemMessage, uploadProblem } from "~/features/authoring/utils/messages";
-import { shrinkImage } from "~/features/authoring/utils/shrink-image";
+import { useLessonPictures } from "~/features/authoring/composables/useLessonPictures";
+import { documentProblemMessage } from "~/features/authoring/utils/messages";
+import { LESSON_PICTURE } from "~/features/authoring/utils/shrink-image";
 import LessonBodySkeleton from "./LessonBodySkeleton.vue";
 import { useAuthorErrors } from "~/features/authoring/composables/useAuthorErrors";
+import PictureEditor from "./PictureEditor.vue";
 
 // The body of a document lesson: one visual editor (M17, decision 0051; decision 0053). Authors never see Markdown.
 // Every lesson opens here (`openDocument`): a part the editor can't edit without changing it opens as a locked block,
@@ -21,6 +21,7 @@ import { useAuthorErrors } from "~/features/authoring/composables/useAuthorError
 const props = defineProps<{ lessonId: string; /** Put the cursor in the text when the editor opens. */ autofocus?: boolean }>();
 const model = defineModel<string>({ required: true });
 const { messageFor, report } = useAuthorErrors();
+const { uploadImage, edit, editor: pictureEditor, done: pictureDone, cancel: pictureCancel, closed: pictureClosed } = useLessonPictures({ lessonId: () => props.lessonId });
 
 type Mode = "loading" | "ready" | "failed";
 type CollectResult = { ok: true; markdown: string } | { ok: false };
@@ -84,35 +85,6 @@ async function start() {
   content.value = result.content;
   locked.value = result.locked;
   mode.value = "ready";
-}
-
-/** Refusals of the picture itself: sending the same one again can't work. */
-const WRONG_PICTURE = new Set(["PAYLOAD_TOO_LARGE", "VALIDATION_FAILED", "IMAGE_TOO_MANY_PIXELS", "IMAGE_LINK_NOT_ALLOWED", "IMAGE_LINK_TOO_LARGE", "IMAGE_LINK_NOT_IMAGE"]);
-
-/** The file as it can be sent, or why it can't: the type is checked first, and one that is too big is made smaller. */
-async function readyFile(file: File) {
-  const small = IMAGE_MIME_TYPES.some((type) => type === file.type) ? await shrinkImage({ file, maxBytes: LESSON_IMAGE_MAX_BYTES }) : file;
-  if (!small) return { problem: "This picture can't be opened. It may be damaged: choose another one." };
-  const problem = uploadProblem({ schema: lessonImageFileSchema, file: small });
-  return problem ? { problem } : { file: small };
-}
-
-/** Stores a picture. A refusal's reason goes back to the editor, which shows it where the picture was going to be. */
-async function uploadImage(source: ImageSource): Promise<ImageUploadResult> {
-  const id = props.lessonId;
-  try {
-    if (!(source instanceof File)) return { ok: true, src: (await useRpc().lesson.addImageFromLink({ id, url: source.url })).src };
-    const { file, problem } = await readyFile(source);
-    if (!file) return { ok: false, message: problem, retry: false };
-    return { ok: true, src: (await useRpc().lesson.uploadImage({ id, file })).src };
-  } catch (error) {
-    // A signed-out author is sent to sign in.
-    const code = rpcErrorCode(error);
-    if (code === "UNAUTHENTICATED") await report(error);
-    // The code's own message is for every upload, PDFs too.
-    if (code === "FILE_TYPE_NOT_ALLOWED") return { ok: false, message: "This file isn't a picture we can read. Choose a PNG, JPEG or WebP image.", retry: false };
-    return { ok: false, message: messageFor(error), retry: !WRONG_PICTURE.has(code) };
-  }
 }
 
 /** Free photos for the image box; the reason goes back to the box, as for an upload. */
@@ -244,6 +216,7 @@ onMounted(start);
         :class="drawn ? undefined : 'opacity-0'"
         :content="content"
         :upload-image="uploadImage"
+        :edit-picture="edit"
         :search-photos="searchPhotos"
         :autofocus="autofocus"
         @drawn="drawn = true"
@@ -262,5 +235,17 @@ onMounted(start);
         </LoadingSkeleton>
       </Transition>
     </div>
+    <PictureEditor
+      :open="pictureEditor.open"
+      :file="pictureEditor.file"
+      :max-width="LESSON_PICTURE.maxWidth"
+      :max-height="LESSON_PICTURE.maxHeight"
+      :max-bytes="LESSON_PICTURE.maxBytes"
+      :exact="LESSON_PICTURE.exact"
+      :save-label="pictureEditor.saveLabel"
+      @done="pictureDone"
+      @cancel="pictureCancel"
+      @closed="pictureClosed"
+    />
   </div>
 </template>

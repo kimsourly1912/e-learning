@@ -3,7 +3,7 @@ import type { FormSubmitEvent } from "@nuxt/ui";
 import * as v from "valibot";
 import { IMAGE_MIME_TYPES, imageLinkSchema } from "#shared/courses";
 import { IMAGE_UPLOADS, hasFiles, namePopover } from "~/features/documents/editor/image-uploads";
-import type { ImageProblem, ImageSource } from "~/features/documents/editor/image-uploads";
+import type { Choice, ImageProblem } from "~/features/documents/editor/image-uploads";
 import PhotoSearch from "./PhotoSearch.vue";
 
 // Where a picture comes from: a file, a link (decision 0061) or a free photo (0062). It is the whole card of a new
@@ -16,7 +16,7 @@ const props = defineProps<{
   /** Why the last choice didn't work. */
   problem?: ImageProblem;
 }>();
-const emit = defineEmits<{ pick: [sources: ImageSource[]]; retry: [] }>();
+const emit = defineEmits<{ pick: [choice: Choice]; retry: [] }>();
 
 const uploads = inject(IMAGE_UPLOADS, null);
 
@@ -33,21 +33,27 @@ const dragging = ref(false);
 const chosenOn = ref(tab.value);
 const shownProblem = computed(() => (tab.value === chosenOn.value ? props.problem : undefined));
 
-function pick(sources: ImageSource[]) {
+function pick(choice: Choice) {
   chosenOn.value = tab.value;
-  emit("pick", sources);
+  emit("pick", choice);
 }
 
-function pickFiles(files: File[]) {
+interface PickFilesOptions {
+  files: File[];
+  byButton?: boolean;
+}
+
+function pickFiles(options: PickFilesOptions) {
+  const { files, byButton } = options;
   tab.value = "upload";
-  if (files.length > 0) pick(props.multiple ? files : files.slice(0, 1));
+  if (files.length > 0) pick({ sources: props.multiple ? files : files.slice(0, 1), byButton });
 }
 
 function onFiles(event: Event) {
   const input = event.target as HTMLInputElement;
   const files = [...(input.files ?? [])];
   input.value = "";
-  pickFiles(files);
+  pickFiles({ files, byButton: true });
 }
 
 // A file can be dropped or pasted on any tab; a drag shows the drop area.
@@ -69,7 +75,7 @@ function onDrop(event: DragEvent) {
   if (!hasFiles(event)) return;
   event.preventDefault();
   event.stopPropagation();
-  pickFiles([...(event.dataTransfer?.files ?? [])]);
+  pickFiles({ files: [...(event.dataTransfer?.files ?? [])] });
 }
 
 function onPaste(event: ClipboardEvent) {
@@ -77,14 +83,14 @@ function onPaste(event: ClipboardEvent) {
   if (files.length === 0) return;
   event.preventDefault();
   event.stopPropagation();
-  pickFiles(files);
+  pickFiles({ files });
 }
 
 const schema = v.object({ url: imageLinkSchema });
 const state = reactive({ url: "" });
 
 function onLink(event: FormSubmitEvent<v.InferOutput<typeof schema>>) {
-  pick([{ url: event.data.url }]);
+  pick({ sources: [{ url: event.data.url }] });
 }
 
 const root = useTemplateRef<HTMLElement>("root");
@@ -180,13 +186,13 @@ onMounted(() => {
         />
       </div>
       <p class="text-xs text-muted">
-        PNG, JPEG or WebP. A picture over 2 MB is made smaller.
+        PNG, JPEG or WebP. A moving picture becomes a still one.
       </p>
     </div>
 
     <PhotoSearch
       v-else-if="tab === 'photos'"
-      @pick="pick([$event])"
+      @pick="pick({ sources: [$event] })"
     />
 
     <!-- Checked on submit only: a message that went away on blur would move the button from under the click. -->

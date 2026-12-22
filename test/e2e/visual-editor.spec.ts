@@ -397,6 +397,7 @@ test("an image is uploaded from the slash menu and saves with its file's name as
   await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
   const [again] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Choose another" }).click()]);
   await again.setFiles({ name: "single-pixel.png", mimeType: "image/png", buffer: PNG_BYTES });
+  await pictureEditor(page).getByTestId("picture-as-is").click();
   const view = page.getByTestId("image-view");
   await expect(view).toBeVisible();
   await expect(page.getByTestId("image-upload")).toHaveCount(0);
@@ -439,6 +440,7 @@ test("a big picture is made smaller, then sized with its handles, and the learne
   expect(big.length).toBeGreaterThan(2 * 1024 * 1024);
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByTestId("image-choose").click()]);
   await chooser.setFiles({ name: "big photo.png", mimeType: "image/png", buffer: big });
+  await pictureEditor(page).getByTestId("picture-save").click();
   const view = page.getByTestId("image-view");
   await expect.poll(() => view.locator("img").evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(100);
 
@@ -527,6 +529,7 @@ test("pictures come in by paste, by drop and from a link, and one can be replace
   await first.getByRole("button", { name: "Replace" }).click();
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByTestId("image-choose").click()]);
   await chooser.setFiles({ name: "new.png", mimeType: "image/png", buffer: PNG_BYTES });
+  await pictureEditor(page).getByTestId("picture-as-is").click();
   await expect(first.locator("img")).not.toHaveAttribute("src", before ?? "");
   await expect(first.locator("img")).toHaveAttribute("alt", "new");
 
@@ -583,8 +586,100 @@ test("a free photo is found, added with its credit, and a site without a key say
   await expect(page.getByTestId("image-view").getByRole("img", { name: "Brown rocks" })).toBeVisible();
   await save(page);
   await expect(toast(page, "Lesson saved")).toBeVisible();
-  expect((await rpc.lesson.get({ id: lesson.id })).documentBody).toBe(`![Brown rocks](${src} "Photo by Ana Lee on Pexels")\n`);
+  // The server's copy (here the mocked answer) was made small again: the lesson has that new picture, never the copy.
+  const { documentBody } = await rpc.lesson.get({ id: lesson.id });
+  expect(documentBody).toMatch(/^!\[Brown rocks\]\(\/files\/lesson-images\/\S+ "Photo by Ana Lee on Pexels"\)\n$/);
+  expect(documentBody).not.toContain(src);
 });
+
+/** A 1200 × 800 PNG, red on the left and blue on the right, drawn by the browser. */
+async function widePicture(page: Page) {
+  const data = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1200;
+    canvas.height = 800;
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "rgb(220, 0, 0)";
+    context.fillRect(0, 0, 600, 800);
+    context.fillStyle = "rgb(0, 0, 220)";
+    context.fillRect(600, 0, 600, 800);
+    return canvas.toDataURL("image/png").split(",")[1]!;
+  });
+  return { name: "wide.png", mimeType: "image/png", buffer: Buffer.from(data, "base64") };
+}
+
+/** The stored picture's size and the colours at its two sides. */
+function storedPixels(image: Locator) {
+  return image.evaluate(async (element) => {
+    const bitmap = await createImageBitmap(await (await fetch((element as HTMLImageElement).src)).blob());
+    const canvas = document.createElement("canvas");
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const context = canvas.getContext("2d")!;
+    context.drawImage(bitmap, 0, 0);
+    const red = (x: number) => context.getImageData(x, bitmap.height / 2, 1, 1).data[0]!;
+    return { width: bitmap.width, height: bitmap.height, left: red(4), right: red(bitmap.width - 5) };
+  });
+}
+
+test("an author crops a lesson picture to a square, then edits the stored one", async ({ page }) => {
+  test.setTimeout(90_000);
+  const violations: string[] = [];
+  page.on("console", (message) => {
+    if (message.text().includes("Content Security Policy")) violations.push(message.text());
+  });
+  const { url } = await draftLesson({ page, suffix: `s${Date.now().toString(36)}` });
+  await openLesson({ page, url });
+  await lastLine(page);
+  await page.keyboard.type("/image");
+  await page.getByRole("option", { name: "Image", exact: true }).click();
+  const picture = await widePicture(page);
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByTestId("image-choose").click()]);
+  await chooser.setFiles(picture);
+
+  const editor = pictureEditor(page);
+  await expect(editor.getByTestId("picture-size")).toHaveText("Result: 1200 × 800 pixels");
+  // A turned picture, then Reset, is the whole picture again (Cropper's own centring must not resize it).
+  await editor.getByTestId("picture-rotate").click();
+  await expect(editor.getByTestId("picture-size")).toHaveText("Result: 800 × 1200 pixels");
+  await editor.getByTestId("picture-reset").click();
+  await expect(editor.getByTestId("picture-size")).toHaveText("Result: 1200 × 800 pixels");
+  await editor.getByRole("button", { name: "1:1" }).click();
+  await expect(editor.getByTestId("picture-size")).toHaveText("Result: 800 × 800 pixels");
+  await editor.getByTestId("picture-save").click();
+  await expect(editor).toBeHidden();
+
+  const image = page.getByTestId("image-view").locator("img");
+  await expect(image).toHaveAttribute("src", /\/files\/lesson-images\//);
+  // The middle 800 of the 1200: red at its left side, blue at its right.
+  const square = await storedPixels(image);
+  expect([square.width, square.height]).toEqual([800, 800]);
+  expect(square.left).toBeGreaterThan(180);
+  expect(square.right).toBeLessThan(60);
+
+  // Edit opens the stored picture; the frame's right edge is dragged to its middle, and the description stays.
+  const before = await image.getAttribute("src");
+  await page.getByTestId("image-view").hover();
+  await page.getByTestId("image-edit").click();
+  await expect(editor.getByTestId("picture-size")).toHaveText("Result: 800 × 800 pixels");
+  const frame = (await editor.locator("cropper-selection").boundingBox())!;
+  await page.mouse.move(frame.x + frame.width, frame.y + frame.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(frame.x + frame.width / 2, frame.y + frame.height / 2, { steps: 5 });
+  await page.mouse.up();
+  await expect(editor.getByTestId("picture-size")).toHaveText(/^Result: (399|400|401) × 800 pixels$/);
+  await editor.getByTestId("picture-save").click();
+  await expect(editor).toBeHidden();
+  await expect(image).not.toHaveAttribute("src", before!);
+  await expect(image).toHaveAttribute("alt", "wide");
+  const half = await storedPixels(image);
+  expect(half.height).toBe(800);
+  expect(half.right).toBeGreaterThan(180);
+
+  expect(violations).toEqual([]);
+});
+
+const pictureEditor = (page: Page) => page.getByRole("dialog", { name: "Edit picture" });
 
 interface PasteOptions {
   page: Page;

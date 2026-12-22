@@ -192,6 +192,7 @@ function remove() {
       :max-height="MAX_HEIGHT"
       :max-bytes="COVER_MAX_BYTES"
       save-label="Save cover"
+      warn-blurry
       @done="onDone"
       @cancel="editor.open = false"
       @closed="focusOpener"
