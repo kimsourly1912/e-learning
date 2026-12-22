@@ -5,11 +5,6 @@ When the owner answers, move the answer into the right doc (spec, data model or 
 
 ## Waiting on the owner
 
-### May a row go above a table's header? (M24 part A, please confirm)
-
-"Insert a row above" on the header row is refused. The plan says the first row is always the header, but not what
-happens here. The alternative: the new empty row becomes the header and the old header becomes a body row.
-
 ### Course file defaults picked in M19 part A (please confirm)
 
 The spec and plan didn't settle these; part A picked a default for each, all easy to change in
@@ -69,6 +64,11 @@ says so in the skill and llms.txt. If a true hourly window matters, the choice i
 D1 row per key and hour, checked in the route before the import). Recommendation: keep the plugin's behavior.
 
 ## Answered
+
+### May a row go above a table's header? (answered 2026-12-22, M24 part A)
+
+No. "Insert a row above" stays refused on the header row: the first row is always the header. Recorded in
+[decision 0064](decisions/0064-editor-blocks-drawn-as-learners-see-them.md).
 
 ### Private updates: choices made in M23 part A (answered 2026-12-19, M23 part B)
 

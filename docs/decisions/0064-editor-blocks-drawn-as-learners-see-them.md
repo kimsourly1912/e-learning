@@ -15,8 +15,8 @@ the feel of Claude Docs: the page looks finished while you write, and tools show
   `BlockProps` form, from the catalog) and its own actions. The header strip and field row go. The problems under a
   block stay.
 - **Tables stay within Markdown.** TipTap's row and column commands keep their names and get our rules
-  (`table-commands.ts`): the first row is always the header, so it can't be deleted or turned off and nothing goes above
-  it; deleting the last body row or the last column deletes the table; a column has one alignment, which new rows
+  (`table-commands.ts`): the first row is always the header, so it can't be deleted or turned off and "Insert a
+  row above" is refused on it (owner, Dec 22); deleting the last body row or the last column deletes the table; a column has one alignment, which new rows
   take. No column widths: a Markdown table can't store one, so columns share the width.
 - **Code has the learner's colours while it is edited.** Shiki runs in the browser with the server's grammars and
   themes, as ProseMirror decorations (`code-colors.ts`): they are never in the document, so never in a save. Only the
