@@ -39,7 +39,7 @@ Make a key when a script must send courses again and again, without you.
 1. Sign in to your author account. You must have signed in within the last {{signInHours}} hours.
 2. Open the [API keys page](https://site.invalid/author/api-keys) and press “Create API key”.
 3. Type a name, for example the name of your script. It helps you tell your keys apart.
-4. Choose how long the key lasts: {{keyDays}} days. A shorter time is safer.
+4. Choose how long the key lasts: {{keyDays}} days. A shorter time is safer. We email you before a {{keyEmailedDays}}-day key ends.
 5. Turn on “Replace drafts” only if the key must replace a course later.
 6. Copy the key at once. It is shown only one time. If you lose it, make a new one.
 

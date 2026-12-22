@@ -166,6 +166,10 @@ and the update id, [decision 0073](decisions/0073-keys-list-courses-and-name-the
 - **Replace on a published course (M23):** with `course:replace` a key writes the course's private update, starting one
   if none is open. It can never publish or discard one: those are oRPC procedures under `author`, which a key can't
   reach. Learners see nothing until the author publishes.
+- **The email before a key ends** ([decision 0075](decisions/0075-email-before-an-api-key-ends.md)): the `api-keys:end-emails` job is
+  the one read over all owners' keys, and no route, procedure or key can start it. The address comes from the key's own
+  owner row (active author, not suspended, verified email). The email holds the key's name (body only, escaped) and end date,
+  never the key, its first characters or its hash; logs name the key id only.
 - **A leaked key:** the author revokes it on the API keys page; it can at most make drafts and, with `course:replace`,
   read the titles of all the author's courses (drafts included), overwrite drafts and write private updates the author still
   has to review and publish (or discard). The skill (`public/course-format/SKILL.md`) tells agents to read the key from `ELEARNING_API_KEY`

@@ -42,6 +42,9 @@ export const API_KEY_EXPIRY_DAYS = [7, 30, 90] as const;
 export type ApiKeyExpiryDays = (typeof API_KEY_EXPIRY_DAYS)[number];
 export const API_KEY_EXPIRY_DEFAULT_DAYS: ApiKeyExpiryDays = 30;
 
+/** The author gets one email this many days before a key ends (decision 0075). A key made for no longer gets none. */
+export const API_KEY_END_EMAIL_DAYS = 7;
+
 /** A key's name, so the author can tell keys apart. */
 export const API_KEY_NAME_MIN = 1;
 export const API_KEY_NAME_MAX = 32;
