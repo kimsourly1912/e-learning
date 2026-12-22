@@ -158,7 +158,20 @@ describe("folder rules as lint", { timeout: 60_000 }, () => {
     expect(errors.join("\n")).toMatch(/^no-restricted-imports: .*app\/AGENTS\.md/s);
   });
 
-  it.each(["app/pages/x.vue", "app/features/catalog/components/X.vue"])("keeps the code rules in %s", async (file) => {
+  const PAGE_META = 'definePageMeta({ middleware: "signed-in" });';
+
+  it.each(["app/features/auth/components/XPage.vue", "app/layouts/x.vue", "app/components/X.vue"])(
+    "refuses definePageMeta in %s, where Nuxt ignores it",
+    async (file) => {
+      expect((await errorsOf({ file, source: vue(PAGE_META) })).join("\n")).toMatch(/^no-restricted-syntax: .*app\/pages\/.*app\/AGENTS\.md/s);
+    },
+  );
+
+  it("allows definePageMeta in a route file", async () => {
+    expect(await errorsOf({ file: route, source: page({ script: PAGE_META }) })).toEqual([]);
+  });
+
+  it.each(["app/pages/x.vue", "app/features/catalog/components/X.vue", "app/layouts/x.vue"])("keeps the code rules in %s", async (file) => {
     const cases = [
       { source: "export class A {}", says: "No classes" },
       { source: "function f(a: string, b: string) {\n  return a + b;\n}", says: "One input per function" },

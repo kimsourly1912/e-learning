@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { guestPageRedirect, verifyEmailCallback } from "~/features/auth";
+import { guestPageRedirect, verifyEmailCallback } from "~/features/auth/utils/guest-pages";
 
 const verified = { emailVerified: true };
 const unverified = { emailVerified: false };
