@@ -19,8 +19,8 @@ async function count(table: string) {
 
 beforeEach(async () => {
   ({ client } = await createTestDb());
-  await run(`insert into user (id, name, email, email_verified, created_at, updated_at) values ('u1', 'u1', 'u1@example.com', 1, ${NOW}, ${NOW}), ('u2', 'u2', 'u2@example.com', 1, ${NOW}, ${NOW})`);
-  await run(`insert into courses (id, slug, title, created_at, updated_at) values ('c1', 'one', 'One', ${NOW}, ${NOW}), ('c2', 'two', 'Two', ${NOW}, ${NOW})`);
+  await run(`insert into user (id, name, email, email_verified, created_at, updated_at) values ('u1', 'u1', 'u1@example.com', 1, ${NOW}, ${NOW}), ('owner', 'owner', 'owner@example.com', 1, ${NOW}, ${NOW}), ('u2', 'u2', 'u2@example.com', 1, ${NOW}, ${NOW})`);
+  await run(`insert into courses (owner_id, id, slug, title, created_at, updated_at) values ('owner', 'c1', 'one', 'One', ${NOW}, ${NOW}), ('owner', 'c2', 'two', 'Two', ${NOW}, ${NOW})`);
   await run(`insert into sections (id, course_id, title, created_at, updated_at) values ('s1', 'c1', 'S1', ${NOW}, ${NOW}), ('s2', 'c2', 'S2', ${NOW}, ${NOW})`);
   await run(`insert into lessons (id, course_id, section_id, type, title, slug, duration_seconds, video_source, video_ref, created_at, updated_at) values
     ('l1', 'c1', 's1', 'video', 'L1', 'l1', 300, 'youtube', 'dQw4w9WgXcQ', ${NOW}, ${NOW}),

@@ -5,7 +5,7 @@ import { user } from "#server/db/schema/auth";
 import { categories, courses, courseUpdates, lessons, questions, sections } from "#server/db/schema/courses";
 import { outboxMessages } from "#server/db/schema/outbox";
 import { courseProgress, lessonProgress } from "#server/db/schema/progress";
-import { createTestDb } from "#server/testing/db";
+import { createAuthorTestDb } from "#server/testing/db";
 import { createMemoryFileStore } from "#server/testing/files";
 import type { Db } from "#server/utils/db";
 import { createCategory } from "#server/features/courses/categories.service";
@@ -21,7 +21,7 @@ import { authorContext, errorOf, NOW, PNG_BYTES } from "./fixtures";
 let db: Db;
 
 beforeEach(async () => {
-  ({ db } = await createTestDb());
+  ({ db } = await createAuthorTestDb());
 });
 
 /** A second version of the course: new title, one section, a quiz and a lesson with an image, no exam questions. */
@@ -108,7 +108,7 @@ describe("replaceCourseFromFile", () => {
     });
     expect(after.course!.coverKey).toMatch(new RegExp(`^covers/${draft.courseId}/`));
     expect(after.course!.coverKey).not.toBe(draft.oldCover);
-    const view = await getCourseView({ db, id: draft.courseId });
+    const view = await getCourseView({ db, actorId: "author-1", id: draft.courseId });
     expect(view.sections.map((section) => [section.title, section.lessons.map((lesson) => lesson.title)])).toEqual([["All of it", ["Everything", "Quick check"]]]);
     expect(after.lessons.map((lesson) => lesson.id).some((id) => draft.oldLessonIds.includes(id))).toBe(false);
     expect(after.questions).toHaveLength(1);

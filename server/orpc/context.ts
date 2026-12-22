@@ -22,6 +22,10 @@ export interface RpcContext {
   siteOrigin: string;
   /** The Pexels API key for the author's photo search; empty when it isn't set (decision 0062). */
   pexelsApiKey: string;
+  /** Author applications are open: AUTHOR_APPLICATIONS_OPEN is exactly "true" (M27). */
+  authorApplicationsOpen: boolean;
+  /** Whether Cloudflare accepts a Turnstile token. Throws 503 UNAVAILABLE when it can't be asked. */
+  verifyTurnstile: (token: string) => Promise<boolean>;
   /** Keeps the Worker alive for work after the response (outbox delivery). */
   waitUntil: (promise: Promise<unknown>) => void;
 }

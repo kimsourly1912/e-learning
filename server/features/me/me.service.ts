@@ -1,5 +1,6 @@
 import type { MeSummaryInput, MeSummaryView } from "#shared/contracts/me";
 import type { Actor } from "#server/auth/actor";
+import { getApplicationStanding } from "#server/features/authors";
 import { getCertificateStates, getExamStatuses } from "#server/features/exams";
 import { findMyAvatar } from "#server/features/profiles";
 import { getMyCourseSummary, isExamUnlocked } from "#server/features/progress";
@@ -14,17 +15,20 @@ export interface GetMeSummaryOptions {
   db: Db;
   actor: Actor;
   input: MeSummaryInput;
+  /** AUTHOR_APPLICATIONS_OPEN is "true" (M27). */
+  applicationsOpen: boolean;
   now: number;
 }
 
 export async function getMeSummary(options: GetMeSummaryOptions): Promise<MeSummaryView> {
-  const { db, actor, input, now } = options;
+  const { db, actor, input, applicationsOpen, now } = options;
   if (actor.kind !== "user") return { signedIn: false };
   const { userId } = actor;
   const { courseIds } = input;
-  const [profile, learning] = await Promise.all([
+  const [profile, learning, application] = await Promise.all([
     findMyAvatar({ db, userId }),
     getMyCourseSummary({ db, actor, courseIds, now }),
+    getApplicationStanding({ db, userId, now }),
   ]);
   const withExam = learning.courses.filter((item) => item.examEnabled);
   const withoutExam = learning.courses.filter((item) => !item.examEnabled);
@@ -38,5 +42,6 @@ export async function getMeSummary(options: GetMeSummaryOptions): Promise<MeSumm
       courses: withoutExam.map((item) => ({ id: item.courseId, lessonsDone: item.view.completedAt !== null || isExamUnlocked(item.view) })),
     }),
   ]);
-  return toMeSummary({ isAuthor: actor.isAuthor, profile, learning, examStatuses, certificateStates, courseIds });
+  const { isAuthor, isAdmin } = actor;
+  return toMeSummary({ isAuthor, isAdmin, applicationsOpen, application, profile, learning, examStatuses, certificateStates, courseIds });
 }

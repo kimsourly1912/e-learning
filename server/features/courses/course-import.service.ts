@@ -566,6 +566,8 @@ export async function importCourse(options: ImportCourseOptions) {
       statement: insertCourseStatement({
         db,
         id: course.id,
+        // The caller owns the course, also when an agent sent it with an API key (M27).
+        ownerId: actorId,
         title: manifest.title,
         summary: manifest.summary,
         description: manifest.description,
@@ -621,7 +623,7 @@ export interface ReplaceCourseOptions extends ImportCourseOptions {
  * version (the HTTP API leaves it out).
  */
 export async function replaceCourseFromFile(options: ReplaceCourseOptions) {
-  const current = await findCourse({ db: options.db, id: options.courseId });
+  const current = await findCourse({ db: options.db, id: options.courseId, ownerId: options.actorId });
   if (!current) throw courseNotFoundError();
   return current.status === "draft" ? replaceDraft(options) : replaceIntoUpdate(options);
 }
@@ -637,7 +639,7 @@ async function replaceDraft(options: ReplaceCourseOptions) {
   const { db, actorId, requestId, now, afterCommit } = context;
 
   // Cheap checks before the file is unpacked; the batch guard repeats them.
-  const current = await findCourse({ db, id: courseId });
+  const current = await findCourse({ db, id: courseId, ownerId: actorId });
   if (!current) throw courseNotFoundError();
   if (current.status !== "draft") throw courseNotDraftForReplaceError();
   if (current.version !== expectedVersion) throw versionConflictError(current.version);
@@ -695,7 +697,7 @@ async function replaceDraft(options: ReplaceCourseOptions) {
   } catch (error) {
     await deleteUploads({ files, keys: stored, requestId });
     if (isBatchGuardError(error)) {
-      const latest = await findCourse({ db, id: courseId });
+      const latest = await findCourse({ db, id: courseId, ownerId: actorId });
       if (!latest) throw courseNotFoundError();
       if (latest.status !== "draft") throw courseNotDraftForReplaceError();
       throw versionConflictError(latest.version);
@@ -774,7 +776,7 @@ async function replaceIntoUpdate(options: ReplaceCourseOptions) {
   const { files, bytes, keyId, courseId, expectedVersion, ...context } = options;
   const { db, actorId, requestId, now } = context;
 
-  const live = await findCourse({ db, id: courseId });
+  const live = await findCourse({ db, id: courseId, ownerId: actorId });
   if (!live) throw courseNotFoundError();
   const open = await findCourseUpdate({ db, courseId });
   const currentVersion = open ? open.version : live.version;
@@ -836,7 +838,7 @@ async function replaceIntoUpdate(options: ReplaceCourseOptions) {
   } catch (error) {
     await deleteUploads({ files, keys: stored, requestId });
     if (isBatchGuardError(error)) {
-      const latest = await findCourse({ db, id: courseId });
+      const latest = await findCourse({ db, id: courseId, ownerId: actorId });
       if (!latest) throw courseNotFoundError();
       const update = await findCourseUpdate({ db, courseId });
       throw versionConflictError(update ? update.version : latest.version);

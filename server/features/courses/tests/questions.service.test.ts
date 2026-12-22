@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { QuestionInput } from "#shared/questions";
 import { auditEvents } from "#server/db/schema/audit";
 import { questions } from "#server/db/schema/courses";
-import { createTestDb } from "#server/testing/db";
+import { createAuthorTestDb } from "#server/testing/db";
 import type { Db } from "#server/utils/db";
 import { createLesson, removeLesson } from "#server/features/courses/lessons.service";
 import {
@@ -22,7 +22,7 @@ let db: Db;
 let client: Client;
 
 beforeEach(async () => {
-  ({ db, client } = await createTestDb());
+  ({ db, client } = await createAuthorTestDb());
 });
 
 const MISSING = "0190a000-0000-7000-8000-000000000000";
@@ -48,7 +48,7 @@ describe("lesson quiz questions", () => {
     const quiz = await quizLesson(sectionId);
     for (const question of ALL_TYPES) await createQuestion({ ...context, input: { pool: "lesson", lessonId: quiz.id, question } });
 
-    const view = await getLessonQuiz({ db, lessonId: quiz.id });
+    const view = await getLessonQuiz({ db, actorId: "author-1", lessonId: quiz.id });
     expect(view.questions.map((question) => question.question)).toEqual(ALL_TYPES);
     expect(view.questions.every((question) => question.pool === "lesson" && question.lessonId === quiz.id && question.sectionId === null)).toBe(true);
 
@@ -123,7 +123,7 @@ describe("lesson quiz questions", () => {
     await removeQuestion({ ...context, input: { id: second.id, expectedVersion: 1 } });
     const [row] = await db.select().from(questions).where(eq(questions.id, second.id)).all();
     expect(row?.removedAt).not.toBeNull();
-    expect((await getLessonQuiz({ db, lessonId: quiz.id })).questions).toEqual([]);
+    expect((await getLessonQuiz({ db, actorId: "author-1", lessonId: quiz.id })).questions).toEqual([]);
     const modes = (await db.select().from(auditEvents).where(eq(auditEvents.action, "question.remove")).all()).map((event) => JSON.parse(event.metadataJson).mode);
     expect(modes).toEqual(["deleted", "removed"]);
 
@@ -156,7 +156,7 @@ describe("exam pool questions", () => {
     const missing = await errorOf(createQuestion({ ...context, input: { pool: "exam", sectionId: MISSING, question: singleChoice() } }));
     expect(missing).toMatchObject({ code: "SECTION_NOT_FOUND" });
 
-    const pool = await getExamPool({ db, courseId });
+    const pool = await getExamPool({ db, actorId: "author-1", courseId });
     expect(pool).toMatchObject({ size: 2, minimum: 40, examQuestionsPerTry: 20, minimumEnforced: false });
     expect(pool.sections[0]?.questions.map((question) => question.id)[0]).toBe(created.id);
   });

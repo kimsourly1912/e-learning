@@ -7,7 +7,7 @@ import { getQuizQuestions, gradeQuizAnswers } from "#server/features/courses/qui
 import { addAllTypesQuiz, ALL_TYPE_QUESTIONS, AUTHOR } from "#server/features/progress/tests/fixtures";
 import { quizAnswers } from "#server/features/progress/tests/quiz-answers";
 import { getQuiz } from "#server/features/progress/quiz.service";
-import { createTestDb } from "#server/testing/db";
+import { createAuthorTestDb } from "#server/testing/db";
 import type { Db } from "#server/utils/db";
 import { authorContext, buildCourse, errorOf, singleChoice } from "./fixtures";
 
@@ -22,7 +22,7 @@ const reverse = <T>(items: readonly T[]) => [...items].reverse();
 const keep = <T>(items: readonly T[]) => [...items];
 
 beforeEach(async () => {
-  ({ db } = await createTestDb());
+  ({ db } = await createAuthorTestDb());
   ({ sectionId } = await buildCourse(db, "quiz-payload"));
   quizId = await addAllTypesQuiz(db, sectionId);
 });

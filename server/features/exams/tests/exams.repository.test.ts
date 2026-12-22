@@ -19,7 +19,7 @@ const DEADLINE = NOW + 600_000;
 beforeEach(async () => {
   ({ db, client } = await createTestDb());
   await client.execute(`insert into user (id, name, email, email_verified, created_at, updated_at) values ('u1', 'u1', 'u1@example.com', 1, ${NOW}, ${NOW}), ('u2', 'u2', 'u2@example.com', 1, ${NOW}, ${NOW})`);
-  await client.execute(`insert into courses (id, slug, title, exam_enabled, created_at, updated_at) values ('c1', 'one', 'One', 1, ${NOW}, ${NOW})`);
+  await client.execute(`insert into courses (owner_id, id, slug, title, exam_enabled, created_at, updated_at) values ('u1', 'c1', 'one', 'One', 1, ${NOW}, ${NOW})`);
   await client.execute(`insert into sections (id, course_id, title, created_at, updated_at) values ('s1', 'c1', 'S1', ${NOW}, ${NOW})`);
   await client.execute(`insert into questions (id, course_id, pool, section_id, type, prompt, content_json, answer_key_json, created_at, updated_at) values ('q1', 'c1', 'exam', 's1', 'true_false', 'P', '{}', '{"correct":true}', ${NOW}, ${NOW})`);
   await client.execute(`insert into exam_tries (id, user_id, course_id, try_number, question_count, pass_percent, started_at, deadline_at) values ('t1', 'u1', 'c1', 1, 1, 70, ${NOW}, ${DEADLINE})`);

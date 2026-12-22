@@ -9,7 +9,7 @@ import {
   insertFirstBeatStatement,
   updateBeatStatement,
 } from "#server/features/progress/progress.repository";
-import { createTestDb } from "#server/testing/db";
+import { createAuthorTestDb } from "#server/testing/db";
 import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { BatchStep } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
@@ -23,10 +23,10 @@ import type { BuiltCourse } from "./fixtures";
 let db: Db;
 let course: BuiltCourse;
 const userId = "racer";
-const learner = { kind: "user", userId, emailVerified: true, isAuthor: false } as const;
+const learner = { kind: "user", userId, emailVerified: true, isAdmin: false, isAuthor: false } as const;
 
 beforeEach(async () => {
-  ({ db } = await createTestDb());
+  ({ db } = await createAuthorTestDb());
   course = await buildLearnerCourse(db, { key: "race-course" });
   await newLearner(db, userId);
   await runBatch({ db, steps: [{ statement: courseActivityStatement({ db, userId, courseId: course.courseId, lessonId: course.videoId, now: T0 }) }] });
@@ -35,7 +35,7 @@ beforeEach(async () => {
 /** Runs the guarded statement with the lesson's points after it; true if the guard rolled the batch back. */
 async function refusedWithPoints(step: BatchStep, lessonId: string) {
   try {
-    await runBatch({ db, steps: [step, ...pointAwardSteps({ db, actor: learner, reason: "lesson_done", itemKey: lessonId, now: T0 })] });
+    await runBatch({ db, steps: [step, ...pointAwardSteps({ db, courseOwnerId: "author-1", actor: learner, reason: "lesson_done", itemKey: lessonId, now: T0 })] });
     return false;
   } catch (error) {
     if (isBatchGuardError(error)) return true;

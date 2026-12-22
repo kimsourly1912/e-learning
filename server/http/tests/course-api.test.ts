@@ -37,7 +37,7 @@ beforeEach(async () => {
   const { headers, response } = await auth.api.signUpEmail({ body: { email: "author@example.com", password: PASSWORD, name: "Author" }, returnHeaders: true });
   authorId = response.user.id;
   authorCookie = headers.getSetCookie().map((value) => value.split(";")[0]).join("; ");
-  await db.update(user).set({ isAuthor: true }).where(eq(user.id, authorId));
+  await db.update(user).set({ authorStatus: "active" }).where(eq(user.id, authorId));
 });
 
 afterEach(() => {
@@ -144,7 +144,7 @@ describe("POST /api/v1/courses/import", () => {
 
   it("a key whose owner is no longer the author is 403", async () => {
     const { key } = await makeKey({ actions: ["import", "replace"] });
-    await db.update(user).set({ isAuthor: false }).where(eq(user.id, authorId));
+    await db.update(user).set({ authorStatus: "revoked" }).where(eq(user.id, authorId));
     const response = await sendImport({ key });
     expect([response.status, bodyOf(response).code]).toEqual([403, "FORBIDDEN"]);
   });

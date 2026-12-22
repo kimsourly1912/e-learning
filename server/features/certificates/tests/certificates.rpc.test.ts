@@ -8,7 +8,7 @@ import type { Actor } from "#server/auth/actor";
 import { POLICIES } from "#server/auth/policies";
 import { createRpcHandler } from "#server/orpc/handler";
 import { router } from "#server/orpc/router";
-import { createTestDb } from "#server/testing/db";
+import { createAuthorTestDb } from "#server/testing/db";
 import { callRpc, testContext } from "#server/testing/rpc";
 import type { Db } from "#server/utils/db";
 import { finishLessons, newExamLearner, setCertificateName, T0 } from "#server/features/exams/tests/fixtures";
@@ -22,7 +22,7 @@ const handler = createRpcHandler({ router, policies: POLICIES });
 const methods: string[] = [];
 
 beforeEach(async () => {
-  ({ db } = await createTestDb());
+  ({ db } = await createAuthorTestDb());
   methods.length = 0;
 });
 
@@ -70,7 +70,7 @@ describe("certificate procedures", () => {
     const file = await clientFor(learner).certificate.download({ certificateId: certificate.id });
     expect(new TextDecoder().decode(new Uint8Array(await file.arrayBuffer()).slice(0, 5))).toBe("%PDF-");
 
-    const other: Actor = { kind: "user", userId: "someone-else", emailVerified: true, isAuthor: false };
+    const other: Actor = { kind: "user", userId: "someone-else", emailVerified: true, isAdmin: false, isAuthor: false };
     await expect(clientFor(other).certificate.download({ certificateId: certificate.id })).rejects.toMatchObject({ code: "CERTIFICATE_NOT_FOUND", status: 404 });
   });
 

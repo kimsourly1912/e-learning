@@ -2,12 +2,13 @@ import { issueWaitingCertificates } from "#server/features/exams";
 import { payLearningBeforeVerification } from "#server/features/progress";
 import type { Db } from "#server/utils/db";
 import { logError } from "#server/utils/log";
+import { authorFlags } from "./actor";
 import type { Actor } from "./actor";
 
 export interface PayOnEmailVerifiedOptions {
   db: Db;
   /** The user Better Auth just marked verified (its own row, read on the server). */
-  user: { id: string; isAuthor?: unknown };
+  user: { id: string; isAdmin?: unknown; authorStatus?: unknown };
   now: number;
 }
 
@@ -19,8 +20,13 @@ export interface PayOnEmailVerifiedOptions {
  */
 export async function payOnEmailVerified(options: PayOnEmailVerifiedOptions) {
   const { db, user, now } = options;
-  // Fail closed: if the row didn't say "not the author", treat it as the author, whom the points engine never pays.
-  const actor: Actor = { kind: "user", userId: user.id, emailVerified: true, isAuthor: user.isAuthor !== false };
+  // Fail closed: a row without the flags is not one we know how to read, so nothing is paid from it. Nothing is lost:
+  // the learner's next visit to My learning or a lesson pays (decision 0034).
+  if (typeof user.isAdmin !== "boolean" || typeof user.authorStatus !== "string") {
+    logError("points before verification not paid", new Error("the user row has no author flags"), { userId: user.id });
+    return;
+  }
+  const actor: Actor = { kind: "user", userId: user.id, emailVerified: true, ...authorFlags(user) };
   try {
     await payLearningBeforeVerification({ db, actor, now });
   } catch (error) {

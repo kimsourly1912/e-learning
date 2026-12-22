@@ -62,26 +62,26 @@ describe("isVideoDone", () => {
 });
 
 describe("playerAccess", () => {
-  const visitor = { kind: "visitor" } as const;
-  const learner = { kind: "user", isAuthor: false } as const;
-  const author = { kind: "user", isAuthor: true } as const;
+  const visitor = { actor: { kind: "visitor" }, isOwner: false } as const;
+  const learner = { actor: { kind: "user" }, isOwner: false } as const;
+  const owner = { actor: { kind: "user" }, isOwner: true } as const;
 
   it("opens a published course to everyone, as a visitor or a learner", () => {
-    expect(playerAccess({ courseStatus: "published", actor: visitor, started: false })).toBe("visitor");
-    expect(playerAccess({ courseStatus: "published", actor: learner, started: false })).toBe("learner");
+    expect(playerAccess({ courseStatus: "published", ...visitor, started: false })).toBe("visitor");
+    expect(playerAccess({ courseStatus: "published", ...learner, started: false })).toBe("learner");
   });
 
   it("opens an unpublished course only to learners who started it", () => {
-    expect(playerAccess({ courseStatus: "unpublished", actor: learner, started: true })).toBe("learner");
-    expect(playerAccess({ courseStatus: "unpublished", actor: learner, started: false })).toBeNull();
-    expect(playerAccess({ courseStatus: "unpublished", actor: visitor, started: false })).toBeNull();
+    expect(playerAccess({ courseStatus: "unpublished", ...learner, started: true })).toBe("learner");
+    expect(playerAccess({ courseStatus: "unpublished", ...learner, started: false })).toBeNull();
+    expect(playerAccess({ courseStatus: "unpublished", ...visitor, started: false })).toBeNull();
   });
 
-  it("never opens a draft to anyone but the author, who previews every course", () => {
-    expect(playerAccess({ courseStatus: "draft", actor: learner, started: true })).toBeNull();
-    expect(playerAccess({ courseStatus: "draft", actor: visitor, started: false })).toBeNull();
+  it("never opens a draft to anyone but its owner, who previews it in every state", () => {
+    expect(playerAccess({ courseStatus: "draft", ...learner, started: true })).toBeNull();
+    expect(playerAccess({ courseStatus: "draft", ...visitor, started: false })).toBeNull();
     for (const courseStatus of ["draft", "published", "unpublished"] as const) {
-      expect(playerAccess({ courseStatus, actor: author, started: false })).toBe("preview");
+      expect(playerAccess({ courseStatus, ...owner, started: false })).toBe("preview");
     }
   });
 

@@ -133,7 +133,7 @@ export function defineQuizTests(getDb: () => Db) {
     const { db, course, quizId, learner, userId } = await setup();
     const answers = await quizAnswers({ db, lessonId: quizId });
     const author = authorContext(db);
-    const authorQuiz = await getLessonQuiz({ db, lessonId: quizId });
+    const authorQuiz = await getLessonQuiz({ db, actorId: "author-1", lessonId: quizId });
 
     // An edited question: its version moved on (and its item ids were made again).
     const first = authorQuiz.questions[0]!;

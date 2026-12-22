@@ -39,6 +39,7 @@ export function listPublishedCourseRows(options: ListPublishedCoursesOptions) {
       title: courses.title,
       summary: courses.summary,
       coverKey: courses.coverKey,
+      ownerId: courses.ownerId,
       categoryName: categories.name,
       categorySlug: categories.slug,
     })
@@ -97,6 +98,7 @@ export function findPublishedCourse(options: { db: Db; id: string }) {
       description: courses.description,
       coverKey: courses.coverKey,
       examEnabled: courses.examEnabled,
+      ownerId: courses.ownerId,
       categoryName: categories.name,
       categorySlug: categories.slug,
     })

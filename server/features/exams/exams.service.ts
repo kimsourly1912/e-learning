@@ -1,7 +1,7 @@
 import type { ExamSaveAnswerInput, ExamSubmitInput, ExamView } from "#shared/contracts/exam";
 import { EXAM_PASS_PERCENT, EXAM_SECONDS_PER_QUESTION } from "#shared/exams";
 import type { Actor } from "#server/auth/actor";
-import { requireUserId } from "#server/auth/actor";
+import { ownsCourse, requireUserId } from "#server/auth/actor";
 import { certificateIssueSteps, findMyCertificate, isCertificateAlreadyIssued } from "#server/features/certificates";
 import {
   courseExamOnCondition,
@@ -85,16 +85,16 @@ interface LearnerExam {
 type ExamAccess = { preview: true; course: PlayerCourse } | ({ preview: false } & LearnerExam);
 
 /**
- * The course of an exam page and who opens it: the author previews any course; a learner needs one they may study
+ * The course of an exam page and who opens it: the course's owner previews it (M27); a learner needs one they may study
  * (published, or unpublished and started). Anything else is 404 COURSE_NOT_FOUND, the same as a missing course. A
- * course whose exam is off is 404 COURSE_HAS_NO_EXAM, for the author too (M21).
+ * course whose exam is off is 404 COURSE_HAS_NO_EXAM, for the owner too (M21).
  */
 async function examAccess(options: { db: Db; actor: Actor; courseId: string }): Promise<ExamAccess> {
   const { db, actor, courseId } = options;
   const userId = requireUserId(actor);
   const course = await findPlayerCourse({ db, id: courseId });
   if (!course) throw courseNotFoundError();
-  if (actor.kind === "user" && actor.isAuthor) {
+  if (ownsCourse({ actor, ownerId: course.ownerId })) {
     if (!course.examEnabled) throw courseHasNoExamError();
     return { preview: true, course };
   }
@@ -138,7 +138,7 @@ async function finishSteps(options: FinishOptions): Promise<BatchStep[]> {
   return [
     ...courseCompletionSteps({ db, userId, courseId: course.id, now }),
     ...certificateIssueSteps({ db, userId, courseId: course.id, examTryId: tryId, fullName, courseTitle: course.title, now }),
-    ...pointAwardSteps({ db, actor, reason: "course_done", itemKey: course.id, now, payStreak }),
+    ...pointAwardSteps({ db, actor, courseOwnerId: course.ownerId, reason: "course_done", itemKey: course.id, now, payStreak }),
   ];
 }
 
@@ -281,7 +281,7 @@ export interface IssueWaitingCertificatesOptions {
  */
 export async function issueWaitingCertificates(options: IssueWaitingCertificatesOptions) {
   const { db, actor, now } = options;
-  if (actor.kind !== "user" || actor.isAuthor) return { issued: 0 };
+  if (actor.kind !== "user") return { issued: 0 };
   const userId = actor.userId;
   const passes = await listPassedTriesOfUser({ db, userId });
   if (passes.length === 0) return { issued: 0 };
@@ -289,7 +289,7 @@ export async function issueWaitingCertificates(options: IssueWaitingCertificates
   let issued = 0;
   for (const course of courses) {
     // With the exam off, the certificate comes from certificate.claim (M21).
-    if (!course.examEnabled) continue;
+    if (!course.examEnabled || ownsCourse({ actor, ownerId: course.ownerId })) continue;
     const passedTry = passes.find((row) => row.courseId === course.id);
     if (!passedTry || (await findMyCertificate({ db, userId, courseId: course.id }))) continue;
     const standing = await getCourseStanding({ db, userId, course });

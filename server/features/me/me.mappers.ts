@@ -1,5 +1,6 @@
 import type { MeSummaryView } from "#shared/contracts/me";
 import type { AvatarId } from "#shared/profiles";
+import type { ApplicationState } from "#shared/authors";
 import type { CertificateClaimState } from "#shared/exams";
 import type { LearnerExamStatus } from "#server/features/exams";
 import type { MyCourseSummary } from "#server/features/progress";
@@ -9,6 +10,9 @@ import type { MyCourseSummary } from "#server/features/progress";
 
 export interface MeSummaryParts {
   isAuthor: boolean;
+  isAdmin: boolean;
+  applicationsOpen: boolean;
+  application: { state: ApplicationState; reapplyAt: number | null };
   profile: { nickname: string; avatarId: AvatarId } | null;
   learning: MyCourseSummary;
   /** Courses with the exam on. */
@@ -20,7 +24,7 @@ export interface MeSummaryParts {
 }
 
 export function toMeSummary(parts: MeSummaryParts): MeSummaryView {
-  const { isAuthor, profile, learning, examStatuses, certificateStates, courseIds } = parts;
+  const { isAuthor, isAdmin, applicationsOpen, application, profile, learning, examStatuses, certificateStates, courseIds } = parts;
   const byId = new Map(learning.courses.map((item) => [item.view.id, item]));
   const courses = [...new Set(courseIds)].flatMap((courseId) => {
     const item = byId.get(courseId);
@@ -43,6 +47,10 @@ export function toMeSummary(parts: MeSummaryParts): MeSummaryView {
   return {
     signedIn: true,
     isAuthor,
+    isAdmin,
+    applicationsOpen,
+    applicationStatus: application.state,
+    reapplyAt: application.reapplyAt,
     profile: profile ? { nickname: profile.nickname, avatarId: profile.avatarId } : null,
     points: learning.points ? { totalPoints: learning.points.totalPoints, currentStreak: learning.points.currentStreak } : null,
     continueLearning:

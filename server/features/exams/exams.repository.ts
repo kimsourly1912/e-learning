@@ -174,10 +174,22 @@ export function markCorrectStatement(options: { db: Db; tryId: string; correctPo
     .where(eq(examTryQuestions.tryId, tryId));
 }
 
-// Author stats (plan M13): counts over every learner's tries. Open tries are left out of the pass rate.
+// Author stats (plan M13): counts over every learner's tries of the author's own courses (M27). Open tries are left out
+// of the pass rate.
+
+export interface TryStatsOptions {
+  db: Db;
+  courseIds: string[];
+}
+
+/** One JSON parameter for any number of ids (D1 takes at most 100 bound parameters). */
+function tryInCourses(courseIds: string[]) {
+  return sql`${examTries.courseId} in (select value from json_each(${JSON.stringify(courseIds)}))`;
+}
 
 /** Per course: passed tries, closed tries (passed or failed) and learners with a passed try. */
-export function countTriesByCourse(db: Db) {
+export function countTriesByCourse(options: TryStatsOptions) {
+  const { db, courseIds } = options;
   return db
     .select({
       courseId: examTries.courseId,
@@ -186,16 +198,18 @@ export function countTriesByCourse(db: Db) {
       passedLearners: sql<number>`count(distinct case when ${examTries.status} = 'passed' then ${examTries.userId} end)`,
     })
     .from(examTries)
+    .where(tryInCourses(courseIds))
     .groupBy(examTries.courseId)
     .all();
 }
 
-/** Learners with a passed try in any course, each counted once. */
-export async function countAllPassedLearners(db: Db) {
+/** Learners with a passed try in any of these courses, each counted once. */
+export async function countAllPassedLearners(options: TryStatsOptions) {
+  const { db, courseIds } = options;
   const row = await db
     .select({ learners: sql<number>`count(distinct ${examTries.userId})` })
     .from(examTries)
-    .where(eq(examTries.status, "passed"))
+    .where(and(eq(examTries.status, "passed"), tryInCourses(courseIds)))
     .get();
   return row?.learners ?? 0;
 }

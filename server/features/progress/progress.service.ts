@@ -1,7 +1,7 @@
 import type { CarryoverInput, HeartbeatInput, MyLearningCourse } from "#shared/contracts/progress";
 import { hiddenSlugFromTitle } from "#shared/courses";
 import type { Actor } from "#server/auth/actor";
-import { requireUserId } from "#server/auth/actor";
+import { ownsCourse, requireUserId } from "#server/auth/actor";
 import {
   courseNotFoundError,
   findPlayerCourse,
@@ -42,17 +42,15 @@ import type { CourseProgressRow } from "./progress.repository";
 import { creditBeat, isVideoDone, mayRecordProgress, playerAccess } from "./progress.rules";
 import type { CourseStatus } from "./progress.rules";
 
-// The lesson player and progress (plan M8). The user id always comes from the session actor. The author's preview
-// reads like a learner's page but saves nothing (owner's decision, Dec 11): no progress rows, so no ticks, no stats,
-// no blocked draft delete, and no points (the points engine also refuses the author on its own).
+// The lesson player and progress (plan M8). The user id always comes from the session actor. An owner's
+// preview of their own course reads like a learner's page but saves nothing (owner's decision, Dec 11; per course since
+// M27, decision 0067): no progress rows, so no ticks, no stats, no blocked draft delete, and no points (the points
+// engine also refuses a course's owner on its own). On other authors' courses an author is a learner like anyone.
 
-/** The signed-in learner whose progress is saved, or null for a visitor or the author's preview. */
-export function savingLearnerId(actor: Actor) {
-  return actor.kind === "user" && !actor.isAuthor ? actor.userId : null;
-}
-
-function isPreview(actor: Actor) {
-  return actor.kind === "user" && actor.isAuthor;
+/** The signed-in learner whose progress in this course is saved, or null for a visitor or the owner's preview. */
+export function savingLearnerId(options: { actor: Actor; courseOwnerId: string }) {
+  const { actor, courseOwnerId } = options;
+  return actor.kind === "user" && !ownsCourse({ actor, ownerId: courseOwnerId }) ? actor.userId : null;
 }
 
 export interface OpenLessonOptions {
@@ -75,9 +73,9 @@ export async function openLesson(options: OpenLessonOptions) {
   const { db, files, actor, courseId, lessonId, now } = options;
   const course = await findPlayerCourse({ db, id: courseId });
   if (!course) throw courseNotFoundError();
-  const learnerId = savingLearnerId(actor);
+  const learnerId = savingLearnerId({ actor, courseOwnerId: course.ownerId });
   const started = learnerId ? await findCourseProgress({ db, userId: learnerId, courseId: course.id }) : undefined;
-  const mode = playerAccess({ courseStatus: course.status, actor, started: started !== undefined });
+  const mode = playerAccess({ courseStatus: course.status, actor, isOwner: ownsCourse({ actor, ownerId: course.ownerId }), started: started !== undefined });
   if (!mode) throw courseNotFoundError();
 
   // The content read returns only a visible lesson of this course, so a removed lesson or an empty quiz is 404.
@@ -100,7 +98,7 @@ export async function openLesson(options: OpenLessonOptions) {
 interface RecordLessonVisitOptions {
   db: Db;
   actor: Actor;
-  /** The saving learner (savingLearnerId), never the author. */
+  /** The saving learner (savingLearnerId), never the course's owner. */
   userId: string;
   courseId: string;
   lessonId: string;
@@ -135,7 +133,7 @@ export interface GetLessonStateOptions {
  * The signed-in caller's state of one lesson, asked by the public document page after it loads (M16, like me.summary
  * in decision 0041: the page itself is the same for everyone). For a learner it is a lesson open: it starts the course
  * and updates "Continue" exactly as openLesson does (docs/markdown-lessons.md, "Changed by the spike" item 13). The
- * author's preview saves nothing. The same access as the player: 404 COURSE_NOT_FOUND for a course the caller may not
+ * course owner's preview saves nothing. The same access as the player: 404 COURSE_NOT_FOUND for a course the caller may not
  * open, 404 LESSON_NOT_FOUND for an id that isn't a visible lesson of it.
  */
 export async function getLessonState(options: GetLessonStateOptions) {
@@ -143,9 +141,9 @@ export async function getLessonState(options: GetLessonStateOptions) {
   requireUserId(actor);
   const course = await findPlayerCourse({ db, id: courseId });
   if (!course) throw courseNotFoundError();
-  const learnerId = savingLearnerId(actor);
+  const learnerId = savingLearnerId({ actor, courseOwnerId: course.ownerId });
   const started = learnerId ? await findCourseProgress({ db, userId: learnerId, courseId: course.id }) : undefined;
-  const mode = playerAccess({ courseStatus: course.status, actor, started: started !== undefined });
+  const mode = playerAccess({ courseStatus: course.status, actor, isOwner: ownsCourse({ actor, ownerId: course.ownerId }), started: started !== undefined });
   if (mode !== "learner" && mode !== "preview") throw courseNotFoundError();
 
   const outline = await getPlayerOutline({ db, courseId: course.id });
@@ -160,6 +158,8 @@ export async function getLessonState(options: GetLessonStateOptions) {
   return toLessonStateView({ mode, outline, lessonId: lesson.id, completedIds: visit.completedIds, hasPdf: pdfKey !== null });
 }
 
+type LessonToRecord = { preview: true } | ({ preview: false } & LearnerLesson);
+
 interface LearnerLesson {
   lesson: PlayerLesson;
   /** The learner already has a course_progress row for its course. */
@@ -168,15 +168,18 @@ interface LearnerLesson {
 
 /**
  * A visible lesson of the wanted type that this learner may write progress for: its course is published, or
- * unpublished and already started. Anything else is 404 LESSON_NOT_FOUND, so nothing tells a learner more.
+ * unpublished and already started. Anything else is 404 LESSON_NOT_FOUND, so nothing tells a learner more. For the
+ * course's owner it is a preview, which records nothing.
  */
-async function requireLearnerLesson(options: { db: Db; userId: string; lessonId: string; type: PlayerLesson["type"] }): Promise<LearnerLesson> {
-  const { db, userId, lessonId, type } = options;
+async function requireLessonToRecord(options: { db: Db; actor: Actor; lessonId: string; type: PlayerLesson["type"] }): Promise<LessonToRecord> {
+  const { db, actor, lessonId, type } = options;
+  const userId = requireUserId(actor);
   const [lesson] = await findPlayerLessons({ db, ids: [lessonId] });
   if (!lesson || lesson.type !== type) throw lessonNotFoundError();
+  if (ownsCourse({ actor, ownerId: lesson.courseOwnerId })) return { preview: true };
   const started = (await findCourseProgress({ db, userId, courseId: lesson.courseId })) !== undefined;
   if (!mayRecordProgress({ courseStatus: lesson.courseStatus, started })) throw lessonNotFoundError();
-  return { lesson, started };
+  return { preview: false, lesson, started };
 }
 
 export interface RecordHeartbeatOptions {
@@ -195,9 +198,10 @@ export interface RecordHeartbeatOptions {
 export async function recordHeartbeat(options: RecordHeartbeatOptions) {
   const { db, actor, input, now } = options;
   const userId = requireUserId(actor);
-  if (isPreview(actor)) return { positionSeconds: 0, completed: false, saved: false };
   const { lessonId, positionSeconds: reported } = input;
-  const { lesson, started } = await requireLearnerLesson({ db, userId, lessonId, type: "video" });
+  const found = await requireLessonToRecord({ db, actor, lessonId, type: "video" });
+  if (found.preview) return { positionSeconds: 0, completed: false, saved: false };
+  const { lesson, started } = found;
   const row = await findLessonProgress({ db, userId, lessonId });
 
   const positionSeconds = creditBeat({
@@ -223,7 +227,7 @@ export async function recordHeartbeat(options: RecordHeartbeatOptions) {
       : insertFirstBeatStatement({ db, userId, courseId: lesson.courseId, lessonId, positionSeconds, complete, now }),
     expectRows: 1,
   });
-  if (complete) steps.push(...pointAwardSteps({ db, actor, reason: "lesson_done", itemKey: lessonId, now }));
+  if (complete) steps.push(...pointAwardSteps({ db, actor, courseOwnerId: lesson.courseOwnerId, reason: "lesson_done", itemKey: lessonId, now }));
 
   try {
     await runBatch({ db, steps });
@@ -249,8 +253,9 @@ export interface CompleteDocumentOptions {
 export async function completeDocument(options: CompleteDocumentOptions) {
   const { db, actor, lessonId, now } = options;
   const userId = requireUserId(actor);
-  if (isPreview(actor)) return { completed: false, saved: false };
-  const { lesson } = await requireLearnerLesson({ db, userId, lessonId, type: "document" });
+  const found = await requireLessonToRecord({ db, actor, lessonId, type: "document" });
+  if (found.preview) return { completed: false, saved: false };
+  const { lesson } = found;
   const row = await findLessonProgress({ db, userId, lessonId });
   if (row?.completedAt != null) return { completed: true, saved: true };
 
@@ -260,7 +265,7 @@ export async function completeDocument(options: CompleteDocumentOptions) {
       steps: [
         { statement: courseActivityStatement({ db, userId, courseId: lesson.courseId, lessonId, now }) },
         { statement: completeLessonStatement({ db, userId, courseId: lesson.courseId, lessonId, via: "document", now }), expectRows: 1 },
-        ...pointAwardSteps({ db, actor, reason: "lesson_done", itemKey: lessonId, now }),
+        ...pointAwardSteps({ db, actor, courseOwnerId: lesson.courseOwnerId, reason: "lesson_done", itemKey: lessonId, now }),
       ],
     });
   } catch (error) {
@@ -280,14 +285,12 @@ export interface CarryOverOptions {
 /**
  * Videos a visitor watched before signing up or in, sent from the browser's list, marked done as 'carryover'
  * (spec "Rules for visitor access", owner's decision Dec 11). Only visible video lessons of courses the learner may
- * open count; others are skipped without an error, since the list comes from the browser. Starts each course that
+ * open, and doesn't own, count; others are skipped without an error, since the list comes from the browser. Starts each course that
  * isn't started yet. Pays nothing: no points and no streak day (pointAwardSteps is never called here).
  */
 export async function carryOver(options: CarryOverOptions) {
   const { db, actor, input, now } = options;
   const userId = requireUserId(actor);
-  if (isPreview(actor)) return { carriedOver: 0 };
-
   const [lessons, startedRows, completedRows] = await Promise.all([
     findPlayerLessons({ db, ids: input.lessonIds }),
     listMyCourseProgress({ db, userId }),
@@ -297,6 +300,7 @@ export async function carryOver(options: CarryOverOptions) {
   const completedIds = new Set(completedRows.map((row) => row.lessonId));
   const rows = lessons
     .filter((lesson) => lesson.type === "video" && !completedIds.has(lesson.id))
+    .filter((lesson) => !ownsCourse({ actor, ownerId: lesson.courseOwnerId }))
     .filter((lesson) => mayRecordProgress({ courseStatus: lesson.courseStatus, started: startedIds.has(lesson.courseId) }))
     .map((lesson) => ({ courseId: lesson.courseId, lessonId: lesson.id }));
   if (rows.length === 0) return { carriedOver: 0 };
@@ -348,11 +352,6 @@ async function toCourseViews(options: { db: Db; userId: string; started: readonl
   }));
 }
 
-/** The author never earns points (spec "Points and fair play"), so they get no points at all. */
-function earnsPoints(actor: Actor) {
-  return !(actor.kind === "user" && actor.isAuthor);
-}
-
 /**
  * The learner's courses: in progress (most recent first), and finished (final exam passed, from M10); and their
  * points, this week's points, streak and badges (M12).
@@ -367,7 +366,7 @@ export async function getMyLearning(options: { db: Db; actor: Actor; now: number
   return {
     inProgress: views.filter((view) => view.completedAt === null),
     finished: views.filter((view) => view.completedAt !== null),
-    points: earnsPoints(actor) ? toMyPoints({ summary, emailVerified: actor.kind === "user" && actor.emailVerified }) : null,
+    points: toMyPoints({ summary, emailVerified: actor.kind === "user" && actor.emailVerified }),
   };
 }
 
@@ -384,8 +383,7 @@ export interface MyCourseSummary {
   courses: { courseId: string; examEnabled: boolean; view: MyLearningCourse }[];
   /** The most recently active course in progress that has a lesson to open, or null. */
   continueCourse: MyLearningCourse | null;
-  /** Null for the author's account. */
-  points: PointsSummary | null;
+  points: PointsSummary;
 }
 
 /**
@@ -402,7 +400,7 @@ export async function getMyCourseSummary(options: MyCourseSummaryOptions): Promi
   const counted = started.filter((item) => wanted.has(item.course.id) || item.progress.completedAt === null);
   const [courses, summary] = await Promise.all([
     toCourseViews({ db, userId, started: counted }),
-    earnsPoints(actor) ? getPointsSummary({ db, userId, now }) : null,
+    getPointsSummary({ db, userId, now }),
   ]);
   return {
     courses: courses.filter((item) => wanted.has(item.view.id)),
@@ -421,17 +419,17 @@ export interface DownloadDocumentOptions {
 
 /**
  * A document lesson's PDF, read from private R2 and sent through the Worker after the session and access check
- * (spec "Document lessons": never a public, permanent link). The same access rule as the lesson page; the author
- * may download from any course (preview).
+ * (spec "Document lessons": never a public, permanent link). The same access rule as the lesson page; a course's
+ * owner may download from it in any state (preview).
  */
 export async function downloadDocument(options: DownloadDocumentOptions) {
   const { db, actor, files, courseId, lessonId } = options;
   requireUserId(actor);
   const course = await findPlayerCourse({ db, id: courseId });
   if (!course) throw courseNotFoundError();
-  const learnerId = savingLearnerId(actor);
+  const learnerId = savingLearnerId({ actor, courseOwnerId: course.ownerId });
   const started = learnerId ? (await findCourseProgress({ db, userId: learnerId, courseId: course.id })) !== undefined : false;
-  if (!playerAccess({ courseStatus: course.status, actor, started })) throw courseNotFoundError();
+  if (!playerAccess({ courseStatus: course.status, actor, isOwner: ownsCourse({ actor, ownerId: course.ownerId }), started })) throw courseNotFoundError();
 
   const key = await findPlayerLessonPdfKey({ db, courseId: course.id, lessonId });
   const blob = key ? await files.get(key) : null;
@@ -446,14 +444,13 @@ export interface MayReadCourseFilesOptions {
 }
 
 /**
- * Whether the caller may read a course's learner files (images a visible document shows): the author always, a
+ * Whether the caller may read a course's learner files (images a visible document shows): a
  * signed-in learner if the course is published or they started it. A visitor reads only public files (a published
  * course's document images, decided by findStoredFile's isPublic, M16), never through this check.
  */
 export async function mayReadCourseFiles(options: MayReadCourseFilesOptions) {
   const { db, actor, course } = options;
   if (actor.kind !== "user") return false;
-  if (actor.isAuthor) return true;
   if (course.status === "published") return true;
   if (course.status !== "unpublished") return false;
   return (await findCourseProgress({ db, userId: actor.userId, courseId: course.id })) !== undefined;
@@ -474,8 +471,9 @@ export interface PayLearningBeforeVerificationOptions {
  */
 export async function payLearningBeforeVerification(options: PayLearningBeforeVerificationOptions) {
   const { db, actor, now } = options;
-  const userId = savingLearnerId(actor);
-  if (userId === null) return { paid: 0 };
+  if (actor.kind !== "user") return { paid: 0 };
+  // Progress rows exist only for lessons of other authors' courses, so there is nothing of the learner's own to skip.
+  const { userId } = actor;
   const rows = await listFinishedLessonsToPay({ db, userId });
   const awards: ReplayAward[] = rows.map((row) => ({
     reason: row.completedVia === "quiz" ? "quiz_first_pass" : "lesson_done",

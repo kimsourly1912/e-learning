@@ -67,11 +67,15 @@ export const EXAM_SAVE_ANSWER_PATH = "/rpc/exam/saveAnswer";
 /** A nickname report: 5 a minute per learner (M12), so one account can't flood the author's review queue. */
 export const REPORT_CREATE_PATH = "/rpc/report/create";
 
+/** An author application (M27): 5 a minute per client IP. Each one is stored and sends emails. */
+export const APPLICATION_SUBMIT_PATH = "/rpc/authorApplication/submit";
+
 export type RateLimitBindingName =
   | "RATE_LIMIT_RPC"
   | "RATE_LIMIT_QUIZ"
   | "RATE_LIMIT_EXAM"
   | "RATE_LIMIT_REPORT"
+  | "RATE_LIMIT_APPLY"
   | "RATE_LIMIT_AUTH"
   | "RATE_LIMIT_FORMAT"
   | "RATE_LIMIT_COURSE_FORMAT"
@@ -100,6 +104,8 @@ export interface RateLimitRulesOptions {
  *   open like the general limit; CI checks the binding is in the built Worker.
  * - exam.saveAnswer, signed in: also RATE_LIMIT_EXAM by user (60 a minute). Fails open like the general limit.
  * - report.create, signed in: also RATE_LIMIT_REPORT by user (5 a minute). Fails open like the general limit.
+ * - authorApplication.submit (M27): also RATE_LIMIT_APPLY by client IP (5 a minute), signed in or not. Fails closed: it
+ *   guards the emails and the admin's list.
  * - Password and email auth endpoints: RATE_LIMIT_AUTH by client IP. Fails closed.
  * - The public lesson format check (M18): RATE_LIMIT_FORMAT by client IP (20 a minute). Fails closed: anyone may call
  *   it with no account, and each call parses and checks a document, so the limit is its only cost guard.
@@ -119,6 +125,7 @@ export function rateLimitRules(options: RateLimitRulesOptions): RateLimitRule[] 
     if (clean === QUIZ_SUBMIT_PATH && userId) rules.push({ binding: "RATE_LIMIT_QUIZ", key: `quiz:user:${userId}`, failClosed: false });
     if (clean === EXAM_SAVE_ANSWER_PATH && userId) rules.push({ binding: "RATE_LIMIT_EXAM", key: `exam:user:${userId}`, failClosed: false });
     if (clean === REPORT_CREATE_PATH && userId) rules.push({ binding: "RATE_LIMIT_REPORT", key: `report:user:${userId}`, failClosed: false });
+    if (clean === APPLICATION_SUBMIT_PATH) rules.push({ binding: "RATE_LIMIT_APPLY", key: `apply:ip:${ip}`, failClosed: true });
     return rules;
   }
   if (method === "POST" && STRICT_AUTH_PATHS.has(clean)) {

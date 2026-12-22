@@ -9,13 +9,13 @@ import { carryOver } from "#server/features/progress/progress.service";
 import { buildLearnerCourse, newLearner, T0 } from "#server/features/progress/tests/fixtures";
 import type { BuiltCourse } from "#server/features/progress/tests/fixtures";
 import { getStatsOverview } from "#server/features/stats/stats.service";
-import { createTestDb } from "#server/testing/db";
+import { createAuthorTestDb } from "#server/testing/db";
 import type { Db } from "#server/utils/db";
 
 let db: Db;
 
 beforeEach(async () => {
-  ({ db } = await createTestDb());
+  ({ db } = await createAuthorTestDb());
 });
 
 async function takeTry(actor: Actor, course: BuiltCourse, right: number, now: number) {
@@ -51,7 +51,7 @@ describe("stats.overview", () => {
     // The watcher carried over one video of course A.
     await carryOver({ db, actor: watcher, input: { lessonIds: [courseA.videoId] }, now: T0 });
 
-    const stats = await getStatsOverview({ db });
+    const stats = await getStatsOverview({ db, actorId: "author-1" });
     const row = (courseId: string) => stats.courses.find((course) => course.courseId === courseId);
     expect(row(courseA.courseId)).toMatchObject({ status: "published", learners: 3, lessonCompletions: 7, passedTries: 1, closedTries: 2, passRatePercent: 50, passedLearners: 1 });
     expect(row(courseB.courseId)).toMatchObject({ learners: 1, lessonCompletions: 3, passedTries: 1, closedTries: 1, passRatePercent: 100, passedLearners: 1 });
@@ -69,14 +69,14 @@ describe("stats.overview", () => {
     await takeTry(stayer, course, 0, T0 + 10_000);
     await readyForExam(leaver, course, T0);
     await takeTry(leaver, course, 10, T0 + 10_000);
-    expect((await getStatsOverview({ db })).totals).toMatchObject({ learners: 2, lessonCompletions: 6, closedTries: 2, passRatePercent: 50, passedLearners: 1 });
+    expect((await getStatsOverview({ db, actorId: "author-1" })).totals).toMatchObject({ learners: 2, lessonCompletions: 6, closedTries: 2, passRatePercent: 50, passedLearners: 1 });
 
     await deleteAccount({ db, actor: { ...leaver, signedInAt: T0 }, requestId: null, now: T0 + 60_000, afterCommit: () => {} });
-    expect((await getStatsOverview({ db })).totals).toEqual({ learners: 1, lessonCompletions: 3, passedTries: 0, closedTries: 1, passRatePercent: 0, passedLearners: 0 });
+    expect((await getStatsOverview({ db, actorId: "author-1" })).totals).toEqual({ learners: 1, lessonCompletions: 3, passedTries: 0, closedTries: 1, passRatePercent: 0, passedLearners: 0 });
   });
 
   it("is all zeros with no courses", async () => {
-    expect(await getStatsOverview({ db })).toEqual({
+    expect(await getStatsOverview({ db, actorId: "author-1" })).toEqual({
       courses: [],
       totals: { learners: 0, lessonCompletions: 0, passedTries: 0, closedTries: 0, passRatePercent: null, passedLearners: 0 },
     });

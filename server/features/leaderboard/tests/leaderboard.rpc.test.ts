@@ -23,7 +23,7 @@ let db: Db;
 const handler = createRpcHandler({ router, policies: POLICIES });
 const methods: string[] = [];
 const VISITOR: Actor = { kind: "visitor" };
-const AUTHOR: Actor = { kind: "user", userId: "rpc-author", emailVerified: true, isAuthor: true };
+const AUTHOR: Actor = { kind: "user", userId: "rpc-author", emailVerified: true, isAdmin: false, isAuthor: true };
 
 beforeEach(async () => {
   ({ db } = await createTestDb());
@@ -47,7 +47,7 @@ async function learner(id: string, nickname: string, emailVerified = true): Prom
   await insertTestUser({ db, id, emailVerified });
   await getMyProfile({ db, userId: id, now: Date.now() });
   await db.update(profiles).set({ nickname }).where(eq(profiles.userId, id));
-  return { kind: "user", userId: id, emailVerified, isAuthor: false };
+  return { kind: "user", userId: id, emailVerified, isAdmin: false, isAuthor: false };
 }
 
 describe("leaderboard procedures", () => {

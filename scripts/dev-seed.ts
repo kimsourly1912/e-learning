@@ -29,13 +29,13 @@ try {
   const lines = [
     "# Dev accounts",
     "",
-    `Written by \`pnpm dev:seed\`. Local dev server only. Password for both: \`${password}\``,
+    `Written by \`pnpm dev:seed\`. Local dev server only. Password for all: \`${password}\``,
     "",
     "| Role | Email |",
     "| --- | --- |",
     ...accounts.map((account) => `| ${account.role} | \`${account.email}\` |`),
     "",
-    `Sign in: ${BASE}/sign-in. Author pages: ${BASE}/author.`,
+    `Sign in: ${BASE}/sign-in. Author pages: ${BASE}/author. To open applications, set AUTHOR_APPLICATIONS_OPEN=true in .env.`,
     "",
   ];
   writeFileSync(FILE, lines.join("\n"));

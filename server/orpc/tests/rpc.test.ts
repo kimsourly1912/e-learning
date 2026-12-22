@@ -58,7 +58,7 @@ const testRouter = tos.router({
 });
 
 const handler = createRpcHandler({ router: testRouter, policies: testPolicies });
-const learner = { kind: "user", userId: "u1", emailVerified: true, isAuthor: false } as const;
+const learner = { kind: "user", userId: "u1", emailVerified: true, isAdmin: false, isAuthor: false } as const;
 let db: Db;
 
 beforeEach(async () => {
@@ -176,14 +176,14 @@ describe("the real router", () => {
     }
   });
 
-  it("profile.update refuses isAuthor in its input", async () => {
+  it.each([["isAdmin", true], ["isAuthor", true], ["authorStatus", "active"]])("profile.update refuses %s in its input", async (flag, value) => {
     await insertTestUser({ db, id: "u1" });
     const realHandler = createRpcHandler({ router, policies: POLICIES });
     const result = await callRpc({
       handler: realHandler,
       context: testContext({ db, actor: learner }),
       path: "profile/update",
-      input: { expectedVersion: 1, isAuthor: true },
+      input: { expectedVersion: 1, [flag]: value },
     });
     expect(result.status).toBe(400);
     expect(result.body.code).toBe("VALIDATION_FAILED");

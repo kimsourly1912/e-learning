@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { auditEvents } from "#server/db/schema/audit";
 import { lessons, sections } from "#server/db/schema/courses";
 import { outboxMessages } from "#server/db/schema/outbox";
-import { createTestDb } from "#server/testing/db";
+import { createAuthorTestDb } from "#server/testing/db";
 import type { Db } from "#server/utils/db";
 import { createCourse, getCourseView } from "#server/features/courses/courses.service";
 import { arrangeOutline, createSection, removeSection, reorderSections, updateSection } from "#server/features/courses/sections.service";
@@ -15,7 +15,7 @@ let db: Db;
 let client: Client;
 
 beforeEach(async () => {
-  ({ db, client } = await createTestDb());
+  ({ db, client } = await createAuthorTestDb());
 });
 
 /** Stands in for a learner table from a later milestone (lesson_progress): a restrict key on lessons. */
@@ -98,7 +98,7 @@ describe("sections", () => {
     expect(queued).toEqual([`lesson-documents/${documentId}/1.f2.json`]);
     // A removed section is gone for the author's edits too.
     expect(await errorOf(updateSection({ ...context, input: { id: sectionId, expectedVersion: 2, title: "X" } }))).toMatchObject({ code: "SECTION_NOT_FOUND" });
-    expect((await getCourseView({ db, id: courseId })).sections).toEqual([]);
+    expect((await getCourseView({ db, actorId: "author-1", id: courseId })).sections).toEqual([]);
   });
 });
 
@@ -178,8 +178,8 @@ describe("arrangeOutline", () => {
       expect(error).toMatchObject({ code: "VERSION_CONFLICT" });
     }
     // Nothing moved, in this course or the other one.
-    expect((await getCourseView({ db, id: courseId })).sections.map((section) => section.lessons.length)).toEqual([2, 0]);
-    expect((await getCourseView({ db, id: other.courseId })).sections[0]!.lessons).toHaveLength(2);
+    expect((await getCourseView({ db, actorId: "author-1", id: courseId })).sections.map((section) => section.lessons.length)).toEqual([2, 0]);
+    expect((await getCourseView({ db, actorId: "author-1", id: other.courseId })).sections[0]!.lessons).toHaveLength(2);
   });
 
   it("refuses a missing course", async () => {

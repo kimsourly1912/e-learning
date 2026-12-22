@@ -22,7 +22,7 @@ const WEDNESDAY = Date.parse("2026-12-09T03:00:00Z");
 const VISITOR: Actor = { kind: "visitor" };
 
 function actorOf(userId: string, emailVerified = true, isAuthor = false): Actor {
-  return { kind: "user", userId, emailVerified, isAuthor };
+  return { kind: "user", userId, emailVerified, isAdmin: false, isAuthor };
 }
 
 export function defineLeaderboardTests(getDb: () => Db) {
@@ -44,7 +44,7 @@ export function defineLeaderboardTests(getDb: () => Db) {
 
   async function earn(db: Db, options: { userId: string; itemKey: string; now: number; reason?: LearningReason }) {
     const { userId, itemKey, now, reason = "quiz_first_pass" } = options;
-    await runBatch({ db, steps: pointAwardSteps({ db, actor: actorOf(userId), reason, itemKey, now }) });
+    await runBatch({ db, steps: pointAwardSteps({ db, actor: actorOf(userId), courseOwnerId: "course-owner", reason, itemKey, now }) });
   }
 
   async function hide(db: Db, userId: string, hidden = true) {
@@ -105,7 +105,7 @@ export function defineLeaderboardTests(getDb: () => Db) {
     expect((await getWeeklyBoard({ db, actor: VISITOR, now: week + DAY_MS })).entries.map((entry) => entry.nickname)).toEqual([`Shy${counter}`, `Open${counter}`]);
   });
 
-  it("shows the top 50 and the caller's rank below them; a visitor and the author have no place", async () => {
+  it("shows the top 50 and the caller's rank below them; a visitor has no place, and an author ranks like anyone (M27)", async () => {
     const db = getDb();
     const week = weekOf();
     const ids: string[] = [];
@@ -124,7 +124,7 @@ export function defineLeaderboardTests(getDb: () => Db) {
     expect(board.entries.at(-1)?.nickname).toBe(`Many${counter}x49`);
     expect(board.me).toEqual({ emailVerified: true, hidden: false, points: 10, rank: 52 });
     expect((await getWeeklyBoard({ db, actor: VISITOR, now: week + DAY_MS })).me).toBeNull();
-    expect((await getWeeklyBoard({ db, actor: actorOf("board-author", true, true), now: week + DAY_MS })).me).toBeNull();
+    expect((await getWeeklyBoard({ db, actor: actorOf(last, true, true), now: week + DAY_MS })).me).toEqual(board.me);
     // 52 learners: slow on local D1.
   }, 30_000);
 

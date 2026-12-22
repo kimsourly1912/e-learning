@@ -67,8 +67,8 @@ function insertCertificate(values: Partial<Record<string, string | number | null
 
 beforeEach(async () => {
   ({ client } = await createTestDb());
-  await run(`insert into user (id, name, email, email_verified, created_at, updated_at) values ('u1', 'u1', 'u1@example.com', 1, ${NOW}, ${NOW}), ('u2', 'u2', 'u2@example.com', 1, ${NOW}, ${NOW})`);
-  await run(`insert into courses (id, slug, title, created_at, updated_at) values ('c1', 'one', 'One', ${NOW}, ${NOW}), ('c2', 'two', 'Two', ${NOW}, ${NOW})`);
+  await run(`insert into user (id, name, email, email_verified, created_at, updated_at) values ('u1', 'u1', 'u1@example.com', 1, ${NOW}, ${NOW}), ('owner', 'owner', 'owner@example.com', 1, ${NOW}, ${NOW}), ('u2', 'u2', 'u2@example.com', 1, ${NOW}, ${NOW})`);
+  await run(`insert into courses (owner_id, id, slug, title, created_at, updated_at) values ('owner', 'c1', 'one', 'One', ${NOW}, ${NOW}), ('owner', 'c2', 'two', 'Two', ${NOW}, ${NOW})`);
   await run(`insert into sections (id, course_id, title, created_at, updated_at) values ('s1', 'c1', 'S1', ${NOW}, ${NOW}), ('s2', 'c1', 'S2', ${NOW}, ${NOW})`);
   await run(`insert into questions (id, course_id, pool, section_id, type, prompt, content_json, answer_key_json, created_at, updated_at) values
     ('q1', 'c1', 'exam', 's1', 'true_false', 'P1', '{}', '{"correct":true}', ${NOW}, ${NOW}),

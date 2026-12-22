@@ -4,17 +4,28 @@ import { hiddenSlugFromTitle } from "#shared/courses";
 import type { Db } from "#server/utils/db";
 import { coursePublishableSql, examPoolBigEnoughSql } from "./questions.repository";
 
-// Reads run; writes return statements for runBatch. Author-only data: every course, drafts included.
+// Reads run; writes return statements for runBatch. Author-only data, drafts included, so every read here takes the
+// owner (M27, decision 0067): a course of another author is not found, the same as one that doesn't exist.
 
 export type CourseRow = typeof courses.$inferSelect;
 
-export function listCourseRows(db: Db) {
-  return db.select().from(courses).orderBy(desc(courses.updatedAt)).all();
+export function listCourseRows(options: { db: Db; ownerId: string }) {
+  const { db, ownerId } = options;
+  return db.select().from(courses).where(eq(courses.ownerId, ownerId)).orderBy(desc(courses.updatedAt)).all();
 }
 
-export function findCourse(options: { db: Db; id: string }) {
+export function findCourse(options: { db: Db; id: string; ownerId: string }) {
+  const { db, id, ownerId } = options;
+  return db.select().from(courses).where(and(eq(courses.id, id), eq(courses.ownerId, ownerId))).get();
+}
+
+/**
+ * The course a stored file belongs to, whoever owns it (the /files route, M27). Who may read the file is the route's
+ * decision (fileAccess); this only says whose course it is and whether it is published.
+ */
+export function findCourseOfFile(options: { db: Db; id: string }) {
   const { db, id } = options;
-  return db.select().from(courses).where(eq(courses.id, id)).get();
+  return db.select({ id: courses.id, ownerId: courses.ownerId, status: courses.status, coverKey: courses.coverKey }).from(courses).where(eq(courses.id, id)).get();
 }
 
 /** The cover keys of these courses (the daily job's unsaved upload check). */
@@ -27,6 +38,8 @@ export async function listCourseCoversByIds(options: { db: Db; ids: string[] }) 
 export interface InsertCourseOptions {
   db: Db;
   id: string;
+  /** The author making it: the session's user, or the API key's. Never from input. */
+  ownerId: string;
   title: string;
   /** Optional details a course file brings (M19); left out, the column defaults apply. */
   summary?: string;
@@ -44,11 +57,11 @@ export interface InsertCourseOptions {
  * pass a status. The hidden slug comes from the title (decision 0054).
  */
 export function insertCourseStatement(options: InsertCourseOptions) {
-  const { db, id, title, summary, description, categoryId, coverKey, examQuestionsPerTry, examEnabled, now } = options;
+  const { db, id, ownerId, title, summary, description, categoryId, coverKey, examQuestionsPerTry, examEnabled, now } = options;
   const slug = hiddenSlugFromTitle({ title, fallback: "course" });
   return db
     .insert(courses)
-    .values({ id, title, slug, summary, description, categoryId, coverKey, examQuestionsPerTry, examEnabled, createdAt: now, updatedAt: now });
+    .values({ id, ownerId, title, slug, summary, description, categoryId, coverKey, examQuestionsPerTry, examEnabled, createdAt: now, updatedAt: now });
 }
 
 export interface ReplaceDraftCourseOptions {

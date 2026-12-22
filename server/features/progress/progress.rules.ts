@@ -58,19 +58,21 @@ export type PlayerMode = "visitor" | "learner" | "preview";
 export interface PlayerAccessOptions {
   courseStatus: CourseStatus;
   /** Who is calling, from the session. */
-  actor: { kind: "visitor" } | { kind: "user"; isAuthor: boolean };
+  actor: { kind: "visitor" } | { kind: "user" };
+  /** The caller owns this course (ownsCourse, M27). */
+  isOwner: boolean;
   /** The caller has a course_progress row for this course. */
   started: boolean;
 }
 
 /**
  * How the caller may open a course's lessons, or null for not at all (404, the same as a missing course).
- * The author previews any course, drafts too, and nothing is saved (owner's decision, Dec 11, M8). Everyone else
- * needs a published course, or an unpublished one they already started (spec "When you change a course").
+ * The course's owner previews it, drafts too, and nothing is saved (M8; per course since M27). Everyone else, other
+ * authors included, needs a published course, or an unpublished one they already started (spec "When you change a course").
  */
 export function playerAccess(options: PlayerAccessOptions): PlayerMode | null {
-  const { courseStatus, actor, started } = options;
-  if (actor.kind === "user" && actor.isAuthor) return "preview";
+  const { courseStatus, actor, isOwner, started } = options;
+  if (isOwner) return "preview";
   if (courseStatus === "published") return actor.kind === "user" ? "learner" : "visitor";
   if (courseStatus === "unpublished" && actor.kind === "user" && started) return "learner";
   return null;

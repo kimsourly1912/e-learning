@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { Actor, ApiKeyActor } from "#server/auth/actor";
-import { anyone, author, keyScope, POLICIES, signedIn, verifiedLearner } from "#server/auth/policies";
+import { admin, anyone, author, authorApplicant, keyScope, POLICIES, signedIn, verifiedLearner } from "#server/auth/policies";
 
 const visitor: Actor = { kind: "visitor" };
-const unverified: Actor = { kind: "user", userId: "u1", emailVerified: false, isAuthor: false };
-const learner: Actor = { kind: "user", userId: "u2", emailVerified: true, isAuthor: false };
-const owner: Actor = { kind: "user", userId: "u3", emailVerified: true, isAuthor: true };
+const unverified: Actor = { kind: "user", userId: "u1", emailVerified: false, isAdmin: false, isAuthor: false };
+const learner: Actor = { kind: "user", userId: "u2", emailVerified: true, isAdmin: false, isAuthor: false };
+const owner: Actor = { kind: "user", userId: "u3", emailVerified: true, isAdmin: false, isAuthor: true };
+const siteAdmin: Actor = { kind: "user", userId: "u4", emailVerified: true, isAdmin: true, isAuthor: false };
 
 describe("access rules", () => {
   it("anyone allows everyone", () => {
@@ -20,8 +21,27 @@ describe("access rules", () => {
     expect([visitor, unverified, learner].map(verifiedLearner)).toEqual(["unauthenticated", "email_not_verified", "allow"]);
   });
 
-  it("author allows only the owner", () => {
-    expect([visitor, learner, owner].map(author)).toEqual(["unauthenticated", "forbidden", "allow"]);
+  it("author allows only an active author: being admin is not enough", () => {
+    expect([visitor, learner, siteAdmin, owner].map(author)).toEqual(["unauthenticated", "forbidden", "forbidden", "allow"]);
+  });
+
+  it("admin allows only an admin: being an author is not enough", () => {
+    expect([visitor, learner, owner, siteAdmin].map(admin)).toEqual(["unauthenticated", "forbidden", "forbidden", "allow"]);
+  });
+
+  it("authorApplicant needs a verified email and an account that was never an author", () => {
+    expect([visitor, { ...learner, canApplyAsAuthor: true }, { ...unverified, canApplyAsAuthor: true }].map(authorApplicant))
+      .toEqual(["unauthenticated", "allow", "email_not_verified"]);
+    // Active and revoked authors, and an actor that doesn't say.
+    expect([{ ...learner, canApplyAsAuthor: false }, learner].map(authorApplicant)).toEqual(["forbidden", "forbidden"]);
+  });
+
+  it("the admin policy guards exactly the admin calls and the category writes", () => {
+    const names = Object.entries(POLICIES).filter(([, check]) => check === admin).map(([name]) => name);
+    expect(names.sort()).toEqual([
+      "admin.application.approve", "admin.application.get", "admin.application.list", "admin.application.reject", "admin.author.grant",
+      "category.create", "category.delete", "category.update",
+    ]);
   });
 });
 

@@ -18,18 +18,20 @@ export function toCatalogCategoryView(row: { name: string; slug: string }): Cata
 
 export interface CatalogCourseParts {
   course: PublishedCourseRow;
+  authorName: string | null;
   lessonCount: number;
   estimatedSeconds: number;
 }
 
 export function toCatalogCourseView(parts: CatalogCourseParts): CatalogCourseView {
-  const { course, lessonCount, estimatedSeconds } = parts;
+  const { course, authorName, lessonCount, estimatedSeconds } = parts;
   return {
     id: course.id,
     title: course.title,
     summary: course.summary,
     coverUrl: course.coverKey ? fileUrl(course.coverKey) : null,
     category: { name: course.categoryName, slug: course.categorySlug },
+    authorName,
     lessonCount,
     estimatedSeconds,
   };
@@ -37,6 +39,7 @@ export function toCatalogCourseView(parts: CatalogCourseParts): CatalogCourseVie
 
 export interface PublicCourseParts {
   course: PublicCourseRow;
+  authorName: string | null;
   outline: Outline;
 }
 
@@ -57,7 +60,7 @@ function toPublicSections(courseId: string, outline: Outline) {
 }
 
 export function toPublicCourseView(parts: PublicCourseParts): PublicCourseView {
-  const { course, outline } = parts;
+  const { course, authorName, outline } = parts;
   return {
     id: course.id,
     title: course.title,
@@ -65,6 +68,7 @@ export function toPublicCourseView(parts: PublicCourseParts): PublicCourseView {
     description: course.description,
     coverUrl: course.coverKey ? fileUrl(course.coverKey) : null,
     category: { name: course.categoryName, slug: course.categorySlug },
+    authorName,
     lessonCount: outline.lessonCount,
     estimatedSeconds: outline.estimatedSeconds,
     firstLessonId: outline.firstLessonId,

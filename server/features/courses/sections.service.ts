@@ -36,10 +36,11 @@ import {
 import type { SectionRow } from "./sections.repository";
 
 /** The target of a section's course and the section there, or 404 SECTION_NOT_FOUND (also for a removed one). */
-async function requireSectionTarget(db: Db, id: string): Promise<{ target: CourseTarget; section: SectionRow }> {
-  const courseId = await courseIdOf({ db, kind: "section", id });
+async function requireSectionTarget(options: { db: Db; actorId: string; id: string }): Promise<{ target: CourseTarget; section: SectionRow }> {
+  const { db, actorId, id } = options;
+  const courseId = await courseIdOf({ db, actorId, kind: "section", id });
   if (!courseId) throw sectionNotFoundError();
-  const target = await editTargetOf({ db, courseId });
+  const target = await editTargetOf({ db, actorId, courseId });
   const section = await findSection({ db, target: target.content, id });
   if (!section || section.removedAt !== null) throw sectionNotFoundError();
   return { target, section };
@@ -75,7 +76,7 @@ export interface CreateSectionOptions extends AuthorContext {
 /** Adds a section at the end of the course, or of its open update (M23). */
 export async function createSection(options: CreateSectionOptions) {
   const { db, actorId, requestId, now, input } = options;
-  const target = await editTargetOf({ db, courseId: input.courseId });
+  const target = await editTargetOf({ db, actorId, courseId: input.courseId });
   const id = newId();
   try {
     await runContentBatch({
@@ -96,7 +97,7 @@ export async function createSection(options: CreateSectionOptions) {
     if (isForeignKeyViolation(error)) throw courseNotFoundError();
     throw error;
   }
-  return getCourseView({ db, id: input.courseId });
+  return getCourseView({ db, actorId, id: input.courseId });
 }
 
 export interface UpdateSectionOptions extends AuthorContext {
@@ -106,7 +107,7 @@ export interface UpdateSectionOptions extends AuthorContext {
 export async function updateSection(options: UpdateSectionOptions) {
   const { db, actorId, requestId, now, input } = options;
   const { id, expectedVersion, title } = input;
-  const { target, section } = await requireSectionTarget(db, id);
+  const { target, section } = await requireSectionTarget({ db, actorId, id });
   try {
     await runContentBatch({
       db,
@@ -121,7 +122,7 @@ export async function updateSection(options: UpdateSectionOptions) {
     if (isBatchGuardError(error)) throw await sectionConflictOrMissing(db, target, id);
     throw error;
   }
-  return getCourseView({ db, id: section.courseId });
+  return getCourseView({ db, actorId, id: section.courseId });
 }
 
 export interface RemoveSectionOptions extends AuthorContext {
@@ -156,7 +157,7 @@ async function checkPoolWithoutSection(db: Db, target: CourseTarget, section: Se
 export async function removeSection(options: RemoveSectionOptions) {
   const { db, actorId, requestId, now, afterCommit, input } = options;
   const { id, expectedVersion } = input;
-  const { target, section } = await requireSectionTarget(db, id);
+  const { target, section } = await requireSectionTarget({ db, actorId, id });
   if (section.version !== expectedVersion) throw versionConflictError(section.version);
   await checkPoolWithoutSection(db, target, section);
   const content = target.content;
@@ -184,7 +185,7 @@ export async function removeSection(options: RemoveSectionOptions) {
       if (isBatchGuardError(error)) throw await explain();
       throw error;
     }
-    return getCourseView({ db, id: section.courseId });
+    return getCourseView({ db, actorId, id: section.courseId });
   }
 
   const lessonFiles = await listLessonFilesOfSection({ db, target: content, sectionId: id });
@@ -232,7 +233,7 @@ export async function removeSection(options: RemoveSectionOptions) {
       throw softError;
     }
   }
-  return getCourseView({ db, id: section.courseId });
+  return getCourseView({ db, actorId, id: section.courseId });
 }
 
 export interface ReorderSectionsOptions extends AuthorContext {
@@ -247,7 +248,7 @@ export interface ReorderSectionsOptions extends AuthorContext {
 export async function reorderSections(options: ReorderSectionsOptions) {
   const { db, actorId, requestId, now, input } = options;
   const { courseId, expectedVersion, sectionIds } = input;
-  const target = await editTargetOf({ db, courseId });
+  const target = await editTargetOf({ db, actorId, courseId });
   const current = courseVersionOf(target);
   if (current !== expectedVersion) throw versionConflictError(current);
   const content = target.content;
@@ -274,7 +275,7 @@ export async function reorderSections(options: ReorderSectionsOptions) {
     if (isBatchGuardError(error)) throw staleOrderError();
     throw error;
   }
-  return getCourseView({ db, id: courseId });
+  return getCourseView({ db, actorId, id: courseId });
 }
 
 export interface ArrangeOutlineOptions extends AuthorContext {
@@ -291,7 +292,7 @@ export interface ArrangeOutlineOptions extends AuthorContext {
 export async function arrangeOutline(options: ArrangeOutlineOptions) {
   const { db, actorId, requestId, now, input } = options;
   const { courseId, expectedVersion } = input;
-  const target = await editTargetOf({ db, courseId });
+  const target = await editTargetOf({ db, actorId, courseId });
   const current = courseVersionOf(target);
   if (current !== expectedVersion) throw versionConflictError(current);
   const content = target.content;
@@ -312,7 +313,7 @@ export async function arrangeOutline(options: ArrangeOutlineOptions) {
   }));
   const changed = new Set(sectionsWithNewLessons(currentOutline, input.sections));
   const sameSectionOrder = liveSections.every((section, index) => section.id === sectionIds[index]);
-  if (sameSectionOrder && changed.size === 0) return getCourseView({ db, id: courseId });
+  if (sameSectionOrder && changed.size === 0) return getCourseView({ db, actorId, id: courseId });
 
   const versions = new Map(liveSections.map((section) => [section.id, section.version]));
   const moved = input.sections.filter((section) => changed.has(section.id));
@@ -343,5 +344,5 @@ export async function arrangeOutline(options: ArrangeOutlineOptions) {
     if (isBatchGuardError(error)) throw staleOrderError();
     throw error;
   }
-  return getCourseView({ db, id: courseId });
+  return getCourseView({ db, actorId, id: courseId });
 }

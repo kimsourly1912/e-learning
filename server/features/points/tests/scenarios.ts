@@ -25,8 +25,11 @@ const QUIZZES_IN_CAP = 5;
 
 const REBUILD_SQL = readFileSync(resolve(import.meta.dirname, "../../../../scripts/rebuild-point-totals.sql"), "utf8");
 
-function learner(userId: string, emailVerified = true, isAuthor = false): Actor {
-  return { kind: "user", userId, emailVerified, isAuthor };
+/** Someone else's course, unless a test says otherwise. */
+const COURSE_OWNER = "course-owner";
+
+function learner(userId: string, emailVerified = true): Actor {
+  return { kind: "user", userId, emailVerified, isAdmin: false, isAuthor: false };
 }
 
 interface AwardOptions {
@@ -36,19 +39,19 @@ interface AwardOptions {
   itemKey: string;
   now: number;
   emailVerified?: boolean;
-  isAuthor?: boolean;
+  courseOwnerId?: string;
   payStreak?: boolean;
 }
 
 export async function award(options: AwardOptions) {
-  const { db, userId, reason = "lesson_done", itemKey, now, emailVerified = true, isAuthor = false, payStreak } = options;
-  const steps = pointAwardSteps({ db, actor: learner(userId, emailVerified, isAuthor), reason, itemKey, now, payStreak });
+  const { db, userId, reason = "lesson_done", itemKey, now, emailVerified = true, courseOwnerId = COURSE_OWNER, payStreak } = options;
+  const steps = pointAwardSteps({ db, actor: learner(userId, emailVerified), courseOwnerId, reason, itemKey, now, payStreak });
   await runBatch({ db, steps });
 }
 
-async function replay(options: { db: Db; userId: string; awards: ReplayAward[]; now: number; isAuthor?: boolean }) {
-  const { db, userId, awards, now, isAuthor = false } = options;
-  const steps = pointReplaySteps({ db, actor: learner(userId, true, isAuthor), awards, now });
+async function replay(options: { db: Db; userId: string; awards: ReplayAward[]; now: number }) {
+  const { db, userId, awards, now } = options;
+  const steps = pointReplaySteps({ db, actor: learner(userId), awards, now });
   if (steps.length > 0) await runBatch({ db, steps });
 }
 
@@ -209,26 +212,29 @@ export function definePointsTests(getDb: () => Db) {
   it("pays an unverified learner, or a visitor, nothing and writes nothing", async () => {
     const db = getDb();
     const userId = await newLearner("unverified", false);
-    expect(pointAwardSteps({ db, actor: learner(userId, false), reason: "lesson_done", itemKey: "x", now: DAY_1 })).toEqual([]);
-    expect(pointAwardSteps({ db, actor: { kind: "visitor" }, reason: "lesson_done", itemKey: "x", now: DAY_1 })).toEqual([]);
+    expect(pointAwardSteps({ db, actor: learner(userId, false), courseOwnerId: COURSE_OWNER, reason: "lesson_done", itemKey: "x", now: DAY_1 })).toEqual([]);
+    expect(pointAwardSteps({ db, actor: { kind: "visitor" }, courseOwnerId: COURSE_OWNER, reason: "lesson_done", itemKey: "x", now: DAY_1 })).toEqual([]);
     await award({ db, userId, itemKey: "lesson-a", now: DAY_1, emailVerified: false });
     await award({ db, userId, reason: "course_done", itemKey: "course-1", now: DAY_1, emailVerified: false });
 
     expect(await pointsOf(db, userId)).toEqual({ events: [], weeks: [], stats: undefined, badges: [] });
   });
 
-  it("pays the author's account nothing: a preview never earns points, a streak, a badge or a board place", async () => {
+  it("pays a course's owner nothing for it: a preview never earns points, a streak, a badge or a board place", async () => {
     const db = getDb();
     const userId = await newLearner("author-preview");
-    expect(pointAwardSteps({ db, actor: learner(userId, true, true), reason: "lesson_done", itemKey: "x", now: DAY_1 })).toEqual([]);
+    expect(pointAwardSteps({ db, actor: learner(userId), courseOwnerId: userId, reason: "lesson_done", itemKey: "x", now: DAY_1 })).toEqual([]);
     for (let day = 0; day < 7; day += 1) {
-      await award({ db, userId, itemKey: `lesson-${day}`, now: DAY_1 + day * DAY_MS, isAuthor: true });
+      await award({ db, userId, itemKey: `lesson-${day}`, now: DAY_1 + day * DAY_MS, courseOwnerId: userId });
     }
-    await award({ db, userId, reason: "quiz_first_pass", itemKey: "quiz-a", now: DAY_1, isAuthor: true });
-    await award({ db, userId, reason: "course_done", itemKey: "course-1", now: DAY_1, isAuthor: true });
+    await award({ db, userId, reason: "quiz_first_pass", itemKey: "quiz-a", now: DAY_1, courseOwnerId: userId });
+    await award({ db, userId, reason: "course_done", itemKey: "course-1", now: DAY_1, courseOwnerId: userId });
 
     // No ledger row, no weekly or all-time total (so no leaderboard row), no streak, no badge.
     expect(await pointsOf(db, userId)).toEqual({ events: [], weeks: [], stats: undefined, badges: [] });
+    // The same author on another author's course is paid like any learner (M27).
+    await award({ db, userId, itemKey: "someone-elses-lesson", now: DAY_1 });
+    expect((await pointsOf(db, userId)).stats).toMatchObject({ totalPoints: 10, currentStreak: 1 });
   });
 
   it("gives streak_7 on the 7th day in a row, once, even after a second 7-day streak", async () => {
@@ -385,10 +391,9 @@ export function definePointsTests(getDb: () => Db) {
     expect((await pointsOf(db, userId)).stats?.totalPoints).toBe(expectedPoints);
   });
 
-  it("the replay pays the author's account and an unverified learner nothing", async () => {
+  it("the replay pays an unverified learner nothing", async () => {
     const db = getDb();
-    const userId = await newLearner("replay-author");
-    await replay({ db, userId, awards: [{ reason: "lesson_done", itemKey: "x", doneAt: DAY_1 }], now: DAY_1, isAuthor: true });
+    const userId = await newLearner("replay-unverified", false);
     expect(pointReplaySteps({ db, actor: learner(userId, false), awards: [{ reason: "lesson_done", itemKey: "x", doneAt: DAY_1 }], now: DAY_1 })).toEqual([]);
     expect((await pointsOf(db, userId)).events).toEqual([]);
   });

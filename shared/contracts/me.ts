@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { APPLICATION_STATES } from "#shared/authors";
 import { idSchema } from "#shared/courses";
 import { CERTIFICATE_CLAIM_STATES } from "#shared/exams";
 import { AVATAR_IDS } from "#shared/profiles";
@@ -17,7 +18,7 @@ export const meSummaryInputSchema = v.strictObject({
   courseIds: v.pipe(v.array(idSchema), v.maxLength(ME_SUMMARY_MAX_COURSES)),
 });
 
-/** The exam page's states without the author's "preview" (the author starts no course, so has no progress here). */
+/** The exam page's states without the owner's "preview" (an author starts no course of their own, so has no progress there). */
 export const ME_EXAM_STATUSES = ["locked", "ready", "waiting", "open", "passed"] as const satisfies readonly ExamStatus[];
 
 export const meCourseProgressSchema = v.object({
@@ -54,10 +55,18 @@ export const meSummaryViewSchema = v.variant("signedIn", [
     signedIn: v.literal(true),
     /** Shows the header's "Author area" link. A hint only: every author call checks the session on the server. */
     isAuthor: v.boolean(),
+    /** Shows the header's "Admin" link. A hint only, like isAuthor. */
+    isAdmin: v.boolean(),
+    /** Author applications are switched on (M27). Off: show no "Become an author" link. */
+    applicationsOpen: v.boolean(),
+    /** The caller's own request to become an author. An approved or withdrawn one counts as none. */
+    applicationStatus: v.picklist(APPLICATION_STATES),
+    /** After a rejection, when the caller may apply again (UTC ms); null when there is no wait now. */
+    reapplyAt: v.nullable(v.number()),
     /** The header avatar: the preset (its SVG) and the nickname. Null only if the profile wasn't made yet (rare). */
     profile: v.nullable(v.object({ nickname: v.string(), avatarId: v.picklist(AVATAR_IDS) })),
     /**
-     * Null for the author's account, which never earns points. Read only: points earned before email verification
+     * Null only when there is nothing to show. An author earns points on other authors' courses (M27). Read only: points earned before email verification
      * show once My learning pays them, so this total can be lower until then.
      */
     points: v.nullable(v.object({ totalPoints: v.number(), currentStreak: v.number() })),

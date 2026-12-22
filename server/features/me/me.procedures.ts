@@ -5,5 +5,6 @@ import { getMeSummary } from "./me.service";
 // user comes from the session, never the input.
 
 export const meProcedures = {
-  summary: os.me.summary.handler(async ({ context, input }) => getMeSummary({ db: context.db, actor: context.actor, input, now: Date.now() })),
+  summary: os.me.summary.handler(async ({ context, input }) =>
+    getMeSummary({ db: context.db, actor: context.actor, input, applicationsOpen: context.authorApplicationsOpen, now: Date.now() })),
 };

@@ -1,7 +1,7 @@
 import { db } from "hub:db";
 import { defineEventHandler, toWebRequest } from "h3";
 import { useRuntimeConfig } from "nitropack/runtime";
-import { getActor, getAuth } from "#server/auth/instance";
+import { getActor, getAuth, turnstileSecret } from "#server/auth/instance";
 import { author, POLICIES } from "#server/auth/policies";
 import type { PolicyResult } from "#server/auth/policies";
 import { createOutboxSenders } from "#server/features/outbox/outbox.senders";
@@ -11,10 +11,16 @@ import { createBlobFileStore } from "#server/utils/blob-file-store";
 import { loadCertificateFonts } from "#server/utils/certificate-fonts";
 import { payloadTooLarge, readLimitedBody, rpcBodyRule } from "#server/utils/request-body";
 import { sendApiError } from "#server/utils/send-api-error";
+import { createTurnstileVerifier } from "#server/utils/turnstile";
 
 const handler = createRpcHandler({ router, policies: POLICIES });
 const outboxSenders = createOutboxSenders({ dev: import.meta.dev });
 const files = createBlobFileStore();
+
+/** A plain Worker var, not a NUXT_ one: only the exact text "true" opens applications (M27). `nuxt dev` reads .env. */
+function authorApplicationsOpen(env: { AUTHOR_APPLICATIONS_OPEN?: unknown } | undefined) {
+  return (env?.AUTHOR_APPLICATIONS_OPEN ?? process.env.AUTHOR_APPLICATIONS_OPEN) === "true";
+}
 
 interface CheckedRequestOptions {
   request: Request;
@@ -65,6 +71,12 @@ export default defineEventHandler(async (event) => {
       loadCertificateFonts,
       siteOrigin: useRuntimeConfig(event).public.siteUrl.replace(/\/+$/, ""),
       pexelsApiKey: useRuntimeConfig(event).pexelsApiKey,
+      authorApplicationsOpen: authorApplicationsOpen(event.context.cloudflare?.env),
+      verifyTurnstile: createTurnstileVerifier({
+        secretKey: turnstileSecret(event),
+        remoteIp: event.headers.get("cf-connecting-ip") ?? undefined,
+        requestId: event.context.requestId,
+      }),
       waitUntil: (promise) => event.waitUntil(promise),
     },
   });

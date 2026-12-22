@@ -63,6 +63,15 @@ export function isNicknameBanned(nickname: string) {
   return RESERVED_NAMES.includes(comparable(nickname.replaceAll("_", "")));
 }
 
+/**
+ * The same word lists for an author's public name (M27), which may hold spaces, dots and any script: accents are dropped
+ * and everything that isn't a letter or digit counts as a break between parts.
+ */
+export function isPublicNameBanned(publicName: string) {
+  const plain = publicName.normalize("NFKD").replace(/\p{M}/gu, "");
+  return isNicknameBanned(plain.replace(/[^\p{L}\p{N}]+/gu, "_"));
+}
+
 export interface StartingNicknameOptions {
   /** How many digits after "Learner". 4 first; more once the short ones keep colliding. */
   digits: number;

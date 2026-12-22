@@ -32,10 +32,10 @@ async function readEntries(options: BoardReadOptions) {
   return toBoardEntries({ rows, profiles, meId: actor.kind === "user" ? actor.userId : null });
 }
 
-/** The caller's place on a board, or null for a visitor and the author. A hidden learner has points but no rank. */
+/** The caller's place on a board, or null for a visitor. A hidden learner has points but no rank. */
 async function readMe(options: { db: Db; actor: Actor; board: Board }): Promise<BoardMe> {
   const { db, actor, board } = options;
-  if (actor.kind !== "user" || actor.isAuthor) return null;
+  if (actor.kind !== "user") return null;
   const { userId } = actor;
   const [profiles, place] = await Promise.all([
     getBoardProfiles({ db, userIds: [userId] }),

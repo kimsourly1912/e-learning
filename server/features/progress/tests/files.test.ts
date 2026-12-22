@@ -4,7 +4,7 @@ import { getLesson, updateLesson, uploadLessonImage, uploadLessonPdf } from "#se
 import { PDF_BYTES, PNG_BYTES, authorContext, changeLiveCourse, fileOf } from "#server/features/courses/tests/fixtures";
 import { mayReadCourseFiles } from "#server/features/progress";
 import { openLesson } from "#server/features/progress/progress.service";
-import { createTestDb } from "#server/testing/db";
+import { createAuthorTestDb } from "#server/testing/db";
 import { createMemoryFileStore } from "#server/testing/files";
 import type { Db } from "#server/utils/db";
 import { AUTHOR, buildLearnerCourse, newLearner, T0, unpublish, VISITOR } from "./fixtures";
@@ -18,7 +18,7 @@ let course: BuiltCourse;
 const { store } = createMemoryFileStore();
 
 beforeEach(async () => {
-  ({ db } = await createTestDb());
+  ({ db } = await createAuthorTestDb());
   course = await buildLearnerCourse(db, { key: "files-course" });
 });
 
@@ -34,7 +34,7 @@ async function imageInDocument(options: { saved: boolean }) {
   await changeLiveCourse(db, course.courseId, async () => {
     ({ src } = await uploadLessonImage({ ...context, files: store, input: { id: course.documentId, file: fileOf(PNG_BYTES, "a.png", "image/png") } }));
     if (options.saved) {
-      const lesson = await getLesson({ db, id: course.documentId });
+      const lesson = await getLesson({ db, actorId: "author-1", id: course.documentId });
       await updateLesson({
         ...context,
         files: store,
@@ -61,10 +61,10 @@ describe("lesson files for learners", () => {
     expect(await findStoredFile({ db, ...partsOf(src) })).toMatchObject({ learnerCourse: null });
 
     await changeLiveCourse(db, course.courseId, async () => {
-      const lesson = await getLesson({ db, id: course.documentId });
+      const lesson = await getLesson({ db, actorId: "author-1", id: course.documentId });
       await uploadLessonPdf({ ...authorContext(db), files: store, input: { id: course.documentId, expectedVersion: lesson.version, file: fileOf(PDF_BYTES, "a.pdf", "application/pdf") } });
     });
-    const pdfKey = (await getLesson({ db, id: course.documentId })).pdfUrl;
+    const pdfKey = (await getLesson({ db, actorId: "author-1", id: course.documentId })).pdfUrl;
     expect(pdfKey).toBeTruthy();
     expect(await findStoredFile({ db, ...partsOf(pdfKey!) })).toMatchObject({ isPublic: false, learnerCourse: null });
   });

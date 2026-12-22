@@ -4,6 +4,7 @@
 import { eq } from "drizzle-orm";
 import { expect, it } from "vitest";
 import { auditEvents } from "#server/db/schema/audit";
+import { authorProfiles } from "#server/db/schema/authors";
 import { certificates } from "#server/db/schema/certificates";
 import { outboxMessages } from "#server/db/schema/outbox";
 import { profiles } from "#server/db/schema/profiles";
@@ -50,10 +51,20 @@ export function defineCertificateTests(getDb: () => Db) {
   it("verify shows the course, name, date and status of a certificate, and nothing about the learner", async () => {
     const { db, certificate, course } = await issued();
     const view = await verifyCertificate({ db, id: certificate.id });
-    expect(view).toEqual({ status: "valid", fullName: "Jhon Smith", courseTitle: "Intro to SQL", issuedAt: certificate.issuedAt, earnedBy: "exam", courseId: course.courseId });
+    expect(view).toEqual({ status: "valid", fullName: "Jhon Smith", courseTitle: "Intro to SQL", issuedAt: certificate.issuedAt, earnedBy: "exam", courseId: course.courseId, authorName: null });
     // The course id is public (it is the course's address, decision 0054); the learner and the try are not.
     expect(JSON.stringify(view)).not.toContain(certificate.userId);
     expect(JSON.stringify(view)).not.toContain(certificate.examTryId!);
+  });
+
+  it("verify names the course's author by the public name, never the account's (M27)", async () => {
+    const { db, certificate, course } = await issued();
+    await db.insert(authorProfiles).values({ userId: AUTHOR_ID, publicName: "Dara Teaches", updatedAt: T0 })
+      .onConflictDoUpdate({ target: authorProfiles.userId, set: { publicName: "Dara Teaches" } });
+    expect(await verifyCertificate({ db, id: certificate.id })).toMatchObject({ authorName: "Dara Teaches" });
+    await unpublish(db, course.courseId);
+    expect(await verifyCertificate({ db, id: certificate.id })).toMatchObject({ authorName: "Dara Teaches", courseId: null });
+    await db.delete(authorProfiles).where(eq(authorProfiles.userId, AUTHOR_ID));
   });
 
   it("verify gives 404 CERTIFICATE_NOT_FOUND for an unknown or mistyped id", async () => {

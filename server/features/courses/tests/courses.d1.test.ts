@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { lessons } from "#server/db/schema/courses";
 import { createLocalD1Db } from "#server/testing/d1";
+import { insertTestAuthor } from "#server/testing/users";
 import { createMemoryFileStore } from "#server/testing/files";
 import type { Db } from "#server/utils/db";
 import { getPublicCourse, listCatalog } from "#server/features/courses/catalog.service";
@@ -22,6 +23,7 @@ let dispose: () => Promise<void>;
 
 beforeAll(async () => {
   ({ db, dispose } = await createLocalD1Db());
+  await insertTestAuthor({ db });
 }, 60_000);
 
 afterAll(async () => {
@@ -104,7 +106,7 @@ describe("course authoring on local D1", () => {
     expect(published).toMatchObject({ status: "published" });
 
     // Once published, edits go through a private update (M23): the pool rules are checked when it is published.
-    const live = await getCourseView({ db, id: course.courseId });
+    const live = await getCourseView({ db, actorId: "author-1", id: course.courseId });
     expect(await errorOf(removeQuestion({ ...context, input: { id: course.questionIds[0]!, expectedVersion: 1 } }))).toMatchObject({ code: "UPDATE_NOT_STARTED" });
     const started = await startCourseUpdate({ ...context, input: { courseId: course.courseId, expectedVersion: live.liveVersion } });
     const details = { id: started.id, expectedVersion: started.version, title: started.title, summary: "", description: "", categoryId: started.categoryId };
@@ -116,11 +118,11 @@ describe("course authoring on local D1", () => {
     expect(renamed.title).toBe("D1 renamed");
     expect(await errorOf(updateCourse({ ...context, input: { ...details, title: "Stale" } }))).toMatchObject({ code: "VERSION_CONFLICT", status: 409 });
     // A lesson of the published course takes the title of its neighbour.
-    const reading = await getLesson({ db, id: course.documentId });
+    const reading = await getLesson({ db, actorId: "author-1", id: course.documentId });
     const lessonInput = { id: reading.id, expectedVersion: reading.version, title: "Welcome", durationSeconds: 600 };
     expect(await updateLesson({ ...context, files: createMemoryFileStore().store, input: lessonInput })).toMatchObject({ title: "Welcome", slug: "welcome" });
     expect(await errorOf(updateLesson({ ...context, files: createMemoryFileStore().store, input: lessonInput }))).toMatchObject({ code: "VERSION_CONFLICT", status: 409 });
-    const afterPublish = await publishCourseUpdate({ ...context, input: { courseId: course.courseId, expectedVersion: (await getCourseView({ db, id: course.courseId })).version } });
+    const afterPublish = await publishCourseUpdate({ ...context, input: { courseId: course.courseId, expectedVersion: (await getCourseView({ db, actorId: "author-1", id: course.courseId })).version } });
     expect(afterPublish).toMatchObject({ title: "D1 renamed", slug: "d1-renamed", version: live.liveVersion + 1 });
     expect(await getPublicCourse({ db, id: course.courseId })).toMatchObject({ title: "D1 renamed" });
     // Raw SQL too: no trigger refuses a slug change any more (migration 0015).
@@ -155,7 +157,7 @@ describe("public catalog on local D1", () => {
   it("searches with 40 non-Latin characters and with % as plain text, and reads a course page", async () => {
     const context = authorContext(db);
     const course = await buildPublishableCourse(db, { key: "d1-catalog" });
-    const view = await getCourseView({ db, id: course.courseId });
+    const view = await getCourseView({ db, actorId: "author-1", id: course.courseId });
     const saved = await updateCourse({
       ...context,
       input: { id: view.id, expectedVersion: view.version, title: "100% SQL", summary: "", description: "", categoryId: view.categoryId },

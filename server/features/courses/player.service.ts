@@ -31,6 +31,8 @@ function inPieces<T>(items: readonly T[]) {
 
 export interface PlayerCourse {
   id: string;
+  /** Whose course it is (M27): the owner's player is a preview. For server rules only; no view sends it. */
+  ownerId: string;
   title: string;
   status: PlayerCourseRow["status"];
   coverUrl: string | null;
@@ -43,6 +45,7 @@ export interface PlayerCourse {
 function toPlayerCourse(row: PlayerCourseRow): PlayerCourse {
   return {
     id: row.id,
+    ownerId: row.ownerId,
     title: row.title,
     status: row.status,
     coverUrl: row.coverKey ? fileUrl(row.coverKey) : null,

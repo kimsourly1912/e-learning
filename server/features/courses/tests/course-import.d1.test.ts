@@ -2,6 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { courses, lessons, questions, sections } from "#server/db/schema/courses";
 import { createLocalD1Db } from "#server/testing/d1";
+import { insertTestAuthor } from "#server/testing/users";
 import { createMemoryFileStore } from "#server/testing/files";
 import type { Db } from "#server/utils/db";
 import { importCourse } from "#server/features/courses/course-import.service";
@@ -22,6 +23,7 @@ let dispose: () => Promise<void>;
 
 beforeAll(async () => {
   ({ db, dispose } = await createLocalD1Db());
+  await insertTestAuthor({ db });
 }, 60_000);
 
 afterAll(async () => {
@@ -36,7 +38,7 @@ async function count(table: typeof sections | typeof lessons | typeof questions,
 describe("course import on local D1", () => {
   it("imports the sample course in file order", async () => {
     const { courseId } = await importCourse({ ...authorContext(db), files: createMemoryFileStore().store, bytes: sampleZip() });
-    const view = await getCourseView({ db, id: courseId });
+    const view = await getCourseView({ db, actorId: "author-1", id: courseId });
     expect(view.sections.map((section) => section.lessons.map((lesson) => lesson.title))).toEqual([
       ["What is SQL?", "Your first query", "Check yourself"],
       ["WHERE"],

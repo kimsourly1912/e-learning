@@ -2,7 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { courses } from "#server/db/schema/courses";
 import { LIVE_CONTENT } from "#server/features/courses/content-target";
-import { createTestDb } from "#server/testing/db";
+import { createAuthorTestDb } from "#server/testing/db";
 import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { Db, Statement } from "#server/utils/db";
 import { publishCourseStatement, unpublishCourseStatement, updateCourseStatement } from "#server/features/courses/courses.repository";
@@ -26,7 +26,7 @@ import { authorContext, buildPublishableCourse, NOW, singleChoice } from "./fixt
 let db: Db;
 
 beforeEach(async () => {
-  ({ db } = await createTestDb());
+  ({ db } = await createAuthorTestDb());
 });
 
 async function changesNothing(statement: Statement) {

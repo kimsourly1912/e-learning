@@ -25,7 +25,7 @@ async function open() {
 
 describe("accountErrorMessage", () => {
   it("has its own message for each code the procedure can answer", () => {
-    const codes = ["REAUTH_REQUIRED", "AUTHOR_ACCOUNT", "UNAUTHENTICATED", "RATE_LIMITED"];
+    const codes = ["REAUTH_REQUIRED", "ADMIN_ACCOUNT", "AUTHOR_HAS_COURSES", "UNAUTHENTICATED", "RATE_LIMITED"];
     expect(new Set(codes.map(accountErrorMessage)).size).toBe(codes.length);
     expect(accountErrorMessage("REAUTH_REQUIRED")).toBe("Sign in again to delete your account.");
     expect(accountErrorMessage("SOMETHING_NEW")).toBe("We couldn't confirm the delete. Reload the page to check.");
@@ -80,13 +80,13 @@ describe("DeleteAccount", () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
-  it("explains AUTHOR_ACCOUNT without a sign-in link, and lets the learner leave", async () => {
-    rpc.account.delete.mockRejectedValue(new ORPCError("AUTHOR_ACCOUNT", { status: 403 }));
+  it("explains ADMIN_ACCOUNT without a sign-in link, and lets the learner leave", async () => {
+    rpc.account.delete.mockRejectedValue(new ORPCError("ADMIN_ACCOUNT", { status: 403 }));
     const { wrapper, button, type } = await open();
     await type("DELETE");
     await button().trigger("click");
     await flushPromises();
-    expect(wrapper.get("[data-testid=delete-error]").text()).toContain("The author account can't be deleted from the site.");
+    expect(wrapper.get("[data-testid=delete-error]").text()).toContain("An admin account can't be deleted from the site.");
     expect(wrapper.find("[data-testid=delete-sign-in-link]").exists()).toBe(false);
     expect(navigate).not.toHaveBeenCalled();
     expect(button().attributes("disabled")).toBeUndefined();

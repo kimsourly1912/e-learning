@@ -337,7 +337,7 @@ export function defineProgressTests(getDb: () => Db) {
     expect(await completeDocument({ db, actor: AUTHOR, lessonId: course.documentId, now: T0 })).toEqual({ completed: false, saved: false });
     expect(await carryOver({ db, actor: AUTHOR, input: { lessonIds: [course.videoId] }, now: T0 })).toEqual({ carriedOver: 0 });
     expect(await progressRowsOf(db, AUTHOR.kind === "user" ? AUTHOR.userId : "")).toEqual({ courses: [], lessons: [] });
-    expect(await getMyLearning({ db, actor: AUTHOR, now: T0 })).toMatchObject({ inProgress: [], finished: [], points: null });
+    expect(await getMyLearning({ db, actor: AUTHOR, now: T0 })).toMatchObject({ inProgress: [], finished: [], points: { totalPoints: 0, currentStreak: 0 } });
   });
 
   it("the author's preview of a published course saves nothing, carryover included", async () => {
@@ -482,7 +482,7 @@ export function defineProgressTests(getDb: () => Db) {
   it(`a lesson finished after the day's ${LESSON_AWARDS_PER_DAY} paid lessons counts as done and is never paid, the next day either`, async () => {
     const { db, course, learner, userId } = await setup();
     for (let lesson = 0; lesson < LESSON_AWARDS_PER_DAY; lesson += 1) {
-      await runBatch({ db, steps: pointAwardSteps({ db, actor: learner, reason: "lesson_done", itemKey: `elsewhere-${lesson}`, now: T0 }) });
+      await runBatch({ db, steps: pointAwardSteps({ db, courseOwnerId: "author-1", actor: learner, reason: "lesson_done", itemKey: `elsewhere-${lesson}`, now: T0 }) });
     }
     await openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseId: course.courseId, lessonId: course.documentId, now: T0 });
     expect(await completeDocument({ db, actor: learner, lessonId: course.documentId, now: T0 + SECOND })).toEqual({ completed: true, saved: true });

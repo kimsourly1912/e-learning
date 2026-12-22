@@ -321,12 +321,12 @@ export function defineExamTests(getDb: () => Db) {
     // so the pool stays at the minimum), and publishes that update (M23).
     await changeLiveCourse(db, course.courseId, async () => {
       await createQuestion({ ...context, input: { pool: "exam", sectionId: course.sectionId, question: singleChoice(99) } });
-      const first = await getQuestion({ db, id: copies[0]!.questionId });
+      const first = await getQuestion({ db, actorId: "author-1", id: copies[0]!.questionId });
       await updateQuestion({
         ...context,
         input: { id: first.id, expectedVersion: first.version, question: { type: "single", prompt: "Changed?", explanation: null, choices: [{ text: "Yes", correct: false }, { text: "No", correct: true }] } },
       });
-      const second = await getQuestion({ db, id: copies[1]!.questionId });
+      const second = await getQuestion({ db, actorId: "author-1", id: copies[1]!.questionId });
       await removeQuestion({ ...context, input: { id: second.id, expectedVersion: second.version } });
     });
 
@@ -477,7 +477,7 @@ export function defineExamTests(getDb: () => Db) {
     await answerTry(db, { actor: learner, view, right: 10, now: T0 + SECOND });
     await submitExam({ db, actor: learner, input: { courseId, tryId: view.openTry!.id }, now: T0 + 2 * SECOND });
     await changeLiveCourse(db, course.courseId, async () => {
-      const lesson = await getLesson({ db, id: course.videoId });
+      const lesson = await getLesson({ db, actorId: "author-1", id: course.videoId });
       await updateLesson({ ...authorContext(db), files: createMemoryFileStore().store, input: { id: lesson.id, expectedVersion: lesson.version, title: "Welcome again", durationSeconds: 300, video: { source: "youtube", ref: "dQw4w9WgXcQ" } } });
     });
     expect((await getExam({ db, actor: learner, courseId, now: T0 + HOUR })).certificate).not.toBeNull();

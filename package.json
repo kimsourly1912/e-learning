@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "nuxt dev",
     "dev:seed": "node scripts/dev-seed.ts",
+    "admin:grant": "node scripts/admin-grant.ts",
     "build": "nuxt build",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",

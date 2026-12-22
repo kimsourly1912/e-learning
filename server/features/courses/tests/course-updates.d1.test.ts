@@ -4,6 +4,7 @@ import { user } from "#server/db/schema/auth";
 import { courseUpdates, lessons, updateLessons, updateQuestions } from "#server/db/schema/courses";
 import { courseProgress, lessonProgress } from "#server/db/schema/progress";
 import { createLocalD1Db } from "#server/testing/d1";
+import { insertTestAuthor } from "#server/testing/users";
 import { createMemoryFileStore } from "#server/testing/files";
 import { runBatch } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
@@ -21,6 +22,7 @@ let dispose: () => Promise<void>;
 
 beforeAll(async () => {
   ({ db, dispose } = await createLocalD1Db());
+  await insertTestAuthor({ db });
 }, 60_000);
 
 afterAll(async () => {
@@ -34,7 +36,7 @@ async function publishedCourse(key: string) {
 }
 
 async function updateVersion(courseId: string) {
-  return (await getCourseView({ db, id: courseId })).version;
+  return (await getCourseView({ db, actorId: "author-1", id: courseId })).version;
 }
 
 describe("course updates on local D1", () => {

@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { createClient } from "@libsql/client";
 import { drizzle } from "drizzle-orm/libsql";
 import * as schema from "#server/db/schema";
+import { insertTestAuthor } from "#server/testing/users";
 import type { Db } from "#server/utils/db";
 
 const MIGRATIONS_DIR = resolve(import.meta.dirname, "../db/migrations/sqlite");
@@ -29,4 +30,11 @@ export async function createTestDb() {
   }
   const db: Db = drizzle(client, { schema });
   return { db, client };
+}
+
+/** The same, with the account every course test's author context uses (TEST_AUTHOR_ID): a course needs a real owner (M27). */
+export async function createAuthorTestDb() {
+  const created = await createTestDb();
+  await insertTestAuthor({ db: created.db });
+  return created;
 }

@@ -53,8 +53,9 @@ interface CourseUpdateOptions extends AuthorContext {
   input: CourseUpdateVersionInput;
 }
 
-async function requireCourse(db: Db, courseId: string) {
-  const course = await findCourse({ db, id: courseId });
+async function requireCourse(options: { db: Db; actorId: string; courseId: string }) {
+  const { db, actorId, courseId } = options;
+  const course = await findCourse({ db, id: courseId, ownerId: actorId });
   if (!course) throw courseNotFoundError();
   return course;
 }
@@ -74,7 +75,7 @@ export async function startCourseUpdate(options: CourseUpdateOptions) {
   const { input, ...context } = options;
   const { db, actorId, requestId, now } = context;
   const { courseId, expectedVersion } = input;
-  const course = await requireCourse(db, courseId);
+  const course = await requireCourse({ db, actorId, courseId });
   const explain = async (latest: CourseRow) => {
     if (latest.status === "draft") return courseIsDraftError();
     if (await findCourseUpdate({ db, courseId })) return updateAlreadyOpenError();
@@ -102,15 +103,15 @@ export async function startCourseUpdate(options: CourseUpdateOptions) {
     });
   } catch (error) {
     if (!isBatchGuardError(error)) throw error;
-    throw await explain(await requireCourse(db, courseId));
+    throw await explain(await requireCourse({ db, actorId, courseId }));
   }
-  return getCourseView({ db, id: courseId });
+  return getCourseView({ db, actorId, id: courseId });
 }
 
 /** The open update's id and versions. 404 COURSE_NOT_FOUND, UPDATE_NOT_FOUND. */
-export async function getCourseUpdate(options: { db: Db; courseId: string }) {
-  const { db, courseId } = options;
-  await requireCourse(db, courseId);
+export async function getCourseUpdate(options: { db: Db; actorId: string; courseId: string }) {
+  const { db, actorId, courseId } = options;
+  await requireCourse({ db, actorId, courseId });
   return toCourseUpdateInfo(await requireUpdate(db, courseId));
 }
 
@@ -162,6 +163,7 @@ function refsOf<T, R>(changes: { added: T[]; changed: { row: T; fields: string[]
 
 export interface ReviewCourseUpdateOptions {
   db: Db;
+  actorId: string;
   courseId: string;
   /** Learners who started the course and haven't completed it (the progress feature's count; passed in, so the
    * courses feature doesn't import progress, which imports courses). */
@@ -175,13 +177,13 @@ export interface ReviewCourseUpdateOptions {
  * (publishing is still allowed). Returns the update version it describes, for publish to send.
  */
 export async function reviewCourseUpdate(options: ReviewCourseUpdateOptions): Promise<CourseUpdateReview> {
-  const { db, courseId, countLearnersInProgress } = options;
-  const course = await requireCourse(db, courseId);
+  const { db, actorId, courseId, countLearnersInProgress } = options;
+  const course = await requireCourse({ db, actorId, courseId });
   const update = await requireUpdate(db, courseId);
   const [live, next, view] = await Promise.all([
     contentRows(db, LIVE_CONTENT, courseId),
     contentRows(db, UPDATE_CONTENT, courseId),
-    getCourseView({ db, id: courseId }),
+    getCourseView({ db, actorId, id: courseId }),
   ]);
   const compared = compareContent({ course, update, live, next });
   const lessonTitles = new Map([...live.lessons, ...next.lessons].map((row) => [row.id, row.title]));
@@ -258,10 +260,10 @@ export async function publishCourseUpdate(options: CourseUpdateOptions) {
   const { input, ...context } = options;
   const { db, actorId, requestId, now, afterCommit } = context;
   const { courseId, expectedVersion } = input;
-  const course = await requireCourse(db, courseId);
+  const course = await requireCourse({ db, actorId, courseId });
   const update = await requireUpdate(db, courseId);
   if (update.version !== expectedVersion || update.baseVersion !== course.version) throw versionConflictError(update.version);
-  const view = await getCourseView({ db, id: courseId });
+  const view = await getCourseView({ db, actorId, id: courseId });
   if (view.publishProblems.length > 0) throw courseNotReadyError(view.publishProblems);
 
   const [live, next] = await Promise.all([contentRows(db, LIVE_CONTENT, courseId), contentRows(db, UPDATE_CONTENT, courseId)]);
@@ -293,19 +295,20 @@ export async function publishCourseUpdate(options: CourseUpdateOptions) {
     });
   } catch (error) {
     if (!isBatchGuardError(error)) throw error;
-    throw await publishFailure(db, courseId, expectedVersion);
+    throw await publishFailure({ db, actorId, courseId, expectedVersion });
   }
   afterCommit(r2.ids);
-  return getCourseView({ db, id: courseId });
+  return getCourseView({ db, actorId, id: courseId });
 }
 
 /** Why the claim matched no row: the update is gone, moved on, or based on an older live course; else not ready. */
-async function publishFailure(db: Db, courseId: string, expectedVersion: number) {
-  const course = await requireCourse(db, courseId);
+async function publishFailure(options: { db: Db; actorId: string; courseId: string; expectedVersion: number }) {
+  const { db, actorId, courseId, expectedVersion } = options;
+  const course = await requireCourse({ db, actorId, courseId });
   const update = await findCourseUpdate({ db, courseId });
   if (!update) return updateNotFoundError();
   if (update.version !== expectedVersion || update.baseVersion !== course.version) return versionConflictError(update.version);
-  const problems: PublishProblem[] = (await getCourseView({ db, id: courseId })).publishProblems;
+  const problems: PublishProblem[] = (await getCourseView({ db, actorId, id: courseId })).publishProblems;
   return problems.length > 0 ? courseNotReadyError(problems) : versionConflictError(update.version);
 }
 
@@ -318,7 +321,7 @@ export async function discardCourseUpdate(options: CourseUpdateOptions) {
   const { input, ...context } = options;
   const { db, actorId, requestId, now, afterCommit } = context;
   const { courseId, expectedVersion } = input;
-  const course = await requireCourse(db, courseId);
+  const course = await requireCourse({ db, actorId, courseId });
   const update = await requireUpdate(db, courseId);
   if (update.version !== expectedVersion) throw versionConflictError(update.version);
 
@@ -351,5 +354,5 @@ export async function discardCourseUpdate(options: CourseUpdateOptions) {
     throw latest ? versionConflictError(latest.version) : updateNotFoundError();
   }
   afterCommit(r2.ids);
-  return getCourseView({ db, id: courseId });
+  return getCourseView({ db, actorId, id: courseId });
 }

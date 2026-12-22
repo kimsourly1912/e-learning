@@ -4,6 +4,7 @@ import { requireUserId } from "#server/auth/actor";
 import { auditEventStatement } from "#server/features/audit";
 import { listPlayerCourses } from "#server/features/courses";
 import { outboxMessageStatement } from "#server/features/outbox";
+import { getPublicNames } from "#server/features/authors";
 import { certificateNameFixStatement } from "#server/features/profiles";
 import type { BatchStep } from "#server/utils/batch";
 import { isBatchGuardError, runBatch } from "#server/utils/batch";
@@ -87,7 +88,12 @@ export async function verifyCertificate(options: { db: Db; id: string }) {
   const row = await findCertificateById({ db, id });
   if (!row) throw certificateNotFoundError();
   const [course] = await listPlayerCourses({ db, ids: [row.courseId] });
-  return toVerifyView({ row, courseId: course?.status === "published" ? course.id : null });
+  const names = await getPublicNames({ db, userIds: course ? [course.ownerId] : [] });
+  return toVerifyView({
+    row,
+    courseId: course?.status === "published" ? course.id : null,
+    authorName: course ? (names.get(course.ownerId) ?? null) : null,
+  });
 }
 
 /** The signed-in learner's certificates, newest first, for My learning. */
@@ -152,8 +158,18 @@ function versionConflict(currentVersion: number) {
   return sharedError("VERSION_CONFLICT", { data: { currentVersion } });
 }
 
+/** The certificate, only when its course is the actor's (M27). Someone else's answers the same 404 as a missing one. */
+async function findCertificateOfOwnCourse(options: { db: Db; actorId: string; id: string }) {
+  const { db, actorId, id } = options;
+  const row = await findCertificateById({ db, id });
+  if (!row) throw certificateNotFoundError();
+  const [course] = await listPlayerCourses({ db, ids: [row.courseId] });
+  if (course?.ownerId !== actorId) throw certificateNotFoundError();
+  return row;
+}
+
 /**
- * The author's typo fix, on request (spec "Certificates"). One batch: the certificate's new name and version (guarded by
+ * The typo fix by the course's owner, on request (spec "Certificates"). One batch: the certificate's new name and version (guarded by
  * expectedVersion), the learner's profile name when it still holds the old one (so the next certificate doesn't repeat
  * the typo; owner's decision, Dec 12, 2026), the R2 delete of the cached PDF through the outbox, and an audit event
  * (ids only, never a name). Other certificates of the learner stay as issued. The new name is already normalized and
@@ -162,8 +178,7 @@ function versionConflict(currentVersion: number) {
 export async function fixCertificateName(options: FixCertificateNameOptions) {
   const { db, actorId, requestId, now, afterCommit, input } = options;
   const { certificateId, expectedVersion, fullName } = input;
-  const current = await findCertificateById({ db, id: certificateId });
-  if (!current) throw certificateNotFoundError();
+  const current = await findCertificateOfOwnCourse({ db, actorId, id: certificateId });
   if (current.version !== expectedVersion) throw versionConflict(current.version);
   if (current.fullName === fullName) return toFixNameResult(current);
 

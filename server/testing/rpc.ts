@@ -20,6 +20,10 @@ export interface TestContextOptions {
   files?: FileStore;
   loadCertificateFonts?: () => Promise<CertificateFonts>;
   siteOrigin?: string;
+  /** Defaults to closed, like a deployment that doesn't set it. */
+  authorApplicationsOpen?: boolean;
+  /** Defaults to accepting only the token "good". */
+  verifyTurnstile?: (token: string) => Promise<boolean>;
   waitUntil?: (promise: Promise<unknown>) => void;
 }
 
@@ -28,8 +32,22 @@ export function testContext(options: TestContextOptions): RpcContext {
   const outboxSenders = options.outboxSenders ?? { email: async () => {}, r2Delete: async () => {} };
   const files = options.files ?? createMemoryFileStore().store;
   const { loadCertificateFonts = loadTestFonts, siteOrigin = "https://test.example" } = options;
+  const { authorApplicationsOpen = false, verifyTurnstile = async (token: string) => token === "good" } = options;
   const auth = options.auth ?? createTestAuth({ db });
-  return { requestId: "test-request-id", actor, db, auth, outboxSenders, files, loadCertificateFonts, siteOrigin, pexelsApiKey: "", waitUntil };
+  return {
+    requestId: "test-request-id",
+    actor,
+    db,
+    auth,
+    outboxSenders,
+    files,
+    loadCertificateFonts,
+    siteOrigin,
+    pexelsApiKey: "",
+    authorApplicationsOpen,
+    verifyTurnstile,
+    waitUntil,
+  };
 }
 
 export interface CallRpcOptions {
