@@ -5,7 +5,7 @@ import type { CategoryView } from "#shared/contracts/category";
 import { categoryNameSchema, slugFromTitle, slugSchema, sortOrderSchema } from "#shared/courses";
 import { useConfirm } from "~/utils/confirm";
 import { useRpc } from "~/utils/rpc";
-import { useAuthorErrors } from "./useAuthorErrors";
+import { useAuthorErrors } from "~/features/authoring";
 
 // Categories: add, rename, reorder by number, delete. Each save sends the version it loaded.
 

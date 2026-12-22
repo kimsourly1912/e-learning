@@ -19,6 +19,11 @@ const DEV_SECRET = "dev-only-better-auth-secret-not-for-any-deployed-worker";
 // Cloudflare's published Turnstile test secret: always passes. Used only under `nuxt dev`.
 const DEV_TURNSTILE_SECRET = "1x0000000000000000000000000000000AA";
 
+/** The Turnstile secret, for Better Auth's endpoints and our own procedures. Empty outside dev when it isn't set. */
+export function turnstileSecret(event: H3Event) {
+  return useRuntimeConfig(event).turnstileSecretKey || (import.meta.dev ? DEV_TURNSTILE_SECRET : "");
+}
+
 const outboxSenders = createOutboxSenders({ dev: import.meta.dev });
 let instance: Auth | undefined;
 
@@ -54,7 +59,7 @@ export function getAuth(event: H3Event): Auth {
     secret,
     baseURL: config.public.siteUrl,
     google,
-    turnstileSecretKey: config.turnstileSecretKey || (dev ? DEV_TURNSTILE_SECRET : ""),
+    turnstileSecretKey: turnstileSecret(event),
     dev,
     queueEmail,
   });

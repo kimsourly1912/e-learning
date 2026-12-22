@@ -2,7 +2,7 @@ import { asc, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { auditEvents } from "#server/db/schema/audit";
 import { categories, courses, lessons, questions } from "#server/db/schema/courses";
-import { createTestDb } from "#server/testing/db";
+import { createAuthorTestDb } from "#server/testing/db";
 import { createMemoryFileStore } from "#server/testing/files";
 import type { Db } from "#server/utils/db";
 import { createCategory } from "#server/features/courses/categories.service";
@@ -19,7 +19,7 @@ import { authorContext, errorOf, NOW, PNG_BYTES } from "./fixtures";
 let db: Db;
 
 beforeEach(async () => {
-  ({ db } = await createTestDb());
+  ({ db } = await createAuthorTestDb());
 });
 
 function importZip(bytes: Uint8Array, files = createMemoryFileStore().store) {
@@ -51,7 +51,7 @@ describe("importCourse", () => {
     });
     expect(course?.coverKey).toMatch(new RegExp(`^covers/${result.courseId}/[0-9a-f-]{36}\\.png$`));
 
-    const view = await getCourseView({ db, id: result.courseId });
+    const view = await getCourseView({ db, actorId: "author-1", id: result.courseId });
     expect(view.sections.map((section) => [section.title, section.lessons.map((lesson) => [lesson.type, lesson.title, lesson.durationSeconds])])).toEqual([
       ["Getting started", [["document", "What is SQL?", 300], ["video", "Your first query", 480], ["quiz", "Check yourself", 300]]],
       ["Filtering", [["document", "WHERE", 420]]],
@@ -113,13 +113,13 @@ describe("importCourse", () => {
     const second = await importZip(sampleZip());
     expect(first.courseId).not.toBe(second.courseId);
     expect(await courseCount()).toBe(2);
-    expect((await getCourseView({ db, id: first.courseId })).version).toBe(1);
+    expect((await getCourseView({ db, actorId: "author-1", id: first.courseId })).version).toBe(1);
   });
 
   it("leaves the category empty when none matches, and says so", async () => {
     await createCategory({ ...authorContext(db), input: { name: "Web", slug: "web" } });
     const { courseId, notes } = await importZip(sampleZip());
-    expect((await getCourseView({ db, id: courseId })).categoryId).toBeNull();
+    expect((await getCourseView({ db, actorId: "author-1", id: courseId })).categoryId).toBeNull();
     expect(notes.unmatchedCategory).toBe("databases");
     expect(notes.publishProblems).toContain("CATEGORY_MISSING");
   });

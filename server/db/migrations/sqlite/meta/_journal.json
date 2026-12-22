@@ -141,6 +141,13 @@
       "when": 1797671491924,
       "tag": "0019_private_course_updates",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1797907592331,
+      "tag": "0020_many_authors",
+      "breakpoints": true
     }
   ]
 }

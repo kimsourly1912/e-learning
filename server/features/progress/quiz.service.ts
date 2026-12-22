@@ -16,10 +16,10 @@ import { insertQuizAttemptStatement } from "./quiz.repository";
 
 // Lesson quizzes (plan M9): unlimited tries, no time limit, graded on the server, 70% to pass, each question all or
 // nothing. The first pass completes the lesson and pays 20 points (quiz_first_pass) in the same batch as the try.
-// The user id always comes from the session actor. The author's preview is graded and saves nothing.
+// The user id always comes from the session actor. A course owner's preview is graded and saves nothing.
 
 /**
- * A visible quiz lesson the caller may take: the author's preview opens any of them; a learner needs a published
+ * A visible quiz lesson the caller may take: the course's owner previews it; anyone else needs a published
  * course, or an unpublished one they started. Anything else is 404 LESSON_NOT_FOUND, so nothing tells more. Returns
  * the learner whose tries are saved, or null for the preview.
  */
@@ -28,7 +28,7 @@ async function requireQuizLesson(options: { db: Db; actor: Actor; lessonId: stri
   const userId = requireUserId(actor);
   const [lesson] = await findPlayerLessons({ db, ids: [lessonId] });
   if (!lesson || lesson.type !== "quiz") throw lessonNotFoundError();
-  const learnerId = savingLearnerId(actor);
+  const learnerId = savingLearnerId({ actor, courseOwnerId: lesson.courseOwnerId });
   if (learnerId === null) return { lesson, learnerId };
   const started = (await findCourseProgress({ db, userId, courseId: lesson.courseId })) !== undefined;
   if (!mayRecordProgress({ courseStatus: lesson.courseStatus, started })) throw lessonNotFoundError();
@@ -101,7 +101,7 @@ export async function submitQuiz(options: SubmitQuizOptions): Promise<QuizResult
   if (passed && !alreadyDone) {
     steps.push(
       { statement: completeLessonStatement({ db, userId: learnerId, courseId, lessonId, via: "quiz", now }) },
-      ...pointAwardSteps({ db, actor, reason: "quiz_first_pass", itemKey: lessonId, now }),
+      ...pointAwardSteps({ db, actor, courseOwnerId: lesson.courseOwnerId, reason: "quiz_first_pass", itemKey: lessonId, now }),
     );
   }
   await runBatch({ db, steps });

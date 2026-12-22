@@ -30,7 +30,9 @@
         // Empty: no ads, strict CSP on every page. Set it to the AdSense publisher id to try ads and their CSP here.
         // NUXT_SEARCH_INDEXING is left out on purpose: staging sends noindex on every response.
         "NUXT_PUBLIC_ADSENSE_CLIENT": "",
-        "NUXT_PUBLIC_ADSENSE_SLOT": ""
+        "NUXT_PUBLIC_ADSENSE_SLOT": "",
+        // Author applications (M27). Stays "false" until M28's admin controls are live. Only "true" opens them.
+        "AUTHOR_APPLICATIONS_OPEN": "false"
       },
       // Must match server/scheduled-tasks.ts (checked by server/tests/scheduled-tasks.test.ts).
       "triggers": { "crons": ["*/5 * * * *"] },
@@ -52,7 +54,8 @@
       // server/middleware/20.rate-limit.ts. RPC: per user or client IP, generous. QUIZ: lesson quiz submits,
       // per learner (every try is stored). EXAM: exam answer saves, per learner and never per IP (decision 0030). AUTH: password and email endpoints, per client IP, strict; requests
       // are refused if it is missing. FORMAT: the public lesson format check (M18), per client IP, refused if missing. COURSE_FORMAT: the public
-      // course format check (M19), per client IP, 5 a minute, refused if missing.
+      // course format check (M19), per client IP, 5 a minute, refused if missing. APPLY: author applications (M27), per client IP,
+      // 5 a minute, refused if missing.
       "ratelimits": [
         {
           "name": "RATE_LIMIT_RPC",
@@ -93,6 +96,11 @@
           "name": "RATE_LIMIT_API",
           "namespace_id": "1008",
           "simple": { "limit": 20, "period": 60 }
+        },
+        {
+          "name": "RATE_LIMIT_APPLY",
+          "namespace_id": "1009",
+          "simple": { "limit": 5, "period": 60 }
         }
       ],
       // Cloudflare Email Sending (decision 0014): verification and password reset emails.
@@ -112,7 +120,9 @@
         "NUXT_SEARCH_INDEXING": "true",
         // The AdSense publisher id (ca-pub-...), once AdSense approves the site. Empty: no ads, strict CSP everywhere.
         "NUXT_PUBLIC_ADSENSE_CLIENT": "",
-        "NUXT_PUBLIC_ADSENSE_SLOT": ""
+        "NUXT_PUBLIC_ADSENSE_SLOT": "",
+        // Author applications (M27). Stays "false" until M28's admin controls are live. Only "true" opens them.
+        "AUTHOR_APPLICATIONS_OPEN": "false"
       },
       "triggers": { "crons": ["*/5 * * * *"] },
       "d1_databases": [
@@ -172,6 +182,11 @@
           "name": "RATE_LIMIT_API",
           "namespace_id": "2008",
           "simple": { "limit": 20, "period": 60 }
+        },
+        {
+          "name": "RATE_LIMIT_APPLY",
+          "namespace_id": "2009",
+          "simple": { "limit": 5, "period": 60 }
         }
       ],
       "send_email": [{ "name": "EMAIL" }]

@@ -115,7 +115,7 @@ test("done when: pass the exam, download the PDF, scan its QR and land on a vali
   await finishLessons(learner, second.lessonIds);
   await learner.goto(`${HOST}${examPathOf(second.courseId)}`);
   await expect(learner.getByTestId("exam-certificate-name")).toContainText("Sok Dra");
-  await expect(learner.getByTestId("exam-name-locked")).toContainText("Ask the author to fix a typo");
+  await expect(learner.getByTestId("exam-name-locked")).toContainText("Ask the course's author to fix a typo");
   await expect(learner.getByRole("button", { name: "Change" })).toHaveCount(0);
   const profile = await rpcAs(learner, HOST).profile.get();
   await expect(rpcAs(learner, HOST).profile.update({ expectedVersion: profile.version, certificateName: "Sok Dara" })).rejects.toMatchObject({ code: "CERTIFICATE_NAME_LOCKED" });

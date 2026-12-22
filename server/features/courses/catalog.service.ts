@@ -1,6 +1,7 @@
 import type { CatalogListInput } from "#shared/contracts/catalog";
 import type { Db } from "#server/utils/db";
 import type { FileStore } from "#server/utils/file-store";
+import { getPublicNames } from "#server/features/authors";
 import { toCatalogCategoryView, toCatalogCourseView, toPublicCourseView, toPublicLessonPageView } from "./catalog.mappers";
 import { courseHref, parsePlayerLessonPath, parsePublicLessonPath, playerLessonPath, publicLessonPath } from "#shared/utils/lesson-pages";
 import {
@@ -38,12 +39,18 @@ export async function listCatalog(options: ListCatalogOptions) {
     listPublishedCourseRows({ db, categorySlug: input.category, search }),
     listVisibleLessonTotals(db),
   ]);
+  const names = await getPublicNames({ db, userIds: courseRows.map((course) => course.ownerId) });
   const totalsByCourse = new Map(totals.map((row) => [row.courseId, row]));
   return {
     categories: categoryRows.map(toCatalogCategoryView),
     courses: courseRows.map((course) => {
       const total = totalsByCourse.get(course.id);
-      return toCatalogCourseView({ course, lessonCount: total?.lessonCount ?? 0, estimatedSeconds: total?.estimatedSeconds ?? 0 });
+      return toCatalogCourseView({
+        course,
+        authorName: names.get(course.ownerId) ?? null,
+        lessonCount: total?.lessonCount ?? 0,
+        estimatedSeconds: total?.estimatedSeconds ?? 0,
+      });
     }),
   };
 }
@@ -57,8 +64,11 @@ export async function getPublicCourse(options: { db: Db; id: string }) {
   const { db, id } = options;
   const course = await findPublishedCourse({ db, id });
   if (!course) throw courseNotFoundError();
-  const lessons = await listVisibleLessonsOfCourse({ db, courseId: course.id });
-  return toPublicCourseView({ course, outline: buildOutline(lessons) });
+  const [lessons, names] = await Promise.all([
+    listVisibleLessonsOfCourse({ db, courseId: course.id }),
+    getPublicNames({ db, userIds: [course.ownerId] }),
+  ]);
+  return toPublicCourseView({ course, authorName: names.get(course.ownerId) ?? null, outline: buildOutline(lessons) });
 }
 
 export interface GetPublicLessonOptions {

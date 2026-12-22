@@ -8,7 +8,7 @@ import { parseLessonFile } from "#shared/documents/lesson-file";
 import { POLICIES } from "#server/auth/policies";
 import { createRpcHandler } from "#server/orpc/handler";
 import { router } from "#server/orpc/router";
-import { createTestDb } from "#server/testing/db";
+import { createAuthorTestDb } from "#server/testing/db";
 import { createMemoryFileStore } from "#server/testing/files";
 import { testContext } from "#server/testing/rpc";
 import type { Db } from "#server/utils/db";
@@ -18,11 +18,13 @@ import { buildPublishableCourse, PDF_BYTES, PNG_BYTES } from "./fixtures";
 
 // The author area through the real router and the app's own oRPC client, files included (multipart).
 
-const owner = { kind: "user", userId: "author-1", emailVerified: true, isAuthor: true } as const;
+/** The category list is the admin's (M27). */
+const siteAdmin = { kind: "user", userId: "admin-1", emailVerified: true, isAdmin: true, isAuthor: false } as const;
+const owner = { kind: "user", userId: "author-1", emailVerified: true, isAdmin: false, isAuthor: true } as const;
 let db: Db;
 
 beforeEach(async () => {
-  ({ db } = await createTestDb());
+  ({ db } = await createAuthorTestDb());
 });
 
 function clientFor(files = createMemoryFileStore(), actor: Parameters<typeof testContext>[0]["actor"] = owner) {
@@ -77,7 +79,7 @@ describe("author procedures over RPC", () => {
     });
     expect(await client.lesson.update({ ...input, documentBody: "# Select\n" })).toMatchObject({ documentBody: "## Select\n", version: 2 });
 
-    const learner = { kind: "user", userId: "learner-1", emailVerified: true, isAuthor: false } as const;
+    const learner = { kind: "user", userId: "learner-1", emailVerified: true, isAdmin: false, isAuthor: false } as const;
     await expect(clientFor(createMemoryFileStore(), learner).client.lesson.previewDocument({ id: lesson.id, documentBody: "x" }))
       .rejects.toMatchObject({ status: 403 });
   });
@@ -145,7 +147,8 @@ describe("author procedures over RPC", () => {
 
   it("writes quiz and exam questions and publishes, then unpublishes (M5 done check)", async () => {
     const { client } = clientFor();
-    const category = await client.category.create({ name: "Data", slug: "data" });
+    await expect(client.category.create({ name: "Data", slug: "data" })).rejects.toMatchObject({ code: "FORBIDDEN", status: 403 });
+    const category = await clientFor(createMemoryFileStore(), siteAdmin).client.category.create({ name: "Data", slug: "data" });
     const course = await client.course.create({ title: "Intro to SQL" });
     const withSection = await client.section.create({ courseId: course.id, title: "Basics" });
     const section = withSection.sections[0]!;
@@ -194,7 +197,7 @@ describe("course.import over RPC (M19)", () => {
   });
 
   it("refuses learners and visitors by policy (course.import: author)", async () => {
-    const learner = { kind: "user", userId: "learner-1", emailVerified: true, isAuthor: false } as const;
+    const learner = { kind: "user", userId: "learner-1", emailVerified: true, isAdmin: false, isAuthor: false } as const;
     await expect(clientFor(createMemoryFileStore(), learner).client.course.import({ file: zipFile(sampleZip()) })).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(clientFor(createMemoryFileStore(), { kind: "visitor" }).client.course.import({ file: zipFile(sampleZip()) }))
       .rejects.toMatchObject({ code: "UNAUTHENTICATED" });
@@ -232,7 +235,7 @@ describe("course.replaceFromFile over RPC (M22)", () => {
     await expect(client.course.replaceFromFile({ id: courseId, expectedVersion: 1, file: zipFile(sampleZip()) }))
       .rejects.toMatchObject({ code: "VERSION_CONFLICT", status: 409, data: { currentVersion: first.version } });
 
-    const learner = { kind: "user", userId: "learner-1", emailVerified: true, isAuthor: false } as const;
+    const learner = { kind: "user", userId: "learner-1", emailVerified: true, isAdmin: false, isAuthor: false } as const;
     await expect(clientFor(createMemoryFileStore(), learner).client.course.replaceFromFile({ id: courseId, expectedVersion: 1, file: zipFile(sampleZip()) }))
       .rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(clientFor(createMemoryFileStore(), { kind: "visitor" }).client.course.replaceFromFile({ id: courseId, expectedVersion: 1, file: zipFile(sampleZip()) }))

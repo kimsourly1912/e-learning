@@ -38,6 +38,9 @@ export default defineConfig({
           name: "d1",
           environment: "node",
           include: ["server/**/tests/**/*.d1.test.ts"],
+          // Building one published course takes 2 to 4 s here, too near the 5 s default on a busy CI machine. A test about
+          // speed measures its own time.
+          testTimeout: 30_000,
         },
         resolve: { alias },
       },

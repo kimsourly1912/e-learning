@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { createTestDb } from "#server/testing/db";
+import { createAuthorTestDb } from "#server/testing/db";
 import { createMemoryFileStore } from "#server/testing/files";
 import type { Db } from "#server/utils/db";
 import { loadDocumentTree } from "#server/features/courses/document.service";
@@ -9,7 +9,7 @@ import { authorContext, buildCourse, errorOf } from "./fixtures";
 let db: Db;
 
 beforeEach(async () => {
-  ({ db } = await createTestDb());
+  ({ db } = await createAuthorTestDb());
 });
 
 const LESSON = "0190a3b2-1c2d-7e3f-8a4b-5c6d7e8f9a0b";
@@ -52,7 +52,7 @@ describe("loadDocumentTree", () => {
 describe("previewLessonDocument", () => {
   it("returns the tree and every problem, and stores nothing", async () => {
     const { documentId } = await buildCourse(db);
-    const preview = await previewLessonDocument({ db, input: { id: documentId, documentBody: "## Hi\n\n::chart\n::\n\n```python\nx\n```\n" } });
+    const preview = await previewLessonDocument({ db, actorId: "author-1", input: { id: documentId, documentBody: "## Hi\n\n::chart\n::\n\n```python\nx\n```\n" } });
     expect(preview.tree.nodes[0]).toEqual(["h2", { id: "section-hi" }, "Hi"]);
     expect(preview.problems.map((problem) => problem.code).sort()).toEqual(["CODE_LANGUAGE_NOT_ALLOWED", "ELEMENT_NOT_ALLOWED"]);
     // The lesson didn't change.
@@ -62,7 +62,7 @@ describe("previewLessonDocument", () => {
 
   it("refuses a lesson that isn't a document, and a body over the limit", async () => {
     const { documentId, videoId } = await buildCourse(db);
-    expect(await errorOf(previewLessonDocument({ db, input: { id: videoId, documentBody: "x" } }))).toMatchObject({ code: "LESSON_FIELDS_DONT_FIT" });
-    expect(await errorOf(previewLessonDocument({ db, input: { id: documentId, documentBody: "a".repeat(100_001) } }))).toMatchObject({ code: "DOCUMENT_TOO_LARGE" });
+    expect(await errorOf(previewLessonDocument({ db, actorId: "author-1", input: { id: videoId, documentBody: "x" } }))).toMatchObject({ code: "LESSON_FIELDS_DONT_FIT" });
+    expect(await errorOf(previewLessonDocument({ db, actorId: "author-1", input: { id: documentId, documentBody: "a".repeat(100_001) } }))).toMatchObject({ code: "DOCUMENT_TOO_LARGE" });
   });
 });

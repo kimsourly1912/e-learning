@@ -85,6 +85,22 @@ Local D1 proves the largest import commits in one batch; only staging shows the 
 3. Import a zip of about 9 MB with a few real photos (a phone photo is often over 2 MB: resize some to under 2 MB).
    Confirm the draft opens and the images show. Delete the draft.
 
+## M27 staging checks (the owner)
+
+`AUTHOR_APPLICATIONS_OPEN` is `"false"` on staging until M28, so staging can't send a request: CI's `many-authors.spec.ts`
+covers apply, approve and reject.
+
+1. Make yourself the admin: `pnpm admin:grant --env staging --email <your address>`. Reload: the header shows Admin and
+   Author area, your old courses are still in `/author`, and they show your public name (set it on `/author/profile`)
+   on the catalog, the course page and a certificate's verify page.
+2. Open `/admin`. Make a second account with a verified email an author under **Make an author**. Signed in as it: no
+   Admin link, `/author` lists none of your courses, and the address of one of yours says it no longer exists.
+3. As a third account (a learner): `/admin` says "This page is for admins only.", and `/become-an-author` says
+   applications are closed. The header has no Become an author link.
+4. `/admin/categories` adds and renames a category; `/author/reports` moves to `/admin/reports`.
+5. As the admin and author account, at about 768 px and on a phone: the header links don't overlap, and the menu holds
+   the ones that don't fit.
+
 ## Test layers
 
 | Layer | Where | What it covers | From |
@@ -101,7 +117,9 @@ Local D1 proves the largest import commits in one batch; only staging shows the 
 | oRPC | `server/orpc/tests/rpc.test.ts` | Default deny, unknown policy, policy before validation, error shape, the real router's policies (`callRpc` in `server/testing/rpc.ts`) | M2 |
 | Config | `server/tests/scheduled-tasks.test.ts`, `test/unit/worker-config.test.ts` | `SCHEDULED_TASKS` crons match `wrangler.jsonc` for every environment; the deploy checks catch placeholders, indexing outside production and a backup Worker on another database or bucket; production has staging's limits on its own namespaces | M2 |
 | Backups | `server/backup/tests/` | Dump literals, long values built in pieces under D1's 100 KB statement limit, encryption round trip and tamper checks, 30-day pruning (also when the backup fails); `restore.d1.test.ts` restores a backup into an empty local D1 and compares every table, row, index, view and trigger | M14 |
-| Auth | `server/auth/tests/auth.test.ts` | Better Auth on SQLite: sign-up, `is_author` can't be set, absolute session limit, Turnstile, profile hook | M3 |
+| Auth | `server/auth/tests/auth.test.ts` | Better Auth on SQLite: sign-up, `is_admin` and `author_status` can't be set, absolute session limit, Turnstile, profile hook | M3 |
+| Ownership | `server/features/courses/tests/course-ownership.rpc.test.ts` | Every author procedure, called by a second author with the first author's ids, answers 404 and writes nothing; a new author procedure must join the list (M27) | M27 |
+| Admin grant | `server/auth/tests/admin-grant.test.ts` | The SQL of `pnpm admin:grant`; nothing reads `user.is_author`; only the dev seed writes `is_admin` from app code | M27 |
 | Components | `app/**/tests/*.test.ts` | Vue components mounted in the Nuxt environment (`mountSuspended`) | M3 |
 | End to end | `test/e2e/` | Playwright on the built Worker: no CSP violations, headers, API, origin check, auth pages, account flow, the author flow with a stale-tab 409 (`author.spec.ts`), files route sign-in, reload after a stale chunk (`chunk-reload.spec.ts`), build and publish a course with quiz and exam questions, then unpublish it (`publish.spec.ts`), a visitor finds a published course by category and title and never a draft (`catalog.spec.ts`), the lesson player: a learner's video completes from heartbeats, a visitor's prompts and carryover after sign-in, the player CSP (`learn.spec.ts`), a quiz failed then passed (`quiz.spec.ts`), an exam try failed with section scores then passed with exactly one certificate row (`exam.spec.ts`), a learner passes, downloads the PDF, the QR in it opens a valid verify page with `noindex`, an unknown id is a 404, another learner can't download, the name is locked, and the author fixes a typo from the verify link (`certificate.spec.ts`), the signed-in summary: a visitor is signed out, a learner gets their own progress and points, never cached (`me-summary.spec.ts`), the visual lesson editor: every block opens, edits and saves; a lesson that doesn't round-trip opens as Markdown with its reason; stale tab 409; every slash item saves; problems on their block; paste, shortcuts, bubble toolbar, drag handle, image upload; no learner page loads the editor (`visual-editor.spec.ts`) | M2 |
 

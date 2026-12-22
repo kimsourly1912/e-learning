@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { LIVE_CONTENT } from "#server/features/courses/content-target";
-import { createTestDb } from "#server/testing/db";
+import { createAuthorTestDb } from "#server/testing/db";
 import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { Db, Statement } from "#server/utils/db";
 import { deleteCategoryStatement, updateCategoryStatement } from "#server/features/courses/categories.repository";
@@ -30,7 +30,7 @@ import { authorContext, buildCourse, NOW } from "#server/features/courses/tests/
 let db: Db;
 
 beforeEach(async () => {
-  ({ db } = await createTestDb());
+  ({ db } = await createAuthorTestDb());
 });
 
 async function changesNothing(statement: Statement) {

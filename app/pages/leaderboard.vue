@@ -49,7 +49,7 @@ function onReported(nickname: string) {
 }
 
 function onSent() {
-  toast.add({ title: "Thanks. The author will review it.", color: "success" });
+  toast.add({ title: "Thanks. An admin will review it.", color: "success" });
 }
 </script>
 

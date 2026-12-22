@@ -18,7 +18,7 @@ const T0 = Date.parse("2026-12-11T03:00:00Z");
 const AUTHOR_ID = "reports-author";
 
 function actorOf(userId: string): Actor {
-  return { kind: "user", userId, emailVerified: true, isAuthor: false };
+  return { kind: "user", userId, emailVerified: true, isAdmin: false, isAuthor: false };
 }
 
 export function defineReportTests(getDb: () => Db) {

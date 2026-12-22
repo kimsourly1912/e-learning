@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { addLessonImageFromLink } from "#server/features/courses/lessons.service";
-import { createTestDb } from "#server/testing/db";
+import { createAuthorTestDb } from "#server/testing/db";
 import { createMemoryFileStore } from "#server/testing/files";
 import type { Db } from "#server/utils/db";
 import { LESSON_IMAGE_MAX_BYTES } from "#shared/courses";
@@ -41,7 +41,7 @@ describe("which links the server opens", () => {
 describe("lesson.addImageFromLink", () => {
   let db: Db;
   beforeEach(async () => {
-    ({ db } = await createTestDb());
+    ({ db } = await createAuthorTestDb());
   });
 
   async function add(answers: (Response | Error)[], url = "https://example.com/a.png") {

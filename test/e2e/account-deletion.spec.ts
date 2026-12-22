@@ -116,7 +116,7 @@ test("the author sees the stats page; a learner and a visitor are refused", asyn
 
   // A learner on the page gets the message, and the API answers 403.
   await learner.goto(`${HOST}/author/stats`);
-  await expect(learner.getByText("This area is for the course author only.")).toBeVisible();
+  await expect(learner.getByText("This area is for authors only.")).toBeVisible();
   await expect(rpcAs(learner, HOST).stats.overview()).rejects.toMatchObject({ code: "FORBIDDEN", status: 403 });
   expect(authorProblems).toEqual([]);
   await learnerContext.close();

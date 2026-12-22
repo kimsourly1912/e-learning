@@ -10,6 +10,7 @@ import { buildLearnerCourse } from "#server/features/progress/tests/fixtures";
 import { session, user } from "#server/db/schema/auth";
 import type { EmailPayload } from "#server/features/outbox";
 import { createTestDb } from "#server/testing/db";
+import { insertTestAuthor } from "#server/testing/users";
 import type { Db } from "#server/utils/db";
 import { createMemoryFileStore } from "#server/testing/files";
 
@@ -94,7 +95,7 @@ describe("sign-up", () => {
   it("makes the user, their profile and a verification email; the user is not an author", async () => {
     const headers = await signUp();
     const actor = await actorFromHeaders({ auth, headers, now: Date.now() });
-    expect(actor).toMatchObject({ kind: "user", emailVerified: false, isAuthor: false });
+    expect(actor).toMatchObject({ kind: "user", emailVerified: false, isAdmin: false, isAuthor: false });
 
     const profile = await db.select().from(profiles).get();
     expect(profile?.nickname).toMatch(/^Learner\d{4}$/);
@@ -104,24 +105,28 @@ describe("sign-up", () => {
     expect(emails[0]?.text).toContain(`${BASE_URL}/api/auth/verify-email?token=`);
   });
 
-  it("is_author can't be set by sign-up", async () => {
+  it("is_admin and author_status can't be set by sign-up", async () => {
     // Better Auth 1.7 drops an input: false field: the account is made, without the flag.
-    const headers = await signUp("sneaky@example.com", { isAuthor: true });
-    const row = await db.select({ isAuthor: user.isAuthor }).from(user).where(eq(user.email, "sneaky@example.com")).get();
-    expect(row).toEqual({ isAuthor: false });
-    expect(await actorFromHeaders({ auth, headers, now: Date.now() })).toMatchObject({ kind: "user", isAuthor: false });
+    const headers = await signUp("sneaky@example.com", { isAdmin: true, authorStatus: "active", is_admin: 1, isAuthor: true });
+    const row = await db.select({ isAdmin: user.isAdmin, authorStatus: user.authorStatus }).from(user).where(eq(user.email, "sneaky@example.com")).get();
+    expect(row).toEqual({ isAdmin: false, authorStatus: "none" });
+    expect(await actorFromHeaders({ auth, headers, now: Date.now() })).toMatchObject({ kind: "user", isAdmin: false, isAuthor: false });
   });
 
-  it("is_author set by hand in the database gives author access", async () => {
+  it("author_status and is_admin on the user row give their access on the next request", async () => {
     const headers = await signUp();
-    await db.update(user).set({ isAuthor: true });
-    expect(await actorFromHeaders({ auth, headers, now: Date.now() })).toMatchObject({ isAuthor: true });
+    expect(await actorFromHeaders({ auth, headers, now: Date.now() })).toMatchObject({ isAdmin: false, isAuthor: false, canApplyAsAuthor: true });
+    await db.update(user).set({ authorStatus: "active" });
+    expect(await actorFromHeaders({ auth, headers, now: Date.now() })).toMatchObject({ isAdmin: false, isAuthor: true, canApplyAsAuthor: false });
+    await db.update(user).set({ authorStatus: "revoked", isAdmin: true });
+    expect(await actorFromHeaders({ auth, headers, now: Date.now() })).toMatchObject({ isAdmin: true, isAuthor: false, canApplyAsAuthor: false });
   });
 
   it("verifying the email pays the lesson finished before it, once, with no streak day", async () => {
     const headers = await signUp();
     const actor = await actorFromHeaders({ auth, headers, now: Date.now() });
     if (actor.kind !== "user") throw new Error("expected a user");
+    await insertTestAuthor({ db });
     const course = await buildLearnerCourse(db, { key: "verify-replay" });
     await openLesson({ files: createMemoryFileStore().store, db, actor, courseId: course.courseId, lessonId: course.documentId, now: Date.now() });
     await completeDocument({ db, actor, lessonId: course.documentId, now: Date.now() });
@@ -222,11 +227,11 @@ describe("absolute limit on every auth endpoint", () => {
     expect(await db.select().from(session).all()).toHaveLength(0);
   });
 
-  it("update-user refuses is_author and leaves the flag off", async () => {
+  it("update-user refuses is_admin and author_status and leaves them off", async () => {
     const cookies = await signUp();
-    const response = await authRequest("/update-user", cookies, { method: "POST", body: { isAuthor: true } });
+    const response = await authRequest("/update-user", cookies, { method: "POST", body: { isAdmin: true, authorStatus: "active" } });
     expect(response.status).toBe(400);
-    expect(await db.select({ isAuthor: user.isAuthor }).from(user).get()).toEqual({ isAuthor: false });
+    expect(await db.select({ isAdmin: user.isAdmin, authorStatus: user.authorStatus }).from(user).get()).toEqual({ isAdmin: false, authorStatus: "none" });
   });
 });
 

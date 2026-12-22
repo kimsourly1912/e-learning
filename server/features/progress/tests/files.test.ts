@@ -4,7 +4,9 @@ import { getLesson, updateLesson, uploadLessonImage, uploadLessonPdf } from "#se
 import { PDF_BYTES, PNG_BYTES, authorContext, changeLiveCourse, fileOf } from "#server/features/courses/tests/fixtures";
 import { mayReadCourseFiles } from "#server/features/progress";
 import { openLesson } from "#server/features/progress/progress.service";
-import { createTestDb } from "#server/testing/db";
+import { fileAccess } from "#server/http/file-access";
+import { insertTestAuthor } from "#server/testing/users";
+import { createAuthorTestDb } from "#server/testing/db";
 import { createMemoryFileStore } from "#server/testing/files";
 import type { Db } from "#server/utils/db";
 import { AUTHOR, buildLearnerCourse, newLearner, T0, unpublish, VISITOR } from "./fixtures";
@@ -18,7 +20,7 @@ let course: BuiltCourse;
 const { store } = createMemoryFileStore();
 
 beforeEach(async () => {
-  ({ db } = await createTestDb());
+  ({ db } = await createAuthorTestDb());
   course = await buildLearnerCourse(db, { key: "files-course" });
 });
 
@@ -34,7 +36,7 @@ async function imageInDocument(options: { saved: boolean }) {
   await changeLiveCourse(db, course.courseId, async () => {
     ({ src } = await uploadLessonImage({ ...context, files: store, input: { id: course.documentId, file: fileOf(PNG_BYTES, "a.png", "image/png") } }));
     if (options.saved) {
-      const lesson = await getLesson({ db, id: course.documentId });
+      const lesson = await getLesson({ db, actorId: "author-1", id: course.documentId });
       await updateLesson({
         ...context,
         files: store,
@@ -44,6 +46,27 @@ async function imageInDocument(options: { saved: boolean }) {
   });
   return src;
 }
+
+describe("who the /files route lets in (M27)", () => {
+  it("gives a file kept for the owner to nobody else: 401 a visitor, 403 a learner, 404 another author or an admin", async () => {
+    const src = await imageInDocument({ saved: false });
+    const stored = await findStoredFile({ db, ...partsOf(src) });
+    expect(stored).toMatchObject({ isPublic: false, courseOwnerId: "author-1" });
+    await insertTestAuthor({ db, id: "author-2" });
+    const learner = await newLearner(db, "reader");
+    const other = { kind: "user", userId: "author-2", emailVerified: true, isAdmin: true, isAuthor: true } as const;
+    const answers = await Promise.all([AUTHOR, other, learner, VISITOR].map((actor) => fileAccess({ db, actor, stored: stored! })));
+    expect(answers).toEqual(["allow", "not_found", "forbidden", "unauthenticated"]);
+    // A file that doesn't exist: the other author can't tell the two apart.
+    expect(await fileAccess({ db, actor: other, stored: null })).toBe("not_found");
+    expect(await fileAccess({ db, actor: AUTHOR, stored: null })).toBe("not_found");
+  });
+
+  it("lets anyone read an image a published course shows", async () => {
+    const stored = await findStoredFile({ db, ...partsOf(await imageInDocument({ saved: true })) });
+    expect(await fileAccess({ db, actor: VISITOR, stored: stored! })).toBe("allow");
+  });
+});
 
 describe("lesson files for learners", () => {
   it("makes an image the saved document of a published course shows public (M16), visitors included", async () => {
@@ -61,10 +84,10 @@ describe("lesson files for learners", () => {
     expect(await findStoredFile({ db, ...partsOf(src) })).toMatchObject({ learnerCourse: null });
 
     await changeLiveCourse(db, course.courseId, async () => {
-      const lesson = await getLesson({ db, id: course.documentId });
+      const lesson = await getLesson({ db, actorId: "author-1", id: course.documentId });
       await uploadLessonPdf({ ...authorContext(db), files: store, input: { id: course.documentId, expectedVersion: lesson.version, file: fileOf(PDF_BYTES, "a.pdf", "application/pdf") } });
     });
-    const pdfKey = (await getLesson({ db, id: course.documentId })).pdfUrl;
+    const pdfKey = (await getLesson({ db, actorId: "author-1", id: course.documentId })).pdfUrl;
     expect(pdfKey).toBeTruthy();
     expect(await findStoredFile({ db, ...partsOf(pdfKey!) })).toMatchObject({ isPublic: false, learnerCourse: null });
   });

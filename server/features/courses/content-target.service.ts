@@ -16,6 +16,9 @@ import { findSection } from "./sections.repository";
 // Which content an author edit or read uses (M23, decision 0059). A draft is edited in the live tables, as before. A
 // course that has left draft is edited only through its open update; with none, every edit is 409 UPDATE_NOT_STARTED.
 // Author reads show the update while one is open, else the live course.
+//
+// This is also where ownership is decided (M27, decision 0067): the course is found only together with its owner, so
+// someone else's course answers exactly what a missing one does.
 
 export interface CourseTarget {
   content: ContentTarget;
@@ -24,17 +27,27 @@ export interface CourseTarget {
   update: CourseUpdateRow | null;
 }
 
-/** Where an author write to this course goes. 404 COURSE_NOT_FOUND; 409 UPDATE_NOT_STARTED for a course without one. */
-export async function editTargetOf(options: { db: Db; courseId: string }): Promise<CourseTarget> {
+export interface ReadTargetOptions {
+  db: Db;
+  /** The author acting: the session's user id, or the API key's. */
+  actorId: string;
+  courseId: string;
+}
+
+/** Where an author write to this course goes. 404 COURSE_NOT_FOUND, also for another author's; 409 UPDATE_NOT_STARTED for a course without one. */
+export async function editTargetOf(options: ReadTargetOptions): Promise<CourseTarget> {
   const target = await readTargetOf(options);
   if (target.course.status !== "draft" && !target.update) throw updateNotStartedError();
   return target;
 }
 
-/** Where an author read of this course comes from: its open update, else the live course. 404 COURSE_NOT_FOUND. */
-export async function readTargetOf(options: { db: Db; courseId: string }): Promise<CourseTarget> {
-  const { db, courseId } = options;
-  const course = await findCourse({ db, id: courseId });
+/**
+ * Where an author read of this course comes from: its open update, else the live course. 404 COURSE_NOT_FOUND, also for
+ * another author's course.
+ */
+export async function readTargetOf(options: ReadTargetOptions): Promise<CourseTarget> {
+  const { db, actorId, courseId } = options;
+  const course = await findCourse({ db, id: courseId, ownerId: actorId });
   if (!course) throw courseNotFoundError();
   if (course.status === "draft") return { content: LIVE_CONTENT, course, update: null };
   const update = await findCourseUpdate({ db, courseId });
@@ -45,15 +58,16 @@ type ContentKind = "section" | "lesson" | "question";
 
 /**
  * The course of a section, lesson or question by its id, found in the live tables or in an update (a row added inside
- * an update exists only there). Undefined when neither has it.
+ * an update exists only there). Undefined when neither has it, or when the course is another author's: the caller then
+ * answers its usual "not found", so an id tells nothing.
  */
-export async function courseIdOf(options: { db: Db; kind: ContentKind; id: string }) {
-  const { db, kind, id } = options;
+export async function courseIdOf(options: { db: Db; actorId: string; kind: ContentKind; id: string }) {
+  const { db, actorId, kind, id } = options;
   for (const target of [LIVE_CONTENT, UPDATE_CONTENT]) {
     const row = kind === "section"
       ? await findSection({ db, target, id })
       : kind === "lesson" ? await findLesson({ db, target, id }) : await findQuestion({ db, target, id });
-    if (row) return row.courseId;
+    if (row) return (await findCourse({ db, id: row.courseId, ownerId: actorId }))?.id;
   }
   return undefined;
 }

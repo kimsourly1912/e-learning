@@ -1,9 +1,11 @@
-// Dev server data: one author, one learner and the mock courses. Run by `pnpm dev:seed` (server/dev/seed-task.ts,
+// Dev server data: an admin who is also an author, a second author, an applicant with a waiting request, a learner, and
+// the mock courses (the first author's). Run by `pnpm dev:seed` (server/dev/seed-task.ts,
 // registered for `nuxt dev` only, so none of this is in a deployed Worker). Safe to run again: the accounts go back
 // to their known state and courses that exist are left alone.
 import { hashPassword } from "better-auth/crypto";
 import { and, eq } from "drizzle-orm";
 import { account, session, user } from "#server/db/schema/auth";
+import { authorApplications, authorProfiles } from "#server/db/schema/authors";
 import { createCategory, listCategories } from "#server/features/courses/categories.service";
 import { createCourse, getCourseView, listCourses, publishCourse, updateCourse } from "#server/features/courses/courses.service";
 import type { AuthorContext } from "#server/features/courses/courses.types";
@@ -22,8 +24,10 @@ import type { MockCourse } from "./mock-courses";
 export const DEV_PASSWORD = "test123456";
 
 export const DEV_ACCOUNTS = [
-  { role: "author", email: "author@gmail.com", name: "Dev Author", isAuthor: true },
-  { role: "learner", email: "learner@gmail.com", name: "Dev Learner", isAuthor: false },
+  { role: "admin and author", email: "author@gmail.com", name: "Dev Author", isAdmin: true, authorStatus: "active", applies: false },
+  { role: "second author", email: "author2@gmail.com", name: "Second Author", isAdmin: false, authorStatus: "active", applies: false },
+  { role: "applicant", email: "applicant@gmail.com", name: "Dev Applicant", isAdmin: false, authorStatus: "none", applies: true },
+  { role: "learner", email: "learner@gmail.com", name: "Dev Learner", isAdmin: false, authorStatus: "none", applies: false },
 ] as const;
 
 interface ResetAccountOptions {
@@ -32,10 +36,13 @@ interface ResetAccountOptions {
   now: number;
 }
 
-/** Makes the account or puts it back: verified email, the dev password, its role, signed out. */
+/**
+ * Makes the account or puts it back: verified email, the dev password, its role, its author profile or waiting request,
+ * signed out.
+ */
 async function resetAccount(options: ResetAccountOptions) {
   const { db, spec, now } = options;
-  const { email, name, isAuthor } = spec;
+  const { email, name, isAdmin, authorStatus, applies } = spec;
   const at = new Date(now);
   const [existing] = await db.select({ id: user.id }).from(user).where(eq(user.email, email));
   const userId = existing?.id ?? newId();
@@ -43,13 +50,21 @@ async function resetAccount(options: ResetAccountOptions) {
 
   await db.batch([
     db.insert(user)
-      .values({ id: userId, name, email, emailVerified: true, isAuthor, createdAt: at, updatedAt: at })
-      .onConflictDoUpdate({ target: user.id, set: { emailVerified: true, isAuthor, updatedAt: at } }),
+      .values({ id: userId, name, email, emailVerified: true, isAdmin, authorStatus, createdAt: at, updatedAt: at })
+      .onConflictDoUpdate({ target: user.id, set: { emailVerified: true, isAdmin, authorStatus, updatedAt: at } }),
     db.delete(account).where(and(eq(account.userId, userId), eq(account.providerId, "credential"))),
     db.insert(account)
       .values({ id: newId(), accountId: userId, providerId: "credential", userId, password, createdAt: at, updatedAt: at }),
     db.delete(session).where(eq(session.userId, userId)),
+    db.delete(authorApplications).where(eq(authorApplications.userId, userId)),
+    db.delete(authorProfiles).where(eq(authorProfiles.userId, userId)),
   ]);
+  if (authorStatus === "active") await db.insert(authorProfiles).values({ userId, publicName: name, updatedAt: now });
+  if (applies) {
+    await db.insert(authorApplications).values({
+      id: newId(), userId, publicName: name, teaches: "Basic English for work, in short videos.", sampleUrl: "https://example.com/lesson", createdAt: now, updatedAt: now,
+    });
+  }
 
   // The learner needs a certificate name before the first certificate; it can't be changed after one.
   const profile = await getMyProfile({ db, userId, now });
@@ -69,7 +84,7 @@ async function seedCourse(options: SeedCourseOptions) {
   const { context, spec } = options;
   const { db } = context;
   const { title, summary, description } = spec;
-  const existing = (await listCourses({ db })).find((course) => course.title === title);
+  const existing = (await listCourses(context)).find((course) => course.title === title);
   if (existing) return { id: existing.id, title, href: courseHref(existing.id), created: false };
 
   const category = (await listCategories({ db })).find((found) => found.slug === spec.category.slug)
@@ -102,7 +117,7 @@ async function seedCourse(options: SeedCourseOptions) {
     }
   }
 
-  const current = await getCourseView({ db, id: course.id });
+  const current = await getCourseView({ ...context, id: course.id });
   const saved = await updateCourse({
     ...context,
     input: { id: course.id, expectedVersion: current.version, title, summary, description, categoryId: category.id, examQuestionsPerTry: 10, examEnabled: true },

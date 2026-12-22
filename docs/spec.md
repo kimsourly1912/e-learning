@@ -30,13 +30,18 @@ Version 1 is a free, English-only learning site for public learners, mainly in C
 
 ## Roles
 
-There are three roles, and only one person (you) holds the author role.
+**Changed Dec 22 (M27):** the site is a platform with many authors ([decision 0067](decisions/0067-many-authors-and-platform-admin.md)).
+One account can hold more than one role: the owner of the site is the admin and also an author.
 
 | Role | Who | What they can do |
 | --- | --- | --- |
 | Visitor | Anyone not signed in | Browse the catalog and course pages, watch lesson videos, and open a certificate's verify page. Everything else needs an account (see Visitors and sign-up). |
 | Learner | Anyone with an account | Study lessons, take quizzes and final exams, earn points and badges, show on the leaderboard (unless hidden), get certificates, manage their profile and nickname. |
-| Author (admin) | You only | Create, edit, publish and unpublish courses, sections, lessons, quizzes and exams. Manage exam question pools. Review nickname reports. See basic stats. |
+| Author | A learner the admin approved | Everything a learner can do. Also create, edit, publish and unpublish **their own** courses, with their sections, lessons, quizzes and exams, and see basic stats for them. Another author's course answers "not found". |
+| Admin | The owner of the site, and anyone the owner adds by script | Approve or reject author applications, make someone an author by email, and manage the category list. Being admin gives no access to another author's drafts. |
+
+"You" in the rest of this spec means the author of the course, or the admin where the text says so. Nickname reports go to
+the admin (M27).
 
 The server decides what each role can do. Hiding a button in the page is never the only protection.
 
@@ -211,7 +216,7 @@ Lessons pay the least, because their progress is easiest to fake.
 - Profile settings: nickname, avatar, leaderboard visibility.
 - **My learning** page: courses in progress, finished courses, certificates, points and badges.
 
-**Deleting an account (agreed Dec 11):** learners delete their account from settings. This removes their profile, progress, points, leaderboard entry and certificates. They see a warning first, with a reminder to download their certificate PDFs. Their verify links then show "not found". **Agreed (Dec 12, M13):** the deletion needs a sign-in within the last 24 hours (else "sign in again"); the author account can't be deleted from the site; the page asks the learner to type DELETE. Reports they filed stay with no reporter, and no table keeps their id ([decision 0036](decisions/0036-account-deletion-cleanup-and-stats.md)).
+**Deleting an account (agreed Dec 11):** learners delete their account from settings. This removes their profile, progress, points, leaderboard entry and certificates. They see a warning first, with a reminder to download their certificate PDFs. Their verify links then show "not found". **Agreed (Dec 12, M13):** the deletion needs a sign-in within the last 24 hours (else "sign in again"); an admin account can't be deleted from the site, and an author's can't while they own a course that has left draft (changed Dec 22, M27); an author's drafts are deleted with the account; the page asks the learner to type DELETE. Reports they filed stay with no reporter, and no table keeps their id ([decision 0036](decisions/0036-account-deletion-cleanup-and-stats.md)).
 
 ### Ads
 
@@ -223,9 +228,21 @@ Lessons pay the least, because their progress is easiest to fake.
 
 ### Author tools
 
+- **Decided (Dec 22, M27): becoming an author.** A learner with a verified email sends an application: a public name (2 to
+  50 characters, checked against the banned word list), what they will teach (up to 500 characters) and, if they like, an
+  `https` link to a sample (up to 300 characters; shown as text, never opened by the server). They can withdraw it while it
+  waits. The admin approves it, or rejects it with a reason the applicant sees. After a rejection the learner can apply again 30
+  days later, counted from the moment of rejection; after a withdrawal, at once. The admin can also make someone an
+  author by email, without an application. Emails go out for: request received, new request (to each admin), approved,
+  and rejected with the reason. The form opens to the public only after M28.
+- **Decided (Dec 22, M27): own courses only.** Each course has one owner, the account that made it. An author sees and
+  changes only their own. Approved authors publish without a review of each course.
+- **Decided (Dec 22, M27): public name.** Course cards, course pages and the verify page show the owner's public name. The
+  author can change it and a short bio.
+- **Decided (Dec 22, M27): categories** are one list the admin manages. Authors pick from it.
 - Create, edit, reorder, publish and unpublish courses, sections and lessons.
 - Write quiz questions and build each course's exam question pool.
-- Preview a course as a learner. The preview saves no progress, and the author account never earns points, streaks, badges or a leaderboard place (agreed Dec 11, M8).
+- Preview your own course as a learner. The preview saves no progress and earns nothing. **Changed Dec 22 (M27):** on other authors' courses an author is a learner like anyone: progress, points, streaks, badges, a leaderboard place and certificates.
 - Review nickname reports.
 - **Decided (Dec 19, M22):** API keys for course import. The author makes keys for an AI agent, which then sends a
   course file to import it as a new draft or to replace a draft. Each key lasts 7, 30 or 90 days (default 30, never
@@ -247,7 +264,7 @@ Lessons pay the least, because their progress is easiest to fake.
   course writes its update, starting one if none is open. Sections are matched by title, lessons by title and type,
   questions by prompt, in order; matched items keep their place in learners' history. A lesson renamed in the file
   counts as removed and added, and Review shows it so. Publishing and discarding stay the author's.
-- See basic stats: learners, lesson completions, exam pass rate. **Agreed (Dec 12, M13):** all time, one row per course plus a total; learners = accounts that started the course; lesson completions = done lessons (carryover included); pass rate = passed tries / closed tries (open tries left out), plus learners who passed. Deleted learners drop out.
+- See basic stats: learners, lesson completions, exam pass rate. **Agreed (Dec 12, M13):** all time, one row per course plus a total, for the author's own courses (M27); learners = accounts that started the course; lesson completions = done lessons (carryover included); pass rate = passed tries / closed tries (open tries left out), plus learners who passed. Deleted learners drop out.
 
 ## Business rules and edge cases
 

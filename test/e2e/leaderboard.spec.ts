@@ -5,7 +5,7 @@ import { collectProblems, HOST, publishExamCourse, signIn } from "./exam-helpers
 
 // M12's "done when" on the built Worker: two accounts earn points and appear on both boards in the right order (a tie
 // goes to the one who scored first); one hides and is gone on the next load; a learner reports a nickname, the author
-// resets it on /author/reports and the board shows the new Learner#### nickname; a visitor sees the weekly board with
+// resets it on /admin/reports and the board shows the new Learner#### nickname; a visitor sees the weekly board with
 // "Join this week" and no place card; My learning shows points, the streak and the first lesson badge.
 // A finished lesson pays 5 and the first streak day 5 more, so each learner has 10 points.
 // The e2e database is shared by every spec, so the checks compare the places of these learners, not exact ranks. The
@@ -107,7 +107,7 @@ test("done when: the boards order two learners (a tie goes to the first), a hidd
     await expect(first.page.getByTestId("points-unverified")).toHaveCount(0);
   });
 
-  await test.step("a learner reports a nickname, the author resets it, the board shows the new one", async () => {
+  await test.step("a learner reports a nickname, the admin resets it, the board shows the new one", async () => {
     await first.page.goto(`${HOST}/leaderboard`);
     const row = first.page.getByTestId("board-weekly-row").filter({ hasText: third.nickname });
     await expect(row.getByTestId("board-report")).toBeVisible();
@@ -125,8 +125,7 @@ test("done when: the boards order two learners (a tie goes to the first), a hidd
     await second.page.getByTestId("report-confirm").click();
     await expect(secondRow.getByTestId("board-report")).toHaveText("Reported");
 
-    await page.goto(`${HOST}/author`);
-    await page.getByTestId("author-reports-link").click();
+    await page.goto(`${HOST}/admin/reports`);
     const queued = page.getByTestId(`report-${third.nickname}`);
     await expect(queued).toContainText("2 reports");
     await queued.getByTestId("report-reset").click();

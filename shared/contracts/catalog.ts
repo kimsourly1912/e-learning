@@ -19,6 +19,8 @@ export const catalogCourseViewSchema = v.object({
   summary: v.string(),
   coverUrl: v.nullable(v.string()),
   category: catalogCategoryViewSchema,
+  /** The course owner's public name (M27); null if they have none yet. Never the account's own name. */
+  authorName: v.nullable(v.string()),
   /** Lessons a learner can open: live lessons in live sections, without quiz lessons that have no questions. */
   lessonCount: v.number(),
   /** Sum of those lessons' durations. */

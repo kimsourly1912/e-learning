@@ -30,7 +30,7 @@ beforeEach(async () => {
   ({ db } = await createTestDb());
   auth = createTestAuth({ db });
   for (const [id, isAuthor] of [["author-1", true], ["learner-1", false], ["author-2", true]] as const) {
-    await db.insert(user).values({ id, name: id, email: `${id}@example.com`, isAuthor, createdAt: new Date(START), updatedAt: new Date(START) });
+    await db.insert(user).values({ id, name: id, email: `${id}@example.com`, authorStatus: isAuthor ? "active" : "none", createdAt: new Date(START), updatedAt: new Date(START) });
   }
 });
 
@@ -39,7 +39,7 @@ afterEach(() => {
 });
 
 function author(userId = "author-1", signedInAt = START - HOUR): Actor {
-  return { kind: "user", userId, emailVerified: true, isAuthor: true, signedInAt };
+  return { kind: "user", userId, emailVerified: true, isAdmin: false, isAuthor: true, signedInAt };
 }
 
 function call(path: string, actor: Actor, input?: unknown) {
@@ -61,15 +61,15 @@ describe("apiKey.create", () => {
   });
 
   it("refuses a learner, a visitor and a key's own owner who is a learner", async () => {
-    expect((await call("apiKey/create", { kind: "user", userId: "learner-1", emailVerified: true, isAuthor: false, signedInAt: START }, newKey)).body.code).toBe("FORBIDDEN");
+    expect((await call("apiKey/create", { kind: "user", userId: "learner-1", emailVerified: true, isAdmin: false, isAuthor: false, signedInAt: START }, newKey)).body.code).toBe("FORBIDDEN");
     expect((await call("apiKey/create", { kind: "visitor" }, newKey)).body.code).toBe("UNAUTHENTICATED");
     expect((await call("apiKey/list", { kind: "visitor" })).body.code).toBe("UNAUTHENTICATED");
-    expect((await call("apiKey/revoke", { kind: "user", userId: "learner-1", emailVerified: true, isAuthor: false }, { id: "x" })).body.code).toBe("FORBIDDEN");
+    expect((await call("apiKey/revoke", { kind: "user", userId: "learner-1", emailVerified: true, isAdmin: false, isAuthor: false }, { id: "x" })).body.code).toBe("FORBIDDEN");
     expect(await db.select().from(apikey).all()).toEqual([]);
   });
 
   it("needs a sign-in in the last 24 hours", async () => {
-    const noSignInTime: Actor = { kind: "user", userId: "author-1", emailVerified: true, isAuthor: true };
+    const noSignInTime: Actor = { kind: "user", userId: "author-1", emailVerified: true, isAdmin: false, isAuthor: true };
     for (const actor of [author("author-1", START - DAY), author("author-1", START - DAY - 1), noSignInTime]) {
       const { status, body } = await call("apiKey/create", actor, newKey);
       expect([status, body.code], JSON.stringify(actor)).toEqual([403, "REAUTH_REQUIRED"]);

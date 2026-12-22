@@ -6,6 +6,7 @@ import CourseCard from "~/features/catalog/CourseCard.vue";
 import { setSignedIn, useSignedIn, useSignedInKnown } from "~/features/auth";
 import { ContinueLearning, CourseProgress } from "~/features/me";
 import type { MeSummaryView } from "#shared/contracts/me";
+import type { VueWrapper } from "@vue/test-utils";
 
 const rpc = vi.hoisted(() => ({ me: { summary: vi.fn() } }));
 vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));
@@ -29,6 +30,10 @@ function deferred<T>() {
 const base = {
   signedIn: true as const,
   isAuthor: false,
+  isAdmin: false,
+  applicationsOpen: false,
+  applicationStatus: "none" as const,
+  reapplyAt: null,
   profile: { nickname: "Learner1", avatarId: "owl" as const },
   points: { totalPoints: 30, currentStreak: 1 },
   continueLearning: null,
@@ -39,6 +44,7 @@ const course = {
   id: "0190a1b2-0000-7000-8000-00000000000c",
   title: "Intro",
   summary: "",
+  authorName: null,
   coverUrl: null,
   category: { slug: "c", name: "C" },
   lessonCount: 2,
@@ -57,7 +63,7 @@ describe("SiteHeader with the summary", () => {
     expect(wrapper.get("[data-testid=header-avatar]").attributes("src")).toBe("/avatars/owl.svg");
   });
 
-  it("shows no chip for the author's account (no points) and keeps the plain avatar when the profile is missing", async () => {
+  it("shows no chip when there are no points and keeps the plain avatar when the profile is missing", async () => {
     useSignedIn().value = true;
     rpc.me.summary.mockResolvedValue({ ...base, points: null, profile: null });
     const wrapper = await mountSuspended(SiteHeader);
@@ -67,46 +73,68 @@ describe("SiteHeader with the summary", () => {
     expect(wrapper.find("a[href='/settings']").exists()).toBe(true);
   });
 
-  it("links the author's account to the author area instead of My learning", async () => {
+  // [who, what the summary says, the account links expected]
+  const LINKS = [
+    ["a learner", {}, ["/my-learning"]],
+    ["an author, who is a learner on other courses", { isAuthor: true }, ["/my-learning", "/author"]],
+    ["an admin", { isAdmin: true }, ["/my-learning", "/admin"]],
+    ["an author and admin", { isAuthor: true, isAdmin: true }, ["/my-learning", "/author", "/admin"]],
+    ["a learner while applications are open", { applicationsOpen: true }, ["/my-learning", "/become-an-author"]],
+    ["a learner whose request is waiting", { applicationsOpen: true, applicationStatus: "pending" }, ["/my-learning"]],
+    ["a rejected learner", { applicationsOpen: true, applicationStatus: "rejected" }, ["/my-learning", "/become-an-author"]],
+    ["an author while applications are open", { applicationsOpen: true, isAuthor: true }, ["/my-learning", "/author"]],
+  ] as const;
+  const ACCOUNT_LINKS = ["/my-learning", "/author", "/admin", "/become-an-author"];
+  const accountLinks = (wrapper: VueWrapper) =>
+    wrapper.findAll("a").map((link) => link.attributes("href") ?? "").filter((href) => ACCOUNT_LINKS.includes(href));
+
+  it.each(LINKS)("links %s to its pages", async (_who, change, expected) => {
     useSignedIn().value = true;
-    rpc.me.summary.mockResolvedValue({ ...base, isAuthor: true, points: null });
+    useSignedInKnown().value = true;
+    rpc.me.summary.mockResolvedValue({ ...base, ...change });
     const wrapper = await mountSuspended(SiteHeader);
     await flushPromises();
-    expect(wrapper.get("[data-testid=header-author-link]").attributes("href")).toBe("/author");
-    expect(wrapper.find("a[href='/my-learning']").exists()).toBe(false);
+    expect(accountLinks(wrapper)).toEqual([...expected]);
   });
 
-  it("renders both links until the summary answers, each marked for the <html> author class to pick", async () => {
+  it("gives a visitor no account link", async () => {
+    useSignedInKnown().value = true;
+    rpc.me.summary.mockResolvedValue({ signedIn: false });
+    const wrapper = await mountSuspended(SiteHeader);
+    await flushPromises();
+    expect(accountLinks(wrapper)).toEqual([]);
+    expect(wrapper.text()).toContain("Sign in");
+  });
+
+  it("renders the links that wait for the summary, each marked for its <html> hint class to pick", async () => {
     useSignedIn().value = true;
     rpc.me.summary.mockReturnValue(new Promise(() => {}));
     const wrapper = await mountSuspended(SiteHeader);
     await flushPromises();
     expect(wrapper.get("[data-testid=header-author-link]").classes()).toContain("author-only");
-    expect(wrapper.get("[data-testid=header-learner-link]").classes()).toContain("learner-only");
+    expect(wrapper.get("[data-testid=header-admin-link]").classes()).toContain("admin-only");
+    expect(wrapper.get("[data-testid=header-apply-link]").classes()).toContain("apply-only");
+    expect(wrapper.get("[data-testid=header-learner-link]").classes()).not.toContain("author-only");
   });
 
-  it("keeps the author hint and the <html> class in step with the summary's answer", async () => {
+  it("keeps the hints and the <html> classes in step with the summary's answer", async () => {
     useSignedIn().value = true;
-    rpc.me.summary.mockResolvedValue({ ...base, isAuthor: true, points: null });
+    rpc.me.summary.mockResolvedValue({ ...base, isAuthor: true, isAdmin: true });
     await mountSuspended(SiteHeader);
     await flushPromises();
-    expect(document.documentElement.classList.contains("is-author")).toBe(true);
-    expect(localStorage.getItem("auth:author")).toBe("1");
+    for (const [name, key] of [["is-author", "auth:author"], ["is-admin", "auth:admin"]] as const) {
+      expect(document.documentElement.classList.contains(name)).toBe(true);
+      expect(localStorage.getItem(key)).toBe("1");
+    }
+    expect(document.documentElement.classList.contains("can-apply")).toBe(false);
 
     rpc.me.summary.mockResolvedValue({ signedIn: false });
     await mountSuspended(SiteHeader);
     await flushPromises();
-    expect(document.documentElement.classList.contains("is-author")).toBe(false);
-    expect(localStorage.getItem("auth:author")).toBeNull();
-  });
-
-  it("shows My learning, not the author area, for a learner", async () => {
-    useSignedIn().value = true;
-    rpc.me.summary.mockResolvedValue(base);
-    const wrapper = await mountSuspended(SiteHeader);
-    await flushPromises();
-    expect(wrapper.find("[data-testid=header-author-link]").exists()).toBe(false);
-    expect(wrapper.find("a[href='/my-learning']").exists()).toBe(true);
+    for (const [name, key] of [["is-author", "auth:author"], ["is-admin", "auth:admin"]] as const) {
+      expect(document.documentElement.classList.contains(name)).toBe(false);
+      expect(localStorage.getItem(key)).toBeNull();
+    }
   });
 
   it("shortens big point totals and keeps the exact number in the aria-label", async () => {
@@ -131,8 +159,10 @@ describe("SiteHeader with the summary", () => {
     await flushPromises();
     expect(rpc.me.summary).toHaveBeenCalledTimes(2);
     expect(wrapper.find("[data-testid=header-avatar-pending]").exists()).toBe(true);
-    expect(wrapper.find("[data-testid=header-learner-link]").exists()).toBe(false);
+    // My learning is everyone's; the hinted links are the previous account's until the answer.
+    expect(wrapper.find("[data-testid=header-learner-link]").exists()).toBe(true);
     expect(wrapper.find("[data-testid=header-author-link]").exists()).toBe(false);
+    expect(wrapper.find("[data-testid=header-admin-link]").exists()).toBe(false);
 
     answer.resolve({ ...base, isAuthor: true, points: null });
     await flushPromises();

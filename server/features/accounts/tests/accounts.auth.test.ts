@@ -7,7 +7,7 @@ import type { Auth } from "#server/auth/auth";
 import { session } from "#server/db/schema/auth";
 import { deleteAccount } from "#server/features/accounts/accounts.service";
 import { errorOf } from "#server/features/courses/tests/fixtures";
-import { createTestDb } from "#server/testing/db";
+import { createAuthorTestDb } from "#server/testing/db";
 import type { Db } from "#server/utils/db";
 
 const BASE_URL = "http://localhost:3000";
@@ -35,7 +35,7 @@ async function signIn(email: string) {
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(START);
-  ({ db } = await createTestDb());
+  ({ db } = await createAuthorTestDb());
   auth = createAuth({
     db,
     secret: "test-secret-test-secret-test-secret-123",

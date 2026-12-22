@@ -1,7 +1,7 @@
 import type { CertificateClaimState } from "#shared/exams";
 import type { CertificateClaimInput, MyCertificate } from "#shared/contracts/certificate";
 import type { Actor } from "#server/auth/actor";
-import { requireUserId } from "#server/auth/actor";
+import { ownsCourse, requireUserId } from "#server/auth/actor";
 import { certificateIssueSteps, findMyCertificate, findMyCertificateIds, isCertificateAlreadyIssued } from "#server/features/certificates";
 import { courseExamOffCondition, courseNotFoundError, findPlayerCourse } from "#server/features/courses";
 import { pointAwardSteps } from "#server/features/points";
@@ -26,7 +26,7 @@ import { certificateClaimState, lessonsDoneForCertificate } from "./exams.rules"
 
 export interface ClaimCertificateOptions {
   db: Db;
-  /** The session's actor. The policy already refused visitors and the author. */
+  /** The session's actor. The policy already refused visitors. */
   actor: Actor;
   input: CertificateClaimInput;
   now: number;
@@ -48,7 +48,7 @@ async function existingOrConflict(options: { db: Db; userId: string; courseId: s
 
 /**
  * Issues the certificate of a course with the exam off. Checks, in order: the learner may study the course (published,
- * or unpublished and started; else 404 COURSE_NOT_FOUND), a certificate already held (returned as it is, so a double
+ * or unpublished and started; else 404 COURSE_NOT_FOUND) and doesn't own it (403 FORBIDDEN, M27), a certificate already held (returned as it is, so a double
  * press or a second tab is not an error), the exam is off (409 CERTIFICATE_NEEDS_EXAM), every visible lesson done
  * (409 CERTIFICATE_LESSONS_LEFT), a certificate name (409 CERTIFICATE_NAME_REQUIRED) and a verified email (403
  * EMAIL_NOT_VERIFIED). A passed try of the course from when its exam was on is linked to the certificate.
@@ -62,6 +62,7 @@ export async function claimCertificate(options: ClaimCertificateOptions): Promis
   const userId = requireUserId(actor);
   const course = await findPlayerCourse({ db, id: input.courseId });
   if (!course) throw courseNotFoundError();
+  if (ownsCourse({ actor, ownerId: course.ownerId })) throw sharedError("FORBIDDEN");
   const standing = await getCourseStanding({ db, userId, course });
   if (!standing.mayStudy) throw courseNotFoundError();
   const held = await findMyCertificate({ db, userId, courseId: course.id });
@@ -95,7 +96,7 @@ export async function claimCertificate(options: ClaimCertificateOptions): Promis
           now,
           onlyIf: courseExamOffCondition({ courseId: course.id }),
         }),
-        ...pointAwardSteps({ db, actor, reason: "course_done", itemKey: course.id, now }),
+        ...pointAwardSteps({ db, actor, courseOwnerId: course.ownerId, reason: "course_done", itemKey: course.id, now }),
       ],
     });
   } catch (error) {

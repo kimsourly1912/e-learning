@@ -1,6 +1,6 @@
 import type { Db } from "#server/utils/db";
 import { API_KEY_PREFIX, API_KEY_RANDOM_LENGTH, API_KEY_REQUIRED_SCOPE, permissionsToScopes, scopesToPermissions } from "#shared/api-keys";
-import { findUserIsAuthor } from "./account-rows";
+import { findAuthorStatus } from "./account-rows";
 import type { ApiKeyActor } from "./actor";
 import { API_KEY_CONFIG_ID } from "./api-key-config";
 import type { Auth } from "./auth";
@@ -8,7 +8,7 @@ import type { Auth } from "./auth";
 // The API key actor (M22, decision 0058), built only by the /api/v1 routes (server/http/course-api.ts). The key comes
 // from the Authorization header alone, never a cookie, and is checked by the plugin's server-only verifyApiKey (hash
 // lookup, config id, expiry, the per-key limit). Then the owner's user row is read again, so a key stops working the
-// moment its user stops being the author. What the key may do is decided afterwards by the route's policy (keyScope).
+// moment its user stops being an author. What the key may do is decided afterwards by the route's policy (keyScope).
 
 const KEY_PATTERN = new RegExp(`^${API_KEY_PREFIX}[A-Za-z]{${API_KEY_RANDOM_LENGTH}}$`);
 
@@ -61,7 +61,7 @@ export async function apiKeyActor(options: ApiKeyActorOptions): Promise<ApiKeyAc
   }
 
   const { id: keyId, referenceId: userId, permissions } = result.key;
-  const isAuthor = await findUserIsAuthor({ db, userId });
-  if (isAuthor === null) return { ok: false, reason: "invalid" };
-  return { ok: true, actor: { kind: "apiKey", userId, keyId, scopes: permissionsToScopes(permissions), isAuthor } };
+  const authorStatus = await findAuthorStatus({ db, userId });
+  if (authorStatus === null) return { ok: false, reason: "invalid" };
+  return { ok: true, actor: { kind: "apiKey", userId, keyId, scopes: permissionsToScopes(permissions), isAuthor: authorStatus === "active" } };
 }

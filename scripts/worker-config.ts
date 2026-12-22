@@ -20,7 +20,7 @@ export interface WranglerFile {
   env: Record<string, WorkerConfig>;
 }
 
-const REQUIRED_RATE_LIMITS = ["RATE_LIMIT_RPC", "RATE_LIMIT_QUIZ", "RATE_LIMIT_EXAM", "RATE_LIMIT_REPORT", "RATE_LIMIT_AUTH", "RATE_LIMIT_FORMAT", "RATE_LIMIT_COURSE_FORMAT", "RATE_LIMIT_API"];
+const REQUIRED_RATE_LIMITS = ["RATE_LIMIT_RPC", "RATE_LIMIT_QUIZ", "RATE_LIMIT_EXAM", "RATE_LIMIT_REPORT", "RATE_LIMIT_AUTH", "RATE_LIMIT_FORMAT", "RATE_LIMIT_COURSE_FORMAT", "RATE_LIMIT_API", "RATE_LIMIT_APPLY"];
 const PLACEHOLDER_DATABASE_ID = "00000000-0000-0000-0000-000000000000";
 const ADSENSE_CLIENT_RE = /^ca-pub-\d{16}$/;
 const ADSENSE_SLOT_RE = /^\d{10}$/;
@@ -72,7 +72,7 @@ export function checkWorkerConfig(built: WorkerConfig, source: WorkerConfig) {
     problems.push(`crons are ${JSON.stringify(crons)}, expected ${JSON.stringify(expectedCrons)}`);
   }
 
-  for (const name of ["NUXT_PUBLIC_SITE_URL", "NUXT_SEARCH_INDEXING", "NUXT_PUBLIC_ADSENSE_CLIENT", "NUXT_PUBLIC_ADSENSE_SLOT"]) {
+  for (const name of ["NUXT_PUBLIC_SITE_URL", "NUXT_SEARCH_INDEXING", "NUXT_PUBLIC_ADSENSE_CLIENT", "NUXT_PUBLIC_ADSENSE_SLOT", "AUTHOR_APPLICATIONS_OPEN"]) {
     if (built.vars?.[name] !== source.vars?.[name]) problems.push(`${name} differs`);
   }
   return problems;

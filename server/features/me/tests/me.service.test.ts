@@ -10,8 +10,7 @@ import type { Actor } from "#server/auth/actor";
 import { courseProgress } from "#server/db/schema/progress";
 import { isReplayOwed } from "#server/features/points";
 import { getMyProfile } from "#server/features/profiles";
-import { createTestDb } from "#server/testing/db";
-import { insertTestUser } from "#server/testing/users";
+import { createAuthorTestDb } from "#server/testing/db";
 import type { Db } from "#server/utils/db";
 import { createMemoryFileStore } from "#server/testing/files";
 
@@ -19,10 +18,10 @@ import { createMemoryFileStore } from "#server/testing/files";
 // and the asked-for course ids are only a filter.
 
 let db: Db;
-let client: Awaited<ReturnType<typeof createTestDb>>["client"];
+let client: Awaited<ReturnType<typeof createAuthorTestDb>>["client"];
 
 beforeEach(async () => {
-  ({ db, client } = await createTestDb());
+  ({ db, client } = await createAuthorTestDb());
 });
 
 /** Every row of every table, to prove a call wrote nothing. */
@@ -37,7 +36,7 @@ async function snapshot() {
 }
 
 function summaryOf(actor: Actor, courseIds: string[] = [], now = T0) {
-  return getMeSummary({ db, actor, input: { courseIds }, now });
+  return getMeSummary({ db, actor, input: { courseIds }, applicationsOpen: false, now });
 }
 
 async function signedIn(actor: Actor, courseIds: string[] = [], now = T0) {
@@ -198,10 +197,9 @@ describe("getMeSummary", () => {
     expect((await signedIn(verified, [], T0 + 4000)).points?.totalPoints).toBe(myLearning.points!.totalPoints);
   });
 
-  it("gives the author no points and no courses", async () => {
+  it("shows an author nothing of their own course: a preview is no progress", async () => {
     const course = await buildLearnerCourse(db, { key: "intro" });
-    await insertTestUser({ db, id: AUTHOR.kind === "user" ? AUTHOR.userId : "", emailVerified: true });
     await openLesson({ files: createMemoryFileStore().store, db, actor: AUTHOR, courseId: course.courseId, lessonId: course.videoId, now: T0 });
-    expect(await signedIn(AUTHOR, [course.courseId])).toMatchObject({ isAuthor: true, points: null, continueLearning: null, courses: [] });
+    expect(await signedIn(AUTHOR, [course.courseId])).toMatchObject({ isAuthor: true, points: { totalPoints: 0, currentStreak: 0 }, continueLearning: null, courses: [] });
   });
 });

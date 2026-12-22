@@ -195,6 +195,8 @@ export const publicCourseViewSchema = v.object({
   description: v.string(),
   coverUrl: v.nullable(v.string()),
   category: v.object({ name: v.string(), slug: v.string() }),
+  /** The course owner's public name (M27); null if they have none yet. Never the account's own name. */
+  authorName: v.nullable(v.string()),
   lessonCount: v.number(),
   estimatedSeconds: v.number(),
   /** The lesson "Start learning free" opens; null when the course has no lessons yet (no button then). */

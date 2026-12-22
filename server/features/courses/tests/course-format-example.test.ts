@@ -3,7 +3,7 @@ import { relative, resolve } from "node:path";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { courses } from "#server/db/schema/courses";
-import { createTestDb } from "#server/testing/db";
+import { createAuthorTestDb } from "#server/testing/db";
 import { createMemoryFileStore } from "#server/testing/files";
 import type { Db } from "#server/utils/db";
 import { createCategory } from "#server/features/courses/categories.service";
@@ -31,7 +31,7 @@ function exampleZip() {
 let db: Db;
 
 beforeEach(async () => {
-  ({ db } = await createTestDb());
+  ({ db } = await createAuthorTestDb());
 });
 
 describe("the public example course", () => {
@@ -46,7 +46,7 @@ describe("the public example course", () => {
     const result = await importCourse({ ...authorContext(db), files: createMemoryFileStore().store, bytes: exampleZip() });
     expect(result.notes).toEqual({ unmatchedCategory: null, publishProblems: [], ignoredFiles: [] });
     expect((await db.select().from(courses).where(eq(courses.id, result.courseId)).get())?.status).toBe("draft");
-    const view = await getCourseView({ db, id: result.courseId });
+    const view = await getCourseView({ db, actorId: "author-1", id: result.courseId });
     expect(view.sections.flatMap((section) => section.lessons.map((lesson) => lesson.type))).toEqual(["document", "video", "quiz", "document"]);
   });
 });

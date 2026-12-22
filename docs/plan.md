@@ -46,7 +46,7 @@ flowchart LR
 
 The app grows in one line from setup to launch. M15 and M16 were added on Dec 16, 2026, from
 [markdown-lessons.md](markdown-lessons.md); each is built in two sessions (part A server, part B UI) as that spec's
-session plan says. M20 (automatic addresses, Dec 18) runs before M19; M21 (optional exam, Dec 19) follows M19, M22 (API keys, Dec 19) follows M21, and M23 (private course updates, Dec 19) follows M22. M24 and M25 (the lesson editor, Dec 22) don't depend on M23. The points engine (M7) is built before lessons (M8), so every completion pays points in its own write from the start.
+session plan says. M20 (automatic addresses, Dec 18) runs before M19; M21 (optional exam, Dec 19) follows M19, M22 (API keys, Dec 19) follows M21, and M23 (private course updates, Dec 19) follows M22. M24 and M25 (the lesson editor, Dec 22) don't depend on M23. M27 (many authors, Dec 22) runs before M26 (approve first, then upload), and M28 (admin controls) opens M27's apply form. The points engine (M7) is built before lessons (M8), so every completion pays points in its own write from the start.
 
 ## Milestone details
 
@@ -634,6 +634,73 @@ Branch `m25-editor-surface`, one pull request. The owner's decisions are in [M24
   shows and a missing title shows nothing; e2e for the toolbar, the + button and Turn into.
 - **Done when:** the editor page looks like the lesson page, and `pnpm check` and CI pass.
 - **Depends on:** M24.
+
+### M27. Many authors
+
+Goal: the site becomes a platform. Every course has an owner. A learner with a verified email can apply to be an author;
+the admin approves, or rejects with a reason; an author works only on their own courses. The owner of the site becomes
+the first admin and stays an author. Decision [0067](decisions/0067-many-authors-and-platform-admin.md). Branch
+`m27-many-authors`, one pull request for both parts.
+
+**The owner's decisions (Dec 22):**
+
+1. Approved authors publish without a review of each course. The admin can take a course down (M28).
+2. Teammates become authors. M26 drops its contributor role.
+3. M27 comes before M26 (approve first, then upload), which uses M27's course owners.
+4. A revoked author's live courses leave the catalog, and enrolled learners finish them (M28 builds revoke).
+5. A takedown is for a whole course only (M28).
+6. Re-apply 30 days after a rejection (counted from the moment of rejection), at once after a withdrawal.
+7. Two-step sign-in for admins (M28).
+8. Categories are a list the admin manages; authors pick from it.
+9. An author can't delete their account while they own a course that has left draft.
+10. The public apply form stays switched off (`AUTHOR_APPLICATIONS_OPEN`) until M28 merges.
+11. `user.is_author` stays in the database, unused: SQLite can't drop it without rebuilding `user`.
+
+- **Scope (part A, server only):** migration 0020 (`user.is_admin`, `user.author_status`, the suspension columns M28 uses,
+  `courses.owner_id`, `author_applications`, `author_profiles`, and the move of today's data); the actor and policies;
+  ownership in every author read and write (404 for someone else's course); preview and earning decided per course;
+  account deletion rules; the applications service with its emails and audit rows; `pnpm admin:grant`; `me.summary`
+  flags; the owner's public name on course cards, course pages and the verify page; the dev seed. No pages.
+- **Scope (part B, pages; same branch and pull request):**
+  - `/become-an-author`: the form; pending, with withdraw; rejected, with the reason and the re-apply date. The link to
+    it is hidden while `AUTHOR_APPLICATIONS_OPEN` is off.
+  - The author area lists own courses only. An author profile page (public name, bio).
+  - The owner's public name on course pages and the verify page.
+  - `/admin` with Applications: list, detail, approve, reject with a reason dialog, grant author by email.
+  - Header links from the server's flags: Author area, Admin, Become an author.
+  - Component tests; e2e: apply, approve, then the new author makes a draft and gets 404 on the admin's course.
+  - `docs/current-state.md`.
+- **Tests:** every table check and the one-pending-request index; the data move and its failure case; every policy; a walk
+  of every author procedure with a second author's ids (404, no write); preview and earning per course; the account
+  deletion rules; each application rule and its 409; the admin script's SQL; sign-up and `profile.update` can't set
+  `is_admin` or `author_status`.
+- **Done when:** two authors can't see or change each other's drafts, an application goes from sent to approved, and CI
+  passes.
+- **Depends on:** M23, M24.
+
+### M28. Admin controls
+
+Goal: the admin can act on a bad account or course, and the apply form opens. Decision 0068 (to write). Branch
+`m28-admin-controls`. The owner's decisions are in [M27](#m27-many-authors).
+
+- **Scope:**
+  - Suspend and lift: sessions deleted in the same batch, sign-in refused in `databaseHooks.session.create.before`,
+    `readSession` refuses, boards hide the account.
+  - Revoke and restore an author: live courses leave the catalog, enrolled learners finish them.
+  - Course takedown and restore, whole course only (`taken_down_at`, `takedown_reason`, `taken_down_by`): learner reads
+    and publish refuse.
+  - Course reports. (Nickname reports moved to the admin in M27.)
+  - Admin users list and courses list; reading the audit log.
+  - Site stats for the admin, own-course stats for authors. The admin fixes a certificate name.
+  - `adminRecent` (a sign-in in the last 24 hours) for suspend, revoke, takedown and certificate fixes.
+  - Two-step sign-in for admin accounts.
+  - An email for each action.
+  - Then `AUTHOR_APPLICATIONS_OPEN` on.
+  - To decide: `certificate.fixName` by a course's owner also changes the learner's account-wide certificate name,
+    which other authors' certificates use. Who may do that?
+  - To decide: an author can change their public name to anything after approval (another author's name, "Angder
+    Official"). Which check?
+- **Depends on:** M27.
 
 ## Handing a milestone to Claude Code
 

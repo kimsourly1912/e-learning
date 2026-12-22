@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { courses, courseUpdates, lessons, questions, sections, updateLessons, updateQuestions, updateSections } from "#server/db/schema/courses";
 import { outboxMessages } from "#server/db/schema/outbox";
-import { createTestDb } from "#server/testing/db";
+import { createAuthorTestDb } from "#server/testing/db";
 import { createMemoryFileStore } from "#server/testing/files";
 import type { Db } from "#server/utils/db";
 import { createCategory } from "#server/features/courses/categories.service";
@@ -18,7 +18,7 @@ import { authorContext, errorOf } from "./fixtures";
 let db: Db;
 
 beforeEach(async () => {
-  ({ db } = await createTestDb());
+  ({ db } = await createAuthorTestDb());
 });
 
 type Manifest = typeof SAMPLE_MANIFEST;
@@ -86,7 +86,7 @@ describe("replacing a published course from a course file", () => {
     }
     expect(updateLessonIds.has("Your first query")).toBe(false);
 
-    const review = await reviewCourseUpdate({ db, courseId, countLearnersInProgress: async () => 3 });
+    const review = await reviewCourseUpdate({ db, actorId: "author-1", courseId, countLearnersInProgress: async () => 3 });
     // A course file has no ids, so its cover and images are uploaded again under new names: the cover and the
     // document that shows an image count as changed (as a draft replace stores them anew).
     expect(review).toMatchObject({
@@ -111,7 +111,7 @@ describe("replacing a published course from a course file", () => {
     expect(await errorOf(replace({ courseId, expectedVersion: 1 }))).toMatchObject({ code: "VERSION_CONFLICT", data: { currentVersion: first.version } });
     const second = await replace({ courseId, expectedVersion: first.version });
     expect(await idsByTitle(courseId, updateLessons)).toEqual(ids);
-    expect((await getCourseView({ db, id: courseId })).version).toBe(second.version);
+    expect((await getCourseView({ db, actorId: "author-1", id: courseId })).version).toBe(second.version);
   });
 
   it("publishing the replaced update keeps the matched ids live and soft-removes the renamed lesson", async () => {
@@ -144,7 +144,7 @@ describe("replacing a published course from a course file", () => {
     // The agent still learns the name didn't match, but the kept category means CATEGORY_MISSING is not a problem.
     expect(result.notes.unmatchedCategory).toBe("no-such-category");
     expect(result.notes.publishProblems).not.toContain("CATEGORY_MISSING");
-    expect(result.notes.publishProblems).toEqual((await reviewCourseUpdate({ db, courseId, countLearnersInProgress: async () => 0 })).problems);
+    expect(result.notes.publishProblems).toEqual((await reviewCourseUpdate({ db, actorId: "author-1", courseId, countLearnersInProgress: async () => 0 })).problems);
   });
 
   it("a matched document lesson keeps its PDF; a renamed or new one has none; publishing keeps the file and queues no delete", async () => {

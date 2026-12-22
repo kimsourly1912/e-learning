@@ -41,7 +41,7 @@ const MESSAGES: Record<string, string> = {
   UPDATE_NOT_FOUND: "This update was already published or discarded.",
   VALIDATION_FAILED: "Check the fields and try again.",
   UNAUTHENTICATED: "Your session ended. Sign in again.",
-  FORBIDDEN: "This area is for the course author only.",
+  FORBIDDEN: "This area is for authors only.",
   RATE_LIMITED: "Too many requests. Wait a minute and try again.",
 };
 

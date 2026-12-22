@@ -1,9 +1,10 @@
 import { sql } from "drizzle-orm";
 import { check, foreignKey, index, integer, sqliteTable, text, unique, uniqueIndex } from "drizzle-orm/sqlite-core";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
+import { user } from "./auth";
 
 // Course content (data-model.md "Course content"): categories, courses, sections, lessons and questions. Only the
-// courses feature writes these tables, and only the author.
+// courses feature writes these tables: the course's owner, and the admin for categories (decision 0067).
 //
 // Deletes: a draft course takes its sections, lessons and questions with it (cascade). Learner tables added later
 // (progress, tries, certificates) point at these rows with `restrict`, so once a learner used a lesson the
@@ -61,6 +62,11 @@ export const courses = sqliteTable(
     // The exam switch (M21, decision 0057): 1 = the certificate needs a passed final exam, 0 = it comes from finishing
     // every visible lesson (certificate.claim). New courses start with it off.
     examEnabled: integer("exam_enabled", { mode: "boolean" }).notNull().default(false),
+    // The author who made the course (M27, decision 0067): from the session, never from input, never changed. The column
+    // is nullable in the database; two triggers in migration 0020 refuse a null, so code may treat it as always set.
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "restrict" }),
     publishedAt: integer("published_at"),
     // Also covers the order of the course's sections.
     version: integer("version").notNull().default(1),
@@ -80,6 +86,7 @@ export const courses = sqliteTable(
     ),
     check("courses_version", sql`${table.version} >= 1`),
     index("courses_catalog_idx").on(table.status, table.categoryId),
+    index("courses_owner_idx").on(table.ownerId, table.status),
   ],
 );
 

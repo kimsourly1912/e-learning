@@ -15,13 +15,15 @@ export const certificateIdSchema = v.pipe(v.string(), v.minLength(1), v.maxLengt
 export const certificateIdInputSchema = v.strictObject({ certificateId: certificateIdSchema });
 
 /**
- * What anyone with the link sees (spec "Certificates"): the course, the name, the date and the status. Nothing else,
+ * What anyone with the link sees (spec "Certificates"): the course, its author, the name, the date and the status. Nothing else,
  * not the learner's id, email, nickname or the exam try.
  */
 export const certificateVerifyViewSchema = v.object({
   /** A certificate never changes after it is issued and v1 has no revoking, so every row found is valid. */
   status: v.picklist(["valid"]),
   fullName: v.string(),
+  /** The public name of the course's owner now (M27); null if they have none. */
+  authorName: v.nullable(v.string()),
   /** The course title as it was when the certificate was issued. */
   courseTitle: v.string(),
   issuedAt: v.number(),

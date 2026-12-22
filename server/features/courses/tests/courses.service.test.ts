@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { auditEvents } from "#server/db/schema/audit";
 import { courses, lessons, sections } from "#server/db/schema/courses";
 import { outboxMessages } from "#server/db/schema/outbox";
-import { createTestDb } from "#server/testing/db";
+import { createAuthorTestDb } from "#server/testing/db";
 import { createMemoryFileStore } from "#server/testing/files";
 import type { Db } from "#server/utils/db";
 import { createCategory } from "#server/features/courses/categories.service";
@@ -16,7 +16,7 @@ import { authorContext, buildCourse, errorOf, fileOf, PDF_BYTES, PNG_BYTES } fro
 let db: Db;
 
 beforeEach(async () => {
-  ({ db } = await createTestDb());
+  ({ db } = await createAuthorTestDb());
 });
 
 async function r2DeleteKeys() {
@@ -29,7 +29,7 @@ describe("courses", () => {
     const course = await createCourse({ ...authorContext(db), input: { title: "Intro to SQL" } });
     expect(course).toMatchObject({ status: "draft", accessType: "free", categoryId: null, coverUrl: null, version: 1, sections: [] });
     // The hidden slug comes from the title (decision 0054).
-    expect(await listCourses({ db })).toEqual([expect.objectContaining({ id: course.id, slug: "intro-to-sql" })]);
+    expect(await listCourses({ db, actorId: "author-1" })).toEqual([expect.objectContaining({ id: course.id, slug: "intro-to-sql" })]);
   });
 
   it("two courses with the same title both save, on create and on update (slugs aren't unique, decision 0054)", async () => {
@@ -51,7 +51,7 @@ describe("courses", () => {
 
     const stale = await errorOf(updateCourse({ ...context, input: { ...input, title: "From the old tab" } }));
     expect(stale).toMatchObject({ code: "VERSION_CONFLICT", status: 409, data: { currentVersion: 2 } });
-    expect((await getCourseView({ db, id: course.id })).title).toBe("SQL basics");
+    expect((await getCourseView({ db, actorId: "author-1", id: course.id })).title).toBe("SQL basics");
   });
 
   it("refuses a category that doesn't exist", async () => {

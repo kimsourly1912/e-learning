@@ -7,7 +7,7 @@ import { courses, lessons } from "#server/db/schema/courses";
 import { outboxMessages } from "#server/db/schema/outbox";
 import { issueCertificate, T0 } from "#server/features/certificates/tests/fixtures";
 import { runDailyCleanup } from "#server/features/cleanup";
-import { createTestDb } from "#server/testing/db";
+import { createAuthorTestDb } from "#server/testing/db";
 import { createMemoryFileStore } from "#server/testing/files";
 import { insertTestUser } from "#server/testing/users";
 import type { Db } from "#server/utils/db";
@@ -19,7 +19,7 @@ const NOW = T0 + 60 * DAY;
 let db: Db;
 
 beforeEach(async () => {
-  ({ db } = await createTestDb());
+  ({ db } = await createAuthorTestDb());
 });
 
 function addSession(id: string, expiresAt: number, absoluteExpiresAt: number) {

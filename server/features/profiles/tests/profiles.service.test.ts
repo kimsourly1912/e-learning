@@ -141,8 +141,8 @@ describe("updateMyProfile", () => {
 
   it("never touches the author flag", async () => {
     await updateMyProfile({ db, userId: "u1", input: { expectedVersion: 1, nickname: "Dara" }, now: NOW });
-    const row = await db.select({ isAuthor: user.isAuthor }).from(user).where(eq(user.id, "u1")).get();
-    expect(row?.isAuthor).toBe(false);
+    const row = await db.select({ isAdmin: user.isAdmin, authorStatus: user.authorStatus }).from(user).where(eq(user.id, "u1")).get();
+    expect(row).toEqual({ isAdmin: false, authorStatus: "none" });
   });
 });
 

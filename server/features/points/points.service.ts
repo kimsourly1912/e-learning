@@ -1,4 +1,5 @@
 import type { BadgeId } from "#shared/points";
+import { ownsCourse } from "#server/auth/actor";
 import type { Actor } from "#server/auth/actor";
 import type { BatchStep } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
@@ -43,6 +44,8 @@ export interface PointAwardOptions {
   db: Db;
   /** The session's actor. The user id and the verified flag both come from it, never from the client. */
   actor: Actor;
+  /** Who owns the course the action belongs to (M27): they are never paid for their own course. */
+  courseOwnerId: string;
   reason: LearningReason;
   /** Lesson id for lesson_done and quiz_first_pass, course id for course_done. */
   itemKey: string;
@@ -55,9 +58,9 @@ export interface PointAwardOptions {
   payStreak?: boolean;
 }
 
-/** Learners who may be paid: a verified email, and not the author (whose lesson player is a preview). */
+/** Learners who may be paid: a verified email. */
 function paidLearnerId(actor: Actor) {
-  if (actor.kind !== "user" || !actor.emailVerified || actor.isAuthor) return null;
+  if (actor.kind !== "user" || !actor.emailVerified) return null;
   return actor.userId;
 }
 
@@ -124,8 +127,9 @@ function ledgerBadgeSteps(options: { db: Db; userId: string; now: number }) {
  * badge (spec.md "Accounts and profile"; open-questions answer, Dec 11). Their earlier actions are paid when they
  * verify (pointReplaySteps), with no streak back-pay.
  *
- * The author account is paid nothing either: everything the author does in the lesson player is a preview, which
- * must never earn points, a streak, a badge or a leaderboard place (M7 review; owner's decision, Dec 11, M8).
+ * A course's owner is paid nothing for it either: what they do there is a preview, which must never earn points, a
+ * streak, a badge or a leaderboard place (owner's decision, Dec 11, M8). On other authors' courses an author is paid like
+ * any learner (M27, decision 0067).
  *
  * A lesson (video, document or quiz) is paid only while the learner has fewer than LESSON_AWARDS_PER_DAY lessons paid
  * today (M12, decision 0033).
@@ -134,9 +138,9 @@ function ledgerBadgeSteps(options: { db: Db; userId: string; now: number }) {
  * is guarded by that ledger row's id, so totals, streak and streak day move once.
  */
 export function pointAwardSteps(options: PointAwardOptions): BatchStep[] {
-  const { db, actor, reason, itemKey, now, payStreak = true } = options;
+  const { db, actor, courseOwnerId, reason, itemKey, now, payStreak = true } = options;
   const userId = paidLearnerId(actor);
-  if (userId === null) return [];
+  if (userId === null || ownsCourse({ actor, ownerId: courseOwnerId })) return [];
   const { today, yesterday, weekStart } = awardDates(now);
   const actionEventId = newId();
   const streakEventId = newId();

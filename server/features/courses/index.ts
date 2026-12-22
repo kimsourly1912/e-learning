@@ -26,6 +26,6 @@ export type { QuizGrade, SubmittedAnswer } from "./quiz.service";
 export { quizScore } from "./grading.rules";
 export { drawExamQuestions, gradeCopiedAnswers, parseCopiedQuestion } from "./exam.service";
 export type { CopiedAnswer, CopiedQuestion, ExamQuestionCopy } from "./exam.service";
-export { listCourses } from "./courses.service";
+export { accountCourseDeletion, listCourses } from "./courses.service";
 export { findLessonRedirect, listSitemapEntries } from "./catalog.service";
 export type { LessonRedirect, SitemapEntry } from "./catalog.service";

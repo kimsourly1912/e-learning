@@ -1,6 +1,5 @@
 // Public door of the app's authoring feature (the author area).
 export { default as AuthorAddress } from "./AuthorAddress.vue";
-export { default as CategoryManager } from "./CategoryManager.vue";
 export { default as CourseUpdateBanner } from "./CourseUpdateBanner.vue";
 export { default as CourseOutline } from "./CourseOutline.vue";
 export { default as DurationInput } from "./DurationInput.vue";

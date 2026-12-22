@@ -2,7 +2,8 @@
 
 const MESSAGES: Record<string, string> = {
   REAUTH_REQUIRED: "Sign in again to delete your account.",
-  AUTHOR_ACCOUNT: "The author account can't be deleted from the site.",
+  ADMIN_ACCOUNT: "An admin account can't be deleted from the site.",
+  AUTHOR_HAS_COURSES: "You own a course that learners may be taking, so this account can't be deleted.",
   UNAUTHENTICATED: "Your session ended. Sign in again.",
   RATE_LIMITED: "Too many requests. Wait a minute and try again.",
 };

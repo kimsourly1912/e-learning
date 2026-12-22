@@ -97,6 +97,13 @@ useHead({ link: [{ rel: "canonical", href: () => pageUrl.value }] });
           {{ course.title }}
         </h1>
         <p
+          v-if="course.authorName"
+          class="mt-2 text-sm text-muted break-words"
+          data-testid="course-author"
+        >
+          By {{ course.authorName }}
+        </p>
+        <p
           v-if="course.summary"
           class="mt-3 text-base text-muted"
         >

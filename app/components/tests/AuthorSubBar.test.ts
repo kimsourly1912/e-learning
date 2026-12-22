@@ -19,13 +19,13 @@ describe("AuthorSubBar", () => {
     const wrapper = await mountAt("/author");
     expect(wrapper.text()).not.toContain("Author");
     const links = wrapper.findAll("a").map((link) => [link.text(), link.attributes("href")]);
-    expect(links).toEqual([["Courses", "/author"], ["Reports", "/author/reports"], ["Stats", "/author/stats"], ["API keys", "/author/api-keys"]]);
+    expect(links).toEqual([["Courses", "/author"], ["Stats", "/author/stats"], ["API keys", "/author/api-keys"], ["Profile", "/author/profile"]]);
   });
 
   it("marks one tab active; Courses also covers the course editor", async () => {
     expect(await activeTabs("/author")).toEqual(["Courses"]);
     expect(await activeTabs("/author/courses/abc")).toEqual(["Courses"]);
-    expect(await activeTabs("/author/reports")).toEqual(["Reports"]);
+    expect(await activeTabs("/author/profile")).toEqual(["Profile"]);
     expect(await activeTabs("/author/stats")).toEqual(["Stats"]);
     expect(await activeTabs("/author/api-keys")).toEqual(["API keys"]);
   });

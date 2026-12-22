@@ -170,7 +170,7 @@ const needsName = computed(() => view.value?.status === "ready" && (view.value.c
             variant="subtle"
             icon="i-lucide-eye"
             title="Preview as a learner"
-            :description="`Learners get ${view.questionsPerTry} questions drawn from the exam pool, ${minutes} minutes, and need ${view.passPercent}% to pass. The author can't take the exam.`"
+            :description="`Learners get ${view.questionsPerTry} questions drawn from the exam pool, ${minutes} minutes, and need ${view.passPercent}% to pass. You can't take the exam of your own course.`"
             data-testid="exam-preview"
           />
 
@@ -293,7 +293,7 @@ const needsName = computed(() => view.value?.status === "ready" && (view.value.c
                 class="text-sm text-muted"
                 data-testid="exam-name-locked"
               >
-                Your name is locked because you already have a certificate. Ask the author to fix a typo.
+                Your name is locked because you already have a certificate. Ask the course's author to fix a typo.
               </p>
               <UButton
                 icon="i-lucide-play"

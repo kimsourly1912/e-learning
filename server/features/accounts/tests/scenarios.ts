@@ -1,11 +1,13 @@
 // The account deletion tests, written once and run on SQLite (accounts.service.test.ts) and on local D1
 // (accounts.d1.test.ts): the cascade, the guarded user delete and the outbox and audit statements in one batch must
 // behave the same on both drivers. Each test uses its own random user ids, so a substring search finds only that user.
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { expect, it } from "vitest";
 import type { Actor } from "#server/auth/actor";
 import { auditEvents } from "#server/db/schema/audit";
 import { user, verification } from "#server/db/schema/auth";
+import { authorApplications, authorProfiles } from "#server/db/schema/authors";
+import { categories, courses } from "#server/db/schema/courses";
 import { outboxMessages } from "#server/db/schema/outbox";
 import { pointEvents, pointReplays } from "#server/db/schema/points";
 import { nicknameReports } from "#server/db/schema/reports";
@@ -13,7 +15,9 @@ import { deleteAccount } from "#server/features/accounts/accounts.service";
 import { RECENT_SIGN_IN_MS } from "#server/features/accounts/accounts.rules";
 import { issueCertificate, T0 } from "#server/features/certificates/tests/fixtures";
 import { verifyCertificate } from "#server/features/certificates";
-import { errorOf } from "#server/features/courses/tests/fixtures";
+import { createCourse } from "#server/features/courses/courses.service";
+import { createSection } from "#server/features/courses/sections.service";
+import { authorContext, errorOf } from "#server/features/courses/tests/fixtures";
 import { getAllTimeBoard, getWeeklyBoard } from "#server/features/leaderboard/leaderboard.service";
 import { deliverOutbox } from "#server/features/outbox";
 import { getMyProfile } from "#server/features/profiles";
@@ -27,7 +31,7 @@ const NOW = T0 + 60_000;
 
 /** A learner's actor with a session that signed in a minute ago. */
 function deleter(userId: string, signedInAt: number | undefined = NOW - 60_000): Actor {
-  return { kind: "user", userId, emailVerified: true, isAuthor: false, signedInAt };
+  return { kind: "user", userId, emailVerified: true, isAdmin: false, isAuthor: false, signedInAt };
 }
 
 /** Every value in every table that holds this text, as "table: row". Reads whole tables (test databases are small). */
@@ -140,16 +144,50 @@ export function defineAccountTests(getDb: () => Db) {
     expect(await onBoards()).toEqual([false, false]);
   });
 
-  it("refuses the author, and the guard in the statement keeps the author's row even if the session missed the flag", async () => {
+  it("refuses an admin, and the guard in the statement keeps the row even if the session missed the flag", async () => {
+    const db = getDb();
+    const admin = await newUser(db);
+    await db.update(user).set({ isAdmin: true }).where(eq(user.id, admin.userId));
+    const asAdmin: Actor = { kind: "user", userId: admin.userId, emailVerified: true, isAdmin: true, isAuthor: false, signedInAt: NOW - 1000 };
+    expect(await errorOf(deleteAccount({ db, actor: asAdmin, requestId: null, now: NOW, afterCommit: () => {} }))).toMatchObject({ code: "ADMIN_ACCOUNT", status: 403 });
+    // Past the service check: the statement itself changes no admin row, so the batch rolls back.
+    expect(await errorOf(deleteAccount({ db, actor: admin.actor, requestId: null, now: NOW, afterCommit: () => {} }))).toMatchObject({ code: "ADMIN_ACCOUNT", status: 403 });
+    expect(await db.select().from(user).where(eq(user.id, admin.userId)).get()).toBeDefined();
+    expect((await rowsHolding(db, admin.userId)).length).toBeGreaterThan(0);
+  });
+
+  it("deletes an author's drafts, their files, profile and requests with the account", async () => {
     const db = getDb();
     const author = await newUser(db);
-    await db.update(user).set({ isAuthor: true }).where(eq(user.id, author.userId));
-    const asAuthor: Actor = { kind: "user", userId: author.userId, emailVerified: true, isAuthor: true, signedInAt: NOW - 1000 };
-    expect(await errorOf(deleteAccount({ db, actor: asAuthor, requestId: null, now: NOW, afterCommit: () => {} }))).toMatchObject({ code: "AUTHOR_ACCOUNT", status: 403 });
-    // Past the service check: the statement itself changes no author row, so the batch rolls back.
-    expect(await errorOf(deleteAccount({ db, actor: author.actor, requestId: null, now: NOW, afterCommit: () => {} }))).toMatchObject({ code: "AUTHOR_ACCOUNT", status: 403 });
+    const context = { ...authorContext(db), actorId: author.userId };
+    const first = await createCourse({ ...context, input: { title: "Draft one" } });
+    const second = await createCourse({ ...context, input: { title: "Draft two" } });
+    await createSection({ ...context, input: { courseId: first.id, title: "Part" } });
+    await db.update(courses).set({ coverKey: "covers/account-delete.png" }).where(eq(courses.id, first.id));
+    await db.insert(authorProfiles).values({ userId: author.userId, publicName: "Leaving Author", updatedAt: NOW });
+    await db.insert(authorApplications).values({ id: `app-${author.userId}`, userId: author.userId, publicName: "Leaving Author", teaches: "SQL", createdAt: NOW, updatedAt: NOW });
+
+    const sent: string[] = [];
+    expect(await deleteAccount({ db, actor: author.actor, requestId: null, now: NOW, afterCommit: (ids) => sent.push(...ids) })).toEqual({ deleted: true });
+    expect(await db.select().from(courses).where(inArray(courses.id, [first.id, second.id]))).toEqual([]);
+    expect(await rowsHolding(db, author.userId)).toEqual([]);
+    // The cover's R2 delete waits in the outbox.
+    const queued = await db.select({ payload: outboxMessages.payloadJson }).from(outboxMessages).where(inArray(outboxMessages.id, sent));
+    expect(queued.map((row) => row.payload).join()).toContain("covers/account-delete.png");
+  });
+
+  it.each(["published", "unpublished"] as const)("refuses while the caller owns a %s course, and keeps their drafts too", async (status) => {
+    const db = getDb();
+    const author = await newUser(db);
+    const context = { ...authorContext(db), actorId: author.userId };
+    const draft = await createCourse({ ...context, input: { title: "Still a draft" } });
+    const live = await createCourse({ ...context, input: { title: "Left draft" } });
+    const [category] = await db.insert(categories).values({ id: `cat-${live.id}`, name: `Cat ${live.id}`, slug: `cat-${live.id}`, createdAt: NOW, updatedAt: NOW }).returning();
+    await db.update(courses).set({ status, publishedAt: NOW, categoryId: category!.id }).where(eq(courses.id, live.id));
+    // Whatever the author status is now: a learner's actor is refused the same way.
+    expect(await errorOf(deleteAccount({ db, actor: author.actor, requestId: null, now: NOW, afterCommit: () => {} }))).toMatchObject({ code: "AUTHOR_HAS_COURSES", status: 403 });
+    expect((await db.select().from(courses).where(eq(courses.ownerId, author.userId))).map((row) => row.id).sort()).toEqual([draft.id, live.id].sort());
     expect(await db.select().from(user).where(eq(user.id, author.userId)).get()).toBeDefined();
-    expect((await rowsHolding(db, author.userId)).length).toBeGreaterThan(0);
   });
 
   it("needs a sign-in within 24 hours", async () => {
@@ -157,7 +195,7 @@ export function defineAccountTests(getDb: () => Db) {
     const learner = await newUser(db);
     const stale = deleter(learner.userId, NOW - RECENT_SIGN_IN_MS);
     expect(await errorOf(deleteAccount({ db, actor: stale, requestId: null, now: NOW, afterCommit: () => {} }))).toMatchObject({ code: "REAUTH_REQUIRED", status: 403 });
-    const unknown: Actor = { kind: "user", userId: learner.userId, emailVerified: true, isAuthor: false };
+    const unknown: Actor = { kind: "user", userId: learner.userId, emailVerified: true, isAdmin: false, isAuthor: false };
     expect(await errorOf(deleteAccount({ db, actor: unknown, requestId: null, now: NOW, afterCommit: () => {} }))).toMatchObject({ code: "REAUTH_REQUIRED", status: 403 });
     expect(await db.select().from(user).where(eq(user.id, learner.userId)).get()).toBeDefined();
     const recent = deleter(learner.userId, NOW - RECENT_SIGN_IN_MS + 1);

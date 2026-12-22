@@ -131,7 +131,7 @@ export function createAuth(options: CreateAuthOptions) {
     await queueEmail(resetPasswordMessage({ to: data.user.email, url: data.url }));
   }
 
-  async function afterEmailVerification(verified: { id: string; isAuthor?: unknown }) {
+  async function afterEmailVerification(verified: { id: string; isAdmin?: unknown; authorStatus?: unknown }) {
     await payOnEmailVerified({ db, user: verified, now: Date.now() });
   }
 
@@ -184,8 +184,13 @@ export function createAuth(options: CreateAuthOptions) {
     socialProviders: google ? { google: { clientId: google.clientId, clientSecret: google.clientSecret } } : {},
     user: {
       additionalFields: {
-        // Set by hand in D1 only. input: false makes sign-up and user updates refuse or drop it.
-        isAuthor: { type: "boolean", required: false, defaultValue: false, input: false },
+        // M27 (decision 0067). input: false makes sign-up and user updates refuse or drop them: is_admin is set only by
+        // `pnpm admin:grant`, author_status only by the authors feature, the suspension fields by M28.
+        isAdmin: { type: "boolean", required: false, defaultValue: false, input: false },
+        authorStatus: { type: "string", required: false, defaultValue: "none", input: false },
+        suspendedAt: { type: "date", required: false, input: false, returned: false },
+        suspendedReason: { type: "string", required: false, input: false, returned: false },
+        suspendedBy: { type: "string", required: false, input: false, returned: false },
       },
     },
     session: {

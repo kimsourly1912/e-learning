@@ -13,6 +13,9 @@ erDiagram
   user ||--o{ session : "Better Auth"
   user ||--o{ account : "Better Auth"
   user ||--|| profiles : has
+  user ||--o| author_profiles : has
+  user ||--o{ author_applications : sends
+  user ||--o{ courses : owns
   user ||--o| learner_stats : has
   user ||--o| point_replays : has
 
@@ -139,13 +142,13 @@ These rules hold for every table below, so the tables don't repeat them. They fo
 
 ## Accounts and profiles
 
-Better Auth owns `user`, `session`, `account`, `verification` and, from M22, the API key plugin's `apikey`; the app adds one field to `user` and keeps everything else in `profiles`. Only the profiles feature writes `profiles`.
+Better Auth owns `user`, `session`, `account`, `verification` and, from M22, the API key plugin's `apikey`; the app adds a few fields to `user` and keeps everything else in `profiles`. Only the profiles feature writes `profiles`.
 
 ### Better Auth tables (not redesigned)
 
 | Table | What the app uses |
 | --- | --- |
-| `user` | `id`, `email`, `emailVerified` (gate for points, leaderboard and certificates), `name` (from Google, never shown publicly). One added field: `is_author INTEGER NOT NULL DEFAULT 0 CHECK (is_author in (0,1))`, declared with `input: false` so sign-up and profile updates can't set it. You set it by hand in the database. |
+| `user` | `id`, `email`, `emailVerified` (gate for points, leaderboard and certificates), `name` (from Google, never shown publicly). Added fields (M27, [decision 0067](decisions/0067-many-authors-and-platform-admin.md)), all `input: false` so sign-up and profile updates can't set them: `is_admin INTEGER NOT NULL DEFAULT 0` (0 or 1), `author_status TEXT NOT NULL DEFAULT 'none'` (`none`, `active`, `revoked`), and `suspended_at`, `suspended_reason`, `suspended_by` (all null until M28; `CHECK` all null, or at and by set). The old `is_author` column is still in the table, unused and not in the Drizzle schema: SQLite can't drop it without rebuilding `user`. |
 | `session` | Database sessions in HttpOnly cookies (agreed). One added field: `absolute_expires_at` (30 days from sign-in), because Better Auth 1.7 has no absolute lifetime ([decision 0013](decisions/0013-better-auth-direct-with-absolute-session-limit.md)). Its `user_id` key cascades, so deleting a user ends every session at once. |
 | `account` | Google and email/password logins. Cascades with the user. |
 | `verification` | Email verification and password reset tokens. Cleaned up by the daily job. |
@@ -172,9 +175,42 @@ Indexes:
 
 API: a taken nickname returns 409 `NICKNAME_TAKEN` (caught from the unique index, not only checked before). The UI shows "That nickname is taken".
 
+### `author_applications` (M27)
+
+A learner's request to become an author. Only the authors feature writes this table and the next.
+
+| Column | Type | Rules |
+| --- | --- | --- |
+| `id` | `TEXT` | Primary key. |
+| `user_id` | `TEXT NOT NULL` | Foreign key to `user.id`, **on delete cascade**. |
+| `status` | `TEXT NOT NULL DEFAULT 'pending'` | `CHECK (status in ('pending', 'approved', 'rejected', 'withdrawn'))`. |
+| `public_name` | `TEXT NOT NULL` | 2 to 50 characters after trimming. Banned words are checked in code. |
+| `teaches` | `TEXT NOT NULL` | 1 to 500 characters. |
+| `sample_url` | `TEXT` | `https` only, up to 300 characters. Text; the server never fetches it. |
+| `decided_by` | `TEXT` | The admin's user id, plain text so it survives a delete. |
+| `decided_at` | `INTEGER` | The 30-day wait after a rejection counts from here. |
+| `decision_reason` | `TEXT` | Up to 500 characters. |
+| `version`, `created_at`, `updated_at` | `INTEGER NOT NULL` | Withdraw, approve and reject send `expectedVersion`. |
+
+Checks: a rejected row has a reason; `decided_by` and `decided_at` are set exactly when the status is `approved` or
+`rejected`, and `decision_reason` only then. Indexes: `author_applications_one_pending`, unique on `user_id` where
+`status = 'pending'` (one open request per learner, even when two sends race); `author_applications_user_idx` on
+`(user_id, created_at)`; `author_applications_queue_idx` on `(status, created_at)`.
+
+### `author_profiles` (M27)
+
+| Column | Type | Rules |
+| --- | --- | --- |
+| `user_id` | `TEXT` | Primary key. Foreign key to `user.id`, **on delete cascade**. |
+| `public_name` | `TEXT NOT NULL` | 2 to 50 characters after trimming. Shown on course cards, course pages and the verify page. Not unique. |
+| `bio` | `TEXT NOT NULL DEFAULT ''` | Up to 500 characters. |
+| `version`, `updated_at` | `INTEGER NOT NULL` | Edits send `expectedVersion`. |
+
+Written in the batch that makes someone an author; migration 0020 made the first one from that user's name.
+
 ## Course content
 
-Only you write these tables, through the courses feature (M4, migration `0003_course_content`). Slugs are lowercase letters, numbers and single hyphens (`CHECK` on both tables). Titles and category names are 1 to 120 (names 1 to 60) characters after trimming, by `CHECK`. Every `version` is `CHECK (version >= 1)`. A course is never hard-deleted once a learner has touched it: `restrict` keys from progress, tries and certificates stop the delete, so you unpublish instead.
+Only a course's owner writes it (the admin writes `categories`), through the courses feature (M4, migration `0003_course_content`). Slugs are lowercase letters, numbers and single hyphens (`CHECK` on both tables). Titles and category names are 1 to 120 (names 1 to 60) characters after trimming, by `CHECK`. Every `version` is `CHECK (version >= 1)`. A course is never hard-deleted once a learner has touched it: `restrict` keys from progress, tries and certificates stop the delete, so you unpublish instead.
 
 ### `categories`
 
@@ -201,6 +237,7 @@ Only you write these tables, through the courses feature (M4, migration `0003_co
 | `status` | `TEXT NOT NULL DEFAULT 'draft'` | `CHECK (status in ('draft', 'published', 'unpublished'))`. |
 | `exam_questions_per_try` | `INTEGER NOT NULL DEFAULT 20` | `CHECK (exam_questions_per_try >= 10)`. The API allows 10 to 100. Raising it on a published or unpublished course with the exam on is refused if the pool would be too small. |
 | `exam_enabled` | `INTEGER NOT NULL DEFAULT 0` | `CHECK (exam_enabled in (0, 1))` (M21, [decision 0057](decisions/0057-optional-exam-and-certificate-on-completion.md)). 1: the certificate needs a passed final exam. 0: no exam; the certificate comes from `certificate.claim` once every visible lesson is done. New courses start at 0; migration 0017 set 1 for every course with a live exam question in a live section, and an import sets 1 only when the file has exam questions. |
+| `owner_id` | `TEXT` | Foreign key to `user.id`, **on delete restrict** (M27, migration 0020). The author who made the course; written from the session, never changed. The column is nullable, because SQLite can't add a `NOT NULL` one to a table with rows; the triggers `courses_owner_required_insert` and `courses_owner_required_update` refuse a null. |
 | `published_at` | `INTEGER` | First time it was published. Never cleared by an unpublish. |
 | `version`, `created_at`, `updated_at` | `INTEGER NOT NULL` | `version` also covers the order of the course's sections. |
 
@@ -210,7 +247,7 @@ Table checks:
 
 - `CHECK` on the slug format.
 
-Indexes: `courses_catalog_idx` on `(status, category_id)`. Migration 0015 dropped the unique `courses_slug_unique` and the lock trigger `courses_slug_locked` (decision 0054).
+Indexes: `courses_catalog_idx` on `(status, category_id)`; `courses_owner_idx` on `(owner_id, status)`. Migration 0015 dropped the unique `courses_slug_unique` and the lock trigger `courses_slug_locked` (decision 0054).
 
 Publish rules the database can't count with a check: a category, at least one live lesson, every live quiz lesson has at least one live question, and, with `exam_enabled = 1`, an exam pool of at least `2 × exam_questions_per_try` live exam questions in live sections. The service checks them first for a clear message (409 `COURSE_NOT_READY` with the list), and the publish `UPDATE` repeats them in its `WHERE` (decision 0012). States: `draft` → `published` ↔ `unpublished`, never back to draft (409 `INVALID_STATE`).
 
@@ -702,6 +739,8 @@ Two rules cover almost every relation: a deleted user takes all their rows with 
 | --- | --- | --- | --- | --- |
 | `user` → every learner table (profiles, progress, attempts, tries, certificates, points, stats, badges, replays, reports about them) | cascade | Agreed account deletion | `account.delete` returns `{ deleted: true }` (M13). Later verify links return 404. | Warning first, with a reminder to download certificate PDFs. Verify page: "Certificate not found". |
 | `user` → `nickname_reports.reporter_user_id` | set null | The report is still useful to you | n/a | Report shows "reporter deleted" |
+| `user` → `author_applications`, `author_profiles` (M27) | cascade | Personal data | n/a | n/a |
+| `user` → `courses.owner_id` (M27) | restrict | A live course always has an owner | 403 `AUTHOR_HAS_COURSES` while one has left draft; drafts are deleted in the same batch | "Unpublished courses count too: learners may still be finishing them" |
 | `user` → `session`, `account` | cascade (Better Auth) | Ends every sign-in at once | n/a | Signed out |
 | `categories` → `courses` | restrict | A course always has a category once published | 409 `CATEGORY_IN_USE` | "Move its courses to another category first" |
 | `courses` → `sections` → `lessons` → `questions` | cascade | Lets you delete a draft in one step | 204 for a draft with no learner data | Draft disappears |
@@ -722,6 +761,7 @@ The service enforces these with guarded updates (`where status = :from`); zero r
 
 - **Course:** `draft` → `published` ↔ `unpublished`. A course never goes back to `draft`, because learners may have started it. An unpublished course leaves the catalog and its page returns 404, except to learners with a `course_progress` row, who can finish it (agreed).
 - **Exam try:** `open` → `passed` or `failed`, once. A closed try never reopens.
+- **Author application (M27):** `pending` → `approved`, `rejected` or `withdrawn`, once. A new try is a new row.
 - **Nickname report:** `open` → `dismissed` or `actioned`.
 - **Removed content:** a removed lesson, section or question is hidden from learners and returns 404 `LESSON_NOT_FOUND` if opened by URL. You can restore it by clearing `removed_at` (no screen for that in v1).
 
@@ -734,7 +774,7 @@ You agreed to these on Dec 11, 2026 (the two M7 items in the M7 build). These ch
 - **First lesson badge (M7):** the first finished lesson of any kind, so `lesson_done` or `quiz_first_pass`.
 - **Weekly top 10 badge:** awarded once, the first time, like the other badges. `user_badges.week_start` records that week.
 - **Heartbeat credit (M8):** a beat credits at most 2x the real time since the last accepted beat plus a small margin, so learners who watch at 2x complete. The first beat of a lesson credits only the margin.
-- **Author preview (M8):** the author's preview saves no `course_progress` or `lesson_progress`, and `pointAwardSteps` writes nothing for an author account.
+- **Author preview (M8):** the preview saves no `course_progress` or `lesson_progress` and pays nothing. Since M27 a preview is the owner's view of their own course; on other courses an author is a learner.
 - **Starting a course (M8):** opening any visible lesson of a published course while signed in makes the `course_progress` row, not only the first lesson.
 - **Deleted accounts in backups:** nightly backups are kept 30 days, so a deleted account is gone from backups within 30 days. The privacy policy says so.
 

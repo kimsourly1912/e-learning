@@ -14,13 +14,16 @@ export interface ToVerifyViewOptions {
   row: VerifyRow;
   /** The course's id while it is published, else null (the course page link). */
   courseId: string | null;
+  /** The course owner's public name, or null. */
+  authorName: string | null;
 }
 
 export function toVerifyView(options: ToVerifyViewOptions): CertificateVerifyView {
-  const { row, courseId } = options;
+  const { row, courseId, authorName } = options;
   return {
     status: "valid",
     fullName: row.fullName,
+    authorName,
     courseTitle: row.courseTitle,
     issuedAt: row.issuedAt,
     earnedBy: row.examTryId === null ? "lessons" : "exam",

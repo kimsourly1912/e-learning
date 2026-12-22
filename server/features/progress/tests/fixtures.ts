@@ -20,10 +20,10 @@ export const NEXT_DAY = T0 + DAY_MS;
 export const VIDEO_SECONDS = 300;
 
 export function learnerActor(userId: string, emailVerified = true): Actor {
-  return { kind: "user", userId, emailVerified, isAuthor: false };
+  return { kind: "user", userId, emailVerified, isAdmin: false, isAuthor: false };
 }
 
-export const AUTHOR: Actor = { kind: "user", userId: "author-1", emailVerified: true, isAuthor: true };
+export const AUTHOR: Actor = { kind: "user", userId: "author-1", emailVerified: true, isAdmin: false, isAuthor: true };
 export const VISITOR: Actor = { kind: "visitor" };
 
 export async function newLearner(db: Db, id: string, emailVerified = true) {
@@ -60,7 +60,7 @@ export async function buildLearnerCourse(db: Db, options: BuildLearnerCourseOpti
   const quiz = await createLesson({ ...context, input: { type: "quiz", sectionId: built.sectionId, title: "Check", durationSeconds: 120 } });
   await createQuestion({ ...context, input: { pool: "lesson", lessonId: quiz.id, question: singleChoice() } });
   if (publish) {
-    const view = await getCourseView({ db, id: built.courseId });
+    const view = await getCourseView({ db, actorId: "author-1", id: built.courseId });
     await publishCourse({ ...context, input: { id: built.courseId, expectedVersion: view.version } });
   }
   return { courseId: built.courseId, sectionId: built.sectionId, videoId: built.videoId, documentId: built.documentId, quizId: quiz.id };
@@ -76,7 +76,7 @@ export async function addEmptyQuiz(db: Db, course: BuiltCourse) {
 }
 
 export async function unpublish(db: Db, courseId: string) {
-  const view = await getCourseView({ db, id: courseId });
+  const view = await getCourseView({ db, actorId: "author-1", id: courseId });
   await unpublishCourse({ ...authorContext(db), input: { id: courseId, expectedVersion: view.version } });
 }
 
@@ -85,9 +85,9 @@ export async function unpublish(db: Db, courseId: string) {
  * then published (M23), which soft-removes the live lesson and keeps learner rows.
  */
 export async function removeLessonAsAuthor(db: Db, lessonId: string) {
-  const { courseId } = await getLesson({ db, id: lessonId });
+  const { courseId } = await getLesson({ db, actorId: "author-1", id: lessonId });
   await changeLiveCourse(db, courseId, async () => {
-    const lesson = await getLesson({ db, id: lessonId });
+    const lesson = await getLesson({ db, actorId: "author-1", id: lessonId });
     await removeLesson({ ...authorContext(db), input: { id: lessonId, expectedVersion: lesson.version } });
   });
 }
@@ -105,7 +105,7 @@ export const ALL_TYPE_QUESTIONS: QuestionInput[] = [
 /** Adds a quiz lesson with one question of each type to a section of a published or draft course. */
 export async function addAllTypesQuiz(db: Db, sectionId: string) {
   const context = authorContext(db);
-  const courseId = await courseIdOf({ db, kind: "section", id: sectionId });
+  const courseId = await courseIdOf({ db, actorId: "author-1", kind: "section", id: sectionId });
   let quizId = "";
   await changeLiveCourse(db, courseId!, async () => {
     const quiz = await createLesson({ ...context, input: { type: "quiz", sectionId, title: "All types", durationSeconds: 300 } });

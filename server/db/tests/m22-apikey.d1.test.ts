@@ -15,7 +15,7 @@ const NOW = Date.UTC(2026, 11, 19);
 
 beforeAll(async () => {
   ({ db, d1, dispose } = await createLocalD1Db());
-  await db.insert(user).values({ id: "author", name: "a", email: "a@example.com", isAuthor: true, createdAt: new Date(NOW), updatedAt: new Date(NOW) });
+  await db.insert(user).values({ id: "author", name: "a", email: "a@example.com", authorStatus: "active", createdAt: new Date(NOW), updatedAt: new Date(NOW) });
 }, 60_000);
 
 afterAll(async () => {

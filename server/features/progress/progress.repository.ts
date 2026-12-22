@@ -1,4 +1,5 @@
-import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import type { AnyColumn } from "drizzle-orm";
 import { courseProgress, lessonProgress } from "#server/db/schema/progress";
 import type { Db } from "#server/utils/db";
 
@@ -254,11 +255,24 @@ export function completeCourseStatement(options: { db: Db; userId: string; cours
 // Author stats (plan M13): counts over every learner, never a learner's rows. Deleted learners' rows are gone, so they
 // drop out by themselves.
 
+export interface CourseStatsOptions {
+  db: Db;
+  /** The author's own courses (M27). */
+  courseIds: string[];
+}
+
+/** One JSON parameter for any number of ids (D1 takes at most 100 bound parameters). */
+function inCourses(column: AnyColumn, courseIds: string[]) {
+  return sql`${column} in (select value from json_each(${JSON.stringify(courseIds)}))`;
+}
+
 /** Learners who started each course (one course_progress row each). */
-export function countLearnersByCourse(db: Db) {
+export function countLearnersByCourse(options: CourseStatsOptions) {
+  const { db, courseIds } = options;
   return db
     .select({ courseId: courseProgress.courseId, learners: sql<number>`count(*)` })
     .from(courseProgress)
+    .where(inCourses(courseProgress.courseId, courseIds))
     .groupBy(courseProgress.courseId)
     .all();
 }
@@ -275,17 +289,34 @@ export async function countLearnersInProgress(options: { db: Db; courseId: strin
 }
 
 /** Done lesson rows per course, removed lessons and carryover included (owner's decision, M13). */
-export function countCompletionsByCourse(db: Db) {
+export function countCompletionsByCourse(options: CourseStatsOptions) {
+  const { db, courseIds } = options;
   return db
     .select({ courseId: lessonProgress.courseId, completions: sql<number>`count(*)` })
     .from(lessonProgress)
-    .where(isNotNull(lessonProgress.completedAt))
+    .where(and(isNotNull(lessonProgress.completedAt), inCourses(lessonProgress.courseId, courseIds)))
     .groupBy(lessonProgress.courseId)
     .all();
 }
 
-/** Learners who started any course, each counted once. */
-export async function countAllLearners(db: Db) {
-  const row = await db.select({ learners: sql<number>`count(distinct ${courseProgress.userId})` }).from(courseProgress).get();
+/** Learners who started any of these courses, each counted once. */
+export async function countAllLearners(options: CourseStatsOptions) {
+  const { db, courseIds } = options;
+  const row = await db
+    .select({ learners: sql<number>`count(distinct ${courseProgress.userId})` })
+    .from(courseProgress)
+    .where(inCourses(courseProgress.courseId, courseIds))
+    .get();
   return row?.learners ?? 0;
+}
+
+/** Courses this learner has finished (a count only). */
+export async function countFinishedCoursesOfUser(options: { db: Db; userId: string }) {
+  const { db, userId } = options;
+  const row = await db
+    .select({ count: count() })
+    .from(courseProgress)
+    .where(and(eq(courseProgress.userId, userId), isNotNull(courseProgress.completedAt)))
+    .get();
+  return Number(row?.count ?? 0);
 }

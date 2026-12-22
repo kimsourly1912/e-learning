@@ -6,7 +6,7 @@ import type { FileStore, StoredFileInfo } from "#server/utils/file-store";
 import { logError } from "#server/utils/log";
 import { LIVE_CONTENT, UPDATE_CONTENT } from "./content-target";
 import { findCourseUpdate, listCourseUpdateIds, listUpdateCoversByCourseIds } from "./course-updates.repository";
-import { findCourse, listCourseCoversByIds } from "./courses.repository";
+import { findCourseOfFile, listCourseCoversByIds } from "./courses.repository";
 import { fileTypeNotAllowedError, imageMissingError } from "./courses.errors";
 import { markdownImageKeys, UPDATE_TREE_FOLDER } from "./document.rules";
 import { FILE_FOLDERS, fileUrl, isFileKeySaved, parseFileKey, parseFileName, UNSAVED_UPLOAD_KEEP_MS } from "./files.rules";
@@ -97,19 +97,23 @@ export interface StoredFile {
    * document.download, never this URL; an image the saved text doesn't show stays the author's).
    */
   learnerCourse: { id: string; status: "draft" | "published" | "unpublished" } | null;
+  /** The author whose course the file belongs to: the only author who may read a file that isn't public (M27). */
+  courseOwnerId: string;
 }
 
-/** A file only the author reads: a file of an open update (M23), or an image the saved text doesn't show. */
-function authorOnly(key: string, kind: FileKind): StoredFile {
-  return { key, kind, isPublic: false, learnerCourse: null };
+/** A file only the course's owner reads: one of an open update (M23), or an image the saved text doesn't show. */
+async function ownerOnlyFile(options: { db: Db; courseId: string; key: string; kind: FileKind }): Promise<StoredFile | null> {
+  const { db, courseId, key, kind } = options;
+  const course = await findCourseOfFile({ db, id: courseId });
+  return course ? { key, kind, isPublic: false, learnerCourse: null, courseOwnerId: course.ownerId } : null;
 }
 
 /**
  * The stored file a URL names, or null if there is none. Only the file a row really points at is served (an old
  * cover or PDF that was replaced is not), and images only under their own lesson. Who may read is checked by the
  * caller: anyone for a public file (a published course's cover, a public document's image), learners of the course
- * for `learnerCourse` (an unpublished course they started), and the author for everything. A PDF is never public. A
- * file that only a course's open update points at (M23) is the author's alone until the update is published.
+ * for `learnerCourse` (an unpublished course they started), and the course's owner for everything (fileAccess). A PDF is never public. A
+ * file that only a course's open update points at (M23) is the owner's alone until the update is published.
  */
 export async function findStoredFile(options: StoredFileRequest): Promise<StoredFile | null> {
   const { db, folder, ownerId, fileName } = options;
@@ -118,16 +122,18 @@ export async function findStoredFile(options: StoredFileRequest): Promise<Stored
   const key = `${folder}/${ownerId}/${parsed.name}`;
 
   if (folder === FILE_FOLDERS.cover) {
-    const course = await findCourse({ db, id: ownerId });
-    if (course?.coverKey === key) return { key, kind: parsed.kind, isPublic: course.status === "published", learnerCourse: null };
-    const update = course ? await findCourseUpdate({ db, courseId: course.id }) : undefined;
-    return update?.coverKey === key ? authorOnly(key, parsed.kind) : null;
+    const course = await findCourseOfFile({ db, id: ownerId });
+    if (!course) return null;
+    const file = { key, kind: parsed.kind, learnerCourse: null, courseOwnerId: course.ownerId };
+    if (course.coverKey === key) return { ...file, isPublic: course.status === "published" };
+    const update = await findCourseUpdate({ db, courseId: course.id });
+    return update?.coverKey === key ? { ...file, isPublic: false } : null;
   }
   if (folder === FILE_FOLDERS.lessonPdf) {
     const lesson = await findLesson({ db, target: LIVE_CONTENT, id: ownerId });
-    if (lesson?.pdfKey === key) return authorOnly(key, parsed.kind);
+    if (lesson?.pdfKey === key) return ownerOnlyFile({ db, courseId: lesson.courseId, key, kind: parsed.kind });
     const updateLesson = await findLesson({ db, target: UPDATE_CONTENT, id: ownerId });
-    return updateLesson?.pdfKey === key ? authorOnly(key, parsed.kind) : null;
+    return updateLesson?.pdfKey === key ? ownerOnlyFile({ db, courseId: updateLesson.courseId, key, kind: parsed.kind }) : null;
   }
   if (folder === FILE_FOLDERS.lessonImage) {
     if (parsed.kind.extension === "pdf") return null;
@@ -135,15 +141,18 @@ export async function findStoredFile(options: StoredFileRequest): Promise<Stored
     if (lesson?.type !== "document") {
       // A document lesson added inside an open update has no live row yet: its images are the author's.
       const updateLesson = await findLesson({ db, target: UPDATE_CONTENT, id: ownerId });
-      return updateLesson?.type === "document" ? authorOnly(key, parsed.kind) : null;
+      return updateLesson?.type === "document" ? ownerOnlyFile({ db, courseId: updateLesson.courseId, key, kind: parsed.kind }) : null;
     }
     const shown = await playerLessonShowsImage({ db, courseId: lesson.courseId, lessonId: lesson.id, key });
-    const course = shown ? await findCourse({ db, id: lesson.courseId }) : undefined;
+    if (!shown) return ownerOnlyFile({ db, courseId: lesson.courseId, key, kind: parsed.kind });
+    const course = await findCourseOfFile({ db, id: lesson.courseId });
+    if (!course) return null;
     return {
       key,
       kind: parsed.kind,
-      isPublic: course?.status === "published",
-      learnerCourse: course ? { id: course.id, status: course.status } : null,
+      isPublic: course.status === "published",
+      learnerCourse: { id: course.id, status: course.status },
+      courseOwnerId: course.ownerId,
     };
   }
   return null;

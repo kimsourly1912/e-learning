@@ -1,0 +1,109 @@
+import type { Browser, Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+import { rpcAs, seedAuthor, seedLearner, seedPlainAuthor } from "./author-helpers";
+import { HOST, signIn } from "./exam-helpers";
+
+// M27's "done when" on the built Worker (decision 0067): a learner applies, the admin approves or rejects, a new author
+// makes a draft, one author can't open another's course, and only the admin sees the admin area.
+// `pnpm e2e:serve` turns applications on; wrangler.jsonc keeps them off. The e2e database is shared by every spec, so
+// each check finds its own request by a name with a suffix.
+
+const PASSWORD = "many authors password";
+
+async function sessionFor(browser: Browser, email: string) {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto(`${HOST}/sign-in`);
+  await signIn(page, email, PASSWORD);
+  await page.waitForURL((url) => url.pathname !== "/sign-in");
+  return page;
+}
+
+/** Sends a request from the header link. Cloudflare's test widget passes on its own after a moment. */
+async function apply(page: Page, publicName: string) {
+  await page.goto(`${HOST}/courses`);
+  await page.getByTestId("header-apply-link").click();
+  await page.getByLabel("Public name").fill(publicName);
+  await page.getByLabel("What will you teach?").fill("SQL for beginners");
+  await expect(async () => {
+    await page.getByRole("button", { name: "Send request" }).click({ timeout: 1_000 });
+    await expect(page.getByTestId("apply-waiting")).toBeVisible({ timeout: 3_000 });
+  }).toPass({ timeout: 30_000 });
+}
+
+async function openRequest(admin: Page, publicName: string) {
+  await admin.goto(`${HOST}/admin`);
+  // Waiting requests come first, so a new one is on the first page.
+  await admin.getByTestId("application-list").getByRole("link", { name: publicName }).click();
+  await expect(admin.getByTestId("request-status")).toBeVisible();
+}
+
+test("a learner applies, the admin approves one and rejects another, and the new author makes a draft", async ({ browser }) => {
+  test.skip(!process.env.E2E_NETWORK, "needs internet for Turnstile siteverify (CI sets E2E_NETWORK=1)");
+  test.setTimeout(180_000);
+  const suffix = Date.now().toString(36);
+  await seedAuthor(`many-admin-${suffix}@example.com`, PASSWORD);
+  await seedLearner(`many-yes-${suffix}@example.com`, PASSWORD);
+  await seedLearner(`many-no-${suffix}@example.com`, PASSWORD);
+  const admin = await sessionFor(browser, `many-admin-${suffix}@example.com`);
+  const accepted = await sessionFor(browser, `many-yes-${suffix}@example.com`);
+  const refused = await sessionFor(browser, `many-no-${suffix}@example.com`);
+
+  await apply(accepted, `Yes ${suffix}`);
+  await apply(refused, `No ${suffix}`);
+
+  await test.step("the admin approves, and the new author makes a draft", async () => {
+    await openRequest(admin, `Yes ${suffix}`);
+    await admin.getByTestId("approve").click();
+    await admin.getByRole("dialog", { name: "Approve this request?" }).getByRole("button", { name: "Approve" }).click();
+    await expect(admin.getByTestId("request-status")).toHaveText("Approved");
+
+    await accepted.goto(`${HOST}/become-an-author`);
+    await expect(accepted.getByTestId("apply-author")).toBeVisible();
+    await accepted.goto(`${HOST}/author`);
+    await accepted.getByLabel("New course title").fill(`First course ${suffix}`);
+    await accepted.getByRole("button", { name: "Create draft" }).click();
+    await accepted.waitForURL(/\/author\/courses\/[^/]+$/);
+    await expect(accepted.getByRole("heading", { name: `First course ${suffix}` })).toBeVisible();
+  });
+
+  await test.step("the admin rejects, and the applicant sees the reason and the date", async () => {
+    await openRequest(admin, `No ${suffix}`);
+    await admin.getByTestId("reject").click();
+    const dialog = admin.getByRole("dialog", { name: "Reject this request?" });
+    await dialog.getByLabel("Reason").fill("Please add a sample lesson first.");
+    await dialog.getByTestId("reject-confirm").click();
+    await expect(admin.getByTestId("request-status")).toHaveText("Rejected");
+
+    await refused.goto(`${HOST}/become-an-author`);
+    await expect(refused.getByTestId("apply-reason")).toHaveText("Please add a sample lesson first.");
+    await expect(refused.getByTestId("apply-again")).toContainText("You can send a new request from");
+  });
+});
+
+test("one author can't open another's course, and a learner sees no admin data", async ({ browser }) => {
+  const suffix = Date.now().toString(36);
+  await seedPlainAuthor(`many-first-${suffix}@example.com`, PASSWORD);
+  await seedPlainAuthor(`many-second-${suffix}@example.com`, PASSWORD);
+  await seedLearner(`many-learner-${suffix}@example.com`, PASSWORD);
+
+  await test.step("a second author gets not found on the first author's course", async () => {
+    const first = await sessionFor(browser, `many-first-${suffix}@example.com`);
+    const course = await rpcAs(first, HOST).course.create({ title: `Private ${suffix}` });
+    const second = await sessionFor(browser, `many-second-${suffix}@example.com`);
+    await expect(rpcAs(second, HOST).course.get({ id: course.id })).rejects.toMatchObject({ status: 404 });
+    await second.goto(`${HOST}/author/courses/${course.id}`);
+    await expect(second.getByText("This course no longer exists.")).toBeVisible();
+    await expect(second.getByText(`Private ${suffix}`)).toHaveCount(0);
+  });
+
+  await test.step("a learner on the admin pages sees the message and no data", async () => {
+    const learner = await sessionFor(browser, `many-learner-${suffix}@example.com`);
+    await expect(rpcAs(learner, HOST).admin.application.list({ page: 1 })).rejects.toMatchObject({ status: 403 });
+    for (const path of ["/admin", "/admin/categories"]) {
+      await learner.goto(`${HOST}${path}`);
+      await expect(learner.getByTestId("admin-only")).toHaveText("This page is for admins only.");
+    }
+    await expect(learner.getByTestId("application-list")).toHaveCount(0);
+  });
+});

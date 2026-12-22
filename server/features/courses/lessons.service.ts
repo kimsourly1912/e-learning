@@ -57,11 +57,11 @@ import { findSection, touchLiveSectionStatement, updateSectionStatement } from "
  * The target of a lesson's course (where an edit goes, or for a read where it is read from) and the lesson there, or
  * 404 LESSON_NOT_FOUND (also for a removed one, and for a lesson the open update removed).
  */
-async function requireLessonTarget(options: { db: Db; id: string; read?: boolean }): Promise<{ target: CourseTarget; lesson: LessonRow }> {
-  const { db, id, read = false } = options;
-  const courseId = await courseIdOf({ db, kind: "lesson", id });
+async function requireLessonTarget(options: { db: Db; actorId: string; id: string; read?: boolean }): Promise<{ target: CourseTarget; lesson: LessonRow }> {
+  const { db, actorId, id, read = false } = options;
+  const courseId = await courseIdOf({ db, actorId, kind: "lesson", id });
   if (!courseId) throw lessonNotFoundError();
-  const target = read ? await readTargetOf({ db, courseId }) : await editTargetOf({ db, courseId });
+  const target = read ? await readTargetOf({ db, actorId, courseId }) : await editTargetOf({ db, actorId, courseId });
   const lesson = await findLesson({ db, target: target.content, id });
   if (!lesson || lesson.removedAt !== null) throw lessonNotFoundError();
   return { target, lesson };
@@ -126,9 +126,9 @@ function auditLesson(context: AuthorContext, options: { action: string; lessonId
 }
 
 /** A lesson as the author edits it: its open update's copy while the course has one (M23). */
-export async function getLesson(options: { db: Db; id: string }) {
-  const { db, id } = options;
-  return toLessonView((await requireLessonTarget({ db, id, read: true })).lesson);
+export async function getLesson(options: { db: Db; actorId: string; id: string }) {
+  const { db, actorId, id } = options;
+  return toLessonView((await requireLessonTarget({ db, actorId, id, read: true })).lesson);
 }
 
 export interface CreateLessonOptions extends AuthorContext {
@@ -141,10 +141,10 @@ export interface CreateLessonOptions extends AuthorContext {
  */
 export async function createLesson(options: CreateLessonOptions) {
   const { input, ...context } = options;
-  const { db, now } = context;
-  const courseId = await courseIdOf({ db, kind: "section", id: input.sectionId });
+  const { db, actorId, now } = context;
+  const courseId = await courseIdOf({ db, actorId, kind: "section", id: input.sectionId });
   if (!courseId) throw sectionNotFoundError();
-  const target = await editTargetOf({ db, courseId });
+  const target = await editTargetOf({ db, actorId, courseId });
   const section = await requireLiveSection(db, target, input.sectionId);
   const content = target.content;
   const id = newId();
@@ -179,7 +179,7 @@ export async function createLesson(options: CreateLessonOptions) {
     if (isBatchGuardError(error)) throw sectionNotFoundError();
     throw error;
   }
-  return getLesson({ db, id });
+  return getLesson({ db, actorId, id });
 }
 
 interface SaveLessonOptions extends AuthorContext {
@@ -231,8 +231,8 @@ export interface UpdateLessonOptions extends AuthorContext {
  */
 export async function updateLesson(options: UpdateLessonOptions) {
   const { input, files, ...context } = options;
-  const { db, now, afterCommit, requestId } = context;
-  const { target, lesson } = await requireLessonTarget({ db, id: input.id });
+  const { db, actorId, now, afterCommit, requestId } = context;
+  const { target, lesson } = await requireLessonTarget({ db, actorId, id: input.id });
   if (lesson.version !== input.expectedVersion) throw versionConflictError(lesson.version);
   if (input.video !== undefined && lesson.type !== "video") throw lessonFieldsDontFitError();
   if (input.documentBody !== undefined && lesson.type !== "document") throw lessonFieldsDontFitError();
@@ -271,11 +271,12 @@ export async function updateLesson(options: UpdateLessonOptions) {
   afterCommit(r2.ids);
   if (document) await storeDocumentTree({ files, lessonId: lesson.id, version: input.expectedVersion + 1, ...treeOwner(target), tree: document.tree, requestId });
   else await keepTree({ files, target, lesson, tree: carried, requestId });
-  return getLesson({ db, id: lesson.id });
+  return getLesson({ db, actorId, id: lesson.id });
 }
 
 export interface PreviewLessonDocumentOptions {
   db: Db;
+  actorId: string;
   input: LessonPreviewDocumentInput;
 }
 
@@ -284,8 +285,8 @@ export interface PreviewLessonDocumentOptions {
  * (refused parts left out of the tree). Stores nothing; images are checked against this lesson's uploads.
  */
 export async function previewLessonDocument(options: PreviewLessonDocumentOptions) {
-  const { db, input } = options;
-  const { lesson } = await requireLessonTarget({ db, id: input.id, read: true });
+  const { db, actorId, input } = options;
+  const { lesson } = await requireLessonTarget({ db, actorId, id: input.id, read: true });
   if (lesson.type !== "document") throw lessonFieldsDontFitError();
   const { tree, problems } = await prepareDocument({ markdown: input.documentBody, lessonId: lesson.id });
   return { tree, problems };
@@ -295,9 +296,9 @@ export async function previewLessonDocument(options: PreviewLessonDocumentOption
  * A document lesson as a lesson file, for Export .md (M18). Stores nothing. A video or quiz lesson has no file:
  * 404 LESSON_NOT_FOUND, as for a missing one.
  */
-export async function exportLessonDocument(options: { db: Db; id: string }) {
-  const { db, id } = options;
-  const { lesson } = await requireLessonTarget({ db, id, read: true });
+export async function exportLessonDocument(options: { db: Db; actorId: string; id: string }) {
+  const { db, actorId, id } = options;
+  const { lesson } = await requireLessonTarget({ db, actorId, id, read: true });
   if (lesson.type !== "document") throw lessonNotFoundError();
   return toLessonFile(lesson);
 }
@@ -310,11 +311,11 @@ export interface MoveLessonOptions extends AuthorContext {
 /** Moves a lesson to the end of another live section of the same course. */
 export async function moveLesson(options: MoveLessonOptions) {
   const { input, files, ...context } = options;
-  const { db, now, requestId } = context;
-  const { target, lesson } = await requireLessonTarget({ db, id: input.id });
+  const { db, actorId, now, requestId } = context;
+  const { target, lesson } = await requireLessonTarget({ db, actorId, id: input.id });
   if (lesson.version !== input.expectedVersion) throw versionConflictError(lesson.version);
   const destination = await requireLiveSection(db, target, input.sectionId);
-  if (destination.id === lesson.sectionId) return getCourseView({ db, id: lesson.courseId });
+  if (destination.id === lesson.sectionId) return getCourseView({ db, actorId, id: lesson.courseId });
   const content = target.content;
 
   const carried = await treeBeforeWrite({ files, target, lesson, requestId });
@@ -341,7 +342,7 @@ export async function moveLesson(options: MoveLessonOptions) {
   }
   context.afterCommit(r2.ids);
   await keepTree({ files, target, lesson, tree: carried, requestId });
-  return getCourseView({ db, id: lesson.courseId });
+  return getCourseView({ db, actorId, id: lesson.courseId });
 }
 
 export interface ReorderLessonsOptions extends AuthorContext {
@@ -354,11 +355,11 @@ export interface ReorderLessonsOptions extends AuthorContext {
  */
 export async function reorderLessons(options: ReorderLessonsOptions) {
   const { input, ...context } = options;
-  const { db, now } = context;
+  const { db, actorId, now } = context;
   const { sectionId, expectedVersion, lessonIds } = input;
-  const courseId = await courseIdOf({ db, kind: "section", id: sectionId });
+  const courseId = await courseIdOf({ db, actorId, kind: "section", id: sectionId });
   if (!courseId) throw sectionNotFoundError();
-  const target = await editTargetOf({ db, courseId });
+  const target = await editTargetOf({ db, actorId, courseId });
   const section = await requireLiveSection(db, target, sectionId);
   if (section.version !== expectedVersion) throw versionConflictError(section.version);
   const content = target.content;
@@ -391,7 +392,7 @@ export async function reorderLessons(options: ReorderLessonsOptions) {
     if (isBatchGuardError(error)) throw staleOrderError();
     throw error;
   }
-  return getCourseView({ db, id: section.courseId });
+  return getCourseView({ db, actorId, id: section.courseId });
 }
 
 export interface RemoveLessonOptions extends AuthorContext {
@@ -407,9 +408,9 @@ export interface RemoveLessonOptions extends AuthorContext {
  */
 export async function removeLesson(options: RemoveLessonOptions) {
   const { input, ...context } = options;
-  const { db, now, afterCommit } = context;
+  const { db, actorId, now, afterCommit } = context;
   const { id, expectedVersion } = input;
-  const { target, lesson } = await requireLessonTarget({ db, id });
+  const { target, lesson } = await requireLessonTarget({ db, actorId, id });
   if (lesson.version !== expectedVersion) throw versionConflictError(lesson.version);
   const content = target.content;
 
@@ -450,7 +451,7 @@ export async function removeLesson(options: RemoveLessonOptions) {
       throw softError;
     }
   }
-  return getCourseView({ db, id: lesson.courseId });
+  return getCourseView({ db, actorId, id: lesson.courseId });
 }
 
 export interface UploadLessonPdfOptions extends AuthorContext {
@@ -461,8 +462,8 @@ export interface UploadLessonPdfOptions extends AuthorContext {
 /** Attaches a PDF (checked by its bytes) to a document lesson, and queues the old one for deletion. */
 export async function uploadLessonPdf(options: UploadLessonPdfOptions) {
   const { files, input, ...context } = options;
-  const { db, now, requestId } = context;
-  const { target, lesson } = await requireLessonTarget({ db, id: input.id });
+  const { db, actorId, now, requestId } = context;
+  const { target, lesson } = await requireLessonTarget({ db, actorId, id: input.id });
   if (lesson.type !== "document") throw lessonFieldsDontFitError();
   if (lesson.version !== input.expectedVersion) throw versionConflictError(lesson.version);
 
@@ -490,7 +491,7 @@ export async function uploadLessonPdf(options: UploadLessonPdfOptions) {
   });
   context.afterCommit(r2.ids);
   await keepTree({ files, target, lesson, tree: carried, requestId });
-  return getLesson({ db, id: lesson.id });
+  return getLesson({ db, actorId, id: lesson.id });
 }
 
 export interface RemoveLessonPdfOptions extends AuthorContext {
@@ -500,8 +501,8 @@ export interface RemoveLessonPdfOptions extends AuthorContext {
 
 export async function removeLessonPdf(options: RemoveLessonPdfOptions) {
   const { input, files, ...context } = options;
-  const { db, now, requestId } = context;
-  const { target, lesson } = await requireLessonTarget({ db, id: input.id });
+  const { db, actorId, now, requestId } = context;
+  const { target, lesson } = await requireLessonTarget({ db, actorId, id: input.id });
   if (lesson.version !== input.expectedVersion) throw versionConflictError(lesson.version);
   if (lesson.pdfKey === null) return toLessonView(lesson);
 
@@ -518,7 +519,7 @@ export async function removeLessonPdf(options: RemoveLessonPdfOptions) {
   });
   context.afterCommit(r2.ids);
   await keepTree({ files, target, lesson, tree: carried, requestId });
-  return getLesson({ db, id: lesson.id });
+  return getLesson({ db, actorId, id: lesson.id });
 }
 
 export interface UploadLessonImageOptions extends AuthorContext {
@@ -526,7 +527,7 @@ export interface UploadLessonImageOptions extends AuthorContext {
   input: LessonImageInput;
 }
 
-async function requireDocumentLesson(options: { db: Db; id: string }) {
+async function requireDocumentLesson(options: { db: Db; actorId: string; id: string }) {
   const found = await requireLessonTarget(options);
   if (found.lesson.type !== "document") throw lessonFieldsDontFitError();
   return found;
@@ -568,7 +569,7 @@ async function storeLessonImage(options: StoreLessonImageOptions) {
  */
 export async function uploadLessonImage(options: UploadLessonImageOptions) {
   const { files, input, ...context } = options;
-  const { target, lesson } = await requireDocumentLesson({ db: context.db, id: input.id });
+  const { target, lesson } = await requireDocumentLesson({ db: context.db, actorId: context.actorId, id: input.id });
   const { bytes, kind } = await readUpload({ file: input.file, sniff: sniffImage });
   return storeLessonImage({ ...context, files, target, lesson, bytes, kind, source: "file" });
 }
@@ -582,7 +583,7 @@ export interface AddLessonImageFromLinkOptions extends AuthorContext {
 /** The same for a picture on another site: the server copies it, so the lesson never depends on that site. */
 export async function addLessonImageFromLink(options: AddLessonImageFromLinkOptions) {
   const { files, input, fetchLink, ...context } = options;
-  const { target, lesson } = await requireDocumentLesson({ db: context.db, id: input.id });
+  const { target, lesson } = await requireDocumentLesson({ db: context.db, actorId: context.actorId, id: input.id });
   const { bytes, kind } = await readImageLink({ url: input.url, fetchLink });
   return storeLessonImage({ ...context, files, target, lesson, bytes, kind, source: "link" });
 }

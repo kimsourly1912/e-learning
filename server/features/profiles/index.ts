@@ -15,4 +15,5 @@ export {
   updateMyProfile,
   visibleLearnerIds,
 } from "./profiles.service";
+export { isPublicNameBanned } from "./profiles.rules";
 export type { BoardProfile, EnsureProfileOptions } from "./profiles.service";

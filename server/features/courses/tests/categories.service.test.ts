@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { auditEvents } from "#server/db/schema/audit";
-import { createTestDb } from "#server/testing/db";
+import { createAuthorTestDb } from "#server/testing/db";
 import type { Db } from "#server/utils/db";
 import { createCategory, deleteCategory, listCategories, updateCategory } from "#server/features/courses/categories.service";
 import { createCourse, updateCourse } from "#server/features/courses/courses.service";
@@ -10,7 +10,7 @@ import { authorContext, errorOf } from "./fixtures";
 let db: Db;
 
 beforeEach(async () => {
-  ({ db } = await createTestDb());
+  ({ db } = await createAuthorTestDb());
 });
 
 describe("categories", () => {

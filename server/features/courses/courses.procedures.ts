@@ -38,8 +38,8 @@ import { createQuestion, getExamPool, getLessonQuiz, removeQuestion, reorderQues
 import { arrangeOutline, createSection, removeSection, reorderSections, updateSection } from "./sections.service";
 
 // Course authoring and questions, plus the public catalog, course page and document lesson page (catalog.list,
-// course.getPublic and lesson.getPublic, open to anyone; they read published courses only). Every other procedure's policy is the author-only one of the same name (shared/contracts and
-// server/auth/policies.ts); the handler applies it before input is validated. oRPC has already read the body by
+// course.getPublic and lesson.getPublic, open to anyone; they read published courses only). Every other procedure's policy is the one of the same name (shared/contracts and
+// server/auth/policies.ts): an author, or the admin for category writes; the handler applies it before input is validated. oRPC has already read the body by
 // then, so the RPC route caps body size and refuses uploads from anyone but the author first
 // (server/utils/request-body.ts). The actor id comes from the session.
 
@@ -51,6 +51,11 @@ function authorContext(context: RpcContext): AuthorContext {
     now: Date.now(),
     afterCommit: (ids) => deliverOutboxAfterCommit({ context, ids }),
   };
+}
+
+/** What an author read needs: the services find only this author's courses (M27). */
+function authorRead(context: RpcContext) {
+  return { db: context.db, actorId: requireUserId(context.actor) };
 }
 
 export const catalogProcedures = {
@@ -65,8 +70,8 @@ export const categoryProcedures = {
 };
 
 export const courseProcedures = {
-  list: os.course.list.handler(async ({ context }) => listCourses({ db: context.db })),
-  get: os.course.get.handler(async ({ context, input }) => getCourseView({ db: context.db, id: input.id })),
+  list: os.course.list.handler(async ({ context }) => listCourses(authorRead(context))),
+  get: os.course.get.handler(async ({ context, input }) => getCourseView({ ...authorRead(context), id: input.id })),
   create: os.course.create.handler(async ({ context, input }) => createCourse({ ...authorContext(context), input })),
   update: os.course.update.handler(async ({ context, input }) => updateCourse({ ...authorContext(context), input })),
   delete: os.course.delete.handler(async ({ context, input }) => deleteCourse({ ...authorContext(context), input })),
@@ -90,10 +95,10 @@ export const courseProcedures = {
 
 export const courseUpdateProcedures = {
   start: os.courseUpdate.start.handler(async ({ context, input }) => startCourseUpdate({ ...authorContext(context), input })),
-  get: os.courseUpdate.get.handler(async ({ context, input }) => getCourseUpdate({ db: context.db, courseId: input.courseId })),
+  get: os.courseUpdate.get.handler(async ({ context, input }) => getCourseUpdate({ ...authorRead(context), courseId: input.courseId })),
   // The learner count comes from the progress feature, passed in: progress imports courses, so courses can't import it.
   review: os.courseUpdate.review.handler(async ({ context, input }) =>
-    reviewCourseUpdate({ db: context.db, courseId: input.courseId, countLearnersInProgress: countCourseLearnersInProgress })),
+    reviewCourseUpdate({ ...authorRead(context), courseId: input.courseId, countLearnersInProgress: countCourseLearnersInProgress })),
   publish: os.courseUpdate.publish.handler(async ({ context, input }) => publishCourseUpdate({ ...authorContext(context), input })),
   discard: os.courseUpdate.discard.handler(async ({ context, input }) => discardCourseUpdate({ ...authorContext(context), input })),
 };
@@ -107,7 +112,7 @@ export const sectionProcedures = {
 };
 
 export const lessonProcedures = {
-  get: os.lesson.get.handler(async ({ context, input }) => getLesson({ db: context.db, id: input.id })),
+  get: os.lesson.get.handler(async ({ context, input }) => getLesson({ ...authorRead(context), id: input.id })),
   create: os.lesson.create.handler(async ({ context, input }) => createLesson({ ...authorContext(context), input })),
   update: os.lesson.update.handler(async ({ context, input }) =>
     updateLesson({ ...authorContext(context), files: context.files, input })),
@@ -117,8 +122,8 @@ export const lessonProcedures = {
   uploadPdf: os.lesson.uploadPdf.handler(async ({ context, input }) =>
     uploadLessonPdf({ ...authorContext(context), files: context.files, input })),
   removePdf: os.lesson.removePdf.handler(async ({ context, input }) => removeLessonPdf({ ...authorContext(context), files: context.files, input })),
-  previewDocument: os.lesson.previewDocument.handler(async ({ context, input }) => previewLessonDocument({ db: context.db, input })),
-  exportDocument: os.lesson.exportDocument.handler(async ({ context, input }) => exportLessonDocument({ db: context.db, id: input.id })),
+  previewDocument: os.lesson.previewDocument.handler(async ({ context, input }) => previewLessonDocument({ ...authorRead(context), input })),
+  exportDocument: os.lesson.exportDocument.handler(async ({ context, input }) => exportLessonDocument({ ...authorRead(context), id: input.id })),
   uploadImage: os.lesson.uploadImage.handler(async ({ context, input }) =>
     uploadLessonImage({ ...authorContext(context), files: context.files, input })),
   addImageFromLink: os.lesson.addImageFromLink.handler(async ({ context, input }) =>
@@ -130,8 +135,8 @@ export const lessonProcedures = {
 };
 
 export const questionProcedures = {
-  listForLesson: os.question.listForLesson.handler(async ({ context, input }) => getLessonQuiz({ db: context.db, lessonId: input.lessonId })),
-  examPool: os.question.examPool.handler(async ({ context, input }) => getExamPool({ db: context.db, courseId: input.courseId })),
+  listForLesson: os.question.listForLesson.handler(async ({ context, input }) => getLessonQuiz({ ...authorRead(context), lessonId: input.lessonId })),
+  examPool: os.question.examPool.handler(async ({ context, input }) => getExamPool({ ...authorRead(context), courseId: input.courseId })),
   create: os.question.create.handler(async ({ context, input }) => createQuestion({ ...authorContext(context), input })),
   update: os.question.update.handler(async ({ context, input }) => updateQuestion({ ...authorContext(context), input })),
   remove: os.question.remove.handler(async ({ context, input }) => removeQuestion({ ...authorContext(context), input })),

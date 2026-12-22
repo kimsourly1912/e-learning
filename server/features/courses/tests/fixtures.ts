@@ -86,7 +86,7 @@ export async function buildPublishableCourse(db: Db, options: PublishableCourseO
   const context = authorContext(db);
   const ids = await buildCourse(db, title);
   const category = await createCategory({ ...context, input: { name: `Category ${key}`, slug: `category-${key}` } });
-  const course = await getCourseView({ db, id: ids.courseId });
+  const course = await getCourseView({ db, actorId: "author-1", id: ids.courseId });
   await updateCourse({
     ...context,
     input: { id: ids.courseId, expectedVersion: course.version, title: course.title, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10, examEnabled },
@@ -96,7 +96,7 @@ export async function buildPublishableCourse(db: Db, options: PublishableCourseO
     const question = await createQuestion({ ...context, input: { pool: "exam", sectionId: ids.sectionId, question: singleChoice(n) } });
     questionIds.push(question.id);
   }
-  const view = await getCourseView({ db, id: ids.courseId });
+  const view = await getCourseView({ db, actorId: "author-1", id: ids.courseId });
   return { ...ids, categoryId: category.id, questionIds, version: view.version };
 }
 
@@ -107,14 +107,14 @@ export async function buildPublishableCourse(db: Db, options: PublishableCourseO
  */
 export async function changeLiveCourse(db: Db, courseId: string, change: () => Promise<unknown>) {
   const context = authorContext(db);
-  const before = await getCourseView({ db, id: courseId });
+  const before = await getCourseView({ db, actorId: "author-1", id: courseId });
   if (before.status === "draft") {
     await change();
     return;
   }
   if (!before.update) await startCourseUpdate({ ...context, input: { courseId, expectedVersion: before.liveVersion } });
   await change();
-  const view = await getCourseView({ db, id: courseId });
+  const view = await getCourseView({ db, actorId: "author-1", id: courseId });
   await publishCourseUpdate({ ...context, input: { courseId, expectedVersion: view.version } });
 }
 

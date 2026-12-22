@@ -47,8 +47,8 @@ async function seed() {
     NOW,
   );
   await run(
-    "INSERT INTO courses (id, slug, title, summary, description, category_id, status, published_at, created_at, updated_at) " +
-      "VALUES (?, ?, ?, ?, ?, ?, 'published', ?, ?, ?)",
+    "INSERT INTO courses (id, slug, title, summary, description, category_id, status, published_at, created_at, updated_at, owner_id) " +
+      "VALUES (?, ?, ?, ?, ?, ?, 'published', ?, ?, ?, ?)",
     "course-1",
     "intro-sql",
     "Intro to SQL",
@@ -58,6 +58,7 @@ async function seed() {
     NOW,
     NOW,
     NOW,
+    "user-1",
   );
   await run(
     "INSERT INTO sections (id, course_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",

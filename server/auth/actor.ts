@@ -13,7 +13,12 @@ export type Actor =
     kind: "user";
     userId: string;
     emailVerified: boolean;
+    /** The platform admin (user.is_admin). Its powers are the admin policies only, never another author's course. */
+    isAdmin: boolean;
+    /** An active author. Which courses are theirs is the services' question (content-target.service.ts). */
     isAuthor: boolean;
+    /** Was never an author, so may apply. Missing (tests, a row that didn't say) counts as no. */
+    canApplyAsAuthor?: boolean;
     /**
      * When this session signed in (the session row's created_at), from the session cookie. Account deletion needs a
      * recent sign-in (M13). Missing on actors built without a session (tests, the verification hook): such an actor
@@ -25,7 +30,7 @@ export type Actor =
 /**
  * An agent calling /api/v1 with an author's API key (M22, decision 0058). Built only by those routes
  * (server/auth/api-key-actor.ts), never by /rpc, whose context holds an Actor. Every policy but the `anyone` ones and
- * keyScope refuses it, so a key can only do what its scopes name, and only while its user is the author.
+ * keyScope refuses it, so a key can only do what its scopes name, and only while its user is an active author.
  */
 export interface ApiKeyActor {
   kind: "apiKey";
@@ -33,7 +38,7 @@ export interface ApiKeyActor {
   userId: string;
   keyId: string;
   scopes: ApiKeyScope[];
-  /** Read from the user row on every call, so a key stops working the moment its user stops being the author. */
+  /** Read from the user row on every call, so a key stops working the moment its user stops being an author. */
   isAuthor: boolean;
 }
 
@@ -41,6 +46,11 @@ export interface ApiKeyActor {
 export type PolicyActor = Actor | ApiKeyActor;
 
 export const VISITOR: Actor = { kind: "visitor" };
+
+/** The flags of a user row Better Auth read. A missing or unknown value gives no power (fail closed). */
+export function authorFlags(row: { isAdmin?: unknown; authorStatus?: unknown }) {
+  return { isAdmin: row.isAdmin === true, isAuthor: row.authorStatus === "active", canApplyAsAuthor: row.authorStatus === "none" };
+}
 
 export interface ActorFromHeadersOptions {
   auth: Auth;
@@ -55,9 +65,18 @@ export async function actorFromHeaders(options: ActorFromHeadersOptions): Promis
     kind: "user",
     userId: result.user.id,
     emailVerified: result.user.emailVerified,
-    isAuthor: result.user.isAuthor === true,
+    ...authorFlags(result.user),
     signedInAt: result.session.createdAt.getTime(),
   };
+}
+
+/**
+ * Whether this caller owns the course (M27, decision 0067). The owner's learning there is a preview: nothing is saved
+ * and nothing is earned. On every other course an author is a learner like anyone.
+ */
+export function ownsCourse(options: { actor: Actor; ownerId: string }) {
+  const { actor, ownerId } = options;
+  return actor.kind === "user" && actor.userId === ownerId;
 }
 
 /** The signed-in user's id. Procedures behind a signed-in policy call this; a visitor never gets this far. */

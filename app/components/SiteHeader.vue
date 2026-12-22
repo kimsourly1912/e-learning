@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import { readAuthorHint, useAccountView, useSignedIn, useSignedInKnown } from "~/features/auth";
+import { readAccountHints, useAccountView, useSignedIn, useSignedInKnown } from "~/features/auth";
 import { signInPath, signUpPath } from "~/features/catalog";
-import { requestMeSummary, resetMeSummary, useMeSummary } from "~/features/me";
+import { accountLinksOf, requestMeSummary, resetMeSummary, useMeSummary } from "~/features/me";
 
 // The one header of every page (docs/design/new-look.md, section 2). The layouts decide how "signed in" is known;
 // this only shows links. Until it is known, both sets render and the <html> class picks one (decision 0043), so they
 // don't jump when the page loads. Hiding a link protects nothing: the server checks every request.
 
 const props = defineProps<{
-  /** "author": the author pages, which link back to the author area instead of My learning. */
+  /** "author": the author pages, which show the Author area link at once. */
   area?: "learner" | "author";
 }>();
 
@@ -18,7 +18,7 @@ const { showMember, showVisitor, memberClass, visitorClass } = useAccountView();
 const { me, pending, switching } = useMeSummary();
 
 // The streak and points chip and the avatar come from the signed-in summary, asked after the page loads (the page may
-// add its course ids to the same call). A visitor, an error or the author's account (no points) shows no chip.
+// add its course ids to the same call). A visitor or an error shows no chip.
 onMounted(() => requestMeSummary());
 // A sign-in or sign-out changes the account after the summary answered: forget that answer and ask again, or the
 // header shows the new member with the old visitor's empty answer. The first check on page load (known turns true)
@@ -37,19 +37,21 @@ const pointsLabel = computed(() => {
   return `${(total >= COMPACT_FROM ? compact : grouped).format(total)} pts`;
 });
 const avatarId = computed(() => me.value?.profile?.avatarId ?? null);
-// The author's account links to the author area on every page, not to My learning (which it never uses). The author
-// pages say so with `area`; elsewhere the summary says it. Until it answers, both links render and the <html> class
-// set before paint from the last answer (decision 0045) shows one, so the link doesn't swap when the page loads.
-const authorKnown = computed(() => props.area === "author" || !pending.value);
-const isAuthor = computed(() => props.area === "author" || me.value?.isAuthor === true);
-// Right after a sign-in or sign-out the hint is the previous account's: neither link shows until the answer.
-const showAuthorLink = computed(() => (authorKnown.value ? isAuthor.value : !switching.value));
-const showLearnerLink = computed(() => (authorKnown.value ? !isAuthor.value : !switching.value));
-const authorClass = computed(() => (authorKnown.value ? undefined : "author-only"));
-const learnerClass = computed(() => (authorKnown.value ? undefined : "learner-only"));
-// A signed-in learner's chip space is held while the answer is on its way, so the links don't move when it arrives.
-// The author's account never has a chip: the hint hides the space.
-const holdChipSpace = computed(() => props.area !== "author" && showMember.value && pending.value && !switching.value);
+// Everyone signed in is a learner (an author learns on other authors' courses, M27), so My learning always shows.
+// Author area, Admin and Become an author wait for the summary. Until it answers they render, and the <html> classes
+// set before paint from the last answer (decision 0045) hide the others, so the links don't jump when the page loads.
+// Right after a sign-in or sign-out the hints are the previous account's: none of them shows until the answer.
+const links = computed(() => accountLinksOf(me.value ?? undefined));
+const answered = computed(() => !pending.value);
+const showLink = (wanted: boolean) => (answered.value ? wanted : !switching.value);
+const showAuthorLink = computed(() => props.area === "author" || showLink(links.value.isAuthor));
+const showAdminLink = computed(() => showLink(links.value.isAdmin));
+const showApplyLink = computed(() => props.area !== "author" && showLink(links.value.canApply));
+const authorClass = computed(() => (answered.value || props.area === "author" ? undefined : "author-only"));
+const adminClass = computed(() => (answered.value ? undefined : "admin-only"));
+const applyClass = computed(() => (answered.value ? undefined : "apply-only"));
+// A signed-in account's chip space is held while the answer is on its way, so the links don't move when it arrives.
+const holdChipSpace = computed(() => showMember.value && pending.value && !switching.value);
 // Until the summary answers, the avatar's place holds a skeleton, not the empty user icon (which means "no avatar").
 const avatarPending = computed(() => pending.value && avatarId.value === null);
 
@@ -67,18 +69,32 @@ const returnTo = computed(() => {
 const isActive = (to: string) => route.path === to || route.path.startsWith(`${to}/`);
 const linkClass = (to: string) => (isActive(to) ? "bg-elevated text-highlighted" : "text-muted hover:bg-elevated hover:text-highlighted");
 
-// Below md (768px) the text links don't fit in one row beside the chip, so they move into a menu.
+const APPLY_PATH = "/become-an-author";
+
+// Text links that don't fit in one row beside the chip move into a menu: everything below md (768px) for a visitor,
+// and a signed-in account's own links below lg (1024px), since an author who is also the admin has four of them.
+// Until the signed-in state is known both menu buttons render, and the <html> class picks one (decision 0043).
+const menus = computed(() => [
+  ...(props.area === "author" || showMember.value ? [{ wrapper: props.area === "author" ? undefined : memberClass.value, button: "lg:hidden" }] : []),
+  ...(props.area !== "author" && showVisitor.value ? [{ wrapper: visitorClass.value, button: "md:hidden" }] : []),
+]);
 const menuItems = computed(() => {
-  const links = [
+  const items: { label: string; to: string; external?: boolean }[] = [
     { label: "Courses", to: "/courses" },
     { label: "Leaderboard", to: "/leaderboard" },
   ];
-  // The menu opens after the page is running: before the summary answers, the hint decides (the same links as the
-  // header row: none right after a sign-in, until the answer says which account it is).
-  if (authorKnown.value ? isAuthor.value : !switching.value && readAuthorHint()) links.push({ label: "Author area", to: "/author" });
-  else if (!signedIn.value) links.push({ label: "Sign in", to: signInPath(returnTo.value) });
-  else if (!switching.value) links.push({ label: "My learning", to: "/my-learning" });
-  return links.map(link => ({ ...link, active: isActive(link.to) }));
+  if (!signedIn.value) items.push({ label: "Sign in", to: signInPath(returnTo.value) });
+  else {
+    items.push({ label: "My learning", to: "/my-learning" });
+    // The menu opens after the page is running: before the summary answers, the hints decide (none right after a
+    // sign-in, until the answer says which account it is).
+    const known = answered.value ? links.value : switching.value ? undefined : readAccountHints();
+    if (known?.isAuthor || props.area === "author") items.push({ label: "Author area", to: "/author" });
+    if (known?.isAdmin) items.push({ label: "Admin", to: "/admin" });
+    // A Turnstile page needs its own document (its CSP), so this link loads it fully.
+    if (known?.canApply && props.area !== "author") items.push({ label: "Become an author", to: APPLY_PATH, external: true });
+  }
+  return items.map(item => ({ ...item, active: isActive(item.to) }));
 });
 </script>
 
@@ -113,22 +129,40 @@ const menuItems = computed(() => {
           data-testid="header-member"
         >
           <NuxtLink
+            to="/my-learning"
+            data-testid="header-learner-link"
+            class="hidden whitespace-nowrap px-2.5 py-1.5 font-medium transition-colors lg:block"
+            :class="linkClass('/my-learning')"
+          >
+            My learning
+          </NuxtLink>
+          <NuxtLink
             v-if="showAuthorLink"
             to="/author"
             data-testid="header-author-link"
-            class="hidden whitespace-nowrap px-2.5 py-1.5 font-medium transition-colors md:block"
+            class="hidden whitespace-nowrap px-2.5 py-1.5 font-medium transition-colors lg:block"
             :class="[linkClass('/author'), authorClass]"
           >
             Author area
           </NuxtLink>
           <NuxtLink
-            v-if="showLearnerLink"
-            to="/my-learning"
-            data-testid="header-learner-link"
-            class="hidden whitespace-nowrap px-2.5 py-1.5 font-medium transition-colors md:block"
-            :class="[linkClass('/my-learning'), learnerClass]"
+            v-if="showAdminLink"
+            to="/admin"
+            data-testid="header-admin-link"
+            class="hidden whitespace-nowrap px-2.5 py-1.5 font-medium transition-colors lg:block"
+            :class="[linkClass('/admin'), adminClass]"
           >
-            My learning
+            Admin
+          </NuxtLink>
+          <NuxtLink
+            v-if="showApplyLink"
+            to="/become-an-author"
+            external
+            data-testid="header-apply-link"
+            class="hidden whitespace-nowrap px-2.5 py-1.5 font-medium transition-colors lg:block"
+            :class="[linkClass('/become-an-author'), applyClass]"
+          >
+            Become an author
           </NuxtLink>
           <div
             v-if="points"
@@ -155,7 +189,7 @@ const menuItems = computed(() => {
           <div
             v-else-if="holdChipSpace"
             aria-hidden="true"
-            class="learner-only h-8 w-24 max-[399px]:hidden"
+            class="h-8 w-24 max-[399px]:hidden"
           />
           <!-- The preset's SVG once the profile is known; a skeleton while the summary is on its way; a framed user icon
                when there is none (the rare profile the sign-up hook failed to make, or a failed call). -->
@@ -210,19 +244,26 @@ const menuItems = computed(() => {
             Sign up<span class="max-[399px]:hidden">&nbsp;free</span>
           </UButton>
         </div>
-        <UDropdownMenu
-          :items="menuItems"
-          :content="{ align: 'end' }"
+        <div
+          v-for="menu in menus"
+          :key="menu.button"
+          class="contents"
+          :class="menu.wrapper"
         >
-          <UButton
-            icon="i-lucide-menu"
-            color="neutral"
-            variant="ghost"
-            aria-label="Menu"
-            class="md:hidden"
-            data-testid="header-menu"
-          />
-        </UDropdownMenu>
+          <UDropdownMenu
+            :items="menuItems"
+            :content="{ align: 'end' }"
+          >
+            <UButton
+              icon="i-lucide-menu"
+              color="neutral"
+              variant="ghost"
+              aria-label="Menu"
+              :class="menu.button"
+              data-testid="header-menu"
+            />
+          </UDropdownMenu>
+        </div>
       </nav>
     </UContainer>
   </header>

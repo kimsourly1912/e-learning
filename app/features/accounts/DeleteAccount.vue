@@ -4,7 +4,7 @@ import { rpcErrorCode, rpcRequestId, useRpc } from "~/utils/rpc";
 import { DELETE_CONFIRM_WORD, accountErrorMessage } from "./messages";
 
 // The danger section of settings (plan M13). Typing DELETE only slows a mistake down: the server decides everything
-// (who the account is, the 24-hour sign-in rule, the author exception).
+// (who the account is, the 24-hour sign-in rule, the admin and author rules).
 
 const confirmation = ref("");
 const deleting = ref(false);
@@ -48,7 +48,8 @@ async function deleteAccount() {
     </h2>
     <p class="mt-2 text-sm">
       This removes your profile, your progress, your points, your place on the leaderboard and your certificates. It
-      can't be undone. Links to your certificates will show "not found".
+      can't be undone. Links to your certificates will show "not found". If you're an author, your draft courses are
+      deleted too.
     </p>
     <p
       class="mt-2 text-sm"

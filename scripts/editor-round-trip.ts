@@ -4,7 +4,7 @@
 // A part that fails opens as a locked block (kept exactly, not editable); nothing is ever changed in the database.
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
-import { wranglerCommand } from "#server/db/m15-values";
+import { wranglerCommand } from "#server/db/wrangler-command";
 import { openDocument } from "../app/features/documents/editor/open-document.ts";
 
 const QUERY = "SELECT id, document_body AS body FROM lessons WHERE type = 'document' ORDER BY id";

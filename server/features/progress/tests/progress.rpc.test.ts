@@ -10,7 +10,7 @@ import { getLesson, uploadLessonPdf } from "#server/features/courses/lessons.ser
 import { PDF_BYTES, authorContext, changeLiveCourse, fileOf } from "#server/features/courses/tests/fixtures";
 import { createRpcHandler } from "#server/orpc/handler";
 import { router } from "#server/orpc/router";
-import { createTestDb } from "#server/testing/db";
+import { createAuthorTestDb } from "#server/testing/db";
 import { createMemoryFileStore } from "#server/testing/files";
 import { callRpc, testContext } from "#server/testing/rpc";
 import type { Db } from "#server/utils/db";
@@ -41,13 +41,13 @@ function clientAs(actor: Actor) {
 
 async function attachPdf(lessonId: string) {
   await changeLiveCourse(db, course.courseId, async () => {
-    const lesson = await getLesson({ db, id: lessonId });
+    const lesson = await getLesson({ db, actorId: "author-1", id: lessonId });
     await uploadLessonPdf({ ...authorContext(db), files, input: { id: lessonId, expectedVersion: lesson.version, file: fileOf(PDF_BYTES, "notes.pdf", "application/pdf") } });
   });
 }
 
 beforeEach(async () => {
-  ({ db } = await createTestDb());
+  ({ db } = await createAuthorTestDb());
   files = createMemoryFileStore().store;
   course = await buildLearnerCourse(db, { key: "rpc-course" });
 });

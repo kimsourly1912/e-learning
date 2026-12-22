@@ -19,7 +19,7 @@ const MESSAGES: Record<string, string> = {
   API_KEY_LIMIT: `You already have ${API_KEY_MAX_ACTIVE} keys. Revoke a key first.`,
   API_KEY_NOT_FOUND: "That key is already gone. The list was reloaded.",
   VALIDATION_FAILED: "Check the name (1 to 32 characters) and the expiry, then try again.",
-  FORBIDDEN: "This area is for the course author only.",
+  FORBIDDEN: "This area is for authors only.",
   RATE_LIMITED: "Too many requests. Wait a minute and try again.",
 };
 

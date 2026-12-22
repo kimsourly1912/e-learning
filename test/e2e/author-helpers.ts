@@ -7,17 +7,23 @@ import type { ContractRouterClient } from "@orpc/contract";
 import type { Page } from "@playwright/test";
 import type { contract } from "#shared/contracts";
 
-// Helpers for the e2e tests. `is_author` can't be set through the API (on purpose), so the author (and a ready,
+// Helpers for the e2e tests. No API sets `is_admin` or makes the first author (on purpose), so the author (and a ready,
 // verified learner) is written straight into the Worker's local D1 (the same files `pnpm e2e:serve` uses). Signing in with a password needs no
 // Turnstile or network.
 
+/** The site owner as after `pnpm admin:grant`: an author who is also the admin, because the category list is the admin's (M27). */
 export async function seedAuthor(email: string, password: string) {
-  await seedUser({ email, password, isAuthor: true });
+  await seedUser({ email, password, isAuthor: true, isAdmin: true });
+}
+
+/** An author who is not the admin, like everyone the admin approves (M27). */
+export async function seedPlainAuthor(email: string, password: string) {
+  await seedUser({ email, password, isAuthor: true, isAdmin: false });
 }
 
 /** A verified learner with a password (no Turnstile needed to sign in). */
 export async function seedLearner(email: string, password: string) {
-  await seedUser({ email, password, isAuthor: false });
+  await seedUser({ email, password, isAuthor: false, isAdmin: false });
 }
 
 /** Marks an account's email as verified (a real sign-up leaves it unverified, and certificates wait for a verified email). */
@@ -34,18 +40,20 @@ interface SeedUserOptions {
   email: string;
   password: string;
   isAuthor: boolean;
+  isAdmin: boolean;
 }
 
 async function seedUser(options: SeedUserOptions) {
-  const { email, password, isAuthor } = options;
+  const { email, password, isAuthor, isAdmin } = options;
   const userId = crypto.randomUUID();
   const now = Date.now();
   const hash = await hashPassword(password);
   const db = openLocalDb();
   try {
-    // One short transaction: both rows commit together, and the write lock is held for well under a millisecond.
+    // One short transaction: the rows commit together, and the write lock is held for well under a millisecond.
     db.exec("begin immediate");
-    db.prepare("insert into user (id, name, email, email_verified, is_author, created_at, updated_at) values (?, 'Seeded', ?, 1, ?, ?, ?)").run(userId, email, isAuthor ? 1 : 0, now, now);
+    db.prepare("insert into user (id, name, email, email_verified, is_admin, author_status, created_at, updated_at) values (?, 'Seeded', ?, 1, ?, ?, ?, ?)").run(userId, email, isAdmin ? 1 : 0, isAuthor ? "active" : "none", now, now);
+    if (isAuthor) db.prepare("insert into author_profiles (user_id, public_name, updated_at) values (?, 'Seeded Author', ?)").run(userId, now);
     db.prepare("insert into account (id, account_id, provider_id, user_id, password, created_at, updated_at) values (?, ?, 'credential', ?, ?, ?, ?)").run(
       crypto.randomUUID(),
       userId,

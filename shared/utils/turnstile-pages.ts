@@ -3,7 +3,7 @@
 // of these pages must be a full page load, never client-side navigation. Settings is not one: it links to
 // /verify-email to resend the link, so moving to settings stays client-side.
 
-export const TURNSTILE_PAGES = new Set(["/sign-up", "/reset-password", "/verify-email"]);
+export const TURNSTILE_PAGES = new Set(["/sign-up", "/reset-password", "/verify-email", "/become-an-author"]);
 
 /** True if `path` ("/verify-email?returnTo=/") is a Turnstile page, so a link or redirect to it must load the page fully. */
 export function isTurnstilePage(path: string) {

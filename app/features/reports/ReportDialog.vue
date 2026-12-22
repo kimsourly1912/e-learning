@@ -48,7 +48,7 @@ async function send() {
   <UModal
     v-model:open="open"
     title="Report this nickname?"
-    description="The author will look at it and may reset it. You can report each nickname once."
+    description="An admin will look at it and may reset it. You can report each nickname once."
   >
     <template #body>
       <p class="text-sm">

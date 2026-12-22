@@ -10,10 +10,9 @@ export interface CourseExamStats {
   passedLearners: number;
 }
 
-/** Per course id: passed and closed tries and learners who passed. Plus learners who passed any exam. */
-export async function getExamStats(options: { db: Db }) {
-  const { db } = options;
-  const [rows, totalPassedLearners] = await Promise.all([countTriesByCourse(db), countAllPassedLearners(db)]);
+/** Per course id, for these courses: passed and closed tries and learners who passed. Plus learners who passed any of them. */
+export async function getExamStats(options: { db: Db; courseIds: string[] }) {
+  const [rows, totalPassedLearners] = await Promise.all([countTriesByCourse(options), countAllPassedLearners(options)]);
   const byCourse = new Map<string, CourseExamStats>(rows.map((row) => [row.courseId, {
     passedTries: Number(row.passedTries),
     closedTries: Number(row.closedTries),

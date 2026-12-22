@@ -35,7 +35,7 @@ afterEach(() => {
 /** Signs up, makes the account the author, and returns its cookie header. */
 async function signUpAuthor(email = "author@example.com") {
   const { headers, response } = await auth.api.signUpEmail({ body: { email, password: PASSWORD, name: "Author" }, returnHeaders: true });
-  await db.update(user).set({ isAuthor: true }).where(eq(user.id, response.user.id));
+  await db.update(user).set({ authorStatus: "active" }).where(eq(user.id, response.user.id));
   const cookie = headers.getSetCookie().map((value) => value.split(";")[0]).join("; ");
   return { userId: response.user.id, cookie };
 }
@@ -144,7 +144,7 @@ describe("the key actor", () => {
     const result = await apiKeyActor({ auth, db, authorization: bearer(created.key) });
     expect(result).toEqual({ ok: true, actor: { kind: "apiKey", userId, keyId: created.id, scopes: ["course:import", "course:replace"], isAuthor: true } });
 
-    await db.update(user).set({ isAuthor: false }).where(eq(user.id, userId));
+    await db.update(user).set({ authorStatus: "revoked" }).where(eq(user.id, userId));
     const after = await apiKeyActor({ auth, db, authorization: bearer(created.key) });
     expect(after.ok && after.actor.isAuthor).toBe(false);
   });

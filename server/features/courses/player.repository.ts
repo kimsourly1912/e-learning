@@ -5,13 +5,14 @@ import type { Db } from "#server/utils/db";
 import { visibleLessonSql } from "./catalog.repository";
 
 // Reads for the lesson player (plan M8). Unlike the catalog these return courses in any status: whether a learner
-// may open one (published, or unpublished and already started, or the author's preview) is decided by the
+// may open one (published, or unpublished and already started, or its owner's preview) is decided by the
 // progress feature, which knows who started what. Lessons are always the visible ones only (live, in a live
 // section, not a quiz without a live question), the same SQL as the catalog, so the outline, the finish rule and
 // the percent done all agree. Never selects question content or answers (test/unit/answer-keys.test.ts).
 
 const playerCourseColumns = {
   id: courses.id,
+  ownerId: courses.ownerId,
   title: courses.title,
   status: courses.status,
   coverKey: courses.coverKey,
@@ -59,7 +60,7 @@ export function listVisibleLessonIdsOfCourses(options: { db: Db; courseIds: stri
 }
 
 /**
- * Visible lessons by id with their course's status, for progress writes (heartbeat, mark as complete, carryover).
+ * Visible lessons by id with their course's status and owner, for progress writes (heartbeat, mark as complete, carryover).
  * A removed lesson, one in a removed section and an empty quiz are not returned. The caller keeps the list under
  * 100 ids.
  */
@@ -73,6 +74,7 @@ export function listVisiblePlayerLessonsByIds(options: { db: Db; ids: string[] }
       type: lessons.type,
       durationSeconds: lessons.durationSeconds,
       courseStatus: courses.status,
+      courseOwnerId: courses.ownerId,
     })
     .from(lessons)
     .innerJoin(sections, eq(sections.id, lessons.sectionId))

@@ -1,5 +1,6 @@
 import { accountProcedures } from "#server/features/accounts/accounts.procedures";
 import { apiKeyProcedures } from "#server/features/api-keys/api-keys.procedures";
+import { adminProcedures, authorApplicationProcedures, authorProfileProcedures } from "#server/features/authors/authors.procedures";
 import {
   catalogProcedures,
   categoryProcedures,
@@ -25,7 +26,10 @@ import { os } from "./base";
 /** Every procedure, one entry per feature. The type check fails if a contract procedure is missing. */
 export const router = os.router({
   account: accountProcedures,
+  admin: adminProcedures,
   apiKey: apiKeyProcedures,
+  authorApplication: authorApplicationProcedures,
+  authorProfile: authorProfileProcedures,
   catalog: catalogProcedures,
   category: categoryProcedures,
   // certificate.claim (M21) is served by the exams feature, which finishes a course (certificate-claim.service.ts).

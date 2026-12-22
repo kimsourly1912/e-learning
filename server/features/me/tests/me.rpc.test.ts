@@ -5,7 +5,7 @@ import { openLesson } from "#server/features/progress/progress.service";
 import { buildLearnerCourse, newLearner, VISITOR } from "#server/features/progress/tests/fixtures";
 import { createRpcHandler } from "#server/orpc/handler";
 import { router } from "#server/orpc/router";
-import { createTestDb } from "#server/testing/db";
+import { createAuthorTestDb } from "#server/testing/db";
 import { callRpc, testContext } from "#server/testing/rpc";
 import type { Db } from "#server/utils/db";
 import { createMemoryFileStore } from "#server/testing/files";
@@ -17,7 +17,7 @@ let db: Db;
 const handler = createRpcHandler({ router, policies: POLICIES });
 
 beforeEach(async () => {
-  ({ db } = await createTestDb());
+  ({ db } = await createAuthorTestDb());
 });
 
 describe("me.summary", () => {

@@ -86,10 +86,11 @@ describe("pages", () => {
   const middlewareOf = (path: string) => useRouter().resolve(path).matched.at(-1)?.meta.middleware;
 
   it("guards every page that needs an account, and leaves the public ones open", () => {
-    const guarded = useRouter().getRoutes().filter((route) => route.path.startsWith("/author"));
-    expect(guarded.length).toBeGreaterThanOrEqual(8);
+    // /author/reports has no page of its own: it redirects to the admin's (M27).
+    const guarded = useRouter().getRoutes().filter((route) => /^\/(author|admin)\b/.test(route.path) && route.path !== "/author/reports");
+    expect(guarded.length).toBeGreaterThanOrEqual(12);
     for (const route of guarded) expect(route.meta.middleware, route.path).toBe("signed-in");
-    for (const path of ["/settings", "/my-learning", "/learn/a/exam"]) expect(middlewareOf(path), path).toBe("signed-in");
+    for (const path of ["/settings", "/my-learning", "/learn/a/exam", "/become-an-author"]) expect(middlewareOf(path), path).toBe("signed-in");
     for (const path of ["/sign-in", "/sign-up", "/reset-password", "/verify-email"]) expect(middlewareOf(path), path).toBe("guest");
     for (const path of ["/", "/courses", "/leaderboard", "/learn/a/b"]) expect(middlewareOf(path), path).toBeUndefined();
   });

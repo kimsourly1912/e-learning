@@ -106,7 +106,7 @@ test("a learner has no Import course button", async ({ page, goto }) => {
   await seedLearner(email, PASSWORD);
   await goto("/sign-in?returnTo=/author", { waitUntil: "hydration" });
   await signIn(page, email, PASSWORD);
-  await expect(page.getByText("This area is for the course author only.")).toBeVisible();
+  await expect(page.getByText("This area is for authors only.")).toBeVisible();
   await expect(page.getByTestId("course-import-open")).toHaveCount(0);
 });
 

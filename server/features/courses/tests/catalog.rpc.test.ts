@@ -7,7 +7,7 @@ import { contract } from "#shared/contracts";
 import { POLICIES } from "#server/auth/policies";
 import { createRpcHandler } from "#server/orpc/handler";
 import { router } from "#server/orpc/router";
-import { createTestDb } from "#server/testing/db";
+import { createAuthorTestDb } from "#server/testing/db";
 import { testContext } from "#server/testing/rpc";
 import type { Db } from "#server/utils/db";
 import { publishCourse } from "#server/features/courses/courses.service";
@@ -21,7 +21,7 @@ let db: Db;
 const methods: string[] = [];
 
 beforeEach(async () => {
-  ({ db } = await createTestDb());
+  ({ db } = await createAuthorTestDb());
   methods.length = 0;
 });
 
@@ -78,7 +78,7 @@ describe("public procedures", () => {
   it("refuses a GET to an author procedure (only GET procedures may be called with GET)", async () => {
     const handler = createRpcHandler({ router, policies: POLICIES });
     const request = new Request(`http://localhost/rpc/course/list?data=${encodeURIComponent(JSON.stringify({ json: {} }))}`);
-    const owner = { kind: "user", userId: "author-1", emailVerified: true, isAuthor: true } as const;
+    const owner = { kind: "user", userId: "author-1", emailVerified: true, isAdmin: false, isAuthor: true } as const;
     const { response } = await handler.handle(request, { prefix: "/rpc", context: testContext({ db, actor: owner }) });
     expect(response?.status).toBe(405);
   });

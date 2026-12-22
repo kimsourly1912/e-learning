@@ -60,7 +60,7 @@ const days = API_KEY_EXPIRY_DAYS.join(", ");
         Make a key
       </h3>
       <ol class="list-decimal space-y-1 pl-5 text-muted">
-        <li>Sign in as the author. You must have signed in within the last 24 hours. If not, sign in again.</li>
+        <li>Sign in to your author account. You must have signed in within the last 24 hours. If not, sign in again.</li>
         <li>
           Open the
           <NuxtLink

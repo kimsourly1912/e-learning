@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { cleanPath } from "#server/utils/path";
-import { checkRateLimit, EXAM_SAVE_ANSWER_PATH, QUIZ_SUBMIT_PATH, rateLimitRules, REPORT_CREATE_PATH, STRICT_AUTH_PATHS } from "#server/utils/rate-limit";
+import { APPLICATION_SUBMIT_PATH, checkRateLimit, EXAM_SAVE_ANSWER_PATH, QUIZ_SUBMIT_PATH, rateLimitRules, REPORT_CREATE_PATH, STRICT_AUTH_PATHS } from "#server/utils/rate-limit";
 import type { RateLimitBinding } from "#server/utils/rate-limit";
 
 const allowing: RateLimitBinding = { limit: async () => ({ success: true }) };
@@ -109,6 +109,16 @@ describe("rateLimitRules", () => {
       expect(rateLimitRules({ ...base, path, userId: "u1" }).map((rule) => rule.binding)).toEqual(["RATE_LIMIT_RPC"]);
     }
     expect(rateLimitRules({ ...base, path: EXAM_SAVE_ANSWER_PATH, userId: null }).map((rule) => rule.binding)).toEqual(["RATE_LIMIT_RPC"]);
+  });
+
+  it("an author application counts per IP, signed in or not, and is refused when the limiter is missing (M27)", () => {
+    expect(APPLICATION_SUBMIT_PATH).toBe("/rpc/authorApplication/submit");
+    for (const path of ["/rpc/authorApplication/submit", "/rpc//authorApplication/submit", "/rpc/authorApplication/submit/"]) {
+      for (const userId of ["u1", null]) {
+        expect(rateLimitRules({ ...base, path, userId })).toContainEqual({ binding: "RATE_LIMIT_APPLY", key: `apply:ip:${base.ip}`, failClosed: true });
+      }
+    }
+    expect(rateLimitRules({ ...base, path: "/rpc/authorApplication/mine", userId: "u1" }).map((rule) => rule.binding)).toEqual(["RATE_LIMIT_RPC"]);
   });
 
   it("a learner's nickname report also counts against the report limit, keyed by that learner; a visitor's does not", () => {

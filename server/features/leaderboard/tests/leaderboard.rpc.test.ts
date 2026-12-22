@@ -23,7 +23,7 @@ let db: Db;
 const handler = createRpcHandler({ router, policies: POLICIES });
 const methods: string[] = [];
 const VISITOR: Actor = { kind: "visitor" };
-const AUTHOR: Actor = { kind: "user", userId: "rpc-author", emailVerified: true, isAuthor: true };
+const AUTHOR: Actor = { kind: "user", userId: "rpc-author", emailVerified: true, isAdmin: false, isAuthor: true };
 
 beforeEach(async () => {
   ({ db } = await createTestDb());
@@ -47,7 +47,7 @@ async function learner(id: string, nickname: string, emailVerified = true): Prom
   await insertTestUser({ db, id, emailVerified });
   await getMyProfile({ db, userId: id, now: Date.now() });
   await db.update(profiles).set({ nickname }).where(eq(profiles.userId, id));
-  return { kind: "user", userId: id, emailVerified, isAuthor: false };
+  return { kind: "user", userId: id, emailVerified, isAdmin: false, isAuthor: false };
 }
 
 describe("leaderboard procedures", () => {
@@ -74,18 +74,20 @@ describe("report procedures", () => {
     expect(await clientFor(reporter).report.create({ nickname: "  rudename " })).toEqual({ reported: true });
   });
 
-  it("only the author lists and resolves reports", async () => {
+  it("only the admin lists and resolves reports: a learner and an author get 403", async () => {
     await learner("rpc-bad-2", "RudeTwo");
     const reporter = await learner("rpc-reporter-2", "ReporterTwo");
     await clientFor(reporter).report.create({ nickname: "RudeTwo" });
-    for (const path of ["report/listOpen", "report/resolve"]) {
-      const result = await callRpc({ handler, context: testContext({ db, actor: reporter }), path, input: { reportId: crypto.randomUUID(), action: "dismiss" } });
-      expect([path, result.status, result.body.code]).toEqual([path, 403, "FORBIDDEN"]);
+    for (const actor of [reporter, AUTHOR]) {
+      for (const path of ["report/listOpen", "report/resolve"]) {
+        const result = await callRpc({ handler, context: testContext({ db, actor }), path, input: { reportId: crypto.randomUUID(), action: "dismiss" } });
+        expect([path, result.status, result.body.code]).toEqual([path, 403, "FORBIDDEN"]);
+      }
     }
-    const author = clientFor(AUTHOR);
-    const { reports } = await author.report.listOpen();
+    const admin = clientFor({ ...AUTHOR, isAdmin: true });
+    const { reports } = await admin.report.listOpen();
     expect(reports).toMatchObject([{ nickname: "RudeTwo", reportCount: 1, stillInUse: true }]);
     expect(JSON.stringify(reports)).not.toContain("rpc-");
-    expect(await author.report.resolve({ reportId: reports[0]!.reportId, action: "dismiss" })).toEqual({ status: "dismissed", resolvedCount: 1, newNickname: null });
+    expect(await admin.report.resolve({ reportId: reports[0]!.reportId, action: "dismiss" })).toEqual({ status: "dismissed", resolvedCount: 1, newNickname: null });
   });
 });

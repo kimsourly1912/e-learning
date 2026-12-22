@@ -1,4 +1,4 @@
-import { and, eq, lte, or } from "drizzle-orm";
+import { and, eq, lte, or, sql } from "drizzle-orm";
 import { session, user, verification } from "#server/db/schema/auth";
 import type { Db } from "#server/utils/db";
 
@@ -18,23 +18,88 @@ export async function findUserEmail(options: UserRowOptions) {
 }
 
 /**
- * Whether the user is the author right now, or null when the user row is gone. The API key actor (M22) reads it on every
- * call, so a key stops working the moment its user stops being the author.
+ * The user's author status right now, or null when the user row is gone. The API key actor (M22) reads it on every
+ * call, so a key stops working the moment its user stops being an author.
  */
-export async function findUserIsAuthor(options: UserRowOptions) {
+export async function findAuthorStatus(options: UserRowOptions) {
   const { db, userId } = options;
-  const row = await db.select({ isAuthor: user.isAuthor }).from(user).where(eq(user.id, userId)).get();
-  return row ? row.isAuthor === true : null;
+  const row = await db.select({ authorStatus: user.authorStatus }).from(user).where(eq(user.id, userId)).get();
+  return row?.authorStatus ?? null;
+}
+
+/** Whether the user is a platform admin right now. */
+export async function isAdminUser(options: UserRowOptions) {
+  const { db, userId } = options;
+  const row = await db.select({ isAdmin: user.isAdmin }).from(user).where(eq(user.id, userId)).get();
+  return row?.isAdmin === true;
+}
+
+const accountFacts = {
+  id: user.id,
+  email: user.email,
+  emailVerified: user.emailVerified,
+  authorStatus: user.authorStatus,
+  createdAt: user.createdAt,
+};
+
+interface AccountRow {
+  id: string;
+  email: string;
+  emailVerified: boolean;
+  authorStatus: "none" | "active" | "revoked";
+  createdAt: Date;
+}
+
+function toAccount(row: AccountRow | undefined) {
+  return row ? { ...row, createdAt: row.createdAt.getTime() } : null;
+}
+
+/** What the authors feature needs to know about an applicant (M27), or null when the account is gone. */
+export async function findAccountById(options: UserRowOptions) {
+  const { db, userId } = options;
+  return toAccount(await db.select(accountFacts).from(user).where(eq(user.id, userId)).get());
+}
+
+/** The account with this email (Better Auth stores emails in lower case), or null. For the admin's grant only. */
+export async function findAccountByEmail(options: { db: Db; email: string }) {
+  const { db, email } = options;
+  return toAccount(await db.select(accountFacts).from(user).where(eq(user.email, email.toLowerCase())).get());
+}
+
+/** Where the "new author request" email goes: every admin with a verified email. */
+export async function listAdminEmails(db: Db) {
+  const rows = await db.select({ email: user.email }).from(user).where(and(eq(user.isAdmin, true), eq(user.emailVerified, true))).all();
+  return rows.map((row) => row.email);
+}
+
+function mayBecomeAuthor(userId: string) {
+  return and(eq(user.id, userId), eq(user.authorStatus, "none"), eq(user.emailVerified, true));
+}
+
+/** Makes the account an author. Zero rows (the caller guards) unless it is verified and was never an author. */
+export function activateAuthorStatement(options: UserRowOptions) {
+  const { db, userId } = options;
+  return db.update(user).set({ authorStatus: "active" }).where(mayBecomeAuthor(userId));
+}
+
+/**
+ * Changes nothing, but counts one row only while the account may still become an author: a guard inside the batch that
+ * writes a new application, so a grant made at the same moment can't leave a waiting request on an author.
+ */
+export function confirmMayBecomeAuthorStatement(options: UserRowOptions) {
+  const { db, userId } = options;
+  return db.update(user).set({ authorStatus: sql`${user.authorStatus}` }).where(mayBecomeAuthor(userId));
 }
 
 /**
  * Deletes the user row. Every learner table, the sessions and the logins go with it through `on delete cascade`;
  * a report the user filed keeps its row with no reporter (data-model.md "Delete and lifecycle rules"). Guarded:
- * the author account is never deleted by this statement, so it changes zero rows for them.
+ * an admin account is never deleted by this statement, so it changes zero rows for them. A course the user still owns
+ * stops it with a foreign key error (courses.owner_id is `restrict`).
  */
 export function deleteUserStatement(options: UserRowOptions) {
   const { db, userId } = options;
-  return db.delete(user).where(and(eq(user.id, userId), eq(user.isAuthor, false)));
+  return db.delete(user).where(and(eq(user.id, userId), eq(user.isAdmin, false)));
 }
 
 /**

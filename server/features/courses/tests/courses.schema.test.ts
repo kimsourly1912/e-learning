@@ -14,7 +14,8 @@ async function run(sql: string) {
 
 beforeEach(async () => {
   ({ client } = await createTestDb());
-  await run(`insert into courses (id, slug, title, created_at, updated_at) values ('c1', 'one', 'One', ${NOW}, ${NOW}), ('c2', 'two', 'Two', ${NOW}, ${NOW})`);
+  await run(`insert into user (id, name, email, created_at, updated_at) values ('u1', 'u1', 'u1@example.com', ${NOW}, ${NOW})`);
+  await run(`insert into courses (owner_id, id, slug, title, created_at, updated_at) values ('u1', 'c1', 'one', 'One', ${NOW}, ${NOW}), ('u1', 'c2', 'two', 'Two', ${NOW}, ${NOW})`);
   await run(`insert into sections (id, course_id, title, created_at, updated_at) values ('s1', 'c1', 'S1', ${NOW}, ${NOW}), ('s2', 'c2', 'S2', ${NOW}, ${NOW})`);
 });
 

@@ -3,8 +3,10 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { catalogListViewSchema } from "#shared/contracts/catalog";
 import { publicCourseViewSchema, publicLessonViewSchema, publicSectionViewSchema } from "#shared/contracts/course";
 import { playerLessonPath, publicLessonPath } from "#shared/utils/lesson-pages";
+import { authorProfiles } from "#server/db/schema/authors";
 import { courses, lessons, sections } from "#server/db/schema/courses";
-import { createTestDb } from "#server/testing/db";
+import { createAuthorTestDb } from "#server/testing/db";
+import { insertTestAuthor } from "#server/testing/users";
 import { runBatch } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
 import { getPublicCourse, listCatalog } from "#server/features/courses/catalog.service";
@@ -25,7 +27,7 @@ import { authorContext, buildPublishableCourse, changeLiveCourse, errorOf, fileO
 let db: Db;
 
 beforeEach(async () => {
-  ({ db } = await createTestDb());
+  ({ db } = await createAuthorTestDb());
 });
 
 interface PublishOptions {
@@ -42,7 +44,7 @@ async function publishedCourse(options: PublishOptions) {
   const { key, title = key, categoryId, at = NOW } = options;
   const course = await buildPublishableCourse(db, { key });
   const context = { ...authorContext(db), now: at };
-  const view = await getCourseView({ db, id: course.courseId });
+  const view = await getCourseView({ db, actorId: "author-1", id: course.courseId });
   const saved = await updateCourse({
     ...context,
     input: { id: view.id, expectedVersion: view.version, title, summary: "", description: "", categoryId: categoryId ?? view.categoryId },
@@ -51,6 +53,23 @@ async function publishedCourse(options: PublishOptions) {
   const published = await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: version } });
   return { ...course, version: published.version };
 }
+
+describe("the author's public name (M27)", () => {
+  it("shows on the card and the course page, each course its own author's, and never the account's name", async () => {
+    const course = await publishedCourse({ key: "named" });
+    await db.insert(authorProfiles).values({ userId: "author-1", publicName: "Dara Teaches", updatedAt: NOW });
+    await insertTestAuthor({ db, id: "author-2" });
+    await db.insert(authorProfiles).values({ userId: "author-2", publicName: "Second Author", updatedAt: NOW });
+    const other = await publishedCourse({ key: "other" });
+    await db.update(courses).set({ ownerId: "author-2" }).where(eq(courses.id, other.courseId));
+
+    const catalog = await listCatalog({ db, input: {} });
+    expect(Object.fromEntries(catalog.courses.map((item) => [item.title, item.authorName]))).toEqual({ named: "Dara Teaches", other: "Second Author" });
+    const page = await getPublicCourse({ db, id: course.courseId });
+    expect(page.authorName).toBe("Dara Teaches");
+    expect(JSON.stringify([catalog, page])).not.toContain("author-1");
+  });
+});
 
 describe("catalog.list", () => {
   it("lists published courses only: never a draft or an unpublished course", async () => {
@@ -76,6 +95,7 @@ describe("catalog.list", () => {
       summary: "",
       coverUrl: null,
       category: { name: "Category older", slug: "category-older" },
+      authorName: null,
       lessonCount: 2,
       estimatedSeconds: 900,
     });
