@@ -1,4 +1,4 @@
-import { courseCheckDeclaredTooLarge, courseCheckTooLarge, COURSE_CHECK_MAX_BYTES } from "#server/features/lesson-format";
+import { courseCheckContentType, courseCheckDeclaredTooLarge, courseCheckTooLarge, COURSE_CHECK_MAX_BYTES } from "#server/features/lesson-format";
 import { deliverOutbox } from "#server/features/outbox";
 import type { OutboxSenders } from "#server/features/outbox";
 import { apiErrorBody } from "#server/utils/api-error";
@@ -8,7 +8,7 @@ import { logError } from "#server/utils/log";
 import { readLimitedBody } from "#server/utils/request-body";
 
 // What the plain HTTP API's handlers (server/http/course-api.ts and device-api.ts) share: JSON answers that nothing
-// caches, errors in the app's format, the course file's size limit and the outbox after a save. No CORS headers.
+// caches, errors in the app's format, the course body (JSON or .zip, and its size limit) and the outbox after a save. No CORS headers.
 
 /** Where the author opens a draft (app/pages/author/courses/[id]). */
 export function courseEditPath(courseId: string) {
@@ -52,12 +52,28 @@ export function errorResponse(options: ErrorOptions): ApiResponse {
   return respond({ status, body, headers });
 }
 
-/** The body of a course upload: at most 10 MB, checked before and while reading. */
-export async function courseBody(api: ApiRequest): Promise<Uint8Array | ApiResponse> {
+export interface CourseBody {
+  /** json: { course, lessons, images }, for packCourseJson. zip: the course file itself. */
+  kind: "json" | "zip";
+  bytes: Uint8Array;
+}
+
+function courseBodyKind(contentType: string | null): CourseBody["kind"] | null {
+  if ((contentType ?? "").split(";")[0]!.trim().toLowerCase() === "application/json") return "json";
+  return courseCheckContentType(contentType).ok ? "zip" : null;
+}
+
+/** A course sent as JSON or as a .zip: the type first, then at most 10 MB, checked before and while reading. */
+export async function courseBody(api: ApiRequest): Promise<CourseBody | ApiResponse> {
+  const kind = courseBodyKind(api.headers.get("content-type"));
+  if (!kind) {
+    const typeMessage = "Send the course as application/json, or the course file (.zip) as application/zip";
+    return errorResponse({ api, status: 415, code: "UNSUPPORTED_MEDIA_TYPE", message: typeMessage });
+  }
   const { status, code, message } = courseCheckTooLarge();
   if (courseCheckDeclaredTooLarge(api.headers.get("content-length"))) return errorResponse({ api, status, code, message });
   const bytes = await readLimitedBody({ body: api.body, maxBytes: COURSE_CHECK_MAX_BYTES });
-  return bytes === "too_large" ? errorResponse({ api, status, code, message }) : bytes;
+  return bytes === "too_large" ? errorResponse({ api, status, code, message }) : { kind, bytes };
 }
 
 export interface AfterCommitOptions {
@@ -81,7 +97,7 @@ export function afterCommit(options: AfterCommitOptions) {
 
 /**
  * A service error in the app's format. Only a file's problems travel as data: a VERSION_CONFLICT never carries the
- * current version here, so an agent can't retry with a version it never read (it stops and asks, decision 0058).
+ * current version here, so an agent can't retry blindly: it lists the courses and sees if a person edited (decision 0073).
  * `caller` names the key or grant in the log by its id only, never the header or the secret.
  */
 export function serviceError(options: { api: ApiRequest; error: unknown; caller?: { keyId: string } | { grantId: string } }): ApiResponse {

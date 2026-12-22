@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import { courses } from "#server/db/schema/courses";
 import { hiddenSlugFromTitle } from "#shared/courses";
 import type { Db } from "#server/utils/db";
@@ -12,6 +12,21 @@ export type CourseRow = typeof courses.$inferSelect;
 export function listCourseRows(options: { db: Db; ownerId: string }) {
   const { db, ownerId } = options;
   return db.select().from(courses).where(eq(courses.ownerId, ownerId)).orderBy(desc(courses.updatedAt)).all();
+}
+
+/**
+ * One page of an owner's courses, newest first: ids are UUID v7, so their order is the order they were made in. `after` is
+ * only a position, so another author's course id there gives nothing away. Only what the API's list shows (decision 0073).
+ */
+export function listCoursePageRows(options: { db: Db; ownerId: string; after?: string; limit: number }) {
+  const { db, ownerId, after, limit } = options;
+  return db
+    .select({ id: courses.id, title: courses.title, status: courses.status, version: courses.version, fileVersion: courses.fileVersion, createdAt: courses.createdAt })
+    .from(courses)
+    .where(and(eq(courses.ownerId, ownerId), after === undefined ? undefined : lt(courses.id, after)))
+    .orderBy(desc(courses.id))
+    .limit(limit)
+    .all();
 }
 
 export function findCourse(options: { db: Db; id: string; ownerId: string }) {

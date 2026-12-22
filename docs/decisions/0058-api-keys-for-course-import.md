@@ -2,6 +2,7 @@
 
 Accepted on 2026-12-19 (owner's decisions in the M22 plan). Builds on [0056](0056-course-file-v1-and-draft-import.md)
 (course file and import) and [0013](0013-better-auth-direct-with-absolute-session-limit.md) (Better Auth sessions).
+Changed by [0073](0073-keys-list-courses-and-name-the-update.md): a third route lists courses, and a 409 is answered by listing.
 
 ## Context
 

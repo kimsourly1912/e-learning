@@ -9,7 +9,7 @@ import { newId } from "#server/utils/ids";
 import { LIVE_CONTENT } from "./content-target";
 import { editTargetOf, readTargetOf, runContentBatch } from "./content-target.service";
 import type { CourseTarget } from "./content-target.service";
-import { followLiveVersionStatement, listCourseIdsWithUpdate, updateCourseUpdateStatement } from "./course-updates.repository";
+import { followLiveVersionStatement, listCourseIdsWithUpdate, listUpdateVersions, updateCourseUpdateStatement } from "./course-updates.repository";
 import type { UpdateDetailsChanges } from "./course-updates.repository";
 import {
   categoryNotFoundError,
@@ -23,11 +23,12 @@ import {
   updateNotStartedError,
   versionConflictError,
 } from "./courses.errors";
-import { toCourseSummaryView, toCourseView } from "./courses.mappers";
+import { toCourseListItem, toCourseSummaryView, toCourseView } from "./courses.mappers";
 import {
   deleteDraftCourseStatement,
   findCourse,
   insertCourseStatement,
+  listCoursePageRows,
   listCourseRows,
   publishCourseStatement,
   unpublishCourseStatement,
@@ -49,6 +50,32 @@ export async function listCourses(options: { db: Db; actorId: string }) {
   const rows = await listCourseRows({ db, ownerId: actorId });
   const withUpdate = new Set(await listCourseIdsWithUpdate({ db, courseIds: rows.map((row) => row.id) }));
   return rows.map((row) => toCourseSummaryView({ row, hasUpdate: withUpdate.has(row.id) }));
+}
+
+/** Courses in one page of the API's list. No more than D1 binds in one statement (listUpdateVersions). */
+export const COURSE_PAGE_SIZE = 100;
+
+export interface ListCoursePageOptions {
+  db: Db;
+  actorId: string;
+  /** The last course id of the page before. */
+  after?: string;
+}
+
+/**
+ * One page of the author's own courses, newest first, with what a replace needs (decision 0073). Two queries whatever the
+ * page holds. A course published or edited between them gives an older version, which a replace answers with 409.
+ */
+export async function listCoursePage(options: ListCoursePageOptions) {
+  const { db, actorId, after } = options;
+  // One more than a page tells if there is a next one.
+  const rows = await listCoursePageRows({ db, ownerId: actorId, after, limit: COURSE_PAGE_SIZE + 1 });
+  const page = rows.slice(0, COURSE_PAGE_SIZE);
+  const updates = new Map((await listUpdateVersions({ db, courseIds: page.map((row) => row.id) })).map((update) => [update.courseId, update]));
+  return {
+    courses: page.map((row) => toCourseListItem({ row, update: updates.get(row.id) ?? null })),
+    nextAfter: rows.length > COURSE_PAGE_SIZE ? page.at(-1)!.id : null,
+  };
 }
 
 interface BuildCourseViewOptions {

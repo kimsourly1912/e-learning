@@ -57,6 +57,7 @@ export const API_KEY_RANDOM_LENGTH = 64;
 /** The per-key limit (owner's decision, Dec 19), kept in the key's row by the plugin. */
 export const API_KEY_CALLS_PER_HOUR = 30;
 
-/** The API's two paths (exact, no variants). Origin-exempt and limited per IP (RATE_LIMIT_API). */
+/** The API's three paths (exact, no variants), limited per IP (RATE_LIMIT_API). The two POSTs are origin-exempt. */
+export const COURSE_LIST_API_PATH = "/api/v1/courses";
 export const COURSE_IMPORT_API_PATH = "/api/v1/courses/import";
 export const COURSE_REPLACE_API_PATH = "/api/v1/courses/replace";

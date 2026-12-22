@@ -113,6 +113,17 @@ not production.
 3. Signed in as a second author, allow a code: the draft is that author's, the course list on `/approve` holds only
    their own courses, and you don't see the draft in yours.
 
+## Key API staging checks (the owner)
+
+For decision [0073](decisions/0073-keys-list-courses-and-name-the-update.md). Make a key with Replace drafts on staging and put it
+in `ELEARNING_API_KEY`. The commands are in `/course-format#use-an-api-key`.
+
+1. **List:** your courses come back, newest first, with their titles and versions, and nobody else's.
+2. **Replace after a publish:** publish a course the key imported, then replace it with the old version: 409. List, and
+   replace with the listed version: 200 with an `updateId`, and learners still see the published course.
+3. **JSON:** import the example of `/ai.md` ("Write it as one JSON file") with `content-type: application/json`, with two real
+   https pictures. The draft shows both.
+
 ## Test layers
 
 | Layer | Where | What it covers | From |

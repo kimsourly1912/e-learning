@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { matchCourseIds, newIdsOnly } from "#server/features/courses/course-match.rules";
-import { changedCourseFields, changesContent, compareRows, unusedKeys } from "#server/features/courses/course-update.rules";
+import { changedCourseFields, changesContent, compareRows, editedOnSite, unusedKeys } from "#server/features/courses/course-update.rules";
 
 // Pure rules of private course updates (M23): matching a course file to a course's rows, and comparing an update with
 // the live rows.
@@ -9,6 +9,31 @@ function counter() {
   let n = 0;
   return () => `new-${(n += 1)}`;
 }
+
+describe("editedOnSite", () => {
+  it("a draft: edited when no file was ever saved, or its version moved since", () => {
+    const draft = { status: "draft" as const, update: null };
+    expect(editedOnSite({ ...draft, version: 1, fileVersion: null })).toBe(true);
+    expect(editedOnSite({ ...draft, version: 13, fileVersion: 12 })).toBe(true);
+    expect(editedOnSite({ ...draft, version: 12, fileVersion: 12 })).toBe(false);
+  });
+
+  it("an open update: its own two numbers decide, whatever the live course's say", () => {
+    for (const status of ["published", "unpublished"] as const) {
+      const edited = (update: { version: number; fileVersion: number | null }, live = { version: 12, fileVersion: 12 as number | null }) =>
+        editedOnSite({ status, ...live, update });
+      expect(edited({ version: 30, fileVersion: null }), status).toBe(true);
+      expect(edited({ version: 31, fileVersion: 30 }), status).toBe(true);
+      expect(edited({ version: 30, fileVersion: 30 }, { version: 13, fileVersion: null }), status).toBe(false);
+    }
+  });
+
+  it("a course that has left draft with no open update: null, never false, also when the numbers match", () => {
+    for (const status of ["published", "unpublished"] as const) {
+      for (const fileVersion of [null, 12, 13]) expect(editedOnSite({ status, version: 13, fileVersion, update: null }), `${status} ${fileVersion}`).toBeNull();
+    }
+  });
+});
 
 describe("matchCourseIds", () => {
   const content = {

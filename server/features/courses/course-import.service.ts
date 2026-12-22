@@ -647,7 +647,7 @@ export async function importCourse(options: ImportCourseOptions) {
   }
 
   const version = await savedFileVersion({ db, actorId, courseId: course.id });
-  return { courseId: course.id, version, notes: importNotes({ course, settings }) };
+  return { courseId: course.id, version, updateId: null, notes: importNotes({ course, settings }) };
 }
 
 export interface ReplaceCourseOptions extends ImportCourseOptions {
@@ -657,7 +657,8 @@ export interface ReplaceCourseOptions extends ImportCourseOptions {
   expectedVersion: number;
   /**
    * The private update that version belongs to, null for the course itself (M26). Each update counts
-   * versions from its own start, so a number read from one update could match a later one. Left out: only the version is checked.
+   * versions from its own start, so a number read from one update could match a later one. The API and the upload after
+   * Allow always send it. Left out (the app's "Replace from file"): only the version is checked.
    */
   expectedUpdateId?: string | null;
 }
@@ -667,7 +668,7 @@ export interface ReplaceCourseOptions extends ImportCourseOptions {
  * check as an import first (400 COURSE_FILE_INVALID, nothing saved). A draft is replaced in place (replaceDraft); a
  * course that has left draft gets the file in its private update, started if none is open (replaceIntoUpdate), and
  * learners see nothing until the author publishes it. A stale version gets 409 VERSION_CONFLICT with the current
- * version (the HTTP API leaves it out).
+ * version (the HTTP API leaves it out). `updateId` in the answer is the update this call wrote, null for a draft.
  */
 export async function replaceCourseFromFile(options: ReplaceCourseOptions) {
   const { db, courseId, actorId } = options;
@@ -684,14 +685,15 @@ export async function replaceCourseFromFile(options: ReplaceCourseOptions) {
  * old cover and lesson files queued for deletion, and a `course.replace` audit row.
  */
 async function replaceDraft(options: ReplaceCourseOptions) {
-  const { files, bytes, keyId, grantId, guards = [], courseId, expectedVersion, ...context } = options;
+  const { files, bytes, keyId, grantId, guards = [], courseId, expectedVersion, expectedUpdateId, ...context } = options;
   const { db, actorId, requestId, now, afterCommit } = context;
 
   // Cheap checks before the file is unpacked; the batch guard repeats them.
   const current = await findCourse({ db, id: courseId, ownerId: actorId });
   if (!current) throw courseNotFoundError();
   if (current.status !== "draft") throw courseNotDraftForReplaceError();
-  if (current.version !== expectedVersion) throw versionConflictError(current.version);
+  // A draft has no update, so a version that came with an update's id was never this draft's.
+  if (current.version !== expectedVersion || (expectedUpdateId ?? null) !== null) throw versionConflictError(current.version);
 
   const prepared = await prepareCourse({ bytes, courseId });
   if (!prepared.course) throw courseFileInvalidError(limitProblems(prepared.problems));
@@ -764,7 +766,7 @@ async function replaceDraft(options: ReplaceCourseOptions) {
   }
   afterCommit(r2.ids);
   const version = await savedFileVersion({ db, actorId, courseId });
-  return { courseId, version, notes: importNotes({ course, settings }) };
+  return { courseId, version, updateId: null, notes: importNotes({ course, settings }) };
 }
 
 /** The rows a course file is matched to: the open update's, else the live course's (what a start would copy). */
@@ -857,9 +859,10 @@ async function replaceIntoUpdate(options: ReplaceCourseOptions) {
     examQuestionsPerTry,
     examEnabled,
   };
-  const start = startUpdateStatements({ db, courseId, updateId: newId(), expectedVersion, now });
+  const updateId = open?.id ?? newId();
+  const start = startUpdateStatements({ db, courseId, updateId, expectedVersion, now });
   const head: BatchStep[] = open
-    ? [{ statement: updateCourseUpdateStatement({ db, courseId, expectedVersion, changes: details, now }), expectRows: 1 }]
+    ? [{ statement: updateCourseUpdateStatement({ db, courseId, updateId, expectedVersion, changes: details, now }), expectRows: 1 }]
     : [
         { statement: start.course, expectRows: 1 },
         { statement: setCourseUpdateDetailsStatement({ db, courseId, changes: details, now }), expectRows: 1 },
@@ -901,6 +904,9 @@ async function replaceIntoUpdate(options: ReplaceCourseOptions) {
     if (isForeignKeyViolation(error)) throw categoryNotFoundError();
     throw error;
   }
-  const version = (await findCourseUpdate({ db, courseId }))?.fileVersion ?? expectedVersion;
-  return { courseId, version, notes: importNotes({ course, settings, keptCategoryId }) };
+  // Published or discarded right after the batch, and maybe another one opened: the version sent is stale by now, so the
+  // caller's next replace is 409 and never meets the other update's number.
+  const saved = await findCourseUpdate({ db, courseId });
+  const version = (saved?.id === updateId ? saved.fileVersion : null) ?? expectedVersion;
+  return { courseId, version, updateId, notes: importNotes({ course, settings, keptCategoryId }) };
 }

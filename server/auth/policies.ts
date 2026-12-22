@@ -151,8 +151,10 @@ export const POLICIES = {
   "course.import": author,
   // Replace a draft with a course file (M22, decision 0058): the same service as the API's replace.
   "course.replaceFromFile": author,
-  // The plain HTTP API for agents (M22, decision 0058): server/routes/api/v1/courses/*.post.ts. Never oRPC procedures.
-  // Only a verified API key actor can pass, and only with the exact scope.
+  // The plain HTTP API for agents (M22, decision 0058): server/routes/api/v1/courses/. Never oRPC procedures.
+  // Only a verified API key actor can pass, and only with the exact scope. The list (decision 0073) shows what a replace
+  // needs to know, so it takes the replace scope.
+  "api.course.list": keyScope("course:replace"),
   "api.course.import": keyScope("course:import"),
   "api.course.replace": keyScope("course:replace"),
   // Approve first, then upload (M26, decision 0066): server/routes/api/v1/device/*.post.ts and courses/upload.post.ts. Asking

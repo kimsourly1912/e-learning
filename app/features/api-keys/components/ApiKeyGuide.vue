@@ -3,7 +3,7 @@ import { API_KEY_EXPIRY_DAYS, API_KEY_MAX_ACTIVE } from "#shared/api-keys";
 import { API_KEY_ENV, API_KEY_GUIDE_ANCHOR, GUIDE_ANSWERS, guideCommands } from "~/features/api-keys/utils/guide";
 import GuideCode from "./GuideCode.vue";
 
-// "Use an API key": the author's how-to for keys (decisions 0058 and 0059), the human twin of public/course-format/SKILL.md.
+// "Use an API key": the author's how-to for keys (decisions 0058, 0059 and 0073), the human twin of public/course-format/SKILL.md.
 // Plain short sentences, no jargon without a line of explanation. The commands use the site's own address from its
 // config (NUXT_PUBLIC_SITE_URL), so staging and production each show their own.
 
@@ -47,11 +47,12 @@ const days = API_KEY_EXPIRY_DAYS.join(", ");
       <ul class="list-disc space-y-1 pl-5 text-muted">
         <li>Every key can import a course file as a new draft.</li>
         <li>A key with the “Replace drafts” option can also replace a draft with a new file.</li>
+        <li>That option also lets the key see a list of your courses with their titles, drafts included.</li>
         <li>
           On a course that is already live, “replace” does not change what learners see. It fills the course's
           private update. You still review it and publish it yourself.
         </li>
-        <li>A key can never publish, delete, edit single lessons or read answers.</li>
+        <li>A key can never publish, delete, edit single lessons, or read lessons, questions or answers.</li>
       </ul>
     </div>
 
@@ -206,8 +207,26 @@ const days = API_KEY_EXPIRY_DAYS.join(", ");
         4. Replace a course you imported before
       </h4>
       <p class="text-muted">
-        The key needs the “Replace drafts” option. Change <code class="font-mono text-sm">YOUR_COURSE_ID</code> and
-        <code class="font-mono text-sm">YOUR_VERSION</code> to the two numbers you got back when you imported.
+        The key needs the “Replace drafts” option. First list your courses, to get the newest numbers:
+      </p>
+      <p class="text-sm font-medium">
+        Windows (PowerShell)
+      </p>
+      <GuideCode
+        :code="commands.listPowerShell"
+        label="List your courses in PowerShell"
+      />
+      <p class="text-sm font-medium">
+        macOS and Linux
+      </p>
+      <GuideCode
+        :code="commands.listUnix"
+        label="List your courses on macOS or Linux"
+      />
+      <p class="text-muted">
+        Then change <code class="font-mono text-sm">YOUR_COURSE_ID</code> and
+        <code class="font-mono text-sm">YOUR_VERSION</code> below to the
+        <code class="font-mono text-sm">courseId</code> and <code class="font-mono text-sm">version</code> of your course.
       </p>
       <p class="text-sm font-medium">
         Windows (PowerShell)
@@ -223,6 +242,24 @@ const days = API_KEY_EXPIRY_DAYS.join(", ");
         :code="commands.replaceUnix"
         label="Replace the course on macOS or Linux"
       />
+      <p class="text-muted">
+        If the course has a private update, the list shows an
+        <code class="font-mono text-sm">updateId</code>. Send it too:
+      </p>
+      <p class="text-sm font-medium">
+        Windows (PowerShell)
+      </p>
+      <GuideCode
+        :code="commands.replaceUpdatePowerShell"
+        label="Replace the private update in PowerShell"
+      />
+      <p class="text-sm font-medium">
+        macOS and Linux
+      </p>
+      <GuideCode
+        :code="commands.replaceUpdateUnix"
+        label="Replace the private update on macOS or Linux"
+      />
     </div>
 
     <div class="space-y-3">
@@ -230,17 +267,18 @@ const days = API_KEY_EXPIRY_DAYS.join(", ");
         What you get back
       </h3>
       <p class="text-muted">
-        A good answer has three things:
+        A good answer has these things:
       </p>
       <ul class="list-disc space-y-1 pl-5 text-muted">
         <li><code class="font-mono text-sm">courseId</code>: the number of your course.</li>
         <li><code class="font-mono text-sm">version</code>: a number that grows each time the course changes.</li>
+        <li><code class="font-mono text-sm">updateId</code>: the private update that was filled, or null for a draft.</li>
         <li><code class="font-mono text-sm">editUrl</code>: the page where you open the draft (an import only).</li>
       </ul>
       <p class="text-muted">
-        Keep <code class="font-mono text-sm">courseId</code> and <code class="font-mono text-sm">version</code>.
-        A replace needs both. The site uses the version to be sure nobody else changed the course in between.
-        After every replace, keep the new version.
+        Keep <code class="font-mono text-sm">courseId</code>, <code class="font-mono text-sm">version</code> and
+        <code class="font-mono text-sm">updateId</code>. The site uses them to be sure nobody else changed the course in
+        between. After every replace, keep the new ones.
       </p>
     </div>
 
@@ -300,8 +338,9 @@ const days = API_KEY_EXPIRY_DAYS.join(", ");
       </p>
       <p class="text-muted">
         At most, someone with the key could have made new drafts. With the “Replace drafts” option, they could also
-        have overwritten your drafts or filled a live course's private update. They can't publish, delete, edit single
-        lessons or read answers. Learners see nothing until you publish.
+        have seen the titles of all your courses, overwritten your drafts or filled a live course's private update.
+        They can't publish, delete, edit single lessons, or read lessons, questions or answers. Learners see nothing until
+        you publish.
       </p>
     </div>
   </section>

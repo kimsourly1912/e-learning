@@ -1,8 +1,8 @@
-// The course import API's public texts (M22, decision 0058): public/course-format/SKILL.md, an agent skill for writing a
-// course, checking it, importing it with an API key and replacing the draft later (with no key it points at /ai.md,
-// M26), and the "Course import API" part of public/llms.txt. Built by `pnpm format:build` with the other format files; a
+// The course import API's public texts (M22, decisions 0058 and 0073): public/course-format/SKILL.md, an agent skill for
+// writing a course, checking it, importing it with an API key, listing the author's courses and replacing one later (with
+// no key it points at /ai.md, M26), and the "Course import API" part of public/llms.txt. Built by `pnpm format:build` with the other format files; a
 // test fails while a committed copy is stale.
-import { API_KEY_CALLS_PER_HOUR, API_KEY_EXPIRY_DAYS, COURSE_IMPORT_API_PATH, COURSE_REPLACE_API_PATH } from "#shared/api-keys";
+import { API_KEY_CALLS_PER_HOUR, API_KEY_EXPIRY_DAYS, COURSE_IMPORT_API_PATH, COURSE_LIST_API_PATH, COURSE_REPLACE_API_PATH } from "#shared/api-keys";
 import { COURSE_FORMAT, COURSE_FORMAT_CHECK_PATH, COURSE_MANIFEST_NAME } from "#shared/documents/course-file";
 
 /** Where the skill is served from (public/ is the site root). */
@@ -16,7 +16,7 @@ export interface CourseApiTextOptions {
   siteUrl: string;
   /** Calls a minute per IP that production's RATE_LIMIT_COURSE_FORMAT allows (the public check). */
   checkCallsPerMinutePerIp: number;
-  /** Calls a minute per IP that production's RATE_LIMIT_API allows (import and replace). */
+  /** Calls a minute per IP that production's RATE_LIMIT_API allows (list, import and replace). */
   apiCallsPerMinutePerIp: number;
 }
 
@@ -25,7 +25,7 @@ export function courseApiSkill(options: CourseApiTextOptions) {
   const served = (path: string) => `${siteUrl}/${path.replace(/^public\//, "")}`;
   return `---
 name: course-import
-description: Write a whole course (format ${COURSE_FORMAT}) for ${siteUrl} and save it as a draft. With no API key, follow ${siteUrl}/ai.md. With the author's API key, import it, or replace it later (a published course gets a private update). Use when asked to make or update a course on this site.
+description: Write a whole course (format ${COURSE_FORMAT}) for ${siteUrl} and save it as a draft. With no API key, follow ${siteUrl}/ai.md. With the author's API key, import it, list the author's courses, or replace one later (a published course gets a private update). Use when asked to make or update a course on this site.
 ---
 
 # Course import (${COURSE_FORMAT})
@@ -40,7 +40,8 @@ gave you an API key.
   never print it. It starts with \`el_\`, lasts ${API_KEY_EXPIRY_DAYS.join(", ")} days, and may or may not allow replace.
 - Send it only as \`Authorization: Bearer $${API_KEY_ENV}\`, only to ${siteUrl}. If the author gave you this file from
   another address (for example a staging site), use that address everywhere below and send the key only there.
-- A key can import and replace drafts. It can't publish, discard an update, delete, edit single lessons or read answers.
+- Every key can import. A key that allows replace can also list the author's courses (titles, never their content) and
+  replace one. No key can publish, discard an update, delete, or read lessons, questions or answers.
 
 ## Steps
 
@@ -53,21 +54,42 @@ gave you an API key.
    curl -sS -X POST ${siteUrl}${COURSE_FORMAT_CHECK_PATH} -H 'content-type: application/zip' --data-binary @my-course.zip
    \`\`\`
 
-3. Import it as a new draft. 201: \`{ "courseId", "version", "editUrl", "notes" }\`. Keep \`courseId\` and \`version\`, and
-   give the author the \`editUrl\` (a path on ${siteUrl}) and the notes. Every import makes another draft.
+3. Import it as a new draft. 201: \`{ "courseId", "version", "updateId", "editUrl", "notes" }\`. Keep \`courseId\` and
+   \`version\`, and give the author the \`editUrl\` (a path on ${siteUrl}) and the notes. Every import makes another draft.
 
    \`\`\`bash
    curl -sS -X POST ${siteUrl}${COURSE_IMPORT_API_PATH} \\
      -H "Authorization: Bearer $${API_KEY_ENV}" -H 'content-type: application/zip' --data-binary @my-course.zip
    \`\`\`
 
-4. To change that course, replace it (the key must allow replace). 200: \`{ "courseId", "version", "notes" }\`; keep the
-   new \`version\`.
+   Import and replace also take JSON: send \`content-type: application/json\` and the body
+   \`{ "course", "lessons", "images" }\`. Its shape is in ${siteUrl}/ai.md, "Write it as one JSON file". Pictures are public
+   https links there.
+
+4. List the author's courses to find one, or to learn its version now (the key must allow replace). Newest first, 100 at a
+   time; when \`nextAfter\` isn't null, call again with \`?after=<nextAfter>\`.
+
+   \`\`\`bash
+   curl -sS ${siteUrl}${COURSE_LIST_API_PATH} -H "Authorization: Bearer $${API_KEY_ENV}"
+   \`\`\`
+
+   200: \`{ "courses": [{ "courseId", "title", "status", "version", "updateId", "editedOnSite", "createdAt", "editUrl" }],
+   "nextAfter" }\`. \`updateId\` names the course's open private update, whose title and version you see; null means there is
+   none. \`editedOnSite\` is true when a person changed the draft or the update since the last course file, false when
+   nobody did, and null for a published or unpublished course with no open update. A course file the author sent by hand
+   counts as a file, not as an edit. If you keep the version of your last save, compare it too: false with a version you
+   didn't save means another file replaced yours.
+
+5. To change a course, replace it (the key must allow replace). Send the \`version\` and the \`updateId\` of your last answer
+   or of the list. Leave \`updateId\` out when it is null. 200: \`{ "courseId", "version", "updateId", "notes" }\`; keep the
+   new \`version\` and \`updateId\`.
 
    \`\`\`bash
    curl -sS -X POST "${siteUrl}${COURSE_REPLACE_API_PATH}?courseId=$COURSE_ID&expectedVersion=$VERSION" \\
      -H "Authorization: Bearer $${API_KEY_ENV}" -H 'content-type: application/zip' --data-binary @my-course.zip
    \`\`\`
+
+   With an \`updateId\`, add \`&updateId=$UPDATE_ID\` to the address.
 
    A draft is replaced as it is. A published or unpublished course gets the file in its private update (the returned
    \`version\` is the update's): tell the author to review and publish it. Sections, lessons and questions are matched by
@@ -78,14 +100,19 @@ gave you an API key.
 
 Every error is \`{ "code", "status", "message", "data": { "requestId" } }\`.
 
-- 400 \`COURSE_FILE_INVALID\`: fix what \`data.problems\` lists and send again.
+- 400 \`COURSE_FILE_INVALID\`: fix what \`data.problems\` lists and send again. 400 \`VALIDATION_FAILED\`: the address or the
+  JSON has the wrong shape; the message says which part.
 - 401 \`API_KEY_INVALID\`, 403 \`FORBIDDEN\`: the key is wrong, expired or revoked, may not do that, or its owner is no
   longer an author. Stop and ask the author.
-- 409 \`VERSION_CONFLICT\` or \`COURSE_NOT_DRAFT\`: the course changed since your version. Stop and ask the author, or
-  import a new draft. Never guess a version and never retry with another one.
-- 413 \`PAYLOAD_TOO_LARGE\` (over 10 MB), 415 \`UNSUPPORTED_MEDIA_TYPE\` (send \`application/zip\`).
+- 409 \`VERSION_CONFLICT\` or \`COURSE_NOT_DRAFT\`: the course changed since your version, or you left out the \`updateId\` of
+  an open update. List the courses again. If \`editedOnSite\` is true, stop and tell the author: a replace would delete their
+  edits. If it is false or null, send again with the listed \`version\` and \`updateId\`. Never guess a version.
+- 413 \`PAYLOAD_TOO_LARGE\` (over 10 MB), 415 \`UNSUPPORTED_MEDIA_TYPE\` (send \`application/zip\` or
+  \`application/json\`).
 - 429 \`RATE_LIMITED\`: wait the seconds in the \`retry-after\` header (${apiCallsPerMinutePerIp} calls a minute per IP,
   ${API_KEY_CALLS_PER_HOUR} per key until it has had an hour without calls).
+- No answer to an import (a timeout, a lost connection): it may have been saved. List the courses and look for the title
+  before you send it again. If the key can't list, ask the author to look.
 `;
 }
 
@@ -95,10 +122,11 @@ export function courseApiLlmsSection(options: CourseApiTextOptions) {
   const served = (path: string) => `${siteUrl}/${path.replace(/^public\//, "")}`;
   return `# Course import API
 
-> With the author's API key (\`Authorization: Bearer el_...\`), an agent imports a course file as a new draft or replaces a course it imported (a published course gets a private update the author publishes). A key can do nothing else. ${apiCallsPerMinutePerIp} calls a minute per IP, ${API_KEY_CALLS_PER_HOUR} per key until an hour passes without calls.
+> With the author's API key (\`Authorization: Bearer el_...\`), an agent imports a course as a new draft. If the key allows replace, the agent also lists the author's courses (titles, never their content) and replaces one (a published course gets a private update the author publishes). A key can do nothing else. ${apiCallsPerMinutePerIp} calls a minute per IP, ${API_KEY_CALLS_PER_HOUR} per key until an hour passes without calls.
 
-- [Agent skill](${served(COURSE_API_SKILL_FILE)}): the key, both calls, every error and what to do about it
-- POST ${siteUrl}${COURSE_IMPORT_API_PATH} with the .zip as the body (\`application/zip\`): 201 \`{ courseId, version, editUrl, notes }\`
-- POST ${siteUrl}${COURSE_REPLACE_API_PATH}?courseId=...&expectedVersion=... with the .zip: 200 \`{ courseId, version, notes }\` (version: the update's for a published course); 409 when the course or its update changed
+- [Agent skill](${served(COURSE_API_SKILL_FILE)}): the key, the three calls, every error and what to do about it
+- POST ${siteUrl}${COURSE_IMPORT_API_PATH} with the course as the body, a .zip (\`application/zip\`) or JSON (\`application/json\`, the shape in ${siteUrl}/ai.md): 201 \`{ courseId, version, updateId, editUrl, notes }\`
+- GET ${siteUrl}${COURSE_LIST_API_PATH}: 200 \`{ courses: [{ courseId, title, status, version, updateId, editedOnSite, createdAt, editUrl }], nextAfter }\`, newest first, 100 at a time (\`?after=<nextAfter>\`)
+- POST ${siteUrl}${COURSE_REPLACE_API_PATH}?courseId=...&expectedVersion=...&updateId=... with the .zip or JSON: 200 \`{ courseId, version, updateId, notes }\`. Leave updateId out when it is null; a published course with an open update needs it. 409 when the course or its update changed: list again, and stop if editedOnSite is true
 `;
 }

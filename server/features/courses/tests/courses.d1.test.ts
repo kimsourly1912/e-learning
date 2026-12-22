@@ -1,13 +1,14 @@
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { lessons } from "#server/db/schema/courses";
+import { courses, courseUpdates, lessons } from "#server/db/schema/courses";
 import { createLocalD1Db } from "#server/testing/d1";
 import { insertTestAuthor } from "#server/testing/users";
 import { createMemoryFileStore } from "#server/testing/files";
 import type { Db } from "#server/utils/db";
+import { newId } from "#server/utils/ids";
 import { getPublicCourse, listCatalog } from "#server/features/courses/catalog.service";
 import { createCategory, deleteCategory } from "#server/features/courses/categories.service";
-import { createCourse, deleteCourse, getCourseView, publishCourse, unpublishCourse, updateCourse, uploadCourseCover } from "#server/features/courses/courses.service";
+import { COURSE_PAGE_SIZE, createCourse, deleteCourse, getCourseView, listCoursePage, publishCourse, unpublishCourse, updateCourse, uploadCourseCover } from "#server/features/courses/courses.service";
 import { createLesson, getLesson, moveLesson, removeLesson, reorderLessons, updateLesson } from "#server/features/courses/lessons.service";
 import { createQuestion, removeQuestion, reorderQuestions } from "#server/features/courses/questions.service";
 import { createSection, removeSection, reorderSections } from "#server/features/courses/sections.service";
@@ -49,6 +50,32 @@ describe("course authoring on local D1", { timeout: 60_000 }, () => {
 
     const stale = await errorOf(reorderSections({ ...context, input: { courseId, expectedVersion: withSecond.version, sectionIds: [sectionId, second.id] } }));
     expect(stale).toMatchObject({ code: "VERSION_CONFLICT" });
+  });
+
+  it("pages an author's courses for the API, newest first, with their open updates (decision 0073)", async () => {
+    await insertTestAuthor({ db, id: "paging-author" });
+    const context = { ...authorContext(db), actorId: "paging-author" };
+    const category = await createCategory({ ...context, input: { name: "Paging", slug: "paging" } });
+    // Two full pages and 5 more. One statement holds few rows, because D1 binds at most 100 values.
+    const made = Array.from({ length: 2 * COURSE_PAGE_SIZE + 5 }, (_, n) => ({
+      id: newId(), ownerId: "paging-author", title: `Course ${n}`, slug: `course-${n}`, status: "published" as const, categoryId: category.id, publishedAt: 1, createdAt: n, updatedAt: n,
+    }));
+    for (let at = 0; at < made.length; at += 5) await db.insert(courses).values(made.slice(at, at + 5));
+    const updated = [made[0]!, made[150]!, made.at(-1)!];
+    for (const course of updated) await startCourseUpdate({ ...context, input: { courseId: course.id, expectedVersion: 1 } });
+    await db.update(courseUpdates).set({ title: "In the update" }).where(eq(courseUpdates.courseId, made[150]!.id));
+
+    const pages = [await listCoursePage({ db, actorId: "paging-author" })];
+    while (pages.at(-1)!.nextAfter) pages.push(await listCoursePage({ db, actorId: "paging-author", after: pages.at(-1)!.nextAfter! }));
+    expect(pages.map((page) => page.courses.length)).toEqual([COURSE_PAGE_SIZE, COURSE_PAGE_SIZE, 5]);
+    const rows = pages.flatMap((page) => page.courses);
+    expect(rows.map((row) => row.courseId)).toEqual(made.map((course) => course.id).reverse());
+    expect(rows.filter((row) => row.updateId !== null).map((row) => row.courseId)).toEqual(updated.map((course) => course.id).reverse());
+    expect(rows.find((row) => row.courseId === made[150]!.id)).toMatchObject({ title: "In the update", editedOnSite: true });
+    expect(rows.find((row) => row.updateId === null)).toMatchObject({ version: 1, editedOnSite: null });
+    // An exact last page has no next one.
+    const exact = await listCoursePage({ db, actorId: "paging-author", after: made[COURSE_PAGE_SIZE]!.id });
+    expect([exact.courses.length, exact.nextAfter]).toEqual([COURSE_PAGE_SIZE, null]);
   });
 
   it("maps a duplicate category, a used category and stale versions; courses with the same title both save (decision 0054)", async () => {

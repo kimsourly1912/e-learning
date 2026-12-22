@@ -262,7 +262,7 @@ Only a course's owner writes it (the admin writes `categories`), through the cou
 | `owner_id` | `TEXT` | Foreign key to `user.id`, **on delete restrict** (M27, migration 0020). The author who made the course; written from the session, never changed. The column is nullable, because SQLite can't add a `NOT NULL` one to a table with rows; the triggers `courses_owner_required_insert` and `courses_owner_required_update` refuse a null. |
 | `published_at` | `INTEGER` | First time it was published. Never cleared by an unpublish. |
 | `version`, `created_at`, `updated_at` | `INTEGER NOT NULL` | `version` also covers the order of the course's sections. In a draft it moves on with every insert, update or delete of its sections, lessons and questions (nine triggers, `<table>_bump_draft_on_*`, migration 0022, [decision 0072](decisions/0072-a-drafts-version-counts-every-edit.md)); once the course has left draft, those triggers do nothing. |
-| `file_version` | `INTEGER` | The version right after the last course file was saved (import or replace). Null: no file ever was. |
+| `file_version` | `INTEGER` | The version right after the last course file was saved (import or replace). Null: no file ever was. In a draft, a difference from `version` means a person edited since: `editedOnSite` in the API's course list ([decision 0073](decisions/0073-keys-list-courses-and-name-the-update.md)). Says nothing once the course has left draft. |
 
 Table checks:
 
@@ -378,7 +378,7 @@ id at once.
 | `id` | `TEXT NOT NULL` | Unique. Names the update's render trees (`lesson-documents/updates/<id>/...`). |
 | `base_version` | `INTEGER NOT NULL` | The live course version at start; publishing or unpublishing the live course moves it along. Publish needs it to equal the live version. |
 | `version` | `INTEGER NOT NULL DEFAULT 1` | `>= 1`. Starts just above the live version, so the two never match ([decision 0072](decisions/0072-a-drafts-version-counts-every-edit.md)). Moves on with each details save and, by trigger, each change to the update's rows. |
-| `file_version` | `INTEGER` | The version right after the last course file was saved into this update. Null: a person started it and no file was saved since. |
+| `file_version` | `INTEGER` | The version right after the last course file was saved into this update. Null: a person started it and no file was saved since. Null or different from `version` is `editedOnSite` in the API's course list. |
 | `applying` | `INTEGER NOT NULL DEFAULT 0` | `0` or `1`. Set to 1 only inside the publish batch. |
 | `title`, `summary`, `description`, `cover_key`, `exam_enabled`, `exam_questions_per_try` | as on `courses` | The same checks as `courses`. |
 | `category_id` | `TEXT NOT NULL` | Foreign key to `categories(id)`, **restrict** (a course that has left draft always has one; check). |

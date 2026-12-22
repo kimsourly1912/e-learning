@@ -4,7 +4,6 @@ import { packCourseJson } from "#server/features/courses";
 import type { FetchLink } from "#server/features/courses";
 import { createDeviceGrant, deviceActor, pollDeviceGrant, uploadCourse, uploadTokenInvalidError } from "#server/features/device-grants";
 import type { DevicePollResult } from "#server/features/device-grants";
-import { courseCheckContentType } from "#server/features/lesson-format";
 import type { OutboxSenders } from "#server/features/outbox";
 import { clientIpKey } from "#server/utils/client-ip";
 import type { Db } from "#server/utils/db";
@@ -101,11 +100,6 @@ export interface CourseUploadOptions extends DeviceApiOptions {
   fetchLink?: FetchLink;
 }
 
-function uploadKind(contentType: string | null) {
-  if ((contentType ?? "").split(";")[0]!.trim().toLowerCase() === "application/json") return "json";
-  return courseCheckContentType(contentType).ok ? "zip" : null;
-}
-
 /**
  * POST /api/v1/courses/upload with `Authorization: Bearer elu_...`: saves the one draft its author allowed. The token is
  * read before the body. 201 { courseId, version, editUrl, notes }.
@@ -121,15 +115,10 @@ export async function handleCourseUpload(options: CourseUploadOptions): Promise<
       return errorResponse({ api, status: 403, code: "FORBIDDEN", message: "The person who allowed this upload is no longer an author." });
     }
 
-    const kind = uploadKind(api.headers.get("content-type"));
-    if (!kind) {
-      const message = "Send the course as application/json, or the course file (.zip) as application/zip";
-      return errorResponse({ api, status: 415, code: "UNSUPPORTED_MEDIA_TYPE", message });
-    }
     const body = await courseBody(api);
-    if (!(body instanceof Uint8Array)) return body;
+    if (!("kind" in body)) return body;
 
-    const bytes = kind === "json" ? await packCourseJson({ bytes: body, fetchLink }) : body;
+    const bytes = body.kind === "json" ? await packCourseJson({ bytes: body.bytes, fetchLink }) : body.bytes;
     const { requestId } = api;
     const { courseId, version, notes } = await uploadCourse({
       db,
