@@ -1,0 +1,89 @@
+// The code rules of AGENTS.md are lint errors (decision 0070). A later config block can replace a rule's options for
+// the same files without any warning, so each rule is run here on small pieces of code with the repository's config.
+import { resolve } from "node:path";
+import { ESLint } from "eslint";
+import { describe, expect, it } from "vitest";
+
+const ROOT = resolve(import.meta.dirname, "../..");
+const eslint = new ESLint({ cwd: ROOT });
+
+const RULES = ["no-restricted-syntax", "no-restricted-imports", "import/consistent-type-specifier-style"];
+
+interface Code {
+  /** Decides which config blocks apply. The file need not exist. */
+  file: string;
+  source: string;
+}
+
+/** The errors of the four code rules only, each as `rule: message`. */
+async function errorsOf(code: Code) {
+  const { file, source } = code;
+  const [result] = await eslint.lintText(source, { filePath: resolve(ROOT, file) });
+  const messages = result?.messages ?? [];
+  expect(messages.filter((message) => message.fatal)).toEqual([]);
+  return messages
+    .filter((message) => RULES.includes(message.ruleId ?? "") && message.severity === 2)
+    .map((message) => `${message.ruleId}: ${message.message}`);
+}
+
+const vue = (script: string) => `<script setup lang="ts">\n${script}\n</script>\n\n<template>\n  <div />\n</template>\n`;
+
+const AREAS = ["app/utils/x.ts", "server/utils/x.ts", "shared/x.ts", "test/unit/x.test.ts", "scripts/x.ts"];
+
+// Loading the Nuxt config takes a few seconds the first time.
+describe("code rules as lint", { timeout: 60_000 }, () => {
+  it.each([...AREAS, "app/x.vue"])("refuses a class, two parameters and an inline type import in %s", async (file) => {
+    const wrap = (source: string) => (file.endsWith(".vue") ? vue(source) : source);
+    const cases = [
+      { source: "export class A {}", says: "No classes" },
+      { source: "export const A = class {};", says: "No classes" },
+      { source: "export function f(a: string, b: string) {\n  return a + b;\n}", says: "One input per function" },
+      { source: "export function f({ a }: { a: string }) {\n  return a;\n}", says: "One input per function" },
+      { source: "export function f({ a }: { a?: string } = {}) {\n  return a;\n}", says: "One input per function" },
+      { source: "import { type A, b } from \"./x\";\nexport const c: A = b;", says: "own `import type` line" },
+    ];
+    for (const { source, says } of cases) {
+      const errors = await errorsOf({ file, source: wrap(source) });
+      expect(errors.join("\n"), source).toContain(says);
+      expect(errors.every((error) => error.includes("AGENTS.md") || error.startsWith("import/")), source).toBe(true);
+    }
+  });
+
+  it.each(["app/utils/x.ts", "app/x.vue", "server/utils/x.ts", "shared/x.ts"])("refuses a ../ import in %s", async (file) => {
+    const wrap = (source: string) => (file.endsWith(".vue") ? vue(source) : source);
+    const sources = [
+      "import { a } from \"../a\";\nexport const b = a;",
+      "import type { A } from \"../../a\";\nexport const b: A | null = null;",
+      "export { a } from \"./c/../../a\";",
+    ];
+    // A .vue <script setup> can't export from another module.
+    for (const source of file.endsWith(".vue") ? sources.slice(0, 2) : sources) {
+      expect((await errorsOf({ file, source: wrap(source) })).join("\n"), source).toMatch(/^no-restricted-imports: .*No \.\.\/ imports.*AGENTS\.md/s);
+    }
+  });
+
+  it("has the autofix for an inline type import", async () => {
+    const fixing = new ESLint({ cwd: ROOT, fix: true });
+    const [result] = await fixing.lintText("import { type A, b } from \"./x\";\nexport const c: A = b;\n", { filePath: resolve(ROOT, "server/utils/x.ts") });
+    expect(result?.output).toContain("import type {A} from \"./x\";");
+    expect(result?.output).not.toContain("{ type A");
+  });
+
+  it.each(AREAS)("allows one parameter, arrows with two, own-line types and ./ imports in %s", async (file) => {
+    const source = [
+      "import type { A } from \"./x\";",
+      "import { b } from \"./x\";",
+      "export function f(options: { a: A; b: string }) {",
+      "  const { a } = options;",
+      "  return [a, b].map((value, index) => `${index}${String(value)}`);",
+      "}",
+      "export const g = (left: string, right: string) => left + right;",
+      "export const h = function (left: string, right: string) {\n  return left + right;\n};",
+    ].join("\n");
+    expect(await errorsOf({ file, source })).toEqual([]);
+  });
+
+  it.each(["scripts/x.ts", "test/unit/x.test.ts"])("allows ../ in %s, which Node runs without the aliases", async (file) => {
+    expect(await errorsOf({ file, source: "import { a } from \"../a\";\nexport const b = a;" })).toEqual([]);
+  });
+});
