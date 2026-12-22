@@ -101,6 +101,18 @@ covers apply, approve and reject.
 5. As the admin and author account, at about 768 px and on a phone: the header links don't overlap, and the menu holds
    the ones that don't fit.
 
+## M26 staging checks (the owner)
+
+Staging shows its own address in the message and in `/ai.md`'s link; check that the commands the AI runs go to staging,
+not production.
+
+1. Allow a new draft from a real AI: copy the message on `/course-format`, send it to an AI that can run commands,
+   compare the code, press Allow, and open the draft it sends.
+2. On Windows, run the PowerShell commands of `/ai.md` once, from asking for a code to the upload (they have never
+   been run).
+3. Signed in as a second author, allow a code: the draft is that author's, the course list on `/approve` holds only
+   their own courses, and you don't see the draft in yours.
+
 ## Test layers
 
 | Layer | Where | What it covers | From |

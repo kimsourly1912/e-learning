@@ -4,8 +4,7 @@ Updated 2026-12-22. [Archive through M11](history.md).
 
 ## Built
 
-- **Stack (M1):** see AGENTS.md; NuxtHub D1 `DB`, R2 `BLOB`. Domains: production `learn.angder.app`, staging `staging.learn.angder.app`.
-- Daybreak (`logo.svg`, `favicon.svg`).
+- **Stack (M1):** AGENTS.md; D1 `DB`, R2 `BLOB`. Domains: production `learn.angder.app`, staging `staging.learn.angder.app`.
 - **Dev seed:** `pnpm dev:seed` (`server/dev/`, README).
 - **API (M2):** oRPC contract in `shared/contracts/` (one policy per procedure), router `server/orpc/router.ts` at
   `/rpc`. Policy runs before input validation; no policy = 403, unknown = 500. Policies `anyone`, `signedIn`,
@@ -30,7 +29,7 @@ Updated 2026-12-22. [Archive through M11](history.md).
   `public, max-age=60` (0023).
 - **Points (M7):** `pointAwardSteps` returns batch steps for `lesson_done` 5, `quiz_first_pass` 20, `course_done`
   100, streak day 5 and badges; totals follow the ledger row (0024); nothing for unverified learners or authors.
-  Rebuild script `scripts/rebuild-point-totals.sql` (change with any award rule).
+  Rebuild: `scripts/rebuild-point-totals.sql` (change with any award rule).
 - **Player and progress (M8):** `/learn/<course id>/<lesson id>`, `/my-learning`. Heartbeat credit at most 2x real time
   (0025), 90% completes; visitors' watched videos carry over on sign-up (no points). Files through the Worker (0026).
 - **Lesson quizzes (M9):** grading beside the answer key (0027); all or nothing per question, 70% pass, first pass
@@ -50,15 +49,14 @@ Updated 2026-12-22. [Archive through M11](history.md).
   setup list and restore runbook. Nonce CSP on ad pages while `NUXT_PUBLIC_ADSENSE_CLIENT` is set, `noindex` unless
   `NUXT_SEARCH_INDEXING=true`, `/ads.txt`, backup Worker (`server/backup/`), `deploy-production.yml`. `/privacy`,
   `/terms`, one `AdUnit` per page. e2e never resolves Google's ad hosts. Specs: `launch.spec.ts`, `smoke.spec.ts`.
-- **Route guards:** `app/middleware/` (0060).
-- **Header:** sticky; account links in the menu below `lg`, the rest below `md` (0043, 0045).
+- **Route guards:** `app/middleware/` (0060). **Header:** 0043, 0045.
 - **Many authors (M27, PR #59):** [0067](decisions/0067-many-authors-and-platform-admin.md). One owner per course, an
   admin (`pnpm admin:grant`), `{server,app}/features/authors/`, `app/features/admin/`. Pages `/become-an-author`,
   `/author/profile`, `/admin` (applications, reports, categories). Apply is off until M28. Spec: `many-authors.spec`.
-- **Redesign:** done, with dark mode (0042). `me.summary` (0041, `app/features/me`, `signed-in-ui.spec.ts`). Still
-  skipped: QR panel and course box on verify.
+- **Redesign:** done, dark mode (0042). `me.summary` (0041, `app/features/me`). Skipped: QR panel and course box on
+  verify.
 - **Author editor:** URL tabs, leave warnings (0049), publish review, reorder (0048). `author.spec`, `publish.spec`.
-- **Error page:** `app/error.vue` (SVGs in `public/errors/`).
+- **Error page:** `app/error.vue`.
 - **UI:** [design/ui-standard.md](design/ui-standard.md) (0044), checked by `ui-standard.test`.
 - **Tests and CI:** Vitest projects unit, server (SQLite), d1 (local D1), nuxt (components); Playwright on the built
   staging Worker. CI: parallel jobs (static, fast tests, d1 x3, e2e x4) behind `Check` and `e2e`, on the pull request
@@ -72,7 +70,6 @@ Updated 2026-12-22. [Archive through M11](history.md).
   block: [markdown-lessons.md](markdown-lessons.md#how-to-add-a-block). Spec: `visual-editor.spec.ts`.
 - **Editor blocks (M24, #56):** [0064](decisions/0064-editor-blocks-drawn-as-learners-see-them.md); M25 does the rest.
 - **Public lesson format (M18):** [0052](decisions/0052-public-lesson-format-v1.md), `lesson/v1` files, `LessonFileTools`.
-  Detail: [history.md](history.md#m15-m16-and-m18-detail).
 - **Automatic addresses (M20, PR #44):** [0054](decisions/0054-addresses-use-row-ids.md). Addresses use ids
   (`lesson-pages.ts`), slugs hidden; `AuthorAddress`. Import: **Replace anyway**. `lessons.slug_locked_at` was dropped by migration 0016.
 - **Course import (M19):** [0056](decisions/0056-course-file-v1-and-draft-import.md). A `course/v1` .zip becomes a new
@@ -87,33 +84,35 @@ Updated 2026-12-22. [Archive through M11](history.md).
 - **Private updates (M23):** [0050](decisions/0050-review-private-course-updates-before-publishing.md),
   [0059](decisions/0059-private-course-updates-in-update-tables.md). A course that has left draft is edited only in its
   update (`course_updates`, `update_*`, same ids): `courseUpdate.*`. UI: read-only course + Start update,
-  `/author/courses/:id/review`. `course.version` is
-  the update's; `liveVersion` for Start, Unpublish, Publish again, Delete. Discard sends the loaded version (409: reload).
+  `/author/courses/:id/review`. `course.version` is the update's; `liveVersion` for Start, Unpublish, Publish again, Delete. Discard sends the loaded version (409: reload).
   No course-level preview yet (open-questions.md). Spec: `course-update.spec`.
-- **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0019` in `server/db/migrations/sqlite/`.
+- **Approve first, then upload (M26, PR #62):** [0066](decisions/0066-approve-first-then-upload.md). An AI follows `/ai.md`
+  and the author allows its code at `/approve` (`{server,app}/features/device-grants/`); `/course-format` opens with the
+  message to paste. Spec: `device-grant.spec`.
+- **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0021` in `server/db/migrations/sqlite/`.
 
 ## Waiting on the owner
 
 1. Set `E2E_YOUTUBE_VIDEO_ID` (an unlisted test video) and run the opt-in check with `E2E_YOUTUBE=1` (plan M8).
-2. M11 on staging: pass an exam, download the PDF, scan its QR. Review decisions 0029 to 0032.
-3. M12 on staging: two accounts on both boards; report and reset a nickname. Review 0033 to 0035.
-4. M13 on staging: delete a test account with a certificate; open its verify link. Review 0036.
-5. Earlier staging checks: [history.md](history.md).
-6. M14: everything in [launch.md](launch.md) (production resources, secrets, legal texts; ads off, M20),
+2. M11 to M13 on staging: pass an exam and scan the PDF's QR; two accounts on both boards, report and reset a
+   nickname; delete a test account with a certificate and open its verify link. Review 0029 to 0036.
+3. Earlier staging checks: [history.md](history.md).
+4. M14: everything in [launch.md](launch.md) (production resources, secrets, legal texts; ads off, M20),
    then one backup restore.
-7. M15 and M16 on staging: the CPU checks (warm render under 30 ms, cold under 150 ms, preview under 300 ms). Then
+5. M15 and M16 on staging: the CPU checks (warm render under 30 ms, cold under 150 ms, preview under 300 ms). Then
    open a reading signed out by its address; see [open-questions.md](open-questions.md).
-8. M17 on staging: edit real lessons visually, compare the Markdown; try a phone and a screen reader.
-9. M18 on staging: export a real lesson, edit it with an agent, import it; run the check from `curl`. Review 0052.
-10. M19 on staging: the three checks in [verification.md](verification.md#m19-staging-checks-the-owner) (`pnpm course:largest`).
+6. M17 on staging: edit real lessons visually, compare the Markdown; try a phone and a screen reader.
+7. M18 on staging: export a real lesson, edit it with an agent, import it; run the check from `curl`. Review 0052.
+8. M19 on staging: the three checks in [verification.md](verification.md#m19-staging-checks-the-owner) (`pnpm course:largest`).
     Review 0056 and the defaults in [open-questions.md](open-questions.md).
-11. M21 on staging: turn the exam off on a course, finish it, press Get certificate, open the verify link.
-12. M27 on staging: [verification.md](verification.md#m27-staging-checks-the-owner). Production's first admin:
+9. M21 on staging: turn the exam off on a course, finish it, press Get certificate, open the verify link.
+10. M27 on staging: [verification.md](verification.md#m27-staging-checks-the-owner). Production's first admin:
     [launch.md](launch.md#the-first-admin).
+11. M26 on staging: [verification.md](verification.md#m26-staging-checks-the-owner).
 
 ## Known gaps and notes
 
-- No catalog pagination.
+- No catalog paging.
 Rules and traps:
 
 - drizzle-orm 0.45's D1 batch crashes on raw SQL with bound parameters (0012): use query builders.
@@ -129,12 +128,12 @@ Rules and traps:
 - e2e helpers write the local D1 file with their own short SQLite transaction (`test/e2e/author-helpers.ts`). A Worker
   write inside it (about 0.2 ms) can fail with 500 `SQLITE_BUSY`: rare, CI's retry covers it. Test-only.
 - e2e specs import `test` from `test/e2e/fixtures.ts`.
-- Accepted: a double quiz submit saves two tries, pays once.
+- Accepted: a double quiz submit saves two tries.
 - Not in CI: Google, email, YouTube.
 - Settings hides the certificate name. Document videos have no thumbnail.
-- M16: format 1 trees in R2 are left unread. An M15 reading with placeholder image text loses that image on rebuild.
+- M16: format 1 R2 trees are unread; an M15 image with placeholder text is lost on rebuild.
 - M18: body problems have no line number.
 
 ## Next
 
-M23 (#50) waits for the owner. After M27: M28, admin controls ([plan.md](plan.md#m28-admin-controls)).
+M23 (#50) and M26 (#62) wait for the owner. Then M28, admin controls ([plan.md](plan.md#m28-admin-controls)).
