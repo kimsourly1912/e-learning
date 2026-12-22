@@ -223,6 +223,8 @@ export function courseLlmsSection(options: { siteUrl: string; callsPerMinutePerI
   const url = (path: string) => served(siteUrl, path);
   return `# Course file format (${COURSE_FORMAT})
 
+> To have an AI make a course and save it as a draft, follow ${siteUrl}/ai.md: no API key, the author presses Allow.
+>
 > A whole course can be written as one .zip: ${COURSE_MANIFEST_NAME} (the outline, quizzes and exam questions) with ${LESSON_FORMAT} lesson files and images. Anyone can check a course file at ${siteUrl}${COURSE_FORMAT_CHECK_PATH} (no account, ${callsPerMinutePerIp} calls a minute); the author imports it as a new draft.
 
 ## Format
