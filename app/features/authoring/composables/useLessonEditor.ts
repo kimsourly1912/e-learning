@@ -65,7 +65,10 @@ export function useLessonEditor(options: LessonEditorOptions) {
   const editorKey = ref(0);
   /** The version a save sends. */
   const formVersion = ref(0);
-  /** The version the form was filled from. A file with no version of its own is saved against this one. */
+  /**
+   * The version the form was filled from, moved along by this tab's own PDF changes. A file with no version of its own is
+   * saved against this one.
+   */
   const filledVersion = ref(0);
   /** The form holds an older version than the lesson shown: after a 409, or an answer that holds another tab's save. */
   const conflict = ref(false);
@@ -242,6 +245,8 @@ export function useLessonEditor(options: LessonEditorOptions) {
     }
     lesson.value = view;
     if (formVersion.value === sent) formVersion.value = view.version;
+    // The rest of the lesson didn't change, so a page filled from that version is as good as filled from the new one.
+    if (filledVersion.value === sent) filledVersion.value = view.version;
   }
 
   async function uploadPdf(file: File) {

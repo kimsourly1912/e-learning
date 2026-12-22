@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent } from "vue";
 import { setSignedIn } from "~/features/auth";
 import FilePickButton from "~/features/authoring/components/FilePickButton.vue";
+import LessonFileTools from "~/features/authoring/components/LessonFileTools.vue";
 import LessonQuizEditor from "~/features/authoring/components/LessonQuizEditor.vue";
 import LessonPage from "~/pages/author/courses/[id]/lessons/[lessonId].vue";
 
@@ -291,6 +292,56 @@ describe("lesson page: one of save, attach and remove at a time", () => {
     await typeTitle(wrapper, "Typed");
     await savedWith({ wrapper, count: 1 });
     expect(isOff({ wrapper, label: "Attach PDF" })).toBe(true);
+  });
+});
+
+describe("lesson page: a file imported after a PDF change", () => {
+  /** Loads a file as the author does after the review; `version` is the file's own, if it has one. */
+  async function importFile(options: { wrapper: Page; version?: number }) {
+    const { wrapper, version } = options;
+    rpc.lesson.previewDocument.mockResolvedValue({ tree: { format: 1, nodes: [] }, problems: [] });
+    wrapper.findComponent(LessonFileTools).vm.$emit("load", {
+      frontMatter: { format: "lesson/v1", title: "From a file", ...(version === undefined ? {} : { version }) },
+      body: "## From a file\n",
+      replaceAnyway: false,
+    });
+    await flushPromises();
+  }
+
+  it.each([
+    { file: "exported after the change", version: 4, sent: 4 },
+    { file: "with no version", version: undefined, sent: 4 },
+    { file: "older than the page", version: 2, sent: 2 },
+  ])("a file $file is saved with version $sent", async ({ version, sent }) => {
+    rpc.lesson.uploadPdf.mockResolvedValue({ ...lesson, version: 4, pdfUrl: PDF_URL });
+    rpc.lesson.update.mockResolvedValue({ ...lesson, version: 5 });
+    const wrapper = await open();
+    await tiptapOf(wrapper);
+    await pickPdf(wrapper);
+    await importFile({ wrapper, version });
+    expect(await savedWith({ wrapper, count: 1 })).toMatchObject({ expectedVersion: sent, title: "From a file" });
+  });
+
+  it("a PDF attached after a 409 leaves the old form's version, so a file with no version still gets its 409", async () => {
+    rpc.lesson.uploadPdf.mockRejectedValueOnce(stale()).mockResolvedValueOnce({ ...lesson, version: 6, pdfUrl: PDF_URL });
+    rpc.lesson.update.mockRejectedValue(stale());
+    const wrapper = await open();
+    await tiptapOf(wrapper);
+    rpc.lesson.get.mockResolvedValue({ ...lesson, version: 5 });
+    await pickPdf(wrapper);
+    await pickPdf(wrapper);
+    await importFile({ wrapper });
+    expect(await savedWith({ wrapper, count: 1 })).toMatchObject({ expectedVersion: 3 });
+  });
+
+  it("a PDF answer that holds another tab's save leaves it too", async () => {
+    rpc.lesson.uploadPdf.mockResolvedValue({ ...lesson, version: 5, pdfUrl: PDF_URL });
+    rpc.lesson.update.mockRejectedValue(stale());
+    const wrapper = await open();
+    await tiptapOf(wrapper);
+    await pickPdf(wrapper);
+    await importFile({ wrapper });
+    expect(await savedWith({ wrapper, count: 1 })).toMatchObject({ expectedVersion: 3 });
   });
 });
 
