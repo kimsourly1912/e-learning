@@ -1,22 +1,24 @@
 <script setup lang="ts">
 import { createReusableTemplate, useMediaQuery } from "@vueuse/core";
 import type { DropdownMenuItem, FormErrorEvent, FormSubmitEvent } from "@nuxt/ui";
-import * as v from "valibot";
 import type { CategoryView } from "#shared/contracts/category";
 import type { CourseReplaceFromFileOutput, CourseView } from "#shared/contracts/course";
-import {
-  COURSE_DESCRIPTION_MAX,
-  COURSE_SUMMARY_MAX,
-  PUBLISH_PROBLEMS,
-  courseDescriptionSchema,
-  courseSummarySchema,
-  courseTitleSchema,
-} from "#shared/courses";
+import { COURSE_DESCRIPTION_MAX, COURSE_SUMMARY_MAX } from "#shared/courses";
 import type { PublishProblem } from "#shared/courses";
-import { EXAM_QUESTIONS_PER_TRY_MAX, EXAM_QUESTIONS_PER_TRY_MIN, examQuestionsPerTrySchema } from "#shared/questions";
+import { EXAM_QUESTIONS_PER_TRY_MAX, EXAM_QUESTIONS_PER_TRY_MIN } from "#shared/questions";
 import { useAuthorErrors } from "~/features/authoring/composables/useAuthorErrors";
 import { useImportNotes } from "~/features/authoring/composables/useImportNotice";
+import { NO_CATEGORY, courseDetailsSchema, courseToDetails, detailsToRequest } from "~/features/authoring/schemas/course-details";
+import type { CourseDetails } from "~/features/authoring/schemas/course-details";
 import { courseAddress } from "~/features/authoring/utils/address";
+import {
+  examPoolPercent,
+  findPreviewLessonId,
+  isReadOnly,
+  listPublishChecks,
+  needsPublishing,
+  outlineLine,
+} from "~/features/authoring/utils/course-editor";
 import { examSwitchOnRefusedMessage, publishCheckDoneMessage, publishProblemMessage } from "~/features/authoring/utils/messages";
 import { courseHref, playerLessonPath } from "#shared/utils/lesson-pages";
 import { useConfirm } from "~/utils/confirm";
@@ -98,19 +100,11 @@ const PROBLEM_TAB: Record<PublishProblem, EditorTab> = {
   QUIZ_WITHOUT_QUESTIONS: "outline",
   EXAM_POOL_TOO_SMALL: "exam",
 };
-/** Every publish check, done or not, in a fixed order. The pool check is left out while the exam is off (M21). */
-const publishChecks = computed(() => PUBLISH_PROBLEMS.filter((problem) => problem !== "EXAM_POOL_TOO_SMALL" || course.value?.examEnabled).map((problem) => ({
-  problem,
-  done: !course.value?.publishProblems.includes(problem),
-})));
+const publishChecks = computed(() => (course.value ? listPublishChecks(course.value) : []));
 const publishChecksDone = computed(() => publishChecks.value.filter((check) => check.done).length);
 
 /** Nothing is missing, so the course can go to review. */
 const readyToPublish = computed(() => course.value?.publishProblems.length === 0);
-
-/** A draft or an unpublished course shows the publish checklist. A live course has nothing to publish, and an open update
- * is published from its banner. */
-const needsPublishing = computed(() => !!course.value && course.value.status !== "published" && !course.value.update);
 
 /** Opens the tab where the problem is fixed and brings it into view (the category field gets the focus). */
 async function goFix(problem: PublishProblem) {
@@ -131,22 +125,7 @@ const askConfirm = useConfirm();
 const leaveGuard = useAuthorLeaveGuard();
 
 const course = ref<CourseView | null>(null);
-// "Preview as learner" opens the first lesson a learner would see (a quiz with no question is hidden from them).
-// The preview saves nothing and earns nothing (owner's decision, Dec 11, M8).
-const previewLessonId = computed(() => course.value?.sections
-  .flatMap((section) => section.lessons)
-  .find((lesson) => lesson.type !== "quiz" || lesson.questionCount > 0)?.id ?? null);
-/** "2 sections · 7 lessons", under the title. */
-const outlineLine = computed(() => {
-  const sections = course.value?.sections ?? [];
-  const lessons = sections.reduce((sum, section) => sum + section.lessons.length, 0);
-  return `${sections.length} ${sections.length === 1 ? "section" : "sections"} · ${lessons} ${lessons === 1 ? "lesson" : "lessons"}`;
-});
-/** How full the exam pool is, for its bar: 100 once it reaches the minimum. */
-const examPoolPercent = computed(() => {
-  if (!course.value || course.value.examPoolMinimum === 0) return 100;
-  return Math.min(100, Math.round((course.value.examPoolSize / course.value.examPoolMinimum) * 100));
-});
+const previewLessonId = computed(() => (course.value ? findPreviewLessonId(course.value) : null));
 const categories = ref<CategoryView[]>([]);
 const blocked = ref<string | null>(null);
 const saving = ref(false);
@@ -159,17 +138,8 @@ const switchingExam = ref(false);
 const examSwitchError = ref<string | null>(null);
 const reviewing = ref(false);
 const starting = ref(false);
-/** A course that has left draft with no open update can't be edited: it shows what is live, with Start update. */
-const readOnly = computed(() => !!course.value && course.value.status !== "draft" && course.value.update === null);
+const readOnly = computed(() => !!course.value && isReadOnly(course.value));
 const hasUnsavedChanges = computed(() => leaveGuard?.hasUnsavedChanges.value ?? dirty.value);
-// The same field schemas the server uses, for early messages only.
-const detailsSchema = v.object({
-  title: courseTitleSchema,
-  summary: courseSummarySchema,
-  description: courseDescriptionSchema,
-  categoryId: v.string(),
-  examQuestionsPerTry: examQuestionsPerTrySchema,
-});
 const form = reactive({ title: "", summary: "", description: "", categoryId: "", examQuestionsPerTry: 20 });
 /** The course version the details form was filled from. */
 const formVersion = ref(0);
@@ -177,7 +147,6 @@ const formSnapshot = ref("");
 /** True after a 409 while the form still holds edits made on an older version. */
 const conflict = ref(false);
 
-const NO_CATEGORY = "none";
 const categoryItems = computed(() => [
   { label: "No category yet", value: NO_CATEGORY },
   ...categories.value.map((category) => ({ label: category.name, value: category.id })),
@@ -186,13 +155,7 @@ const dirty = computed(() => !!formSnapshot.value && JSON.stringify(form) !== fo
 useAuthorDraft(() => dirty.value);
 
 function fillForm(view: CourseView) {
-  Object.assign(form, {
-    title: view.title,
-    summary: view.summary,
-    description: view.description,
-    categoryId: view.categoryId ?? NO_CATEGORY,
-    examQuestionsPerTry: view.examQuestionsPerTry,
-  });
+  Object.assign(form, courseToDetails(view));
   formVersion.value = view.version;
   formSnapshot.value = JSON.stringify(form);
 }
@@ -287,17 +250,13 @@ async function load() {
   }
 }
 
-async function saveDetails(event: FormSubmitEvent<v.InferOutput<typeof detailsSchema>>) {
+async function saveDetails(event: FormSubmitEvent<CourseDetails>) {
   saving.value = true;
   try {
     const view = await useRpc().course.update({
       id: courseId,
       expectedVersion: formVersion.value,
-      title: event.data.title,
-      summary: event.data.summary,
-      description: event.data.description,
-      examQuestionsPerTry: event.data.examQuestionsPerTry,
-      categoryId: event.data.categoryId === NO_CATEGORY ? null : event.data.categoryId,
+      ...detailsToRequest(event.data),
     });
     course.value = view;
     fillForm(view);
@@ -605,7 +564,7 @@ onMounted(load);
         <template #meta>
           <!-- The address itself isn't shown (long, made of ids): Copy is on the Details tab. -->
           <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted">
-            <span>{{ outlineLine }}</span>
+            <span>{{ outlineLine(course) }}</span>
             <UButton
               v-if="course.status === 'published'"
               :to="courseHref(course.id)"
@@ -921,7 +880,7 @@ onMounted(load);
             v-show="tab === 'details'"
             id="course-details"
             ref="detailsForm"
-            :schema="detailsSchema"
+            :schema="courseDetailsSchema"
             :state="form"
             :disabled="readOnly"
             class="mt-4 border border-default bg-default"
@@ -1104,8 +1063,8 @@ onMounted(load);
                 <UProgress
                   v-if="course.examEnabled"
                   class="mt-4"
-                  :model-value="examPoolPercent"
-                  :color="examPoolPercent < 100 ? 'secondary' : 'success'"
+                  :model-value="examPoolPercent(course)"
+                  :color="examPoolPercent(course) < 100 ? 'secondary' : 'success'"
                   size="sm"
                   aria-label="Exam pool filled"
                   data-testid="exam-pool-bar"
@@ -1126,7 +1085,7 @@ onMounted(load);
             <SaveActions />
           </div>
           <section
-            v-if="needsPublishing"
+            v-if="needsPublishing(course)"
             class="border border-default bg-default p-5"
             data-testid="publishing"
           >
@@ -1158,7 +1117,7 @@ onMounted(load);
         v-if="!wide"
         v-model:open="settingsOpen"
         title="Course settings"
-        :description="needsPublishing ? 'Publishing and the cover image.' : 'The cover image.'"
+        :description="needsPublishing(course) ? 'Publishing and the cover image.' : 'The cover image.'"
         :content="{ onCloseAutoFocus: onSettingsClosed }"
       >
         <template #body>
@@ -1166,7 +1125,7 @@ onMounted(load);
             class="space-y-6"
             data-testid="course-settings-dialog"
           >
-            <template v-if="needsPublishing">
+            <template v-if="needsPublishing(course)">
               <section data-testid="publishing">
                 <PublishingBox />
               </section>
@@ -1211,7 +1170,7 @@ onMounted(load);
               <p class="break-all text-sm text-muted">{{ courseHref(course.id) }}</p>
             </div>
             <ul class="space-y-2 text-sm">
-              <li>{{ outlineLine }}</li>
+              <li>{{ outlineLine(course) }}</li>
               <li v-if="course.examEnabled">{{ course.examQuestionsPerTry }} questions per exam try</li>
               <li v-else>No final exam: learners get the certificate by finishing every lesson</li>
               <li>{{ course.coverUrl ? 'Cover image added' : 'No cover image' }}</li>
