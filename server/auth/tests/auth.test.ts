@@ -43,7 +43,13 @@ function cookieHeaders(response: Headers) {
   return new Headers({ cookie: cookies });
 }
 
-async function signUp(email = "learner@example.com", body: Record<string, unknown> = {}) {
+interface SignUpOptions {
+  email?: string;
+  body?: Record<string, unknown>;
+}
+
+async function signUp(options: SignUpOptions = {}) {
+  const { email = "learner@example.com", body = {} } = options;
   const { headers } = await auth.api.signUpEmail({
     body: { email, password: PASSWORD, name: "Learner", ...body },
     returnHeaders: true,
@@ -51,8 +57,15 @@ async function signUp(email = "learner@example.com", body: Record<string, unknow
   return cookieHeaders(headers);
 }
 
+interface AuthRequestOptions {
+  path: string;
+  cookies: Headers;
+  init?: { method?: string; body?: unknown };
+}
+
 /** Sends a request with the cookie from signUp, the way the browser calls Better Auth's endpoints. */
-function authRequest(path: string, cookies: Headers, init: { method?: string; body?: unknown } = {}) {
+function authRequest(options: AuthRequestOptions) {
+  const { path, cookies, init = {} } = options;
   const { method = "GET", body } = init;
   return auth.handler(new Request(`${BASE_URL}/api/auth${path}`, {
     method,
@@ -68,7 +81,14 @@ async function ageSessionPastAbsoluteLimit() {
   vi.setSystemTime(now);
 }
 
-function postJson(path: string, body: unknown, headers: Record<string, string> = {}) {
+interface PostJsonOptions {
+  path: string;
+  body: unknown;
+  headers?: Record<string, string>;
+}
+
+function postJson(options: PostJsonOptions) {
+  const { path, body, headers = {} } = options;
   return auth.handler(new Request(`${BASE_URL}/api/auth${path}`, {
     method: "POST",
     headers: { "content-type": "application/json", origin: BASE_URL, ...headers },
@@ -107,7 +127,10 @@ describe("sign-up", () => {
 
   it("is_admin and author_status can't be set by sign-up", async () => {
     // Better Auth 1.7 drops an input: false field: the account is made, without the flag.
-    const headers = await signUp("sneaky@example.com", { isAdmin: true, authorStatus: "active", is_admin: 1, isAuthor: true });
+    const headers = await signUp({
+      email: "sneaky@example.com",
+      body: { isAdmin: true, authorStatus: "active", is_admin: 1, isAuthor: true },
+    });
     const row = await db.select({ isAdmin: user.isAdmin, authorStatus: user.authorStatus }).from(user).where(eq(user.email, "sneaky@example.com")).get();
     expect(row).toEqual({ isAdmin: false, authorStatus: "none" });
     expect(await actorFromHeaders({ auth, headers, now: Date.now() })).toMatchObject({ kind: "user", isAdmin: false, isAuthor: false });
@@ -127,7 +150,7 @@ describe("sign-up", () => {
     const actor = await actorFromHeaders({ auth, headers, now: Date.now() });
     if (actor.kind !== "user") throw new Error("expected a user");
     await insertTestAuthor({ db });
-    const course = await buildLearnerCourse(db, { key: "verify-replay" });
+    const course = await buildLearnerCourse({ db, key: "verify-replay" });
     await openLesson({ files: createMemoryFileStore().store, db, actor, courseId: course.courseId, lessonId: course.documentId, now: Date.now() });
     await completeDocument({ db, actor, lessonId: course.documentId, now: Date.now() });
     expect(await db.select().from(pointEvents).all()).toEqual([]);
@@ -191,7 +214,11 @@ describe("session limits", () => {
 describe("absolute limit on every auth endpoint", () => {
   it("before the limit, the session can update the user", async () => {
     const cookies = await signUp();
-    const response = await authRequest("/update-user", cookies, { method: "POST", body: { name: "Renamed" } });
+    const response = await authRequest({
+      path: "/update-user",
+      cookies,
+      init: { method: "POST", body: { name: "Renamed" } },
+    });
     expect(response.status).toBe(200);
     expect((await db.select({ name: user.name }).from(user).get())?.name).toBe("Renamed");
   });
@@ -200,7 +227,11 @@ describe("absolute limit on every auth endpoint", () => {
     const cookies = await signUp();
     await ageSessionPastAbsoluteLimit();
 
-    const response = await authRequest("/update-user", cookies, { method: "POST", body: { name: "Renamed" } });
+    const response = await authRequest({
+      path: "/update-user",
+      cookies,
+      init: { method: "POST", body: { name: "Renamed" } },
+    });
     expect(response.status).toBe(401);
     expect((await db.select({ name: user.name }).from(user).get())?.name).toBe("Learner");
     expect(await db.select().from(session).all()).toHaveLength(0);
@@ -213,7 +244,7 @@ describe("absolute limit on every auth endpoint", () => {
     const cookies = await signUp();
     await ageSessionPastAbsoluteLimit();
 
-    const response = await authRequest(path, cookies, { method, body });
+    const response = await authRequest({ path, cookies, init: { method, body } });
     expect(response.status).toBe(401);
     expect(await db.select().from(session).all()).toHaveLength(0);
   });
@@ -222,14 +253,18 @@ describe("absolute limit on every auth endpoint", () => {
     const cookies = await signUp();
     await ageSessionPastAbsoluteLimit();
 
-    const response = await authRequest("/get-session", cookies);
+    const response = await authRequest({ path: "/get-session", cookies });
     expect(await response.json()).toBeNull();
     expect(await db.select().from(session).all()).toHaveLength(0);
   });
 
   it("update-user refuses is_admin and author_status and leaves them off", async () => {
     const cookies = await signUp();
-    const response = await authRequest("/update-user", cookies, { method: "POST", body: { isAdmin: true, authorStatus: "active" } });
+    const response = await authRequest({
+      path: "/update-user",
+      cookies,
+      init: { method: "POST", body: { isAdmin: true, authorStatus: "active" } },
+    });
     expect(response.status).toBe(400);
     expect(await db.select({ isAdmin: user.isAdmin, authorStatus: user.authorStatus }).from(user).get()).toEqual({ isAdmin: false, authorStatus: "none" });
   });
@@ -239,41 +274,48 @@ describe("Turnstile", () => {
   const signUpBody = { email: "bot@example.com", password: PASSWORD, name: "Bot" };
 
   it("sign-up without a token is refused", async () => {
-    const response = await postJson("/sign-up/email", signUpBody);
+    const response = await postJson({ path: "/sign-up/email", body: signUpBody });
     expect(response.status).toBe(400);
     expect(await db.select().from(user).all()).toHaveLength(0);
   });
 
   it("sign-up with a token Turnstile rejects is refused", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ success: false, "error-codes": ["invalid-input-response"] })));
-    const response = await postJson("/sign-up/email", signUpBody, { "x-captcha-response": "bad" });
+    const response = await postJson({ path: "/sign-up/email", body: signUpBody, headers: { "x-captcha-response": "bad" } });
     expect(response.status).toBe(403);
     expect(await db.select().from(user).all()).toHaveLength(0);
   });
 
   it("sign-up with a token Turnstile accepts goes ahead", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ success: true })));
-    const response = await postJson("/sign-up/email", signUpBody, { "x-captcha-response": "good" });
+    const response = await postJson({
+      path: "/sign-up/email",
+      body: signUpBody,
+      headers: { "x-captcha-response": "good" },
+    });
     expect(response.status).toBe(200);
     expect(await db.select().from(user).all()).toHaveLength(1);
   });
 
   it("password reset requests need a token too", async () => {
-    const response = await postJson("/request-password-reset", { email: "x@example.com", redirectTo: "/reset-password" });
+    const response = await postJson({
+      path: "/request-password-reset",
+      body: { email: "x@example.com", redirectTo: "/reset-password" },
+    });
     expect(response.status).toBe(400);
   });
 
   it("resending the verification email needs a token too", async () => {
     await signUp();
     emails = [];
-    const response = await postJson("/send-verification-email", { email: "learner@example.com" });
+    const response = await postJson({ path: "/send-verification-email", body: { email: "learner@example.com" } });
     expect(response.status).toBe(400);
     expect(emails).toHaveLength(0);
   });
 
   it("a missing secret key refuses instead of turning protection off", async () => {
     auth = makeAuth({ turnstileSecretKey: "" });
-    const response = await postJson("/sign-up/email", signUpBody, { "x-captcha-response": "any" });
+    const response = await postJson({ path: "/sign-up/email", body: signUpBody, headers: { "x-captcha-response": "any" } });
     expect(response.status).toBe(500);
     expect(await db.select().from(user).all()).toHaveLength(0);
   });

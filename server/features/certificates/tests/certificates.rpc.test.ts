@@ -85,9 +85,14 @@ describe("certificate procedures", () => {
   });
 
   it("claim (M21) refuses a visitor with 401 and the author with 403; a learner gets the certificate through the router", async () => {
-    const { course, learner, userId } = await newExamLearner(db, { key: "rpc-claim-1", userId: "rpc-claim-learner-1", examEnabled: false });
-    await finishLessons(db, { actor: learner, course, now: T0 });
-    await setCertificateName(db, { userId, now: T0 });
+    const { course, learner, userId } = await newExamLearner({
+      db,
+      key: "rpc-claim-1",
+      userId: "rpc-claim-learner-1",
+      examEnabled: false,
+    });
+    await finishLessons({ db, actor: learner, course, now: T0 });
+    await setCertificateName({ db, userId, now: T0 });
     const input = { courseId: course.courseId };
     const asVisitor = await callRpc({ handler, context: testContext({ db }), path: "certificate/claim", input });
     expect([asVisitor.status, asVisitor.body.code]).toEqual([401, "UNAUTHENTICATED"]);

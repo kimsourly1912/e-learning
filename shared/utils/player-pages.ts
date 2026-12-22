@@ -17,10 +17,16 @@ export function needsFullPageLoad(path: string) {
   return isTurnstilePage(path) || isPlayerPage(path);
 }
 
+interface CrossesPlayerBoundaryOptions {
+  from: string;
+  to: string;
+}
+
 /**
  * True if a link from the page at `from` to `to` must load the page fully: one side is a player page (its own CSP)
  * and the other is not, such as a public lesson page (an ad page) and the player.
  */
-export function crossesPlayerBoundary(from: string, to: string) {
+export function crossesPlayerBoundary(options: CrossesPlayerBoundaryOptions) {
+  const { from, to } = options;
   return isPlayerPage(from) !== isPlayerPage(to);
 }

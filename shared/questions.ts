@@ -59,7 +59,13 @@ function allDifferent(texts: readonly string[]) {
   return new Set(texts.map(normalizeAnswerText)).size === texts.length;
 }
 
-function textSchema(label: string, max: number) {
+interface TextSchemaOptions {
+  label: string;
+  max: number;
+}
+
+function textSchema(options: TextSchemaOptions) {
+  const { label, max } = options;
   return v.pipe(
     v.string(),
     v.trim(),
@@ -68,7 +74,7 @@ function textSchema(label: string, max: number) {
   );
 }
 
-export const questionPromptSchema = textSchema("the question", QUESTION_PROMPT_MAX);
+export const questionPromptSchema = textSchema({ label: "the question", max: QUESTION_PROMPT_MAX });
 
 /** Shown after a lesson quiz try. Exam questions have none. Empty means none. */
 export const questionExplanationSchema = v.nullable(
@@ -80,7 +86,7 @@ export const questionExplanationSchema = v.nullable(
 );
 
 const choicesSchema = v.pipe(
-  v.array(v.strictObject({ text: textSchema("a choice", CHOICE_TEXT_MAX), correct: v.boolean() })),
+  v.array(v.strictObject({ text: textSchema({ label: "a choice", max: CHOICE_TEXT_MAX }), correct: v.boolean() })),
   v.minLength(CHOICES_MIN, `Give at least ${CHOICES_MIN} choices`),
   v.maxLength(CHOICES_MAX, `Give at most ${CHOICES_MAX} choices`),
   v.check((choices) => allDifferent(choices.map((choice) => choice.text)), "Two choices read the same"),
@@ -110,7 +116,7 @@ export const questionInputSchema = v.variant("type", [
     type: v.literal("fill_blank"),
     ...base,
     acceptedAnswers: v.pipe(
-      v.array(textSchema("an answer", BLANK_ANSWER_MAX)),
+      v.array(textSchema({ label: "an answer", max: BLANK_ANSWER_MAX })),
       v.minLength(1, "Give at least one accepted answer"),
       v.maxLength(BLANK_ANSWERS_MAX, `Give at most ${BLANK_ANSWERS_MAX} accepted answers`),
       v.check((answers) => allDifferent(answers), "Two accepted answers read the same"),
@@ -120,7 +126,10 @@ export const questionInputSchema = v.variant("type", [
     type: v.literal("matching"),
     ...base,
     pairs: v.pipe(
-      v.array(v.strictObject({ left: textSchema("an item", PAIR_TEXT_MAX), right: textSchema("its match", PAIR_TEXT_MAX) })),
+      v.array(v.strictObject({ left: textSchema({ label: "an item", max: PAIR_TEXT_MAX }), right: textSchema({
+        label: "its match",
+        max: PAIR_TEXT_MAX,
+      }) })),
       v.minLength(CHOICES_MIN, `Give at least ${CHOICES_MIN} pairs`),
       v.maxLength(CHOICES_MAX, `Give at most ${CHOICES_MAX} pairs`),
       v.check((pairs) => allDifferent(pairs.map((pair) => pair.left)), "Two items on the left read the same"),
@@ -132,7 +141,7 @@ export const questionInputSchema = v.variant("type", [
     ...base,
     /** In the correct order. */
     items: v.pipe(
-      v.array(textSchema("a step", ITEM_TEXT_MAX)),
+      v.array(textSchema({ label: "a step", max: ITEM_TEXT_MAX })),
       v.minLength(CHOICES_MIN, `Give at least ${CHOICES_MIN} steps`),
       v.maxLength(CHOICES_MAX, `Give at most ${CHOICES_MAX} steps`),
       v.check((items) => allDifferent(items), "Two steps read the same"),

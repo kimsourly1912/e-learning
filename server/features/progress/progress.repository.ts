@@ -261,8 +261,14 @@ export interface CourseStatsOptions {
   courseIds: string[];
 }
 
+interface InCoursesOptions {
+  column: AnyColumn;
+  courseIds: string[];
+}
+
 /** One JSON parameter for any number of ids (D1 takes at most 100 bound parameters). */
-function inCourses(column: AnyColumn, courseIds: string[]) {
+function inCourses(options: InCoursesOptions) {
+  const { column, courseIds } = options;
   return sql`${column} in (select value from json_each(${JSON.stringify(courseIds)}))`;
 }
 
@@ -272,7 +278,7 @@ export function countLearnersByCourse(options: CourseStatsOptions) {
   return db
     .select({ courseId: courseProgress.courseId, learners: sql<number>`count(*)` })
     .from(courseProgress)
-    .where(inCourses(courseProgress.courseId, courseIds))
+    .where(inCourses({ column: courseProgress.courseId, courseIds }))
     .groupBy(courseProgress.courseId)
     .all();
 }
@@ -294,7 +300,7 @@ export function countCompletionsByCourse(options: CourseStatsOptions) {
   return db
     .select({ courseId: lessonProgress.courseId, completions: sql<number>`count(*)` })
     .from(lessonProgress)
-    .where(and(isNotNull(lessonProgress.completedAt), inCourses(lessonProgress.courseId, courseIds)))
+    .where(and(isNotNull(lessonProgress.completedAt), inCourses({ column: lessonProgress.courseId, courseIds })))
     .groupBy(lessonProgress.courseId)
     .all();
 }
@@ -305,7 +311,7 @@ export async function countAllLearners(options: CourseStatsOptions) {
   const row = await db
     .select({ learners: sql<number>`count(distinct ${courseProgress.userId})` })
     .from(courseProgress)
-    .where(inCourses(courseProgress.courseId, courseIds))
+    .where(inCourses({ column: courseProgress.courseId, courseIds }))
     .get();
   return row?.learners ?? 0;
 }

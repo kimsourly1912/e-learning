@@ -40,16 +40,24 @@ function clientAs(actor: Actor) {
 }
 
 async function attachPdf(lessonId: string) {
-  await changeLiveCourse(db, course.courseId, async () => {
+  await changeLiveCourse({
+    db,
+    courseId: course.courseId,
+    change: async () => {
     const lesson = await getLesson({ db, actorId: "author-1", id: lessonId });
-    await uploadLessonPdf({ ...authorContext(db), files, input: { id: lessonId, expectedVersion: lesson.version, file: fileOf(PDF_BYTES, "notes.pdf", "application/pdf") } });
+    await uploadLessonPdf({ ...authorContext(db), files, input: { id: lessonId, expectedVersion: lesson.version, file: fileOf({
+      bytes: PDF_BYTES,
+      name: "notes.pdf",
+      type: "application/pdf",
+    }) } });
+  },
   });
 }
 
 beforeEach(async () => {
   ({ db } = await createAuthorTestDb());
   files = createMemoryFileStore().store;
-  course = await buildLearnerCourse(db, { key: "rpc-course" });
+  course = await buildLearnerCourse({ db, key: "rpc-course" });
 });
 
 describe("progress procedures", () => {
@@ -70,7 +78,7 @@ describe("progress procedures", () => {
   });
 
   it("refuse a client-sent user id or position beyond a day (strict input)", async () => {
-    const learner = await newLearner(db, "strict");
+    const learner = await newLearner({ db, id: "strict" });
     const rpc = clientAs(learner);
     const withUser = { lessonId: course.videoId, positionSeconds: 1, userId: "someone-else" } as unknown as { lessonId: string; positionSeconds: number };
     expect(await errorOf(rpc.progress.heartbeat(withUser))).toMatchObject({ code: "VALIDATION_FAILED", status: 400 });
@@ -79,13 +87,13 @@ describe("progress procedures", () => {
   });
 
   it("let a learner save progress and read only their own My learning", async () => {
-    const learner = await newLearner(db, "saver");
+    const learner = await newLearner({ db, id: "saver" });
     const rpc = clientAs(learner);
     await rpc.learn.openLesson({ courseId: course.courseId, lessonId: course.documentId });
     expect(await rpc.progress.completeDocument({ lessonId: course.documentId })).toEqual({ completed: true, saved: true });
     expect((await rpc.learn.myLearning()).inProgress).toMatchObject([{ id: course.courseId, completedCount: 1 }]);
 
-    const other = clientAs(await newLearner(db, "other"));
+    const other = clientAs(await newLearner({ db, id: "other" }));
     expect(await other.learn.myLearning()).toMatchObject({ inProgress: [], finished: [], points: { totalPoints: 0, badges: [] } });
   });
 });
@@ -93,7 +101,7 @@ describe("progress procedures", () => {
 describe("document.download", () => {
   it("streams the PDF through the Worker to a signed-in learner", async () => {
     await attachPdf(course.documentId);
-    const rpc = clientAs(await newLearner(db, "reader"));
+    const rpc = clientAs(await newLearner({ db, id: "reader" }));
     const page = await rpc.learn.openLesson({ courseId: course.courseId, lessonId: course.documentId });
     expect(page.lesson.hasPdf).toBe(true);
 
@@ -104,13 +112,13 @@ describe("document.download", () => {
   });
 
   it("is 404 for a lesson without a PDF, and for an unpublished course the learner never started", async () => {
-    const rpc = clientAs(await newLearner(db, "reader"));
+    const rpc = clientAs(await newLearner({ db, id: "reader" }));
     expect(await errorOf(rpc.document.download({ courseId: course.courseId, lessonId: course.documentId }))).toMatchObject({ code: "PDF_NOT_FOUND", status: 404 });
     // A video lesson is not a document: no PDF.
     expect(await errorOf(rpc.document.download({ courseId: course.courseId, lessonId: course.videoId }))).toMatchObject({ code: "PDF_NOT_FOUND" });
 
     await attachPdf(course.documentId);
-    await unpublish(db, course.courseId);
+    await unpublish({ db, courseId: course.courseId });
     expect(await errorOf(rpc.document.download({ courseId: course.courseId, lessonId: course.documentId }))).toMatchObject({ code: "COURSE_NOT_FOUND", status: 404 });
     // The author still previews it.
     const asAuthor = clientAs(AUTHOR);
@@ -127,7 +135,7 @@ describe("quiz procedures", () => {
   });
 
   it("let a learner read and pass a quiz through the router; a client-sent score or user id is refused", async () => {
-    const rpc = clientAs(await newLearner(db, "quizzer"));
+    const rpc = clientAs(await newLearner({ db, id: "quizzer" }));
     const quiz = await rpc.quiz.get({ lessonId: course.quizId });
     expect(quiz.questions).toHaveLength(1);
     const answers = await quizAnswers({ db, lessonId: course.quizId });
@@ -148,7 +156,7 @@ describe("quiz procedures", () => {
   });
 
   it("learn.lessonState: a learner's read starts the course and updates Continue; ticks and the PDF follow", async () => {
-    const learner = await newLearner(db, "state");
+    const learner = await newLearner({ db, id: "state" });
     const rpc = clientAs(learner);
     const first = await rpc.learn.lessonState({ courseId: course.courseId, lessonId: course.documentId });
     expect(first).toMatchObject({ mode: "learner", completed: false, pdfAllowed: false, completedLessonIds: [], completedCount: 0, percentDone: 0 });
@@ -167,11 +175,11 @@ describe("quiz procedures", () => {
     expect(preview).toMatchObject({ mode: "preview", completed: false });
     expect((await clientAs(AUTHOR).learn.myLearning()).inProgress).toEqual([]);
 
-    const starter = await newLearner(db, "starter");
-    const stranger = await newLearner(db, "stranger");
+    const starter = await newLearner({ db, id: "starter" });
+    const stranger = await newLearner({ db, id: "stranger" });
     await clientAs(starter).learn.lessonState({ courseId: course.courseId, lessonId: course.documentId });
     expect(await errorOf(clientAs(starter).learn.lessonState({ courseId: course.courseId, lessonId: "01890000-0000-7000-8000-000000000000" }))).toMatchObject({ code: "LESSON_NOT_FOUND", status: 404 });
-    await unpublish(db, course.courseId);
+    await unpublish({ db, courseId: course.courseId });
     expect(await clientAs(starter).learn.lessonState({ courseId: course.courseId, lessonId: course.documentId })).toMatchObject({ mode: "learner" });
     expect(await errorOf(clientAs(stranger).learn.lessonState({ courseId: course.courseId, lessonId: course.documentId }))).toMatchObject({ code: "COURSE_NOT_FOUND", status: 404 });
   });

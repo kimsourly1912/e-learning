@@ -28,7 +28,7 @@ const BODY = "## Select\n\nThe `SELECT` statement reads rows from a table.\n\n``
 /** A published course: video "Welcome", document "Reading" (BODY, no PDF) and document "Extra", in that order. */
 async function publishedCourse(key = "sql") {
   const context = authorContext(db);
-  const course = await buildPublishableCourse(db, { key });
+  const course = await buildPublishableCourse({ db, key });
   const reading = await getLesson({ db, actorId: "author-1", id: course.documentId });
   await updateLesson({ ...context, files, input: { id: reading.id, expectedVersion: reading.version, title: "Reading", durationSeconds: 600, documentBody: BODY } });
   const extra = await createLesson({ ...context, input: { type: "document", sectionId: course.sectionId, title: "Extra", durationSeconds: 60 } });
@@ -74,25 +74,33 @@ describe("lesson.getPublic", () => {
 
   it("uses the lesson's own description when it has one", async () => {
     const course = await publishedCourse();
-    await changeLiveCourse(db, course.courseId, async () => {
+    await changeLiveCourse({
+      db,
+      courseId: course.courseId,
+      change: async () => {
       const lesson = await getLesson({ db, actorId: "author-1", id: course.readingId });
       await updateLesson({ ...authorContext(db), files, input: { id: lesson.id, expectedVersion: lesson.version, title: "Reading", durationSeconds: 600, description: "Read rows with SELECT." } });
+    },
     });
     expect((await getPublicLesson({ db, files, courseId: course.courseId, lessonId: course.readingId })).lesson.description).toBe("Read rows with SELECT.");
   });
 
   it("keeps the address after a rename: the same id serves the new title", async () => {
     const course = await publishedCourse();
-    await changeLiveCourse(db, course.courseId, async () => {
+    await changeLiveCourse({
+      db,
+      courseId: course.courseId,
+      change: async () => {
       const lesson = await getLesson({ db, actorId: "author-1", id: course.readingId });
       await updateLesson({ ...authorContext(db), files, input: { id: lesson.id, expectedVersion: lesson.version, title: "Reading, renamed", durationSeconds: 600 } });
+    },
     });
     const page = await getPublicLesson({ db, files, courseId: course.courseId, lessonId: course.readingId });
     expect(page).toMatchObject({ lesson: { title: "Reading, renamed" }, canonicalPath: addressesOf(course).reading });
   });
 
   it("is 404 for a draft, an unpublished course, a video or quiz lesson, a removed lesson, an unknown id and another course's lesson", async () => {
-    const draft = await buildPublishableCourse(db, { key: "draft" });
+    const draft = await buildPublishableCourse({ db, key: "draft" });
     expect(await errorOf(getPublicLesson({ db, files, courseId: draft.courseId, lessonId: draft.documentId }))).toMatchObject({ code: "COURSE_NOT_FOUND", status: 404 });
 
     const course = await publishedCourse();
@@ -103,9 +111,13 @@ describe("lesson.getPublic", () => {
     // A real, public lesson id under the wrong course is not found: the pair must match.
     expect(await errorOf(getPublicLesson({ db, files, courseId: other.courseId, lessonId: course.readingId }))).toMatchObject({ code: "LESSON_NOT_FOUND", status: 404 });
 
-    await changeLiveCourse(db, course.courseId, async () => {
+    await changeLiveCourse({
+      db,
+      courseId: course.courseId,
+      change: async () => {
       const removed = await getLesson({ db, actorId: "author-1", id: course.extraId });
       await removeLesson({ ...authorContext(db), input: { id: removed.id, expectedVersion: removed.version } });
+    },
     });
     expect(await errorOf(getPublicLesson({ db, files, courseId: course.courseId, lessonId: course.extraId }))).toMatchObject({ code: "LESSON_NOT_FOUND" });
 
@@ -151,7 +163,7 @@ describe("lesson address redirects", () => {
     await unpublishCourse({ ...authorContext(db), input: { id: course.courseId, expectedVersion: course.version } });
     expect(await findLessonRedirect({ db, path: at.readingPlayer })).toBeNull();
     expect(await findLessonRedirect({ db, path: at.welcomePublic })).toBeNull();
-    const draft = await buildPublishableCourse(db, { key: "draft" });
+    const draft = await buildPublishableCourse({ db, key: "draft" });
     expect(await findLessonRedirect({ db, path: playerLessonPath({ courseId: draft.courseId, lessonId: draft.documentId }) })).toBeNull();
   });
 });
@@ -159,7 +171,7 @@ describe("lesson address redirects", () => {
 describe("sitemap entries", () => {
   it("list home, the catalog, the lesson format page, published courses and their document lessons only", async () => {
     const course = await publishedCourse();
-    await buildPublishableCourse(db, { key: "draft" });
+    await buildPublishableCourse({ db, key: "draft" });
     const at = addressesOf(course);
     const paths = (await listSitemapEntries(db)).map((entry) => entry.path);
     expect(paths).toEqual(["/", "/courses", "/lesson-format", "/course-format", courseHref(course.courseId), at.reading, at.extra]);
@@ -171,18 +183,26 @@ describe("sitemap entries", () => {
     // A second section with its own document, then the section is removed (each published through an update, M23).
     let later = { id: "" };
     let inLater = { id: "" };
-    await changeLiveCourse(db, course.courseId, async () => {
+    await changeLiveCourse({
+      db,
+      courseId: course.courseId,
+      change: async () => {
       const withSection = await createSection({ ...context, input: { courseId: course.courseId, title: "Later" } });
       later = withSection.sections.at(-1)!;
       inLater = await createLesson({ ...context, input: { type: "document", sectionId: later.id, title: "Later reading", durationSeconds: 60 } });
+    },
     });
     expect((await listSitemapEntries(db)).map((entry) => entry.path)).toContain(publicLessonPath({ courseId: course.courseId, lessonId: inLater.id }));
-    await changeLiveCourse(db, course.courseId, async () => {
+    await changeLiveCourse({
+      db,
+      courseId: course.courseId,
+      change: async () => {
       const laterVersion = (await getCourseView({ db, actorId: "author-1", id: course.courseId })).sections.find((section) => section.id === later.id)!.version;
       await removeSection({ ...context, input: { id: later.id, expectedVersion: laterVersion } });
       // A removed lesson.
       const extra = await getLesson({ db, actorId: "author-1", id: course.extraId });
       await removeLesson({ ...context, input: { id: extra.id, expectedVersion: extra.version } });
+    },
     });
     // A course that was published and then unpublished.
     const gone = await publishedCourse("git");
@@ -196,11 +216,11 @@ describe("sitemap entries", () => {
 describe("documentSnippet", () => {
   it("takes paragraph text, skips code and cuts at a word with an ellipsis", () => {
     const tree = { format: 1, nodes: [["h2", {}, "Title"], ["pre", {}, ["code", {}, "SELECT secret"]], ["p", {}, "One ", ["strong", {}, "two"]], ["note", {}, ["p", {}, "three"]]] as never };
-    expect(documentSnippet(tree)).toBe("One two three");
+    expect(documentSnippet({ tree })).toBe("One two three");
     const long = { format: 1, nodes: [["p", {}, "word ".repeat(60)]] as never };
-    const snippet = documentSnippet(long);
+    const snippet = documentSnippet({ tree: long });
     expect(snippet.length).toBeLessThanOrEqual(155);
     expect(snippet).toMatch(/word…$/);
-    expect(documentSnippet({ format: 1, nodes: [["h2", {}, "Only a heading"]] as never })).toBe("Only a heading");
+    expect(documentSnippet({ tree: { format: 1, nodes: [["h2", {}, "Only a heading"]] as never } })).toBe("Only a heading");
   });
 });

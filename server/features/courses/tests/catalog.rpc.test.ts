@@ -40,7 +40,7 @@ function visitorClient() {
 }
 
 async function publishOne(key: string) {
-  const course = await buildPublishableCourse(db, { key });
+  const course = await buildPublishableCourse({ db, key });
   await publishCourse({ ...authorContext(db), input: { id: course.courseId, expectedVersion: course.version } });
   return course;
 }

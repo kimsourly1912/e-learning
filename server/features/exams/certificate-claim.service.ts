@@ -43,7 +43,7 @@ async function existingOrConflict(options: { db: Db; userId: string; courseId: s
   if (certificate) return toClaimed(certificate);
   const course = await findPlayerCourse({ db, id: courseId });
   if (course?.examEnabled) throw certificateNeedsExamError();
-  throw sharedError("INVALID_STATE");
+  throw sharedError({ code: "INVALID_STATE" });
 }
 
 /**
@@ -62,7 +62,7 @@ export async function claimCertificate(options: ClaimCertificateOptions): Promis
   const userId = requireUserId(actor);
   const course = await findPlayerCourse({ db, id: input.courseId });
   if (!course) throw courseNotFoundError();
-  if (ownsCourse({ actor, ownerId: course.ownerId })) throw sharedError("FORBIDDEN");
+  if (ownsCourse({ actor, ownerId: course.ownerId })) throw sharedError({ code: "FORBIDDEN" });
   const standing = await getCourseStanding({ db, userId, course });
   if (!standing.mayStudy) throw courseNotFoundError();
   const held = await findMyCertificate({ db, userId, courseId: course.id });

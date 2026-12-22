@@ -21,50 +21,60 @@ beforeEach(async () => {
 
 let slugCount = 0;
 
+interface InsertLessonOptions {
+  values: string;
+  slug?: string;
+}
+
 /** Inserts a lesson; `slug` defaults to a new one each call. */
-function insertLesson(values: string, slug = `lesson-${++slugCount}`) {
+function insertLesson(options: InsertLessonOptions) {
+  const { values, slug = `lesson-${++slugCount}` } = options;
   return run(`insert into lessons (id, course_id, section_id, type, title, duration_seconds, video_source, video_ref, document_body, pdf_key, slug, created_at, updated_at) values (${values}, '${slug}', ${NOW}, ${NOW})`);
 }
 
 describe("lessons", () => {
   it("a lesson pointing at another course's section is refused", async () => {
-    await expect(insertLesson(`'l1', 'c1', 's2', 'quiz', 'Q', 60, null, null, null, null`)).rejects.toThrow(/FOREIGN KEY/);
-    await expect(insertLesson(`'l1', 'c1', 's1', 'quiz', 'Q', 60, null, null, null, null`)).resolves.toBeDefined();
+    await expect(insertLesson({ values: `'l1', 'c1', 's2', 'quiz', 'Q', 60, null, null, null, null` })).rejects.toThrow(/FOREIGN KEY/);
+    await expect(insertLesson({ values: `'l1', 'c1', 's1', 'quiz', 'Q', 60, null, null, null, null` })).resolves.toBeDefined();
   });
 
   it("a video lesson without a source is refused", async () => {
-    await expect(insertLesson(`'l1', 'c1', 's1', 'video', 'V', 60, null, 'abc', null, null`)).rejects.toThrow(/lessons_video_fields/);
-    await expect(insertLesson(`'l1', 'c1', 's1', 'video', 'V', 60, 'youtube', null, null, null`)).rejects.toThrow(/lessons_video_fields/);
+    await expect(insertLesson({ values: `'l1', 'c1', 's1', 'video', 'V', 60, null, 'abc', null, null` })).rejects.toThrow(/lessons_video_fields/);
+    await expect(insertLesson({ values: `'l1', 'c1', 's1', 'video', 'V', 60, 'youtube', null, null, null` })).rejects.toThrow(/lessons_video_fields/);
   });
 
   it("only a video lesson carries a video, only a document a body or a PDF", async () => {
-    await expect(insertLesson(`'l1', 'c1', 's1', 'quiz', 'Q', 60, 'youtube', 'abc', null, null`)).rejects.toThrow(/lessons_video_fields/);
-    await expect(insertLesson(`'l1', 'c1', 's1', 'document', 'D', 60, null, null, null, null`)).rejects.toThrow(/lessons_document_fields/);
-    await expect(insertLesson(`'l1', 'c1', 's1', 'quiz', 'Q', 60, null, null, '{}', null`)).rejects.toThrow(/lessons_document_fields/);
-    await expect(insertLesson(`'l1', 'c1', 's1', 'quiz', 'Q', 60, null, null, null, 'k.pdf'`)).rejects.toThrow(/lessons_pdf_document_only/);
-    await expect(insertLesson(`'l1', 'c1', 's1', 'document', 'D', 60, null, null, '${"a".repeat(100_001)}', null`)).rejects.toThrow(/lessons_document_body_length/);
-    await expect(insertLesson(`'l1', 'c1', 's1', 'document', 'D', 60, null, null, '## Markdown, not JSON', null`)).resolves.toBeDefined();
+    await expect(insertLesson({ values: `'l1', 'c1', 's1', 'quiz', 'Q', 60, 'youtube', 'abc', null, null` })).rejects.toThrow(/lessons_video_fields/);
+    await expect(insertLesson({ values: `'l1', 'c1', 's1', 'document', 'D', 60, null, null, null, null` })).rejects.toThrow(/lessons_document_fields/);
+    await expect(insertLesson({ values: `'l1', 'c1', 's1', 'quiz', 'Q', 60, null, null, '{}', null` })).rejects.toThrow(/lessons_document_fields/);
+    await expect(insertLesson({ values: `'l1', 'c1', 's1', 'quiz', 'Q', 60, null, null, null, 'k.pdf'` })).rejects.toThrow(/lessons_pdf_document_only/);
+    await expect(insertLesson({
+      values: `'l1', 'c1', 's1', 'document', 'D', 60, null, null, '${"a".repeat(100_001)}', null`,
+    })).rejects.toThrow(/lessons_document_body_length/);
+    await expect(insertLesson({
+      values: `'l1', 'c1', 's1', 'document', 'D', 60, null, null, '## Markdown, not JSON', null`,
+    })).resolves.toBeDefined();
   });
 
   it("a slug has the URL format and may repeat (decision 0054), and a description has at most 160 characters", async () => {
     for (const slug of ["", "Has-Caps", "-start", "end-", "two--hyphens", "spa ce", "x".repeat(81)]) {
-      await expect(insertLesson(`'l1', 'c1', 's1', 'quiz', 'Q', 60, null, null, null, null`, slug), slug).rejects.toThrow(/lessons_slug_format/);
+      await expect(insertLesson({ values: `'l1', 'c1', 's1', 'quiz', 'Q', 60, null, null, null, null`, slug }), slug).rejects.toThrow(/lessons_slug_format/);
     }
-    await insertLesson(`'l1', 'c1', 's1', 'quiz', 'Q', 60, null, null, null, null`, "intro");
-    await expect(insertLesson(`'l2', 'c1', 's1', 'quiz', 'Q', 60, null, null, null, null`, "intro")).resolves.toBeDefined();
-    await expect(insertLesson(`'l3', 'c2', 's2', 'quiz', 'Q', 60, null, null, null, null`, "intro")).resolves.toBeDefined();
+    await insertLesson({ values: `'l1', 'c1', 's1', 'quiz', 'Q', 60, null, null, null, null`, slug: "intro" });
+    await expect(insertLesson({ values: `'l2', 'c1', 's1', 'quiz', 'Q', 60, null, null, null, null`, slug: "intro" })).resolves.toBeDefined();
+    await expect(insertLesson({ values: `'l3', 'c2', 's2', 'quiz', 'Q', 60, null, null, null, null`, slug: "intro" })).resolves.toBeDefined();
     await expect(run(`update lessons set description = '${"d".repeat(161)}' where id = 'l1'`)).rejects.toThrow(/lessons_description_length/);
     await run(`update lessons set description = '${"d".repeat(160)}' where id = 'l1'`);
   });
 
   it("refuses an unknown type or video host, and a zero length", async () => {
-    await expect(insertLesson(`'l1', 'c1', 's1', 'game', 'G', 60, null, null, null, null`)).rejects.toThrow(/lessons_type/);
-    await expect(insertLesson(`'l1', 'c1', 's1', 'video', 'V', 60, 'dailymotion', 'x', null, null`)).rejects.toThrow(/lessons_video_source/);
-    await expect(insertLesson(`'l1', 'c1', 's1', 'quiz', 'Q', 0, null, null, null, null`)).rejects.toThrow(/lessons_duration_seconds/);
+    await expect(insertLesson({ values: `'l1', 'c1', 's1', 'game', 'G', 60, null, null, null, null` })).rejects.toThrow(/lessons_type/);
+    await expect(insertLesson({ values: `'l1', 'c1', 's1', 'video', 'V', 60, 'dailymotion', 'x', null, null` })).rejects.toThrow(/lessons_video_source/);
+    await expect(insertLesson({ values: `'l1', 'c1', 's1', 'quiz', 'Q', 0, null, null, null, null` })).rejects.toThrow(/lessons_duration_seconds/);
   });
 
   it("deleting a section deletes its lessons, and deleting a course its sections", async () => {
-    await insertLesson(`'l1', 'c1', 's1', 'quiz', 'Q', 60, null, null, null, null`);
+    await insertLesson({ values: `'l1', 'c1', 's1', 'quiz', 'Q', 60, null, null, null, null` });
     await run(`delete from courses where id = 'c1'`);
     expect((await run(`select count(*) as n from sections where course_id = 'c1'`)).rows[0]?.n).toBe(0);
     expect((await run(`select count(*) as n from lessons where course_id = 'c1'`)).rows[0]?.n).toBe(0);
@@ -112,8 +122,8 @@ function insertQuestion(values: string) {
 
 describe("questions", () => {
   beforeEach(async () => {
-    await insertLesson(`'q1', 'c1', 's1', 'quiz', 'Quiz', 60, null, null, null, null`);
-    await insertLesson(`'q2', 'c2', 's2', 'quiz', 'Quiz', 60, null, null, null, null`);
+    await insertLesson({ values: `'q1', 'c1', 's1', 'quiz', 'Quiz', 60, null, null, null, null` });
+    await insertLesson({ values: `'q2', 'c2', 's2', 'quiz', 'Quiz', 60, null, null, null, null` });
   });
 
   it("a question pointing at another course's lesson or section is refused", async () => {
@@ -156,8 +166,8 @@ describe("questions", () => {
     await run(`update courses set status = 'published', published_at = ${NOW}, category_id = 'k1' where id = 'c1'`);
     await run(`update courses set slug = 'moved' where id = 'c1'`);
     await run(`update courses set slug = 'moved' where id = 'c2'`);
-    await insertLesson(`'same1', 'c1', 's1', 'quiz', 'Q', 60, null, null, null, null`, "same");
-    await insertLesson(`'same2', 'c1', 's1', 'quiz', 'Q', 60, null, null, null, null`, "same");
+    await insertLesson({ values: `'same1', 'c1', 's1', 'quiz', 'Q', 60, null, null, null, null`, slug: "same" });
+    await insertLesson({ values: `'same2', 'c1', 's1', 'quiz', 'Q', 60, null, null, null, null`, slug: "same" });
     await run(`update lessons set slug = 'moved' where course_id = 'c1'`);
     expect((await run(`select distinct slug from courses`)).rows.map((row) => row.slug)).toEqual(["moved"]);
     // The format CHECK still holds.

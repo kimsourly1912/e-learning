@@ -7,7 +7,13 @@ import type { Db } from "#server/utils/db";
 
 type Answers = QuizSubmitInput["answers"];
 
-function rightAnswer(type: string, key: Record<string, unknown>): QuizAnswer {
+interface RightAnswerOptions {
+  type: string;
+  key: Record<string, unknown>;
+}
+
+function rightAnswer(options: RightAnswerOptions): QuizAnswer {
+  const { type, key } = options;
   switch (type) {
     case "single":
       return { type: "single", choiceId: (key.correct as string[])[0]! };
@@ -26,9 +32,15 @@ function rightAnswer(type: string, key: Record<string, unknown>): QuizAnswer {
   }
 }
 
+interface PartlyRightAnswerOptions {
+  type: string;
+  key: Record<string, unknown>;
+}
+
 /** A partly right answer for the types that can be partly right; a plain wrong one for the others. */
-function partlyRightAnswer(type: string, key: Record<string, unknown>): QuizAnswer {
-  const right = rightAnswer(type, key);
+function partlyRightAnswer(options: PartlyRightAnswerOptions): QuizAnswer {
+  const { type, key } = options;
+  const right = rightAnswer({ type, key });
   switch (right.type) {
     case "single":
       return { type: "single", choiceId: "cnotachoice" };
@@ -70,8 +82,8 @@ export async function quizAnswers(options: QuizAnswersOptions): Promise<Answers>
     .all();
   return rows.map((row, index) => {
     const key = JSON.parse(row.key) as Record<string, unknown>;
-    let answer: QuizAnswer | null = rightAnswer(row.type, key);
-    if (wrong.includes(index)) answer = partlyRightAnswer(row.type, key);
+    let answer: QuizAnswer | null = rightAnswer({ type: row.type, key });
+    if (wrong.includes(index)) answer = partlyRightAnswer({ type: row.type, key });
     if (blank.includes(index)) answer = null;
     return { questionId: row.id, version: row.version, answer };
   });

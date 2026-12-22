@@ -90,8 +90,15 @@ describe("unpackCoursePackage", () => {
 });
 
 describe("unpackCoursePackage: names and stored sizes (review fixes)", () => {
+  interface RenamedOptions {
+    zip: Uint8Array;
+    from: string;
+    to: string;
+  }
+
   /** Overwrites every copy of a name in the zip (local and central headers) with another of the same length. */
-  function renamed(zip: Uint8Array, from: string, to: string) {
+  function renamed(options: RenamedOptions) {
+    const { zip, from, to } = options;
     const bytes = new Uint8Array(zip);
     const source = text(from);
     const target = text(to);
@@ -102,7 +109,11 @@ describe("unpackCoursePackage: names and stored sizes (review fixes)", () => {
   }
 
   it("refuses a name that appears twice, instead of keeping the last", () => {
-    const zip = renamed(zipOf({ "course.json": "{}", "lessons/a.md": "one", "lessons/b.md": "two" }), "lessons/b.md", "lessons/a.md");
+    const zip = renamed({
+      zip: zipOf({ "course.json": "{}", "lessons/a.md": "one", "lessons/b.md": "two" }),
+      from: "lessons/b.md",
+      to: "lessons/a.md",
+    });
     expect(problemsOf(zip)).toMatchObject([{ code: "PACKAGE_INVALID", file: "lessons/a.md", message: "lessons/a.md is in the zip twice. Zip the course folder again." }]);
   });
 

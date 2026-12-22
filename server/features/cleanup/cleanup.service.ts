@@ -32,32 +32,50 @@ export async function runDailyCleanup(options: DailyCleanupOptions): Promise<Dai
   const failures: string[] = [];
   const result: DailyCleanupResult = { stalePdfsDeleted: 0, unsavedUploadsDeleted: 0 };
 
-  async function step(name: string, run: () => Promise<void>) {
+  interface StepOptions {
+    name: string;
+    run: () => Promise<void>;
+  }
+
+  async function step(options: StepOptions) {
+    const { name, run } = options;
     try {
       await run();
     } catch (error) {
       failures.push(name);
-      logError("cleanup step failed", error, { step: name });
+      logError({ message: "cleanup step failed", error, fields: { step: name } });
     }
   }
 
-  await step("auth", async () => {
+  await step({
+    name: "auth",
+    run: async () => {
     await runBatch({
       db,
       steps: [{ statement: deleteExpiredSessionsStatement({ db, now }) }, { statement: deleteExpiredVerificationsStatement({ db, now }) }],
     });
+  },
   });
-  await step("outbox", async () => {
+  await step({
+    name: "outbox",
+    run: async () => {
     await deleteOldOutboxMessages({ db, now });
+  },
   });
-  await step("certificate-pdfs", async () => {
+  await step({
+    name: "certificate-pdfs",
+    run: async () => {
     result.stalePdfsDeleted = await deleteStaleCertificatePdfs({ db, files });
+  },
   });
-  await step("uploads", async () => {
+  await step({
+    name: "uploads",
+    run: async () => {
     result.unsavedUploadsDeleted = await deleteUnsavedUploads({ db, files, now });
+  },
   });
 
-  logInfo("daily cleanup", { ...result, failures: failures.length });
+  logInfo({ message: "daily cleanup", fields: { ...result, failures: failures.length } });
   if (failures.length > 0) throw new Error(`Cleanup steps failed: ${failures.join(", ")}`);
   return result;
 }

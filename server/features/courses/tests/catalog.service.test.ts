@@ -42,7 +42,7 @@ interface PublishOptions {
 /** A published course (category, a video lesson of 300 s and a document lesson of 600 s in one section). */
 async function publishedCourse(options: PublishOptions) {
   const { key, title = key, categoryId, at = NOW } = options;
-  const course = await buildPublishableCourse(db, { key });
+  const course = await buildPublishableCourse({ db, key });
   const context = { ...authorContext(db), now: at };
   const view = await getCourseView({ db, actorId: "author-1", id: course.courseId });
   const saved = await updateCourse({
@@ -73,7 +73,7 @@ describe("the author's public name (M27)", () => {
 
 describe("catalog.list", () => {
   it("lists published courses only: never a draft or an unpublished course", async () => {
-    await buildPublishableCourse(db, { key: "still-draft" });
+    await buildPublishableCourse({ db, key: "still-draft" });
     await publishedCourse({ key: "live-course" });
     const later = await publishedCourse({ key: "taken-down" });
     await unpublishCourse({ ...authorContext(db), input: { id: later.courseId, expectedVersion: later.version } });
@@ -151,7 +151,7 @@ describe("catalog.list", () => {
 
 describe("course.getPublic", () => {
   it("is 404 COURSE_NOT_FOUND for a missing, draft or unpublished course", async () => {
-    const draft = await buildPublishableCourse(db, { key: "still-draft" });
+    const draft = await buildPublishableCourse({ db, key: "still-draft" });
     const later = await publishedCourse({ key: "taken-down" });
     await unpublishCourse({ ...authorContext(db), input: { id: later.courseId, expectedVersion: later.version } });
 
@@ -164,11 +164,15 @@ describe("course.getPublic", () => {
     const course = await publishedCourse({ key: "outline" });
     const context = authorContext(db);
     let quiz = { id: "" };
-    await changeLiveCourse(db, course.courseId, async () => {
+    await changeLiveCourse({
+      db,
+      courseId: course.courseId,
+      change: async () => {
       const withSecond = await createSection({ ...context, input: { courseId: course.courseId, title: "Practice" } });
       const practice = withSecond.sections[1]!;
       quiz = await createLesson({ ...context, input: { type: "quiz", sectionId: practice.id, title: "Check", durationSeconds: 120 } });
       await createQuestion({ ...context, input: { pool: "lesson", lessonId: quiz.id, question: singleChoice() } });
+    },
     });
 
     const page = await getPublicCourse({ db, id: course.courseId });
@@ -190,8 +194,8 @@ describe("course.getPublic", () => {
     const course = await publishedCourse({ key: "empty-quiz" });
     const laterId = crypto.randomUUID();
     await runBatch({ db, steps: [{ statement: insertSectionStatement({ db, target: LIVE_CONTENT, id: laterId, courseId: course.courseId, title: "Later", now: NOW }) }] });
-    await insertEmptyLiveQuiz(db, { courseId: course.courseId, sectionId: laterId, title: "Empty" });
-    await insertEmptyLiveQuiz(db, { courseId: course.courseId, sectionId: course.sectionId, title: "Also empty" });
+    await insertEmptyLiveQuiz({ db, courseId: course.courseId, sectionId: laterId, title: "Empty" });
+    await insertEmptyLiveQuiz({ db, courseId: course.courseId, sectionId: course.sectionId, title: "Also empty" });
 
     const page = await getPublicCourse({ db, id: course.courseId });
     expect(page.sections.map((section) => section.title)).toEqual(["Basics"]);
@@ -224,12 +228,16 @@ describe("public payloads carry no question or answer data", () => {
   it("the course page and catalog hold only their schema's fields, and no question text", async () => {
     const course = await publishedCourse({ key: "leak-check" });
     const context = authorContext(db);
-    await changeLiveCourse(db, course.courseId, async () => {
+    await changeLiveCourse({
+      db,
+      courseId: course.courseId,
+      change: async () => {
       const quiz = await createLesson({ ...context, input: { type: "quiz", sectionId: course.sectionId, title: "Quiz", durationSeconds: 60 } });
       await createQuestion({
         ...context,
         input: { pool: "lesson", lessonId: quiz.id, question: { type: "single", prompt: "SECRET-PROMPT", explanation: "SECRET-WHY", choices: [{ text: "SECRET-RIGHT", correct: true }, { text: "SECRET-WRONG", correct: false }] } },
       });
+    },
     });
 
     const page = await getPublicCourse({ db, id: course.courseId });
@@ -251,10 +259,14 @@ describe("public payloads carry no question or answer data", () => {
 
 describe("covers", () => {
   it("a cover is public only while its course is published", async () => {
-    const course = await buildPublishableCourse(db, { key: "cover-course" });
+    const course = await buildPublishableCourse({ db, key: "cover-course" });
     const files = createMemoryFileStore();
     const context = authorContext(db);
-    const withCover = await uploadCourseCover({ ...context, files: files.store, input: { id: course.courseId, expectedVersion: course.version, file: fileOf(PNG_BYTES, "c.png", "image/png") } });
+    const withCover = await uploadCourseCover({ ...context, files: files.store, input: { id: course.courseId, expectedVersion: course.version, file: fileOf({
+      bytes: PNG_BYTES,
+      name: "c.png",
+      type: "image/png",
+    }) } });
     const [, ownerId, fileName] = withCover.coverUrl!.replace("/files/", "").split("/");
     const read = () => findStoredFile({ db, folder: "covers", ownerId: ownerId!, fileName: fileName! });
 

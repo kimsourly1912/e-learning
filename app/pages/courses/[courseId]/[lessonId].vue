@@ -64,7 +64,7 @@ const sections = computed<PlayerSection[]>(() => {
 
 /** A link to the player (videos, quizzes) is a full page load: the player has its own CSP and no ads. */
 function isFullLoad(href: string) {
-  return crossesPlayerBoundary(route.path, href);
+  return crossesPlayerBoundary({ from: route.path, to: href });
 }
 
 const pageUrl = computed(() => `${siteUrl}${page.value?.canonicalPath ?? route.path}`);

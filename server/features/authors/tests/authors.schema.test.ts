@@ -9,28 +9,46 @@ type Values = Record<string, string | number | null>;
 const NOW = 1_797_900_000_000;
 let client: Client;
 
-function insert(table: string, row: Values) {
+interface InsertOptions {
+  table: string;
+  row: Values;
+}
+
+function insert(options: InsertOptions) {
+  const { table, row } = options;
   const columns = Object.keys(row);
   return client.execute({ sql: `insert into ${table} (${columns.join(", ")}) values (${columns.map(() => "?").join(", ")})`, args: Object.values(row) });
 }
 
-function insertUser(id: string, values: Values = {}) {
-  return insert("user", { id, name: id, email: `${id}@example.com`, email_verified: 1, created_at: NOW, updated_at: NOW, ...values });
+interface InsertUserOptions {
+  id: string;
+  values?: Values;
+}
+
+function insertUser(options: InsertUserOptions) {
+  const { id, values = {} } = options;
+  return insert({
+    table: "user",
+    row: { id, name: id, email: `${id}@example.com`, email_verified: 1, created_at: NOW, updated_at: NOW, ...values },
+  });
 }
 
 function insertApplication(values: Values = {}) {
-  return insert("author_applications", { id: "a1", user_id: "u1", public_name: "Dara Sok", teaches: "SQL", created_at: NOW, updated_at: NOW, ...values });
+  return insert({
+    table: "author_applications",
+    row: { id: "a1", user_id: "u1", public_name: "Dara Sok", teaches: "SQL", created_at: NOW, updated_at: NOW, ...values },
+  });
 }
 
 function insertProfile(values: Values = {}) {
-  return insert("author_profiles", { user_id: "u1", public_name: "Dara Sok", updated_at: NOW, ...values });
+  return insert({ table: "author_profiles", row: { user_id: "u1", public_name: "Dara Sok", updated_at: NOW, ...values } });
 }
 
 const DECIDED: Values = { decided_by: "admin", decided_at: NOW };
 
 beforeEach(async () => {
   ({ client } = await createTestDb());
-  await insertUser("u1");
+  await insertUser({ id: "u1" });
 });
 
 describe("user flags", () => {
@@ -46,11 +64,11 @@ describe("user flags", () => {
     ["user_suspension", { suspended_by: "admin" }],
     ["user_suspension", { suspended_reason: "spam" }],
   ])("%s refuses %o", async (constraint, values) => {
-    await expect(insertUser("u2", values)).rejects.toThrow(constraint);
+    await expect(insertUser({ id: "u2", values })).rejects.toThrow(constraint);
   });
 
   it("a suspension needs a time and an admin, the reason may come later", async () => {
-    await insertUser("u2", { suspended_at: NOW, suspended_by: "admin" });
+    await insertUser({ id: "u2", values: { suspended_at: NOW, suspended_by: "admin" } });
   });
 });
 
@@ -84,7 +102,7 @@ describe("author_applications", () => {
     await insertApplication({ id: "a2", status: "withdrawn" });
     await insertApplication({ id: "a3" });
     await expect(insertApplication({ id: "a4" })).rejects.toThrow("UNIQUE constraint failed: author_applications.user_id");
-    await insertUser("u2");
+    await insertUser({ id: "u2" });
     await insertApplication({ id: "a5", user_id: "u2" });
   });
 });
@@ -110,7 +128,10 @@ describe("deleting a user", () => {
   });
 
   it("is refused while they own a course", async () => {
-    await insert("courses", { id: "c1", slug: "one", title: "One", owner_id: "u1", created_at: NOW, updated_at: NOW });
+    await insert({
+      table: "courses",
+      row: { id: "c1", slug: "one", title: "One", owner_id: "u1", created_at: NOW, updated_at: NOW },
+    });
     await expect(client.execute("delete from user where id = 'u1'")).rejects.toThrow("FOREIGN KEY constraint failed");
   });
 });
@@ -118,8 +139,8 @@ describe("deleting a user", () => {
 describe("courses.owner_id", () => {
   it("can't be left out or cleared", async () => {
     const course = { id: "c1", slug: "one", title: "One", created_at: NOW, updated_at: NOW };
-    await expect(insert("courses", course)).rejects.toThrow("COURSE_OWNER_REQUIRED");
-    await insert("courses", { ...course, owner_id: "u1" });
+    await expect(insert({ table: "courses", row: course })).rejects.toThrow("COURSE_OWNER_REQUIRED");
+    await insert({ table: "courses", row: { ...course, owner_id: "u1" } });
     await expect(client.execute("update courses set owner_id = null")).rejects.toThrow("COURSE_OWNER_REQUIRED");
   });
 });

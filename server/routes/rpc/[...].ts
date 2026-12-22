@@ -56,7 +56,7 @@ export default defineEventHandler(async (event) => {
   const actor = await getActor(event);
   const request = await checkedRequest({ request: toWebRequest(event), uploadAccess: author(actor) });
   if (!(request instanceof Request)) {
-    return sendApiError(event, { status: request.status, code: request.code, message: request.message });
+    return sendApiError({ event, status: request.status, code: request.code, message: request.message });
   }
 
   const { matched, response } = await handler.handle(request, {
@@ -81,5 +81,5 @@ export default defineEventHandler(async (event) => {
     },
   });
   if (matched) return response;
-  return sendApiError(event, { status: 404, code: "NOT_FOUND", message: "No such procedure" });
+  return sendApiError({ event, status: 404, code: "NOT_FOUND", message: "No such procedure" });
 });

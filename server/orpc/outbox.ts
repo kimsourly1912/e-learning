@@ -17,7 +17,7 @@ export function deliverOutboxAfterCommit(options: DeliverAfterCommitOptions) {
   const { context, ids } = options;
   if (ids.length === 0) return;
   const delivery = deliverOutbox({ db: context.db, senders: context.outboxSenders, now: Date.now(), ids }).catch((error: unknown) => {
-    logError("after-commit outbox delivery failed", error, { requestId: context.requestId });
+    logError({ message: "after-commit outbox delivery failed", error, fields: { requestId: context.requestId } });
   });
   context.waitUntil(delivery);
 }

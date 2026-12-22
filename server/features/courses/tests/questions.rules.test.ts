@@ -15,7 +15,14 @@ function fixedIds() {
 
 const realChoiceId = () => `c${randomToken(10)}`;
 
-function roundTrip(input: QuestionInput, shuffle = reverse, choiceId = fixedIds()) {
+interface RoundTripOptions {
+  input: QuestionInput;
+  shuffle?: <T>(items: readonly T[]) => T[];
+  choiceId?: () => string;
+}
+
+function roundTrip(options: RoundTripOptions) {
+  const { input, shuffle = reverse, choiceId = fixedIds() } = options;
   return decodeQuestion(encodeQuestion({ input, shuffle, choiceId }));
 }
 
@@ -92,8 +99,8 @@ describe("decodeQuestion", () => {
       { type: "ordering", prompt: "P", explanation: null, items: ["1", "2", "3", "4", "5"] },
     ];
     for (const input of inputs) {
-      for (const shuffle of [keep, reverse, shuffled]) expect(roundTrip(input, shuffle)).toEqual(input);
-      expect(roundTrip(input, shuffled, realChoiceId)).toEqual(input);
+      for (const shuffle of [keep, reverse, shuffled]) expect(roundTrip({ input, shuffle })).toEqual(input);
+      expect(roundTrip({ input, shuffle: shuffled, choiceId: realChoiceId })).toEqual(input);
     }
   });
 

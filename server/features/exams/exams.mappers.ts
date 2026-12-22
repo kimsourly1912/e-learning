@@ -44,8 +44,14 @@ export function parseSectionScores(json: string | null): SectionScore[] {
   return json === null ? [] : v.parse(sectionScoresSchema, JSON.parse(json));
 }
 
+interface ToExamTryResultOptions {
+  row: ExamTryRow;
+  titles: readonly { id: string; title: string }[];
+}
+
 /** A closed try's result, with section titles in outline order (a removed section keeps its title). */
-export function toExamTryResult(row: ExamTryRow, titles: readonly { id: string; title: string }[]): ExamTryResult {
+export function toExamTryResult(options: ToExamTryResultOptions): ExamTryResult {
+  const { row, titles } = options;
   if (row.status === "open" || row.closedAt === null || row.closedBy === null || row.correctCount === null || row.scorePercent === null) {
     throw new Error("toExamTryResult needs a closed try");
   }

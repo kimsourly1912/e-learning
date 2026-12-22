@@ -16,7 +16,13 @@ import { createMemoryFileStore } from "#server/testing/files";
 
 const SECOND = 1000;
 
-async function ledgerOf(db: Db, userId: string) {
+interface LedgerOfOptions {
+  db: Db;
+  userId: string;
+}
+
+async function ledgerOf(options: LedgerOfOptions) {
+  const { db, userId } = options;
   return db
     .select({ reason: pointEvents.reason, itemKey: pointEvents.itemKey, points: pointEvents.points })
     .from(pointEvents)
@@ -24,7 +30,13 @@ async function ledgerOf(db: Db, userId: string) {
     .all();
 }
 
-async function attemptsOf(db: Db, userId: string) {
+interface AttemptsOfOptions {
+  db: Db;
+  userId: string;
+}
+
+async function attemptsOf(options: AttemptsOfOptions) {
+  const { db, userId } = options;
   return db
     .select({ correctCount: quizAttempts.correctCount, questionCount: quizAttempts.questionCount, scorePercent: quizAttempts.scorePercent, passed: quizAttempts.passed })
     .from(quizAttempts)
@@ -33,7 +45,14 @@ async function attemptsOf(db: Db, userId: string) {
     .all();
 }
 
-async function lessonRow(db: Db, userId: string, lessonId: string) {
+interface LessonRowOptions {
+  db: Db;
+  userId: string;
+  lessonId: string;
+}
+
+async function lessonRow(options: LessonRowOptions) {
+  const { db, userId, lessonId } = options;
   return db.select().from(lessonProgress).where(and(eq(lessonProgress.userId, userId), eq(lessonProgress.lessonId, lessonId))).get();
 }
 
@@ -42,10 +61,10 @@ export function defineQuizTests(getDb: () => Db) {
   async function setup(options: { publish?: boolean } = {}) {
     counter += 1;
     const db = getDb();
-    const course = await buildLearnerCourse(db, { key: `quiz-course-${counter}`, publish: options.publish });
-    const quizId = await addAllTypesQuiz(db, course.sectionId);
+    const course = await buildLearnerCourse({ db, key: `quiz-course-${counter}`, publish: options.publish });
+    const quizId = await addAllTypesQuiz({ db, sectionId: course.sectionId });
     const userId = `quiz-learner-${counter}`;
-    const learner = await newLearner(db, userId);
+    const learner = await newLearner({ db, id: userId });
     return { db, course, quizId, learner, userId };
   }
 
@@ -62,13 +81,13 @@ export function defineQuizTests(getDb: () => Db) {
     // Every explanation comes back after the try, right or wrong; never the correct answer.
     expect(failed.results.map((result) => result.explanation)).toEqual(ALL_TYPE_QUESTIONS.map((question) => question.explanation));
     expect(Object.keys(failed.results[1]!).sort()).toEqual(["correct", "explanation", "questionId"]);
-    expect(await lessonRow(db, userId, quizId)).toBeUndefined();
-    expect(await ledgerOf(db, userId)).toEqual([]);
+    expect(await lessonRow({ db, userId, lessonId: quizId })).toBeUndefined();
+    expect(await ledgerOf({ db, userId })).toEqual([]);
 
     const passed = await submitQuiz({ db, actor: learner, input: { lessonId: quizId, answers: await quizAnswers({ db, lessonId: quizId }) }, now: T0 + SECOND });
     expect(passed).toMatchObject({ passed: true, scorePercent: 100, completed: true, saved: true });
-    expect(await lessonRow(db, userId, quizId)).toMatchObject({ completedVia: "quiz", completedAt: T0 + SECOND });
-    expect(await ledgerOf(db, userId)).toEqual([
+    expect(await lessonRow({ db, userId, lessonId: quizId })).toMatchObject({ completedVia: "quiz", completedAt: T0 + SECOND });
+    expect(await ledgerOf({ db, userId })).toEqual([
       { reason: "quiz_first_pass", itemKey: quizId, points: 20 },
       { reason: "streak_day", itemKey: "2026-12-11", points: 5 },
     ]);
@@ -80,7 +99,7 @@ export function defineQuizTests(getDb: () => Db) {
     expect(page.lesson.completed).toBe(true);
     expect(page.sections[0]!.lessons.find((lesson) => lesson.id === quizId)?.completed).toBe(true);
     expect((await getQuiz({ db, actor: learner, lessonId: quizId })).completed).toBe(true);
-    expect(await attemptsOf(db, userId)).toEqual([
+    expect(await attemptsOf({ db, userId })).toEqual([
       { correctCount: 3, questionCount: 6, scorePercent: 50, passed: false },
       { correctCount: 6, questionCount: 6, scorePercent: 100, passed: true },
     ]);
@@ -96,12 +115,12 @@ export function defineQuizTests(getDb: () => Db) {
     const again = await submitQuiz({ db, actor: learner, input: { lessonId: quizId, answers }, now: NEXT_DAY });
     expect(again).toMatchObject({ passed: true, completed: true });
     // No second quiz_first_pass, and re-passing a known quiz is no streak day (data-model "Streak action").
-    expect(await ledgerOf(db, userId)).toEqual([
+    expect(await ledgerOf({ db, userId })).toEqual([
       { reason: "quiz_first_pass", itemKey: quizId, points: 20 },
       { reason: "streak_day", itemKey: "2026-12-11", points: 5 },
     ]);
-    expect(await lessonRow(db, userId, quizId)).toMatchObject({ completedVia: "quiz", completedAt: T0 });
-    expect((await attemptsOf(db, userId)).length).toBe(3);
+    expect(await lessonRow({ db, userId, lessonId: quizId })).toMatchObject({ completedVia: "quiz", completedAt: T0 });
+    expect((await attemptsOf({ db, userId })).length).toBe(3);
   });
 
   it("a double submit of a first pass pays once", async () => {
@@ -112,12 +131,12 @@ export function defineQuizTests(getDb: () => Db) {
       submitQuiz({ db, actor: learner, input: { lessonId: quizId, answers }, now: T0 }),
     ]);
     expect(results.map((result) => [result.passed, result.completed])).toEqual([[true, true], [true, true]]);
-    expect(await ledgerOf(db, userId)).toEqual([
+    expect(await ledgerOf({ db, userId })).toEqual([
       { reason: "quiz_first_pass", itemKey: quizId, points: 20 },
       { reason: "streak_day", itemKey: "2026-12-11", points: 5 },
     ]);
     // Both tries are kept; they were both sent.
-    expect((await attemptsOf(db, userId)).length).toBe(2);
+    expect((await attemptsOf({ db, userId })).length).toBe(2);
   });
 
   it("blanks count as wrong", async () => {
@@ -137,13 +156,23 @@ export function defineQuizTests(getDb: () => Db) {
 
     // An edited question: its version moved on (and its item ids were made again).
     const first = authorQuiz.questions[0]!;
-    await changeLiveCourse(db, course.courseId, () => updateQuestion({ ...author, input: { id: first.id, expectedVersion: first.version, question: singleChoice(9) } }));
+    await changeLiveCourse({
+      db,
+      courseId: course.courseId,
+      change: () => updateQuestion({ ...author, input: { id: first.id, expectedVersion: first.version, question: singleChoice({
+      n: 9,
+    }) } }),
+    });
     expect(await errorOf(submitQuiz({ db, actor: learner, input: { lessonId: quizId, answers }, now: T0 }))).toMatchObject({ code: "QUIZ_CHANGED", status: 409 });
 
     // A removed question, or answers for only part of the quiz.
     const fresh = await quizAnswers({ db, lessonId: quizId });
     const last = authorQuiz.questions[5]!;
-    await changeLiveCourse(db, course.courseId, () => removeQuestion({ ...author, input: { id: last.id, expectedVersion: last.version } }));
+    await changeLiveCourse({
+      db,
+      courseId: course.courseId,
+      change: () => removeQuestion({ ...author, input: { id: last.id, expectedVersion: last.version } }),
+    });
     expect(await errorOf(submitQuiz({ db, actor: learner, input: { lessonId: quizId, answers: fresh }, now: T0 }))).toMatchObject({ code: "QUIZ_CHANGED" });
     const current = await quizAnswers({ db, lessonId: quizId });
     expect(await errorOf(submitQuiz({ db, actor: learner, input: { lessonId: quizId, answers: current.slice(1) }, now: T0 }))).toMatchObject({ code: "QUIZ_CHANGED" });
@@ -154,7 +183,7 @@ export function defineQuizTests(getDb: () => Db) {
     // Every question answered, plus one of another quiz.
     expect(await errorOf(submitQuiz({ db, actor: learner, input: { lessonId: quizId, answers: [...current, ...other] }, now: T0 }))).toMatchObject({ code: "QUIZ_CHANGED" });
 
-    expect(await attemptsOf(db, userId)).toEqual([]);
+    expect(await attemptsOf({ db, userId })).toEqual([]);
     expect(await submitQuiz({ db, actor: learner, input: { lessonId: quizId, answers: current }, now: T0 })).toMatchObject({ passed: true });
   });
 
@@ -163,11 +192,11 @@ export function defineQuizTests(getDb: () => Db) {
     // A removed quiz lesson (soft-removed: a try points at it) leaves the learner's reach; the try stays.
     const answers = await quizAnswers({ db, lessonId: quizId });
     await submitQuiz({ db, actor: learner, input: { lessonId: quizId, answers: await quizAnswers({ db, lessonId: quizId, blank: [0] }) }, now: T0 });
-    await removeLessonAsAuthor(db, quizId);
+    await removeLessonAsAuthor({ db, lessonId: quizId });
     expect(await errorOf(getQuiz({ db, actor: learner, lessonId: quizId }))).toMatchObject({ code: "LESSON_NOT_FOUND" });
-    expect((await attemptsOf(db, userId)).length).toBe(1);
+    expect((await attemptsOf({ db, userId })).length).toBe(1);
     // Not a quiz, a hidden empty quiz (added last: no update publishes while it is there), a missing lesson.
-    const emptyQuizId = await addEmptyQuiz(db, course);
+    const emptyQuizId = await addEmptyQuiz({ db, course });
     for (const lessonId of [course.videoId, course.documentId, emptyQuizId, "019b0000-0000-7000-8000-000000000000"]) {
       expect(await errorOf(getQuiz({ db, actor: learner, lessonId }))).toMatchObject({ code: "LESSON_NOT_FOUND", status: 404 });
       expect(await errorOf(submitQuiz({ db, actor: learner, input: { lessonId, answers }, now: T0 }))).toMatchObject({ code: "LESSON_NOT_FOUND" });
@@ -180,14 +209,14 @@ export function defineQuizTests(getDb: () => Db) {
     expect(await errorOf(getQuiz({ db, actor: VISITOR, lessonId: quizId }))).toMatchObject({ code: "UNAUTHENTICATED" });
     expect(await errorOf(submitQuiz({ db, actor: VISITOR, input: { lessonId: quizId, answers }, now: T0 }))).toMatchObject({ code: "UNAUTHENTICATED" });
 
-    const stranger = await newLearner(db, `${userId}-stranger`);
+    const stranger = await newLearner({ db, id: `${userId}-stranger` });
     await openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseId: course.courseId, lessonId: quizId, now: T0 });
-    await unpublish(db, course.courseId);
+    await unpublish({ db, courseId: course.courseId });
     expect((await getQuiz({ db, actor: learner, lessonId: quizId })).questions).toHaveLength(6);
     expect(await submitQuiz({ db, actor: learner, input: { lessonId: quizId, answers }, now: T0 })).toMatchObject({ passed: true, saved: true });
     expect(await errorOf(getQuiz({ db, actor: stranger, lessonId: quizId }))).toMatchObject({ code: "LESSON_NOT_FOUND" });
     expect(await errorOf(submitQuiz({ db, actor: stranger, input: { lessonId: quizId, answers }, now: T0 }))).toMatchObject({ code: "LESSON_NOT_FOUND" });
-    expect(await attemptsOf(db, `${userId}-stranger`)).toEqual([]);
+    expect(await attemptsOf({ db, userId: `${userId}-stranger` })).toEqual([]);
   });
 
   it("a submit starts the course when no lesson was opened first", async () => {
@@ -204,9 +233,9 @@ export function defineQuizTests(getDb: () => Db) {
     expect((await getQuiz({ db, actor: AUTHOR, lessonId: quizId })).questions).toHaveLength(6);
     const result = await submitQuiz({ db, actor: AUTHOR, input: { lessonId: quizId, answers: await quizAnswers({ db, lessonId: quizId }) }, now: T0 });
     expect(result).toMatchObject({ passed: true, completed: false, saved: false });
-    expect(await attemptsOf(db, authorId)).toEqual([]);
+    expect(await attemptsOf({ db, userId: authorId })).toEqual([]);
     expect(await db.select().from(courseProgress).where(eq(courseProgress.userId, authorId)).all()).toEqual([]);
-    expect(await ledgerOf(db, authorId)).toEqual([]);
+    expect(await ledgerOf({ db, userId: authorId })).toEqual([]);
   });
 
   it("a draft quiz is 404 to learners", async () => {
@@ -217,29 +246,29 @@ export function defineQuizTests(getDb: () => Db) {
   it("an unverified learner's pass completes the lesson and pays nothing yet", async () => {
     const { db, quizId } = await setup();
     const id = `unverified-quiz-${counter}`;
-    const unverified = await newLearner(db, id, false);
+    const unverified = await newLearner({ db, id, emailVerified: false });
     expect(await submitQuiz({ db, actor: unverified, input: { lessonId: quizId, answers: await quizAnswers({ db, lessonId: quizId }) }, now: T0 })).toMatchObject({ passed: true, completed: true });
-    expect(await lessonRow(db, id, quizId)).toMatchObject({ completedVia: "quiz" });
-    expect(await ledgerOf(db, id)).toEqual([]);
+    expect(await lessonRow({ db, userId: id, lessonId: quizId })).toMatchObject({ completedVia: "quiz" });
+    expect(await ledgerOf({ db, userId: id })).toEqual([]);
   });
 
   it("only the first pass pays: a pass after verifying, of a quiz passed before, waits for the verify replay (M12)", async () => {
     const { db, quizId } = await setup();
     const id = `late-verify-${counter}`;
-    const unverified = await newLearner(db, id, false);
+    const unverified = await newLearner({ db, id, emailVerified: false });
     const answers = await quizAnswers({ db, lessonId: quizId });
     await submitQuiz({ db, actor: unverified, input: { lessonId: quizId, answers }, now: T0 });
     const verified = { ...unverified, emailVerified: true };
     expect(await submitQuiz({ db, actor: verified, input: { lessonId: quizId, answers }, now: NEXT_DAY })).toMatchObject({ passed: true, completed: true });
-    expect(await ledgerOf(db, id)).toEqual([]);
-    expect(await lessonRow(db, id, quizId)).toMatchObject({ completedAt: T0 });
+    expect(await ledgerOf({ db, userId: id })).toEqual([]);
+    expect(await lessonRow({ db, userId: id, lessonId: quizId })).toMatchObject({ completedAt: T0 });
   });
 
   it("keeps each learner's tries and completion apart", async () => {
     const { db, quizId, learner, userId } = await setup();
-    const other = await newLearner(db, `${userId}-other`);
+    const other = await newLearner({ db, id: `${userId}-other` });
     await submitQuiz({ db, actor: learner, input: { lessonId: quizId, answers: await quizAnswers({ db, lessonId: quizId }) }, now: T0 });
     expect((await getQuiz({ db, actor: other, lessonId: quizId })).completed).toBe(false);
-    expect(await attemptsOf(db, `${userId}-other`)).toEqual([]);
+    expect(await attemptsOf({ db, userId: `${userId}-other` })).toEqual([]);
   });
 }

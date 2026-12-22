@@ -28,7 +28,13 @@ beforeEach(async () => {
   await run(`insert into course_progress (user_id, course_id, started_at, last_lesson_id, last_activity_at) values ('u1', 'c1', ${NOW}, 'l1', ${NOW})`);
 });
 
-function insertLessonProgress(values: string, columns = "user_id, course_id, lesson_id, created_at, updated_at") {
+interface InsertLessonProgressOptions {
+  values: string;
+  columns?: string;
+}
+
+function insertLessonProgress(options: InsertLessonProgressOptions) {
+  const { values, columns = "user_id, course_id, lesson_id, created_at, updated_at" } = options;
   return run(`insert into lesson_progress (${columns}) values (${values})`);
 }
 
@@ -60,38 +66,38 @@ describe("course_progress", () => {
 
 describe("lesson_progress", () => {
   it("needs a started course: no lesson progress without its course_progress row", async () => {
-    await expect(insertLessonProgress(`'u2', 'c1', 'l1', ${NOW}, ${NOW}`)).rejects.toThrow(/FOREIGN KEY/);
-    await expect(insertLessonProgress(`'u1', 'c1', 'l1', ${NOW}, ${NOW}`)).resolves.toBeDefined();
+    await expect(insertLessonProgress({ values: `'u2', 'c1', 'l1', ${NOW}, ${NOW}` })).rejects.toThrow(/FOREIGN KEY/);
+    await expect(insertLessonProgress({ values: `'u1', 'c1', 'l1', ${NOW}, ${NOW}` })).resolves.toBeDefined();
   });
 
   it("refuses a lesson from another course", async () => {
-    await expect(insertLessonProgress(`'u1', 'c1', 'l2', ${NOW}, ${NOW}`)).rejects.toThrow(/FOREIGN KEY/);
+    await expect(insertLessonProgress({ values: `'u1', 'c1', 'l2', ${NOW}, ${NOW}` })).rejects.toThrow(/FOREIGN KEY/);
   });
 
   it("one row per learner and lesson", async () => {
-    await insertLessonProgress(`'u1', 'c1', 'l1', ${NOW}, ${NOW}`);
-    await expect(insertLessonProgress(`'u1', 'c1', 'l1', ${NOW}, ${NOW}`)).rejects.toThrow(/UNIQUE|PRIMARY/);
+    await insertLessonProgress({ values: `'u1', 'c1', 'l1', ${NOW}, ${NOW}` });
+    await expect(insertLessonProgress({ values: `'u1', 'c1', 'l1', ${NOW}, ${NOW}` })).rejects.toThrow(/UNIQUE|PRIMARY/);
   });
 
   it("restricts deleting a lesson with progress, so it is soft-removed instead", async () => {
-    await insertLessonProgress(`'u1', 'c1', 'l1', ${NOW}, ${NOW}`);
+    await insertLessonProgress({ values: `'u1', 'c1', 'l1', ${NOW}, ${NOW}` });
     await expect(run(`delete from lessons where id = 'l1'`)).rejects.toThrow(/FOREIGN KEY/);
   });
 
   it("refuses a negative position, an unknown way of completion, and completed_at without completed_via", async () => {
     const columns = "user_id, course_id, lesson_id, video_position_seconds, completed_at, completed_via, created_at, updated_at";
-    await expect(insertLessonProgress(`'u1', 'c1', 'l1', -1, null, null, ${NOW}, ${NOW}`, columns)).rejects.toThrow(/lesson_progress_position/);
-    await expect(insertLessonProgress(`'u1', 'c1', 'l1', 0, ${NOW}, 'guess', ${NOW}, ${NOW}`, columns)).rejects.toThrow(/lesson_progress_completed_via/);
-    await expect(insertLessonProgress(`'u1', 'c1', 'l1', 0, ${NOW}, null, ${NOW}, ${NOW}`, columns)).rejects.toThrow(/lesson_progress_completed/);
-    await expect(insertLessonProgress(`'u1', 'c1', 'l1', 0, null, 'video', ${NOW}, ${NOW}`, columns)).rejects.toThrow(/lesson_progress_completed/);
+    await expect(insertLessonProgress({ values: `'u1', 'c1', 'l1', -1, null, null, ${NOW}, ${NOW}`, columns })).rejects.toThrow(/lesson_progress_position/);
+    await expect(insertLessonProgress({ values: `'u1', 'c1', 'l1', 0, ${NOW}, 'guess', ${NOW}, ${NOW}`, columns })).rejects.toThrow(/lesson_progress_completed_via/);
+    await expect(insertLessonProgress({ values: `'u1', 'c1', 'l1', 0, ${NOW}, null, ${NOW}, ${NOW}`, columns })).rejects.toThrow(/lesson_progress_completed/);
+    await expect(insertLessonProgress({ values: `'u1', 'c1', 'l1', 0, null, 'video', ${NOW}, ${NOW}`, columns })).rejects.toThrow(/lesson_progress_completed/);
     for (const via of ["video", "document", "quiz", "carryover"]) {
       await run(`delete from lesson_progress`);
-      await expect(insertLessonProgress(`'u1', 'c1', 'l1', 0, ${NOW}, '${via}', ${NOW}, ${NOW}`, columns)).resolves.toBeDefined();
+      await expect(insertLessonProgress({ values: `'u1', 'c1', 'l1', 0, ${NOW}, '${via}', ${NOW}, ${NOW}`, columns })).resolves.toBeDefined();
     }
   });
 
   it("goes with the user: deleting the user removes their course and lesson progress", async () => {
-    await insertLessonProgress(`'u1', 'c1', 'l1', ${NOW}, ${NOW}`);
+    await insertLessonProgress({ values: `'u1', 'c1', 'l1', ${NOW}, ${NOW}` });
     await run(`delete from user where id = 'u1'`);
     expect(await count("course_progress")).toBe(0);
     expect(await count("lesson_progress")).toBe(0);

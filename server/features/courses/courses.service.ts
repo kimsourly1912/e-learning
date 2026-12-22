@@ -51,11 +51,17 @@ export async function listCourses(options: { db: Db; actorId: string }) {
   return rows.map((row) => toCourseSummaryView({ row, hasUpdate: withUpdate.has(row.id) }));
 }
 
+interface BuildCourseViewOptions {
+  db: Db;
+  target: CourseTarget;
+}
+
 /**
  * The course view of a target: the live course, or (M23) the course as its open update has it. The update's details
  * replace the live ones, and its version is the one course-level edits send.
  */
-async function buildCourseView(db: Db, target: CourseTarget) {
+async function buildCourseView(options: BuildCourseViewOptions) {
+  const { db, target } = options;
   const { content, update } = target;
   const course: CourseRow = update
     ? {
@@ -95,7 +101,7 @@ async function buildCourseView(db: Db, target: CourseTarget) {
  */
 export async function getCourseView(options: { db: Db; actorId: string; id: string }) {
   const { db, actorId, id } = options;
-  return buildCourseView(db, await readTargetOf({ db, actorId, courseId: id }));
+  return buildCourseView({ db, target: await readTargetOf({ db, actorId, courseId: id }) });
 }
 
 export interface CreateCourseOptions extends AuthorContext {
@@ -271,7 +277,7 @@ export async function publishCourse(options: ChangeCourseStatusOptions) {
   if (!course) throw courseNotFoundError();
   if (!canPublish(course.status)) throw invalidCourseStateError("The course is already published");
   if (course.version !== expectedVersion) throw versionConflictError(course.version);
-  const before = await buildCourseView(db, { content: LIVE_CONTENT, course, update: null });
+  const before = await buildCourseView({ db, target: { content: LIVE_CONTENT, course, update: null } });
   if (before.publishProblems.length > 0) throw courseNotReadyError(before.publishProblems);
 
   try {
@@ -294,7 +300,7 @@ export async function publishCourse(options: ChangeCourseStatusOptions) {
     if (!latest) throw courseNotFoundError();
     if (!canPublish(latest.status)) throw invalidCourseStateError("The course is already published");
     if (latest.version !== expectedVersion) throw versionConflictError(latest.version);
-    const view = await buildCourseView(db, { content: LIVE_CONTENT, course: latest, update: null });
+    const view = await buildCourseView({ db, target: { content: LIVE_CONTENT, course: latest, update: null } });
     throw courseNotReadyError(view.publishProblems);
   }
   return getCourseView({ db, actorId, id });

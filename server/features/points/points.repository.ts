@@ -125,7 +125,13 @@ export function addEventToStatsStatement(options: EventTotalsOptions) {
     });
 }
 
-function eventExists(db: Db, eventId: string) {
+interface EventExistsOptions {
+  db: Db;
+  eventId: string;
+}
+
+function eventExists(options: EventExistsOptions) {
+  const { db, eventId } = options;
   return exists(db.select({ id: pointEvents.id }).from(pointEvents).where(eq(pointEvents.id, eventId)));
 }
 
@@ -158,7 +164,7 @@ export function updateStreakStatement(options: UpdateStreakOptions) {
       and(
         eq(learnerStats.userId, userId),
         or(isNull(learnerStats.lastActiveDate), lt(learnerStats.lastActiveDate, today)),
-        eventExists(db, eventId),
+        eventExists({ db, eventId }),
       ),
     );
 }

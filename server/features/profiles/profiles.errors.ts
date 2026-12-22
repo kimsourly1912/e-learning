@@ -4,17 +4,18 @@ import { appError } from "#server/utils/errors";
 
 /** Another learner holds this nickname (ignoring case). Caught from the unique index. */
 export function nicknameTakenError() {
-  return appError("NICKNAME_TAKEN", { status: 409, message: "That nickname is taken" });
+  return appError({ code: "NICKNAME_TAKEN", status: 409, message: "That nickname is taken" });
 }
 
 /** The nickname contains a banned word or is a reserved name. */
 export function nicknameNotAllowedError() {
-  return appError("NICKNAME_NOT_ALLOWED", { status: 400, message: "That nickname is not allowed" });
+  return appError({ code: "NICKNAME_NOT_ALLOWED", status: 400, message: "That nickname is not allowed" });
 }
 
 /** The nickname changed less than 30 days ago. */
 export function nicknameChangeTooSoonError(nextChangeAt: number) {
-  return appError("NICKNAME_CHANGE_TOO_SOON", {
+  return appError({
+    code: "NICKNAME_CHANGE_TOO_SOON",
     status: 409,
     message: "The nickname can change once every 30 days",
     data: { nextChangeAt },
@@ -26,7 +27,8 @@ export function nicknameChangeTooSoonError(nextChangeAt: number) {
  * 2026; spec "Certificates"). The client tells the learner to ask the author.
  */
 export function certificateNameLockedError() {
-  return appError("CERTIFICATE_NAME_LOCKED", {
+  return appError({
+    code: "CERTIFICATE_NAME_LOCKED",
     status: 409,
     message: "Your certificate name is locked because you already have a certificate. Ask the author to fix a typo.",
   });

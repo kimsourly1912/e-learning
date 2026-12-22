@@ -1,19 +1,31 @@
 import { describe, expect, it } from "vitest";
 import { checkLessonFile } from "#server/features/lesson-format";
 
-function lessonFile(body: string, frontMatter = "format: lesson/v1\ntitle: SELECT basics") {
+interface LessonFileOptions {
+  body: string;
+  frontMatter?: string;
+}
+
+function lessonFile(options: LessonFileOptions) {
+  const { body, frontMatter = "format: lesson/v1\ntitle: SELECT basics" } = options;
   return `---\n${frontMatter}\n---\n\n${body}`;
 }
 
 describe("checkLessonFile", () => {
   it("a valid file: ok, the front matter as read, no problems", async () => {
-    expect(await checkLessonFile({ text: lessonFile("## Intro\n\n::tip\nRead the table first.\n::\n", "format: lesson/v1\ntitle: SELECT basics\nminutes: 5") }))
+    expect(await checkLessonFile({ text: lessonFile({
+      body: "## Intro\n\n::tip\nRead the table first.\n::\n",
+      frontMatter: "format: lesson/v1\ntitle: SELECT basics\nminutes: 5",
+    }) }))
       .toEqual({ ok: true, format: "lesson/v1", lesson: { format: "lesson/v1", title: "SELECT basics", minutes: 5 }, problems: [] });
   });
 
   it("lists front matter problems (with lines) and body problems together", async () => {
     const result = await checkLessonFile({
-      text: lessonFile("## Intro\n\n![A table](images/table.png)\n\n```python\nx\n```\n", "format: lesson/v1\ntitle: A\nauthor: Sam"),
+      text: lessonFile({
+        body: "## Intro\n\n![A table](images/table.png)\n\n```python\nx\n```\n",
+        frontMatter: "format: lesson/v1\ntitle: A\nauthor: Sam",
+      }),
     });
     expect(result.ok).toBe(false);
     expect(result.lesson).toBeNull();
@@ -30,13 +42,16 @@ describe("checkLessonFile", () => {
   });
 
   it("a second front matter block in the body is refused", async () => {
-    const result = await checkLessonFile({ text: lessonFile("---\nformat: lesson/v1\ntitle: B\n---\n\nText.\n") });
+    const result = await checkLessonFile({ text: lessonFile({ body: "---\nformat: lesson/v1\ntitle: B\n---\n\nText.\n" }) });
     expect(result.problems).toEqual([{ code: "FRONT_MATTER_IN_BODY", element: "front-matter" }]);
   });
 
   it("lists at most 50 problems and counts the rest", async () => {
     const body = Array.from({ length: 60 }, (_, index) => `![A chart](images/chart-${index}.png)`).join("\n\n");
-    const result = await checkLessonFile({ text: lessonFile(body, "format: lesson/v1\ntitle: A\nauthor: Sam") });
+    const result = await checkLessonFile({ text: lessonFile({
+      body,
+      frontMatter: "format: lesson/v1\ntitle: A\nauthor: Sam",
+    }) });
     expect(result.ok).toBe(false);
     expect(result.problems).toHaveLength(50);
     expect(result.problems[0]).toEqual({ code: "FIELD_NOT_ALLOWED", element: "front-matter", detail: "author", line: 4 });
@@ -44,7 +59,7 @@ describe("checkLessonFile", () => {
   });
 
   it("throws DOCUMENT_TOO_LARGE for a body past the document limit", async () => {
-    await expect(checkLessonFile({ text: lessonFile("a".repeat(100_001)) })).rejects.toMatchObject({ code: "DOCUMENT_TOO_LARGE", status: 400 });
+    await expect(checkLessonFile({ text: lessonFile({ body: "a".repeat(100_001) }) })).rejects.toMatchObject({ code: "DOCUMENT_TOO_LARGE", status: 400 });
   });
 });
 

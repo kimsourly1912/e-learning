@@ -25,8 +25,13 @@ describe("exam procedures", () => {
   });
 
   it("an unverified learner may open and start the exam (the certificate waits for verification)", async () => {
-    const { course, learner, userId } = await newExamLearner(db, { key: "rpc-exam", userId: "rpc-learner", emailVerified: false });
-    await finishLessons(db, { actor: learner, course, now: T0 });
+    const { course, learner, userId } = await newExamLearner({
+      db,
+      key: "rpc-exam",
+      userId: "rpc-learner",
+      emailVerified: false,
+    });
+    await finishLessons({ db, actor: learner, course, now: T0 });
     const context = testContext({ db, actor: learner });
     const profile = await callRpc({ handler, context, path: "profile/get" });
     const saved = await callRpc({ handler, context, path: "profile/update", input: { expectedVersion: profile.body.version, certificateName: " Dara  Sok " } });
@@ -38,7 +43,7 @@ describe("exam procedures", () => {
   });
 
   it("refuses a certificate name in Khmer script with 400, and saves nothing", async () => {
-    const { learner } = await newExamLearner(db, { key: "rpc-name", userId: "rpc-name" });
+    const { learner } = await newExamLearner({ db, key: "rpc-name", userId: "rpc-name" });
     const context = testContext({ db, actor: learner });
     const profile = await callRpc({ handler, context, path: "profile/get" });
     const refused = await callRpc({ handler, context, path: "profile/update", input: { expectedVersion: profile.body.version, certificateName: "សុខ ដារា" } });

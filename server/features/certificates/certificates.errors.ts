@@ -7,5 +7,5 @@ import { appError } from "#server/utils/errors";
  * and (on download) someone else's certificate, so an id can't be probed.
  */
 export function certificateNotFoundError() {
-  return appError("CERTIFICATE_NOT_FOUND", { status: 404, message: "Certificate not found" });
+  return appError({ code: "CERTIFICATE_NOT_FOUND", status: 404, message: "Certificate not found" });
 }

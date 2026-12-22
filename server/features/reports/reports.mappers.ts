@@ -13,7 +13,13 @@ export interface OpenReportGroup {
   lastReportedAt: number | null;
 }
 
-export function toOpenReports(groups: readonly OpenReportGroup[], profiles: ReadonlyMap<string, BoardProfile>): OpenReport[] {
+interface ToOpenReportsOptions {
+  groups: readonly OpenReportGroup[];
+  profiles: ReadonlyMap<string, BoardProfile>;
+}
+
+export function toOpenReports(options: ToOpenReportsOptions): OpenReport[] {
+  const { groups, profiles } = options;
   return groups.flatMap((group) => {
     if (group.reportId === null || group.firstReportedAt === null || group.lastReportedAt === null) return [];
     return [{

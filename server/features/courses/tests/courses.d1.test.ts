@@ -33,7 +33,7 @@ afterAll(async () => {
 describe("course authoring on local D1", { timeout: 60_000 }, () => {
   it("builds, orders and moves an outline", async () => {
     const context = authorContext(db);
-    const { courseId, sectionId, videoId, documentId } = await buildCourse(db, "d1-outline");
+    const { courseId, sectionId, videoId, documentId } = await buildCourse({ db, title: "d1-outline" });
     const withSecond = await createSection({ ...context, input: { courseId, title: "Second" } });
     const second = withSecond.sections[1]!;
 
@@ -68,9 +68,13 @@ describe("course authoring on local D1", { timeout: 60_000 }, () => {
 
   it("deletes a draft with its outline, and a guarded upload", async () => {
     const context = authorContext(db);
-    const { courseId } = await buildCourse(db, "d1-delete");
+    const { courseId } = await buildCourse({ db, title: "d1-delete" });
     const { store } = createMemoryFileStore();
-    const withCover = await uploadCourseCover({ ...context, files: store, input: { id: courseId, expectedVersion: 1, file: fileOf(PNG_BYTES, "a.png", "image/png") } });
+    const withCover = await uploadCourseCover({ ...context, files: store, input: { id: courseId, expectedVersion: 1, file: fileOf({
+      bytes: PNG_BYTES,
+      name: "a.png",
+      type: "image/png",
+    }) } });
     await deleteCourse({ ...context, input: { id: courseId, expectedVersion: withCover.version } });
     const left = await db.select().from(lessons).where(sql`${lessons.courseId} = ${courseId}`).all();
     expect(left).toHaveLength(0);
@@ -78,7 +82,7 @@ describe("course authoring on local D1", { timeout: 60_000 }, () => {
 
   it("falls back to a soft remove when a restrict key blocks the delete", async () => {
     const context = authorContext(db);
-    const { sectionId, videoId, documentId } = await buildCourse(db, "d1-soft");
+    const { sectionId, videoId, documentId } = await buildCourse({ db, title: "d1-soft" });
     await db.run(sql.raw("create table learner_ref (lesson_id text not null references lessons(id) on delete restrict)"));
     await db.run(sql.raw(`insert into learner_ref (lesson_id) values ('${videoId}')`));
 
@@ -92,16 +96,23 @@ describe("course authoring on local D1", { timeout: 60_000 }, () => {
 
   it("publishes with the rules inside the SQL, guards the pool, and lets a published course and lesson be renamed (M5, decision 0054)", async () => {
     const context = authorContext(db);
-    const course = await buildPublishableCourse(db, { key: "d1-publish", poolSize: 19 });
+    const course = await buildPublishableCourse({ db, key: "d1-publish", poolSize: 19 });
     const quiz = await createLesson({ ...context, input: { type: "quiz", sectionId: course.sectionId, title: "Quiz", durationSeconds: 60 } });
-    const first = await createQuestion({ ...context, input: { pool: "lesson", lessonId: quiz.id, question: singleChoice(1, "Why") } });
-    const second = await createQuestion({ ...context, input: { pool: "lesson", lessonId: quiz.id, question: singleChoice(2) } });
+    const first = await createQuestion({ ...context, input: { pool: "lesson", lessonId: quiz.id, question: singleChoice({
+      n: 1,
+      explanation: "Why",
+    }) } });
+    const second = await createQuestion({ ...context, input: { pool: "lesson", lessonId: quiz.id, question: singleChoice({
+      n: 2,
+    }) } });
     const reordered = await reorderQuestions({ ...context, input: { lessonId: quiz.id, expectedVersion: 1, questionIds: [second.id, first.id] } });
     expect(reordered.questions.map((question) => question.id)).toEqual([second.id, first.id]);
 
     const tooSmall = await errorOf(publishCourse({ ...context, input: { id: course.courseId, expectedVersion: course.version } }));
     expect(tooSmall).toMatchObject({ code: "COURSE_NOT_READY", data: { problems: ["EXAM_POOL_TOO_SMALL"] } });
-    await createQuestion({ ...context, input: { pool: "exam", sectionId: course.sectionId, question: singleChoice(20) } });
+    await createQuestion({ ...context, input: { pool: "exam", sectionId: course.sectionId, question: singleChoice({
+      n: 20,
+    }) } });
     const published = await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: course.version } });
     expect(published).toMatchObject({ status: "published" });
 
@@ -144,7 +155,7 @@ describe("addresses use row ids on local D1 (migration 0015)", { timeout: 60_000
 
   it("saves two lessons with the same title in one course, on create and on rename", async () => {
     const context = authorContext(db);
-    const { sectionId, videoId } = await buildCourse(db, "d1-same-title");
+    const { sectionId, videoId } = await buildCourse({ db, title: "d1-same-title" });
     const first = await createLesson({ ...context, input: { type: "document", sectionId, title: "Recap", durationSeconds: 60 } });
     const second = await createLesson({ ...context, input: { type: "document", sectionId, title: "Recap", durationSeconds: 60 } });
     expect([first.slug, second.slug]).toEqual(["recap", "recap"]);
@@ -156,7 +167,7 @@ describe("addresses use row ids on local D1 (migration 0015)", { timeout: 60_000
 describe("public catalog on local D1", { timeout: 60_000 }, () => {
   it("searches with 40 non-Latin characters and with % as plain text, and reads a course page", async () => {
     const context = authorContext(db);
-    const course = await buildPublishableCourse(db, { key: "d1-catalog" });
+    const course = await buildPublishableCourse({ db, key: "d1-catalog" });
     const view = await getCourseView({ db, actorId: "author-1", id: course.courseId });
     const saved = await updateCourse({
       ...context,

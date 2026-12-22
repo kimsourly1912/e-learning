@@ -19,16 +19,29 @@ export const NEXT_DAY = T0 + DAY_MS;
 /** The video lesson in the built course lasts this long (buildCourse in the courses fixtures). */
 export const VIDEO_SECONDS = 300;
 
-export function learnerActor(userId: string, emailVerified = true): Actor {
+interface LearnerActorOptions {
+  userId: string;
+  emailVerified?: boolean;
+}
+
+export function learnerActor(options: LearnerActorOptions): Actor {
+  const { userId, emailVerified = true } = options;
   return { kind: "user", userId, emailVerified, isAdmin: false, isAuthor: false };
 }
 
 export const AUTHOR: Actor = { kind: "user", userId: "author-1", emailVerified: true, isAdmin: false, isAuthor: true };
 export const VISITOR: Actor = { kind: "visitor" };
 
-export async function newLearner(db: Db, id: string, emailVerified = true) {
+interface NewLearnerOptions {
+  db: Db;
+  id: string;
+  emailVerified?: boolean;
+}
+
+export async function newLearner(options: NewLearnerOptions) {
+  const { db, id, emailVerified = true } = options;
   await insertTestUser({ db, id, emailVerified });
-  return learnerActor(id, emailVerified);
+  return learnerActor({ userId: id, emailVerified });
 }
 
 export interface BuiltCourse {
@@ -41,6 +54,7 @@ export interface BuiltCourse {
 }
 
 export interface BuildLearnerCourseOptions {
+  db: Db;
   /** A label for the course and its category; must be new in the database (D1 tests share one). */
   key: string;
   /** Publish it (default true). */
@@ -53,10 +67,10 @@ export interface BuildLearnerCourseOptions {
  * A course with one section: video (300 s), document, a quiz with a question and an empty quiz, plus a big enough
  * exam pool, the exam on unless `examEnabled` is false. Published unless `publish` is false.
  */
-export async function buildLearnerCourse(db: Db, options: BuildLearnerCourseOptions): Promise<BuiltCourse> {
-  const { key, publish = true, examEnabled = true } = options;
+export async function buildLearnerCourse(options: BuildLearnerCourseOptions): Promise<BuiltCourse> {
+  const { db, key, publish = true, examEnabled = true } = options;
   const context = authorContext(db);
-  const built = await buildPublishableCourse(db, { key, examEnabled });
+  const built = await buildPublishableCourse({ db, key, examEnabled });
   const quiz = await createLesson({ ...context, input: { type: "quiz", sectionId: built.sectionId, title: "Check", durationSeconds: 120 } });
   await createQuestion({ ...context, input: { pool: "lesson", lessonId: quiz.id, question: singleChoice() } });
   if (publish) {
@@ -66,29 +80,51 @@ export async function buildLearnerCourse(db: Db, options: BuildLearnerCourseOpti
   return { courseId: built.courseId, sectionId: built.sectionId, videoId: built.videoId, documentId: built.documentId, quizId: quiz.id };
 }
 
+interface AddEmptyQuizOptions {
+  db: Db;
+  course: BuiltCourse;
+}
+
 /**
  * Adds a quiz lesson with no questions to the course: hidden, and not part of the finish rule (owner's rule, Dec 11).
  * Publish refuses one (an update too, M23), so it goes straight into the live tables, as a course published before M23
  * may still have it. Add it last: no update of this course can be published while it is there.
  */
-export async function addEmptyQuiz(db: Db, course: BuiltCourse) {
-  return insertEmptyLiveQuiz(db, { courseId: course.courseId, sectionId: course.sectionId });
+export async function addEmptyQuiz(options: AddEmptyQuizOptions) {
+  const { db, course } = options;
+  return insertEmptyLiveQuiz({ db, courseId: course.courseId, sectionId: course.sectionId });
 }
 
-export async function unpublish(db: Db, courseId: string) {
+interface UnpublishOptions {
+  db: Db;
+  courseId: string;
+}
+
+export async function unpublish(options: UnpublishOptions) {
+  const { db, courseId } = options;
   const view = await getCourseView({ db, actorId: "author-1", id: courseId });
   await unpublishCourse({ ...authorContext(db), input: { id: courseId, expectedVersion: view.version } });
+}
+
+interface RemoveLessonAsAuthorOptions {
+  db: Db;
+  lessonId: string;
 }
 
 /**
  * Removes a lesson as the author does: in a draft directly; once the course has left draft through an update that is
  * then published (M23), which soft-removes the live lesson and keeps learner rows.
  */
-export async function removeLessonAsAuthor(db: Db, lessonId: string) {
+export async function removeLessonAsAuthor(options: RemoveLessonAsAuthorOptions) {
+  const { db, lessonId } = options;
   const { courseId } = await getLesson({ db, actorId: "author-1", id: lessonId });
-  await changeLiveCourse(db, courseId, async () => {
+  await changeLiveCourse({
+    db,
+    courseId,
+    change: async () => {
     const lesson = await getLesson({ db, actorId: "author-1", id: lessonId });
     await removeLesson({ ...authorContext(db), input: { id: lessonId, expectedVersion: lesson.version } });
+  },
   });
 }
 
@@ -102,15 +138,25 @@ export const ALL_TYPE_QUESTIONS: QuestionInput[] = [
   { type: "ordering", prompt: "Order the clauses.", explanation: "SELECT, FROM, WHERE.", items: ["SELECT", "FROM", "WHERE"] },
 ];
 
+interface AddAllTypesQuizOptions {
+  db: Db;
+  sectionId: string;
+}
+
 /** Adds a quiz lesson with one question of each type to a section of a published or draft course. */
-export async function addAllTypesQuiz(db: Db, sectionId: string) {
+export async function addAllTypesQuiz(options: AddAllTypesQuizOptions) {
+  const { db, sectionId } = options;
   const context = authorContext(db);
   const courseId = await courseIdOf({ db, actorId: "author-1", kind: "section", id: sectionId });
   let quizId = "";
-  await changeLiveCourse(db, courseId!, async () => {
+  await changeLiveCourse({
+    db,
+    courseId: courseId!,
+    change: async () => {
     const quiz = await createLesson({ ...context, input: { type: "quiz", sectionId, title: "All types", durationSeconds: 300 } });
     for (const question of ALL_TYPE_QUESTIONS) await createQuestion({ ...context, input: { pool: "lesson", lessonId: quiz.id, question } });
     quizId = quiz.id;
+  },
   });
   return quizId;
 }

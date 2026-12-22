@@ -70,7 +70,7 @@ export async function runBackup(options: RunBackupOptions) {
     const publicKey = await importPublicKey(publicKeyPem);
     const dump = await dumpDatabase(db);
     const sql = new TextEncoder().encode(`${dump.statements.join("\n")}\n`);
-    const file = await encryptBackup(sql, publicKey);
+    const file = await encryptBackup({ plain: sql, publicKey });
     const key = backupKey(now);
     await bucket.put(key, file, {
       httpMetadata: { contentType: "application/octet-stream" },

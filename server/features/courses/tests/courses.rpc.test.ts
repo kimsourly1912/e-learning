@@ -27,7 +27,13 @@ beforeEach(async () => {
   ({ db } = await createAuthorTestDb());
 });
 
-function clientFor(files = createMemoryFileStore(), actor: Parameters<typeof testContext>[0]["actor"] = owner) {
+interface ClientForOptions {
+  files?: { store: globalThis.FileStore; files: Map<string, import("#server/testing/files").MemoryFile>; };
+  actor?: Parameters<typeof testContext>[0]["actor"];
+}
+
+function clientFor(options: ClientForOptions = {}) {
+  const { files = createMemoryFileStore(), actor = owner } = options;
   const handler = createRpcHandler({ router, policies: POLICIES });
   const link = new RPCLink({
     url: "http://localhost/rpc",
@@ -80,7 +86,7 @@ describe("author procedures over RPC", () => {
     expect(await client.lesson.update({ ...input, documentBody: "# Select\n" })).toMatchObject({ documentBody: "## Select\n", version: 2 });
 
     const learner = { kind: "user", userId: "learner-1", emailVerified: true, isAdmin: false, isAuthor: false } as const;
-    await expect(clientFor(createMemoryFileStore(), learner).client.lesson.previewDocument({ id: lesson.id, documentBody: "x" }))
+    await expect(clientFor({ files: createMemoryFileStore(), actor: learner }).client.lesson.previewDocument({ id: lesson.id, documentBody: "x" }))
       .rejects.toMatchObject({ status: 403 });
   });
 
@@ -148,7 +154,7 @@ describe("author procedures over RPC", () => {
   it("writes quiz and exam questions and publishes, then unpublishes (M5 done check)", async () => {
     const { client } = clientFor();
     await expect(client.category.create({ name: "Data", slug: "data" })).rejects.toMatchObject({ code: "FORBIDDEN", status: 403 });
-    const category = await clientFor(createMemoryFileStore(), siteAdmin).client.category.create({ name: "Data", slug: "data" });
+    const category = await clientFor({ files: createMemoryFileStore(), actor: siteAdmin }).client.category.create({ name: "Data", slug: "data" });
     const course = await client.course.create({ title: "Intro to SQL" });
     const withSection = await client.section.create({ courseId: course.id, title: "Basics" });
     const section = withSection.sections[0]!;
@@ -198,8 +204,8 @@ describe("course.import over RPC (M19)", () => {
 
   it("refuses learners and visitors by policy (course.import: author)", async () => {
     const learner = { kind: "user", userId: "learner-1", emailVerified: true, isAdmin: false, isAuthor: false } as const;
-    await expect(clientFor(createMemoryFileStore(), learner).client.course.import({ file: zipFile(sampleZip()) })).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(clientFor(createMemoryFileStore(), { kind: "visitor" }).client.course.import({ file: zipFile(sampleZip()) }))
+    await expect(clientFor({ files: createMemoryFileStore(), actor: learner }).client.course.import({ file: zipFile(sampleZip()) })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(clientFor({ files: createMemoryFileStore(), actor: { kind: "visitor" } }).client.course.import({ file: zipFile(sampleZip()) }))
       .rejects.toMatchObject({ code: "UNAUTHENTICATED" });
     expect(await db.select().from(courses).all()).toHaveLength(0);
   });
@@ -236,9 +242,9 @@ describe("course.replaceFromFile over RPC (M22)", () => {
       .rejects.toMatchObject({ code: "VERSION_CONFLICT", status: 409, data: { currentVersion: first.version } });
 
     const learner = { kind: "user", userId: "learner-1", emailVerified: true, isAdmin: false, isAuthor: false } as const;
-    await expect(clientFor(createMemoryFileStore(), learner).client.course.replaceFromFile({ id: courseId, expectedVersion: 1, file: zipFile(sampleZip()) }))
+    await expect(clientFor({ files: createMemoryFileStore(), actor: learner }).client.course.replaceFromFile({ id: courseId, expectedVersion: 1, file: zipFile(sampleZip()) }))
       .rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(clientFor(createMemoryFileStore(), { kind: "visitor" }).client.course.replaceFromFile({ id: courseId, expectedVersion: 1, file: zipFile(sampleZip()) }))
+    await expect(clientFor({ files: createMemoryFileStore(), actor: { kind: "visitor" } }).client.course.replaceFromFile({ id: courseId, expectedVersion: 1, file: zipFile(sampleZip()) }))
       .rejects.toMatchObject({ code: "UNAUTHENTICATED" });
   });
 });
@@ -246,7 +252,7 @@ describe("course.replaceFromFile over RPC (M22)", () => {
 describe("courseUpdate over RPC (M23)", () => {
   it("starts, edits, reviews and publishes an update; the review's version is what publish sends", async () => {
     const { client } = clientFor();
-    const built = await buildPublishableCourse(db, { key: "rpc-update" });
+    const built = await buildPublishableCourse({ db, key: "rpc-update" });
     const live = await client.course.publish({ id: built.courseId, expectedVersion: built.version });
     await expect(client.lesson.get({ id: built.videoId }).then((lesson) => client.lesson.update({ id: lesson.id, expectedVersion: lesson.version, title: "x", durationSeconds: 60, video: { source: "youtube", ref: "dQw4w9WgXcQ" } })))
       .rejects.toMatchObject({ code: "UPDATE_NOT_STARTED", status: 409 });

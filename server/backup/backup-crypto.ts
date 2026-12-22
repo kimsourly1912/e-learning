@@ -16,8 +16,14 @@ export const MIN_RSA_BITS = 3072;
 
 const RSA = { name: "RSA-OAEP", hash: "SHA-256" } as const;
 
+interface PemBodyOptions {
+  pem: string;
+  label: string;
+}
+
 /** The key bytes from a PEM, or from its bare base64 body (easier to keep on one line in a config file). */
-function pemBody(pem: string, label: string) {
+function pemBody(options: PemBodyOptions) {
+  const { pem, label } = options;
   const match = new RegExp(`-----BEGIN ${label}-----([\\s\\S]+?)-----END ${label}-----`).exec(pem);
   const body = match?.[1] ?? (pem.includes("-----") ? undefined : pem);
   if (!body || !/^[A-Za-z0-9+/=\s]+$/.test(body)) throw new Error(`Expected a PEM "${label}" or its base64 body`);
@@ -32,25 +38,37 @@ function checkKeySize(key: CryptoKey) {
 
 /** The owner's public key, PEM "PUBLIC KEY" (SPKI), as `openssl pkey -pubout` writes it. */
 export async function importPublicKey(pem: string) {
-  const key = await crypto.subtle.importKey("spki", pemBody(pem, "PUBLIC KEY"), RSA, false, ["wrapKey"]);
+  const key = await crypto.subtle.importKey("spki", pemBody({ pem, label: "PUBLIC KEY" }), RSA, false, ["wrapKey"]);
   checkKeySize(key);
   return key;
 }
 
 /** The owner's private key, PEM "PRIVATE KEY" (PKCS #8), as `openssl genpkey` writes it. */
 export async function importPrivateKey(pem: string) {
-  const key = await crypto.subtle.importKey("pkcs8", pemBody(pem, "PRIVATE KEY"), RSA, false, ["unwrapKey"]);
+  const key = await crypto.subtle.importKey("pkcs8", pemBody({ pem, label: "PRIVATE KEY" }), RSA, false, ["unwrapKey"]);
   checkKeySize(key);
   return key;
 }
 
-async function transform(bytes: Uint8Array, stream: CompressionStream | DecompressionStream) {
+interface TransformOptions {
+  bytes: Uint8Array;
+  stream: CompressionStream | DecompressionStream;
+}
+
+async function transform(options: TransformOptions) {
+  const { bytes, stream } = options;
   const output = new Blob([bytes as Uint8Array<ArrayBuffer>]).stream().pipeThrough(stream);
   return new Uint8Array(await new Response(output).arrayBuffer());
 }
 
+interface EncryptBackupOptions {
+  plain: Uint8Array;
+  publicKey: CryptoKey;
+}
+
 /** Compresses and encrypts `plain` for the public key. */
-export async function encryptBackup(plain: Uint8Array, publicKey: CryptoKey) {
+export async function encryptBackup(options: EncryptBackupOptions) {
+  const { plain, publicKey } = options;
   const dataKey = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt"]);
   const lockedKey = new Uint8Array(await crypto.subtle.wrapKey("raw", dataKey, publicKey, RSA));
   const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
@@ -62,7 +80,7 @@ export async function encryptBackup(plain: Uint8Array, publicKey: CryptoKey) {
   header.set(lockedKey, MAGIC.length + 3);
   header.set(iv, MAGIC.length + 3 + lockedKey.length);
 
-  const compressed = await transform(plain, new CompressionStream("gzip"));
+  const compressed = await transform({ bytes: plain, stream: new CompressionStream("gzip") });
   const ciphertext = new Uint8Array(
     await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: header }, dataKey, compressed),
   );
@@ -72,8 +90,14 @@ export async function encryptBackup(plain: Uint8Array, publicKey: CryptoKey) {
   return file;
 }
 
+interface DecryptBackupOptions {
+  input: Uint8Array;
+  privateKey: CryptoKey;
+}
+
 /** Opens a backup file with the private key. Throws if the file was changed, is not a backup, or is for another key. */
-export async function decryptBackup(input: Uint8Array, privateKey: CryptoKey) {
+export async function decryptBackup(options: DecryptBackupOptions) {
+  const { input, privateKey } = options;
   // A copy on its own ArrayBuffer, as Web Crypto wants.
   const file = new Uint8Array(input);
   const magic = file.subarray(0, MAGIC.length);
@@ -92,5 +116,5 @@ export async function decryptBackup(input: Uint8Array, privateKey: CryptoKey) {
   const compressed = new Uint8Array(
     await crypto.subtle.decrypt({ name: "AES-GCM", iv, additionalData: header }, dataKey, file.subarray(headerLength)),
   );
-  return transform(compressed, new DecompressionStream("gzip"));
+  return transform({ bytes: compressed, stream: new DecompressionStream("gzip") });
 }

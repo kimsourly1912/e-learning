@@ -124,11 +124,17 @@ export function createNonce() {
 const SCRIPT_OPEN_RE = /<script\b(?![^>]*\snonce\s*=)/gi;
 const MODULEPRELOAD_OPEN_RE = /<link\b(?=[^>]*\brel\s*=\s*["']?modulepreload\b)(?![^>]*\snonce\s*=)/gi;
 
+interface AddNonceOptions {
+  fragment: string;
+  nonce: string;
+}
+
 /**
  * Puts the nonce on every script tag and module preload in `fragment`. Call it only on Nuxt's own regions (head and
  * after the app, never the app HTML where content renders), so a script that got into content stays blocked.
  */
-export function addNonce(fragment: string, nonce: string) {
+export function addNonce(options: AddNonceOptions) {
+  const { fragment, nonce } = options;
   return fragment.replace(SCRIPT_OPEN_RE, `<script nonce="${nonce}"`).replace(MODULEPRELOAD_OPEN_RE, `<link nonce="${nonce}"`);
 }
 

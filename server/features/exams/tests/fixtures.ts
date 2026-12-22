@@ -28,32 +28,62 @@ export const HOUR = 60 * MINUTE;
 /** 10 questions per try at 60 s each. */
 export const TRY_MS = 10 * MINUTE;
 
-export async function newExamLearner(db: Db, options: { key: string; userId: string; emailVerified?: boolean; examEnabled?: boolean }) {
-  const { key, userId, emailVerified = true, examEnabled = true } = options;
-  const course = await buildLearnerCourse(db, { key, examEnabled });
-  const learner = await newLearner(db, userId, emailVerified);
+interface NewExamLearnerOptions {
+  db: Db;
+  key: string;
+  userId: string;
+  emailVerified?: boolean;
+  examEnabled?: boolean;
+}
+
+export async function newExamLearner(options: NewExamLearnerOptions) {
+  const { db, key, userId, emailVerified = true, examEnabled = true } = options;
+  const course = await buildLearnerCourse({ db, key, examEnabled });
+  const learner = await newLearner({ db, id: userId, emailVerified });
   return { course, learner, userId };
 }
 
+interface FinishLessonsOptions {
+  db: Db;
+  actor: Actor;
+  course: { videoId: string; documentId: string; quizId: string };
+  now: number;
+}
+
 /** Completes every visible lesson: the video by carryover (it counts, owner's decision Dec 11), the document, the quiz. */
-export async function finishLessons(db: Db, options: { actor: Actor; course: { videoId: string; documentId: string; quizId: string }; now: number }) {
-  const { actor, course, now } = options;
+export async function finishLessons(options: FinishLessonsOptions) {
+  const { db, actor, course, now } = options;
   await carryOver({ db, actor, input: { lessonIds: [course.videoId] }, now });
   await completeDocument({ db, actor, lessonId: course.documentId, now });
   await submitQuiz({ db, actor, input: { lessonId: course.quizId, answers: await quizAnswers({ db, lessonId: course.quizId }) }, now });
 }
 
+interface SetCertificateNameOptions {
+  db: Db;
+  userId: string;
+  name?: string;
+  now: number;
+}
+
 /** Saves the name as profile.update does: through the contract's schema (normalized, Latin letters only). */
-export async function setCertificateName(db: Db, options: { userId: string; name?: string; now: number }) {
-  const { userId, name = "Dara Sok", now } = options;
+export async function setCertificateName(options: SetCertificateNameOptions) {
+  const { db, userId, name = "Dara Sok", now } = options;
   const profile = await getMyProfile({ db, userId, now });
   const input = v.parse(profileUpdateInputSchema, { expectedVersion: profile.version, certificateName: name });
   await updateMyProfile({ db, userId, input, now });
 }
 
+interface AnswerTryOptions {
+  db: Db;
+  actor: Actor;
+  view: ExamView;
+  right: number;
+  now: number;
+}
+
 /** Saves an answer to every question of the open try: the first `right` right ("Yes"), the rest wrong ("No"). */
-export async function answerTry(db: Db, options: { actor: Actor; view: ExamView; right: number; now: number }) {
-  const { actor, view, right, now } = options;
+export async function answerTry(options: AnswerTryOptions) {
+  const { db, actor, view, right, now } = options;
   const open = view.openTry;
   if (!open) throw new Error("no open try");
   for (const question of open.questions) {
@@ -65,7 +95,13 @@ export async function answerTry(db: Db, options: { actor: Actor; view: ExamView;
   }
 }
 
-export async function triesOf(db: Db, userId: string) {
+interface TriesOfOptions {
+  db: Db;
+  userId: string;
+}
+
+export async function triesOf(options: TriesOfOptions) {
+  const { db, userId } = options;
   return db
     .select({ tryNumber: examTries.tryNumber, status: examTries.status, closedBy: examTries.closedBy, closedAt: examTries.closedAt, scorePercent: examTries.scorePercent })
     .from(examTries)
@@ -74,11 +110,23 @@ export async function triesOf(db: Db, userId: string) {
     .all();
 }
 
-export async function certificatesOf(db: Db, userId: string) {
+interface CertificatesOfOptions {
+  db: Db;
+  userId: string;
+}
+
+export async function certificatesOf(options: CertificatesOfOptions) {
+  const { db, userId } = options;
   return db.select().from(certificates).where(eq(certificates.userId, userId)).all();
 }
 
-export async function courseDonePoints(db: Db, userId: string) {
+interface CourseDonePointsOptions {
+  db: Db;
+  userId: string;
+}
+
+export async function courseDonePoints(options: CourseDonePointsOptions) {
+  const { db, userId } = options;
   return db
     .select({ points: pointEvents.points, itemKey: pointEvents.itemKey })
     .from(pointEvents)
@@ -86,14 +134,24 @@ export async function courseDonePoints(db: Db, userId: string) {
     .all();
 }
 
+interface SetExamEnabledOptions {
+  db: Db;
+  courseId: string;
+  examEnabled: boolean;
+}
+
 /** Turns the course's exam on or off as the author does (course.update with the version, M21). */
-export async function setExamEnabled(db: Db, options: { courseId: string; examEnabled: boolean }) {
-  const { courseId, examEnabled } = options;
+export async function setExamEnabled(options: SetExamEnabledOptions) {
+  const { db, courseId, examEnabled } = options;
   // Once published, through an update (M23).
-  await changeLiveCourse(db, courseId, async () => {
+  await changeLiveCourse({
+    db,
+    courseId,
+    change: async () => {
     const view = await getCourseView({ db, actorId: "author-1", id: courseId });
     const { version, title, summary, description, categoryId } = view;
     await updateCourse({ ...authorContext(db), input: { id: courseId, expectedVersion: version, title, summary, description, categoryId, examEnabled } });
+  },
   });
   return getCourseView({ db, actorId: "author-1", id: courseId });
 }

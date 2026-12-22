@@ -51,7 +51,7 @@ describe("loadDocumentTree", () => {
 
 describe("previewLessonDocument", () => {
   it("returns the tree and every problem, and stores nothing", async () => {
-    const { documentId } = await buildCourse(db);
+    const { documentId } = await buildCourse({ db });
     const preview = await previewLessonDocument({ db, actorId: "author-1", input: { id: documentId, documentBody: "## Hi\n\n::chart\n::\n\n```python\nx\n```\n" } });
     expect(preview.tree.nodes[0]).toEqual(["h2", { id: "section-hi" }, "Hi"]);
     expect(preview.problems.map((problem) => problem.code).sort()).toEqual(["CODE_LANGUAGE_NOT_ALLOWED", "ELEMENT_NOT_ALLOWED"]);
@@ -61,7 +61,7 @@ describe("previewLessonDocument", () => {
   });
 
   it("refuses a lesson that isn't a document, and a body over the limit", async () => {
-    const { documentId, videoId } = await buildCourse(db);
+    const { documentId, videoId } = await buildCourse({ db });
     expect(await errorOf(previewLessonDocument({ db, actorId: "author-1", input: { id: videoId, documentBody: "x" } }))).toMatchObject({ code: "LESSON_FIELDS_DONT_FIT" });
     expect(await errorOf(previewLessonDocument({ db, actorId: "author-1", input: { id: documentId, documentBody: "a".repeat(100_001) } }))).toMatchObject({ code: "DOCUMENT_TOO_LARGE" });
   });

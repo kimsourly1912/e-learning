@@ -22,7 +22,14 @@ beforeEach(async () => {
   ({ db } = await createAuthorTestDb());
 });
 
-function addSession(id: string, expiresAt: number, absoluteExpiresAt: number) {
+interface AddSessionOptions {
+  id: string;
+  expiresAt: number;
+  absoluteExpiresAt: number;
+}
+
+function addSession(options: AddSessionOptions) {
+  const { id, expiresAt, absoluteExpiresAt } = options;
   return db.insert(session).values({
     id,
     token: `token-${id}`,
@@ -34,7 +41,13 @@ function addSession(id: string, expiresAt: number, absoluteExpiresAt: number) {
   });
 }
 
-function addMessage(id: string, values: { status: "pending" | "sent" | "dead"; createdAt: number; sentAt?: number }) {
+interface AddMessageOptions {
+  id: string;
+  values: { status: "pending" | "sent" | "dead"; createdAt: number; sentAt?: number };
+}
+
+function addMessage(options: AddMessageOptions) {
+  const { id, values } = options;
   return db.insert(outboxMessages).values({
     id,
     kind: "r2_delete",
@@ -53,9 +66,9 @@ async function ids<T extends { id: string }>(rows: Promise<T[]>) {
 describe("daily cleanup", () => {
   it("deletes expired sessions and verification tokens, and keeps live ones", async () => {
     await insertTestUser({ db, id: "cleanup-user" });
-    await addSession("live", NOW + DAY, NOW + 10 * DAY);
-    await addSession("idle-ended", NOW - 1, NOW + 10 * DAY);
-    await addSession("absolute-ended", NOW + DAY, NOW);
+    await addSession({ id: "live", expiresAt: NOW + DAY, absoluteExpiresAt: NOW + 10 * DAY });
+    await addSession({ id: "idle-ended", expiresAt: NOW - 1, absoluteExpiresAt: NOW + 10 * DAY });
+    await addSession({ id: "absolute-ended", expiresAt: NOW + DAY, absoluteExpiresAt: NOW });
     const token = { identifier: "x", value: "v", createdAt: new Date(T0), updatedAt: new Date(T0) };
     await db.insert(verification).values([
       { ...token, id: "fresh", expiresAt: new Date(NOW + 1) },
@@ -68,11 +81,14 @@ describe("daily cleanup", () => {
   });
 
   it("deletes sent outbox rows after 7 days and dead ones after 30, and never a pending one", async () => {
-    await addMessage("sent-old", { status: "sent", createdAt: NOW - 8 * DAY, sentAt: NOW - 7 * DAY });
-    await addMessage("sent-recent", { status: "sent", createdAt: NOW - 8 * DAY, sentAt: NOW - 7 * DAY + 1 });
-    await addMessage("dead-old", { status: "dead", createdAt: NOW - 30 * DAY });
-    await addMessage("dead-recent", { status: "dead", createdAt: NOW - 30 * DAY + 1 });
-    await addMessage("pending-old", { status: "pending", createdAt: NOW - 90 * DAY });
+    await addMessage({ id: "sent-old", values: { status: "sent", createdAt: NOW - 8 * DAY, sentAt: NOW - 7 * DAY } });
+    await addMessage({
+      id: "sent-recent",
+      values: { status: "sent", createdAt: NOW - 8 * DAY, sentAt: NOW - 7 * DAY + 1 },
+    });
+    await addMessage({ id: "dead-old", values: { status: "dead", createdAt: NOW - 30 * DAY } });
+    await addMessage({ id: "dead-recent", values: { status: "dead", createdAt: NOW - 30 * DAY + 1 } });
+    await addMessage({ id: "pending-old", values: { status: "pending", createdAt: NOW - 90 * DAY } });
 
     await runDailyCleanup({ db, files: createMemoryFileStore().store, now: NOW });
     expect(await ids(db.select({ id: outboxMessages.id }).from(outboxMessages).all())).toEqual(["dead-recent", "pending-old", "sent-recent"]);
@@ -124,7 +140,7 @@ describe("daily cleanup", () => {
   });
 
   it("runs the other steps when one fails, then fails so the job retries the day", async () => {
-    await addMessage("sent-old", { status: "sent", createdAt: NOW - 8 * DAY, sentAt: NOW - 8 * DAY });
+    await addMessage({ id: "sent-old", values: { status: "sent", createdAt: NOW - 8 * DAY, sentAt: NOW - 8 * DAY } });
     const { store } = createMemoryFileStore();
     store.list = async () => { throw new Error("R2 is down"); };
     await expect(runDailyCleanup({ db, files: store, now: NOW })).rejects.toThrow("Cleanup steps failed: certificate-pdfs, uploads");

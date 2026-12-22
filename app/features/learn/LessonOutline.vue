@@ -32,7 +32,7 @@ function iconOf(lesson: PlayerSection["lessons"][number]) {
 }
 
 function isFullLoad(href: string) {
-  return crossesPlayerBoundary(route.path, href);
+  return crossesPlayerBoundary({ from: route.path, to: href });
 }
 </script>
 

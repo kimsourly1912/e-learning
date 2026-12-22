@@ -150,9 +150,9 @@ describe("problem codes", () => {
   });
 
   it("suggests a close field name, or none", () => {
-    expect(closestName("tittle", ["title", "lessons"])).toBe("title");
-    expect(closestName("Title", ["title"])).toBe("title");
-    expect(closestName("exam", ["examQuestions"])).toBe("examQuestions");
-    expect(closestName("author", ["title", "lessons"])).toBeNull();
+    expect(closestName({ name: "tittle", candidates: ["title", "lessons"] })).toBe("title");
+    expect(closestName({ name: "Title", candidates: ["title"] })).toBe("title");
+    expect(closestName({ name: "exam", candidates: ["examQuestions"] })).toBe("examQuestions");
+    expect(closestName({ name: "author", candidates: ["title", "lessons"] })).toBeNull();
   });
 });

@@ -22,7 +22,7 @@ export function toStatsOverview(parts: StatsParts): StatsOverview {
       status: course.status,
       ...done,
       ...tries,
-      passRatePercent: passRatePercent(tries.passedTries, tries.closedTries),
+      passRatePercent: passRatePercent({ passedTries: tries.passedTries, closedTries: tries.closedTries }),
     };
   });
   const sum = (pick: (row: CourseStats) => number) => rows.reduce((total, row) => total + pick(row), 0);
@@ -35,7 +35,7 @@ export function toStatsOverview(parts: StatsParts): StatsOverview {
       lessonCompletions: sum((row) => row.lessonCompletions),
       passedTries,
       closedTries,
-      passRatePercent: passRatePercent(passedTries, closedTries),
+      passRatePercent: passRatePercent({ passedTries, closedTries }),
       passedLearners: exams.totalPassedLearners,
     },
   };

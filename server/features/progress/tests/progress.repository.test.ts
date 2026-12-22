@@ -27,13 +27,19 @@ const learner = { kind: "user", userId, emailVerified: true, isAdmin: false, isA
 
 beforeEach(async () => {
   ({ db } = await createAuthorTestDb());
-  course = await buildLearnerCourse(db, { key: "race-course" });
-  await newLearner(db, userId);
+  course = await buildLearnerCourse({ db, key: "race-course" });
+  await newLearner({ db, id: userId });
   await runBatch({ db, steps: [{ statement: courseActivityStatement({ db, userId, courseId: course.courseId, lessonId: course.videoId, now: T0 }) }] });
 });
 
+interface RefusedWithPointsOptions {
+  step: BatchStep;
+  lessonId: string;
+}
+
 /** Runs the guarded statement with the lesson's points after it; true if the guard rolled the batch back. */
-async function refusedWithPoints(step: BatchStep, lessonId: string) {
+async function refusedWithPoints(options: RefusedWithPointsOptions) {
+  const { step, lessonId } = options;
   try {
     await runBatch({ db, steps: [step, ...pointAwardSteps({ db, courseOwnerId: "author-1", actor: learner, reason: "lesson_done", itemKey: lessonId, now: T0 })] });
     return false;
@@ -55,7 +61,7 @@ describe("heartbeat statements", () => {
   it("a first beat changes nothing when another beat already made the row", async () => {
     await insertFirstBeatStatement({ db, userId, courseId: course.courseId, lessonId: course.videoId, positionSeconds: 5, complete: false, now: T0 }).run();
     const second = insertFirstBeatStatement({ db, userId, courseId: course.courseId, lessonId: course.videoId, positionSeconds: 5, complete: true, now: T0 + 1 });
-    expect(await refusedWithPoints({ statement: second, expectRows: 1 }, course.videoId)).toBe(true);
+    expect(await refusedWithPoints({ step: { statement: second, expectRows: 1 }, lessonId: course.videoId })).toBe(true);
     expect(await rowOf(course.videoId)).toMatchObject({ lastBeatAt: T0, completedAt: null });
     expect(await ledgerSize()).toBe(0);
   });
@@ -65,7 +71,7 @@ describe("heartbeat statements", () => {
     await updateBeatStatement({ db, userId, lessonId: course.videoId, expectedLastBeatAt: T0, positionSeconds: 45, complete: false, now: T0 + 20_000 }).run();
     // This beat read the row before the one above: it still expects last_beat_at = T0.
     const stale = updateBeatStatement({ db, userId, lessonId: course.videoId, expectedLastBeatAt: T0, positionSeconds: 280, complete: true, now: T0 + 21_000 });
-    expect(await refusedWithPoints({ statement: stale, expectRows: 1 }, course.videoId)).toBe(true);
+    expect(await refusedWithPoints({ step: { statement: stale, expectRows: 1 }, lessonId: course.videoId })).toBe(true);
     expect(await rowOf(course.videoId)).toMatchObject({ videoPositionSeconds: 45, lastBeatAt: T0 + 20_000, completedAt: null });
     expect(await ledgerSize()).toBe(0);
   });
@@ -74,7 +80,7 @@ describe("heartbeat statements", () => {
     await insertFirstBeatStatement({ db, userId, courseId: course.courseId, lessonId: course.videoId, positionSeconds: 5, complete: false, now: T0 }).run();
     await db.update(lessonProgress).set({ completedAt: T0 + 1, completedVia: "carryover" }).where(eq(lessonProgress.userId, userId));
     const completing = updateBeatStatement({ db, userId, lessonId: course.videoId, expectedLastBeatAt: T0, positionSeconds: 280, complete: true, now: T0 + 20_000 });
-    expect(await refusedWithPoints({ statement: completing, expectRows: 1 }, course.videoId)).toBe(true);
+    expect(await refusedWithPoints({ step: { statement: completing, expectRows: 1 }, lessonId: course.videoId })).toBe(true);
     expect(await rowOf(course.videoId)).toMatchObject({ completedVia: "carryover", completedAt: T0 + 1 });
     expect(await ledgerSize()).toBe(0);
   });
@@ -91,7 +97,7 @@ describe("document statement", () => {
   it("changes nothing for a lesson already complete, and its points roll back with it", async () => {
     await completeLessonStatement({ db, userId, courseId: course.courseId, lessonId: course.documentId, via: "document", now: T0 }).run();
     const again = completeLessonStatement({ db, userId, courseId: course.courseId, lessonId: course.documentId, via: "document", now: T0 + 1 });
-    expect(await refusedWithPoints({ statement: again, expectRows: 1 }, course.documentId)).toBe(true);
+    expect(await refusedWithPoints({ step: { statement: again, expectRows: 1 }, lessonId: course.documentId })).toBe(true);
     expect(await rowOf(course.documentId)).toMatchObject({ completedAt: T0, completedVia: "document" });
     expect(await ledgerSize()).toBe(0);
   });

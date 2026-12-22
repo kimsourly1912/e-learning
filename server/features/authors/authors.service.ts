@@ -38,7 +38,7 @@ export async function getApplicationStanding(options: UserOptions & { now: numbe
 export async function getMyAuthorProfile(options: { db: Db; actor: Actor }): Promise<AuthorProfileView> {
   const { db, actor } = options;
   const row = await findAuthorProfile({ db, userId: requireUserId(actor) });
-  if (!row) throw sharedError("NOT_FOUND");
+  if (!row) throw sharedError({ code: "NOT_FOUND" });
   return toAuthorProfileView(row);
 }
 
@@ -55,7 +55,7 @@ export async function updateMyAuthorProfile(options: UpdateAuthorProfileOptions)
   const { expectedVersion, publicName, bio } = input;
   const userId = requireUserId(actor);
   const current = await findAuthorProfile({ db, userId });
-  if (!current) throw sharedError("NOT_FOUND");
+  if (!current) throw sharedError({ code: "NOT_FOUND" });
   if (current.version !== expectedVersion) throw staleVersionError(current.version);
   // Only a new name is checked: a name the word list refuses later still lets its author edit the bio.
   if (publicName !== current.publicName && isPublicNameBanned(publicName)) throw publicNameNotAllowedError();
@@ -71,7 +71,7 @@ export async function updateMyAuthorProfile(options: UpdateAuthorProfileOptions)
   } catch (error) {
     if (!isBatchGuardError(error)) throw error;
     const latest = await findAuthorProfile({ db, userId });
-    if (!latest) throw sharedError("NOT_FOUND");
+    if (!latest) throw sharedError({ code: "NOT_FOUND" });
     throw staleVersionError(latest.version);
   }
   return { publicName, bio, version: expectedVersion + 1 };

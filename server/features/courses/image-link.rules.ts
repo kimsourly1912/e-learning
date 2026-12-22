@@ -4,8 +4,14 @@
 /** Names that never belong to a public site. */
 const LOCAL_NAME = /(?:^|\.)(?:localhost|local|localdomain|internal|intranet|lan|home|corp|arpa|test|invalid|onion)$/;
 
+interface PublicImageUrlOptions {
+  link: string;
+  base?: URL;
+}
+
 /** The address to open, or null when the server may not open it. `base` is the page a redirect came from. */
-export function publicImageUrl(link: string, base?: URL): URL | null {
+export function publicImageUrl(options: PublicImageUrlOptions): URL | null {
+  const { link, base } = options;
   let url: URL;
   try {
     url = new URL(link, base);

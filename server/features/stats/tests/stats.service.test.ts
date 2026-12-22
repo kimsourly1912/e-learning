@@ -21,35 +21,50 @@ beforeEach(async () => {
   ({ db } = await createAuthorTestDb());
 });
 
-async function takeTry(actor: Actor, course: BuiltCourse, right: number, now: number) {
+interface TakeTryOptions {
+  actor: Actor;
+  course: BuiltCourse;
+  right: number;
+  now: number;
+}
+
+async function takeTry(options: TakeTryOptions) {
+  const { actor, course, right, now } = options;
   const started = await startExam({ db, actor, courseId: course.courseId, now });
-  await answerTry(db, { actor, view: started, right, now: now + 1000 });
+  await answerTry({ db, actor, view: started, right, now: now + 1000 });
   await submitExam({ db, actor, input: { courseId: course.courseId, tryId: started.openTry!.id }, now: now + 2000 });
 }
 
-async function readyForExam(actor: Actor & { kind: "user" }, course: BuiltCourse, now: number) {
-  await finishLessons(db, { actor, course, now });
-  await setCertificateName(db, { userId: actor.userId, now });
+interface ReadyForExamOptions {
+  actor: Actor & { kind: "user" };
+  course: BuiltCourse;
+  now: number;
+}
+
+async function readyForExam(options: ReadyForExamOptions) {
+  const { actor, course, now } = options;
+  await finishLessons({ db, actor, course, now });
+  await setCertificateName({ db, userId: actor.userId, now });
 }
 
 describe("stats.overview", () => {
   it("counts learners, done lessons and closed tries per course and in total, each learner once in the totals", async () => {
-    const courseA = await buildLearnerCourse(db, { key: "stats-a" });
-    const courseB = await buildLearnerCourse(db, { key: "stats-b" });
-    const draft = await buildLearnerCourse(db, { key: "stats-draft", publish: false });
-    const passer = (await newLearner(db, "stats-passer")) as Actor & { kind: "user" };
-    const opener = (await newLearner(db, "stats-opener")) as Actor & { kind: "user" };
-    const watcher = (await newLearner(db, "stats-watcher")) as Actor & { kind: "user" };
+    const courseA = await buildLearnerCourse({ db, key: "stats-a" });
+    const courseB = await buildLearnerCourse({ db, key: "stats-b" });
+    const draft = await buildLearnerCourse({ db, key: "stats-draft", publish: false });
+    const passer = (await newLearner({ db, id: "stats-passer" })) as Actor & { kind: "user" };
+    const opener = (await newLearner({ db, id: "stats-opener" })) as Actor & { kind: "user" };
+    const watcher = (await newLearner({ db, id: "stats-watcher" })) as Actor & { kind: "user" };
 
     // The passer fails course A once, then passes it, and passes course B at the first try.
-    await readyForExam(passer, courseA, T0);
-    await takeTry(passer, courseA, 0, T0 + 10_000);
-    await takeTry(passer, courseA, 10, T0 + 20_000);
-    await finishLessons(db, { actor: passer, course: courseB, now: T0 + 30_000 });
-    await takeTry(passer, courseB, 10, T0 + 40_000);
+    await readyForExam({ actor: passer, course: courseA, now: T0 });
+    await takeTry({ actor: passer, course: courseA, right: 0, now: T0 + 10_000 });
+    await takeTry({ actor: passer, course: courseA, right: 10, now: T0 + 20_000 });
+    await finishLessons({ db, actor: passer, course: courseB, now: T0 + 30_000 });
+    await takeTry({ actor: passer, course: courseB, right: 10, now: T0 + 40_000 });
     // The opener finishes course A's lessons and leaves a try open (not counted in the rate).
-    await finishLessons(db, { actor: opener, course: courseA, now: T0 });
-    await setCertificateName(db, { userId: opener.userId, now: T0 });
+    await finishLessons({ db, actor: opener, course: courseA, now: T0 });
+    await setCertificateName({ db, userId: opener.userId, now: T0 });
     await startExam({ db, actor: opener, courseId: courseA.courseId, now: T0 + 50_000 });
     // The watcher carried over one video of course A.
     await carryOver({ db, actor: watcher, input: { lessonIds: [courseA.videoId] }, now: T0 });
@@ -65,12 +80,12 @@ describe("stats.overview", () => {
   });
 
   it("shows an author only their own courses, in the rows and in the totals (M27)", async () => {
-    const mine = await buildLearnerCourse(db, { key: "stats-mine" });
-    const theirs = await buildLearnerCourse(db, { key: "stats-theirs" });
+    const mine = await buildLearnerCourse({ db, key: "stats-mine" });
+    const theirs = await buildLearnerCourse({ db, key: "stats-theirs" });
     await insertTestAuthor({ db, id: "author-2" });
     await db.update(courses).set({ ownerId: "author-2" }).where(eq(courses.id, theirs.courseId));
-    const learner = await newLearner(db, "stats-both");
-    await finishLessons(db, { actor: learner, course: mine, now: T0 });
+    const learner = await newLearner({ db, id: "stats-both" });
+    await finishLessons({ db, actor: learner, course: mine, now: T0 });
     await carryOver({ db, actor: learner, input: { lessonIds: [theirs.videoId] }, now: T0 });
 
     const own = await getStatsOverview({ db, actorId: "author-1" });
@@ -82,13 +97,13 @@ describe("stats.overview", () => {
   });
 
   it("a deleted learner drops out of every number", async () => {
-    const course = await buildLearnerCourse(db, { key: "stats-delete" });
-    const stayer = (await newLearner(db, "stats-stayer")) as Actor & { kind: "user" };
-    const leaver = (await newLearner(db, "stats-leaver")) as Actor & { kind: "user" };
-    await readyForExam(stayer, course, T0);
-    await takeTry(stayer, course, 0, T0 + 10_000);
-    await readyForExam(leaver, course, T0);
-    await takeTry(leaver, course, 10, T0 + 10_000);
+    const course = await buildLearnerCourse({ db, key: "stats-delete" });
+    const stayer = (await newLearner({ db, id: "stats-stayer" })) as Actor & { kind: "user" };
+    const leaver = (await newLearner({ db, id: "stats-leaver" })) as Actor & { kind: "user" };
+    await readyForExam({ actor: stayer, course, now: T0 });
+    await takeTry({ actor: stayer, course, right: 0, now: T0 + 10_000 });
+    await readyForExam({ actor: leaver, course, now: T0 });
+    await takeTry({ actor: leaver, course, right: 10, now: T0 + 10_000 });
     expect((await getStatsOverview({ db, actorId: "author-1" })).totals).toMatchObject({ learners: 2, lessonCompletions: 6, closedTries: 2, passRatePercent: 50, passedLearners: 1 });
 
     await deleteAccount({ db, actor: { ...leaver, signedInAt: T0 }, requestId: null, now: T0 + 60_000, afterCommit: () => {} });

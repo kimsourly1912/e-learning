@@ -18,9 +18,9 @@ describe("player pages", () => {
   });
 
   it("make a move between the player and any other page a full load", () => {
-    expect(crossesPlayerBoundary("/courses/sql/joins", "/learn/sql/0190a1b2-0000-7000-8000-000000000000")).toBe(true);
-    expect(crossesPlayerBoundary("/learn/sql/0190a1b2-0000-7000-8000-000000000000", "/courses/sql/joins")).toBe(true);
-    expect(crossesPlayerBoundary("/learn/sql/a", "/learn/sql/exam")).toBe(false);
-    expect(crossesPlayerBoundary("/courses/sql/joins", "/courses/sql/basics")).toBe(false);
+    expect(crossesPlayerBoundary({ from: "/courses/sql/joins", to: "/learn/sql/0190a1b2-0000-7000-8000-000000000000" })).toBe(true);
+    expect(crossesPlayerBoundary({ from: "/learn/sql/0190a1b2-0000-7000-8000-000000000000", to: "/courses/sql/joins" })).toBe(true);
+    expect(crossesPlayerBoundary({ from: "/learn/sql/a", to: "/learn/sql/exam" })).toBe(false);
+    expect(crossesPlayerBoundary({ from: "/courses/sql/joins", to: "/courses/sql/basics" })).toBe(false);
   });
 });

@@ -67,7 +67,11 @@ export async function withStoredFile<T>(options: WithStoredFileOptions<T>) {
     return await write();
   } catch (error) {
     await files.delete(key).catch((deleteError: unknown) => {
-      logError("could not delete an upload after its save failed", deleteError, { requestId, key });
+      logError({
+        message: "could not delete an upload after its save failed",
+        error: deleteError,
+        fields: { requestId, key },
+      });
     });
     throw error;
   }
@@ -199,7 +203,7 @@ export async function deleteUnsavedUploads(options: DeleteUnsavedUploadsOptions)
       owned.imageKeys.push(...markdownImageKeys({ lessonId: row.id, markdown: row.documentBody }));
       owners.lessons.set(row.id, owned);
     }
-    return candidates.filter((file) => !isFileKeySaved(file.key, file.parsed, owners)).map((file) => file.key);
+    return candidates.filter((file) => !isFileKeySaved({ key: file.key, parsed: file.parsed, owners })).map((file) => file.key);
   }
 
   async function pickGoneUpdateTrees(page: StoredFileInfo[]) {

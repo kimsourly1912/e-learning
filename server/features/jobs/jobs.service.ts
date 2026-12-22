@@ -47,7 +47,7 @@ export async function runJob(options: RunJobOptions): Promise<RunJobResult> {
     });
   } catch (error) {
     if (isBatchGuardError(error)) {
-      logInfo("job skipped", { job: name, runKey });
+      logInfo({ message: "job skipped", fields: { job: name, runKey } });
       return { status: "skipped" };
     }
     throw error;
@@ -61,7 +61,7 @@ export async function runJob(options: RunJobOptions): Promise<RunJobResult> {
       db,
       steps: [{ statement: jobFailedStatement({ db, name, now: Date.now(), claimedLockUntil, error: message }) }],
     });
-    logError("job failed", error, { job: name, runKey });
+    logError({ message: "job failed", error, fields: { job: name, runKey } });
     throw error;
   }
 

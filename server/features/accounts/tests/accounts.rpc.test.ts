@@ -18,13 +18,19 @@ beforeEach(async () => {
   ({ db } = await createTestDb());
 });
 
-function call(path: string, actor: Actor) {
+interface CallOptions {
+  path: string;
+  actor: Actor;
+}
+
+function call(options: CallOptions) {
+  const { path, actor } = options;
   return callRpc({ handler, context: testContext({ db, actor }), path });
 }
 
 describe("account.delete", () => {
   it("refuses a visitor", async () => {
-    expect(await call("account/delete", { kind: "visitor" })).toMatchObject({ status: 401, body: { code: "UNAUTHENTICATED" } });
+    expect(await call({ path: "account/delete", actor: { kind: "visitor" } })).toMatchObject({ status: 401, body: { code: "UNAUTHENTICATED" } });
   });
 
   it("deletes the caller's own account, never one named in the input", async () => {
@@ -40,15 +46,18 @@ describe("account.delete", () => {
   it("asks a session older than 24 hours to sign in again", async () => {
     await insertTestUser({ db, id: "rpc-stale" });
     const actor: Actor = { kind: "user", userId: "rpc-stale", emailVerified: true, isAdmin: false, isAuthor: false, signedInAt: Date.now() - 25 * 60 * 60 * 1000 };
-    expect(await call("account/delete", actor)).toMatchObject({ status: 403, body: { code: "REAUTH_REQUIRED" } });
+    expect(await call({ path: "account/delete", actor })).toMatchObject({ status: 403, body: { code: "REAUTH_REQUIRED" } });
   });
 });
 
 describe("stats.overview", () => {
   it("is the author's only", async () => {
-    expect(await call("stats/overview", { kind: "visitor" })).toMatchObject({ status: 401 });
-    expect(await call("stats/overview", { kind: "user", userId: "rpc-learner", emailVerified: true, isAdmin: false, isAuthor: false })).toMatchObject({ status: 403, body: { code: "FORBIDDEN" } });
+    expect(await call({ path: "stats/overview", actor: { kind: "visitor" } })).toMatchObject({ status: 401 });
+    expect(await call({
+      path: "stats/overview",
+      actor: { kind: "user", userId: "rpc-learner", emailVerified: true, isAdmin: false, isAuthor: false },
+    })).toMatchObject({ status: 403, body: { code: "FORBIDDEN" } });
     const author: Actor = { kind: "user", userId: "rpc-author", emailVerified: true, isAdmin: false, isAuthor: true };
-    expect(await call("stats/overview", author)).toMatchObject({ status: 200, body: { courses: [] } });
+    expect(await call({ path: "stats/overview", actor: author })).toMatchObject({ status: 200, body: { courses: [] } });
   });
 });

@@ -30,7 +30,13 @@ describe.each(drivers)("runBatch guards on $name", ({ open }) => {
     await db.insert(jobRuns).values({ name: "a" });
   });
 
-  function setLockStatement(name: string, lockUntil: number) {
+  interface SetLockStatementOptions {
+    name: string;
+    lockUntil: number;
+  }
+
+  function setLockStatement(options: SetLockStatementOptions) {
+    const { name, lockUntil } = options;
     return db.update(jobRuns).set({ lockUntil }).where(eq(jobRuns.name, name));
   }
 
@@ -40,7 +46,7 @@ describe.each(drivers)("runBatch guards on $name", ({ open }) => {
   }
 
   it("commits when every guard holds", async () => {
-    await runBatch({ db, steps: [{ statement: setLockStatement("a", 10), expectRows: 1 }] });
+    await runBatch({ db, steps: [{ statement: setLockStatement({ name: "a", lockUntil: 10 }), expectRows: 1 }] });
     expect(await lockOf("a")).toBe(10);
   });
 
@@ -48,9 +54,9 @@ describe.each(drivers)("runBatch guards on $name", ({ open }) => {
     const run = runBatch({
       db,
       steps: [
-        { statement: setLockStatement("a", 10), expectRows: 1 },
+        { statement: setLockStatement({ name: "a", lockUntil: 10 }), expectRows: 1 },
         // Matches no row, so the guard after it fails and the first update is undone.
-        { statement: setLockStatement("missing", 20), expectRows: 1 },
+        { statement: setLockStatement({ name: "missing", lockUntil: 20 }), expectRows: 1 },
       ],
     });
     await expect(run).rejects.toSatisfy(isBatchGuardError);
@@ -58,14 +64,14 @@ describe.each(drivers)("runBatch guards on $name", ({ open }) => {
   });
 
   it("checks zero-row expectations too", async () => {
-    await runBatch({ db, steps: [{ statement: setLockStatement("missing", 20), expectRows: 0 }] });
-    const run = runBatch({ db, steps: [{ statement: setLockStatement("a", 20), expectRows: 0 }] });
+    await runBatch({ db, steps: [{ statement: setLockStatement({ name: "missing", lockUntil: 20 }), expectRows: 0 }] });
+    const run = runBatch({ db, steps: [{ statement: setLockStatement({ name: "a", lockUntil: 20 }), expectRows: 0 }] });
     await expect(run).rejects.toSatisfy(isBatchGuardError);
     expect(await lockOf("a")).toBeNull();
   });
 
   it("a step without expectRows is not guarded", async () => {
-    await runBatch({ db, steps: [{ statement: setLockStatement("missing", 20) }] });
+    await runBatch({ db, steps: [{ statement: setLockStatement({ name: "missing", lockUntil: 20 }) }] });
   });
 
   it("other errors are not reported as guard failures", async () => {
@@ -74,7 +80,7 @@ describe.each(drivers)("runBatch guards on $name", ({ open }) => {
   });
 
   it("the batch_guard view keeps no rows", async () => {
-    await runBatch({ db, steps: [{ statement: setLockStatement("a", 10), expectRows: 1 }] });
+    await runBatch({ db, steps: [{ statement: setLockStatement({ name: "a", lockUntil: 10 }), expectRows: 1 }] });
     const rows = await db.all(sql`SELECT * FROM batch_guard`);
     expect(rows).toHaveLength(1); // the view's single constant row, nothing inserted
   });
@@ -83,13 +89,13 @@ describe.each(drivers)("runBatch guards on $name", ({ open }) => {
 describe("guardStatement", () => {
   it("has no bound parameters (drizzle's D1 batch crashes on raw statements with them)", async () => {
     const { db } = await createTestDb();
-    expect(guardStatement(db, 1).getQuery().params).toEqual([]);
+    expect(guardStatement({ db, expectRows: 1 }).getQuery().params).toEqual([]);
   });
 
   it("refuses a count that is not a whole number", async () => {
     const { db } = await createTestDb();
-    expect(() => guardStatement(db, 1.5)).toThrow();
-    expect(() => guardStatement(db, -1)).toThrow();
+    expect(() => guardStatement({ db, expectRows: 1.5 })).toThrow();
+    expect(() => guardStatement({ db, expectRows: -1 })).toThrow();
   });
 });
 

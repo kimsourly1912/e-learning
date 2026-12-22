@@ -30,7 +30,13 @@ afterAll(async () => {
   await dispose();
 });
 
-async function count(table: typeof sections | typeof lessons | typeof questions, courseId: string) {
+interface CountOptions {
+  table: typeof sections | typeof lessons | typeof questions;
+  courseId: string;
+}
+
+async function count(options: CountOptions) {
+  const { table, courseId } = options;
   const row = await db.select({ n: sql<number>`count(*)` }).from(table).where(eq(table.courseId, courseId)).get();
   return row?.n ?? 0;
 }
@@ -54,9 +60,9 @@ describe("course import on local D1", () => {
     console.info(`largest import on local D1: ${elapsed} ms, zip ${bytes.byteLength} bytes`);
 
     expect(await db.select({ status: courses.status }).from(courses).where(eq(courses.id, courseId)).get()).toEqual({ status: "draft" });
-    expect(await count(sections, courseId)).toBe(COURSE_FILE_LIMITS.sections);
-    expect(await count(lessons, courseId)).toBe(COURSE_FILE_LIMITS.lessons);
-    expect(await count(questions, courseId)).toBe(COURSE_FILE_LIMITS.questions);
+    expect(await count({ table: sections, courseId })).toBe(COURSE_FILE_LIMITS.sections);
+    expect(await count({ table: lessons, courseId })).toBe(COURSE_FILE_LIMITS.lessons);
+    expect(await count({ table: questions, courseId })).toBe(COURSE_FILE_LIMITS.questions);
     expect(files.files.size).toBe(COURSE_FILE_LIMITS.imageUses);
     // A request has 30 s of CPU on Workers Paid; the import's wall time here includes Miniflare's round trips.
     expect(elapsed).toBeLessThan(30_000);

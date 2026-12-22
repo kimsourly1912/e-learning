@@ -19,8 +19,14 @@ export type UserActor = Extract<Actor, { kind: "user" }>;
 /** The author's id, as in AUTHOR. */
 export const AUTHOR_ID = "author-1";
 
-export async function newLearner(db: Db, id: string) {
-  return (await newLearnerActor(db, id)) as UserActor;
+interface NewLearnerOptions {
+  db: Db;
+  id: string;
+}
+
+export async function newLearner(options: NewLearnerOptions) {
+  const { db, id } = options;
+  return (await newLearnerActor({ db, id })) as UserActor;
 }
 
 export interface PassCourseOptions {
@@ -35,11 +41,11 @@ export interface PassCourseOptions {
 /** Finishes the lessons, passes the exam and returns the certificate it issued. */
 export async function passCourse(options: PassCourseOptions) {
   const { db, learner, course, name, now } = options;
-  await finishLessons(db, { actor: learner, course, now });
+  await finishLessons({ db, actor: learner, course, now });
   const profile = await getMyProfile({ db, userId: learner.userId, now });
-  if (profile.certificateName === null) await setCertificateName(db, { userId: learner.userId, name, now });
+  if (profile.certificateName === null) await setCertificateName({ db, userId: learner.userId, name, now });
   const started = await startExam({ db, actor: learner, courseId: course.courseId, now });
-  await answerTry(db, { actor: learner, view: started, right: 10, now: now + 1000 });
+  await answerTry({ db, actor: learner, view: started, right: 10, now: now + 1000 });
   await submitExam({ db, actor: learner, input: { courseId: course.courseId, tryId: started.openTry!.id }, now: now + 2000 });
   const [row] = await db.select().from(certificates).where(eq(certificates.courseId, course.courseId)).all();
   if (!row) throw new Error("the pass issued no certificate");
@@ -58,7 +64,7 @@ export interface IssueCertificateOptions {
 /** A new learner and course: the learner passes it and gets a certificate. */
 export async function issueCertificate(options: IssueCertificateOptions) {
   const { db, key, userId, name = "Dara Sok", now = T0 } = options;
-  const { course, learner } = await newExamLearner(db, { key, userId });
+  const { course, learner } = await newExamLearner({ db, key, userId });
   const certificate = await passCourse({ db, learner: learner as UserActor, course, name, now });
   return { course, learner: learner as UserActor, certificate };
 }
@@ -66,7 +72,7 @@ export async function issueCertificate(options: IssueCertificateOptions) {
 /** A second course for a learner who already has a certificate. */
 export async function passAnotherCourse(options: { db: Db; learner: PassCourseOptions["learner"]; key: string; now: number }) {
   const { db, learner, key, now } = options;
-  const course = await buildLearnerCourse(db, { key });
+  const course = await buildLearnerCourse({ db, key });
   const certificate = await passCourse({ db, learner, course, name: "unused", now });
   return { course, certificate };
 }

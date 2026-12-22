@@ -255,15 +255,28 @@ export const COMPARED_FIELDS = {
   questions: [...QUESTION_PAIR.content, ...QUESTION_PAIR.placement],
 } as const;
 
-function column(table: SQLiteTable, key: string) {
+interface ColumnOptions {
+  table: SQLiteTable;
+  key: string;
+}
+
+function column(options: ColumnOptions) {
+  const { table, key } = options;
   const found = getTableColumns(table)[key];
   if (!found) throw new Error(`no column ${key}`);
   return found;
 }
 
+interface DiffersOptions {
+  pair: ContentPair;
+  keys: string[];
+  other: SQLiteTable;
+}
+
 /** `a is not b` for each column, joined by or: null-safe "differs". */
-function differs(pair: ContentPair, keys: string[], other: SQLiteTable) {
-  return sql.join(keys.map((key) => sql`${column(other, key)} is not ${column(pair.live, key)}`), sql` or `);
+function differs(options: DiffersOptions) {
+  const { pair, keys, other } = options;
+  return sql.join(keys.map((key) => sql`${column({ table: other, key })} is not ${column({ table: pair.live, key })}`), sql` or `);
 }
 
 /**
@@ -276,13 +289,13 @@ function applyTableStatements(options: { db: Db; pair: ContentPair; courseId: st
   const { db, pair, courseId, now } = options;
   const live = pair.live;
   const update = pair.update;
-  const liveId = column(live, "id");
-  const updateId = column(update, "id");
-  const liveCourse = column(live, "courseId");
-  const liveRemoved = column(live, "removedAt");
-  const liveVersion = column(live, "version");
+  const liveId = column({ table: live, key: "id" });
+  const updateId = column({ table: update, key: "id" });
+  const liveCourse = column({ table: live, key: "courseId" });
+  const liveRemoved = column({ table: live, key: "removedAt" });
+  const liveVersion = column({ table: live, key: "version" });
   const sameRow = sql`${updateId} = ${liveId}`;
-  const fromUpdate = (key: string) => sql`(select ${column(update, key)} from ${update} where ${sameRow})`;
+  const fromUpdate = (key: string) => sql`(select ${column({ table: update, key })} from ${update} where ${sameRow})`;
 
   const insert = db.insert(live as typeof sections).select(selectSql({
     db,
@@ -292,13 +305,17 @@ function applyTableStatements(options: { db: Db; pair: ContentPair; courseId: st
       values: { removedAt: sql`null`, version: sql`1`, createdAt: sql`${now}`, updatedAt: sql`${now}` },
     }),
     from: update,
-    where: and(eq(column(update, "courseId"), courseId), sql`not exists (select 1 from ${live} where ${liveId} = ${updateId})`),
+    where: and(eq(column({ table: update, key: "courseId" }), courseId), sql`not exists (select 1 from ${live} where ${liveId} = ${updateId})`),
   }));
 
   const keys = [...pair.content, ...pair.placement];
   const set: Record<string, SQL> = {};
   for (const key of keys) set[key] = fromUpdate(key);
-  const contentChanged = sql`exists (select 1 from ${update} where ${sameRow} and (${differs(pair, pair.content, update)}))`;
+  const contentChanged = sql`exists (select 1 from ${update} where ${sameRow} and (${differs({
+    pair,
+    keys: pair.content,
+    other: update,
+  })}))`;
   set.version = sql`case when ${contentChanged} then ${liveVersion} + 1 else ${liveVersion} end`;
   set.updatedAt = sql`${now}`;
   const change = db
@@ -307,7 +324,7 @@ function applyTableStatements(options: { db: Db; pair: ContentPair; courseId: st
     .where(and(
       eq(liveCourse, courseId),
       isNull(liveRemoved),
-      sql`exists (select 1 from ${update} where ${sameRow} and (${differs(pair, keys, update)}))`,
+      sql`exists (select 1 from ${update} where ${sameRow} and (${differs({ pair, keys, other: update })}))`,
     ));
 
   const remove = db

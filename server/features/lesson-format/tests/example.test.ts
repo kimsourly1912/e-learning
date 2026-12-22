@@ -12,12 +12,18 @@ import { parseDocumentMarkdown } from "#shared/documents/markdown";
 
 const EXAMPLE = readFileSync(resolve(import.meta.dirname, "../../../../public/lesson-format/example.md"), "utf8");
 
-function tags(nodes: unknown[], out = new Set<string>()) {
+interface TagsOptions {
+  nodes: unknown[];
+  out?: Set<string>;
+}
+
+function tags(options: TagsOptions) {
+  const { nodes, out = new Set<string>() } = options;
   for (const node of nodes) {
     if (!Array.isArray(node)) continue;
     const [tag, , ...children] = node as [string, unknown, ...unknown[]];
     out.add(tag);
-    tags(children, out);
+    tags({ nodes: children, out });
   }
   return out;
 }
@@ -29,7 +35,7 @@ describe("the example lesson file", () => {
 
   it("uses every element of the catalog (# is written as ##, so h1 is the one left out)", async () => {
     const { body } = await parseLessonFile({ text: EXAMPLE });
-    const used = tags((await parseDocumentMarkdown(body)).nodes);
+    const used = tags({ nodes: (await parseDocumentMarkdown(body)).nodes });
     const missing = [...DOCUMENT_ELEMENTS.keys()].filter((tag) => tag !== "h1" && !used.has(tag));
     expect(missing).toEqual([]);
   });

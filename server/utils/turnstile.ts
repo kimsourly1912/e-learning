@@ -22,8 +22,12 @@ export function createTurnstileVerifier(options: TurnstileVerifierOptions) {
 
   return async function verifyTurnstile(token: string) {
     if (secretKey === "") {
-      logError("turnstile secret is missing", new Error("NUXT_TURNSTILE_SECRET_KEY is not set"), { requestId });
-      throw sharedError("UNAVAILABLE");
+      logError({
+        message: "turnstile secret is missing",
+        error: new Error("NUXT_TURNSTILE_SECRET_KEY is not set"),
+        fields: { requestId },
+      });
+      throw sharedError({ code: "UNAVAILABLE" });
     }
     try {
       const response = await fetcher(VERIFY_URL, {
@@ -36,8 +40,8 @@ export function createTurnstileVerifier(options: TurnstileVerifierOptions) {
       const result: unknown = await response.json();
       return typeof result === "object" && result !== null && "success" in result && result.success === true;
     } catch (error) {
-      logError("turnstile check failed", error, { requestId });
-      throw sharedError("UNAVAILABLE");
+      logError({ message: "turnstile check failed", error, fields: { requestId } });
+      throw sharedError({ code: "UNAVAILABLE" });
     }
   };
 }

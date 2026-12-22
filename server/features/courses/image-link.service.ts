@@ -33,13 +33,13 @@ async function openLink(options: { url: URL; fetchLink: FetchLink; signal: Abort
 export async function readImageLink(options: ReadImageLinkOptions) {
   const { url: link, fetchLink = (url, init) => fetch(url, init) } = options;
   const signal = AbortSignal.timeout(TIME_LIMIT_MS);
-  let url = publicImageUrl(link);
+  let url = publicImageUrl({ link });
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
     if (!url) throw imageLinkNotAllowedError();
     const response = await openLink({ url, fetchLink, signal });
     if (REDIRECTS.has(response.status)) {
       await response.body?.cancel().catch(() => {});
-      url = publicImageUrl(response.headers.get("location") ?? "", url);
+      url = publicImageUrl({ link: response.headers.get("location") ?? "", base: url });
       continue;
     }
     if (response.status !== 200) {

@@ -43,7 +43,14 @@ function clientFor(actor: Actor) {
   return createORPCClient<ContractRouterClient<typeof contract>>(link);
 }
 
-async function learner(id: string, nickname: string, emailVerified = true): Promise<Actor> {
+interface LearnerOptions {
+  id: string;
+  nickname: string;
+  emailVerified?: boolean;
+}
+
+async function learner(options: LearnerOptions): Promise<Actor> {
+  const { id, nickname, emailVerified = true } = options;
   await insertTestUser({ db, id, emailVerified });
   await getMyProfile({ db, userId: id, now: Date.now() });
   await db.update(profiles).set({ nickname }).where(eq(profiles.userId, id));
@@ -61,22 +68,22 @@ describe("leaderboard procedures", () => {
 
 describe("report procedures", () => {
   it("report.create needs a verified email; a visitor is 401; the input is only a nickname", async () => {
-    await learner("rpc-bad", "RudeName");
+    await learner({ id: "rpc-bad", nickname: "RudeName" });
     const asVisitor = await callRpc({ handler, context: testContext({ db }), path: "report/create", input: { nickname: "RudeName" } });
     expect([asVisitor.status, asVisitor.body.code]).toEqual([401, "UNAUTHENTICATED"]);
-    const unverified = await learner("rpc-new", "NewName", false);
+    const unverified = await learner({ id: "rpc-new", nickname: "NewName", emailVerified: false });
     const early = await callRpc({ handler, context: testContext({ db, actor: unverified }), path: "report/create", input: { nickname: "RudeName" } });
     expect([early.status, early.body.code]).toEqual([403, "EMAIL_NOT_VERIFIED"]);
 
-    const reporter = await learner("rpc-reporter", "Reporter");
+    const reporter = await learner({ id: "rpc-reporter", nickname: "Reporter" });
     const sneaky = await callRpc({ handler, context: testContext({ db, actor: reporter }), path: "report/create", input: { nickname: "RudeName", reporterUserId: "rpc-bad" } });
     expect([sneaky.status, sneaky.body.code]).toEqual([400, "VALIDATION_FAILED"]);
     expect(await clientFor(reporter).report.create({ nickname: "  rudename " })).toEqual({ reported: true });
   });
 
   it("only the admin lists and resolves reports: a learner and an author get 403", async () => {
-    await learner("rpc-bad-2", "RudeTwo");
-    const reporter = await learner("rpc-reporter-2", "ReporterTwo");
+    await learner({ id: "rpc-bad-2", nickname: "RudeTwo" });
+    const reporter = await learner({ id: "rpc-reporter-2", nickname: "ReporterTwo" });
     await clientFor(reporter).report.create({ nickname: "RudeTwo" });
     for (const actor of [reporter, AUTHOR]) {
       for (const path of ["report/listOpen", "report/resolve"]) {

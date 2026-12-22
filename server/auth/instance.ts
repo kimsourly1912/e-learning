@@ -36,7 +36,7 @@ async function queueEmail(payload: EmailPayload) {
   const scope = authRequestScope.getStore();
   if (!scope) return;
   const delivery = deliverOutbox({ db, senders: outboxSenders, now, ids: [id] }).catch((error: unknown) => {
-    logError("after-commit outbox delivery failed", error, { requestId: scope.requestId });
+    logError({ message: "after-commit outbox delivery failed", error, fields: { requestId: scope.requestId } });
   });
   scope.waitUntil(delivery);
 }

@@ -34,9 +34,9 @@ export default defineNitroPlugin((nitroApp) => {
     const path = cleanPath(event.path);
     if (isAdPage(path) && adsenseClient(useRuntimeConfig(event).public.adsenseClient)) {
       const nonce = createNonce();
-      html.head = html.head.map((part) => addNonce(part, nonce));
-      html.bodyPrepend = html.bodyPrepend.map((part) => addNonce(part, nonce));
-      html.bodyAppend = html.bodyAppend.map((part) => addNonce(part, nonce));
+      html.head = html.head.map((part) => addNonce({ fragment: part, nonce }));
+      html.bodyPrepend = html.bodyPrepend.map((part) => addNonce({ fragment: part, nonce }));
+      html.bodyAppend = html.bodyAppend.map((part) => addNonce({ fragment: part, nonce }));
       setResponseHeader(event, "content-security-policy", adPageCsp({ nonce }));
       // The visitor's own browser may keep the page its minute (decision 0023), but no shared cache (an office or ISP
       // proxy) may hand this page, and so this nonce, to other people.

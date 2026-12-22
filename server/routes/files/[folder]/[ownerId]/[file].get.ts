@@ -25,7 +25,13 @@ const files = createBlobFileStore();
 // that long). A private cover (a draft or an
 // unpublished course) is only ever its owner's, so their browser keeps it a year. Lesson PDFs and images stay an
 // hour: a learner who loses access to the course should lose the cached copy soon too.
-function fileCacheControl(stored: StoredFile, folder: string | undefined) {
+interface FileCacheControlOptions {
+  stored: StoredFile;
+  folder: string | undefined;
+}
+
+function fileCacheControl(options: FileCacheControlOptions) {
+  const { stored, folder } = options;
   if (stored.isPublic) return "public, max-age=3600";
   if (folder === FILE_FOLDERS.cover) return "private, max-age=31536000, immutable";
   return "private, max-age=3600";
@@ -44,23 +50,28 @@ export default defineEventHandler(async (event) => {
     if (!stored?.isPublic) {
       const actor = await getActor(event);
       access = await fileAccess({ db, actor, stored });
-      if (access === "unauthenticated") return sendApiError(event, { status: 401, code: "UNAUTHENTICATED", message: "Sign in first" });
-      if (access === "forbidden") return sendApiError(event, { status: 403, code: "FORBIDDEN", message: "Not allowed" });
+      if (access === "unauthenticated") return sendApiError({
+        event,
+        status: 401,
+        code: "UNAUTHENTICATED",
+        message: "Sign in first",
+      });
+      if (access === "forbidden") return sendApiError({ event, status: 403, code: "FORBIDDEN", message: "Not allowed" });
     }
 
     // Another author's file falls through to the same 404 as a missing one.
     const object = stored && access === "allow" ? await files.get(stored.key) : null;
-    if (!stored || !object) return sendApiError(event, { status: 404, code: "NOT_FOUND", message: "File not found" });
+    if (!stored || !object) return sendApiError({ event, status: 404, code: "NOT_FOUND", message: "File not found" });
 
     setResponseHeaders(event, {
       "content-type": stored.kind.contentType,
       "content-length": object.size,
-      "cache-control": fileCacheControl(stored, getRouterParam(event, "folder")),
+      "cache-control": fileCacheControl({ stored, folder: getRouterParam(event, "folder") }),
       "content-disposition": stored.kind.extension === "pdf" ? "attachment; filename=\"lesson.pdf\"" : "inline",
     });
     return object.stream();
   } catch (error) {
-    logError("file read failed", error, { requestId: event.context.requestId });
-    return sendApiError(event, { status: 500, code: "INTERNAL", message: "Internal error" });
+    logError({ message: "file read failed", error, fields: { requestId: event.context.requestId } });
+    return sendApiError({ event, status: 500, code: "INTERNAL", message: "Internal error" });
   }
 });

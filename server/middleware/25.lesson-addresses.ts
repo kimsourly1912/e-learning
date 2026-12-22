@@ -25,6 +25,6 @@ export default defineEventHandler(async (event) => {
     setResponseHeader(event, "cache-control", redirect.cacheControl);
     return sendRedirect(event, redirect.location, redirect.status);
   } catch (error) {
-    logError("lesson address lookup failed", error, { requestId: event.context.requestId });
+    logError({ message: "lesson address lookup failed", error, fields: { requestId: event.context.requestId } });
   }
 });

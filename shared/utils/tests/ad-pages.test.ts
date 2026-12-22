@@ -34,13 +34,13 @@ describe("ad pages", () => {
   });
 
   it("make a move between an ad page and any other page a full page load", () => {
-    expect(crossesAdBoundary("/courses/a", "/my-learning")).toBe(true);
-    expect(crossesAdBoundary("/leaderboard", "/")).toBe(true);
-    expect(crossesAdBoundary("/", "/courses/a")).toBe(false);
-    expect(crossesAdBoundary("/my-learning", "/leaderboard")).toBe(false);
+    expect(crossesAdBoundary({ from: "/courses/a", to: "/my-learning" })).toBe(true);
+    expect(crossesAdBoundary({ from: "/leaderboard", to: "/" })).toBe(true);
+    expect(crossesAdBoundary({ from: "/", to: "/courses/a" })).toBe(false);
+    expect(crossesAdBoundary({ from: "/my-learning", to: "/leaderboard" })).toBe(false);
     // M16: the public lesson page and the player are on opposite sides.
-    expect(crossesAdBoundary("/courses/a/notes", "/learn/a/0190a1b2-0000-7000-8000-000000000000")).toBe(true);
-    expect(crossesAdBoundary("/courses/a", "/courses/a/notes")).toBe(false);
+    expect(crossesAdBoundary({ from: "/courses/a/notes", to: "/learn/a/0190a1b2-0000-7000-8000-000000000000" })).toBe(true);
+    expect(crossesAdBoundary({ from: "/courses/a", to: "/courses/a/notes" })).toBe(false);
   });
 
   it("load a new document when ads are on and the move crosses the boundary, never on the first load", () => {

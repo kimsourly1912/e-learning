@@ -31,14 +31,16 @@ async function detailsOf(courseId: string) {
 describe("publish rules", () => {
   it("refuses a pool of 19 questions at 10 per try, and publishes at 20", async () => {
     const context = authorContext(db);
-    const course = await buildPublishableCourse(db, { poolSize: 19 });
+    const course = await buildPublishableCourse({ db, poolSize: 19 });
     const before = await getCourseView({ db, actorId: "author-1", id: course.courseId });
     expect(before).toMatchObject({ examPoolSize: 19, examPoolMinimum: 20, publishProblems: ["EXAM_POOL_TOO_SMALL"] });
 
     const refused = await errorOf(publishCourse({ ...context, input: { id: course.courseId, expectedVersion: course.version } }));
     expect(refused).toMatchObject({ code: "COURSE_NOT_READY", status: 409, data: { problems: ["EXAM_POOL_TOO_SMALL"] } });
 
-    await createQuestion({ ...context, input: { pool: "exam", sectionId: course.sectionId, question: singleChoice(20) } });
+    await createQuestion({ ...context, input: { pool: "exam", sectionId: course.sectionId, question: singleChoice({
+      n: 20,
+    }) } });
     const published = await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: course.version } });
     expect(published).toMatchObject({ status: "published", publishedAt: NOW, publishProblems: [] });
     const [event] = await db.select().from(auditEvents).where(eq(auditEvents.action, "course.publish")).all();
@@ -60,7 +62,7 @@ describe("publish rules", () => {
 
   it("publishes a course with the exam off and no exam questions (M21)", async () => {
     const context = authorContext(db);
-    const course = await buildPublishableCourse(db, { poolSize: 0, examEnabled: false });
+    const course = await buildPublishableCourse({ db, poolSize: 0, examEnabled: false });
     expect(await getCourseView({ db, actorId: "author-1", id: course.courseId })).toMatchObject({ examEnabled: false, examPoolSize: 0, publishProblems: [] });
     const published = await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: course.version } });
     expect(published).toMatchObject({ status: "published", examEnabled: false });
@@ -68,14 +70,17 @@ describe("publish rules", () => {
 
   it("a quiz lesson without questions blocks publishing until it has one", async () => {
     const context = authorContext(db);
-    const course = await buildPublishableCourse(db);
+    const course = await buildPublishableCourse({ db });
     const quiz = await createLesson({ ...context, input: { type: "quiz", sectionId: course.sectionId, title: "Check", durationSeconds: 120 } });
     const view = await getCourseView({ db, actorId: "author-1", id: course.courseId });
     expect(view.publishProblems).toEqual(["QUIZ_WITHOUT_QUESTIONS"]);
     expect(view.sections[0]?.lessons.find((lesson) => lesson.id === quiz.id)?.questionCount).toBe(0);
     expect(await errorOf(publishCourse({ ...context, input: { id: course.courseId, expectedVersion: view.version } }))).toMatchObject({ code: "COURSE_NOT_READY" });
 
-    await createQuestion({ ...context, input: { pool: "lesson", lessonId: quiz.id, question: singleChoice(1, "Because.") } });
+    await createQuestion({ ...context, input: { pool: "lesson", lessonId: quiz.id, question: singleChoice({
+      n: 1,
+      explanation: "Because.",
+    }) } });
     const ready = await getCourseView({ db, actorId: "author-1", id: course.courseId });
     expect(ready.publishProblems).toEqual([]);
     expect(ready.sections[0]?.lessons.find((lesson) => lesson.id === quiz.id)?.questionCount).toBe(1);
@@ -83,10 +88,10 @@ describe("publish rules", () => {
 
   it("exam questions in a removed section don't count toward the pool", async () => {
     const context = authorContext(db);
-    const course = await buildPublishableCourse(db, { poolSize: 19 });
+    const course = await buildPublishableCourse({ db, poolSize: 19 });
     const withSecond = await createSection({ ...context, input: { courseId: course.courseId, title: "Extra" } });
     const extra = withSecond.sections[1]!;
-    await createQuestion({ ...context, input: { pool: "exam", sectionId: extra.id, question: singleChoice(99) } });
+    await createQuestion({ ...context, input: { pool: "exam", sectionId: extra.id, question: singleChoice({ n: 99 }) } });
     expect((await getCourseView({ db, actorId: "author-1", id: course.courseId })).examPoolSize).toBe(20);
     await db.run(sql`update sections set removed_at = ${NOW} where id = ${extra.id}`);
     expect((await getCourseView({ db, actorId: "author-1", id: course.courseId })).examPoolSize).toBe(19);
@@ -96,7 +101,7 @@ describe("publish rules", () => {
 describe("course states", () => {
   it("draft -> published -> unpublished -> published, never back to draft; first publish time kept", async () => {
     const context = authorContext(db);
-    const course = await buildPublishableCourse(db);
+    const course = await buildPublishableCourse({ db });
     const published = await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: course.version } });
     const unpublished = await unpublishCourse({ ...context, input: { id: course.courseId, expectedVersion: published.version } });
     expect(unpublished.status).toBe("unpublished");
@@ -110,7 +115,7 @@ describe("course states", () => {
 
   it("a wrong state change gives 409 INVALID_STATE", async () => {
     const context = authorContext(db);
-    const course = await buildPublishableCourse(db);
+    const course = await buildPublishableCourse({ db });
     const draftUnpublish = await errorOf(unpublishCourse({ ...context, input: { id: course.courseId, expectedVersion: course.version } }));
     expect(draftUnpublish).toMatchObject({ code: "INVALID_STATE", status: 409 });
 
@@ -125,7 +130,7 @@ describe("course states", () => {
 
   it("a stale version gets 409 VERSION_CONFLICT, and a missing course 404", async () => {
     const context = authorContext(db);
-    const course = await buildPublishableCourse(db);
+    const course = await buildPublishableCourse({ db });
     const stale = await errorOf(publishCourse({ ...context, input: { id: course.courseId, expectedVersion: course.version - 1 } }));
     expect(stale).toMatchObject({ code: "VERSION_CONFLICT", data: { currentVersion: course.version } });
     const missing = await errorOf(publishCourse({ ...context, input: { id: "0190a000-0000-7000-8000-000000000000", expectedVersion: 1 } }));
@@ -146,7 +151,7 @@ describe("the exam pool once published (M23: inside an update the rules are free
 
   it("an update may shrink the pool and raise the number per try; publishing it is refused until the pool fits", async () => {
     const context = authorContext(db);
-    const course = await buildPublishableCourse(db);
+    const course = await buildPublishableCourse({ db });
     await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: course.version } });
     await startUpdate(course.courseId);
 
@@ -158,14 +163,16 @@ describe("the exam pool once published (M23: inside an update the rules are free
     expect(await getPublicCourse({ db, id: course.courseId })).toMatchObject({ title: "Intro to SQL" });
     expect((await db.select().from(questions).where(eq(questions.id, course.questionIds[0]!)).get())?.removedAt).toBeNull();
 
-    for (let n = 21; n <= 23; n += 1) await createQuestion({ ...context, input: { pool: "exam", sectionId: course.sectionId, question: singleChoice(n) } });
+    for (let n = 21; n <= 23; n += 1) await createQuestion({ ...context, input: { pool: "exam", sectionId: course.sectionId, question: singleChoice({
+      n,
+    }) } });
     const live = await publishUpdate(course.courseId);
     expect(live).toMatchObject({ examQuestionsPerTry: 11, examPoolSize: 22, update: null });
   });
 
   it("with the exam off, an update publishes with any pool (M21)", async () => {
     const context = authorContext(db);
-    const course = await buildPublishableCourse(db, { examEnabled: false });
+    const course = await buildPublishableCourse({ db, examEnabled: false });
     await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: course.version } });
     await startUpdate(course.courseId);
     await removeQuestion({ ...context, input: { id: course.questionIds[0]!, expectedVersion: 1 } });
@@ -175,7 +182,7 @@ describe("the exam pool once published (M23: inside an update the rules are free
 
   it("turning the exam on in an update needs the pool at publish; off is always allowed", async () => {
     const context = authorContext(db);
-    const course = await buildPublishableCourse(db, { poolSize: 19, examEnabled: false });
+    const course = await buildPublishableCourse({ db, poolSize: 19, examEnabled: false });
     await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: course.version } });
     await startUpdate(course.courseId);
     const on = await updateCourse({ ...context, input: { ...(await detailsOf(course.courseId)), examEnabled: true } });
@@ -184,7 +191,9 @@ describe("the exam pool once published (M23: inside an update the rules are free
     expect(events.map((event) => JSON.parse(event.metadataJson))).toContainEqual({ examEnabled: true, update: true });
     expect(await errorOf(publishUpdate(course.courseId))).toMatchObject({ code: "COURSE_NOT_READY" });
 
-    await createQuestion({ ...context, input: { pool: "exam", sectionId: course.sectionId, question: singleChoice(20) } });
+    await createQuestion({ ...context, input: { pool: "exam", sectionId: course.sectionId, question: singleChoice({
+      n: 20,
+    }) } });
     expect(await publishUpdate(course.courseId)).toMatchObject({ examEnabled: true, examPoolSize: 20 });
 
     await startUpdate(course.courseId);
@@ -201,13 +210,13 @@ describe("the exam pool once published (M23: inside an update the rules are free
 
   it("a lesson or section removed in an update is soft-removed at publish with its questions", async () => {
     const context = authorContext(db);
-    const course = await buildPublishableCourse(db, { poolSize: 20 });
+    const course = await buildPublishableCourse({ db, poolSize: 20 });
     const quiz = await createLesson({ ...context, input: { type: "quiz", sectionId: course.sectionId, title: "Check", durationSeconds: 60 } });
-    await createQuestion({ ...context, input: { pool: "lesson", lessonId: quiz.id, question: singleChoice(1) } });
+    await createQuestion({ ...context, input: { pool: "lesson", lessonId: quiz.id, question: singleChoice({ n: 1 }) } });
     const other = await createSection({ ...context, input: { courseId: course.courseId, title: "Later" } });
     const later = other.sections[1]!;
     await createLesson({ ...context, input: { type: "video", sectionId: later.id, title: "More", durationSeconds: 60, video: { source: "youtube", ref: "dQw4w9WgXcQ" } } });
-    await createQuestion({ ...context, input: { pool: "exam", sectionId: later.id, question: singleChoice(30) } });
+    await createQuestion({ ...context, input: { pool: "exam", sectionId: later.id, question: singleChoice({ n: 30 }) } });
     const view = await getCourseView({ db, actorId: "author-1", id: course.courseId });
     await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: view.version } });
 
@@ -228,12 +237,16 @@ describe("renaming once public (decision 0054; through an update since M23)", ()
 
   it("a published course can be renamed, also after an unpublish; its hidden slug follows the title and its id stays", async () => {
     const context = authorContext(db);
-    const course = await buildPublishableCourse(db);
+    const course = await buildPublishableCourse({ db });
     const published = await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: course.version } });
     expect(published.slug).toBe("intro-to-sql");
 
-    await changeLiveCourse(db, course.courseId, async () => {
+    await changeLiveCourse({
+      db,
+      courseId: course.courseId,
+      change: async () => {
       await updateCourse({ ...context, input: { ...(await detailsOf(course.courseId)), title: "Brand new name!" } });
+    },
     });
     const renamed = await getCourseView({ db, actorId: "author-1", id: course.courseId });
     expect(renamed).toMatchObject({ id: course.courseId, title: "Brand new name!", slug: "brand-new-name", status: "published", version: published.version + 1 });
@@ -241,15 +254,19 @@ describe("renaming once public (decision 0054; through an update since M23)", ()
     expect(await getPublicCourse({ db, id: course.courseId })).toMatchObject({ title: "Brand new name!" });
 
     const unpublished = await unpublishCourse({ ...context, input: { id: course.courseId, expectedVersion: renamed.version } });
-    await changeLiveCourse(db, course.courseId, async () => {
+    await changeLiveCourse({
+      db,
+      courseId: course.courseId,
+      change: async () => {
       await updateCourse({ ...context, input: { ...(await detailsOf(course.courseId)), title: "មេរៀន" } });
+    },
     });
     expect(await getCourseView({ db, actorId: "author-1", id: course.courseId })).toMatchObject({ title: "មេរៀន", slug: "course", status: "unpublished", version: unpublished.version + 1 });
   });
 
   it("a rename with a stale expectedVersion still gets 409 VERSION_CONFLICT and saves nothing", async () => {
     const context = authorContext(db);
-    const course = await buildPublishableCourse(db);
+    const course = await buildPublishableCourse({ db });
     const published = await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: course.version } });
     const started = await startCourseUpdate({ ...context, input: { courseId: course.courseId, expectedVersion: published.version } });
     const stale = { ...(await detailsOf(course.courseId)), expectedVersion: started.version - 1, title: "Too late" };
@@ -259,14 +276,18 @@ describe("renaming once public (decision 0054; through an update since M23)", ()
 
   it("a lesson of a published course can be renamed; a stale rename gets 409", async () => {
     const context = authorContext(db);
-    const course = await buildPublishableCourse(db);
+    const course = await buildPublishableCourse({ db });
     await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: course.version } });
     const before = await getLesson({ db, actorId: "author-1", id: course.documentId });
     const input = { id: before.id, expectedVersion: before.version, title: "Reading, renamed", durationSeconds: before.durationSeconds };
-    await changeLiveCourse(db, course.courseId, async () => {
+    await changeLiveCourse({
+      db,
+      courseId: course.courseId,
+      change: async () => {
       const renamed = await updateLesson({ ...context, files: noFiles, input });
       expect(renamed).toMatchObject({ id: before.id, title: "Reading, renamed", slug: "reading-renamed", version: before.version + 1 });
       expect(await errorOf(updateLesson({ ...context, files: noFiles, input: { ...input, title: "Stale" } }))).toMatchObject({ code: "VERSION_CONFLICT", status: 409 });
+    },
     });
     // Published with the same id and the version one on (the update's edit), as the learner sees it.
     expect(await getLesson({ db, actorId: "author-1", id: before.id })).toMatchObject({ title: "Reading, renamed", version: before.version + 1 });

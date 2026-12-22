@@ -121,7 +121,13 @@ export function findLesson(options: { db: Db; target: ContentTarget; id: string 
   return db.select(lessonFields(target)).from(target.lessons).where(eq(target.lessons.id, id)).get();
 }
 
-function nextSortOrder(target: ContentTarget, sectionId: string) {
+interface NextSortOrderOptions {
+  target: ContentTarget;
+  sectionId: string;
+}
+
+function nextSortOrder(options: NextSortOrderOptions) {
+  const { target, sectionId } = options;
   const table = target.lessons;
   return sql<number>`(select coalesce(max(${table.sortOrder}) + 1, 0) from ${table} where ${table.sectionId} = ${sectionId})`;
 }
@@ -164,7 +170,7 @@ export function insertLessonStatement(options: InsertLessonOptions) {
     videoRef,
     documentBody,
     pdfKey,
-    sortOrder: nextSortOrder(target, sectionId),
+    sortOrder: nextSortOrder({ target, sectionId }),
     createdAt: now,
     updatedAt: now,
   });
@@ -210,7 +216,10 @@ export function updateLessonStatement(options: UpdateLessonOptions) {
   const { db, target, id, expectedVersion, changes, now } = options;
   const table = target.lessons;
   const { moveToSectionId, ...fields } = changes;
-  const move = moveToSectionId === undefined ? {} : { sectionId: moveToSectionId, sortOrder: nextSortOrder(target, moveToSectionId) };
+  const move = moveToSectionId === undefined ? {} : { sectionId: moveToSectionId, sortOrder: nextSortOrder({
+    target,
+    sectionId: moveToSectionId,
+  }) };
   const slug = fields.title === undefined ? {} : { slug: hiddenSlugFromTitle({ title: fields.title, fallback: "lesson" }) };
   return db
     .update(table)

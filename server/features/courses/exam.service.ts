@@ -40,20 +40,26 @@ export async function drawExamQuestions(options: DrawExamQuestionsOptions): Prom
   const pool = await listExamPoolForDraw({ db, courseId });
   if (pool.length < count) return null;
   return shuffle(pool).slice(0, count).map((row) => {
-    const content = parseQuestionContent(row.type, row.contentJson);
+    const content = parseQuestionContent({ type: row.type, contentJson: row.contentJson });
     // Parsing the key here makes a broken row fail the start (500), not the grading at the end of the try.
-    parseAnswerKey(row.type, row.answerKeyJson);
+    parseAnswerKey({ type: row.type, answerKeyJson: row.answerKeyJson });
     if (row.sectionId === null) throw new Error("an exam question without a section");
     return {
       questionId: row.id,
       sectionId: row.sectionId,
-      contentJson: JSON.stringify({ prompt: row.prompt, ...shuffleContent(content, shuffle) }),
+      contentJson: JSON.stringify({ prompt: row.prompt, ...shuffleContent({ content, shuffle }) }),
       answerKeyJson: row.answerKeyJson,
     };
   });
 }
 
-function shuffleContent(content: QuestionContent, shuffle: <T>(items: readonly T[]) => T[]): QuestionContent {
+interface ShuffleContentOptions {
+  content: QuestionContent;
+  shuffle: <T>(items: readonly T[]) => T[];
+}
+
+function shuffleContent(options: ShuffleContentOptions): QuestionContent {
+  const { content, shuffle } = options;
   switch (content.type) {
     case "single":
     case "multi":
@@ -75,7 +81,7 @@ const copiedHead = v.object({ type: v.picklist(QUESTION_TYPES), prompt: v.string
 /** Reads a copied question's content: its type, prompt and lists, in the stored (shuffled) order. Never a key. */
 export function parseCopiedQuestion(contentJson: string): CopiedQuestion {
   const { type, prompt } = v.parse(copiedHead, JSON.parse(contentJson));
-  return { ...parseQuestionContent(type, contentJson), prompt };
+  return { ...parseQuestionContent({ type, contentJson }), prompt };
 }
 
 /** One copied question of a try with the learner's latest saved answer (JSON, or null for a blank). */
@@ -93,7 +99,7 @@ export interface CopiedAnswer {
 export function gradeCopiedAnswers(rows: readonly CopiedAnswer[]): boolean[] {
   return rows.map((row) => {
     const { type } = v.parse(copiedHead, JSON.parse(row.contentJson));
-    const key = parseAnswerKey(type, row.answerKeyJson);
+    const key = parseAnswerKey({ type, answerKeyJson: row.answerKeyJson });
     if (row.answerJson === null) return false;
     const answer = v.safeParse(quizAnswerSchema, JSON.parse(row.answerJson));
     return answer.success && isAnswerCorrect({ key, answer: answer.output });

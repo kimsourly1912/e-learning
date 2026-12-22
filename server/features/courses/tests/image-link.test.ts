@@ -12,7 +12,7 @@ import { authorContext, buildCourse, errorOf, PNG_BYTES } from "./fixtures";
 
 describe("which links the server opens", () => {
   it.each(["https://example.com/a.png", "https://images.example.co.uk/a?b=c", "https://example.com:443/a.png"])("opens %s", (link) => {
-    expect(publicImageUrl(link)).not.toBeNull();
+    expect(publicImageUrl({ link })).not.toBeNull();
   });
 
   it.each([
@@ -34,7 +34,7 @@ describe("which links the server opens", () => {
     "https://[::1]/a.png",
     "not a link",
   ])("never opens %s", (link) => {
-    expect(publicImageUrl(link)).toBeNull();
+    expect(publicImageUrl({ link })).toBeNull();
   });
 });
 
@@ -44,8 +44,14 @@ describe("lesson.addImageFromLink", () => {
     ({ db } = await createAuthorTestDb());
   });
 
-  async function add(answers: (Response | Error)[], url = "https://example.com/a.png") {
-    const { documentId, videoId } = await buildCourse(db);
+  interface AddOptions {
+    answers: (Response | Error)[];
+    url?: string;
+  }
+
+  async function add(options: AddOptions) {
+    const { answers, url = "https://example.com/a.png" } = options;
+    const { documentId, videoId } = await buildCourse({ db });
     const memory = createMemoryFileStore();
     const fetchLink = vi.fn(async () => {
       const answer = answers.shift();
@@ -58,19 +64,23 @@ describe("lesson.addImageFromLink", () => {
   const redirect = (location: string) => new Response(null, { status: 302, headers: { location } });
 
   it("stores the picture as this lesson's own, whatever type the site claims", async () => {
-    const { documentId, fetchLink, run } = await add([redirect("/b.png"), new Response(PNG_BYTES, { headers: { "content-type": "text/html" } })]);
+    const { documentId, fetchLink, run } = await add({
+      answers: [redirect("/b.png"), new Response(PNG_BYTES, { headers: { "content-type": "text/html" } })],
+    });
     expect((await run()).src).toMatch(new RegExp(`^/files/lesson-images/${documentId}/[0-9a-f-]{36}\\.png$`));
     expect(fetchLink).toHaveBeenLastCalledWith("https://example.com/b.png", expect.objectContaining({ redirect: "manual" }));
   });
 
   it("checks a redirect like the link itself", async () => {
-    const { fetchLink, run } = await add([redirect("https://169.254.169.254/latest"), new Response(PNG_BYTES)]);
+    const { fetchLink, run } = await add({
+      answers: [redirect("https://169.254.169.254/latest"), new Response(PNG_BYTES)],
+    });
     expect(await errorOf(run())).toMatchObject({ code: "IMAGE_LINK_NOT_ALLOWED", status: 400 });
     expect(fetchLink).toHaveBeenCalledTimes(1);
   });
 
   it("stops after three redirects", async () => {
-    const { fetchLink, run } = await add(Array.from({ length: 9 }, () => redirect("/again")));
+    const { fetchLink, run } = await add({ answers: Array.from({ length: 9 }, () => redirect("/again")) });
     expect(await errorOf(run())).toMatchObject({ code: "IMAGE_LINK_UNREACHABLE" });
     expect(fetchLink).toHaveBeenCalledTimes(4);
   });
@@ -82,12 +92,12 @@ describe("lesson.addImageFromLink", () => {
     ["a missing page", () => new Response("no", { status: 404 }), "IMAGE_LINK_UNREACHABLE"],
     ["no answer", () => new Error("timeout"), "IMAGE_LINK_UNREACHABLE"],
   ])("refuses %s", async (_name, answer, code) => {
-    const { run } = await add([answer()]);
+    const { run } = await add({ answers: [answer()] });
     expect(await errorOf(run())).toMatchObject({ code, status: 400 });
   });
 
   it("opens nothing for a lesson that isn't a document", async () => {
-    const { videoId, fetchLink, run } = await add([new Response(PNG_BYTES)]);
+    const { videoId, fetchLink, run } = await add({ answers: [new Response(PNG_BYTES)] });
     expect(await errorOf(run(videoId))).toMatchObject({ code: "LESSON_FIELDS_DONT_FIT" });
     expect(fetchLink).not.toHaveBeenCalled();
   });

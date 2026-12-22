@@ -40,7 +40,7 @@ describe("sections", () => {
 
   it("a stale version gets 409 VERSION_CONFLICT", async () => {
     const context = authorContext(db);
-    const { sectionId } = await buildCourse(db);
+    const { sectionId } = await buildCourse({ db });
     await updateSection({ ...context, input: { id: sectionId, expectedVersion: 1, title: "New" } });
     const error = await errorOf(updateSection({ ...context, input: { id: sectionId, expectedVersion: 1, title: "Old tab" } }));
     expect(error).toMatchObject({ code: "VERSION_CONFLICT", data: { currentVersion: 2 } });
@@ -70,7 +70,7 @@ describe("sections", () => {
 
   it("removes a section with its lessons by deleting them while no learner used them", async () => {
     const context = authorContext(db);
-    const { courseId, sectionId } = await buildCourse(db);
+    const { courseId, sectionId } = await buildCourse({ db });
     const view = await removeSection({ ...context, input: { id: sectionId, expectedVersion: 1 } });
     expect(view.sections).toEqual([]);
     expect(await db.select().from(sections).all()).toHaveLength(0);
@@ -81,7 +81,7 @@ describe("sections", () => {
 
   it("soft-removes the section and its lessons once a learner row points at one of them", async () => {
     const context = authorContext(db);
-    const { courseId, sectionId, videoId, documentId } = await buildCourse(db);
+    const { courseId, sectionId, videoId, documentId } = await buildCourse({ db });
     await addLearnerRowFor(videoId);
 
     const view = await removeSection({ ...context, input: { id: sectionId, expectedVersion: 1 } });
@@ -106,7 +106,7 @@ describe("arrangeOutline", () => {
   /** Two sections: Basics (video, document) and More (empty). */
   async function twoSections() {
     const context = authorContext(db);
-    const built = await buildCourse(db);
+    const built = await buildCourse({ db });
     const view = await createSection({ ...context, input: { courseId: built.courseId, title: "More" } });
     return { context, ...built, moreId: view.sections[1]!.id, view };
   }
@@ -163,7 +163,7 @@ describe("arrangeOutline", () => {
 
   it("refuses lists that are not exactly the live sections and lessons", async () => {
     const { context, courseId, sectionId, moreId, videoId, documentId, view } = await twoSections();
-    const other = await buildCourse(db, "other-course");
+    const other = await buildCourse({ db, title: "other-course" });
     const missing = "0190a000-0000-7000-8000-000000000000";
     const wrongOutlines = [
       [{ id: sectionId, lessonIds: [videoId, documentId] }],

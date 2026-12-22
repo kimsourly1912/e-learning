@@ -12,6 +12,6 @@ if (!keyPath || !backupPath || !outPath) {
 }
 
 const privateKey = await importPrivateKey(readFileSync(keyPath, "utf8"));
-const sql = await decryptBackup(new Uint8Array(readFileSync(backupPath)), privateKey);
+const sql = await decryptBackup({ input: new Uint8Array(readFileSync(backupPath)), privateKey });
 writeFileSync(outPath, sql, { mode: 0o600 });
 console.log(`Wrote ${outPath} (${sql.length} bytes). It holds personal data: delete it when the restore is done.`);

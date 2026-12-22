@@ -62,7 +62,7 @@ export async function createReport(options: CreateReportOptions) {
       }],
     });
   } catch (error) {
-    if (isUniqueViolation(error, "nickname_reports.")) throw alreadyReportedError();
+    if (isUniqueViolation({ error, indexName: "nickname_reports." })) throw alreadyReportedError();
     throw error;
   }
   return { reported: true as const };
@@ -73,7 +73,7 @@ export async function listOpenReports(options: { db: Db }): Promise<OpenReportsV
   const { db } = options;
   const groups = await listOpenReportGroups({ db, limit: QUEUE_LIMIT });
   const profiles = await getBoardProfiles({ db, userIds: [...new Set(groups.map((group) => group.reportedUserId))] });
-  return { reports: toOpenReports(groups, profiles) };
+  return { reports: toOpenReports({ groups, profiles }) };
 }
 
 export interface ResolveReportOptions {

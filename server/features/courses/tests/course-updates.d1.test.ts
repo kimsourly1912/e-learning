@@ -30,7 +30,7 @@ afterAll(async () => {
 });
 
 async function publishedCourse(key: string) {
-  const built = await buildPublishableCourse(db, { key });
+  const built = await buildPublishableCourse({ db, key });
   const live = await publishCourse({ ...authorContext(db), input: { id: built.courseId, expectedVersion: built.version } });
   return { ...built, liveVersion: live.version };
 }
@@ -46,7 +46,9 @@ describe("course updates on local D1", () => {
     const started = await startCourseUpdate({ ...context, input: { courseId: course.courseId, expectedVersion: course.liveVersion } });
     // The copy itself moved the version: one bump per copied row (1 section, 2 lessons, 20 questions) on top of 1.
     expect(started.version).toBe(1 + 1 + 2 + 20);
-    await createQuestion({ ...context, input: { pool: "exam", sectionId: course.sectionId, question: singleChoice(50) } });
+    await createQuestion({ ...context, input: { pool: "exam", sectionId: course.sectionId, question: singleChoice({
+      n: 50,
+    }) } });
     expect(await updateVersion(course.courseId)).toBeGreaterThan(started.version);
 
     const refused = await errorOf(runBatch({ db, steps: [{ statement: db.update(lessons).set({ title: "x" }).where(eq(lessons.id, course.videoId)) }] }));

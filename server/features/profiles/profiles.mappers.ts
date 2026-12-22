@@ -9,8 +9,14 @@ export function toAvatarId(value: string): AvatarId {
   return (AVATAR_IDS as readonly string[]).includes(value) ? (value as AvatarId) : DEFAULT_AVATAR_ID;
 }
 
+interface ToProfileViewOptions {
+  row: ProfileRow;
+  now: number;
+}
+
 /** What the learner sees of their own profile. */
-export function toProfileView(row: ProfileRow, now: number): ProfileView {
+export function toProfileView(options: ToProfileViewOptions): ProfileView {
+  const { row, now } = options;
   return {
     nickname: row.nickname,
     avatarId: toAvatarId(row.avatarId),

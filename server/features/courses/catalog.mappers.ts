@@ -45,7 +45,13 @@ export interface PublicCourseParts {
 
 type Outline = ReturnType<typeof buildOutline>;
 
-function toPublicSections(courseId: string, outline: Outline) {
+interface ToPublicSectionsOptions {
+  courseId: string;
+  outline: Outline;
+}
+
+function toPublicSections(options: ToPublicSectionsOptions) {
+  const { courseId, outline } = options;
   return outline.sections.map((section) => ({
     title: section.title,
     lessons: section.lessons.map((lesson) => ({
@@ -73,7 +79,7 @@ export function toPublicCourseView(parts: PublicCourseParts): PublicCourseView {
     estimatedSeconds: outline.estimatedSeconds,
     firstLessonId: outline.firstLessonId,
     examEnabled: course.examEnabled,
-    sections: toPublicSections(course.id, outline),
+    sections: toPublicSections({ courseId: course.id, outline }),
   };
 }
 
@@ -87,7 +93,7 @@ export interface PublicLessonPageParts {
 /** A document lesson's public page: the same for everyone, nothing about the caller. */
 export function toPublicLessonPageView(parts: PublicLessonPageParts): PublicLessonPageView {
   const { course, outline, lesson, document } = parts;
-  const sections = toPublicSections(course.id, outline);
+  const sections = toPublicSections({ courseId: course.id, outline });
   const flat = sections.flatMap((section) => section.lessons);
   const index = flat.findIndex((item) => item.id === lesson.id);
   const neighbour = (item: (typeof flat)[number] | undefined) => (item ? { title: item.title, type: item.type, href: item.href } : null);
@@ -97,7 +103,7 @@ export function toPublicLessonPageView(parts: PublicLessonPageParts): PublicLess
       id: lesson.id,
       title: lesson.title,
       durationSeconds: lesson.durationSeconds,
-      description: lesson.description.trim() || documentSnippet(document),
+      description: lesson.description.trim() || documentSnippet({ tree: document }),
       hasPdf: lesson.hasPdf,
       document,
     },

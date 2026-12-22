@@ -18,10 +18,10 @@ const policy: PolicyCheck = POLICIES["lessonFormat.check"];
 
 export default defineEventHandler(async (event) => {
   // The session is never read: the policy is asked for a visitor, so the answer is the same for everyone.
-  if (policy(VISITOR) !== "allow") return sendApiError(event, { status: 403, code: "FORBIDDEN", message: "Not allowed" });
+  if (policy(VISITOR) !== "allow") return sendApiError({ event, status: 403, code: "FORBIDDEN", message: "Not allowed" });
 
   const refuse = (error: { status: number; code: string; message: string }) =>
-    sendApiError(event, { status: error.status, code: error.code, message: error.message });
+    sendApiError({ event, status: error.status, code: error.code, message: error.message });
   if (declaredTooLarge(getRequestHeader(event, "content-length"))) return refuse(tooLarge());
   const bytes = await readLimitedBody({ body: toWebRequest(event).body, maxBytes: CHECK_MAX_BYTES });
   if (bytes === "too_large") return refuse(tooLarge());
@@ -35,7 +35,7 @@ export default defineEventHandler(async (event) => {
     return JSON.stringify(result);
   } catch (error) {
     if (isAppError(error) && error.status < 500) return refuse(error);
-    logError("lesson format check failed", error, { requestId: event.context.requestId });
-    return sendApiError(event, { status: 500, code: "INTERNAL", message: "Internal error" });
+    logError({ message: "lesson format check failed", error, fields: { requestId: event.context.requestId } });
+    return sendApiError({ event, status: 500, code: "INTERNAL", message: "Internal error" });
   }
 });

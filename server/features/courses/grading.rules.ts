@@ -7,7 +7,13 @@ import type { AnswerKey } from "./questions.rules";
 // type or an id the question doesn't have is wrong too. The final exam (M10) grades its copied keys with the same
 // functions.
 
-function sameSet(a: readonly string[], b: readonly string[]) {
+interface SameSetOptions {
+  a: readonly string[];
+  b: readonly string[];
+}
+
+function sameSet(options: SameSetOptions) {
+  const { a, b } = options;
   const left = new Set(a);
   const right = new Set(b);
   return left.size === right.size && [...left].every((id) => right.has(id));
@@ -22,7 +28,7 @@ export function isAnswerCorrect(options: { key: AnswerKey; answer: QuizAnswer | 
       return answer.type === "single" && key.correct.length === 1 && key.correct[0] === answer.choiceId;
     case "multi":
       // Every right choice and nothing else.
-      return answer.type === "multi" && key.correct.length > 0 && sameSet(key.correct, answer.choiceIds);
+      return answer.type === "multi" && key.correct.length > 0 && sameSet({ a: key.correct, b: answer.choiceIds });
     case "true_false":
       return answer.type === "true_false" && answer.value === key.correct;
     case "fill_blank": {

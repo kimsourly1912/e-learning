@@ -35,8 +35,14 @@ export function documentTreeKey(options: { lessonId: string; version: number; up
   return `${folder}/${lessonId}/${version}.f${DOCUMENT_TREE_FORMAT}.json`;
 }
 
+interface IsOwnLessonImageOptions {
+  src: unknown;
+  lessonId: string;
+}
+
 /** An image may only show a file uploaded for this lesson: /files/lesson-images/<lessonId>/<uuid>.<ext>. */
-export function isOwnLessonImage(src: unknown, lessonId: string) {
+export function isOwnLessonImage(options: IsOwnLessonImageOptions) {
+  const { src, lessonId } = options;
   if (typeof src !== "string") return false;
   const prefix = `/files/${FILE_FOLDERS.lessonImage}/${lessonId}/`;
   return src.startsWith(prefix) && IMAGE_FILE_PATTERN.test(src.slice(prefix.length));
@@ -89,7 +95,14 @@ export const DOCUMENT_SNIPPET_MAX = 155;
 /** Elements whose text isn't prose: code, diagrams and embeds never become the snippet. */
 const NOT_PROSE = new Set(["pre", "code-group", "video-embed"]);
 
-function collectText(nodes: readonly DocumentTreeNode[], inParagraph: boolean, out: { paragraphs: string[]; other: string[] }) {
+interface CollectTextOptions {
+  nodes: readonly DocumentTreeNode[];
+  inParagraph: boolean;
+  out: { paragraphs: string[]; other: string[] };
+}
+
+function collectText(options: CollectTextOptions) {
+  const { nodes, inParagraph, out } = options;
   for (const node of nodes) {
     if (typeof node === "string") {
       (inParagraph ? out.paragraphs : out.other).push(node);
@@ -97,19 +110,25 @@ function collectText(nodes: readonly DocumentTreeNode[], inParagraph: boolean, o
     }
     const [tag, , ...children] = node;
     if (NOT_PROSE.has(tag)) continue;
-    collectText(children, inParagraph || tag === "p", out);
+    collectText({ nodes: children, inParagraph: inParagraph || tag === "p", out });
     // Block boundaries become spaces, so words of two paragraphs never run together.
     (inParagraph ? out.paragraphs : out.other).push(" ");
   }
+}
+
+interface DocumentSnippetOptions {
+  tree: DocumentTree;
+  max?: number;
 }
 
 /**
  * The search snippet of a lesson without a description: the text of its paragraphs (else of any prose), spaces
  * collapsed, cut at a word to at most `max` characters with "…" when longer. Pure; reads the render tree only.
  */
-export function documentSnippet(tree: DocumentTree, max = DOCUMENT_SNIPPET_MAX) {
+export function documentSnippet(options: DocumentSnippetOptions) {
+  const { tree, max = DOCUMENT_SNIPPET_MAX } = options;
   const out = { paragraphs: [] as string[], other: [] as string[] };
-  collectText(tree.nodes, false, out);
+  collectText({ nodes: tree.nodes, inParagraph: false, out });
   const clean = (parts: string[]) => parts.join("").replace(/\s+/g, " ").trim();
   const text = clean(out.paragraphs) || clean(out.other);
   if (text.length <= max) return text;

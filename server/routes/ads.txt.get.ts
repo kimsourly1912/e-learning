@@ -8,7 +8,7 @@ import { adsenseClient, adsTxt } from "#server/utils/site-config";
 // root's ads.txt points to. Not found until NUXT_PUBLIC_ADSENSE_CLIENT is set.
 export default defineEventHandler((event) => {
   const client = adsenseClient(useRuntimeConfig(event).public.adsenseClient);
-  if (!client) return sendApiError(event, { status: 404, code: "NOT_FOUND", message: "No ads.txt" });
+  if (!client) return sendApiError({ event, status: 404, code: "NOT_FOUND", message: "No ads.txt" });
   setResponseHeader(event, "content-type", "text/plain; charset=utf-8");
   setResponseHeader(event, "cache-control", "public, max-age=3600");
   return adsTxt(client);

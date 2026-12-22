@@ -4,7 +4,14 @@ import type { DocumentBlock } from "./types";
 
 // Comark components: `::name{props}` blocks. Each is drawn by its own component on the lesson page.
 
-function callout(id: string, label: string, icon: string): DocumentBlock {
+interface CalloutOptions {
+  id: string;
+  label: string;
+  icon: string;
+}
+
+function callout(options: CalloutOptions): DocumentBlock {
+  const { id, label, icon } = options;
   return {
     id,
     label,
@@ -15,17 +22,20 @@ function callout(id: string, label: string, icon: string): DocumentBlock {
 }
 
 export const COMPONENT_BLOCKS: readonly DocumentBlock[] = [
-  callout("note", "Note", "i-lucide-info"),
-  callout("tip", "Tip", "i-lucide-lightbulb"),
-  callout("warning", "Warning", "i-lucide-triangle-alert"),
-  callout("caution", "Caution", "i-lucide-octagon-alert"),
+  callout({ id: "note", label: "Note", icon: "i-lucide-info" }),
+  callout({ id: "tip", label: "Tip", icon: "i-lucide-lightbulb" }),
+  callout({ id: "warning", label: "Warning", icon: "i-lucide-triangle-alert" }),
+  callout({ id: "caution", label: "Caution", icon: "i-lucide-octagon-alert" }),
   {
     id: "tabs",
     label: "Tabs",
     kind: "component",
     elements: [
       { tag: "tabs", node: "tabs", children: ["tabs-item"], noText: true },
-      { tag: "tabs-item", node: "tabsItem", parents: ["tabs"], required: ["label"], props: { label: textProp("Tab label", 40) } },
+      { tag: "tabs-item", node: "tabsItem", parents: ["tabs"], required: ["label"], props: { label: textProp({
+        label: "Tab label",
+        max: 40,
+      }) } },
     ],
     insert: {
       group: "layout",
@@ -79,7 +89,7 @@ export const COMPONENT_BLOCKS: readonly DocumentBlock[] = [
     id: "prompt",
     label: "Prompt",
     kind: "component",
-    elements: [{ tag: "prompt", node: "prompt", props: { description: textProp("Description", 120) } }],
+    elements: [{ tag: "prompt", node: "prompt", props: { description: textProp({ label: "Description", max: 120 }) } }],
     insert: {
       group: "code",
       icon: "i-lucide-terminal",
@@ -91,7 +101,7 @@ export const COMPONENT_BLOCKS: readonly DocumentBlock[] = [
     id: "collapsible",
     label: "Collapsible",
     kind: "component",
-    elements: [{ tag: "collapsible", node: "collapsible", props: { name: textProp("Name", 40) } }],
+    elements: [{ tag: "collapsible", node: "collapsible", props: { name: textProp({ label: "Name", max: 40 }) } }],
     insert: {
       group: "layout",
       icon: "i-lucide-chevrons-up-down",
@@ -113,7 +123,7 @@ export const COMPONENT_BLOCKS: readonly DocumentBlock[] = [
         props: {
           provider: { label: "Provider", schema: v.picklist(VIDEO_PROVIDERS) },
           id: videoIdProp,
-          title: textProp("Title", 120),
+          title: textProp({ label: "Title", max: 120 }),
         },
       },
     ],

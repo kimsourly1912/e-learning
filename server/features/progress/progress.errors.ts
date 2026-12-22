@@ -8,12 +8,16 @@ import { appError } from "#server/utils/errors";
  * saved. The player just sends its next beat.
  */
 export function progressChangedError() {
-  return appError("PROGRESS_CHANGED", { status: 409, message: "Progress changed in another tab; it will save with the next update" });
+  return appError({
+    code: "PROGRESS_CHANGED",
+    status: 409,
+    message: "Progress changed in another tab; it will save with the next update",
+  });
 }
 
 /** The document lesson has no PDF (or the file is gone). */
 export function pdfNotFoundError() {
-  return appError("PDF_NOT_FOUND", { status: 404, message: "This lesson has no PDF" });
+  return appError({ code: "PDF_NOT_FOUND", status: 404, message: "This lesson has no PDF" });
 }
 
 /**
@@ -21,5 +25,9 @@ export function pdfNotFoundError() {
  * graded. Nothing was saved; the page reloads the quiz.
  */
 export function quizChangedError() {
-  return appError("QUIZ_CHANGED", { status: 409, message: "This quiz was updated. Reload it to see the latest questions." });
+  return appError({
+    code: "QUIZ_CHANGED",
+    status: 409,
+    message: "This quiz was updated. Reload it to see the latest questions.",
+  });
 }

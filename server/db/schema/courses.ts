@@ -108,7 +108,13 @@ function sectionColumns() {
 
 type SectionColumns = ReturnType<typeof sectionColumns>;
 
-function sectionChecks(prefix: string, table: { [K in keyof SectionColumns]: SQLiteColumn }) {
+interface SectionChecksOptions {
+  prefix: string;
+  table: { [K in keyof SectionColumns]: SQLiteColumn };
+}
+
+function sectionChecks(options: SectionChecksOptions) {
+  const { prefix, table } = options;
   return [
     check(`${prefix}_title_length`, sql`length(trim(${table.title})) between 1 and 120`),
     check(`${prefix}_version`, sql`${table.version} >= 1`),
@@ -146,7 +152,13 @@ function lessonColumns() {
 
 type LessonColumns = ReturnType<typeof lessonColumns>;
 
-function lessonChecks(prefix: string, table: { [K in keyof LessonColumns]: SQLiteColumn }) {
+interface LessonChecksOptions {
+  prefix: string;
+  table: { [K in keyof LessonColumns]: SQLiteColumn };
+}
+
+function lessonChecks(options: LessonChecksOptions) {
+  const { prefix, table } = options;
   return [
     check(`${prefix}_type`, sql`${table.type} in ('video', 'document', 'quiz')`),
     check(`${prefix}_title_length`, sql`length(trim(${table.title})) between 1 and 120`),
@@ -198,7 +210,13 @@ function questionColumns() {
 
 type QuestionColumns = ReturnType<typeof questionColumns>;
 
-function questionChecks(prefix: string, table: { [K in keyof QuestionColumns]: SQLiteColumn }) {
+interface QuestionChecksOptions {
+  prefix: string;
+  table: { [K in keyof QuestionColumns]: SQLiteColumn };
+}
+
+function questionChecks(options: QuestionChecksOptions) {
+  const { prefix, table } = options;
   return [
     check(`${prefix}_pool`, sql`${table.pool} in ('lesson', 'exam')`),
     // Each kind points at exactly its own parent.
@@ -229,7 +247,7 @@ export const sections = sqliteTable(
     removedAt: integer("removed_at"),
   },
   (table) => [
-    ...sectionChecks("sections", table),
+    ...sectionChecks({ prefix: "sections", table }),
     // Target of the lessons' two-column key: a lesson's section must be in the lesson's course.
     unique("sections_course_id_unique").on(table.courseId, table.id),
     index("sections_course_sort_idx").on(table.courseId, table.sortOrder).where(sql`${table.removedAt} is null`),
@@ -249,7 +267,7 @@ export const lessons = sqliteTable(
       columns: [table.courseId, table.sectionId],
       foreignColumns: [sections.courseId, sections.id],
     }).onDelete("cascade"),
-    ...lessonChecks("lessons", table),
+    ...lessonChecks({ prefix: "lessons", table }),
     // Target of the questions' two-column key.
     unique("lessons_course_id_unique").on(table.courseId, table.id),
     index("lessons_section_sort_idx").on(table.sectionId, table.sortOrder).where(sql`${table.removedAt} is null`),
@@ -276,7 +294,7 @@ export const questions = sqliteTable(
       columns: [table.courseId, table.sectionId],
       foreignColumns: [sections.courseId, sections.id],
     }).onDelete("cascade"),
-    ...questionChecks("questions", table),
+    ...questionChecks({ prefix: "questions", table }),
     index("questions_lesson_idx").on(table.lessonId, table.sortOrder).where(sql`${table.removedAt} is null`),
     index("questions_exam_pool_idx")
       .on(table.courseId, table.sectionId)
@@ -338,7 +356,7 @@ export const updateSections = sqliteTable(
       .references(() => courseUpdates.courseId, { onDelete: "cascade" }),
   },
   (table) => [
-    ...sectionChecks("update_sections", table),
+    ...sectionChecks({ prefix: "update_sections", table }),
     unique("update_sections_course_id_unique").on(table.courseId, table.id),
     index("update_sections_course_sort_idx").on(table.courseId, table.sortOrder),
   ],
@@ -353,7 +371,7 @@ export const updateLessons = sqliteTable(
       columns: [table.courseId, table.sectionId],
       foreignColumns: [updateSections.courseId, updateSections.id],
     }).onDelete("cascade"),
-    ...lessonChecks("update_lessons", table),
+    ...lessonChecks({ prefix: "update_lessons", table }),
     unique("update_lessons_course_id_unique").on(table.courseId, table.id),
     index("update_lessons_section_sort_idx").on(table.sectionId, table.sortOrder),
     index("update_lessons_course_idx").on(table.courseId),
@@ -374,7 +392,7 @@ export const updateQuestions = sqliteTable(
       columns: [table.courseId, table.sectionId],
       foreignColumns: [updateSections.courseId, updateSections.id],
     }).onDelete("cascade"),
-    ...questionChecks("update_questions", table),
+    ...questionChecks({ prefix: "update_questions", table }),
     index("update_questions_lesson_idx").on(table.lessonId, table.sortOrder),
     index("update_questions_exam_pool_idx").on(table.courseId, table.sectionId).where(sql`${table.pool} = 'exam'`),
   ],

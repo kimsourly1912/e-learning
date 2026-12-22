@@ -24,7 +24,13 @@ function actorOf(userId: string): Actor {
 export function defineReportTests(getDb: () => Db) {
   let counter = 0;
 
-  async function learner(db: Db, name: string) {
+  interface LearnerOptions {
+    db: Db;
+    name: string;
+  }
+
+  async function learner(options: LearnerOptions) {
+    const { db, name } = options;
     const userId = `report-${name}-${counter}`;
     await insertTestUser({ db, id: userId, emailVerified: true });
     await getMyProfile({ db, userId, now: T0 });
@@ -36,17 +42,31 @@ export function defineReportTests(getDb: () => Db) {
   async function setup() {
     counter += 1;
     const db = getDb();
-    const bad = await learner(db, "Rude");
-    const first = await learner(db, "Alpha");
-    const second = await learner(db, "Beta");
+    const bad = await learner({ db, name: "Rude" });
+    const first = await learner({ db, name: "Alpha" });
+    const second = await learner({ db, name: "Beta" });
     return { db, bad, first, second };
   }
 
-  function resolve(db: Db, reportId: string, action: "dismiss" | "reset", now = T0 + 10_000) {
+  interface ResolveOptions {
+    db: Db;
+    reportId: string;
+    action: "dismiss" | "reset";
+    now?: number;
+  }
+
+  function resolve(options: ResolveOptions) {
+    const { db, reportId, action, now = T0 + 10_000 } = options;
     return resolveReport({ db, actorId: AUTHOR_ID, requestId: "req-1", input: { reportId, action }, now });
   }
 
-  async function queueFor(db: Db, nickname: string) {
+  interface QueueForOptions {
+    db: Db;
+    nickname: string;
+  }
+
+  async function queueFor(options: QueueForOptions) {
+    const { db, nickname } = options;
     return (await listOpenReports({ db })).reports.filter((report) => report.nickname === nickname);
   }
 
@@ -74,25 +94,25 @@ export function defineReportTests(getDb: () => Db) {
     const { db, bad, first, second } = await setup();
     await createReport({ db, actor: first.actor, input: { nickname: bad.nickname }, now: T0 });
     await createReport({ db, actor: second.actor, input: { nickname: bad.nickname }, now: T0 + 5000 });
-    expect(await queueFor(db, bad.nickname)).toEqual([
+    expect(await queueFor({ db, nickname: bad.nickname })).toEqual([
       { reportId: expect.any(String), nickname: bad.nickname, stillInUse: true, reportCount: 2, firstReportedAt: T0, lastReportedAt: T0 + 5000 },
     ]);
-    const [group] = await queueFor(db, bad.nickname);
+    const [group] = await queueFor({ db, nickname: bad.nickname });
     const oldest = await db.select().from(nicknameReports).where(eq(nicknameReports.reporterUserId, first.userId)).get();
     expect(group?.reportId).toBe(oldest?.id);
 
     await db.update(profiles).set({ nickname: `Kind${counter}` }).where(eq(profiles.userId, bad.userId));
-    expect((await queueFor(db, bad.nickname))[0]?.stillInUse).toBe(false);
+    expect((await queueFor({ db, nickname: bad.nickname }))[0]?.stillInUse).toBe(false);
   });
 
   it("dismiss closes every open report of that nickname once, with an audit event; a second decision is 409", async () => {
     const { db, bad, first, second } = await setup();
     await createReport({ db, actor: first.actor, input: { nickname: bad.nickname }, now: T0 });
     await createReport({ db, actor: second.actor, input: { nickname: bad.nickname }, now: T0 + 1 });
-    const [group] = await queueFor(db, bad.nickname);
+    const [group] = await queueFor({ db, nickname: bad.nickname });
 
-    expect(await resolve(db, group!.reportId, "dismiss")).toEqual({ status: "dismissed", resolvedCount: 2, newNickname: null });
-    expect(await queueFor(db, bad.nickname)).toEqual([]);
+    expect(await resolve({ db, reportId: group!.reportId, action: "dismiss" })).toEqual({ status: "dismissed", resolvedCount: 2, newNickname: null });
+    expect(await queueFor({ db, nickname: bad.nickname })).toEqual([]);
     const rows = await db.select().from(nicknameReports).where(eq(nicknameReports.reportedUserId, bad.userId)).all();
     expect(rows.map((row) => [row.status, row.resolvedAt])).toEqual([["dismissed", T0 + 10_000], ["dismissed", T0 + 10_000]]);
     expect((await db.select().from(profiles).where(eq(profiles.userId, bad.userId)).get())?.nickname).toBe(bad.nickname);
@@ -100,8 +120,8 @@ export function defineReportTests(getDb: () => Db) {
     expect(audit).toMatchObject([{ actorId: AUTHOR_ID, action: "report.dismiss", targetType: "nickname_report", requestId: "req-1" }]);
     expect(audit[0]?.metadataJson).not.toContain(bad.nickname);
 
-    expect(await errorOf(resolve(db, group!.reportId, "reset"))).toMatchObject({ code: "REPORT_RESOLVED", status: 409 });
-    expect(await errorOf(resolve(db, crypto.randomUUID(), "dismiss"))).toMatchObject({ code: "REPORT_NOT_FOUND", status: 404 });
+    expect(await errorOf(resolve({ db, reportId: group!.reportId, action: "reset" }))).toMatchObject({ code: "REPORT_RESOLVED", status: 409 });
+    expect(await errorOf(resolve({ db, reportId: crypto.randomUUID(), action: "dismiss" }))).toMatchObject({ code: "REPORT_NOT_FOUND", status: 404 });
   });
 
   it("reset gives a starting nickname the learner may change at once, closes the group as actioned, and moves the version", async () => {
@@ -111,9 +131,9 @@ export function defineReportTests(getDb: () => Db) {
     expect(before.nextNicknameChangeAt).not.toBeNull();
     await createReport({ db, actor: first.actor, input: { nickname: bad.nickname }, now: T0 });
     await createReport({ db, actor: second.actor, input: { nickname: bad.nickname }, now: T0 + 1 });
-    const [group] = await queueFor(db, bad.nickname);
+    const [group] = await queueFor({ db, nickname: bad.nickname });
 
-    const result = await resolve(db, group!.reportId, "reset");
+    const result = await resolve({ db, reportId: group!.reportId, action: "reset" });
     expect(result).toMatchObject({ status: "actioned", resolvedCount: 2 });
     expect(result.newNickname).toMatch(/^Learner\d{4}$/);
     const after = await getMyProfile({ db, userId: bad.userId, now: T0 + 20_000 });
@@ -128,14 +148,14 @@ export function defineReportTests(getDb: () => Db) {
   it("a reset of a nickname the learner changed since is 409 and changes nothing; dismiss still closes it", async () => {
     const { db, bad, first } = await setup();
     await createReport({ db, actor: first.actor, input: { nickname: bad.nickname }, now: T0 });
-    const [group] = await queueFor(db, bad.nickname);
+    const [group] = await queueFor({ db, nickname: bad.nickname });
     await db.update(profiles).set({ nickname: `Fixed${counter}` }).where(eq(profiles.userId, bad.userId));
 
-    expect(await errorOf(resolve(db, group!.reportId, "reset"))).toMatchObject({ code: "NICKNAME_CHANGED", status: 409 });
+    expect(await errorOf(resolve({ db, reportId: group!.reportId, action: "reset" }))).toMatchObject({ code: "NICKNAME_CHANGED", status: 409 });
     expect((await db.select().from(profiles).where(eq(profiles.userId, bad.userId)).get())?.nickname).toBe(`Fixed${counter}`);
-    expect(await queueFor(db, bad.nickname)).toHaveLength(1);
+    expect(await queueFor({ db, nickname: bad.nickname })).toHaveLength(1);
     expect(await db.select().from(auditEvents).where(eq(auditEvents.targetId, group!.reportId)).all()).toEqual([]);
-    expect(await resolve(db, group!.reportId, "dismiss")).toMatchObject({ status: "dismissed", resolvedCount: 1 });
+    expect(await resolve({ db, reportId: group!.reportId, action: "dismiss" })).toMatchObject({ status: "dismissed", resolvedCount: 1 });
   });
 
   it("a deleted reported learner takes their reports along; a deleted reporter leaves the report for the author", async () => {
@@ -143,11 +163,11 @@ export function defineReportTests(getDb: () => Db) {
     await createReport({ db, actor: first.actor, input: { nickname: bad.nickname }, now: T0 });
     await createReport({ db, actor: bad.actor, input: { nickname: second.nickname }, now: T0 });
     await db.delete(user).where(eq(user.id, first.userId));
-    expect(await queueFor(db, bad.nickname)).toMatchObject([{ reportCount: 1 }]);
+    expect(await queueFor({ db, nickname: bad.nickname })).toMatchObject([{ reportCount: 1 }]);
     await db.delete(user).where(eq(user.id, bad.userId));
-    expect(await queueFor(db, bad.nickname)).toEqual([]);
+    expect(await queueFor({ db, nickname: bad.nickname })).toEqual([]);
     // bad's own report of second stays, with no reporter.
-    expect(await queueFor(db, second.nickname)).toMatchObject([{ reportCount: 1 }]);
+    expect(await queueFor({ db, nickname: second.nickname })).toMatchObject([{ reportCount: 1 }]);
     const kept = await db.select().from(nicknameReports).where(eq(nicknameReports.reportedUserId, second.userId)).get();
     expect(kept?.reporterUserId).toBeNull();
   });
@@ -155,8 +175,12 @@ export function defineReportTests(getDb: () => Db) {
   it("two decisions at once on one report: one wins, the other is 409 and changes nothing", async () => {
     const { db, bad, first } = await setup();
     await createReport({ db, actor: first.actor, input: { nickname: bad.nickname }, now: T0 });
-    const [group] = await queueFor(db, bad.nickname);
-    const results = await Promise.allSettled([resolve(db, group!.reportId, "dismiss"), resolve(db, group!.reportId, "reset")]);
+    const [group] = await queueFor({ db, nickname: bad.nickname });
+    const results = await Promise.allSettled([resolve({ db, reportId: group!.reportId, action: "dismiss" }), resolve({
+      db,
+      reportId: group!.reportId,
+      action: "reset",
+    })]);
     const won = results.filter((result) => result.status === "fulfilled");
     const lost = results.filter((result) => result.status === "rejected");
     expect(won).toHaveLength(1);

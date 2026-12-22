@@ -29,8 +29,12 @@ export function enforcePolicy(options: EnforcePolicyOptions) {
 
   if (name === undefined) {
     // Default deny. A developer forgot the policy; the router test should have caught it first.
-    logError("procedure has no policy", new Error("missing policy"), { requestId, path: path.join(".") });
-    throw sharedError("FORBIDDEN");
+    logError({
+      message: "procedure has no policy",
+      error: new Error("missing policy"),
+      fields: { requestId, path: path.join(".") },
+    });
+    throw sharedError({ code: "FORBIDDEN" });
   }
 
   const check = typeof name === "string" && Object.hasOwn(policies, name) ? policies[name] : undefined;
@@ -40,5 +44,5 @@ export function enforcePolicy(options: EnforcePolicyOptions) {
   }
 
   const result = check(actor);
-  if (result !== "allow") throw sharedError(REFUSALS[result]);
+  if (result !== "allow") throw sharedError({ code: REFUSALS[result] });
 }

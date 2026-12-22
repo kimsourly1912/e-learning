@@ -27,7 +27,7 @@ describe("me.summary", () => {
   });
 
   it("refuses more course ids than the limit, and any other key such as a user id", async () => {
-    const learner = await newLearner(db, "learner-1");
+    const learner = await newLearner({ db, id: "learner-1" });
     const context = testContext({ db, actor: learner });
     const tooMany = Array.from({ length: ME_SUMMARY_MAX_COURSES + 1 }, (_, index) => `01890000-0000-7000-8000-${String(index).padStart(12, "0")}`);
     expect(await callRpc({ handler, context, path: "me/summary", input: { courseIds: tooMany } })).toMatchObject({
@@ -43,9 +43,9 @@ describe("me.summary", () => {
   });
 
   it("reads the session user's progress only", async () => {
-    const course = await buildLearnerCourse(db, { key: "intro" });
-    const learner = await newLearner(db, "learner-1");
-    const other = await newLearner(db, "learner-2");
+    const course = await buildLearnerCourse({ db, key: "intro" });
+    const learner = await newLearner({ db, id: "learner-1" });
+    const other = await newLearner({ db, id: "learner-2" });
     await openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseId: course.courseId, lessonId: course.videoId, now: Date.now() });
 
     const mine = await callRpc({ handler, context: testContext({ db, actor: learner }), path: "me/summary", input: { courseIds: [course.courseId] } });

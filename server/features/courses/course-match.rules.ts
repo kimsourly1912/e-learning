@@ -22,7 +22,14 @@ export interface IdMatcher {
   examQuestion: (prompt: string) => string;
 }
 
-function queues<T>(items: T[], keyOf: (item: T) => string, idOf: (item: T) => string) {
+interface QueuesOptions<T> {
+  items: T[];
+  keyOf: (item: T) => string;
+  idOf: (item: T) => string;
+}
+
+function queues<T>(options: QueuesOptions<T>) {
+  const { items, keyOf, idOf } = options;
   const byKey = new Map<string, string[]>();
   for (const item of items) {
     const key = keyOf(item);
@@ -31,8 +38,15 @@ function queues<T>(items: T[], keyOf: (item: T) => string, idOf: (item: T) => st
   return byKey;
 }
 
+interface TakeOptions {
+  byKey: Map<string, string[]>;
+  key: string;
+  newId: () => string;
+}
+
 /** The id for the next file item with this key: the course's next unmatched row with it, else a new id. */
-function take(byKey: Map<string, string[]>, key: string, newId: () => string) {
+function take(options: TakeOptions) {
+  const { byKey, key, newId } = options;
   return byKey.get(key)?.shift() ?? newId();
 }
 
@@ -41,19 +55,27 @@ const SEPARATOR = "\u0000";
 /** Ids for a course file's items, matched to `content` (see the file comment). New ids come from `newId`. */
 export function matchCourseIds(options: { content: MatchableContent; newId: () => string }): IdMatcher {
   const { content, newId } = options;
-  const sections = queues(content.sections, (row) => row.title, (row) => row.id);
-  const lessons = queues(content.lessons, (row) => `${row.type}${SEPARATOR}${row.title}`, (row) => row.id);
-  const quiz = queues(
-    content.questions.filter((row) => row.pool === "lesson"),
-    (row) => `${row.lessonId ?? ""}${SEPARATOR}${row.prompt}`,
-    (row) => row.id,
-  );
-  const exam = queues(content.questions.filter((row) => row.pool === "exam"), (row) => row.prompt, (row) => row.id);
+  const sections = queues({ items: content.sections, keyOf: (row) => row.title, idOf: (row) => row.id });
+  const lessons = queues({
+    items: content.lessons,
+    keyOf: (row) => `${row.type}${SEPARATOR}${row.title}`,
+    idOf: (row) => row.id,
+  });
+  const quiz = queues({
+    items: content.questions.filter((row) => row.pool === "lesson"),
+    keyOf: (row) => `${row.lessonId ?? ""}${SEPARATOR}${row.prompt}`,
+    idOf: (row) => row.id,
+  });
+  const exam = queues({
+    items: content.questions.filter((row) => row.pool === "exam"),
+    keyOf: (row) => row.prompt,
+    idOf: (row) => row.id,
+  });
   return {
-    section: (title) => take(sections, title, newId),
-    lesson: ({ title, type }) => take(lessons, `${type}${SEPARATOR}${title}`, newId),
-    quizQuestion: ({ lessonId, prompt }) => take(quiz, `${lessonId}${SEPARATOR}${prompt}`, newId),
-    examQuestion: (prompt) => take(exam, prompt, newId),
+    section: (title) => take({ byKey: sections, key: title, newId }),
+    lesson: ({ title, type }) => take({ byKey: lessons, key: `${type}${SEPARATOR}${title}`, newId }),
+    quizQuestion: ({ lessonId, prompt }) => take({ byKey: quiz, key: `${lessonId}${SEPARATOR}${prompt}`, newId }),
+    examQuestion: (prompt) => take({ byKey: exam, key: prompt, newId }),
   };
 }
 

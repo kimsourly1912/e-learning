@@ -119,7 +119,7 @@ function afterCommit(api: CourseApiOptions) {
   return (ids: string[]) => {
     if (ids.length === 0) return;
     const delivery = deliverOutbox({ db: api.db, senders: api.outboxSenders, now: Date.now(), ids }).catch((error: unknown) => {
-      logError("after-commit outbox delivery failed", error, { requestId: api.requestId });
+      logError({ message: "after-commit outbox delivery failed", error, fields: { requestId: api.requestId } });
     });
     api.waitUntil(delivery);
   };
@@ -135,7 +135,7 @@ function serviceError(options: { api: CourseApiOptions; error: unknown; actor: A
     const data = error.code === "COURSE_FILE_INVALID" ? error.data : undefined;
     return errorResponse({ api, status: error.status, code: error.code, message: error.message, data });
   }
-  logError("course API call failed", error, { requestId: api.requestId, keyId: actor.keyId });
+  logError({ message: "course API call failed", error, fields: { requestId: api.requestId, keyId: actor.keyId } });
   return errorResponse({ api, status: 500, code: "INTERNAL", message: "Internal error" });
 }
 
