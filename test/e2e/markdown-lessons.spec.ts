@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import type { BrowserContext, Page } from "@playwright/test";
 import { playerLessonPath, publicLessonPath } from "#shared/utils/lesson-pages";
 import { expect, test } from "./fixtures";
@@ -19,13 +20,14 @@ const CODE_MARKDOWN = [
   "The reading text.",
   "",
   "```ts [app.ts] {1}",
-  "const answer: number = 42;",
+  "const answer: number = 42; // the answer",
+  "// Print it.",
   "console.log(answer);",
   "```",
   "",
   "```mermaid",
   "graph TD",
-  "  A --> B",
+  "  A -->|Yes| B",
   "```",
   "",
   "::note",
@@ -197,6 +199,18 @@ test("an author's lesson shows in Preview as learner, saves from the editor, and
   // The reading's aborted ad request logs "error: Failed to load resource: net::ERR_FAILED"; the helper takes the bare text.
   const errorsAndWarnings = withoutBlockedRequests(problems.map((problem) => problem.replace(/^error: /, "")));
   expect(errorsAndWarnings.filter((problem) => !/youtube|favicon/i.test(problem))).toEqual([]);
+
+  // Code comments, the highlighted line and the arrow's label are readable in both themes (decision 0046). Each theme
+  // loads afresh, so the diagram is drawn in it. Only the code and the diagram: the rest of the page is not this test's.
+  for (const scheme of ["light", "dark"] as const) {
+    await learner.emulateMedia({ colorScheme: scheme });
+    await learner.reload({ waitUntil: "networkidle" });
+    await expect(learner.locator("html")).toHaveClass(new RegExp(scheme));
+    await expect(document.getByTestId("mermaid").locator("svg")).toBeVisible({ timeout: 30_000 });
+    await expect(document.getByTestId("mermaid").getByText("Yes")).toBeVisible();
+    const { violations } = await new AxeBuilder({ page: learner }).include("[data-testid=code-block]").include("[data-testid=mermaid]").analyze();
+    expect(violations.map((violation) => ({ id: violation.id, at: violation.nodes.map((node) => node.target.join(" ")) })), scheme).toEqual([]);
+  }
   await learner.context().close();
 });
 

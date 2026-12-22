@@ -224,7 +224,7 @@ onMounted(() =>
               <div
                 v-for="line in bands"
                 :key="line"
-                class="absolute inset-x-0 h-6 bg-accented"
+                class="absolute inset-x-0 h-6 bg-elevated"
                 :style="{ top: `calc(var(--spacing) * ${4 + (line - 1) * 6})` }"
                 contenteditable="false"
                 aria-hidden="true"
