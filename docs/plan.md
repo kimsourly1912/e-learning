@@ -14,16 +14,16 @@ A milestone is a piece of the app that works end to end and can be tested on its
 
 - One branch and one pull request per milestone. A big milestone can be 2 or 3 pull requests, each one green on its own.
 - Claude Code never merges and never pushes to main.
-- Every new table comes with its migration, its constraints from the data model doc, and a server test that proves each guard. A guard is proven only when removing it makes a test fail.
+- Every new table comes with its migration, its constraints from the data model doc, and a server test that proves each guard. A security, permission or data-integrity guard is proven only when removing it makes a test fail.
 - Every new API procedure names one policy from the central policies file. The default-deny test fails if one has none.
 - Learner queries take userId from the session. Author edits send expectedVersion and get 409 when stale.
 - Writes for one use case run in one db.batch.
-- At the end, Claude Code rewrites docs/current-state.md and adds a decision file for any real decision it made.
+- At the end, Claude Code updates docs/current-state.md in place (change only the lines that changed) and adds a decision file for any real decision it made.
 - If the spec doesn't answer a question, Claude Code adds it to docs/open-questions.md and asks you. It never guesses a product rule.
 
 ### What "done" means for every milestone
 
-- pnpm lint, pnpm typecheck and pnpm test pass in CI.
+- pnpm lint, pnpm typecheck and pnpm test pass in CI. Where a milestone's checks below say `pnpm check`, green CI is that check: sessions don't run it ([0069](decisions/0069-session-checks-by-risk.md)).
 - The milestone's own done checks (listed below) pass.
 - docs/current-state.md says what was built and what is next.
 - You have reviewed and merged the pull request.
@@ -700,17 +700,7 @@ Goal: the admin can act on a bad account or course, and the apply form opens. De
 
 ## Handing a milestone to Claude Code
 
-Start each milestone in a fresh Claude Code session with the same short prompt. From M1 on, the repo's own docs (docs/spec.md, docs/data-model.md, docs/plan.md) are the copy Claude Code reads, so a change to a rule is made there.
-
-```markdown
-Build milestone M<N> from docs/plan.md: "<milestone title>".
-
-1. Read AGENTS.md, docs/current-state.md and the M<N> section of docs/plan.md.
-2. Show me a short step list before writing code.
-3. Work on branch m<N>-<short-name>. Open a draft pull request. Never merge, never push to main.
-4. If the spec or data model doesn't answer something, add it to docs/open-questions.md and ask me. Don't guess a product rule.
-5. Finish with CI green, every "Done when" check passing, and docs/current-state.md rewritten.
-```
+Start each milestone in a fresh Claude Code session with a prompt from [milestone-sessions.md](milestone-sessions.md).
 
 ### Your review loop for each pull request
 

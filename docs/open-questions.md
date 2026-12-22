@@ -7,7 +7,7 @@ When the owner answers, move the answer into the right doc (spec, data model or 
 
 ### Author application defaults picked in M27 part A (please confirm)
 
-[Decision 0067](decisions/0067-many-authors.md) left these open; part A picked a default for each, all easy to change in
+[Decision 0067](decisions/0067-many-authors-and-platform-admin.md) left these open; part A picked a default for each, all easy to change in
 `shared/authors.ts` or `server/features/authors/`:
 
 1. A bio is up to 500 characters and may be empty.

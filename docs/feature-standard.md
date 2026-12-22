@@ -26,9 +26,9 @@ Open questions: anything the spec doesn't answer (also added to open-questions.m
 3. Schema and migration first. Read the generated SQL by hand.
 4. Repository (reads run, writes return statements), then rules (pure), then service (one batch), then
    procedures (one policy each), then mappers.
-5. Tests for each guard, proven by removing the guard once.
+5. Tests for each guard. Prove a security, permission or data-integrity guard by removing it once.
 6. UI last, in `app/features/<feature>/`.
-7. Rewrite [current-state.md](current-state.md).
+7. Update [current-state.md](current-state.md) in place (change only the lines that changed).
 
 ## Worked example: Categories
 

@@ -1,6 +1,6 @@
 # 0055. CI runs once, on the pull request
 
-Accepted on 2026-12-19 (owner).
+Accepted on 2026-12-19 (owner). What a session runs was refined by [0069](0069-session-checks-by-risk.md).
 
 ## Context
 
