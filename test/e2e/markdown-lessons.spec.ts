@@ -207,7 +207,7 @@ test("an author's lesson shows in Preview as learner, saves from the editor, and
     await learner.reload({ waitUntil: "networkidle" });
     await expect(learner.locator("html")).toHaveClass(new RegExp(scheme));
     await expect(document.getByTestId("mermaid").locator("svg")).toBeVisible({ timeout: 30_000 });
-    await expect(document.getByTestId("mermaid").getByText("Yes")).toBeVisible();
+    await expect(document.getByTestId("mermaid").getByText("Yes", { exact: true })).toBeVisible();
     const { violations } = await new AxeBuilder({ page: learner }).include("[data-testid=code-block]").include("[data-testid=mermaid]").analyze();
     expect(violations.map((violation) => ({ id: violation.id, at: violation.nodes.map((node) => node.target.join(" ")) })), scheme).toEqual([]);
   }
