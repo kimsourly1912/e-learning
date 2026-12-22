@@ -1,6 +1,7 @@
 <script setup lang="ts">
-// A command block for the API key guide: the text, selectable, with a Copy button (the same look as the lesson code
-// block, without its highlighted tree). The text is a command the author runs; it never holds a real key.
+// A block of text to copy, for the API key guide and /course-format: selectable, with a Copy button (the same look as
+// the lesson code block, without its highlighted tree). A command or a message the author uses; it never holds a real
+// key.
 
 const props = defineProps<{ code: string; label: string }>();
 

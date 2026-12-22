@@ -1,29 +1,78 @@
 <script setup lang="ts">
-import { ApiKeyGuide, API_KEY_GUIDE_PATH } from "~/features/api-keys";
+import { ApiKeyGuide, API_KEY_GUIDE_PATH, GuideCode } from "~/features/api-keys";
 import { COURSE_FORMAT_DOWNLOADS, CourseCheckBox, EXAMPLE_FILES, example, limitLines, manifest } from "~/features/course-format";
 
-// The public course file format (M19, decision 0056), for authors and for the AI agents that write courses for them.
-// Server-rendered from /course-format/v1.json, so it says exactly what the check enforces. Indexable like the other
-// public pages (the site-wide switch decides), no ads, strict CSP: it holds text and one file box.
+// The /course-format page: first how to have an AI make a course (M26, /ai.md), then the course file format, rendered
+// from /course-format/v1.json so it says exactly what the check enforces, then the API key guide.
 
-definePageMeta({ layout: "public" });
-
-const siteUrl = useRuntimeConfig().public.siteUrl;
-const title = "Course file format (course/v1) · E-learning";
-const description = "How to write a whole course as one .zip for E-learning: course.json, lesson files and images, the limits, the problems a check reports and how to fix them. Check a file here, without an account.";
-
-useSeoMeta({ title, description, ogTitle: title, ogDescription: description });
-useHead({ link: [{ rel: "canonical", href: `${siteUrl}/course-format` }] });
+// The site's own address from its config (NUXT_PUBLIC_SITE_URL), so staging and production each show their own.
+const aiMessage = `Make a course about <your topic>. Follow ${useRuntimeConfig().public.siteUrl}/ai.md`;
 
 const limits = limitLines(manifest.limits);
 </script>
 
 <template>
   <UContainer class="max-w-4xl space-y-10 py-12">
-    <header class="space-y-3">
-      <h1 class="text-3xl font-semibold">
-        Course file format
+    <section
+      class="space-y-3"
+      aria-labelledby="ai-heading"
+    >
+      <h1
+        id="ai-heading"
+        class="text-3xl font-semibold tracking-tight"
+      >
+        Make a course with AI
       </h1>
+      <p class="text-muted">
+        This works with AI apps that can run commands, such as Claude Code, Codex, Cursor and Gemini CLI. You need an
+        author account. There is nothing to install.
+      </p>
+      <ol class="list-decimal space-y-1 pl-5">
+        <li>Copy the message below, put your topic in it and send it to your AI.</li>
+        <li>Your AI shows a code and a link. Open the link, sign in, check that the code is the same and press Allow.</li>
+        <li>
+          Your AI sends the course as a draft. Open it in the
+          <NuxtLink
+            to="/author"
+            class="underline"
+          >author area</NuxtLink>,
+          check it and publish it yourself.
+        </li>
+      </ol>
+      <GuideCode
+        :code="aiMessage"
+        label="Message to paste to your AI"
+      />
+    </section>
+
+    <section
+      class="space-y-3"
+      aria-labelledby="chat-heading"
+    >
+      <h2
+        id="chat-heading"
+        class="text-xl font-semibold"
+      >
+        Chat apps that can't run commands
+      </h2>
+      <p class="text-muted">
+        Ask your chat app for the course file, one .zip in the format below. Check it with
+        <a
+          href="#check-heading"
+          class="underline"
+        >Check a file</a>
+        on this page, then choose “Import course” in the
+        <NuxtLink
+          to="/author"
+          class="underline"
+        >author area</NuxtLink>.
+      </p>
+    </section>
+
+    <header class="space-y-3">
+      <h2 class="text-xl font-semibold">
+        Course file format
+      </h2>
       <p class="text-muted">
         {{ manifest.about }}
       </p>
@@ -31,12 +80,7 @@ const limits = limitLines(manifest.limits);
         <span class="font-mono">{{ manifest.format }}</span>. {{ manifest.versioning }}
       </p>
       <p class="text-muted">
-        To import one, sign in as an author and choose “Import course” in the
-        <NuxtLink
-          to="/author"
-          class="underline"
-        >author area</NuxtLink>.
-        To send a course from an AI agent or a terminal instead, see
+        To send a course file from a terminal, see
         <NuxtLink
           :to="API_KEY_GUIDE_PATH"
           class="underline"

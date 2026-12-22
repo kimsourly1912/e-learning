@@ -136,8 +136,9 @@ test("the public check answers a POST with no Origin and no cookie, for a good z
 test("/course-format lists the format and its check box shows the problems of a broken zip", async ({ page, request, goto }) => {
   const manifest = (await (await request.get("/course-format/v1.json")).json()) as { problems: { code: string; fix: string }[] };
   await goto("/course-format", { waitUntil: "hydration" });
-  await expect(page.getByRole("heading", { level: 1, name: "Course file format" })).toBeVisible();
-  await expect(page).toHaveTitle(/Course file format/);
+  await expect(page.getByRole("heading", { level: 1, name: "Make a course with AI" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Course file format" })).toBeVisible();
+  await expect(page).toHaveTitle(/Make a course with AI/);
   for (const problem of manifest.problems) await expect(page.getByTestId(`course-format-problem-${problem.code}`), problem.code).toContainText(problem.fix);
   for (const path of ["/course-format/v1.json", "/course-format/course.schema.json", "/course-format/example/course.json", "/lesson-format/SKILL.md"]) {
     await expect(page.locator(`a[href="${path}"]`).first(), path).toBeVisible();
