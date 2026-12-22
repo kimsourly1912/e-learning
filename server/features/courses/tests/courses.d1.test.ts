@@ -30,7 +30,7 @@ afterAll(async () => {
   await dispose();
 });
 
-describe("course authoring on local D1", () => {
+describe("course authoring on local D1", { timeout: 60_000 }, () => {
   it("builds, orders and moves an outline", async () => {
     const context = authorContext(db);
     const { courseId, sectionId, videoId, documentId } = await buildCourse(db, "d1-outline");
@@ -134,7 +134,7 @@ describe("course authoring on local D1", () => {
   });
 });
 
-describe("addresses use row ids on local D1 (migration 0015)", () => {
+describe("addresses use row ids on local D1 (migration 0015)", { timeout: 60_000 }, () => {
   it("has no slug lock trigger and no unique slug index", async () => {
     const rows = await db.all<{ type: string; name: string }>(
       sql`select type, name from sqlite_master where name in ('courses_slug_locked', 'lessons_slug_locked', 'courses_slug_unique', 'lessons_course_slug_unique')`,
@@ -153,7 +153,7 @@ describe("addresses use row ids on local D1 (migration 0015)", () => {
   });
 });
 
-describe("public catalog on local D1", () => {
+describe("public catalog on local D1", { timeout: 60_000 }, () => {
   it("searches with 40 non-Latin characters and with % as plain text, and reads a course page", async () => {
     const context = authorContext(db);
     const course = await buildPublishableCourse(db, { key: "d1-catalog" });

@@ -323,6 +323,17 @@ export function defineAuthorTests(getDb: () => Db) {
       expect(await profileOf(applicant.userId)).toMatchObject({ publicName: "Teacher Dara" });
     });
 
+    it("two grants at once: one counts, with one audit row and one email", async () => {
+      const admin = await account({ isAdmin: true });
+      const person = await account();
+      const results = await Promise.all([grant(admin.actor, person.email, "First Name"), grant(admin.actor, person.email, "Second Name")]);
+      expect(results.map((result) => result.status).sort()).toEqual([200, 409]);
+      const won = results.find((result) => result.status === 200)!.body as { publicName: string };
+      expect(await profileOf(person.userId)).toMatchObject({ publicName: won.publicName, version: 1 });
+      expect(await auditOf(person.userId)).toHaveLength(1);
+      expect(await emailsTo(person.email)).toHaveLength(1);
+    });
+
     it("refuses an unknown, unverified, active or revoked account and a banned name", async () => {
       const admin = await account({ isAdmin: true });
       expect(await grant(admin.actor, "nobody@example.com")).toMatchObject({ status: 404, body: { code: "USER_NOT_FOUND" } });
@@ -351,6 +362,10 @@ export function defineAuthorTests(getDb: () => Db) {
       expect(await update(1, "Old Tab")).toMatchObject({ status: 409, body: { code: "VERSION_CONFLICT", data: { currentVersion: 2 } } });
       expect(await update(2, "Big Shit")).toMatchObject({ status: 400, body: { code: "PUBLIC_NAME_NOT_ALLOWED" } });
       expect(await profileOf(author.userId)).toMatchObject({ publicName: "New Name", version: 2 });
+
+      const both = await Promise.all([update(2, "Tab One"), update(2, "Tab Two")]);
+      expect(both.map((result) => result.status).sort()).toEqual([200, 409]);
+      expect(await profileOf(author.userId)).toMatchObject({ version: 3 });
     });
   });
 }

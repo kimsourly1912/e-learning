@@ -24,7 +24,7 @@ describe("formatIssuedOn", () => {
 });
 
 describe("VerifiedCertificate", () => {
-  const certificate = { status: "valid" as const, fullName: "Sok Dara", courseTitle: "SQL basics", issuedAt: NEW_YEAR_IN_CAMBODIA, earnedBy: "exam" as const };
+  const certificate = { status: "valid" as const, fullName: "Sok Dara", courseTitle: "SQL basics", authorName: "Dara Teaches", issuedAt: NEW_YEAR_IN_CAMBODIA, earnedBy: "exam" as const };
 
   it("shows the status, name, course and date, and links to the course while it is published", async () => {
     const wrapper = await mountSuspended(VerifiedCertificate, { props: { certificate: { ...certificate, courseId: "0190a1b2-0000-7000-8000-00000000000c" } } });

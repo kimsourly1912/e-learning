@@ -29,6 +29,10 @@ function deferred<T>() {
 const base = {
   signedIn: true as const,
   isAuthor: false,
+  isAdmin: false,
+  applicationsOpen: false,
+  applicationStatus: "none" as const,
+  reapplyAt: null,
   profile: { nickname: "Learner1", avatarId: "owl" as const },
   points: { totalPoints: 30, currentStreak: 1 },
   continueLearning: null,
@@ -39,6 +43,7 @@ const course = {
   id: "0190a1b2-0000-7000-8000-00000000000c",
   title: "Intro",
   summary: "",
+  authorName: null,
   coverUrl: null,
   category: { slug: "c", name: "C" },
   lessonCount: 2,

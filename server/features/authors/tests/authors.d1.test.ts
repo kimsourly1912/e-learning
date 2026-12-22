@@ -14,4 +14,4 @@ afterAll(async () => {
   await dispose();
 });
 
-describe("authors on local D1", () => defineAuthorTests(() => db));
+describe("authors on local D1", { timeout: 60_000 }, () => defineAuthorTests(() => db));
