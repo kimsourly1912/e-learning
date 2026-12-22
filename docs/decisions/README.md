@@ -67,3 +67,4 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0061](0061-pictures-from-a-file-or-a-link.md) | Pictures come from a file or a link the server copies, through a box in the text | Accepted |
 | [0062](0062-free-photos-from-pexels.md) | Free photos from Pexels, searched and copied by the server | Accepted |
 | [0063](0063-image-card-size-and-no-description-field.md) | One card for a new picture, a width in percent, no description field | Accepted |
+| [0064](0064-editor-blocks-drawn-as-learners-see-them.md) | Editor blocks drawn as learners see them: a block bar, tables within Markdown, code colours, diagrams drawn first | Accepted |

@@ -55,6 +55,8 @@ export interface BlockInsert {
   keywords: readonly string[];
   /** Example Markdown: shown on the lesson format page; the menus insert it with its words taken out. Ends with a newline. Passes the allowlist unchanged. None: the block needs an upload. */
   snippet?: string;
+  /** The menus insert the snippet as it is, words included: something to change, not an empty block to fill. */
+  starter?: boolean;
 }
 
 export interface DocumentBlock {

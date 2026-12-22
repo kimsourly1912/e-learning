@@ -16,8 +16,8 @@ import githubDark from "shiki/themes/github-dark.mjs";
 import githubLight from "shiki/themes/github-light.mjs";
 import type { ElementNode, Node as ComarkNode } from "comark";
 import { slugFromTitle } from "#shared/courses";
-import { isAllowedLinkHref } from "#shared/documents";
-import type { CodeLanguage, DocumentTree, DocumentTreeElement, DocumentTreeNode } from "#shared/documents";
+import { CODE_THEMES, codeGrammar, isAllowedLinkHref } from "#shared/documents";
+import type { DocumentTree, DocumentTreeElement, DocumentTreeNode } from "#shared/documents";
 import { DOCUMENT_TREE_FORMAT } from "./document.rules";
 
 // The render tree (decision 0046): the checked Comark tree with code blocks highlighted, in the shape the browser
@@ -25,27 +25,6 @@ import { DOCUMENT_TREE_FORMAT } from "./document.rules";
 // plain page render: the first highlight in a new isolate costs hundreds of ms CPU (docs/spikes/markdown-documents.md).
 // Shiki core with precompiled grammars and the raw JavaScript engine (no WASM, no regex conversion at run time).
 // Pure: no I/O.
-
-/** Each allowed language and the grammar it uses; `text` and `mermaid` (and no language) are not highlighted. */
-const GRAMMARS: Record<Exclude<CodeLanguage, "text" | "mermaid">, string> = {
-  ts: "typescript",
-  typescript: "typescript",
-  js: "javascript",
-  javascript: "javascript",
-  vue: "vue",
-  html: "html",
-  css: "css",
-  json: "json",
-  bash: "shellscript",
-  sh: "shellscript",
-  shell: "shellscript",
-  sql: "sql",
-  yaml: "yaml",
-  yml: "yaml",
-  diff: "diff",
-  md: "markdown",
-  markdown: "markdown",
-};
 
 let highlighter: HighlighterCore | undefined;
 
@@ -58,10 +37,6 @@ function getHighlighter() {
   return highlighter;
 }
 
-function grammarOf(language: unknown) {
-  return typeof language === "string" && Object.hasOwn(GRAMMARS, language) ? GRAMMARS[language as keyof typeof GRAMMARS] : undefined;
-}
-
 function tokenStyle(token: ThemedToken) {
   const style = token.htmlStyle ?? {};
   return Object.entries(style).map(([key, value]) => `${key}:${value}`).join(";");
@@ -69,11 +44,11 @@ function tokenStyle(token: ThemedToken) {
 
 /** The lines of a code block: highlighted token spans, or plain text when the language has no grammar. */
 function codeLines(code: string, language: unknown): DocumentTreeNode[][] {
-  const grammar = grammarOf(language);
+  const grammar = codeGrammar(language);
   if (!grammar) return code.split("\n").map((line) => (line ? [line] : []));
   const { tokens } = getHighlighter().codeToTokens(code, {
     lang: grammar,
-    themes: { light: "github-light", dark: "github-dark" },
+    themes: CODE_THEMES,
     defaultColor: false,
   });
   return tokens.map((line) => line.map((token): DocumentTreeNode => {

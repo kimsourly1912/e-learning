@@ -1,30 +1,15 @@
 <script setup lang="ts">
 import LessonMermaid from "./LessonMermaid.vue";
+import { useCopy } from "./use-copy";
 
 // Our own light code block (decision 0046), in place of Nuxt UI's ProsePre: an optional filename, a copy button and
 // the lines the server highlighted. The slot holds the tree's `code` element, rendered as it is (token spans with
 // their own `--shiki-light` / `--shiki-dark` styles, written by the server); `code` is the plain text for copying.
 // A `mermaid` block is a diagram, drawn in the browser.
 
-const props = defineProps<{ code: string; language?: string; filename?: string; highlights?: number[] }>();
+defineProps<{ code: string; language?: string; filename?: string; highlights?: number[] }>();
 
-const copied = ref(false);
-let resetTimer: ReturnType<typeof setTimeout> | undefined;
-
-async function copy() {
-  try {
-    await navigator.clipboard.writeText(props.code);
-    copied.value = true;
-    clearTimeout(resetTimer);
-    resetTimer = setTimeout(() => {
-      copied.value = false;
-    }, 2000);
-  } catch {
-    // The browser refused (no permission): nothing to tell the learner; the text can still be selected.
-  }
-}
-
-onBeforeUnmount(() => clearTimeout(resetTimer));
+const { copied, copy } = useCopy();
 </script>
 
 <template>
@@ -57,7 +42,7 @@ onBeforeUnmount(() => clearTimeout(resetTimer));
         :icon="copied ? 'i-lucide-check' : 'i-lucide-copy'"
         :aria-label="copied ? 'Copied' : 'Copy code'"
         data-testid="code-copy"
-        @click="copy"
+        @click="copy(code)"
       />
     </div>
   </div>
