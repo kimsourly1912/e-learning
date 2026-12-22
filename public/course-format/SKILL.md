@@ -79,6 +79,11 @@ Every error is `{ "code", "status", "message", "data": { "requestId" } }`.
   JSON has the wrong shape; the message says which part.
 - 401 `API_KEY_INVALID`, 403 `FORBIDDEN`: the key is wrong, expired or revoked, may not do that, or its owner is no
   longer an author. Stop and ask the author.
+- 404 `COURSE_NOT_FOUND`: the author has no course with that id. List the courses and use a listed `courseId`.
+  404 `CATEGORY_NOT_FOUND`: the category was removed while your file was sent. Send again.
+- 409 `COURSE_HAS_LEARNERS`: learners have used this draft, so it can't be replaced. Sending again gives the same
+  answer: stop and tell the author.
+- 500 `INTERNAL` or 503 `UNAVAILABLE`: wait and send again. A save may have happened, so list the courses first.
 - 409 `VERSION_CONFLICT` or `COURSE_NOT_DRAFT`: the course changed since your version, or you left out the `updateId` of
   an open update. List the courses again. If `editedOnSite` is true, stop and tell the author: a replace would delete their
   edits. If it is false or null, send again with the listed `version` and `updateId`. Never guess a version.
@@ -88,3 +93,5 @@ Every error is `{ "code", "status", "message", "data": { "requestId" } }`.
   30 per key until it has had an hour without calls).
 - No answer to an import (a timeout, a lost connection): it may have been saved. List the courses and look for the title
   before you send it again. If the key can't list, ask the author to look.
+
+To send a course file each time it changes in a repository, see https://learn.angder.app/docs/automation.md.

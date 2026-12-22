@@ -334,7 +334,9 @@ function docsLlmsSection(siteUrl: string) {
 > How a person or an AI uses this site with an API key, in plain Markdown.
 
 - [Quick start](${siteUrl}${DOCS_PAGES.index.markdownPath}): make a key, import a small course, publish it
+- [Automation](${siteUrl}${DOCS_PAGES.automation.markdownPath}): keep a course up to date from a file in a repository, with GitHub Actions
 - [API reference](${siteUrl}${DOCS_PAGES.api.markdownPath}): the calls, permissions, limits, every error code, JavaScript and Python examples
+- [AI agents](${siteUrl}${DOCS_PAGES["ai-agents"].markdownPath}): which file an agent follows, the Allow way and the key way
 `;
 }
 

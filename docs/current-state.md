@@ -88,7 +88,7 @@ Updated 2026-12-22. [Archive through M11](history.md).
   and the author allows its code at `/approve` (`{server,app}/features/device-grants/`); `/course-format` opens with the
   message to paste. Spec: `device-grant.spec`.
 - **Draft versions:** every edit in a draft moves `courses.version`; `file_version` is the last file's (0072).
-- **Public docs:** `/docs`, `/docs/api`, their `.md`, from `content/docs/` ([0074](decisions/0074-public-docs-from-content.md)). Spec: `docs.spec`.
+- **Public docs:** `/docs`, its 3 subpages, `.md`, from `content/docs/` ([0074](decisions/0074-public-docs-from-content.md)). Spec: `docs.spec`.
 - **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0022` in `server/db/migrations/sqlite/`.
 
 ## Waiting on the owner
