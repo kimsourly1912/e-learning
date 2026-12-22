@@ -124,6 +124,12 @@ in `ELEARNING_API_KEY`. The commands are in `/docs/api`.
 3. **JSON:** import the example of `/ai.md` ("Write it as one JSON file") with `content-type: application/json`, with two real
    https pictures. The draft shows both.
 
+## Docs staging check (the owner)
+
+For decision [0074](decisions/0074-public-docs-from-content.md), on Windows. Open staging's `/docs` and follow it in
+PowerShell from start to draft: make a key, set it, save `my-course.json`, import it, open the `editUrl`. Every command
+must work as copied and show staging's address, and the draft must be there. Revoke the key afterwards.
+
 ## Test layers
 
 | Layer | Where | What it covers | From |

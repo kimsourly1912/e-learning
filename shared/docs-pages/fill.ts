@@ -7,15 +7,15 @@ export interface FillSiteUrlOptions<T> {
   siteUrl: string;
 }
 
-function fill(value: unknown, site: string): unknown {
-  if (typeof value === "string") return value.replaceAll(DOCS_SITE_PLACEHOLDER, site);
-  if (Array.isArray(value)) return value.map((item) => fill(item, site));
-  if (typeof value === "object" && value !== null) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, fill(item, site)]));
-  return value;
-}
-
 /** A copy of `value` with the site's address in place of the placeholder, in every string. */
 export function fillSiteUrl<T>(options: FillSiteUrlOptions<T>): T {
   const { value, siteUrl } = options;
-  return fill(value, siteUrl.replace(/\/+$/, "")) as T;
+  const site = siteUrl.replace(/\/+$/, "");
+  const fill = (item: unknown): unknown => {
+    if (typeof item === "string") return item.replaceAll(DOCS_SITE_PLACEHOLDER, site);
+    if (Array.isArray(item)) return item.map(fill);
+    if (typeof item === "object" && item !== null) return Object.fromEntries(Object.entries(item).map(([key, child]) => [key, fill(child)]));
+    return item;
+  };
+  return fill(value) as T;
 }

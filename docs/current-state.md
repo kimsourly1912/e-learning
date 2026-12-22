@@ -69,7 +69,7 @@ Updated 2026-12-22. [Archive through M11](history.md).
   `app/features/documents/editor/`, loaded lazily by `LessonBodyEditor`; a block it can't hold opens locked. New
   block: [markdown-lessons.md](markdown-lessons.md#how-to-add-a-block). Spec: `visual-editor.spec.ts`.
 - **Editor blocks (M24, #56):** [0064](decisions/0064-editor-blocks-drawn-as-learners-see-them.md); M25 does the rest.
-- **Public lesson format (M18):** [0052](decisions/0052-public-lesson-format-v1.md), `lesson/v1` files, `LessonFileTools`.
+- **Public lesson format (M18):** [0052](decisions/0052-public-lesson-format-v1.md).
 - **Automatic addresses (M20, PR #44):** [0054](decisions/0054-addresses-use-row-ids.md). Addresses use ids
   (`lesson-pages.ts`), slugs hidden; `AuthorAddress`. Import: **Replace anyway**. `lessons.slug_locked_at` was dropped by migration 0016.
 - **Course import (M19):** [0056](decisions/0056-course-file-v1-and-draft-import.md). A `course/v1` .zip becomes a new
@@ -78,7 +78,7 @@ Updated 2026-12-22. [Archive through M11](history.md).
   Spec: `course-import`.
 - **Optional exam (M21):** [0057](decisions/0057-optional-exam-and-certificate-on-completion.md). `courses.exam_enabled`. Off: `certificate.claim` after every lesson. Spec: `optional-exam.spec.ts`.
 - **API keys (M22):** [0058](decisions/0058-api-keys-for-course-import.md). `/api/v1/courses` (list), `/import`, `/replace` (.zip or JSON;
-  0073). UI: `/author/api-keys`, `/course-format`. Spec: `api-keys.spec`.
+  0073). UI: `/author/api-keys`. Spec: `api-keys.spec`.
 - **Private updates (M23):** [0050](decisions/0050-review-private-course-updates-before-publishing.md),
   [0059](decisions/0059-private-course-updates-in-update-tables.md). A course that has left draft is edited only in its
   update: `courseUpdate.*`. UI: read-only course + Start update,
@@ -88,6 +88,7 @@ Updated 2026-12-22. [Archive through M11](history.md).
   and the author allows its code at `/approve` (`{server,app}/features/device-grants/`); `/course-format` opens with the
   message to paste. Spec: `device-grant.spec`.
 - **Draft versions:** every edit in a draft moves `courses.version`; `file_version` is the last file's (0072).
+- **Public docs:** `/docs`, `/docs/api`, their `.md`, from `content/docs/` ([0074](decisions/0074-public-docs-from-content.md)). Spec: `docs.spec`.
 - **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0022` in `server/db/migrations/sqlite/`.
 
 ## Waiting on the owner
