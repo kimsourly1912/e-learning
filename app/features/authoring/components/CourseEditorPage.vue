@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { createReusableTemplate, useMediaQuery } from "@vueuse/core";
 import type { DropdownMenuItem, FormErrorEvent, FormSubmitEvent } from "@nuxt/ui";
-import type { CategoryView } from "#shared/contracts/category";
-import type { CourseReplaceFromFileOutput, CourseView } from "#shared/contracts/course";
+import type { CourseReplaceFromFileOutput } from "#shared/contracts/course";
 import { COURSE_DESCRIPTION_MAX, COURSE_SUMMARY_MAX } from "#shared/courses";
 import type { PublishProblem } from "#shared/courses";
 import { EXAM_QUESTIONS_PER_TRY_MAX, EXAM_QUESTIONS_PER_TRY_MIN } from "#shared/questions";
 import { useAuthorErrors } from "~/features/authoring/composables/useAuthorErrors";
+import { useCourseEditor } from "~/features/authoring/composables/useCourseEditor";
 import { useImportNotes } from "~/features/authoring/composables/useImportNotice";
-import { NO_CATEGORY, courseDetailsSchema, courseToDetails, detailsToRequest } from "~/features/authoring/schemas/course-details";
+import { NO_CATEGORY, courseDetailsSchema } from "~/features/authoring/schemas/course-details";
 import type { CourseDetails } from "~/features/authoring/schemas/course-details";
 import { courseAddress } from "~/features/authoring/utils/address";
 import {
@@ -22,7 +22,7 @@ import {
 import { examSwitchOnRefusedMessage, publishCheckDoneMessage, publishProblemMessage } from "~/features/authoring/utils/messages";
 import { courseHref, playerLessonPath } from "#shared/utils/lesson-pages";
 import { useConfirm } from "~/utils/confirm";
-import { useAuthorDraft, useAuthorLeaveGuard } from "~/utils/author-leave";
+import { useAuthorLeaveGuard } from "~/utils/author-leave";
 import { rpcErrorCode, rpcPoolShortfall, useRpc } from "~/utils/rpc";
 import AuthorAddress from "./AuthorAddress.vue";
 import CourseImportNotice from "./CourseImportNotice.vue";
@@ -34,15 +34,12 @@ import ReplaceFromFileDialog from "./ReplaceFromFileDialog.vue";
 // One course in the author area: tabs for the outline, the details and the final exam, and publishing, cover and
 // delete: a sticky aside on a wide screen, the Course settings dialog on a narrower one, so the tabs come first there.
 // Above them a slim row still says how far publishing is (the update banner says it while an update is open).
-// The details form remembers the course version it was filled from and sends it as expectedVersion. A save from an
-// older tab gets 409: the page shows the latest course but keeps the author's unsaved edits in the form until they
-// choose to load the latest version, so nothing typed is thrown away. "Questions per try" lives on the Final exam tab
-// but belongs to the same form: every tab stays mounted, so switching tabs keeps what was typed.
+// "Questions per try" lives on the Final exam tab but belongs to the details form: every tab stays mounted, so switching
+// tabs keeps what was typed.
 // A course that has left draft (M23) opens read-only with Start update. While it has an open update, every tab edits
-// the update under a banner, and `course.version` is the update's version: it moves with every change inside the
-// update, as a draft's does with every outline change (decision 0072), so each answer's version is taken before the next
-// course-level save. `liveVersion` is for Start update, Unpublish, Publish again and Delete, which act on the published
-// course.
+// the update under a banner. The course, the form and their versions are in useCourseEditor.
+// `liveVersion` is for Start update, Publish, Unpublish and Publish again, which act on the published course. Every other
+// change sends `version`, Delete too: only a draft can be deleted, and there both are the same number.
 
 const route = useRoute();
 const router = useRouter();
@@ -119,16 +116,29 @@ function showFormError(event: FormErrorEvent) {
   const onlyExam = event.errors.every((error) => error.name === "examQuestionsPerTry");
   void setTab(onlyExam ? "exam" : "details");
 }
-const { report, messageFor } = useAuthorErrors();
+const { report } = useAuthorErrors();
 const toast = useToast();
 const askConfirm = useConfirm();
 const leaveGuard = useAuthorLeaveGuard();
 
-const course = ref<CourseView | null>(null);
+const {
+  course,
+  categories,
+  blocked,
+  saving,
+  conflict,
+  form,
+  dirty,
+  hasUnsavedChanges,
+  load,
+  reloadCourse,
+  showCourse,
+  applyCourse,
+  showLatestAfterConflict,
+  loadLatest,
+  saveDetails,
+} = useCourseEditor(courseId);
 const previewLessonId = computed(() => (course.value ? findPreviewLessonId(course.value) : null));
-const categories = ref<CategoryView[]>([]);
-const blocked = ref<string | null>(null);
-const saving = ref(false);
 const savingCover = ref<"upload" | "remove" | null>(null);
 /** The cover is being uploaded or removed: the course version is about to change. */
 const uploading = computed(() => savingCover.value !== null);
@@ -139,65 +149,18 @@ const examSwitchError = ref<string | null>(null);
 const reviewing = ref(false);
 const starting = ref(false);
 const readOnly = computed(() => !!course.value && isReadOnly(course.value));
-const hasUnsavedChanges = computed(() => leaveGuard?.hasUnsavedChanges.value ?? dirty.value);
-const form = reactive({ title: "", summary: "", description: "", categoryId: "", examQuestionsPerTry: 20 });
-/** The course version the details form was filled from. */
-const formVersion = ref(0);
-const formSnapshot = ref("");
-/** True after a 409 while the form still holds edits made on an older version. */
-const conflict = ref(false);
 
 const categoryItems = computed(() => [
   { label: "No category yet", value: NO_CATEGORY },
   ...categories.value.map((category) => ({ label: category.name, value: category.id })),
 ]);
-const dirty = computed(() => !!formSnapshot.value && JSON.stringify(form) !== formSnapshot.value);
-useAuthorDraft(() => dirty.value);
-
-function fillForm(view: CourseView) {
-  Object.assign(form, courseToDetails(view));
-  formVersion.value = view.version;
-  formSnapshot.value = JSON.stringify(form);
-}
-
-interface ApplyCourseOptions {
-  next: CourseView;
-  ownVersionBump: boolean;
-}
-
-/**
- * Takes a fresh course from any change. If the change was guarded by the version this tab held (a reorder or a
- * cover), the new version came from this tab, so the details form may adopt it. Otherwise an untouched form is
- * refilled, and an edited one keeps its version so a stale save still gets 409.
- */
-function applyCourse(options: ApplyCourseOptions) {
-  const { next, ownVersionBump } = options;
-  const previous = course.value;
-  if (ownVersionBump && previous && formVersion.value === previous.version) formVersion.value = next.version;
-  else if (!dirty.value) fillForm(next);
-  course.value = next;
-}
-
-/** Shows the course as the server has it now and drops what was typed (an update was discarded or just started). */
-async function reloadCourse() {
-  try {
-    const view = await useRpc().course.get({ id: courseId });
-    course.value = view;
-    fillForm(view);
-    conflict.value = false;
-  } catch (error) {
-    await report(error);
-  }
-}
-
 /** Start update: copies the published course into a private update. Guarded by the published course's version. */
 async function startUpdate() {
   if (!course.value || starting.value) return;
   starting.value = true;
   try {
     const view = await useRpc().courseUpdate.start({ courseId, expectedVersion: course.value.liveVersion });
-    course.value = view;
-    fillForm(view);
+    showCourse(view);
     toast.add({ title: "Update started" });
   } catch (error) {
     const code = await report(error);
@@ -208,20 +171,9 @@ async function startUpdate() {
   }
 }
 
-/** After a 409: show the latest course, and keep unsaved edits in the form (they are only dropped on request). */
-async function showLatestAfterConflict() {
-  try {
-    applyCourse({ next: await useRpc().course.get({ id: courseId }), ownVersionBump: false });
-    conflict.value = dirty.value;
-  } catch (error) {
-    await report(error);
-  }
-}
-
-/** The author chose to drop their edits and continue from the latest version. */
-function loadLatest() {
-  if (course.value) fillForm(course.value);
-  conflict.value = false;
+/** Awaited by the form: its fields are off until the answer is in. */
+function submitDetails(event: FormSubmitEvent<CourseDetails>) {
+  return saveDetails(event.data);
 }
 
 /** Discard beside Save: asks first, then puts the form back to the course as it is saved. */
@@ -235,39 +187,6 @@ async function discardEdits() {
   if (!confirmed) return;
   loadLatest();
   detailsForm.value?.clear();
-}
-
-async function load() {
-  try {
-    const [view, list] = await Promise.all([useRpc().course.get({ id: courseId }), useRpc().category.list()]);
-    categories.value = list;
-    course.value = view;
-    fillForm(view);
-  } catch (error) {
-    const code = rpcErrorCode(error);
-    if (code === "FORBIDDEN" || code === "COURSE_NOT_FOUND") blocked.value = messageFor(error);
-    else await report(error);
-  }
-}
-
-async function saveDetails(event: FormSubmitEvent<CourseDetails>) {
-  saving.value = true;
-  try {
-    const view = await useRpc().course.update({
-      id: courseId,
-      expectedVersion: formVersion.value,
-      ...detailsToRequest(event.data),
-    });
-    course.value = view;
-    fillForm(view);
-    conflict.value = false;
-    toast.add({ title: "Course saved" });
-  } catch (error) {
-    const code = await report(error);
-    if (code === "VERSION_CONFLICT") await showLatestAfterConflict();
-  } finally {
-    saving.value = false;
-  }
 }
 
 /**
@@ -884,7 +803,7 @@ onMounted(load);
             :state="form"
             :disabled="readOnly"
             class="mt-4 border border-default bg-default"
-            @submit="saveDetails"
+            @submit="submitDetails"
             @error="showFormError"
           >
             <div class="z-10 flex min-h-13 max-lg:sticky max-lg:top-[57px] items-center justify-between gap-3 border-b border-default bg-default px-5 py-3">
