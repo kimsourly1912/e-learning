@@ -1,10 +1,6 @@
 // Public door of the app's authoring feature (the author area).
 export { default as AuthorAddress } from "./components/AuthorAddress.vue";
-export { default as CourseUpdateBanner } from "./components/CourseUpdateBanner.vue";
-export { default as CourseOutline } from "./components/CourseOutline.vue";
 export { default as DurationInput } from "./components/DurationInput.vue";
-export { default as CourseImportNotice } from "./components/CourseImportNotice.vue";
-export { default as CoverPanel } from "./components/CoverPanel.vue";
 export { default as FilePickButton } from "./components/FilePickButton.vue";
 export { default as LessonBodyEditor } from "./components/LessonBodyEditor.vue";
 export { default as LessonPageSkeleton } from "./components/LessonPageSkeleton.vue";
@@ -12,15 +8,13 @@ export { default as LessonPreview } from "./components/LessonPreview.vue";
 export { default as LessonReadOnlyView } from "./components/LessonReadOnlyView.vue";
 export { default as LessonFileTools } from "./components/LessonFileTools.vue";
 export { default as LessonQuizEditor } from "./components/LessonQuizEditor.vue";
-export { default as ReplaceFromFileDialog } from "./components/ReplaceFromFileDialog.vue";
-export { courseAddress, lessonAddress } from "./utils/address";
+export { lessonAddress } from "./utils/address";
 export { lessonEditFormSchema } from "./schemas/form-schemas";
 export { readLessonLink } from "./utils/lesson-link";
 export { importVersion, importedFields } from "./utils/lesson-import";
 export { LESSON_TYPE_ICONS } from "./utils/lesson-types";
 export type { LessonEditFormData } from "./schemas/form-schemas";
 export { missingImageNumbers, missingImageSrcs } from "./utils/missing-images";
-export { authoringErrorMessage, examSwitchOnRefusedMessage, publishCheckDoneMessage, publishProblemMessage } from "./utils/messages";
+export { authoringErrorMessage } from "./utils/messages";
 export { useAuthorErrors } from "./composables/useAuthorErrors";
-export { useImportNotes } from "./composables/useImportNotice";
 export { useCourseUpdateGate } from "./composables/useCourseUpdateGate";
