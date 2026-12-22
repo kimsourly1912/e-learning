@@ -70,10 +70,10 @@ async function markedKeys() {
 /** Runs `action` after the job read its due keys and before its first batch commits. */
 function beforeFirstBatch(action: () => Promise<unknown>) {
   const batch = db.batch.bind(db);
-  vi.spyOn(db, "batch").mockImplementationOnce((async (statements: Parameters<Db["batch"]>[0]) => {
+  vi.spyOn(db, "batch").mockImplementationOnce(async (statements) => {
     await action();
     return batch(statements);
-  }) as Db["batch"]);
+  });
 }
 
 describe("which keys are due", () => {
