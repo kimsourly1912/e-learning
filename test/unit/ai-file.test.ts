@@ -32,6 +32,7 @@ describe("ai.md", () => {
     const answers = [
       "authorization_pending", "slow_down", "access_denied", "expired_token", "invalid_request",
       "COURSE_FILE_INVALID", "VALIDATION_FAILED", "UPLOAD_TOKEN_INVALID", "FORBIDDEN", "VERSION_CONFLICT", "COURSE_NOT_DRAFT",
+      "COURSE_HAS_LEARNERS", "CATEGORY_NOT_FOUND",
       "PAYLOAD_TOO_LARGE", "UNSUPPORTED_MEDIA_TYPE", "RATE_LIMITED", "TOO_MANY_OPEN_CODES", "INTERNAL", "UNAVAILABLE",
     ];
     for (const code of [...answers, ...COURSE_FILE_PROBLEM_CODES, ...LESSON_PROBLEM_CODES]) expect(text, code).toContain(`\`${code}\``);

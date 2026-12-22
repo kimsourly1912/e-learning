@@ -53,7 +53,7 @@ async function runGuarded(options: { db: Db; steps: BatchStep[] }) {
 
 export interface CreateDeviceGrantOptions {
   db: Db;
-  /** The caller's IP. Only its HMAC is stored. */
+  /** The caller's IP as clientIpKey gives it. Only its HMAC is stored. */
   ip: string;
   /** The server's secret, the HMAC's key. */
   secret: string;

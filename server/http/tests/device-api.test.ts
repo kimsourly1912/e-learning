@@ -75,7 +75,7 @@ function bodyOf(response: ApiResponse) {
 }
 
 function askCode(ip = "203.0.113.5") {
-  return handleDeviceCode({ ...apiRequest({ path: "/api/v1/device/code" }), ip, secret: "test-secret", siteOrigin: SITE });
+  return handleDeviceCode({ ...apiRequest({ path: "/api/v1/device/code", headers: { "cf-connecting-ip": ip } }), secret: "test-secret", siteOrigin: SITE });
 }
 
 async function newCode(ip?: string) {
@@ -288,6 +288,12 @@ describe("before Allow", () => {
     wait(540);
     await newCode();
   });
+});
+
+it("the cap counts an IPv6 network as one client: a 4th code from another address of the same /64 is refused", async () => {
+  for (const ip of ["2001:db8:1:2::1", "2001:db8:1:2::2", "2001:0db8:0001:0002:aaaa:0:0:1"]) await newCode(ip);
+  expect(await askCode("2001:db8:1:2:ffff::9")).toMatchObject({ status: 429, body: { code: "TOO_MANY_OPEN_CODES" } });
+  await newCode("2001:db8:1:3::1");
 });
 
 describe("who may allow", () => {

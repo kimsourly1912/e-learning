@@ -6,6 +6,7 @@ import { createDeviceGrant, deviceActor, pollDeviceGrant, uploadCourse, uploadTo
 import type { DevicePollResult } from "#server/features/device-grants";
 import { courseCheckContentType } from "#server/features/lesson-format";
 import type { OutboxSenders } from "#server/features/outbox";
+import { clientIpKey } from "#server/utils/client-ip";
 import type { Db } from "#server/utils/db";
 import { isAppError } from "#server/utils/errors";
 import type { FileStore } from "#server/utils/file-store";
@@ -26,9 +27,7 @@ interface DeviceApiOptions extends ApiRequest {
 }
 
 export interface DeviceCodeOptions extends DeviceApiOptions {
-  /** cf-connecting-ip, or "unknown". Stored only as an HMAC. */
-  ip: string;
-  /** The server's secret, the HMAC's key. */
+  /** The server's secret, the key of the HMAC that stands in for the caller's IP. */
   secret: string;
   /** The site's address without a trailing slash. */
   siteOrigin: string;
@@ -36,8 +35,9 @@ export interface DeviceCodeOptions extends DeviceApiOptions {
 
 /** POST /api/v1/device/code: a code for a person to allow. 200 { deviceCode, userCode, verifyUrl, expiresIn, interval }. */
 export async function handleDeviceCode(options: DeviceCodeOptions): Promise<ApiResponse> {
-  const { db, now, ip, secret, siteOrigin, ...api } = options;
+  const { db, now, secret, siteOrigin, ...api } = options;
   if (POLICIES["api.device.code"]() !== "allow") return errorResponse({ api, status: 403, code: "FORBIDDEN", message: "Not allowed" });
+  const ip = clientIpKey(api.headers.get("cf-connecting-ip"));
   try {
     const { deviceCode, userCode } = await createDeviceGrant({ db, ip, secret, now });
     return respond({

@@ -438,20 +438,26 @@ export interface CoursePackageCheck {
   moreIgnoredFiles?: number;
 }
 
-/**
- * The public course check (M19): every problem an import would refuse the file for. Stores nothing and reads no
- * database: the category is matched only at import, so a file that names an unknown category still passes.
- */
-export async function checkCoursePackage(options: { bytes: Uint8Array }): Promise<CoursePackageCheck> {
+/** checkCoursePackage's answer, with every unused file: the answer itself lists at most 50. */
+export async function checkCoursePackageFiles(options: { bytes: Uint8Array }) {
   const prepared = await prepareCourse(options);
   const course = prepared.course ? { title: prepared.course.manifest.title, ...countOf(prepared.course) } : null;
-  return {
+  const check: CoursePackageCheck = {
     ok: prepared.problems.length === 0,
     format: COURSE_FORMAT,
     course,
     ...limitProblems(prepared.problems),
     ...limitIgnoredFiles(prepared.ignoredFiles),
   };
+  return { check, unusedFiles: prepared.ignoredFiles };
+}
+
+/**
+ * The public course check (M19): every problem an import would refuse the file for. Stores nothing and reads no
+ * database: the category is matched only at import, so a file that names an unknown category still passes.
+ */
+export async function checkCoursePackage(options: { bytes: Uint8Array }): Promise<CoursePackageCheck> {
+  return (await checkCoursePackageFiles(options)).check;
 }
 
 export interface ImportNotes {

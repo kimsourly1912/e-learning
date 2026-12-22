@@ -29,7 +29,7 @@ export default defineEventHandler(async (event) => {
   const rules = rateLimitRules({
     method: event.method,
     path: event.path,
-    ip: getRequestHeader(event, "cf-connecting-ip") ?? "unknown",
+    ip: getRequestHeader(event, "cf-connecting-ip"),
     userId: actor?.kind === "user" ? actor.userId : null,
   });
 

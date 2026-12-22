@@ -181,6 +181,9 @@ curl.exe -sS -X POST "https://learn.angder.app/api/v1/courses/upload" -H "@$env:
 - 201: saved. The answer is `{ "courseId", "version", "editUrl", "notes" }`, and the token is used up.
 - 400 `COURSE_FILE_INVALID`: nothing was saved and **the token still works**. Fix every problem in `data.problems`, then
   send again.
+- No answer (the connection was lost or timed out): the course may already be saved. Send again with the same token. 201
+  means it is saved now. If you get 401, don't ask for a new code yet: ask the person to look for the course in their author
+  area (for an update, to open that course). Go back to step 3 only if it isn't there.
 
 ### 6. Tell the person
 
@@ -354,10 +357,13 @@ Every other error is `{ "code", "status", "message", "data": { "requestId" } }`:
 - 400 `COURSE_FILE_INVALID`: fix `data.problems` (codes below) and send again with the same token.
 - 400 `VALIDATION_FAILED`: the body isn't the JSON of step 2. Fix it and send again with the same token.
 - 401 `UPLOAD_TOKEN_INVALID`: the token is missing, wrong, used or older than 15 minutes. If you already got a 201, the
-  course is saved: don't send it again. Otherwise go back to step 3.
+  course is saved: don't send it again. If an earlier send got no answer, ask the person to look in their author area first
+  (step 5). Otherwise go back to step 3.
 - 403 `FORBIDDEN`: the person who pressed Allow is no longer an author, or the course isn't theirs any more. Stop and tell them.
 - 409 `VERSION_CONFLICT` or `COURSE_NOT_DRAFT`: the course changed after the person pressed Allow. Tell them, then go back to
   step 3 if they still want to replace it.
+- 409 `COURSE_HAS_LEARNERS`: this draft can't be replaced, because learners have used it. Stop and tell the person.
+- 404 `CATEGORY_NOT_FOUND`: the category was removed while the course was being saved. Send again with the same token.
 - 413 `PAYLOAD_TOO_LARGE`: over 10 MB. Use fewer or smaller pictures.
 - 415 `UNSUPPORTED_MEDIA_TYPE`: send `application/json` or `application/zip`.
 - 429 `RATE_LIMITED`: wait a minute, then try again.

@@ -6,7 +6,7 @@ import { courseJsonSchema } from "#shared/device-grants";
 import type { CourseJson } from "#shared/device-grants";
 import { COURSE_FILE_LIMITS, COURSE_LIMIT_WORDS, COURSE_MANIFEST_NAME, limitProblems } from "#shared/documents/course-file";
 import type { CourseFileProblem } from "#shared/documents/course-file";
-import { checkCoursePackage } from "./course-import.service";
+import { checkCoursePackageFiles } from "./course-import.service";
 import { decodeText, packageTooLargeMessage } from "./course-package.rules";
 import { courseFileInvalidError } from "./courses.errors";
 import { readImageLink } from "./image-link.service";
@@ -38,20 +38,37 @@ function readCourseJson(bytes: Uint8Array): CourseJson {
   });
 }
 
-/** Lessons and images stay under their own folder, so neither can stand in for course.json or for each other. */
-function folderProblems(json: CourseJson): CourseFileProblem[] {
+/**
+ * Lessons and images stay under their own folder, so neither can stand in for course.json or for each other. A name too
+ * long for the course file is refused here, because a zip can't hold every length.
+ */
+function pathProblems(json: CourseJson): CourseFileProblem[] {
   const wrong = [
     ...Object.keys(json.lessons).filter((path) => !path.startsWith("lessons/")).map((path) => ({ path, folder: "lessons/" })),
     ...Object.keys(json.images).filter((path) => !path.startsWith("images/")).map((path) => ({ path, folder: "images/" })),
   ];
-  return wrong.map(({ path, folder }) => ({ code: "PACKAGE_INVALID", message: `${path.slice(0, 80)} must be a path under ${folder}` }));
+  const tooLong = [...Object.keys(json.lessons), ...Object.keys(json.images)].filter((path) => path.length > COURSE_FILE_LIMITS.pathLength);
+  return [
+    ...wrong.map(({ path, folder }) => ({ code: "PACKAGE_INVALID" as const, message: `${path.slice(0, 80)} must be a path under ${folder}` })),
+    ...tooLong.map((path) => ({ code: "PACKAGE_INVALID" as const, message: `${path.slice(0, 80)}... has a name over ${COURSE_FILE_LIMITS.pathLength} characters` })),
+  ];
+}
+
+/** course.json's text. JSON.parse reads deeper nesting than JSON.stringify can write. */
+function manifestText(course: CourseJson["course"]) {
+  try {
+    return JSON.stringify(course);
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    throw sharedError({ code: "VALIDATION_FAILED", message: "course is nested too deeply" });
+  }
 }
 
 /** Stored, not compressed: pictures don't shrink, and it saves the Worker's time. */
 function pack(options: { json: CourseJson; pictures: ReadonlyMap<string, Uint8Array> }) {
   const { json, pictures } = options;
   const encoder = new TextEncoder();
-  const files: Zippable = { [COURSE_MANIFEST_NAME]: encoder.encode(JSON.stringify(json.course)) };
+  const files: Zippable = { [COURSE_MANIFEST_NAME]: encoder.encode(manifestText(json.course)) };
   for (const [path, markdown] of Object.entries(json.lessons)) files[path] = encoder.encode(markdown);
   for (const path of Object.keys(json.images)) files[path] = pictures.get(path) ?? PICTURE_TO_COME;
   return zipSync(files, { level: 0 });
@@ -98,16 +115,16 @@ export interface PackCourseJsonOptions {
 export async function packCourseJson(options: PackCourseJsonOptions) {
   const { bytes, fetchLink } = options;
   const json = readCourseJson(bytes);
-  const misplaced = folderProblems(json);
-  if (misplaced.length > 0) throw courseFileInvalidError(limitProblems(misplaced));
+  const badPaths = pathProblems(json);
+  if (badPaths.length > 0) throw courseFileInvalidError(limitProblems(badPaths));
 
   const draft = pack({ json, pictures: new Map() });
   // Without pictures the import's own check is enough.
   if (Object.keys(json.images).length === 0) return draft;
-  const check = await checkCoursePackage({ bytes: draft });
+  const { check, unusedFiles } = await checkCoursePackageFiles({ bytes: draft });
   if (!check.ok) throw courseFileInvalidError({ problems: check.problems, ...(check.moreProblems ? { moreProblems: check.moreProblems } : {}) });
 
-  const unused = new Set(check.ignoredFiles);
+  const unused = new Set(unusedFiles);
   const { pictures, problems } = await readPictures({ links: Object.entries(json.images).filter(([path]) => !unused.has(path)), fetchLink });
   if (problems.length > 0) throw courseFileInvalidError(limitProblems(problems));
   return pack({ json, pictures });

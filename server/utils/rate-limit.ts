@@ -1,3 +1,4 @@
+import { clientIpKey } from "#server/utils/client-ip";
 import { cleanPath } from "#server/utils/path";
 import { COURSE_IMPORT_API_PATH, COURSE_REPLACE_API_PATH } from "#shared/api-keys";
 import { COURSE_UPLOAD_API_PATH, DEVICE_CODE_API_PATH, DEVICE_TOKEN_API_PATH } from "#shared/device-grants";
@@ -96,14 +97,14 @@ export interface RateLimitRule {
 export interface RateLimitRulesOptions {
   method: string;
   path: string;
-  /** The client IP (cf-connecting-ip), or "unknown". */
-  ip: string;
+  /** The cf-connecting-ip header. Counted by clientIpKey: an IPv6 address by its /64 network. */
+  ip: string | undefined;
   /** The signed-in user from the session, or null for a visitor. Never from the request body. */
   userId: string | null;
 }
 
 /**
- * The limits one request counts against, in order.
+ * The limits one request counts against, in order. "Client IP" is clientIpKey's: an IPv6 address counts as its /64.
  * - /rpc/*: RATE_LIMIT_RPC, by user when signed in, else by client IP. Fails open.
  * - quiz.submit, signed in: also RATE_LIMIT_QUIZ by user. Each try stores the learner's answers, so without it one
  *   account could fill the database at the general API's rate. A visitor is refused by the procedure (401). Fails
@@ -129,7 +130,8 @@ export interface RateLimitRulesOptions {
  *   closed: the limit is the protection. A visitor is refused by the policy (401).
  */
 export function rateLimitRules(options: RateLimitRulesOptions): RateLimitRule[] {
-  const { method, path, ip, userId } = options;
+  const { method, path, userId } = options;
+  const ip = clientIpKey(options.ip);
   const clean = cleanPath(path);
   if (clean.startsWith("/rpc/")) {
     const rules: RateLimitRule[] = [

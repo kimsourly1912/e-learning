@@ -1,5 +1,6 @@
 import { unzipSync } from "fflate";
 import { describe, expect, it, vi } from "vitest";
+import { checkCoursePackage } from "#server/features/courses/course-import.service";
 import { packCourseJson } from "#server/features/courses/course-json.service";
 import type { FetchLink } from "#server/features/courses/image-link.service";
 import type { CourseFileProblem } from "#shared/documents/course-file";
@@ -62,6 +63,22 @@ describe("packCourseJson", () => {
     expect(fetchLink).not.toHaveBeenCalled();
     await pack({ json: { ...SAMPLE_JSON, images: { ...images, "images/unused.png": "https://pics.example/unused.png" } }, fetchLink });
     expect(fetchLink.mock.calls.map(([url]) => url).sort()).toEqual(Object.values(images).sort());
+  });
+
+  it("opens only the links the course shows when more than 50 are unused", async () => {
+    const unused = Object.fromEntries(Array.from({ length: 60 }, (_, index) => [`images/unused-${index}.png`, "https://pics.example/broken"]));
+    const fetchLink = vi.fn<FetchLink>(async (url) => (url.endsWith("broken") ? new Response(null, { status: 404 }) : new Response(new Uint8Array(PNG_BYTES))));
+    const zip = await pack({ json: { ...SAMPLE_JSON, images: { ...unused, ...images } }, fetchLink });
+    expect(fetchLink.mock.calls.map(([url]) => url).sort()).toEqual(Object.values(images).sort());
+    expect(await checkCoursePackage({ bytes: zip })).toMatchObject({ ok: true, moreIgnoredFiles: 10 });
+  });
+
+  it("refuses a path too long for a zip, and a course nested too deeply to write, with a 400", async () => {
+    const long = `${"x".repeat(70_000)}.md`;
+    expect((await problemsOf(pack({ json: { ...SAMPLE_JSON, lessons: { ...lessons, [`lessons/${long}`]: "x" } } }))).map((problem) => problem.code)).toEqual(["PACKAGE_INVALID"]);
+    expect((await problemsOf(pack({ json: { ...SAMPLE_JSON, images: { ...images, [`images/${long}`]: "https://pics.example/x" } } }))).map((problem) => problem.code)).toEqual(["PACKAGE_INVALID"]);
+    const nested = `{"course":{"a":${"[".repeat(100_000)}${"]".repeat(100_000)}}}`;
+    expect(await errorOf(pack({ json: nested }))).toMatchObject({ code: "VALIDATION_FAILED", status: 400 });
   });
 
   it("names each picture whose link is private, broken or no picture", async () => {

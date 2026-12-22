@@ -192,4 +192,17 @@ describe("rateLimitRules", () => {
       expect(rateLimitRules({ ...base, path, userId: null }).map((rule) => rule.binding)).toEqual(["RATE_LIMIT_RPC"]);
     }
   });
+
+  it("every per-IP limit counts an IPv6 client by its /64 network", () => {
+    const paths = [
+      "/rpc/quiz/get", APPLICATION_SUBMIT_PATH, "/api/auth/sign-in/email", "/api/lesson-format/v1/check", "/api/course-format/v1/check",
+      "/api/v1/courses/import", "/api/v1/courses/upload", "/api/v1/device/code", "/api/v1/device/token",
+    ];
+    for (const path of paths) {
+      const keys = (ip: string) => rateLimitRules({ method: "POST", path, ip, userId: null }).map((rule) => rule.key);
+      expect(keys("2001:db8:1:2::1").at(-1), path).toMatch(/:ip:2001:db8:1:2::\/64$/);
+      expect(keys("2001:db8:1:2:9:8:7:6")).toEqual(keys("2001:db8:1:2::1"));
+      expect(keys("2001:db8:1:3::1")).not.toEqual(keys("2001:db8:1:2::1"));
+    }
+  });
 });

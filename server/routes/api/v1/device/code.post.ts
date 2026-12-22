@@ -1,5 +1,5 @@
 import { db } from "hub:db";
-import { defineEventHandler, getRequestHeader, getRequestURL, toWebRequest } from "h3";
+import { defineEventHandler, getRequestURL, toWebRequest } from "h3";
 import { authSecret } from "#server/auth/instance";
 import { handleDeviceCode } from "#server/http/device-api";
 import { sendCourseApiResponse } from "#server/http/send";
@@ -17,7 +17,6 @@ export default defineEventHandler(async (event) => {
     url: getRequestURL(event),
     headers: request.headers,
     body: request.body,
-    ip: getRequestHeader(event, "cf-connecting-ip") ?? "unknown",
     secret: authSecret(event),
     siteOrigin: useRuntimeConfig(event).public.siteUrl.replace(/\/+$/, ""),
   });
