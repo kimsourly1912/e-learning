@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent } from "vue";
 import { setSignedIn } from "~/features/auth";
 import type { Editor } from "@tiptap/core";
-import { LessonFileTools } from "~/features/authoring";
+import LessonFileTools from "~/features/authoring/components/LessonFileTools.vue";
 import LessonPage from "~/pages/author/courses/[id]/lessons/[lessonId].vue";
 
 const rpc = vi.hoisted(() => ({ lesson: { get: vi.fn(), update: vi.fn(), previewDocument: vi.fn() }, course: { get: vi.fn() }, question: { list: vi.fn() } }));

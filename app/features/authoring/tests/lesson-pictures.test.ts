@@ -5,7 +5,7 @@ import { Slice } from "@tiptap/pm/model";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h } from "vue";
 import { UApp } from "#components";
-import { LessonBodyEditor } from "~/features/authoring";
+import LessonBodyEditor from "~/features/authoring/components/LessonBodyEditor.vue";
 
 // Every way a picture gets into a lesson (decisions 0061, 0076), in the real editor: what is sent was drawn here, never
 // the picked file, and only one file chosen with the Upload button opens the picture editor. Cropper, the image decoder,

@@ -64,7 +64,7 @@ describe("the visual editor loads only on the author lesson page", () => {
   });
 
   it("no learner page, layout or plugin names the editor even indirectly through the authoring door", () => {
-    // The authoring door (features/authoring/index.ts) exports LessonBodyEditor, so what it imports must stay light.
+    // Other features import the authoring door (features/authoring/index.ts), so it must never load the editor.
     const door = readFileSync(join(ROOT, "app/features/authoring/index.ts"), "utf8");
     expect(heavyImports(door)).toEqual([]);
   });
