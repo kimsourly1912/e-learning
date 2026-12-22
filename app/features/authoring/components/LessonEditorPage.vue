@@ -4,19 +4,20 @@ import { useAuthorDraft } from "~/utils/author-leave";
 import type { FormErrorEvent, FormSubmitEvent } from "@nuxt/ui";
 import type { LessonView } from "#shared/contracts/lesson";
 import type { LessonFrontMatter } from "#shared/documents/lesson-file";
-import { lessonPdfFileSchema, parseVideoLink } from "#shared/courses";
+import { lessonPdfFileSchema } from "#shared/courses";
 import { LESSON_DESCRIPTION_MAX } from "#shared/documents";
-import type { DocumentProblem } from "#shared/documents";
 import { useAuthorErrors } from "~/features/authoring/composables/useAuthorErrors";
 import { useCourseUpdateGate } from "~/features/authoring/composables/useCourseUpdateGate";
 import { lessonEditFormSchema } from "~/features/authoring/schemas/form-schemas";
 import type { LessonEditFormData } from "~/features/authoring/schemas/form-schemas";
+import { lessonDetailsToRequest, lessonToDetails } from "~/features/authoring/schemas/lesson-details";
 import { lessonAddress } from "~/features/authoring/utils/address";
 import { importVersion, importedFields } from "~/features/authoring/utils/lesson-import";
 import { readLessonLink } from "~/features/authoring/utils/lesson-link";
 import { LESSON_TYPE_ICONS } from "~/features/authoring/utils/lesson-types";
 import { authoringErrorMessage } from "~/features/authoring/utils/messages";
 import { missingImageNumbers, missingImageSrcs } from "~/features/authoring/utils/missing-images";
+import { refusedProblems } from "~/features/authoring/utils/refused-problems";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 import AuthorAddress from "./AuthorAddress.vue";
 import DurationInput from "./DurationInput.vue";
@@ -106,14 +107,10 @@ const missingSrcs = ref<string[]>([]);
 const missingNumbers = computed(() => missingImageNumbers({ markdown: documentBody.value, srcs: missingSrcs.value }));
 
 const schema = computed(() => lessonEditFormSchema(lesson.value?.type ?? "document"));
-const VIDEO_LINKS = { youtube: "https://www.youtube.com/watch?v=", vimeo: "https://vimeo.com/", stream: "" } as const;
 
 function fill(view: LessonView) {
   lesson.value = view;
-  form.title = view.title;
-  form.durationSeconds = view.durationSeconds;
-  form.videoLink = view.video ? `${VIDEO_LINKS[view.video.source]}${view.video.ref}` : "";
-  form.description = view.description;
+  Object.assign(form, lessonToDetails(view));
   documentBody.value = view.documentBody ?? "";
   savedBody.value = documentBody.value;
   savedFields.value = currentFields.value;
@@ -178,9 +175,8 @@ function loadLatest() {
 
 async function save(event: FormSubmitEvent<LessonEditFormData>) {
   if (!lesson.value) return;
-  const { title, durationSeconds, videoLink, description } = event.data;
-  const video = lesson.value.type === "video" ? parseVideoLink(videoLink) : null;
-  if (lesson.value.type === "video" && !video) return;
+  const fields = lessonDetailsToRequest({ type: lesson.value.type, details: event.data });
+  if (!fields) return;
   saving.value = true;
   missingSrcs.value = [];
   try {
@@ -199,10 +195,8 @@ async function save(event: FormSubmitEvent<LessonEditFormData>) {
     const view = await useRpc().lesson.update({
       id: lessonId,
       expectedVersion: formVersion.value,
-      title,
-      durationSeconds,
-      ...(video ? { video } : {}),
-      ...(lesson.value.type === "document" ? { description, documentBody: body } : {}),
+      ...fields,
+      ...(lesson.value.type === "document" ? { documentBody: body } : {}),
     });
     fill(view);
     await editor.value?.rebase(view.documentBody ?? "");
@@ -265,12 +259,6 @@ async function loadLessonFile(file: { frontMatter: LessonFrontMatter; body: stri
   missingSrcs.value = [];
   await editor.value?.importText({ text: body });
   toast.add({ title: "File loaded. Nothing is saved until you press Save." });
-}
-
-/** The problems a refused save lists (400 DOCUMENT_INVALID, `data.problems`). */
-function refusedProblems(error: unknown) {
-  const problems = (error as { data?: { problems?: unknown } }).data?.problems;
-  return Array.isArray(problems) ? (problems as DocumentProblem[]) : [];
 }
 
 /**
