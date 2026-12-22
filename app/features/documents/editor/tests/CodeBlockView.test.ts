@@ -1,5 +1,6 @@
 import { flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import VisualEditor from "../VisualEditor.vue";
 import { checkDiagram } from "../check-diagram";
 import type { DiagramCheck } from "../check-diagram";
 import { mountEditor, textAt } from "./mount-editor";
@@ -86,6 +87,26 @@ describe("the diagram", () => {
     for (const text of document.body.querySelectorAll<HTMLElement>("pre.shiki-code")) expect(shown(text)).toBe(false);
     expect(page.editor.state.selection.$from.parent.textContent).toBe("After.");
     expect(page.editor.can().undo()).toBe(false);
+  });
+
+  it("stays closed when it is the whole lesson, which still counts as unchanged", async () => {
+    page = await mountEditor("```mermaid\nflowchart LR\n  A --> B\n```\n");
+    await flushPromises();
+    expect(shown(source() as HTMLElement)).toBe(false);
+    expect(page.editor.state.selection.$from.parent.type.name).toBe("paragraph");
+    const box = page.wrapper.findComponent(VisualEditor).vm as unknown as { isDirty: () => boolean };
+    expect(box.isDirty()).toBe(false);
+  });
+
+  it("leaves the opening cursor at the start of a lesson that starts with code or a table", async () => {
+    for (const markdown of [CODE, "| A |\n| - |\n| 1 |\n"]) {
+      page = await mountEditor(markdown);
+      await flushPromises();
+      expect(page.editor.state.selection.from, markdown).toBeLessThan(5);
+      page.wrapper.unmount();
+      document.body.innerHTML = "";
+    }
+    page = undefined;
   });
 
   it("opens its text when the cursor comes into it", async () => {
