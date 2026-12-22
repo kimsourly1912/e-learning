@@ -361,7 +361,7 @@
           "props": {
             "src": {
               "type": "string",
-              "pattern": "^\\/files\\/lesson-images\\/[0-9a-f-]{36}\\/[0-9a-f-]{36}\\.(?:png|jpg|webp)$"
+              "pattern": "^\\/files\\/lesson-images\\/[0-9a-f-]{36}\\/[0-9a-f-]{36}(?:-[1-9][0-9]{0,4}x[1-9][0-9]{0,4})?\\.(?:png|jpg|webp)$"
             },
             "alt": {
               "type": "string",

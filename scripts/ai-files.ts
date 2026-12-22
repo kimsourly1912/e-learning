@@ -24,7 +24,7 @@ import {
   COURSE_PROBLEM_FIXES,
 } from "#shared/documents/course-file";
 import { LESSON_FORMAT, writeLessonFile } from "#shared/documents/lesson-file";
-import { COURSE_FORMAT_FILES, EXAMPLE_QUIZ } from "./course-format-files.ts";
+import { COURSE_FORMAT_FILES, EXAMPLE_QUIZ, PICTURE_ADVICE } from "./course-format-files.ts";
 import { blockList, LESSON_FORMAT_FILES, lessonRules, problemList } from "./lesson-format-files.ts";
 
 /** Where the page is served from (public/ is the site root). */
@@ -184,6 +184,7 @@ ${JSON.stringify(AI_EXAMPLE, null, 2)}
 - \`lessons\` holds each document lesson's Markdown (${LESSON_FORMAT}) by its path under \`lessons/\`. See "Lesson files" below.
 - \`images\` holds a public \`https\` link to a PNG, JPEG or WebP picture for each path under \`images/\`. The site copies the
   picture. Use only pictures the person may use, and leave \`cover\` and \`images\` out when you have none.
+- ${PICTURE_ADVICE}
 - Long lessons are easier to write as files: then make the JSON with a short script (Node or Python), so quotes and line
   breaks are right.
 - Pictures on this computer? Send a .zip instead: a folder with \`${COURSE_MANIFEST_NAME}\`, \`lessons/\` and \`images/\`
@@ -293,7 +294,7 @@ ${blockList(blocks)}
 
 ## Limits
 
-- One upload: ${COURSE_LIMIT_WORDS.package}, as JSON or .zip, pictures included. One picture: ${COURSE_LIMIT_WORDS.image}. One lesson file: ${limits.lessonFileBytes / 1024} KB.
+- One upload: ${COURSE_LIMIT_WORDS.package}, as JSON or .zip, pictures included. One picture: ${COURSE_LIMIT_WORDS.image}, at most ${COURSE_LIMIT_WORDS.imagePixels}. One lesson file: ${limits.lessonFileBytes / 1024} KB.
 - ${limits.sections} sections, ${limits.lessons} lessons, ${limits.images} pictures, ${limits.questionsPerQuiz} questions in a quiz, ${limits.questions.toLocaleString("en-US")} questions in all.
 - A code lasts ${codeMinutes} minutes and a token ${tokenMinutes} minutes. Poll every ${DEVICE_POLL_SECONDS} seconds or slower.
 - Per IP address: ${callsPerMinutePerIp.code} new codes and ${callsPerMinutePerIp.upload} uploads a minute, and ${DEVICE_OPEN_CODES_PER_IP} codes waiting at once.

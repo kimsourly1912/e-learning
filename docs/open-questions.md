@@ -63,6 +63,12 @@ agent importing courses this is rarely reached, and it errs on the strict side. 
 says so in the skill and llms.txt. If a true hourly window matters, the choice is a counter of our own (a small table or
 D1 row per key and hour, checked in the route before the import). Recommendation: keep the plugin's behavior.
 
+### Should the server remove hidden data from course file pictures? (before M28 opens author applications)
+
+Pictures in a .zip, in JSON or sent with an API key are stored as they come, a phone photo's GPS location included
+([decision 0076](decisions/0076-pictures-made-small-in-the-browser.md)). Today only the owner's own courses use course files,
+and the docs tell authors to remove it. Decide before other authors can apply (M28).
+
 ## Answered
 
 ### May a row go above a table's header? (answered 2026-12-22, M24 part A)

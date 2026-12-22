@@ -80,6 +80,7 @@ Write `course-upload.json` **before** you ask for a code, because the code lasts
 - `lessons` holds each document lesson's Markdown (lesson/v1) by its path under `lessons/`. See "Lesson files" below.
 - `images` holds a public `https` link to a PNG, JPEG or WebP picture for each path under `images/`. The site copies the
   picture. Use only pictures the person may use, and leave `cover` and `images` out when you have none.
+- Save pictures as WebP, at most 1,600 pixels wide, under 300 KB, and without location data (a phone photo holds the place it was taken): the site stores them as they are, and readers can download them.
 - Long lessons are easier to write as files: then make the JSON with a short script (Node or Python), so quotes and line
   breaks are right.
 - Pictures on this computer? Send a .zip instead: a folder with `course.json`, `lessons/` and `images/`
@@ -337,7 +338,7 @@ Blocks (every option: https://learn.angder.app/lesson-format/v1.json; each one i
 
 ## Limits
 
-- One upload: 10 MB, as JSON or .zip, pictures included. One picture: 2 MB. One lesson file: 256 KB.
+- One upload: 10 MB, as JSON or .zip, pictures included. One picture: 2 MB, at most 12,000 pixels on a side and 50 million in all. One lesson file: 256 KB.
 - 50 sections, 200 lessons, 100 pictures, 100 questions in a quiz, 1,000 questions in all.
 - A code lasts 10 minutes and a token 15 minutes. Poll every 5 seconds or slower.
 - Per IP address: 5 new codes and 20 uploads a minute, and 3 codes waiting at once.
@@ -382,7 +383,7 @@ Problems in the course (each has a `message` that names the place):
 - `FIELD_MISSING`: Add the required field the message names.
 - `FIELD_INVALID`: Give the field a value that fits its rule in the manifest (the message says the rule).
 - `FILE_MISSING`: Add the file at that path, or fix the path: paths start at the folder holding course.json; a lesson file's images are relative to the lesson file (../images/a.png).
-- `IMAGE_INVALID`: Use a PNG, JPEG or WebP image up to 2 MB.
+- `IMAGE_INVALID`: Use a PNG, JPEG or WebP image up to 2 MB, at most 12,000 pixels on a side and 50 million in all.
 - `LIMIT_EXCEEDED`: Split the course or make the part smaller: the message names the limit.
 
 Problems in a lesson file:

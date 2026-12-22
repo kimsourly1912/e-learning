@@ -1,6 +1,7 @@
 import * as v from "valibot";
 import { VIMEO_ID_PATTERN, YOUTUBE_ID_PATTERN } from "#shared/courses";
 import { CODE_LANGUAGES, IMAGE_ALT_PLACEHOLDER, IMAGE_WIDTH_PATTERN, isAllowedLinkHref } from "#shared/documents";
+import { PICTURE_NAME_END } from "#shared/pictures";
 import type { BlockProp } from "./types";
 
 // Value checks shared by the catalog's props. The server keeps a prop only when its check passes, so these are the
@@ -38,9 +39,13 @@ export const hrefProp: BlockProp = {
   invalid: "LINK_NOT_ALLOWED",
 };
 
-/** The shape of an uploaded lesson image. The server also checks it is this lesson's own upload. */
+/**
+ * The shape of an uploaded lesson image. The server also checks it is this lesson's own upload. The two ids are matched
+ * loosely, as lesson/v1 published them: a stricter check would need a new version (decision 0052).
+ */
+const IMAGE_SRC_PATTERN = new RegExp(`^/files/lesson-images/[0-9a-f-]{36}/[0-9a-f-]{36}${PICTURE_NAME_END}$`);
 export const imageSrcProp: BlockProp = {
-  schema: v.pipe(v.string(), v.regex(/^\/files\/lesson-images\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(?:png|jpg|webp)$/, "Upload the image to this lesson")),
+  schema: v.pipe(v.string(), v.regex(IMAGE_SRC_PATTERN, "Upload the image to this lesson")),
   invalid: "IMAGE_NOT_ALLOWED",
 };
 

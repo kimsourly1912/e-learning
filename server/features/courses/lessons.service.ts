@@ -34,8 +34,8 @@ import type { AuthorContext } from "./courses.types";
 import { documentTreeKey, lessonFileKeys, markdownImageKeys } from "./document.rules";
 import { loadDocumentTree, prepareDocument, requireValidDocument, storeDocumentTree } from "./document.service";
 import type { PreparedDocument } from "./document.service";
-import { fileKey, fileUrl, sniffImage, sniffPdf } from "./files.rules";
-import type { FileKind } from "./files.rules";
+import { fileKey, fileUrl, readPicture, sniffPdf } from "./files.rules";
+import type { PictureKind } from "./files.rules";
 import { r2DeleteSteps, readUpload, requireStoredImages, withStoredFile } from "./files.service";
 import { readImageLink } from "./image-link.service";
 import type { FetchLink } from "./image-link.service";
@@ -496,7 +496,7 @@ export async function uploadLessonPdf(options: UploadLessonPdfOptions) {
   if (lesson.type !== "document") throw lessonFieldsDontFitError();
   if (lesson.version !== input.expectedVersion) throw versionConflictError(lesson.version);
 
-  const { bytes, kind } = await readUpload({ file: input.file, sniff: sniffPdf });
+  const { bytes, kind } = await readUpload({ file: input.file, read: sniffPdf });
   const key = fileKey({ folder: "lessonPdf", ownerId: lesson.id, fileId: newId(), kind });
   const carried = await treeBeforeWrite({ files, target, lesson, requestId });
   // Inside an update the old PDF may still be the live lesson's: publish or discard deletes what nothing uses.
@@ -567,7 +567,7 @@ interface StoreLessonImageOptions extends AuthorContext {
   target: CourseTarget;
   lesson: LessonRow;
   bytes: Uint8Array;
-  kind: FileKind;
+  kind: PictureKind;
   source: "file" | "link";
 }
 
@@ -599,7 +599,7 @@ async function storeLessonImage(options: StoreLessonImageOptions) {
 export async function uploadLessonImage(options: UploadLessonImageOptions) {
   const { files, input, ...context } = options;
   const { target, lesson } = await requireDocumentLesson({ db: context.db, actorId: context.actorId, id: input.id });
-  const { bytes, kind } = await readUpload({ file: input.file, sniff: sniffImage });
+  const { bytes, kind } = await readUpload({ file: input.file, read: readPicture });
   return storeLessonImage({ ...context, files, target, lesson, bytes, kind, source: "file" });
 }
 

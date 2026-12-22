@@ -1,5 +1,6 @@
 import { DOCUMENT_MAX_LENGTH } from "#shared/documents";
 import type { DocumentTree, DocumentTreeNode } from "#shared/documents";
+import { PICTURE_NAME } from "#shared/pictures";
 import { FILE_FOLDERS } from "./files.rules";
 
 // Document lessons are Markdown (decision 0046). This file holds the light rules every lesson read and delete needs:
@@ -19,8 +20,7 @@ export const DOCUMENT_TREE_FORMAT = 2;
 /** R2 folder of the highlighted render trees. Never served by /files: the tree goes out through the player read. */
 export const DOCUMENT_TREE_FOLDER = "lesson-documents";
 
-const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-const IMAGE_FILE_PATTERN = new RegExp(`^${UUID}\\.(png|jpg|webp)$`);
+const IMAGE_FILE_PATTERN = new RegExp(`^${PICTURE_NAME}$`);
 
 /**
  * Where the render trees of private course updates are stored (M23): under the update's id, so the daily job deletes a
@@ -40,7 +40,7 @@ interface IsOwnLessonImageOptions {
   lessonId: string;
 }
 
-/** An image may only show a file uploaded for this lesson: /files/lesson-images/<lessonId>/<uuid>.<ext>. */
+/** An image may only show a file uploaded for this lesson: /files/lesson-images/<lessonId>/<a stored picture's name>. */
 export function isOwnLessonImage(options: IsOwnLessonImageOptions) {
   const { src, lessonId } = options;
   if (typeof src !== "string") return false;
@@ -54,14 +54,14 @@ function escapeRegExp(text: string) {
 
 /**
  * The R2 keys of this lesson's images in a stored body (for deleting them with the lesson, and for serving them to
- * learners). Read with a strict pattern: only `/files/lesson-images/<this lesson>/<uuid>.<ext>` counts. A saved body
- * passed the allowlist, so every image in it has this form; the same text inside a code block also counts, which only
- * keeps that file of this lesson (harmless).
+ * learners). Read with a strict pattern: only `/files/lesson-images/<this lesson>/<a stored picture's name>` counts,
+ * with a size in the name or without. A saved body passed the allowlist, so every image in it has this form; the same
+ * text inside a code block also counts, which only keeps that file of this lesson (harmless).
  */
 export function markdownImageKeys(options: { lessonId: string; markdown: string | null }) {
   const { lessonId, markdown } = options;
   if (!markdown) return [];
-  const pattern = new RegExp(`/files/(${FILE_FOLDERS.lessonImage}/${escapeRegExp(lessonId)}/${UUID}\\.(?:png|jpg|webp))(?![\\w.-])`, "g");
+  const pattern = new RegExp(`/files/(${FILE_FOLDERS.lessonImage}/${escapeRegExp(lessonId)}/${PICTURE_NAME})(?![\\w.-])`, "g");
   return [...new Set([...markdown.matchAll(pattern)].map((match) => match[1]!))];
 }
 

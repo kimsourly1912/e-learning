@@ -7,7 +7,7 @@ import { logError } from "#server/utils/log";
 import { LIVE_CONTENT, UPDATE_CONTENT } from "./content-target";
 import { findCourseUpdate, listCourseUpdateIds, listUpdateCoversByCourseIds } from "./course-updates.repository";
 import { findCourseOfFile, listCourseCoversByIds } from "./courses.repository";
-import { fileTypeNotAllowedError, imageMissingError } from "./courses.errors";
+import { fileTypeNotAllowedError, imageMissingError, imageTooManyPixelsError } from "./courses.errors";
 import { markdownImageKeys, UPDATE_TREE_FOLDER } from "./document.rules";
 import { FILE_FOLDERS, fileUrl, isFileKeySaved, parseFileKey, parseFileName, UNSAVED_UPLOAD_KEEP_MS } from "./files.rules";
 import type { FileKind, FileOwnerRows } from "./files.rules";
@@ -32,17 +32,22 @@ export function r2DeleteSteps(options: R2DeleteStepsOptions) {
   return { steps, ids: messages.map((message) => message.id) };
 }
 
-export interface ReadUploadOptions {
+export interface ReadUploadOptions<Kind extends FileKind> {
   file: File;
-  sniff: (bytes: Uint8Array) => FileKind | null;
+  /** `readPicture` or `sniffPdf`. */
+  read: (bytes: Uint8Array) => Kind | "too_many_pixels" | null;
 }
 
-/** The upload's bytes and real kind. Refuses a file whose first bytes don't match (400 FILE_TYPE_NOT_ALLOWED). */
-export async function readUpload(options: ReadUploadOptions) {
-  const { file, sniff } = options;
+/**
+ * The upload's bytes and real kind. Refuses a file whose first bytes don't match or whose picture header can't be read
+ * (400 FILE_TYPE_NOT_ALLOWED), and a picture over the pixel limit (400 IMAGE_TOO_MANY_PIXELS).
+ */
+export async function readUpload<Kind extends FileKind>(options: ReadUploadOptions<Kind>) {
+  const { file, read } = options;
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const kind = sniff(bytes);
-  if (!kind) throw fileTypeNotAllowedError();
+  const kind = read(bytes);
+  if (kind === null) throw fileTypeNotAllowedError();
+  if (kind === "too_many_pixels") throw imageTooManyPixelsError();
   return { bytes, kind };
 }
 
@@ -83,7 +88,7 @@ export interface StoredFileRequest {
   folder: string;
   /** The course or lesson id in the URL. */
   ownerId: string;
-  /** The file name in the URL (<uuid>.<ext>). */
+  /** The file name in the URL (<uuid>-<width>x<height>.<ext>, or <uuid>.<ext>). */
   fileName: string;
 }
 

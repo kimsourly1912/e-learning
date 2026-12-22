@@ -91,7 +91,7 @@ The author writes CommonMark and GFM plus a short list of components. Anything n
 | Quote, divider | `>` and `---` |  |
 | Tables | GFM tables | text and inline marks only in cells |
 | Links | `https:`, `http:`, `mailto:` and site paths starting `/courses/` | no `javascript:` or `data:` |
-| Images | `![alt](/files/lesson-images/<lessonId>/<uuid>.webp)` | own lesson's uploads only, alt text required; optional `{width="60"}` after it, 20 to 100 percent of the text ([0063](decisions/0063-image-card-size-and-no-description-field.md)) |
+| Images | `![alt](/files/lesson-images/<lessonId>/<uuid>-<width>x<height>.webp)` | own lesson's uploads only, alt text required; optional `{width="60"}` after it, 20 to 100 percent of the text ([0063](decisions/0063-image-card-size-and-no-description-field.md)) |
 | Code blocks | fenced, with language, optional `[filename]` and line highlights | language from a fixed list, unknown ones shown as plain text **Replaced:** see "Changed by the spike", item 14. |
 | Diagrams | a fenced block with language `mermaid` | drawn in the browser only |
 

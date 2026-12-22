@@ -123,7 +123,7 @@ describe("course covers", () => {
       name: "a.png",
       type: "image/png",
     }) } });
-    expect(first.coverUrl).toMatch(new RegExp(`^/files/covers/${course.id}/[0-9a-f-]{36}\\.png$`));
+    expect(first.coverUrl).toMatch(new RegExp(`^/files/covers/${course.id}/[0-9a-f-]{36}-3x2\\.png$`));
     const firstKey = first.coverUrl!.slice("/files/".length);
     expect(files.get(firstKey)?.contentType).toBe("image/png");
 

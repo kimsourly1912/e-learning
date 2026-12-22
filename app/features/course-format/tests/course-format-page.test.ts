@@ -79,6 +79,7 @@ describe("/course-format", () => {
     const limits = wrapper.get("[data-testid=course-format-limits]").text();
     expect(limits).toContain("10 MB");
     expect(limits).toContain("300 files");
+    expect(limits).toContain("12,000 pixels on a side and 50 million in all");
     expect(limits).toContain("50 sections and 200 lessons");
   });
 

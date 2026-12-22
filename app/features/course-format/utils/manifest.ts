@@ -13,7 +13,7 @@ export interface CourseFormatManifest {
   package: { layout: readonly string[]; wrapperFolder: string; refused: string; skipped: string; ignored: string; paths: string };
   courseJson: { rules: string; lessons: Record<"document" | "video" | "quiz", string>; questions: string };
   lessonFiles: { format: string; minutes: string; images: string; ignoredFields: string };
-  limits: Record<"packageBytes" | "unpackedBytes" | "files" | "manifestBytes" | "sections" | "lessons" | "lessonFileBytes" | "imageBytes" | "images" | "imageUses" | "questionsPerQuiz" | "questions", number>;
+  limits: Record<"packageBytes" | "unpackedBytes" | "files" | "manifestBytes" | "sections" | "lessons" | "lessonFileBytes" | "imageBytes" | "imageSide" | "imagePixels" | "images" | "imageUses" | "questionsPerQuiz" | "questions", number>;
   problems: readonly { code: string; fix: string }[];
 }
 
@@ -50,6 +50,7 @@ export function limitLines(limits: CourseFormatManifest["limits"]) {
     `${limits.sections} sections and ${limits.lessons} lessons`,
     `A lesson file: ${kb(limits.lessonFileBytes)}`,
     `${limits.images} different images of ${mb(limits.imageBytes)} each, used at most ${limits.imageUses} times`,
+    `An image: ${limits.imageSide.toLocaleString("en-US")} pixels on a side and ${limits.imagePixels / 1_000_000} million in all`,
     `${limits.questionsPerQuiz} questions in a quiz, ${limits.questions.toLocaleString("en-US")} in the whole course`,
   ];
 }

@@ -77,9 +77,14 @@ export function staleOrderError() {
   return sharedError({ code: "VERSION_CONFLICT", message: "The list changed; reload and try again" });
 }
 
-/** The file's first bytes don't match an allowed type, whatever its name says. */
+/** The file's first bytes don't match an allowed type, whatever its name says, or its picture header can't be read. */
 export function fileTypeNotAllowedError() {
   return appError({ code: "FILE_TYPE_NOT_ALLOWED", status: 400, message: "This file type is not allowed" });
+}
+
+/** The picture's header gives more pixels than a phone can draw (decision 0076), whatever its file size. */
+export function imageTooManyPixelsError() {
+  return appError({ code: "IMAGE_TOO_MANY_PIXELS", status: 400, message: "This picture has too many pixels" });
 }
 
 /** The server won't open this address: not https, or not a public site (decision 0061). */
