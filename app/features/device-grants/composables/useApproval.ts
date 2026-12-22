@@ -109,6 +109,12 @@ export function useApproval() {
     }
   }
 
+  /** The author's retry. Not part of loadCourse, which must keep the "course changed" notice after a 409. */
+  function loadCourseAgain() {
+    notice.value = null;
+    return loadCourse(choice.value);
+  }
+
   async function forgetCourse() {
     choice.value = NEW_DRAFT;
     course.value = null;
@@ -150,7 +156,7 @@ export function useApproval() {
     const title = courses.value.find((item) => item.id === target.id)?.title ?? target.title;
     return askConfirm({
       title: `Replace "${title}"?`,
-      description: lossText(target.status),
+      description: lossText(target),
       confirmLabel: "Allow and replace",
       icon: "i-lucide-check",
     });
@@ -209,7 +215,7 @@ export function useApproval() {
     deny,
     form,
     grant,
-    loadCourse,
+    loadCourseAgain,
     loadCourses,
     notice,
     step,

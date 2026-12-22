@@ -34,7 +34,7 @@ const listed: CourseSummaryView = {
   hasUpdate: true,
 };
 /** course.get's version is the open update's: not the list's. */
-const full = { id: "c1", title: "SQL basics (update)", status: "published", version: 9 } as CourseView;
+const full = { id: "c1", title: "SQL basics (update)", status: "published", version: 9, update: { id: "u1", version: 9, baseVersion: 4, createdAt: 0, updatedAt: 0 } } as CourseView;
 
 const refused = (code: string) => new ORPCError(code, { status: 400 });
 
@@ -140,7 +140,6 @@ describe("allow and deny", () => {
     const wrapper = await open();
     await pick({ wrapper, value: "c1" });
     expect(rpc.course.get.mock.calls).toEqual([[{ id: "c1" }]]);
-    expect(wrapper.get("[data-testid=approve-loss]").text()).toContain("Learners see nothing until you publish it.");
     await press({ wrapper, button: "allow" });
     expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'Replace "<b>SQL</b> basics"?' }));
     expect(rpc.deviceGrant.approve.mock.calls).toEqual([[{ userCode: SHOWN, target: { courseId: "c1", expectedVersion: 9 } }]]);
@@ -161,8 +160,36 @@ describe("allow and deny", () => {
     expect(rpc.deviceGrant.approve.mock.calls).toEqual([[{ userCode: SHOWN, target: { courseId: "c2", expectedVersion: 2 } }]]);
   });
 
+  it.each([
+    {
+      name: "an open update's changes are lost",
+      update: full.update,
+      text: "Your unpublished changes in this course's private update will be replaced. You can't undo this. Learners see nothing until you publish.",
+    },
+    { name: "a new update is started", update: null, text: "The course goes into a new private update. Learners see nothing until you publish it." },
+  ])("says on a live course that $name, on the page and in the question", async ({ update, text }) => {
+    confirm.mockResolvedValue(false);
+    rpc.course.get.mockResolvedValue({ ...full, update });
+    const wrapper = await open();
+    await pick({ wrapper, value: "c1" });
+    expect(wrapper.get("[data-testid=approve-loss]").text()).toBe(text);
+    await press({ wrapper, button: "allow" });
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ description: text }));
+  });
+
+  it("clears the error when loading the course again works", async () => {
+    rpc.course.get.mockRejectedValueOnce(refused("UNAVAILABLE"));
+    const wrapper = await open();
+    await pick({ wrapper, value: "c1" });
+    expect(noticeOf(wrapper)).toBe("Wait a minute and try again.");
+    await wrapper.findAll("button").find((button) => button.text() === "Load the course again")!.trigger("click");
+    await flushPromises();
+    expect(wrapper.find("[data-testid=approve-notice]").exists()).toBe(false);
+    expect(wrapper.find("[data-testid=approve-loss]").exists()).toBe(true);
+  });
+
   it("says a draft's content is lost", async () => {
-    rpc.course.get.mockResolvedValue({ ...full, status: "draft" });
+    rpc.course.get.mockResolvedValue({ ...full, status: "draft", update: null });
     const wrapper = await open();
     await pick({ wrapper, value: "c1" });
     expect(wrapper.get("[data-testid=approve-loss]").text()).toBe("Everything in this draft will be replaced. You can't undo this.");

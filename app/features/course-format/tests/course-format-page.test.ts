@@ -54,6 +54,16 @@ describe("/course-format", () => {
     expect(writeText).toHaveBeenCalledWith(message);
   });
 
+  it("gives chat apps a message with the site's own addresses, and says to attach the files when links don't open", async () => {
+    const wrapper = await open();
+    const chat = wrapper.get("section[aria-labelledby=chat-heading]");
+    const site = useRuntimeConfig().public.siteUrl;
+    expect(chat.get("[data-testid=guide-code]").text()).toBe(
+      `Read ${site}/lesson-format/SKILL.md (the part on whole courses) and ${site}/course-format/v1.json. Then make a course about <your topic> as a .zip file I can download.`,
+    );
+    expect(chat.text()).toContain("If it can't open the links, download the two files and attach them.");
+  });
+
   it("has the Use an API key guide with its own anchor, linked from the top, with the site's own address in the commands", async () => {
     const wrapper = await open();
     expect(wrapper.get("[data-testid=course-format-guide-link]").attributes("href")).toBe("/course-format#use-an-api-key");
