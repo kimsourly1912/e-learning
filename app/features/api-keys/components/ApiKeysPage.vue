@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import { API_KEY_MAX_ACTIVE } from "#shared/api-keys";
 import type { ApiKeyView } from "#shared/contracts/api-key";
-import { API_KEY_GUIDE_PATH, ApiKeyList, CreateApiKeyDialog, apiKeyErrorMessage } from "~/features/api-keys";
+import { API_KEY_GUIDE_PATH } from "~/features/api-keys/utils/guide";
+import { apiKeyErrorMessage } from "~/features/api-keys/utils/messages";
 import { useAuthorErrors } from "~/features/authoring";
 import { useConfirm } from "~/utils/confirm";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
+import ApiKeyList from "./ApiKeyList.vue";
+import CreateApiKeyDialog from "./CreateApiKeyDialog.vue";
 
 // The author's API keys (M22, decision 0058): list, create (the key is shown once, inside the dialog) and revoke. The
 // author area is SPA (routeRules); the server allows only the author and decides every rule, this page explains its answer.
-
-definePageMeta({ layout: "author", middleware: "signed-in" });
-useSeoMeta({ title: "API keys · E-learning", robots: "noindex" });
 
 const { report } = useAuthorErrors();
 const toast = useToast();

@@ -7,30 +7,26 @@ import type { LessonFrontMatter } from "#shared/documents/lesson-file";
 import { lessonPdfFileSchema, parseVideoLink } from "#shared/courses";
 import { LESSON_DESCRIPTION_MAX } from "#shared/documents";
 import type { DocumentProblem } from "#shared/documents";
-import {
-  AuthorAddress,
-  DurationInput,
-  FilePickButton,
-  LESSON_TYPE_ICONS,
-  LessonBodyEditor,
-  LessonPageSkeleton,
-  LessonPreview,
-  LessonReadOnlyView,
-  LessonFileTools,
-  LessonQuizEditor,
-  authoringErrorMessage,
-  lessonAddress,
-  importVersion,
-  importedFields,
-  lessonEditFormSchema,
-  missingImageNumbers,
-  missingImageSrcs,
-  readLessonLink,
-  useAuthorErrors,
-  useCourseUpdateGate,
-} from "~/features/authoring";
-import type { LessonEditFormData } from "~/features/authoring";
+import { useAuthorErrors } from "~/features/authoring/composables/useAuthorErrors";
+import { useCourseUpdateGate } from "~/features/authoring/composables/useCourseUpdateGate";
+import { lessonEditFormSchema } from "~/features/authoring/schemas/form-schemas";
+import type { LessonEditFormData } from "~/features/authoring/schemas/form-schemas";
+import { lessonAddress } from "~/features/authoring/utils/address";
+import { importVersion, importedFields } from "~/features/authoring/utils/lesson-import";
+import { readLessonLink } from "~/features/authoring/utils/lesson-link";
+import { LESSON_TYPE_ICONS } from "~/features/authoring/utils/lesson-types";
+import { authoringErrorMessage } from "~/features/authoring/utils/messages";
+import { missingImageNumbers, missingImageSrcs } from "~/features/authoring/utils/missing-images";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
+import AuthorAddress from "./AuthorAddress.vue";
+import DurationInput from "./DurationInput.vue";
+import FilePickButton from "./FilePickButton.vue";
+import LessonBodyEditor from "./LessonBodyEditor.vue";
+import LessonFileTools from "./LessonFileTools.vue";
+import LessonPageSkeleton from "./LessonPageSkeleton.vue";
+import LessonPreview from "./LessonPreview.vue";
+import LessonQuizEditor from "./LessonQuizEditor.vue";
+import LessonReadOnlyView from "./LessonReadOnlyView.vue";
 
 // One lesson in the author area. The form remembers the lesson version it was filled from. A save from an older
 // tab gets 409: the page keeps the author's title, length, video and document text as typed, and replaces them with
@@ -42,9 +38,6 @@ import { rpcErrorCode, useRpc } from "~/utils/rpc";
 // with the back link, the lesson's name, the save state and Save (also Ctrl/Cmd+S). Under it is the text. The lesson's
 // fields (title, address, description, time, PDF) and its file (export, import) are in the settings panel: a column on the right on a wide screen, which
 // the author can hide, and a dialog opened from the header on a narrow one.
-
-definePageMeta({ layout: "lesson-editor", middleware: "signed-in" });
-useSeoMeta({ title: "Edit lesson · E-learning", robots: "noindex" });
 
 const route = useRoute();
 const courseId = String(route.params.id);
