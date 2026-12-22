@@ -3,7 +3,9 @@ import { formatEstimatedTime } from "#shared/catalog";
 import { EXAM_PASS_PERCENT } from "#shared/exams";
 import { AdUnit, useAdSense } from "~/features/ads";
 import { useAccountView, useSignedIn, useSignedInKnown } from "~/features/auth";
-import { AccountBenefits, catalogPath, PublicOutline } from "~/features/catalog";
+import AccountBenefits from "./AccountBenefits.vue";
+import PublicOutline from "./PublicOutline.vue";
+import { catalogPath } from "~/features/catalog/utils/links";
 import { CourseProgress, requestMeSummary, useMeCourses } from "~/features/me";
 import { GetCertificate } from "~/features/learn";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
@@ -12,8 +14,6 @@ import { courseHref, parseCoursePath, playerLessonPath } from "#shared/utils/les
 // A course page (server-rendered, cached briefly): description, outline with locks, what an account gets and
 // "Start learning free" (spec "Catalog and course pages", sign-up prompts 1 and 3). Missing, draft and
 // unpublished courses are a 404.
-
-definePageMeta({ layout: "public" });
 
 const route = useRoute();
 const siteUrl = useRuntimeConfig().public.siteUrl;

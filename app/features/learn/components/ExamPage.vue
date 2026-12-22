@@ -4,15 +4,14 @@ import { parseExamPath } from "#shared/utils/lesson-pages";
 import { useSignedIn } from "~/features/auth";
 import { signInPath } from "~/features/catalog";
 import { CertificateDownloadButton, verifyPath } from "~/features/certificates";
-import { CertificateNameForm, ExamTry, ExamTryResult } from "~/features/learn";
+import CertificateNameForm from "./CertificateNameForm.vue";
+import ExamTry from "./ExamTry.vue";
+import ExamTryResult from "./ExamTryResult.vue";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
 // The final exam page (plan M10): SPA, no ads, signed in only. The server decides everything from the session: if
 // the exam is open, the questions (fixed and shuffled at the start), the deadline, the grade and the certificate.
 // This page shows the state the server sends and reads the exam again whenever the server says a try changed.
-
-definePageMeta({ layout: "learn", middleware: "signed-in" });
-useSeoMeta({ robots: "noindex" });
 
 const route = useRoute();
 const rpc = useRpc();

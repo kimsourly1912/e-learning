@@ -1,20 +1,13 @@
 <script setup lang="ts">
 import { LESSON_FORMAT_CHECK_PATH } from "#shared/documents/lesson-file";
-import { FORMAT_FILES, FormatCheckBox, example, fieldRule, manifest, propRule } from "~/features/lesson-format";
+import FormatCheckBox from "./FormatCheckBox.vue";
+import { FORMAT_FILES, example, fieldRule, manifest, propRule } from "~/features/lesson-format/utils/manifest";
 
 // The public lesson file format (M18, decision 0052), for authors and for the AI agents that write lessons for them.
 // Server-rendered from /lesson-format/v1.json, so it lists exactly the blocks the check allows. Indexable like the other
 // public pages (the site-wide switch decides), no ads, strict CSP: it holds text and one form.
 
-definePageMeta({ layout: "public" });
-
 const siteUrl = useRuntimeConfig().public.siteUrl;
-const title = "Lesson file format (lesson/v1) · E-learning";
-const description = "How to write a lesson file for E-learning: the front matter, every block that is allowed, the problems a check reports and how to fix them. Check a file here, without an account.";
-
-useSeoMeta({ title, description, ogTitle: title, ogDescription: description });
-useHead({ link: [{ rel: "canonical", href: `${siteUrl}/lesson-format` }] });
-
 const checkUrl = `${siteUrl}${LESSON_FORMAT_CHECK_PATH}`;
 
 const KIND_LABELS: Record<string, string> = { block: "Block", inline: "Inline", component: "Component" };

@@ -1,16 +1,14 @@
 <script setup lang="ts">
 import { AdUnit, useAdSense } from "~/features/ads";
-import { CourseCard } from "~/features/catalog";
+import CourseCard from "./CourseCard.vue";
 import { ContinueLearning, LearningEmptyState, LearningStateIcon, useMeCourses } from "~/features/me";
 import { useRpc } from "~/utils/rpc";
 
 // Home (server-rendered, cached briefly): what the site is and the newest courses.
 
-definePageMeta({ layout: "public" });
 useAdSense();
 
 const NEWEST = 6;
-const siteUrl = useRuntimeConfig().public.siteUrl;
 const rpc = useRpc();
 const { data, error, status, refresh } = await useAsyncData(
   "home:catalog",
@@ -23,16 +21,6 @@ const { me, progressOf } = useMeCourses(() => newest.value.map((course) => cours
 const hasResume = computed(() => Boolean(me.value?.continueLearning));
 const hasStreak = computed(() => (me.value?.points?.currentStreak ?? 0) > 0);
 const loading = computed(() => status.value === "idle" || status.value === "pending");
-
-useSeoMeta({
-  title: "E-learning: free courses with certificates",
-  description: "Free courses with videos, quizzes and verifiable certificates.",
-  ogTitle: "E-learning: free courses with certificates",
-  ogDescription: "Free courses with videos, quizzes and verifiable certificates.",
-  ogType: "website",
-  ogUrl: `${siteUrl}/`,
-});
-useHead({ link: [{ rel: "canonical", href: `${siteUrl}/` }] });
 </script>
 
 <template>

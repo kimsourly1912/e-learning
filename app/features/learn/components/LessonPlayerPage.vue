@@ -2,17 +2,13 @@
 import { parsePlayerLessonPath, playerLessonPath } from "#shared/utils/lesson-pages";
 import { crossesPlayerBoundary } from "#shared/utils/player-pages";
 import { useSignedIn } from "~/features/auth";
-import {
-  carryOverWatchedVideos,
-  closePrompt,
-  DocumentLesson,
-  isPromptClosed,
-  LessonOutline,
-  QuizLesson,
-  readWatchedVideos,
-  SignUpPrompt,
-  VideoLesson,
-} from "~/features/learn";
+import DocumentLesson from "./DocumentLesson.vue";
+import LessonOutline from "./LessonOutline.vue";
+import QuizLesson from "./QuizLesson.vue";
+import SignUpPrompt from "./SignUpPrompt.vue";
+import VideoLesson from "./VideoLesson.vue";
+import { carryOverWatchedVideos } from "~/features/learn/utils/carryover";
+import { closePrompt, isPromptClosed, readWatchedVideos } from "~/features/learn/utils/visitor-memory";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
 // The lesson player (plan M8): SPA, no ads, a CSP that allows only the YouTube and Vimeo players. Anyone can open a
@@ -20,9 +16,6 @@ import { rpcErrorCode, useRpc } from "~/utils/rpc";
 // documents and a lock on quizzes, learners save progress and take quizzes (M9), the author previews and saves
 // nothing. Opening a lesson while signed in starts the course. A document of a published course has its own public
 // page (M16): the server sends its player address there, and the links here point there with a full page load.
-
-definePageMeta({ layout: "learn" });
-useSeoMeta({ robots: "noindex" });
 
 const route = useRoute();
 const rpc = useRpc();

@@ -1,13 +1,11 @@
 <script setup lang="ts">
-import { VerifiedCertificate } from "~/features/certificates";
+import VerifiedCertificate from "./VerifiedCertificate.vue";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
 // A certificate's public verify page (plan M11): server-rendered, cached briefly, for anyone with the link. It shows
 // the learner's full name, so it is kept out of search engines (meta robots here, X-Robots-Tag in nuxt.config
 // routeRules): the owner's decision, Dec 12, 2026. Learners can still share the link.
 // An unknown, mistyped or deleted certificate is one answer: status 404 and "Certificate not found".
-
-definePageMeta({ layout: "public" });
 
 const route = useRoute();
 const rpc = useRpc();

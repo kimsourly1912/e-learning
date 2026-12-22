@@ -5,7 +5,10 @@ import { courseHref, parsePublicLessonPath } from "#shared/utils/lesson-pages";
 import { crossesPlayerBoundary } from "#shared/utils/player-pages";
 import { AdUnit, useAdSense } from "~/features/ads";
 import { LessonDocument } from "~/features/documents";
-import { LessonOutline, PdfDownloadButton, PublicLessonEnd, usePublicLessonState } from "~/features/learn";
+import LessonOutline from "./LessonOutline.vue";
+import PdfDownloadButton from "./PdfDownloadButton.vue";
+import PublicLessonEnd from "./PublicLessonEnd.vue";
+import { usePublicLessonState } from "~/features/learn/composables/usePublicLessonState";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
 // The public page of a document lesson (M16, docs/markdown-lessons.md "Public access, sign-up prompts and SEO"):
@@ -13,8 +16,6 @@ import { rpcErrorCode, useRpc } from "~/utils/rpc";
 // text. After it loads, a signed-in user's state (done, PDF, the outline's ticks) comes from learn.lessonState.
 // Missing lessons, lessons of another course or of courses that aren't published, and malformed ids are a 404. A video or quiz
 // lesson never renders here: the server sends its address to the player first (server/middleware/25.lesson-addresses.ts).
-
-definePageMeta({ layout: "public" });
 
 const route = useRoute();
 const siteUrl = useRuntimeConfig().public.siteUrl;

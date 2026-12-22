@@ -39,7 +39,7 @@ player layout?
 Spec prompt 4 now reads "Sign up free to save your progress." The player showed "You watched 1 of 3 videos. Sign up to
 keep this progress." Part B kept the count and changed the second sentence: "You watched 1 of 3 videos. Sign up free to
 save your progress." Recommendation: keep the count, since it tells the visitor what they would lose. If you want the
-spec's sentence alone, it is one line in `app/pages/learn/[courseId]/[lessonId].vue` and one in `test/e2e/learn.spec.ts`.
+spec's sentence alone, it is one line in `app/features/learn/components/LessonPlayerPage.vue` and one in `test/e2e/learn.spec.ts`.
 
 ### Later: a saved reading link after its course is unpublished (M16 part B review)
 

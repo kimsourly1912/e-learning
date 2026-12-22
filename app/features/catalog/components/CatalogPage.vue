@@ -4,7 +4,9 @@ import * as v from "valibot";
 import { CATALOG_SEARCH_MAX, catalogSearchSchema } from "#shared/catalog";
 import { slugSchema } from "#shared/courses";
 import { AdUnit, useAdSense } from "~/features/ads";
-import { catalogPath, CatalogStatePanel, CourseCard } from "~/features/catalog";
+import CatalogStatePanel from "./CatalogStatePanel.vue";
+import CourseCard from "./CourseCard.vue";
+import { catalogPath } from "~/features/catalog/utils/links";
 import { useMeCourses } from "~/features/me";
 import { useRpc } from "~/utils/rpc";
 
@@ -12,7 +14,6 @@ import { useRpc } from "~/utils/rpc";
 // filter lives in the URL (?category=<slug>&q=<text>), so every result has a link and the search form works without
 // JavaScript too. The server checks the same limits; this page only explains them early.
 
-definePageMeta({ layout: "public" });
 useAdSense();
 
 const route = useRoute();

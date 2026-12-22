@@ -7,15 +7,13 @@ import { signInPath } from "~/features/catalog";
 import { MyCertificates } from "~/features/certificates";
 import { carryOverWatchedVideos } from "~/features/learn";
 import { MyPoints } from "~/features/leaderboard";
-import { LearningEmptyState, LearningStateIcon } from "~/features/me";
+import LearningEmptyState from "./LearningEmptyState.vue";
+import LearningStateIcon from "./LearningStateIcon.vue";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
 // My learning (plan M8): the learner's courses in progress, most recent first, and finished ones (final exam
 // passed, from M10) and certificates (M11). Percent done is worked out on the server on each read. Links into a lesson are full page loads:
 // the player pages have their own CSP (YouTube and Vimeo).
-
-definePageMeta({ layout: "learn", middleware: "signed-in" });
-useSeoMeta({ title: "My learning · E-learning", robots: "noindex" });
 
 const rpc = useRpc();
 const router = useRouter();

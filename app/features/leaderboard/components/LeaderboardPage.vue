@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { useSignedIn } from "~/features/auth";
 import { signUpPath } from "~/features/catalog";
-import { BoardStateIcon, BoardTable, formatWeekStart, PlaceCard } from "~/features/leaderboard";
+import BoardStateIcon from "./BoardStateIcon.vue";
+import BoardTable from "./BoardTable.vue";
+import PlaceCard from "./PlaceCard.vue";
+import { formatWeekStart } from "~/features/leaderboard/utils/badges";
 import { ReportDialog } from "~/features/reports";
 import { useRpc } from "~/utils/rpc";
 
@@ -9,8 +12,6 @@ import { useRpc } from "~/utils/rpc";
 // both boards and a "Join this week" button. The page is a SPA with no shared cache (routeRules), so hiding from the
 // board shows at once, and `me` (your place) comes from the browser's own call with its session.
 // The server decides every rank, who is hidden and who may report; this page only shows its answers.
-
-useSeoMeta({ title: "Leaderboard · E-learning", description: "See who is learning the most this week and of all time." });
 
 const rpc = useRpc();
 const signedIn = useSignedIn();
