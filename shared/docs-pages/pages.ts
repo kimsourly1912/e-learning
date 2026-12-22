@@ -6,7 +6,9 @@ export const DOCS_SITE_PLACEHOLDER = "https://site.invalid";
 
 export const DOCS_PAGES = {
   index: { path: "/docs", markdownPath: "/docs.md", label: "Quick start" },
+  automation: { path: "/docs/automation", markdownPath: "/docs/automation.md", label: "Automation" },
   api: { path: "/docs/api", markdownPath: "/docs/api.md", label: "API reference" },
+  "ai-agents": { path: "/docs/ai-agents", markdownPath: "/docs/ai-agents.md", label: "AI agents" },
 } as const;
 
 export type DocsPageId = keyof typeof DOCS_PAGES;

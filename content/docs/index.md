@@ -32,6 +32,8 @@ You do not always need a key. An AI that can run commands can follow [ai.md](htt
 
 Make a key when a script must send courses again and again, without you.
 
+[AI agents](https://site.invalid/docs/ai-agents) helps you choose.
+
 ## Make a key
 
 1. Sign in to your author account. You must have signed in within the last {{signInHours}} hours.
@@ -129,6 +131,8 @@ A good answer has `courseId`, `version`, `updateId`, `editUrl` and `notes`. Ever
 ## What comes next
 
 - [API reference](https://site.invalid/docs/api): replace a course, keep it up to date with a script, and read every error.
+- [Automation](https://site.invalid/docs/automation): send your course file each time it changes.
+- [AI agents](https://site.invalid/docs/ai-agents): let an AI make or update your courses.
 - [Course format](https://site.invalid/course-format): everything a course file can hold, and its limits.
 - [Lesson format](https://site.invalid/lesson-format): how to write a lesson file.
 - [ai.md](https://site.invalid/ai.md): let an AI make a course after you press Allow.

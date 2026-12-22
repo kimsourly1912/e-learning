@@ -13,6 +13,7 @@ import { API_KEY_CALLS_PER_HOUR, API_KEY_EXPIRY_DAYS, API_KEY_EXPIRY_DEFAULT_DAY
 import { DOCS_PAGES, DOCS_SITE_PLACEHOLDER } from "#shared/docs-pages/pages";
 import type { DocsPageId } from "#shared/docs-pages/pages";
 import type { DocsHeading, DocsPageTree } from "#shared/docs-pages/types";
+import { DEVICE_CODE_SECONDS, UPLOAD_TOKEN_SECONDS } from "#shared/device-grants";
 import { COURSE_LIMIT_WORDS } from "#shared/documents/course-file";
 import type { DocumentTreeNode } from "#shared/documents";
 
@@ -44,6 +45,8 @@ export function docsFacts(options: DocsFactsOptions) {
     maxUpload: COURSE_LIMIT_WORDS.package,
     coursesPerPage: String(COURSE_PAGE_SIZE),
     signInHours: String(RECENT_SIGN_IN_MS / (60 * 60 * 1000)),
+    codeMinutes: String(DEVICE_CODE_SECONDS / 60),
+    tokenMinutes: String(UPLOAD_TOKEN_SECONDS / 60),
   };
 }
 

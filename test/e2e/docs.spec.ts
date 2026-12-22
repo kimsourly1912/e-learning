@@ -1,21 +1,24 @@
 import { execFile } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import AxeBuilder from "@axe-core/playwright";
 import type { APIRequestContext, Page } from "@playwright/test";
+import { parse as parseYaml } from "yaml";
 import { rpcAs, seedAuthor } from "./author-helpers";
 import { signIn } from "./exam-helpers";
 import { expect, HOST, test, testClientIp } from "./fixtures";
 
 // The public docs pages (decision 0074) on the built Worker: they read without JavaScript, their Markdown answers, the
-// commands and the two scripts run as copied from that Markdown with a real key, axe finds nothing, and a keyboard
+// commands, the two scripts and the workflow's run step run as copied from that Markdown with a real key, axe finds nothing, and a keyboard
 // reaches everything. The key is never printed: it goes to the commands on stdin and in the environment.
 
 const PAGES = [
-  { path: "/docs", markdown: "/docs.md", tree: "index" },
-  { path: "/docs/api", markdown: "/docs/api.md", tree: "api" },
+  { path: "/docs", markdown: "/docs.md", tree: "index", table: false },
+  { path: "/docs/automation", markdown: "/docs/automation.md", tree: "automation", table: true },
+  { path: "/docs/api", markdown: "/docs/api.md", tree: "api", table: true },
+  { path: "/docs/ai-agents", markdown: "/docs/ai-agents.md", tree: "ai-agents", table: true },
 ] as const;
 
 const PASSWORD = "author password long enough";
@@ -68,7 +71,7 @@ for (const docs of PAGES) {
     await expect(page.locator("h1")).toHaveText(built.title);
     for (const heading of built.headings) await expect(page.locator(`#${heading.id}`)).toBeVisible();
     for (const code of await page.getByTestId("code-block").all()) await expect(code).toBeVisible();
-    await expect(page.getByTestId("lesson-document").getByRole("table").first()).toBeVisible({ visible: docs.tree === "api" });
+    await expect(page.getByTestId("lesson-document").getByRole("table").first()).toBeVisible({ visible: docs.table });
     await expect(page.locator("link[rel=alternate][type='text/markdown']")).toHaveAttribute("href", `${HOST}${docs.markdown}`);
     await expect(page.getByTestId("docs-markdown-link")).toHaveAttribute("href", docs.markdown);
     expect(await page.content()).not.toContain("site.invalid");
@@ -165,6 +168,21 @@ test("the bash, JavaScript and Python examples run as copied", async ({ page, go
       await expect(shell({ script, folder, key })).rejects.toMatchObject({ stderr: expect.stringContaining("Stopped: someone edited this course") });
     }
 
+    // Automation: the workflow's run step, as copied, with the script from the reference. Another title, so it starts
+    // with no course: the first run imports, the second replaces. Four calls of the count the scripts share.
+    const automation = await markdownOf({ request, path: "/docs/automation.md" });
+    const workflow = parseYaml(block({ markdown: automation, language: "yaml", containing: "jobs:" })) as {
+      jobs: { send: { steps: { run?: string; env?: Record<string, string> }[] } };
+    };
+    const send = workflow.jobs.send.steps.find((step) => step.run)!;
+    const repository = join(folder, "repository");
+    mkdirSync(repository);
+    cpSync(join(folder, "update-course.mjs"), join(repository, "update-course.mjs"));
+    writeFileSync(join(repository, "my-course.json"), readFileSync(join(folder, "my-course.json"), "utf8").replace("My first course", `Automation ${suffix}`));
+    const env = Object.fromEntries(Object.keys(send.env!).map((name) => [name, key]));
+    expect(await shell({ script: send.run!, folder: repository, key, env })).toContain("Imported:");
+    expect(await shell({ script: send.run!, folder: repository, key, env })).toContain("Replaced:");
+
     // Quick start: the key typed into the terminal, then the import.
     const setKey = block({ markdown: quickStart, language: "bash", containing: "read -rs ELEARNING_API_KEY" });
     await shell({ script: `${setKey}\ntest -n "$ELEARNING_API_KEY"`, folder, key, input: `${key}\n` });
@@ -243,7 +261,7 @@ for (const docs of PAGES) {
         return element.dataset.testid ?? element.textContent?.trim().slice(0, 40) ?? element.tagName;
       }));
     }
-    for (const name of ["Quick start", "API reference", "Course format", "Lesson format", "docs-copy-markdown", "docs-markdown-link", "code-copy"]) {
+    for (const name of ["Quick start", "Automation", "API reference", "AI agents", "Course format", "Lesson format", "docs-copy-markdown", "docs-markdown-link", "code-copy"]) {
       expect([...reached], name).toContain(name);
     }
   });
