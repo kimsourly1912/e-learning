@@ -170,12 +170,12 @@ describe("lesson address redirects", () => {
 });
 
 describe("sitemap entries", () => {
-  it("list home, the catalog, the lesson format page, published courses and their document lessons only", async () => {
+  it("list home, the catalog, the lesson format and docs pages, published courses and their document lessons only", async () => {
     const course = await publishedCourse();
     await buildPublishableCourse({ db, key: "draft" });
     const at = addressesOf(course);
     const paths = (await listSitemapEntries(db)).map((entry) => entry.path);
-    expect(paths).toEqual(["/", "/courses", "/lesson-format", "/course-format", courseHref(course.courseId), at.reading, at.extra]);
+    expect(paths).toEqual(["/", "/courses", "/lesson-format", "/course-format", "/docs", "/docs/api", courseHref(course.courseId), at.reading, at.extra]);
   });
 
   it("leave out removed lessons, removed sections and unpublished courses", async () => {
@@ -210,7 +210,7 @@ describe("sitemap entries", () => {
     await unpublishCourse({ ...context, input: { id: gone.courseId, expectedVersion: gone.version } });
 
     const paths = (await listSitemapEntries(db)).map((entry) => entry.path);
-    expect(paths).toEqual(["/", "/courses", "/lesson-format", "/course-format", courseHref(course.courseId), addressesOf(course).reading]);
+    expect(paths).toEqual(["/", "/courses", "/lesson-format", "/course-format", "/docs", "/docs/api", courseHref(course.courseId), addressesOf(course).reading]);
   });
 });
 

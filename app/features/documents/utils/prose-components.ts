@@ -16,7 +16,6 @@ import {
   ProseP,
   ProseSteps,
   ProseStrong,
-  ProseTable,
   ProseTabs,
   ProseTabsItem,
   ProseTbody,
@@ -32,11 +31,12 @@ import LessonCheckbox from "~/features/documents/components/LessonCheckbox.vue";
 import LessonCodeBlock from "~/features/documents/components/LessonCodeBlock.vue";
 import LessonImage from "~/features/documents/components/LessonImage.vue";
 import LessonPrompt from "~/features/documents/components/LessonPrompt.vue";
+import LessonTable from "~/features/documents/components/LessonTable.vue";
 import LessonVideoEmbed from "~/features/documents/components/LessonVideoEmbed.vue";
 
 /**
  * The tags the server's allowlist can put in a render tree, and what draws each one (decision 0046). Nuxt UI's prose
- * components, except the code block, the video, the image and the task list box, which are ours. `del` and `br` stay
+ * components, except the code block, the table box, the video, the image and the task list box, which are ours. `del` and `br` stay
  * native. The renderer finds nothing else: the prose components aren't global (modules/prose-not-global.ts).
  */
 export const DOCUMENT_COMPONENTS = {
@@ -53,7 +53,7 @@ export const DOCUMENT_COMPONENTS = {
   li: ProseLi,
   blockquote: ProseBlockquote,
   hr: ProseHr,
-  table: ProseTable,
+  table: LessonTable,
   thead: ProseThead,
   tbody: ProseTbody,
   tr: ProseTr,

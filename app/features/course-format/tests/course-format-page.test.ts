@@ -64,13 +64,12 @@ describe("/course-format", () => {
     expect(chat.text()).toContain("If it can't open the links, download the two files and attach them.");
   });
 
-  it("has the Use an API key guide with its own anchor, linked from the top, with the site's own address in the commands", async () => {
+  it("keeps a short Use an API key section under its old anchor, linked from the top and pointing at the docs", async () => {
     const wrapper = await open();
-    expect(wrapper.get("[data-testid=course-format-guide-link]").attributes("href")).toBe("/course-format#use-an-api-key");
-    expect(wrapper.get("h2#use-an-api-key").text()).toBe("Use an API key");
-    const commands = wrapper.findAll("[data-testid=guide-code]").map((block) => block.text()).join("\n");
-    expect(commands).toContain("/api/v1/courses/import");
-    expect(commands).not.toContain("learn.angder.app");
+    expect(wrapper.get("[data-testid=course-format-guide-link]").attributes("href")).toBe("#use-an-api-key");
+    const section = wrapper.get("[data-testid=api-key-guide]");
+    expect(section.get("h2#use-an-api-key").text()).toBe("Use an API key");
+    expect(section.findAll("a").map((link) => link.attributes("href"))).toEqual(["/docs", "/docs/api"]);
   });
 
   it("lists every problem code with its fix, the three lesson types and the limits", async () => {

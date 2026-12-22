@@ -5,4 +5,4 @@ export { default as CreateApiKeyDialog } from "./components/CreateApiKeyDialog.v
 export { default as GuideCode } from "./components/GuideCode.vue";
 export { isExpired } from "./utils/key-view";
 export { apiKeyErrorMessage } from "./utils/messages";
-export { API_KEY_GUIDE_ANCHOR, API_KEY_GUIDE_PATH, guideCommands } from "./utils/guide";
+export { API_KEY_GUIDE_ANCHOR, API_KEY_GUIDE_PATH } from "./utils/guide";

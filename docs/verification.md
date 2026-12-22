@@ -116,13 +116,19 @@ not production.
 ## Key API staging checks (the owner)
 
 For decision [0073](decisions/0073-keys-list-courses-and-name-the-update.md). Make a key with Replace drafts on staging and put it
-in `ELEARNING_API_KEY`. The commands are in `/course-format#use-an-api-key`.
+in `ELEARNING_API_KEY`. The commands are in `/docs/api`.
 
 1. **List:** your courses come back, newest first, with their titles and versions, and nobody else's.
 2. **Replace after a publish:** publish a course the key imported, then replace it with the old version: 409. List, and
    replace with the listed version: 200 with an `updateId`, and learners still see the published course.
 3. **JSON:** import the example of `/ai.md` ("Write it as one JSON file") with `content-type: application/json`, with two real
    https pictures. The draft shows both.
+
+## Docs staging check (the owner)
+
+For decision [0074](decisions/0074-public-docs-from-content.md), on Windows. Open staging's `/docs` and follow it in
+PowerShell from start to draft: make a key, set it, save `my-course.json`, import it, open the `editUrl`. Every command
+must work as copied and show staging's address, and the draft must be there. Revoke the key afterwards.
 
 ## Test layers
 

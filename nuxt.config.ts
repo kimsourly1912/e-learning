@@ -16,6 +16,8 @@ export default defineNuxtConfig({
   // Keep the key and class in step with app/features/auth/composables/useSignedIn.ts. The CSP hashes this script like Nuxt's own.
   app: {
     head: {
+      // The site is English only: screen readers need to be told.
+      htmlAttrs: { lang: "en" },
       link: [
         { rel: "icon", type: "image/svg+xml", href: "/favicon.svg", sizes: "any" },
         { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
@@ -182,6 +184,9 @@ export default defineNuxtConfig({
     "/lesson-format": { headers: { "cache-control": PUBLIC_PAGE_CACHE } },
     // The public course file format (M19): the same kind of page.
     "/course-format": { headers: { "cache-control": PUBLIC_PAGE_CACHE } },
+    // The public docs (decision 0074): text built from content/docs, strict CSP and no ads.
+    "/docs": { headers: { "cache-control": PUBLIC_PAGE_CACHE } },
+    "/docs/**": { headers: { "cache-control": PUBLIC_PAGE_CACHE } },
     "/verify/**": { headers: { "cache-control": "private, max-age=60", "x-robots-tag": "noindex" } },
     "/sign-in": { ssr: false },
     "/sign-up": { ssr: false },
