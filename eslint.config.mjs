@@ -16,6 +16,7 @@ const NO_PARENT_IMPORT = `No ../ imports: use ~/ (app only), #server, #shared or
 const THROUGH_THE_DOOR = `Import another feature only through ~/features/<name>. ${SEE_APP}`;
 const PAGE_IMPORT = `A route file imports a feature only through ~/features/<name> or its components/<Name>Page.vue. ${SEE_APP}`;
 const THIN_PAGE = `A route file holds no state, functions or API calls: put them in the feature's page component. ${SEE_APP}`;
+const PAGE_META = `Put definePageMeta in the route file in app/pages/: Nuxt ignores it anywhere else, with no error. ${SEE_APP}`;
 
 const SYNTAX = [
   { selector: "ClassDeclaration, ClassExpression", message: NO_CLASSES },
@@ -57,6 +58,15 @@ export default withNuxt(
     rules: {
       "no-restricted-syntax": ["error", ...SYNTAX],
       "import/consistent-type-specifier-style": ["error", "top-level"],
+    },
+  },
+  {
+    name: "e-learning/page-meta",
+    // A layout or a sign-in check set outside app/pages/ would silently disappear.
+    files: ["app/**/*.{ts,vue}"],
+    ignores: ["app/pages/**"],
+    rules: {
+      "no-restricted-syntax": ["error", ...SYNTAX, { selector: "CallExpression[callee.name='definePageMeta']", message: PAGE_META }],
     },
   },
   {
