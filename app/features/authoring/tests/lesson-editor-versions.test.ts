@@ -16,7 +16,7 @@ import LessonPage from "~/pages/author/courses/[id]/lessons/[lessonId].vue";
 const rpc = vi.hoisted(() => ({
   lesson: { get: vi.fn(), update: vi.fn(), uploadPdf: vi.fn(), removePdf: vi.fn(), previewDocument: vi.fn() },
   course: { get: vi.fn() },
-  question: { listForLesson: vi.fn() },
+  question: { listForLesson: vi.fn(), reorder: vi.fn() },
 }));
 vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));
 const toast = vi.hoisted(() => ({ add: vi.fn() }));
@@ -398,6 +398,57 @@ describe("lesson page: a question reorder and the form's version", () => {
     await reorder({ wrapper, previous: 5, next: 6 });
     await loadLatest(wrapper);
     expect(await savedWith({ wrapper, count: 2 })).toMatchObject({ expectedVersion: 6 });
+  });
+});
+
+describe("lesson page: a question reorder after a save", () => {
+  const questionOf = (options: { id: string; prompt: string }) => ({
+    id: options.id,
+    version: 1,
+    question: { type: "single", prompt: options.prompt },
+  });
+  const first = questionOf({ id: "33333333-3333-4333-8333-333333333333", prompt: "First?" });
+  const second = questionOf({ id: "44444444-4444-4444-8444-444444444444", prompt: "Second?" });
+
+  async function openQuiz() {
+    rpc.question.listForLesson.mockResolvedValue({ lessonVersion: 3, questions: [first, second] });
+    return open(quizLesson);
+  }
+
+  async function moveFirstDown(wrapper: Page) {
+    await wrapper.get("[data-testid=question-0] [aria-label='Move question down']").trigger("click");
+    await flushPromises();
+  }
+
+  it("sends the version the save made, and the next save sends the reorder's", async () => {
+    rpc.lesson.update.mockResolvedValueOnce({ ...quizLesson, version: 4, title: "Typed" }).mockResolvedValueOnce({ ...quizLesson, version: 6 });
+    rpc.question.reorder.mockResolvedValue({ lessonVersion: 5, questions: [second, first] });
+    const wrapper = await openQuiz();
+    await typeTitle(wrapper, "Typed");
+    expect(await savedWith({ wrapper, count: 1 })).toMatchObject({ expectedVersion: 3, title: "Typed" });
+    await moveFirstDown(wrapper);
+    expect(rpc.question.reorder).toHaveBeenCalledExactlyOnceWith({ lessonId: LESSON_ID, expectedVersion: 4, questionIds: [second.id, first.id] });
+    expect(await savedWith({ wrapper, count: 2 })).toMatchObject({ expectedVersion: 5 });
+  });
+
+  it("sends the old version when the save's answer holds another tab's save too, so it gets its 409", async () => {
+    rpc.lesson.update.mockResolvedValue({ ...quizLesson, version: 5, title: "Newer" });
+    rpc.question.reorder.mockRejectedValue(stale());
+    const wrapper = await openQuiz();
+    await typeTitle(wrapper, "Typed");
+    await savedWith({ wrapper, count: 1 });
+    await moveFirstDown(wrapper);
+    expect(rpc.question.reorder).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ expectedVersion: 3 }));
+  });
+
+  it("sends the version its questions were read at when that isn't the one the save sent", async () => {
+    rpc.lesson.update.mockResolvedValue({ ...quizLesson, version: 4 });
+    rpc.question.reorder.mockRejectedValue(stale());
+    rpc.question.listForLesson.mockResolvedValue({ lessonVersion: 2, questions: [first, second] });
+    const wrapper = await open(quizLesson);
+    await savedWith({ wrapper, count: 1 });
+    await moveFirstDown(wrapper);
+    expect(rpc.question.reorder).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ expectedVersion: 2 }));
   });
 });
 

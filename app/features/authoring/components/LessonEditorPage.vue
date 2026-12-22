@@ -31,6 +31,7 @@ const lessonId = String(route.params.lessonId);
 const linkHint = readLessonLink(useRouter().options.history.state);
 
 const bodyEditor = useTemplateRef<InstanceType<typeof LessonBodyEditor>>("bodyEditor");
+const quizEditor = useTemplateRef<InstanceType<typeof LessonQuizEditor>>("quizEditor");
 const {
   lesson,
   liveLesson,
@@ -55,7 +56,7 @@ const {
   applyQuestionOrderBump,
   uploadPdf,
   removePdf,
-} = useLessonEditor({ courseId, lessonId, bodyEditor });
+} = useLessonEditor({ courseId, lessonId, bodyEditor, quizEditor });
 
 const schema = computed(() => lessonEditFormSchema(lesson.value?.type ?? "document"));
 /** The course's status decides what the Address says (unknown until it is read: no Address shows). */
@@ -331,6 +332,7 @@ onMounted(load);
         <!-- An arrow: the quiz editor emits these two as separate arguments. -->
         <LessonQuizEditor
           v-if="lesson.type === 'quiz'"
+          ref="quizEditor"
           class="mt-6"
           :lesson-id="lessonId"
           @lesson-version="(previous, next) => applyQuestionOrderBump({ previous, next })"
