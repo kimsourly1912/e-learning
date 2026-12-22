@@ -79,7 +79,7 @@ Updated 2026-12-22. [Archive through M11](history.md).
   Spec: `course-import`.
 - **Optional exam (M21):** [0057](decisions/0057-optional-exam-and-certificate-on-completion.md). `courses.exam_enabled`
   (off for new courses). Off: `certificate.claim` after every lesson. Spec: `optional-exam.spec.ts`.
-- **API keys (M22):** [0058](decisions/0058-api-keys-for-course-import.md). Better Auth plugin; `course:import`,
+- **API keys (M22):** [0058](decisions/0058-api-keys-for-course-import.md). `course:import`,
   `course:replace`; 7/30/90 days; `/api/v1/courses` (list), `/import`, `/replace` (.zip or JSON;
   0073). UI: `/author/api-keys`, `/course-format`. Spec: `api-keys.spec`.
 - **Private updates (M23):** [0050](decisions/0050-review-private-course-updates-before-publishing.md),
