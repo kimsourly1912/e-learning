@@ -1,6 +1,6 @@
 import { flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { documentToMarkdown } from "../open-document";
+import { documentToMarkdown } from "~/features/documents/editor/open-document";
 import { mountEditor, textAt } from "./mount-editor";
 
 // The table's grips, + buttons and menus (M24, decision 0064). The commands' own rules are in

@@ -1,4 +1,4 @@
-// The pure half of `pnpm admin:grant` (M27, decision 0067), tested in server/auth/tests/admin-grant.test.ts.
+// The pure half of `pnpm admin:grant` (M27, decision 0067), tested in test/unit/admin-grant.test.ts.
 
 export const ADMIN_GRANT_ENVIRONMENTS = ["staging", "production"] as const;
 export type AdminGrantEnvironment = (typeof ADMIN_GRANT_ENVIRONMENTS)[number];

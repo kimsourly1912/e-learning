@@ -4,7 +4,7 @@ import { ORPCError } from "@orpc/client";
 import { UApp, UFileUpload } from "#components";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h, ref } from "vue";
-import ReplaceFromFileDialog from "../ReplaceFromFileDialog.vue";
+import ReplaceFromFileDialog from "~/features/authoring/ReplaceFromFileDialog.vue";
 
 // "Replace from course file": the draft's id and the version this page holds go with the file, a refused file lists its
 // problems like the import dialog and changes nothing, and each 409 says what to do next.

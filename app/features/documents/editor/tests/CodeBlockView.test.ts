@@ -1,15 +1,15 @@
 import { flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import VisualEditor from "../VisualEditor.vue";
-import { checkDiagram } from "../check-diagram";
-import type { DiagramCheck } from "../check-diagram";
+import VisualEditor from "~/features/documents/editor/VisualEditor.vue";
+import { checkDiagram } from "~/features/documents/editor/check-diagram";
+import type { DiagramCheck } from "~/features/documents/editor/check-diagram";
 import { mountEditor, textAt } from "./mount-editor";
 
 // The code block and the diagram as the editor draws them (M24, decision 0064). The drawing itself needs a real
 // browser, so Mermaid is replaced; the check is replaced to say when it answers.
 
 vi.mock("~/features/documents/load-mermaid", () => ({ loadMermaid: async () => ({ initialize: () => {}, run: async () => {} }) }));
-vi.mock("../check-diagram", () => ({ checkDiagram: vi.fn(async () => ({ ok: true })) }));
+vi.mock("~/features/documents/editor/check-diagram", () => ({ checkDiagram: vi.fn(async () => ({ ok: true })) }));
 
 const CODE = "```ts [app.ts] {2}\nconst a = 1;\nconst b = 2;\n```\n\nAfter.\n";
 const DIAGRAM = "Before.\n\n```mermaid\nflowchart LR\n  A --> B\n```\n\nAfter.\n";

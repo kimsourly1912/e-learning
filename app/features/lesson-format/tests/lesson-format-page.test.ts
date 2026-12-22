@@ -4,7 +4,7 @@ import { UApp } from "#components";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h } from "vue";
 import LessonFormatPage from "~/pages/lesson-format.vue";
-import { manifest } from "../manifest";
+import { manifest } from "~/features/lesson-format/manifest";
 
 // The public format page is built from the manifest the site serves, so it lists every block, field and problem code.
 

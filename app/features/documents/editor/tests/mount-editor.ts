@@ -4,8 +4,8 @@ import { flushPromises } from "@vue/test-utils";
 import { vi } from "vitest";
 import { defineComponent, h } from "vue";
 import { UApp } from "#components";
-import VisualEditor from "../VisualEditor.vue";
-import { openDocument } from "../open-document";
+import VisualEditor from "~/features/documents/editor/VisualEditor.vue";
+import { openDocument } from "~/features/documents/editor/open-document";
 
 /** The real visual editor with a lesson's Markdown, on the page, its own views drawn. */
 export async function mountEditor(markdown: string) {

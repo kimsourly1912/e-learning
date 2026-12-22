@@ -8,9 +8,9 @@ import { createTestDb } from "#server/testing/db";
 import { insertTestUser } from "#server/testing/users";
 import type { Db } from "#server/utils/db";
 import { newId } from "#server/utils/ids";
-import { adminGrantArgs, adminGrantOutcome, adminGrantSql, checkedEmail, checkedEnvironment } from "../../../scripts/admin-grant-sql";
+import { adminGrantArgs, adminGrantOutcome, adminGrantSql, checkedEmail, checkedEnvironment } from "../../scripts/admin-grant-sql";
 
-const ROOT = resolve(import.meta.dirname, "../../..");
+const ROOT = resolve(import.meta.dirname, "../..");
 let db: Db;
 let client: Client;
 

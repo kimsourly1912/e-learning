@@ -1,6 +1,6 @@
 import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import AutoTextarea from "../AutoTextarea.vue";
+import AutoTextarea from "~/components/AutoTextarea.vue";
 
 // The box is measured again when it gets a width (its hidden tab opens, the screen turns), not only when typed in.
 

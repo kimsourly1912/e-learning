@@ -1,7 +1,7 @@
 import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { describe, expect, it } from "vitest";
 import type { ApiKeyView } from "#shared/contracts/api-key";
-import ApiKeyList from "../ApiKeyList.vue";
+import ApiKeyList from "~/features/api-keys/ApiKeyList.vue";
 
 const NOW = Date.UTC(2026, 11, 19, 12);
 const DAY = 86_400_000;

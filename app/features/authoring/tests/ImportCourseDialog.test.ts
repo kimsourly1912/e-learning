@@ -5,8 +5,8 @@ import { UApp, UFileUpload } from "#components";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h, ref } from "vue";
 import type { CourseFileProblem } from "#shared/documents/course-file";
-import ImportCourseDialog from "../ImportCourseDialog.vue";
-import { useImportNotes } from "../useImportNotice";
+import ImportCourseDialog from "~/features/authoring/ImportCourseDialog.vue";
+import { useImportNotes } from "~/features/authoring/useImportNotice";
 
 // The import dialog: one click makes one draft, a refused file lists every problem by file and keeps the dialog open,
 // and a made draft opens its page. The server's answers are faked; what is checked is what the author sees and sends.

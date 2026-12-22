@@ -1,13 +1,14 @@
 // @ts-check
 import withNuxt from "./.nuxt/eslint.config.mjs";
 
-// The code rules of AGENTS.md ("Rules for every file"). `no-restricted-syntax` doesn't merge between config
-// blocks: a later block replaces an earlier one for the same files. So it is set in one block only.
+// The code rules of AGENTS.md ("Rules for every file"). `no-restricted-syntax` and `no-restricted-imports` don't merge
+// between config blocks: a later block replaces an earlier one for the same files. So each is set in one block only.
 // test/unit/lint-rules.test.ts fails when one of these is switched off.
 const SEE = "See AGENTS.md, \"Rules for every file\".";
 
 const NO_CLASSES = `No classes: use a factory function that returns a plain object. ${SEE}`;
 const TYPE_LINE = `Put type-only imports on their own \`import type\` line (\`pnpm eslint --fix\` does it). ${SEE}`;
+const NO_PARENT_IMPORT = `No ../ imports: use ~/ (app only), #server, #shared or ./. ${SEE}`;
 
 export default withNuxt(
   {
@@ -21,6 +22,14 @@ export default withNuxt(
         { selector: "ImportSpecifier[importKind='type']", message: TYPE_LINE },
       ],
       "import/consistent-type-specifier-style": ["error", "top-level"],
+    },
+  },
+  {
+    name: "e-learning/no-parent-imports",
+    // Not scripts/ or test/: Node runs scripts without the aliases.
+    files: ["{app,server,shared}/**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx,vue}"],
+    rules: {
+      "no-restricted-imports": ["error", { patterns: [{ regex: "(^|/)\\.\\.(/|$)", message: NO_PARENT_IMPORT }] }],
     },
   },
 );

@@ -2,7 +2,7 @@ import { ORPCError } from "@orpc/client";
 import { describe, expect, it } from "vitest";
 import { COURSE_PROBLEM_FIXES } from "#shared/documents/course-file";
 import { courseFileProblem, groupProblems } from "~/utils/course-file";
-import { importErrorMessage, importNotice, importProblemsOf, isConnectionError } from "../course-import";
+import { importErrorMessage, importNotice, importProblemsOf, isConnectionError } from "~/features/authoring/course-import";
 
 function file(name: string, size: number) {
   return new File([new Uint8Array(size)], name, { type: "application/zip" });
