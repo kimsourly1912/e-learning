@@ -16,10 +16,12 @@ and never drawn.
 - **Turn into**, in the grip's menu, changes a block's kind (`turn-into.ts`). Its targets are the catalog's text, list and
   callout blocks, so a new callout joins by itself.
   - It never loses words. A callout or a quote into another keeps its content; text or a list into one is wrapped; a list
-    into Text gives a paragraph per item, nested items too; a line break in a heading becomes a space.
+    into Text gives a paragraph per item, nested items too; a soft line break
+    becomes a space in a heading, as Markdown already shows it.
   - It is refused, and changes nothing, where the schema or Markdown can't hold the result: in a table cell, on the first
     line of a list item, for a heading, quote or callout anywhere in a list item (Markdown doesn't always read one back
-    there), for a task with two paragraphs, for more than one line into a heading, and on every block that isn't text, a
+    there), for a task with two paragraphs, for more than one line into a heading
+    (a hard line break included), and on every block that isn't text, a
     list, a quote or a callout.
   - A new list next to a list of its kind joins it: Markdown reads the two as one.
 - **A pasted video link becomes a video block** (`paste-video.ts`) when a YouTube or Vimeo address is pasted alone on an
@@ -27,6 +29,11 @@ and never drawn.
   id, and an ordinary 11-letter word looks like one.
 - **The image's title is its caption**, under the picture and no wider than it, on the lesson page and in the editor. An
   image sits in a paragraph, so the caption is a `span`, not a `figure`. The `title` attribute goes, or it is read twice.
+- **The caption can be edited** under the picture: one line, at most 300 characters. A Pexels photo starts with its
+  credit (owner, Dec 22).
+- **The course outline opens the lesson editor with a full page load** (owner, Dec 22), because a page keeps the CSP it
+  was loaded with. Unsaved course edits are asked about by the browser's own leave prompt.
+- **More than one line into a heading stays refused** (owner, Dec 22): joining lines would change the text.
 - **YouTube thumbnails in the editor.** The CSP of `/author/courses/<course id>/lessons/<lesson id>` adds `i.ytimg.com` to
   `img-src`: no frames, no scripts, no other page.
 
@@ -41,5 +48,5 @@ and never drawn.
 - lesson/v1, the render tree and the database don't change.
 - Titles already stored now show. A Pexels photo's title is its credit, so the credit shows under the photo.
 - A start time in a pasted link (`?t=42`) is dropped: a video block has none.
-- A page keeps the CSP it was loaded with, and the course outline opens the editor without a page load. A thumbnail then
-  stays blocked until a reload, so the video block needs a drawing without it ([open question](../open-questions.md)).
+- Reaching the editor without a page load (the browser's Back button) leaves thumbnails blocked, so a thumbnail that
+  fails to load shows the play box.

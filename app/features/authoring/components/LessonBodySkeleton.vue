@@ -1,19 +1,14 @@
 <script setup lang="ts">
-// Stands in for the visual editor while it opens: the same box, toolbar height, padding and least height, with grey
-// lines where the text goes. The page shows it while the lesson loads and LessonBodyEditor until the editor is drawn,
-// so the box is in one place the whole time. Put it inside a LoadingSkeleton.
+// Stands in for the visual editor while it opens: the same padding and least height, grey lines where the text goes and
+// the toolbar's pill at the bottom. The page shows it while the lesson loads and LessonBodyEditor until the editor is
+// drawn, so it is in one place the whole time. Put it inside a LoadingSkeleton.
 
 const LINES = ["w-full", "w-11/12", "w-2/3"];
 </script>
 
 <template>
-  <div class="border border-default bg-default">
-    <div class="flex items-center gap-1 border-b border-default px-2 py-1">
-      <USkeleton class="size-7 motion-reduce:animate-none" />
-      <USkeleton class="size-7 motion-reduce:animate-none" />
-      <USkeleton class="ml-2 h-7 w-24 motion-reduce:animate-none" />
-    </div>
-    <div class="min-h-96 space-y-8 px-8 py-6 sm:px-10">
+  <div>
+    <div class="min-h-96 space-y-8 pt-4 pb-14 sm:ps-16 sm:pe-8">
       <div
         v-for="paragraph in 2"
         :key="paragraph"
@@ -30,6 +25,9 @@ const LINES = ["w-full", "w-11/12", "w-2/3"];
           :class="line"
         />
       </div>
+    </div>
+    <div class="-mt-12 mb-3 flex justify-center">
+      <USkeleton class="h-9 w-72 max-w-full rounded-full motion-reduce:animate-none" />
     </div>
   </div>
 </template>

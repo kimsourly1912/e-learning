@@ -9,6 +9,7 @@ import { BlockProblemsExtension } from "./block-problems";
 import { CodeColorsExtension } from "./code-colors";
 import { comarkToTiptap } from "./comark-to-tiptap";
 import { PasteVideoExtension } from "./paste-video";
+import { TabbedBlocksExtension } from "./tabbed-blocks";
 import { TurnIntoExtension } from "./turn-into";
 
 // How the editor behaves while the author types (M17), apart from its schema: Markdown shortcuts and pasted Markdown.
@@ -99,6 +100,7 @@ export function editorBehaviour(options: PasteMarkdownOptions): AnyExtension[] {
     pasteMarkdown(options),
     BlockMovesExtension,
     TurnIntoExtension,
+    TabbedBlocksExtension,
     BlockProblemsExtension,
     CodeColorsExtension,
   ];

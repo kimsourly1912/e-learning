@@ -159,10 +159,20 @@ describe("each turn", () => {
     expect(await saved()).toBe("- [ ] one\n- [x] two\n");
   });
 
-  it("a line break becomes a space in a heading, which is one line", async () => {
-    await open("One  \ntwo\nthree\n");
+  it("a soft line break becomes a space in a heading, which is one line", async () => {
+    await open("One\ntwo\nthree\n");
     editor.commands.turnInto({ target: "heading-2", pos: 0 });
     expect(await saved()).toBe("## One two three\n");
+  });
+
+  it("refuses a heading for a hard line break, which shows as two lines, and changes nothing", async () => {
+    for (const body of ["One  \ntwo\n", "One\\\ntwo\n"]) {
+      await open(body);
+      const before = editor.getJSON();
+      expect(editor.can().turnInto({ target: "heading-2", pos: 0 })).toBe(false);
+      expect(editor.commands.turnInto({ target: "heading-2", pos: 0 })).toBe(false);
+      expect(editor.getJSON()).toEqual(before);
+    }
   });
 
   it("joins a list to the lists of its kind around it, as Markdown reads them", async () => {

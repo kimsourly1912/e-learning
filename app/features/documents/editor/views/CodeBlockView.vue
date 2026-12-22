@@ -22,6 +22,11 @@ const props = defineProps(nodeViewProps);
 const isDiagram = computed(() => props.node.attrs.language === "mermaid");
 const problems = computed(() => problemsOf(props.decorations));
 const inside = useCursorInside(props);
+/** In a code group the file name is on the block's tab, so it isn't shown again. */
+const grouped = computed(() => {
+  const pos = props.getPos();
+  return pos !== undefined && props.editor.state.doc.resolve(pos).parent.type.name === "codeGroup";
+});
 const { copied, copy } = useCopy();
 
 function setLanguage(language: string | null) {
@@ -132,11 +137,9 @@ onMounted(() =>
 <template>
   <NodeViewWrapper>
     <BlockFrame
-      :label="isDiagram ? 'Diagram (Mermaid)' : 'Code'"
-      :icon="isDiagram ? 'i-lucide-git-fork' : 'i-lucide-code-xml'"
+      :class="grouped ? '' : 'my-5'"
       :problems="problems"
       :selected="selected"
-      bare
     >
       <div
         class="group/block @container relative"
@@ -202,7 +205,7 @@ onMounted(() =>
         </BlockBar>
 
         <div
-          v-if="!isDiagram && node.attrs.filename"
+          v-if="!isDiagram && !grouped && node.attrs.filename"
           class="border-b border-default px-4 py-2 text-xs text-muted"
           contenteditable="false"
           data-testid="code-filename"

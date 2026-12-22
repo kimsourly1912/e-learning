@@ -5,7 +5,6 @@ import { useLessonEditor } from "~/features/authoring/composables/useLessonEdito
 import { lessonEditFormSchema } from "~/features/authoring/schemas/form-schemas";
 import type { LessonEditFormData } from "~/features/authoring/schemas/form-schemas";
 import { lessonAddress } from "~/features/authoring/utils/address";
-import { readLessonLink } from "~/features/authoring/utils/lesson-link";
 import { authoringErrorMessage } from "~/features/authoring/utils/messages";
 import LessonBodyEditor from "./LessonBodyEditor.vue";
 import LessonEditorHeader from "./LessonEditorHeader.vue";
@@ -27,8 +26,6 @@ import LessonSettingsFields from "./LessonSettingsFields.vue";
 const route = useRoute();
 const courseId = String(route.params.id);
 const lessonId = String(route.params.lessonId);
-/** What the link here said about the lesson, for the placeholder's shape only. */
-const linkHint = readLessonLink(useRouter().options.history.state);
 
 const bodyEditor = useTemplateRef<InstanceType<typeof LessonBodyEditor>>("bodyEditor");
 const quizEditor = useTemplateRef<InstanceType<typeof LessonQuizEditor>>("quizEditor");
@@ -144,7 +141,6 @@ onMounted(load);
     >
       <LessonPageSkeleton
         v-if="!lesson && !blocked && !needsUpdate"
-        :hint="linkHint"
         :settings="wide && panelOpen"
         data-testid="lesson-editor-loading"
       />

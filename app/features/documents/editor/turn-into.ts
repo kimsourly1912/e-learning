@@ -79,13 +79,13 @@ function withoutList(node: ProseMirrorNode): ProseMirrorNode[] {
   return isList(node) ? childrenOf(node).flatMap((item) => childrenOf(item).flatMap(withoutList)) : [node];
 }
 
-/** A heading is one line in Markdown: a line break in the text becomes a space. */
+/**
+ * A heading is one line in Markdown. A soft line break (a newline inside a paragraph) is shown as a space already, so it
+ * becomes one. A hard break shows as a second line, so `toHeading` refuses it.
+ */
 function headingContent(options: { schema: Schema; node: ProseMirrorNode }) {
   const { schema, node } = options;
-  return childrenOf(node).map((child) => {
-    if (child.type.name === "hardBreak") return schema.text(" ", child.marks);
-    return child.isText ? schema.text(child.text!.replace(/\n/g, " "), child.marks) : child;
-  });
+  return childrenOf(node).map((child) => (child.isText ? schema.text(child.text!.replace(/\n/g, " "), child.marks) : child));
 }
 
 interface BuildOptions {
@@ -104,6 +104,7 @@ function toHeading(options: BuildOptions) {
   const { schema } = node.type;
   const [line, ...others] = isText(node) ? [node] : toText(node);
   if (!line || others.length > 0 || !isText(line) || isPicture(line)) return null;
+  if (childrenOf(line).some((child) => child.type.name === "hardBreak")) return null;
   return [schema.nodes.heading!.create({ level: HEADING_LEVELS.get(target)! }, headingContent({ schema, node: line }))];
 }
 

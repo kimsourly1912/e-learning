@@ -192,7 +192,7 @@ no Markdown text box. The Dec 16 reasoning below still explains why UEditor's ow
 
 **Built (M17 part B):** UEditor with our own node views (callouts, tabs, video, code and Mermaid, image with a required
 description, added through a box by upload, paste, drop or link, [decision 0061](decisions/0061-pictures-from-a-file-or-a-link.md); every other component gets the generic view with a props form from the catalog), a slash menu and a
-toolbar (one dropdown per group: Text, List, Media, Code, Callout, Layout) from the catalog, a drag handle (drag, move up and down, duplicate, delete; Alt+Shift+Up and Down move the block with the cursor
+toolbar (one dropdown per group: Text, List, Media, Code, Callout, Layout) from the catalog, a drag handle (drag, turn into, move up and down, duplicate, delete; Alt+Shift+Up and Down move the block with the cursor
 from the keyboard), a bubble toolbar (no underline), Markdown
 shortcuts (`## `, `- `, a fence, `::tip `) and pasted Markdown (through Comark, as plain text with a notice if it holds
 something a lesson can't), task checkboxes. A lesson opens when it reads the same (same Comark tree, not same bytes); a
@@ -204,7 +204,7 @@ its block, in a polite live region (`role="alert"` is not used while the author 
 **M24 ([decision 0064](decisions/0064-editor-blocks-drawn-as-learners-see-them.md)):** code blocks, diagrams and
 tables are drawn as learners see them. A bar on hover, selection or cursor (`views/BlockBar.vue`) holds the block's
 settings (the catalog form in a popover) and actions, in place of the frame's header and fields; `BlockFrame` keeps the
-problems. The other blocks keep their frames until M25.
+problems.
 
 - Tables: a grip on each column and row (menu: insert, delete, align, delete table), + on the right and bottom edges,
   and the same actions for the cell with the cursor from the bar or Shift+F10. The commands are TipTap's own with our
@@ -216,9 +216,20 @@ problems. The other blocks keep their frames until M25.
   names the wrong line (`check-diagram.ts`) while the last good drawing stays. Starters for a flowchart, a sequence and
   an ERD go in drawn.
 
-**M25 ([decision 0065](decisions/0065-editor-page-like-the-lesson.md)), part A:** Turn into (`turn-into.ts`: the `turnInto`
-command and `turnIntoTargets`, with the catalog's text, list and callout blocks as targets), a pasted video link
-(`paste-video.ts`), and the image title as a caption on the lesson page (`LessonImage.vue`).
+**M25 ([decision 0065](decisions/0065-editor-page-like-the-lesson.md)):** the editor looks like the lesson page, with no
+box around the writing area, and tools show where you point.
+
+- Toolbar: a pill that sticks to the bottom of the editor's column (Undo, Redo and the Insert dropdowns); the cursor
+  stays above it.
+- Beside a block: **+** adds a line under it and opens the slash menu; the grip's menu has Turn into (`turn-into.ts`,
+  offered only when `turnIntoTargets` has something), Move up, Move down, Duplicate and Delete (`BlockHandle.vue`).
+- Every block is drawn as learners see it, with its settings and actions in the block bar; labels are edited in place.
+  Tabs and code groups show one child at a time (`tabbed-blocks.ts`, never saved). Locked blocks keep their own look.
+- Videos: a YouTube thumbnail, or the play box (Vimeo, or a thumbnail that fails to load). A YouTube or Vimeo link
+  pasted on an empty line becomes a video block (`paste-video.ts`). The course outline opens a lesson with a full page
+  load, so the page's CSP allows the thumbnail.
+- Pictures: a one-line caption (at most 300 characters) edits the image's title, which the lesson page shows under it
+  (`LessonImage.vue`).
 
 Decided (owner, Dec 16): a Markdown source editor with a live preview, not UEditor's visual Markdown mode.
 

@@ -192,7 +192,7 @@ Weights: `font-medium` and `font-semibold`; `font-normal` only to undo a parent'
 - **Rounded corners, shadows, gradients** (`rounded-lg`, `shadow-sm`, `bg-gradient-*`). `--ui-radius` is 0.
   One exception: the fade (`mask-l-from-*`, `mask-r-from-*`) in `TabScroller`, which says more tabs are hidden
   there.
-  `rounded-full` only for circular avatars.
+  `rounded-full` only for circular avatars and the lesson editor's floating toolbar pill (decision 0065).
 - **Other colours** (blue, purple, emerald…), `font-bold`/`font-light`, other font families.
 - **`style="…"`** for anything a class can do. `:style` is fine for a computed value (a progress width, a preset
   avatar colour).

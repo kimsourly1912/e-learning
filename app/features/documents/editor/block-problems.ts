@@ -1,6 +1,7 @@
 import { Extension } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
+import type { EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { invalidFields, nodeTag } from "./block-fields";
 
@@ -110,6 +111,12 @@ declare module "@tiptap/core" {
       setBlockProblems: (blocks: BlockProblems[]) => ReturnType;
     };
   }
+}
+
+/** Whether any block from `from` up to `to` has a problem shown on it: a hidden tab says so on its tab. */
+export function hasProblems(options: { state: EditorState; from: number; to: number }) {
+  const { state, from, to } = options;
+  return key.getState(state)?.find(from, to).some((found) => found.from >= from && found.to <= to) === true;
 }
 
 /** Keeps the problems as node decorations, moved along as the author types. Never changes the document. */

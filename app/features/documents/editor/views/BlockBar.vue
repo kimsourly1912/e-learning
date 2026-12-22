@@ -18,7 +18,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ update: [change: PropChange] }>();
 
-const open = ref(false);
+const open = defineModel<boolean>("open", { default: false });
 const hasSettings = computed(() => blockFields(props.node).length > 0);
 const fade = computed(() => [
   "transition-opacity motion-reduce:transition-none",
@@ -29,7 +29,7 @@ const fade = computed(() => [
 <template>
   <div
     class="absolute z-10 flex items-center gap-0.5"
-    :class="above ? 'right-0 bottom-full mb-2' : 'top-1.5 right-1.5'"
+    :class="above ? 'right-0 bottom-full pb-1' : 'top-1.5 right-1.5'"
     contenteditable="false"
     data-testid="block-bar"
   >
@@ -59,6 +59,7 @@ const fade = computed(() => [
               :only="only"
               @update="emit('update', $event)"
             />
+            <slot name="settings-note" />
           </div>
         </template>
       </UPopover>

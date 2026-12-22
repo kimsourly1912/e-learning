@@ -23,6 +23,7 @@ export type { DocumentToMarkdownResult, OpenDocumentResult } from "./open-docume
 export { PasteVideoExtension, pastedVideo } from "./paste-video";
 export { SLASH_ITEMS, selectInserted, slashItemContent, toolbarGroups } from "./slash-items";
 export type { SlashItem } from "./slash-items";
+export { TabbedBlocksExtension, shownTab, tabPos } from "./tabbed-blocks";
 export { DocumentTable } from "./table-commands";
 export type { ColumnAlign } from "./table-commands";
 export { tiptapToComark } from "./tiptap-to-comark";

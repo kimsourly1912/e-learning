@@ -8,7 +8,6 @@ import { formatDuration, parseVideoLink, sectionTitleSchema } from "#shared/cour
 import { useConfirm } from "~/utils/confirm";
 import { useRpc } from "~/utils/rpc";
 import { lessonFormSchema } from "~/features/authoring/schemas/form-schemas";
-import type { LessonLinkState } from "~/features/authoring/utils/lesson-link";
 import { LESSON_TYPE_ICONS } from "~/features/authoring/utils/lesson-types";
 import DurationInput from "./DurationInput.vue";
 import ReorderBoard from "./ReorderBoard.vue";
@@ -399,8 +398,11 @@ async function closeNewSection() {
               />
             </span>
             <div class="min-w-0 flex-1">
+              <!-- A full page load: the lesson page's CSP, which allows YouTube thumbnails, comes with the page
+                   (decision 0065). Unsaved course edits are asked about by the browser's own leave prompt. -->
               <NuxtLink
-                :to="{ path: `/author/courses/${props.course.id}/lessons/${lesson.id}`, state: { lessonType: lesson.type, courseUpdate: !!props.course.update } satisfies LessonLinkState }"
+                :to="`/author/courses/${props.course.id}/lessons/${lesson.id}`"
+                external
                 class="font-medium break-words after:absolute after:inset-0 hover:underline"
               >
                 {{ lesson.title }}
