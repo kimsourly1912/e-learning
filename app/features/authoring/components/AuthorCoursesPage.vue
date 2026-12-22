@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { courseHref } from "#shared/utils/lesson-pages";
 import type { CourseSummaryView } from "#shared/contracts/course";
-import { ImportCourseDialog, NewCourseForm, useAuthorErrors } from "~/features/authoring";
+import ImportCourseDialog from "./ImportCourseDialog.vue";
+import NewCourseForm from "./NewCourseForm.vue";
+import { useAuthorErrors } from "~/features/authoring/composables/useAuthorErrors";
 import { FixCertificateName } from "~/features/certificates";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 import { useConfirmDiscard } from "~/utils/author-leave";
@@ -10,9 +12,6 @@ import { useConfirmDiscard } from "~/utils/author-leave";
 // stats and the certificate name fix on the right. Narrow screen: one column led by the courses; "New course"
 // opens the form in a dialog from the header, and the stats link gives way to the sub-bar's tabs.
 // The server allows only authors; this page only explains its answer.
-
-definePageMeta({ layout: "author", middleware: "signed-in" });
-useSeoMeta({ title: "Author · E-learning", robots: "noindex" });
 
 const { report, messageFor } = useAuthorErrors();
 const courses = ref<CourseSummaryView[]>([]);

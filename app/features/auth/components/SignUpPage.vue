@@ -4,10 +4,12 @@ import type * as v from "valibot";
 import { PASSWORD_MIN, signUpSchema } from "#shared/auth";
 import { safeReturnPath } from "#shared/utils/return-path";
 import { needsFullPageLoad } from "#shared/utils/player-pages";
-import { AuthCard, authClient, authErrorMessage, setSignedIn, useTurnstile, verifyEmailCallback } from "~/features/auth";
-
-definePageMeta({ middleware: "guest" });
-useSeoMeta({ title: "Sign up · E-learning", robots: "noindex" });
+import AuthCard from "./AuthCard.vue";
+import { setSignedIn } from "~/features/auth/composables/useSignedIn";
+import { useTurnstile } from "~/features/auth/composables/useTurnstile";
+import { authClient } from "~/features/auth/utils/auth-client";
+import { verifyEmailCallback } from "~/features/auth/utils/guest-pages";
+import { authErrorMessage } from "~/features/auth/utils/messages";
 
 const route = useRoute();
 const toast = useToast();

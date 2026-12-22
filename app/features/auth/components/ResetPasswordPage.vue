@@ -2,17 +2,18 @@
 import type { FormSubmitEvent } from "@nuxt/ui";
 import type * as v from "valibot";
 import { PASSWORD_MIN, requestResetSchema, setPasswordSchema } from "#shared/auth";
-import { AuthCard, authClient, authErrorMessage, REAUTH_QUERY, useTurnstile } from "~/features/auth";
-
-definePageMeta({ middleware: "guest" });
-useSeoMeta({ title: "Reset password · E-learning", robots: "noindex" });
+import AuthCard from "./AuthCard.vue";
+import { useTurnstile } from "~/features/auth/composables/useTurnstile";
+import { authClient } from "~/features/auth/utils/auth-client";
+import { REAUTH_QUERY } from "~/features/auth/utils/guest-pages";
+import { authErrorMessage } from "~/features/auth/utils/messages";
 
 // Two steps on one page. Without a token: ask for the email (with Turnstile). Better Auth's email link
 // lands here with ?token=... (or ?error=INVALID_TOKEN): choose the new password.
 const route = useRoute();
 const token = computed(() => (typeof route.query.token === "string" ? route.query.token : null));
 const linkError = computed(() => (typeof route.query.error === "string" ? authErrorMessage({ code: route.query.error }) : null));
-// Someone signing in again (see sign-in.vue) can go back to it.
+// Someone signing in again (see SignInPage.vue) can go back to it.
 const signInTarget = computed(() => ({ path: "/sign-in", query: route.query.reauth ? REAUTH_QUERY : {} }));
 
 const requestState = reactive({ email: "" });

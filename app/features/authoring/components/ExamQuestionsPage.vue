@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { ExamQuestionPool, useCourseUpdateGate } from "~/features/authoring";
+import ExamQuestionPool from "./ExamQuestionPool.vue";
+import { useCourseUpdateGate } from "~/features/authoring/composables/useCourseUpdateGate";
 
-definePageMeta({ layout: "author", middleware: "signed-in" });
-useSeoMeta({ title: "Final exam · E-learning", robots: "noindex" });
 const route = useRoute();
 const courseId = computed(() => String(route.params.id));
 

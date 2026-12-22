@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { safeReturnPath } from "#shared/utils/return-path";
 import { needsFullPageLoad } from "#shared/utils/player-pages";
-import { AuthCard, authClient, authErrorMessage, useTurnstile, verifyEmailCallback } from "~/features/auth";
-
-definePageMeta({ middleware: "guest" });
-useSeoMeta({ title: "Verify email · E-learning", robots: "noindex" });
+import AuthCard from "./AuthCard.vue";
+import { useTurnstile } from "~/features/auth/composables/useTurnstile";
+import { authClient } from "~/features/auth/utils/auth-client";
+import { verifyEmailCallback } from "~/features/auth/utils/guest-pages";
+import { authErrorMessage } from "~/features/auth/utils/messages";
 
 // Better Auth verifies the link at /api/auth/verify-email, then sends the learner here,
 // with ?error=... if the link was bad or old. Settings also links here to resend the link: Turnstile needs this

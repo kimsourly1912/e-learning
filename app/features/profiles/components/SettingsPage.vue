@@ -7,11 +7,9 @@ import type { AvatarId } from "#shared/profiles";
 import { DeleteAccount } from "~/features/accounts";
 import { authClient, setSignedIn } from "~/features/auth";
 import { showSavedProfile } from "~/features/me";
-import { AvatarPicker, profileErrorMessage } from "~/features/profiles";
+import AvatarPicker from "./AvatarPicker.vue";
+import { profileErrorMessage } from "~/features/profiles/utils/messages";
 import { rpcErrorCode, rpcRequestId, useRpc } from "~/utils/rpc";
-
-definePageMeta({ middleware: "signed-in" });
-useSeoMeta({ title: "Settings · E-learning", robots: "noindex" });
 
 const toast = useToast();
 const session = authClient.useSession();

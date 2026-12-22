@@ -4,10 +4,11 @@ import type * as v from "valibot";
 import { signInSchema } from "#shared/auth";
 import { safeReturnPath } from "#shared/utils/return-path";
 import { needsFullPageLoad } from "#shared/utils/player-pages";
-import { AuthCard, authClient, authErrorMessage, googleSignInErrorMessage, REAUTH_QUERY, setSignedIn } from "~/features/auth";
-
-definePageMeta({ middleware: "guest" });
-useSeoMeta({ title: "Sign in · E-learning", robots: "noindex" });
+import AuthCard from "./AuthCard.vue";
+import { setSignedIn } from "~/features/auth/composables/useSignedIn";
+import { authClient } from "~/features/auth/utils/auth-client";
+import { REAUTH_QUERY } from "~/features/auth/utils/guest-pages";
+import { authErrorMessage, googleSignInErrorMessage } from "~/features/auth/utils/messages";
 
 const route = useRoute();
 // Only a path on this site; anything else returns to the home page.

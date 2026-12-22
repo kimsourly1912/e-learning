@@ -1,7 +1,7 @@
 # App (Vue) rules
 
 - A route file in `app/pages/` holds `definePageMeta`, a fixed title and one feature component. No state, functions or
-  API calls. Check: `pnpm lint`.
+  API calls. `definePageMeta` works only here: Nuxt ignores it in a feature file. Check: `pnpm lint`.
 - A page with state or data is `app/features/<feature>/components/<Name>Page.vue`. The route file imports it directly;
   `index.ts` never exports it. It reads its own address and query. Check: `pnpm lint` (imports); else review.
 - In a feature the kind of file picks the folder: `components/`, `composables/` (`use*.ts`), `schemas/`, `utils/`,

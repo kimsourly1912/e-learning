@@ -35,20 +35,11 @@ const FEATURES = readdirSync(new URL("./app/features", import.meta.url), { withF
 // documents/editor is a second door: TipTap loads only through it.
 const EDITOR_DOOR = "documents/editor$";
 
-// Route files that still hold their page. Pull requests 3 to 5 remove their lines. Never add one.
+// Route files that still hold their page. Pull requests 4 and 5 remove their lines. Never add one.
 const PAGES_TO_MOVE = [
   "app/pages/author/api-keys.vue",
-  "app/pages/author/courses/[id]/exam.vue",
   "app/pages/author/courses/[id]/index.vue",
   "app/pages/author/courses/[id]/lessons/[lessonId].vue",
-  "app/pages/author/courses/[id]/review.vue",
-  "app/pages/author/index.vue",
-  "app/pages/author/stats.vue",
-  "app/pages/reset-password.vue",
-  "app/pages/settings.vue",
-  "app/pages/sign-in.vue",
-  "app/pages/sign-up.vue",
-  "app/pages/verify-email.vue",
 ];
 
 export default withNuxt(

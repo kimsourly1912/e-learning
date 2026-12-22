@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import type { CourseUpdateReview } from "#shared/contracts/course-update";
+import { useAuthorErrors } from "~/features/authoring/composables/useAuthorErrors";
 import {
   REVIEW_FILE_HINT,
-  publishProblemMessage,
   reviewFieldLabels,
   reviewGroups,
   reviewIsEmpty,
   reviewWarningMessage,
-  useAuthorErrors,
-} from "~/features/authoring";
+} from "~/features/authoring/utils/course-update";
+import { publishProblemMessage } from "~/features/authoring/utils/messages";
 import { useAuthorLeaveGuard } from "~/utils/author-leave";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
@@ -16,9 +16,6 @@ import { rpcErrorCode, useRpc } from "~/utils/rpc";
 // course now, what still blocks it and what it means for learners in progress. Publish update sends the version this
 // review describes: if the update (or the live course) changed since, the server answers 409 and the review is loaded
 // again, so nothing is published that the author did not see.
-
-definePageMeta({ layout: "author", middleware: "signed-in" });
-useSeoMeta({ title: "Review update · E-learning", robots: "noindex" });
 
 const route = useRoute();
 const courseId = String(route.params.id);

@@ -1,14 +1,11 @@
 <script setup lang="ts">
 import type { StatsOverview } from "#shared/contracts/stats";
 import { useAuthorErrors } from "~/features/authoring";
-import { AuthorStatsTable } from "~/features/stats";
+import AuthorStatsTable from "./AuthorStatsTable.vue";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
 // Author stats (plan M13). The author area is SPA (routeRules); the server allows only the author, this page only
 // explains its answer.
-
-definePageMeta({ layout: "author", middleware: "signed-in" });
-useSeoMeta({ title: "Stats · E-learning", robots: "noindex" });
 
 const { report, messageFor } = useAuthorErrors();
 const stats = ref<StatsOverview | null>(null);
