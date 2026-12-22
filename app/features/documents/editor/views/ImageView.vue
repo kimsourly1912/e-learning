@@ -4,7 +4,7 @@ import { NodeViewWrapper, nodeViewProps } from "@tiptap/vue-3";
 import { IMAGE_WIDTH_MAX, IMAGE_WIDTH_MIN } from "#shared/documents";
 import { problemsOf } from "~/features/documents/editor/block-problems";
 import { IMAGE_UPLOADS, sourceDetails } from "~/features/documents/editor/image-uploads";
-import type { ImageSource } from "~/features/documents/editor/image-uploads";
+import type { Choice } from "~/features/documents/editor/image-uploads";
 import { SELECTED_RING } from "~/features/documents/editor/selected";
 import ImageSourcePicker from "./ImageSourcePicker.vue";
 
@@ -39,18 +39,54 @@ watch(() => props.node.attrs.src, () => {
   loading.value = true;
 });
 
-/** The new picture is stored first; until then, and if it is refused, the old one stays. It keeps the size. */
-async function replace(sources: ImageSource[]) {
-  const [source] = sources;
+// ---- Replace and Edit. The new picture is stored first; until then, and if it is refused, the old one stays.
+const editing = ref(false);
+const replaceButton = useTemplateRef<{ $el: HTMLElement }>("replaceButton");
+const editButton = useTemplateRef<{ $el: HTMLElement }>("editButton");
+const working = computed(() => replacing.value || editing.value);
+
+/** Puts the stored picture in this one's place, in an undo step of its own. */
+function change(attrs: Record<string, string | null>) {
+  const pos = props.getPos();
+  // The author may have deleted the picture meanwhile.
+  if (pos === undefined) return;
+  props.editor.commands.command(({ tr }) => {
+    closeHistory(tr);
+    for (const [name, value] of Object.entries(attrs)) tr.setNodeAttribute(pos, name, value);
+    return true;
+  });
+}
+
+/** It keeps the size. A file chosen with the button opens the picture editor first. */
+async function replace(choice: Choice) {
+  let [source] = choice.sources;
   choosing.value = false;
-  if (!source || !uploads || replacing.value) return;
+  if (!source || !uploads || working.value) return;
+  if (choice.byButton && source instanceof File && uploads.edit) {
+    const picture = await uploads.edit(source, { replacing: true, returnTo: replaceButton.value?.$el });
+    if (!(picture instanceof File)) return;
+    source = picture;
+  }
   replacing.value = true;
   replaceError.value = "";
   const result = await uploads.upload(source);
   replacing.value = false;
   if (!result.ok) replaceError.value = result.message;
-  // The author may have deleted the picture meanwhile.
-  else if (props.getPos() !== undefined) props.updateAttributes({ src: result.src, ...sourceDetails(source) });
+  else change({ src: result.src, ...sourceDetails(source) });
+}
+
+/** The stored picture, cropped or turned, becomes a new one: the description, its title and the width stay. */
+async function edit() {
+  if (!uploads?.edit || working.value) return;
+  editing.value = true;
+  replaceError.value = "";
+  const picture = await uploads.edit({ src: String(props.node.attrs.src) }, { returnTo: editButton.value?.$el });
+  if (picture instanceof File) {
+    const result = await uploads.upload(picture);
+    if (result.ok) change({ src: result.src });
+    else replaceError.value = result.message;
+  } else if (picture) replaceError.value = picture.message;
+  editing.value = false;
 }
 
 /** The popover would focus its first tab; the button that chooses a file is what the author came for. */
@@ -176,7 +212,7 @@ function stepWidth(step: number) {
 
       <span
         class="absolute top-2 right-2 flex border border-default bg-default transition-opacity group-focus-within/image:opacity-100 group-hover/image:opacity-100 motion-reduce:transition-none"
-        :class="selected || choosing || replacing ? 'opacity-100' : 'opacity-0'"
+        :class="selected || choosing || working ? 'opacity-100' : 'opacity-0'"
         data-testid="image-actions"
       >
         <UPopover
@@ -185,11 +221,13 @@ function stepWidth(step: number) {
           :content="REPLACE_CONTENT"
         >
           <UButton
+            ref="replaceButton"
             color="neutral"
             variant="ghost"
             size="sm"
             label="Replace"
             :loading="replacing"
+            :disabled="editing"
           />
           <template #content>
             <ImageSourcePicker
@@ -198,6 +236,18 @@ function stepWidth(step: number) {
             />
           </template>
         </UPopover>
+        <UButton
+          v-if="uploads?.edit"
+          ref="editButton"
+          color="neutral"
+          variant="ghost"
+          size="sm"
+          label="Edit"
+          :loading="editing"
+          :disabled="working"
+          data-testid="image-edit"
+          @click="edit"
+        />
         <UButton
           color="error"
           variant="ghost"

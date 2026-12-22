@@ -15,7 +15,7 @@ import type { MoveDirection } from "./block-moves";
 import { editorBehaviour } from "./editor-behaviour";
 import { componentElements, documentExtensions } from "./extensions";
 import { IMAGE_UPLOADS, finishImageBox, imageBoxes, imageFiles, insertImageBoxes, sourceDetails, sourceName } from "./image-uploads";
-import type { ImageSource, ImageUploadState, SearchPhotos, UploadImage } from "./image-uploads";
+import type { EditPicture, ImageSource, ImageUploadState, SearchPhotos, UploadImage } from "./image-uploads";
 import { normalizeDocument } from "./normalize-document";
 import { documentToMarkdown } from "./open-document";
 import { SLASH_ITEMS, selectInserted, slashItemContent, toolbarGroups } from "./slash-items";
@@ -42,6 +42,8 @@ const props = defineProps<{
   content: JSONContent;
   /** Stores a picture for this lesson, from a file or a link, and gives its address or why it was refused. */
   uploadImage?: UploadImage;
+  /** Lets the author crop a picture before it is stored, or one already in the lesson. */
+  editPicture?: EditPicture;
   /** Finds free photos to add (decision 0062). */
   searchPhotos?: SearchPhotos;
   /** Put the cursor at the start of the text when the editor opens. */
@@ -141,6 +143,7 @@ function addImages(options: { pos: number; sources: readonly ImageSource[] }) {
 if (props.uploadImage) {
   provide(IMAGE_UPLOADS, {
     upload: props.uploadImage,
+    edit: props.editPicture,
     searchPhotos: props.searchPhotos,
     states: uploadStates,
     openId,
@@ -305,8 +308,11 @@ async function onCellImagePicked(event: Event) {
   const file = input.files?.[0];
   input.value = "";
   if (!file || !props.uploadImage) return;
-  const result = await props.uploadImage(file);
-  if (result.ok) editorBox.value?.editor?.chain().focus().insertContent({ type: "image", attrs: { src: result.src, ...sourceDetails(file) } }).run();
+  const picture = props.editPicture ? await props.editPicture(file, { returnTo: currentEditor().view.dom }) : file;
+  // Cancelled: the cell stays as it was.
+  if (!(picture instanceof File)) return;
+  const result = await props.uploadImage(picture);
+  if (result.ok) editorBox.value?.editor?.chain().focus().insertContent({ type: "image", attrs: { src: result.src, ...sourceDetails(picture) } }).run();
   else toast.add({ title: result.message, color: "error" });
 }
 

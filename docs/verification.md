@@ -166,6 +166,10 @@ For decision [0076](decisions/0076-pictures-made-small-in-the-browser.md).
 1. Add a new picture in the middle of a published lesson and save.
 2. Open the lesson as a reader with the browser's network set to Slow 3G. The text under the picture doesn't move when the
    picture arrives. A picture uploaded before this change may still move it.
+3. On a phone, choose a picture for a lesson and crop it with two fingers and with the frame's handles. Save it, then
+   **Edit** it.
+4. Do the same in Safari.
+5. Paste a screenshot into a lesson and save. Its text is sharp on the reader's page.
 
 ## Test layers
 

@@ -30,12 +30,26 @@ export interface ImageProblem {
 /** Stores a picture for this lesson. Never throws: a refusal comes back with its reason. */
 export type UploadImage = (source: ImageSource) => Promise<ImageUploadResult>;
 
+/** The finished picture, null when the author cancelled, or why a picture of the lesson couldn't be opened. */
+export type EditedPicture = File | { message: string } | null;
+/**
+ * Opens the picture editor on a chosen file or on a picture of the lesson (decision 0076). `replacing`: it takes a
+ * picture's place. `returnTo`: what gets the focus back, when that isn't what has it now.
+ */
+export type EditPicture = (picture: File | { src: string }, settings?: { replacing?: boolean; returnTo?: HTMLElement }) => Promise<EditedPicture>;
+/** What the author chose. `byButton`: with the Upload button, the only way that opens the picture editor. */
+export interface Choice {
+  sources: ImageSource[];
+  byButton?: boolean;
+}
+
 export type ImageUploadState =
   | { status: "uploading"; name: string }
   | (ImageProblem & { status: "failed"; source: ImageSource });
 
 export interface ImageUploads {
   upload: UploadImage;
+  edit?: EditPicture;
   searchPhotos?: SearchPhotos;
   states: ReadonlyMap<string, ImageUploadState>;
   /** The box that takes the focus as soon as it is drawn (the one the author just asked for). */

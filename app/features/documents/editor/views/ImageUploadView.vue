@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { NodeViewWrapper, nodeViewProps } from "@tiptap/vue-3";
 import { IMAGE_UPLOADS } from "~/features/documents/editor/image-uploads";
-import type { ImageSource } from "~/features/documents/editor/image-uploads";
+import type { Choice } from "~/features/documents/editor/image-uploads";
 import ImageSourcePicker from "./ImageSourcePicker.vue";
 
 // The card a new picture starts as (decisions 0061, 0063): choose it, then a placeholder where the picture will be, or
@@ -26,12 +26,20 @@ onMounted(() => {
 });
 onBeforeUnmount(() => clearTimeout(focusing));
 
-function fill(sources: ImageSource[]) {
+/** One file chosen with the button opens the picture editor first; on Cancel the card stays empty. */
+async function fill(choice: Choice) {
+  const { sources, byButton } = choice;
+  const [first] = sources;
+  if (byButton && sources.length === 1 && first instanceof File && uploads?.edit) {
+    const picture = await uploads.edit(first);
+    if (picture instanceof File) uploads.fill({ id: id.value, sources: [picture] });
+    return;
+  }
   uploads?.fill({ id: id.value, sources });
 }
 
 function retry() {
-  if (failed.value) fill([failed.value.source]);
+  if (failed.value) void fill({ sources: [failed.value.source] });
 }
 </script>
 

@@ -39,7 +39,7 @@ describe("ImageSourcePicker", () => {
     for (const multiple of [true, false]) {
       const wrapper = await mountSuspended(ImageSourcePicker, { props: { multiple } });
       await wrapper.get("[data-testid=image-source]").trigger("drop", { dataTransfer });
-      expect(wrapper.emitted("pick")).toEqual([[multiple ? files : [files[0]]]]);
+      expect(wrapper.emitted("pick")).toEqual([[{ sources: multiple ? files : [files[0]], byButton: undefined }]]);
     }
   });
 });
