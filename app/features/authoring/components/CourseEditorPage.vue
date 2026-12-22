@@ -464,6 +464,7 @@ onMounted(load);
             :read-only="readOnly"
             :switching="switchingExam"
             :busy="busy"
+            :saving="saving"
             :switch-error="examSwitchError"
             class="mt-4"
             @switch="setExamEnabled"

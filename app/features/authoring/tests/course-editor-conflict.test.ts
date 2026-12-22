@@ -123,6 +123,26 @@ describe("a details save on its way", () => {
     await flushPromises();
     expect(summaryBox().element.disabled).toBe(false);
   });
+
+  it.each([
+    { answer: "the answer", refused: false },
+    { answer: "a refused save", refused: true },
+  ])("turns \"Questions per try\" off too, though it is outside the form, and on again after $answer", async ({ refused }) => {
+    const perTry = () => {
+      const label = wrapper.findAll("label").find((item) => item.text() === "Questions per try")!;
+      return wrapper.get<HTMLInputElement>(`#${label.attributes("for")}`).element;
+    };
+    const answer = Promise.withResolvers<unknown>();
+    rpc.course.update.mockReturnValueOnce(answer.promise);
+    await summaryBox().setValue("Typed here");
+    expect(perTry().disabled).toBe(false);
+    await saveDetails();
+    expect(perTry().disabled).toBe(true);
+    if (refused) answer.reject(new ORPCError("INTERNAL_SERVER_ERROR", { status: 500 }));
+    else answer.resolve(courseView({ summary: "Typed here", version: 2, liveVersion: 2 }));
+    await flushPromises();
+    expect(perTry().disabled).toBe(false);
+  });
 });
 
 describe("one of save, cover and exam switch at a time", () => {
