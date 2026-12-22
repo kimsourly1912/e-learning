@@ -86,6 +86,11 @@ describe("redrawImage", () => {
     expect((await crop(picture({ type })))?.type).toBe("image/jpeg");
   });
 
+  it("never writes a PNG from a JPEG there: a photo has no see-through parts", async () => {
+    browser({ bytes: () => 100, writesWebp: false, seeThrough: true });
+    expect((await crop(picture({ type: "image/jpeg" })))?.type).toBe("image/jpeg");
+  });
+
   it.each(["image/png", "image/webp"])("writes a PNG from a see-through %s there, never a JPEG", async (type) => {
     browser({ bytes: (_made, width) => (width > 1000 ? MAX + 1 : 100), writesWebp: false, seeThrough: true });
     expect((await crop(picture({ type })))?.type).toBe("image/png");

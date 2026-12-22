@@ -142,7 +142,7 @@ export async function redrawImage(options: RedrawImageOptions): Promise<File | n
     const rect = options.rect ?? { x: 0, y: 0, width: full.width, height: full.height };
     if (rect.x + rect.width > full.width || rect.y + rect.height > full.height) return null;
     const size = fitWithin({ size: rect, maxWidth, maxHeight });
-    return await encodeWithin({ bitmap, turns, rect, size, name: file.name, maxBytes, asJpeg: (canvas) => !hasSeeThrough(canvas) });
+    return await encodeWithin({ bitmap, turns, rect, size, name: file.name, maxBytes, asJpeg: (canvas) => file.type === "image/jpeg" || !hasSeeThrough(canvas) });
   } catch {
     return null;
   } finally {

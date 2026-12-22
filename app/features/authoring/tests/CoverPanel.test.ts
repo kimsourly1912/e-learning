@@ -103,6 +103,33 @@ describe("CoverPanel", () => {
     expect(await sent.text()).not.toContain("GPS");
   });
 
+  it("sends nothing when cancelled while the picture is still being made", async () => {
+    let finish = () => {};
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((...[done, type]) => {
+      finish = () => done(new Blob(["cropped"], { type }));
+    });
+    const { wrapper, pick } = await openPanel();
+    await pick(fileOf({ type: "image/jpeg" }));
+    await ready();
+    button("picture-as-is")!.click();
+    await flushPromises();
+    // The test DOM has no animations, so the dialog would be gone at once. A browser's takes a moment: give it one that
+    // never ends.
+    const styleOf = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element) => {
+      const style = styleOf(element);
+      return new Proxy(style, { get: (...[target, key]) => (key === "animationName" ? "closing" : Reflect.get(target, key)) });
+    });
+    button("picture-cancel")!.click();
+    await flushPromises();
+    // The picture is ready while the dialog is still closing: not released yet.
+    finish();
+    await flushPromises();
+    expect(cropper.destroyed).toBe(0);
+    expect(wrapper.emitted("pick")).toBeUndefined();
+    wrapper.unmount();
+  });
+
   it("says so for a picture that can't be opened", async () => {
     open.mockRejectedValueOnce(new Error("damaged"));
     const { wrapper, pick } = await openPanel();

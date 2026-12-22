@@ -270,7 +270,8 @@ async function finish(options: { kind: "save" | "asIs"; make: () => Promise<File
   busy.value = kind;
   failure.value = null;
   const made = await make();
-  if (current !== session) return;
+  // `session` changes only once the dialog has finished closing: a cancel counts at once.
+  if (current !== session || !props.open) return;
   busy.value = null;
   if (made) emit("done", made);
   else failure.value = problem;
