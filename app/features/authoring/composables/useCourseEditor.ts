@@ -19,8 +19,8 @@ export type CourseEditor = ReturnType<typeof useCourseEditor>;
  * the latest version, so nothing typed is thrown away.
  *
  * While a course has an open update (M23), `course.version` is the update's version: it moves with every change inside
- * the update, as a draft's does with every outline change (decision 0072), so each answer's version is taken before the
- * next course-level save.
+ * the update, as a draft's does with every outline change (decision 0072), so the form takes the version of each answer
+ * to this tab's own changes, unless that answer holds details another tab saved.
  */
 export function useCourseEditor(courseId: string) {
   const { report, messageFor } = useAuthorErrors();
@@ -36,7 +36,7 @@ export function useCourseEditor(courseId: string) {
   /** The course version the details form was filled from. */
   const formVersion = ref(0);
   const formSnapshot = ref("");
-  /** True after a 409 while the form still holds edits made on an older version. */
+  /** True while the form holds edits made on an older version: after a 409, or once an answer shows newer details. */
   const conflict = ref(false);
   const dirty = computed(() => !!formSnapshot.value && JSON.stringify(form) !== formSnapshot.value);
   useAuthorDraft(() => dirty.value);
@@ -49,10 +49,11 @@ export function useCourseEditor(courseId: string) {
     formSnapshot.value = JSON.stringify(form);
   }
 
-  /** Shows this course and fills the form from it, whatever was typed. It leaves `conflict` alone: each caller decides. */
+  /** Shows this course and fills the form from it, whatever was typed, so there is no conflict left. */
   function showCourse(view: CourseView) {
     course.value = view;
     fillForm(view);
+    conflict.value = false;
   }
 
   interface ApplyCourseOptions {
@@ -61,15 +62,19 @@ export function useCourseEditor(courseId: string) {
   }
 
   /**
-   * Takes a fresh course from any change. If the change was guarded by the version this tab held (a reorder or a
-   * cover), the new version came from this tab, so the details form may adopt it. Otherwise an untouched form is
-   * refilled, and an edited one keeps its version so a stale save still gets 409.
+   * Takes a fresh course from any change. After this tab's own change (`ownVersionBump`) the form may take the new
+   * version, but only if the details in the answer are the ones it was filled from. Not every change is guarded by the
+   * version this tab held (adding a section sends none, Unpublish sends the live course's), so the answer can hold
+   * details another tab saved, and a save with its version would overwrite them with no 409. Otherwise an untouched form
+   * is refilled, and an edited one keeps its text and its old version, so its save still gets 409.
    */
   function applyCourse(options: ApplyCourseOptions) {
     const { next, ownVersionBump } = options;
     const previous = course.value;
-    if (ownVersionBump && previous && formVersion.value === previous.version) formVersion.value = next.version;
+    const sameDetails = JSON.stringify(courseToDetails(next)) === formSnapshot.value;
+    if (ownVersionBump && sameDetails && previous && formVersion.value === previous.version) formVersion.value = next.version;
     else if (!dirty.value) fillForm(next);
+    else if (!sameDetails) conflict.value = true;
     course.value = next;
   }
 
@@ -89,7 +94,6 @@ export function useCourseEditor(courseId: string) {
   async function reloadCourse() {
     try {
       showCourse(await useRpc().course.get({ id: courseId }));
-      conflict.value = false;
     } catch (error) {
       await report(error);
     }
@@ -120,7 +124,6 @@ export function useCourseEditor(courseId: string) {
         ...detailsToRequest(details),
       });
       showCourse(view);
-      conflict.value = false;
       toast.add({ title: "Course saved" });
     } catch (error) {
       const code = await report(error);

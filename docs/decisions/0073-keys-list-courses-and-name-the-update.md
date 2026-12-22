@@ -51,4 +51,4 @@ update id) and [0072](0072-a-drafts-version-counts-every-edit.md) (versions).
 - **`editedOnSite` can't see a course file the author sent by hand:** it counts as a file, not an edit. A script that keeps its
   last version should compare that too.
 - An import-only key can't list, so after a lost answer it must ask its author to look.
-- "Replace from file" in the author area still sends only the version, so its early check has the same gap (a follow-up).
+- "Replace from file" in the author area sends the update's id too (done in a follow-up).

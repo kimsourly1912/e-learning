@@ -66,7 +66,7 @@ async function importedDraft() {
 function replace(options: { courseId: string; expectedVersion: number; bytes?: Uint8Array; files?: ReturnType<typeof createMemoryFileStore>; database?: Db; keyId?: string }) {
   const { courseId, expectedVersion, bytes = newZip(), files = createMemoryFileStore(), database = db, keyId } = options;
   const context = authorContext(database);
-  const result = replaceCourseFromFile({ ...context, files: files.store, bytes, courseId, expectedVersion, keyId });
+  const result = replaceCourseFromFile({ ...context, files: files.store, bytes, courseId, expectedVersion, expectedUpdateId: null, keyId });
   return { result, context };
 }
 

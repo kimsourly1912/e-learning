@@ -1,6 +1,7 @@
 import { mockNuxtImport, mountSuspended } from "@nuxt/test-utils/runtime";
 import { flushPromises } from "@vue/test-utils";
 import { ORPCError } from "@orpc/client";
+import { UFileUpload } from "#components";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setSignedIn } from "~/features/auth";
 import CoursePage from "~/pages/author/courses/[id]/index.vue";
@@ -8,16 +9,21 @@ import CoverPanel from "~/features/authoring/components/CoverPanel.vue";
 
 // In a draft every outline change moves the course's version on (decision 0072). This tab's own changes must never give
 // it a false 409: the fake server below keeps one version, moves it on with every write and refuses a stale one.
+// Nor may they take the version of another tab's save without its details: the next save would overwrite them.
 
 const rpc = vi.hoisted(() => ({
-  course: { get: vi.fn(), update: vi.fn(), uploadCover: vi.fn(), publish: vi.fn() },
+  course: { get: vi.fn(), update: vi.fn(), uploadCover: vi.fn(), publish: vi.fn(), unpublish: vi.fn(), replaceFromFile: vi.fn() },
+  courseUpdate: { start: vi.fn() },
   section: { create: vi.fn() },
   category: { list: vi.fn() },
 }));
 vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));
+vi.mock("~/utils/confirm", () => ({ useConfirm: () => async () => true }));
 mockNuxtImport("useToast", () => () => ({ add: vi.fn() }));
 
 const COURSE_ID = "11111111-1111-4111-8111-111111111111";
+
+const UPDATE = { id: "22222222-2222-4222-8222-222222222222", version: 5, baseVersion: 2, createdAt: 1, updatedAt: 2 };
 
 function newCourse() {
   return {
@@ -38,12 +44,15 @@ function newCourse() {
     publishedAt: null,
     version: 1,
     liveVersion: 1,
-    update: null,
+    update: null as typeof UPDATE | null,
     sections: [] as { id: string; title: string; version: number; lessons: never[] }[],
   };
 }
 
 let saved = newCourse();
+
+/** A published course with an open update: `version` is the update's, `liveVersion` the published course's. */
+const withUpdate = () => ({ ...newCourse(), status: "published", version: UPDATE.version, liveVersion: 2, update: UPDATE });
 
 /** One write as the server does it: 409 for a stale version (when the call sends one), else the version moves on. */
 function write(options: { expectedVersion?: number; changes: Partial<ReturnType<typeof newCourse>>; bumps?: number }) {
@@ -52,7 +61,9 @@ function write(options: { expectedVersion?: number; changes: Partial<ReturnType<
     throw new ORPCError("VERSION_CONFLICT", { status: 409, data: { currentVersion: saved.version } });
   }
   const version = saved.version + bumps;
-  saved = { ...saved, ...changes, version, liveVersion: version };
+  saved = saved.update
+    ? { ...saved, ...changes, version, update: { ...saved.update, version } }
+    : { ...saved, ...changes, version, liveVersion: version };
   return structuredClone(saved);
 }
 
@@ -70,6 +81,12 @@ beforeEach(() => {
   rpc.course.update.mockImplementation(async ({ id: _id, expectedVersion, ...changes }) => write({ expectedVersion, changes }));
   rpc.course.uploadCover.mockImplementation(async ({ expectedVersion }) => write({ expectedVersion, changes: { coverUrl: "/files/covers/a.png" } }));
   rpc.course.publish.mockImplementation(async ({ expectedVersion }) => write({ expectedVersion, changes: { status: "published" } }));
+  // Guarded by the published course's version; an open update's own version stays, as on the server.
+  rpc.course.unpublish.mockImplementation(async ({ expectedVersion }) => {
+    if (expectedVersion !== saved.liveVersion) throw new ORPCError("VERSION_CONFLICT", { status: 409 });
+    saved = { ...saved, status: "unpublished", liveVersion: saved.liveVersion + 1 };
+    return structuredClone(saved);
+  });
 });
 
 async function openCourse() {
@@ -146,6 +163,102 @@ describe("a draft edited in one tab", () => {
     const field = wrapper.findAll("label").find((item) => item.text() === "Summary")!.attributes("for");
     expect((wrapper.get(`#${field}`).element as HTMLInputElement).value).toBe("Typed here");
     expect(wrapper.get("[data-testid=version-conflict]").text()).toContain("Load the latest version");
+    wrapper.unmount();
+  });
+});
+
+function field(options: { wrapper: Wrapper; label: string }) {
+  const { wrapper, label } = options;
+  const found = wrapper.findAll("label").find((item) => item.text() === label)!;
+  return (wrapper.get(`#${found.attributes("for")}`).element as HTMLInputElement).value;
+}
+
+/** Opens the header's More actions menu and presses one item (the menu is drawn in the body). */
+async function pressMore(options: { wrapper: Wrapper; testId: string }) {
+  const { wrapper, testId } = options;
+  await wrapper.get("[data-testid=course-more-actions]").trigger("click");
+  await flushPromises();
+  document.querySelector<HTMLElement>(`[data-testid=${testId}]`)!.click();
+  await flushPromises();
+}
+
+/** Changes of this tab whose answer can hold another tab's work: none of them sends the version the form was filled from. */
+const UNGUARDED = [
+  { name: "adds a section", start: newCourse, change: (wrapper: Wrapper) => addSectionOnPage({ wrapper, title: "One" }) },
+  { name: "unpublishes, with an update open", start: withUpdate, change: (wrapper: Wrapper) => pressMore({ wrapper, testId: "unpublish" }) },
+];
+
+describe.each(UNGUARDED)("another tab saves a new title, then this tab $name", ({ start, change }) => {
+  it("with a typed summary: it stays, the notice shows at once, and the save is a 409 that leaves the title", async () => {
+    saved = start();
+    const wrapper = await openCourse();
+    await typeInto({ wrapper, label: "Summary", value: "Typed here" });
+    write({ changes: { title: "From the other tab" } });
+    await change(wrapper);
+    expect(field({ wrapper, label: "Summary" })).toBe("Typed here");
+    expect(conflictShown(wrapper)).toBe(true);
+
+    await saveDetails(wrapper);
+    await vi.waitFor(() => expect(rpc.course.update).toHaveBeenCalledTimes(1));
+    await flushPromises();
+    await expect(rpc.course.update.mock.results[0]!.value).rejects.toMatchObject({ code: "VERSION_CONFLICT" });
+    expect(saved).toMatchObject({ title: "From the other tab", summary: "" });
+    expect(field({ wrapper, label: "Summary" })).toBe("Typed here");
+    wrapper.unmount();
+  });
+
+  it("with nothing typed: the form shows the new title, and the next save keeps it", async () => {
+    saved = start();
+    const wrapper = await openCourse();
+    write({ changes: { title: "From the other tab" } });
+    await change(wrapper);
+    expect(field({ wrapper, label: "Title" })).toBe("From the other tab");
+    expect(conflictShown(wrapper)).toBe(false);
+
+    await typeInto({ wrapper, label: "Summary", value: "Typed after" });
+    await saveDetails(wrapper);
+    await vi.waitFor(() => expect(saved.summary).toBe("Typed after"));
+    expect(saved.title).toBe("From the other tab");
+    wrapper.unmount();
+  });
+});
+
+describe("Start update", () => {
+  it("fills the form from the new update, so the \"changed in another tab\" notice goes", async () => {
+    saved = withUpdate();
+    const wrapper = await openCourse();
+    await typeInto({ wrapper, label: "Summary", value: "Typed here" });
+    // Another tab publishes the update: the course is read-only again and this save is too late.
+    saved = { ...saved, version: 3, liveVersion: 3, update: null };
+    await saveDetails(wrapper);
+    await vi.waitFor(() => expect(conflictShown(wrapper)).toBe(true));
+
+    rpc.courseUpdate.start.mockImplementation(async () => {
+      saved = { ...saved, version: 4, update: { ...UPDATE, version: 4, baseVersion: 3 } };
+      return structuredClone(saved);
+    });
+    await wrapper.get("[data-testid=start-update]").trigger("click");
+    await flushPromises();
+    expect(field({ wrapper, label: "Summary" })).toBe("");
+    expect(conflictShown(wrapper)).toBe(false);
+    wrapper.unmount();
+  });
+});
+
+describe("Replace from file", () => {
+  it.each([
+    { name: "a draft: no update", start: newCourse, expected: { expectedVersion: 1, expectedUpdateId: null } },
+    { name: "an open update: its version and its id", start: withUpdate, expected: { expectedVersion: 5, expectedUpdateId: UPDATE.id } },
+  ])("sends what the page holds for $name", async ({ start, expected }) => {
+    saved = start();
+    rpc.course.replaceFromFile.mockResolvedValue({ courseId: COURSE_ID, version: 9, notes: { unmatchedCategory: null, publishProblems: [], ignoredFiles: [] } });
+    const wrapper = await openCourse();
+    await pressMore({ wrapper, testId: "course-replace-open" });
+    wrapper.getComponent(UFileUpload).vm.$emit("update:modelValue", new File(["x"], "course.zip", { type: "application/zip" }));
+    await flushPromises();
+    document.querySelector<HTMLElement>("[data-testid=course-replace-submit]")!.click();
+    await flushPromises();
+    expect(rpc.course.replaceFromFile).toHaveBeenCalledExactlyOnceWith({ id: COURSE_ID, ...expected, file: expect.any(File) });
     wrapper.unmount();
   });
 });

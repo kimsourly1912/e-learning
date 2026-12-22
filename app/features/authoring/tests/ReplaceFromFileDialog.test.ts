@@ -38,6 +38,7 @@ async function mountDialog() {
         "onUpdate:open": (value: boolean) => (open.value = value),
         courseId: "c-1",
         version: 7,
+        updateId: "u-1",
         draft: draft.value,
         onReplaced: replaced,
         onStale: stale,
@@ -79,7 +80,7 @@ describe("ReplaceFromFileDialog", () => {
     submit().click();
     await flushPromises();
     expect(rpc.course.replaceFromFile).toHaveBeenCalledTimes(1);
-    expect(rpc.course.replaceFromFile.mock.calls[0]![0]).toMatchObject({ id: "c-1", expectedVersion: 7 });
+    expect(rpc.course.replaceFromFile.mock.calls[0]![0]).toMatchObject({ id: "c-1", expectedVersion: 7, expectedUpdateId: "u-1" });
     expect(rpc.course.replaceFromFile.mock.calls[0]![0].file).toBeInstanceOf(File);
     const result = { courseId: "c-1", version: 8, notes: { unmatchedCategory: null, publishProblems: [], ignoredFiles: [] } };
     finish(result);

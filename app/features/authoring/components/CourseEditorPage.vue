@@ -309,6 +309,7 @@ onMounted(load);
         v-model:open="replaceOpen"
         :course-id="courseId"
         :version="course.version"
+        :update-id="course.update?.id ?? null"
         :draft="course.status === 'draft'"
         @replaced="onReplaced"
         @stale="showLatestAfterConflict"

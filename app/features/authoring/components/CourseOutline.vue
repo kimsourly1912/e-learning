@@ -16,8 +16,8 @@ import type { LessonFormData } from "~/features/authoring/schemas/form-schemas";
 import { useAuthorErrors } from "~/features/authoring/composables/useAuthorErrors";
 
 // The course outline: sections and their lessons. Every change returns the whole course again; the page takes it
-// with `update`. `ownVersionBump` is true when the change was guarded by the course version the page holds (the
-// reorder board), so the page knows the new course version came from this tab.
+// with `update`. `ownVersionBump` is true when the new course version came from this tab's own change. The answer may
+// still hold another tab's work (only the reorder board sends the course version), so the page compares the details.
 // The list itself only adds, renames, opens and removes; every move happens on the reorder board. Changes reach the
 // server one at a time, in click order, and a refused one reloads the outline. The row buttons are the same on a
 // phone.
@@ -112,8 +112,8 @@ function run(work: (current: CourseView) => Promise<CourseView>) {
     } finally {
       pending -= 1;
       if (pending === 0) {
-        // In a draft and inside an update every change moves the course version. The answers came from this tab, so the page may take
-        // the version for its next course-level save, unless a reload brought in something this tab didn't see.
+        // In a draft and inside an update every change moves the course version. After this tab's own changes the page may
+        // take the new one for its details form, not after a reload.
         emit("update", confirmed, ownVersions);
         ownVersions = true;
         busy.value = false;

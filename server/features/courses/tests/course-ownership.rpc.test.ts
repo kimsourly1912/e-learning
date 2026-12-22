@@ -29,6 +29,7 @@ interface Ids {
   courseId: string;
   version: number;
   liveVersion: number;
+  updateId: string | null;
   categoryId: string;
   sectionId: string;
   otherSectionId: string;
@@ -49,7 +50,7 @@ const CALLS: Record<string, (ids: Ids) => unknown> = {
   "course.delete": (ids) => ({ id: ids.courseId, expectedVersion: ids.liveVersion }),
   "course.uploadCover": (ids) => ({ id: ids.courseId, expectedVersion: ids.version, file: png() }),
   "course.removeCover": (ids) => ({ id: ids.courseId, expectedVersion: ids.version }),
-  "course.replaceFromFile": (ids) => ({ id: ids.courseId, expectedVersion: ids.version, file: zip() }),
+  "course.replaceFromFile": (ids) => ({ id: ids.courseId, expectedVersion: ids.version, expectedUpdateId: ids.updateId, file: zip() }),
   "course.publish": (ids) => ({ id: ids.courseId, expectedVersion: ids.liveVersion }),
   "course.unpublish": (ids) => ({ id: ids.courseId, expectedVersion: ids.liveVersion }),
   "courseUpdate.start": (ids) => ({ courseId: ids.courseId, expectedVersion: ids.liveVersion }),
@@ -120,10 +121,10 @@ async function victimCourse(state: "draft" | "live"): Promise<Ids> {
     const published = await publishCourse({ ...context, input: { id: courseId, expectedVersion: version } });
     await startCourseUpdate({ ...context, input: { courseId, expectedVersion: published.liveVersion } });
   }
-  const { version, liveVersion } = await getCourseView({ ...context, id: courseId });
+  const { version, liveVersion, update } = await getCourseView({ ...context, id: courseId });
   const { categoryId, videoId, documentId } = course;
   return {
-    courseId, version, liveVersion, categoryId, sectionId, otherSectionId: withSection.sections[1]!.id, videoId, documentId, quizId: quiz.id, questionId: question.id,
+    courseId, version, liveVersion, updateId: update?.id ?? null, categoryId, sectionId, otherSectionId: withSection.sections[1]!.id, videoId, documentId, quizId: quiz.id, questionId: question.id,
   };
 }
 
