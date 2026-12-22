@@ -274,6 +274,13 @@ onMounted(async () => {
 const TABLE_CLASSES =
   "[&_table]:w-full [&_table]:table-fixed [&_table]:border-collapse [&_:is(th,td)]:border [&_:is(th,td)]:border-default [&_:is(th,td)]:px-4 [&_:is(th,td)]:py-3 [&_:is(th,td)]:align-top [&_:is(th,td)]:text-sm [&_th]:text-start [&_th]:font-semibold";
 
+/**
+ * Nuxt UI's editor styles every `pre` and `code` itself. A code block and a diagram look as they do on the lesson page
+ * (decision 0064), so these win over it (one more class or attribute than its selectors).
+ */
+const CODE_CLASSES =
+  "[&_pre.shiki-code]:m-0 [&_pre.shiki-code]:border-0 [&_pre.shiki-code]:bg-transparent [&_pre.shiki-code]:p-4 [&_pre.shiki-code]:whitespace-pre [&_pre.shiki-code]:wrap-normal [&_pre.shiki-code_code]:font-normal [&_[data-testid=mermaid]>pre]:border-default [&_[data-testid=mermaid]>pre]:bg-default [&_[data-testid=mermaid]>pre]:p-4";
+
 /** What the cursor's empty line says: an empty heading says which one it is, as nothing else shows it. */
 function emptyLineHint(options: { node: ProseMirrorNode }) {
   const { node } = options;
@@ -457,7 +464,7 @@ function remove(options: { editor: Editor; pos: number }) {
       :handlers="handlers"
       :placeholder="{ placeholder: emptyLineHint }"
       class="border border-default bg-default"
-      :ui="{ base: ['min-h-96 px-8 py-4 outline-none sm:px-10 [&_code]:inline', TABLE_CLASSES] }"
+      :ui="{ base: ['min-h-96 px-8 py-4 outline-none sm:px-10 [&_code]:inline', TABLE_CLASSES, CODE_CLASSES] }"
       role="textbox"
       aria-multiline="true"
       aria-label="Lesson content"

@@ -34,7 +34,9 @@ function setChoice(options: { field: (typeof fields.value)[number]; value: unkno
 </script>
 
 <template>
-  <div class="grid gap-3 sm:grid-cols-2">
+  <!-- Two columns only where the form itself is wide: in the block bar's popover it is one. -->
+  <div class="@container">
+    <div class="grid gap-3 @md:grid-cols-2">
     <UFormField
       v-for="field in fields"
       :key="field.key"
@@ -61,5 +63,6 @@ function setChoice(options: { field: (typeof fields.value)[number]; value: unkno
         @update:model-value="setText({ field, text: String($event) })"
       />
     </UFormField>
+    </div>
   </div>
 </template>

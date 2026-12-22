@@ -1,6 +1,7 @@
 import type { CommandProps } from "@tiptap/core";
 import { Table } from "@tiptap/extension-table";
 import { TableMap, isInTable, selectedRect } from "@tiptap/pm/tables";
+import { Plugin } from "@tiptap/pm/state";
 import type { EditorState, Transaction } from "@tiptap/pm/state";
 import type { ALIGN_STYLES } from "#shared/documents/blocks";
 
@@ -11,6 +12,7 @@ import type { ALIGN_STYLES } from "#shared/documents/blocks";
 // - Deleting the last body row or the last column deletes the table.
 // - A column has one alignment, so a new row's cells take it. ProseMirror makes them with none, and a save would then be
 //   refused: the Markdown reads back aligned.
+// Cells pasted from another table bring their own alignment, so every change is followed by the same tidying.
 // All commands act on the cell with the cursor, or on every row or column the cell selection touches. A grip selects its
 // cell first: `chain().setCellSelection({ anchorCell, headCell })`.
 
@@ -63,7 +65,26 @@ function setColumnAlign(options: { props: CommandProps; align: ColumnAlign }) {
   return true;
 }
 
+/** Tidies every table after a change that no command of ours made: pasted or dropped cells keep their old alignment. */
+function tidyTables() {
+  return new Plugin({
+    appendTransaction(transactions, _before, state) {
+      if (!transactions.some((each) => each.docChanged)) return null;
+      const { tr } = state;
+      state.doc.descendants((node, pos) => {
+        if (node.type.name !== "table") return !node.isTextblock;
+        tidyTable({ tr, tableStart: pos + 1 });
+        return false;
+      });
+      return tr.docChanged ? tr : null;
+    },
+  });
+}
+
 export const DocumentTable = Table.extend({
+  addProseMirrorPlugins() {
+    return [...(this.parent?.() ?? []), tidyTables()];
+  },
   addCommands() {
     const base = this.parent!();
 

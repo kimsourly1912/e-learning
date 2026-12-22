@@ -172,3 +172,18 @@ describe("the table", () => {
     expect(editor.getJSON()).toEqual(before);
   });
 });
+
+describe("paste", () => {
+  it("gives pasted cells their column's alignment, so the table still saves", async () => {
+    await open({ markdown: ALIGNED, at: "1" });
+    // Two cells copied from a table aligned the other way.
+    editor.view.pasteHTML('<table><tbody><tr><td data-align="right">x</td><td data-align="left">y</td></tr></tbody></table>');
+    expect((await saved()).slice(2)).toEqual(["| x | y | 3 |"]);
+  });
+
+  it("does the same when the paste adds a column", async () => {
+    await open({ markdown: ALIGNED, at: "3" });
+    editor.view.pasteHTML('<table><tbody><tr><td data-align="left">x</td><td data-align="center">y</td></tr></tbody></table>');
+    expect((await saved()).slice(2)).toEqual(["| 1 | 2 | x | y |"]);
+  });
+});

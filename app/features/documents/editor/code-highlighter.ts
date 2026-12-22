@@ -30,7 +30,11 @@ let highlighter: Promise<HighlighterCore> | undefined;
 /** The coloured pieces of `code`, each with the server's own `--shiki-light` and `--shiki-dark` style. */
 export async function highlightCode(options: HighlightOptions): Promise<CodeToken[]> {
   const { code, grammar } = options;
-  highlighter ??= createHighlighterCore({ themes: [githubLight, githubDark], langs: [], engine: createJavaScriptRawEngine() });
+  highlighter ??= createHighlighterCore({ themes: [githubLight, githubDark], langs: [], engine: createJavaScriptRawEngine() }).catch((error) => {
+    // Forgotten, so the next block tries again: one failed load must not leave all code plain until a reload.
+    highlighter = undefined;
+    throw error;
+  });
   const shiki = await highlighter;
   if (!shiki.getLoadedLanguages().includes(grammar)) await shiki.loadLanguage(GRAMMARS[grammar]);
   const { tokens } = shiki.codeToTokens(code, { lang: grammar, themes: CODE_THEMES, defaultColor: false });
