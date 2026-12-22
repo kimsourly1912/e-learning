@@ -205,8 +205,8 @@ pass. Items marked [NEW] are behaviour the app doesn't have: skip them or flag t
 
 - Header: white, bottom border, 56px tall, UContainer. Sticky. Below `md` (768px) the text links move into a menu button (the
   points chip hides under 400px).
-  - Left: logo (black square, white letter, small orange corner square) and app name, then Courses and Leaderboard
-    links.
+  - Left: logo (graduation cap with an open book under it, then the app name), drawn with `<use>` so it follows the
+    app's light/dark mode, then Courses and Leaderboard links.
   - Signed out right: "Sign in" (ghost) and "Sign up free" (solid black).
   - Signed in right: "My learning" link and a square avatar (preset avatar colour + letter) linking to /settings.
     [NEW] streak flame + count and points chip before them: needs a signed-in browser call because public pages are
