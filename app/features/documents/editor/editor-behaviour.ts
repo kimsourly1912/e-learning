@@ -6,6 +6,7 @@ import { Plugin } from "@tiptap/pm/state";
 import { parseDocumentMarkdown } from "#shared/documents/markdown";
 import { BlockMovesExtension } from "./block-moves";
 import { BlockProblemsExtension } from "./block-problems";
+import { CodeColorsExtension } from "./code-colors";
 import { comarkToTiptap } from "./comark-to-tiptap";
 
 // How the editor behaves while the author types (M17), apart from its schema: Markdown shortcuts and pasted Markdown.
@@ -95,5 +96,6 @@ export function editorBehaviour(options: PasteMarkdownOptions): AnyExtension[] {
     pasteMarkdown(options),
     BlockMovesExtension,
     BlockProblemsExtension,
+    CodeColorsExtension,
   ];
 }

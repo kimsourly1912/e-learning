@@ -5,6 +5,11 @@ When the owner answers, move the answer into the right doc (spec, data model or 
 
 ## Waiting on the owner
 
+### May a row go above a table's header? (M24 part A, please confirm)
+
+"Insert a row above" on the header row is refused. The plan says the first row is always the header, but not what
+happens here. The alternative: the new empty row becomes the header and the old header becomes a body row.
+
 ### Course file defaults picked in M19 part A (please confirm)
 
 The spec and plan didn't settle these; part A picked a default for each, all easy to change in

@@ -479,6 +479,53 @@
       "elements": []
     },
     {
+      "id": "flowchart",
+      "label": "Flowchart",
+      "kind": "block",
+      "added": "2026-12-22",
+      "variantOf": "code-block",
+      "snippet": "```mermaid\nflowchart LR\n  A[Start] --> B{Is it ready?}\n  B -->|Yes| C[Publish]\n  B -->|No| D[Keep working]\n  D --> B\n```\n",
+      "keywords": [
+        "diagram",
+        "mermaid",
+        "process",
+        "steps"
+      ],
+      "elements": []
+    },
+    {
+      "id": "sequence-diagram",
+      "label": "Sequence diagram",
+      "kind": "block",
+      "added": "2026-12-22",
+      "variantOf": "code-block",
+      "snippet": "```mermaid\nsequenceDiagram\n  participant B as Browser\n  participant S as Server\n  B->>S: Ask for the page\n  S-->>B: Send the page\n```\n",
+      "keywords": [
+        "sequence",
+        "diagram",
+        "mermaid",
+        "messages",
+        "api"
+      ],
+      "elements": []
+    },
+    {
+      "id": "erd",
+      "label": "ERD",
+      "kind": "block",
+      "added": "2026-12-22",
+      "variantOf": "code-block",
+      "snippet": "```mermaid\nerDiagram\n  COURSE ||--o{ LESSON : has\n  COURSE {\n    int id PK\n    string title\n  }\n  LESSON {\n    int id PK\n    int course_id FK\n    string title\n  }\n```\n",
+      "keywords": [
+        "entity relationship",
+        "diagram",
+        "mermaid",
+        "database",
+        "tables"
+      ],
+      "elements": []
+    },
+    {
       "id": "bold",
       "label": "Bold",
       "kind": "inline",

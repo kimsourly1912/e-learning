@@ -51,7 +51,7 @@ function update(change: PropChange) {
         />
       </template>
       <pre
-        class="overflow-x-auto bg-muted p-3 text-sm leading-6"
+        class="shiki-code overflow-x-auto bg-muted p-3 text-sm leading-6"
         :data-language="node.attrs.language ?? undefined"
       ><NodeViewContent as="code" /></pre>
       <div

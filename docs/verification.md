@@ -18,6 +18,7 @@
 | `pnpm course:largest [path]` | Writes the largest allowed course file (`server/features/courses/tests/largest-course.ts`: 50 sections, 200 lessons, 100 images) to `path` (default `largest-course.zip`, ignored by git). For the staging checks of M19 below |
 | `node scripts/check-worker-config.ts staging` | The built `.output/server/wrangler.json` still has `DB`, every rate limiter, `EMAIL` and the crons |
 | `node scripts/check-worker-config.ts production --deploy` | As above, plus no placeholder left, only production indexed, and the backup Worker reads the same database into its own bucket. The deploy workflows run it |
+| `node scripts/check-client-chunks.ts` | After a build: no learner page loads the visual editor, Shiki or Mermaid at once (M24). CI runs it after each e2e build |
 | `pnpm backup:decrypt <key.pem> <backup> <out.sql>` | Opens a backup on the owner's computer ([launch.md](launch.md#restore-a-backup)) |
 | `pnpm audit --audit-level high` | Known vulnerabilities at high or critical |
 | `pnpm wrangler d1 execute DB --env staging --remote --file scripts/rebuild-point-totals.sql` | By hand only: rebuilds point totals and streaks from the ledger (decision 0024) |

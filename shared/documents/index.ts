@@ -18,6 +18,36 @@ export const CODE_LANGUAGES = [
 ] as const;
 export type CodeLanguage = (typeof CODE_LANGUAGES)[number];
 
+/** Each language's highlighter grammar, for the server's saved lessons and the editor's colours alike. */
+const CODE_GRAMMARS = {
+  ts: "typescript",
+  typescript: "typescript",
+  js: "javascript",
+  javascript: "javascript",
+  vue: "vue",
+  html: "html",
+  css: "css",
+  json: "json",
+  bash: "shellscript",
+  sh: "shellscript",
+  shell: "shellscript",
+  sql: "sql",
+  yaml: "yaml",
+  yml: "yaml",
+  diff: "diff",
+  md: "markdown",
+  markdown: "markdown",
+} as const satisfies Record<Exclude<CodeLanguage, "text" | "mermaid">, string>;
+export type CodeGrammar = (typeof CODE_GRAMMARS)[keyof typeof CODE_GRAMMARS];
+
+/** The grammar that colours a language; none for `text`, `mermaid`, no language or one not on the list. */
+export function codeGrammar(language: unknown): CodeGrammar | undefined {
+  return typeof language === "string" && Object.hasOwn(CODE_GRAMMARS, language) ? CODE_GRAMMARS[language as keyof typeof CODE_GRAMMARS] : undefined;
+}
+
+/** The highlighter's themes: every token carries both colours, and the page picks one (main.css, `.shiki-code`). */
+export const CODE_THEMES = { light: "github-light", dark: "github-dark" } as const;
+
 /** The image description the editor's Insert image writes for the author to replace. A save with it is refused. */
 export const IMAGE_ALT_PLACEHOLDER = "Describe the image";
 

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { AUTHOR_VIEW } from "./embeds";
+import { loadMermaid } from "./load-mermaid";
 
 // A `mermaid` code block, drawn in the browser only (decision 0046). The server and the first paint show the diagram
 // text; after mounting, Mermaid is loaded (a dynamic import, so no other page pays for it) in strict mode, which
@@ -18,18 +19,6 @@ const failed = ref(false);
 /** Drawn once (or failed). The author's text stands right above the drawing, so until then a plain box holds its place. */
 const settled = ref(false);
 const colorMode = useColorMode();
-
-/**
- * Loads Mermaid. `import.meta.client` is false when the server bundle is built, so the bundler drops the import and
- * Mermaid (about 1 MB of diagram code) never reaches the Worker.
- * d3-transition adds `.transition()` to d3's selections, which Mermaid calls when the pointer leaves a box. Mermaid gets
- * it only through `d3`, which is marked free of side effects, so the bundler drops it unless it is imported here.
- */
-async function loadMermaid() {
-  if (!import.meta.client) throw new Error("Mermaid runs in the browser only");
-  const [{ default: mermaid }] = await Promise.all([import("mermaid"), import("d3-transition")]);
-  return mermaid;
-}
 
 /**
  * Draws out of sight and swaps the finished drawing in. What is on the page (the text at first, then the last drawing)

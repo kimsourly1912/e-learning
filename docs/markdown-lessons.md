@@ -201,6 +201,14 @@ header shows the unsaved text through the server's check. A save with no change 
 Text typed while a save is on its way is kept and counts as unsaved (the form's fields are locked during a save). A server problem or a save-check refusal shows on
 its block, in a polite live region (`role="alert"` is not used while the author is editing).
 
+**M24 ([decision 0064](decisions/0064-editor-blocks-drawn-as-learners-see-them.md)), engine built, views in part B:**
+blocks drawn as learners see them, with a bar on hover or select in place of the frame's header and fields.
+
+- Tables: rows and columns are added, deleted and aligned by TipTap's own commands with our rules
+  (`table-commands.ts`). The first row is always the header; the last body row or column takes the table with it.
+- Code: the learner's colours while typing, from Shiki in the browser, as decorations (`code-colors.ts`).
+- Diagrams: starters for a flowchart, a sequence and an ERD, and a check that names the wrong line (`check-diagram.ts`).
+
 Decided (owner, Dec 16): a Markdown source editor with a live preview, not UEditor's visual Markdown mode.
 
 **Why (checked in @nuxt/ui 4.13.1):** `UEditor` with `content-type="markdown"` reads and writes Markdown through `@tiptap/markdown`, which uses the `marked` parser, not Comark. It has no idea what `::tip` or `::tabs` are. Each component would need its own TipTap node plus a Markdown tokenizer and writer, and anything it doesn't know is lost on save. A source editor can't lose anything.
@@ -227,7 +235,8 @@ For agents and authors of new components (M17). Every block lives in one catalog
    (the server keeps the prop only when it passes) and a `label` if the author sets it, `children`/`parents`/
    `noChildren`/`noText`, and for a component its TipTap `node` name (camelCase). Give it `insert` (group, icon,
    keywords, snippet) to put it in the slash menu and in its group's dropdown in the toolbar. The snippet is an example:
-   the lesson format page shows it, and the menus insert it blank (no text, empty fields). New icons go in
+   the lesson format page shows it, and the menus insert it blank (no text, empty fields) unless it is a `starter`
+   (inserted as it is, like the flowchart). New icons go in
    the icon list in `nuxt.config.ts`.
 2. Add the tag to `SERVER_RULES` in `server/features/courses/markdown.rules.ts` (`{}` when the catalog says it all).
    `document-blocks.test.ts` fails until both sides name the same tags.

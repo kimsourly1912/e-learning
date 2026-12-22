@@ -11,12 +11,13 @@ import Italic from "@tiptap/extension-italic";
 import Link from "@tiptap/extension-link";
 import { BulletList, ListItem, OrderedList } from "@tiptap/extension-list";
 import Strike from "@tiptap/extension-strike";
-import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
+import { TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import type { Schema } from "@tiptap/pm/model";
 import StarterKit from "@tiptap/starter-kit";
 import { IMAGE_WIDTH_PATTERN, isAllowedLinkHref } from "#shared/documents";
 import { DOCUMENT_ELEMENTS } from "#shared/documents/blocks";
 import type { BlockElement } from "#shared/documents/blocks";
+import { DocumentTable } from "./table-commands";
 
 // The visual editor's document schema (M17, decision 0051), built from the block catalog: plain TipTap extensions, no
 // Vue node views (part B adds those). Only what the allowlist keeps has a node or mark, so the editor can't hold
@@ -253,7 +254,7 @@ export function documentExtensions(options: DocumentExtensionsOptions = {}): Any
     drawn(DocumentCodeBlock, "codeBlock", views),
     // Inline, as Markdown has it: an image sits in a paragraph, a list item or a table cell, with or without text.
     drawn(DocumentImage, "image", views).configure({ inline: true, allowBase64: false }),
-    Table.configure({ resizable: false }),
+    DocumentTable.configure({ resizable: false }),
     TableRow,
     documentCell(TableHeader),
     documentCell(TableCell),
@@ -264,7 +265,7 @@ export function documentExtensions(options: DocumentExtensionsOptions = {}): Any
 }
 
 /** What UEditor adds itself with `:starter-kit="false"` (its own settings, copied from Nuxt UI 4.13.1's Editor.vue). */
-function editorCoreExtensions() {
+export function editorCoreExtensions() {
   return StarterKit.configure({
     blockquote: false,
     bold: false,

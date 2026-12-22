@@ -10,7 +10,7 @@ import { comarkToTiptap } from "./comark-to-tiptap";
 // The visual editor's slash menu (M17), one item per insertable catalog block, in catalog order. An item inserts its
 // block's Markdown snippet, converted like a stored lesson and then blanked: the snippet's words are the example on the
 // public lesson format page, and an author starts from an empty block. A required field (a tab's label, a video's id)
-// starts empty too and says so. The image item has no snippet: the editor opens the upload instead.
+// starts empty too and says so. A starter (a flowchart to change, not to write) keeps its words. The image item has no snippet: the editor opens the upload instead.
 
 export interface SlashItem {
   id: string;
@@ -20,6 +20,8 @@ export interface SlashItem {
   keywords: readonly string[];
   /** The block's example Markdown, inserted without its words; undefined for the image upload. */
   snippet?: string;
+  /** Inserted with its words (`BlockInsert.starter`). */
+  starter: boolean;
 }
 
 export const SLASH_ITEMS: readonly SlashItem[] = INSERTABLE_BLOCKS.map((block) => ({
@@ -29,6 +31,7 @@ export const SLASH_ITEMS: readonly SlashItem[] = INSERTABLE_BLOCKS.map((block) =
   icon: block.insert!.icon,
   keywords: block.insert!.keywords,
   snippet: block.insert!.snippet,
+  starter: block.insert!.starter ?? false,
 }));
 
 /** The same items for the toolbar: one dropdown per group, in the groups' order. */
@@ -73,10 +76,11 @@ export function selectInserted(tr: Transaction) {
   if (target !== undefined) tr.setSelection(TextSelection.create(tr.doc, target));
 }
 
-/** The blank blocks a slash item inserts (editor.commands.insertContent), or problems if its snippet doesn't convert. */
+/** The blocks a slash item inserts, blank unless it is a starter (editor.commands.insertContent), or problems if its snippet doesn't convert. */
 export async function slashItemContent(item: SlashItem): Promise<{ content: JSONContent[]; problems: string[] }> {
   if (item.snippet === undefined) return { content: [], problems: [] };
   const tree = await parseDocumentMarkdown(item.snippet);
   const { content, problems } = comarkToTiptap({ nodes: tree.nodes });
-  return { content: (content.content ?? []).map(blankNode), problems };
+  const blocks = content.content ?? [];
+  return { content: item.starter ? blocks : blocks.map(blankNode), problems };
 }
