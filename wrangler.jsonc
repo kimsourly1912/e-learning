@@ -55,7 +55,8 @@
       // per learner (every try is stored). EXAM: exam answer saves, per learner and never per IP (decision 0030). AUTH: password and email endpoints, per client IP, strict; requests
       // are refused if it is missing. FORMAT: the public lesson format check (M18), per client IP, refused if missing. COURSE_FORMAT: the public
       // course format check (M19), per client IP, 5 a minute, refused if missing. APPLY: author applications (M27), per client IP,
-      // 5 a minute, refused if missing.
+      // 5 a minute, refused if missing. DEVICE: codes an AI asks for (M26), per client IP. DEVICE_APPROVE: the Allow page, per
+      // user, so codes can't be guessed. Both refused if missing.
       "ratelimits": [
         {
           "name": "RATE_LIMIT_RPC",
@@ -101,6 +102,16 @@
           "name": "RATE_LIMIT_APPLY",
           "namespace_id": "1009",
           "simple": { "limit": 5, "period": 60 }
+        },
+        {
+          "name": "RATE_LIMIT_DEVICE",
+          "namespace_id": "1010",
+          "simple": { "limit": 5, "period": 60 }
+        },
+        {
+          "name": "RATE_LIMIT_DEVICE_APPROVE",
+          "namespace_id": "1011",
+          "simple": { "limit": 10, "period": 60 }
         }
       ],
       // Cloudflare Email Sending (decision 0014): verification and password reset emails.
@@ -187,6 +198,16 @@
           "name": "RATE_LIMIT_APPLY",
           "namespace_id": "2009",
           "simple": { "limit": 5, "period": 60 }
+        },
+        {
+          "name": "RATE_LIMIT_DEVICE",
+          "namespace_id": "2010",
+          "simple": { "limit": 5, "period": 60 }
+        },
+        {
+          "name": "RATE_LIMIT_DEVICE_APPROVE",
+          "namespace_id": "2011",
+          "simple": { "limit": 10, "period": 60 }
         }
       ],
       "send_email": [{ "name": "EMAIL" }]

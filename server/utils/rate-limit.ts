@@ -1,5 +1,7 @@
+import { clientIpKey } from "#server/utils/client-ip";
 import { cleanPath } from "#server/utils/path";
 import { COURSE_IMPORT_API_PATH, COURSE_REPLACE_API_PATH } from "#shared/api-keys";
+import { COURSE_UPLOAD_API_PATH, DEVICE_CODE_API_PATH, DEVICE_TOKEN_API_PATH } from "#shared/device-grants";
 import { COURSE_FORMAT_CHECK_PATH } from "#shared/documents/course-file";
 import { LESSON_FORMAT_CHECK_PATH } from "#shared/documents/lesson-file";
 
@@ -70,6 +72,9 @@ export const REPORT_CREATE_PATH = "/rpc/report/create";
 /** An author application (M27): 5 a minute per client IP. Each one is stored and sends emails. */
 export const APPLICATION_SUBMIT_PATH = "/rpc/authorApplication/submit";
 
+/** The Allow page's calls (M26): each takes a user code, so together they are what a guesser would call. */
+const DEVICE_GRANT_PATHS = new Set(["/rpc/deviceGrant/lookup", "/rpc/deviceGrant/approve", "/rpc/deviceGrant/deny"]);
+
 export type RateLimitBindingName =
   | "RATE_LIMIT_RPC"
   | "RATE_LIMIT_QUIZ"
@@ -79,7 +84,9 @@ export type RateLimitBindingName =
   | "RATE_LIMIT_AUTH"
   | "RATE_LIMIT_FORMAT"
   | "RATE_LIMIT_COURSE_FORMAT"
-  | "RATE_LIMIT_API";
+  | "RATE_LIMIT_API"
+  | "RATE_LIMIT_DEVICE"
+  | "RATE_LIMIT_DEVICE_APPROVE";
 
 export interface RateLimitRule {
   binding: RateLimitBindingName;
@@ -90,14 +97,14 @@ export interface RateLimitRule {
 export interface RateLimitRulesOptions {
   method: string;
   path: string;
-  /** The client IP (cf-connecting-ip), or "unknown". */
-  ip: string;
+  /** The cf-connecting-ip header. Counted by clientIpKey: an IPv6 address by its /64 network. */
+  ip: string | undefined;
   /** The signed-in user from the session, or null for a visitor. Never from the request body. */
   userId: string | null;
 }
 
 /**
- * The limits one request counts against, in order.
+ * The limits one request counts against, in order. "Client IP" is clientIpKey's: an IPv6 address counts as its /64.
  * - /rpc/*: RATE_LIMIT_RPC, by user when signed in, else by client IP. Fails open.
  * - quiz.submit, signed in: also RATE_LIMIT_QUIZ by user. Each try stores the learner's answers, so without it one
  *   account could fill the database at the general API's rate. A visitor is refused by the procedure (401). Fails
@@ -114,9 +121,17 @@ export interface RateLimitRulesOptions {
  * - The course import API (M22): RATE_LIMIT_API by client IP (20 a minute), on both paths, before the key is read.
  *   Fails closed: it guards the key lookup and the unpacking. Each key has its own limit too (30 an hour, in the key's
  *   row, checked by the plugin's verify).
+ * - The device upload (M26): RATE_LIMIT_API too, sharing its count, before the token is read.
+ * - Asking for a device code (M26): RATE_LIMIT_DEVICE by client IP (5 a minute). Fails closed: it needs no account and
+ *   writes a row.
+ * - Polling with a device code (M26): RATE_LIMIT_RPC's 300 a minute by client IP, its own count. One AI polls 12 times a
+ *   minute and an office shares an IP, so RATE_LIMIT_API would be too tight. Fails closed: it needs no account.
+ * - deviceGrant.* (M26), signed in: also RATE_LIMIT_DEVICE_APPROVE by user (10 a minute), so codes can't be guessed. Fails
+ *   closed: the limit is the protection. A visitor is refused by the policy (401).
  */
 export function rateLimitRules(options: RateLimitRulesOptions): RateLimitRule[] {
-  const { method, path, ip, userId } = options;
+  const { method, path, userId } = options;
+  const ip = clientIpKey(options.ip);
   const clean = cleanPath(path);
   if (clean.startsWith("/rpc/")) {
     const rules: RateLimitRule[] = [
@@ -126,6 +141,7 @@ export function rateLimitRules(options: RateLimitRulesOptions): RateLimitRule[] 
     if (clean === EXAM_SAVE_ANSWER_PATH && userId) rules.push({ binding: "RATE_LIMIT_EXAM", key: `exam:user:${userId}`, failClosed: false });
     if (clean === REPORT_CREATE_PATH && userId) rules.push({ binding: "RATE_LIMIT_REPORT", key: `report:user:${userId}`, failClosed: false });
     if (clean === APPLICATION_SUBMIT_PATH) rules.push({ binding: "RATE_LIMIT_APPLY", key: `apply:ip:${ip}`, failClosed: true });
+    if (DEVICE_GRANT_PATHS.has(clean) && userId) rules.push({ binding: "RATE_LIMIT_DEVICE_APPROVE", key: `device-approve:user:${userId}`, failClosed: true });
     return rules;
   }
   if (method === "POST" && STRICT_AUTH_PATHS.has(clean)) {
@@ -134,8 +150,14 @@ export function rateLimitRules(options: RateLimitRulesOptions): RateLimitRule[] 
   if (method === "POST" && clean === LESSON_FORMAT_CHECK_PATH) {
     return [{ binding: "RATE_LIMIT_FORMAT", key: `format:ip:${ip}`, failClosed: true }];
   }
-  if (method === "POST" && (clean === COURSE_IMPORT_API_PATH || clean === COURSE_REPLACE_API_PATH)) {
+  if (method === "POST" && (clean === COURSE_IMPORT_API_PATH || clean === COURSE_REPLACE_API_PATH || clean === COURSE_UPLOAD_API_PATH)) {
     return [{ binding: "RATE_LIMIT_API", key: `api:ip:${ip}`, failClosed: true }];
+  }
+  if (method === "POST" && clean === DEVICE_CODE_API_PATH) {
+    return [{ binding: "RATE_LIMIT_DEVICE", key: `device-code:ip:${ip}`, failClosed: true }];
+  }
+  if (method === "POST" && clean === DEVICE_TOKEN_API_PATH) {
+    return [{ binding: "RATE_LIMIT_RPC", key: `device-token:ip:${ip}`, failClosed: true }];
   }
   if (method === "POST" && clean === COURSE_FORMAT_CHECK_PATH) {
     return [{ binding: "RATE_LIMIT_COURSE_FORMAT", key: `course-format:ip:${ip}`, failClosed: true }];

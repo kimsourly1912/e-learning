@@ -92,6 +92,15 @@ export function confirmMayBecomeAuthorStatement(options: UserRowOptions) {
 }
 
 /**
+ * Changes nothing, but counts one row only while the user is an active author: a guard inside the batch that saves a
+ * device upload (M26), which can start minutes before it commits.
+ */
+export function confirmActiveAuthorStatement(options: UserRowOptions) {
+  const { db, userId } = options;
+  return db.update(user).set({ authorStatus: sql`${user.authorStatus}` }).where(and(eq(user.id, userId), eq(user.authorStatus, "active")));
+}
+
+/**
  * Deletes the user row. Every learner table, the sessions and the logins go with it through `on delete cascade`;
  * a report the user filed keeps its row with no reporter (data-model.md "Delete and lifecycle rules"). Guarded:
  * an admin account is never deleted by this statement, so it changes zero rows for them. A course the user still owns

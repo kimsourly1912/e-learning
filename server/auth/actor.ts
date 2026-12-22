@@ -42,8 +42,32 @@ export interface ApiKeyActor {
   isAuthor: boolean;
 }
 
-/** What a policy is asked about: a session's actor, or an API key's. */
-export type PolicyActor = Actor | ApiKeyActor;
+/** The one course a device upload may replace, as it was when its author pressed Allow. */
+export interface DeviceTarget {
+  courseId: string;
+  version: number;
+  /** The private update that version belongs to, or null when none was open. */
+  updateId: string | null;
+}
+
+/**
+ * An AI sending one course with an upload token its author allowed (M26, decision 0066). Built only by
+ * POST /api/v1/courses/upload (deviceActor in the device-grants feature), never by /rpc. Like an ApiKeyActor, only
+ * policies take it: every one but the `anyone` ones and deviceUpload refuses it.
+ */
+export interface DeviceActor {
+  kind: "device";
+  /** The author who pressed Allow. */
+  userId: string;
+  grantId: string;
+  /** Read from the user row on every call, so a token stops working the moment its author is no longer active. */
+  isAuthor: boolean;
+  /** Null: a new draft. */
+  target: DeviceTarget | null;
+}
+
+/** What a policy is asked about: a session's actor, an API key's, or a device upload's. */
+export type PolicyActor = Actor | ApiKeyActor | DeviceActor;
 
 export const VISITOR: Actor = { kind: "visitor" };
 

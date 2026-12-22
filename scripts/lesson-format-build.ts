@@ -4,6 +4,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { DOCUMENT_BLOCKS } from "#shared/documents/blocks";
+import { buildAiFile } from "./ai-files.ts";
 import { buildCourseFormatFiles } from "./course-format-files.ts";
 import { buildLessonFormatFiles } from "./lesson-format-files.ts";
 import { productionCallsPerMinute, productionSiteUrl } from "./worker-config.ts";
@@ -23,6 +24,12 @@ const files = {
   // The course format files (M19, decision 0056): the manifest, course.json's JSON Schema and the example folder, and the
   // course import API's skill (M22, decision 0058).
   ...buildCourseFormatFiles({ siteUrl, callsPerMinutePerIp: courseCallsPerMinutePerIp, apiCallsPerMinutePerIp }),
+  // The page an AI follows to make a course and send it after Allow (M26, decision 0066).
+  ...buildAiFile({
+    blocks: DOCUMENT_BLOCKS,
+    siteUrl,
+    callsPerMinutePerIp: { check: courseCallsPerMinutePerIp, code: productionCallsPerMinute({ name: "RATE_LIMIT_DEVICE" }), upload: apiCallsPerMinutePerIp },
+  }),
 };
 for (const [path, text] of Object.entries(files)) {
   const target = resolve(ROOT, path);

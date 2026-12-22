@@ -245,11 +245,21 @@ function example(blocks: readonly DocumentBlock[]) {
   });
 }
 
-function problemList() {
+/** The rules of a lesson's body, for every page that teaches the format. */
+export function lessonRules() {
+  return `- Headings \`##\` to \`####\`. Raw HTML is shown as text, never rendered.
+- Links: \`https://\`, \`http://\`, \`mailto:\`, \`/courses/...\` or \`#heading-slug\` only.
+- Code blocks need a language from the manifest's list (\`text\` for plain code); \`mermaid\` draws a diagram.
+- Every image needs a real description: \`![What the image shows](...)\`. To show it smaller, add its width in percent of
+  the text, 20 to 100, right after it: \`![What the image shows](...){width="60"}\`.
+- At most ${DOCUMENT_MAX_LENGTH.toLocaleString("en-US")} characters of body.`;
+}
+
+export function problemList() {
   return LESSON_PROBLEM_CODES.map((code) => `- \`${code}\`: ${LESSON_PROBLEM_FIXES[code]}`).join("\n");
 }
 
-function blockList(blocks: readonly DocumentBlock[]) {
+export function blockList(blocks: readonly DocumentBlock[]) {
   return blocks
     .filter((block) => block.kind === "component" || block.insert)
     .map((block) => `- ${block.label} (\`${block.id}\`)${block.insert?.snippet ? `: \`${block.insert.snippet.split("\n")[0]}\`` : ""}`)
@@ -303,12 +313,7 @@ editor (Import .md) and presses Save. You can't save it yourself: there is no wr
 - Front matter: flat \`key: value\` lines only: \`format\` and \`title\` required; \`description\`, \`minutes\`,
   \`version\` optional. \`slug\` is deprecated: ignored, the site makes the address (leave it out). Any other field is
   refused. Quote values that contain \`: \`.
-- Headings \`##\` to \`####\`. Raw HTML is shown as text, never rendered.
-- Links: \`https://\`, \`http://\`, \`mailto:\`, \`/courses/...\` or \`#heading-slug\` only.
-- Code blocks need a language from the manifest's list (\`text\` for plain code); \`mermaid\` draws a diagram.
-- Every image needs a real description: \`![What the image shows](...)\`. To show it smaller, add its width in percent of
-  the text, 20 to 100, right after it: \`![What the image shows](...){width="60"}\`.
-- At most ${DOCUMENT_MAX_LENGTH.toLocaleString("en-US")} characters of body.
+${lessonRules()}
 
 ## Blocks
 

@@ -635,6 +635,54 @@ Branch `m25-editor-surface`, one pull request. The owner's decisions are in [M24
 - **Done when:** the editor page looks like the lesson page, and `pnpm check` and CI pass.
 - **Depends on:** M24.
 
+### M26. Approve first, then upload
+
+Goal: a teammate makes a draft course with any AI that can run commands (Claude Code, Codex, Cursor, Gemini CLI) and installs
+nothing. They paste one message ("Make a course about X. Follow https://learn.angder.app/ai.md"). The AI asks the site for a
+code, the teammate signs in to their own author account and presses Allow, and the AI sends the course with a short token
+that saves one draft. Decision [0066](decisions/0066-approve-first-then-upload.md): the OAuth device flow (RFC 8628) in a
+small form of our own. Same rules as `/api/v1` today: drafts only, nothing published, every save checked.
+
+**The owner's decisions (Dec 22):**
+
+1. This flow is M26. It replaces the earlier MCP plan.
+2. No app may need an install or a connector.
+3. Nothing is accepted before a signed-in Allow. A public upload link was rejected as a security leak.
+4. Teammates use their own accounts as authors. There is no contributor role.
+5. API keys (0058) and the .zip way stay.
+6. An MCP server may come later, not now.
+
+**Defaults:** our own flow, not Better Auth's device plugin; a code lives 10 minutes; an upload token lives 15 minutes and ends
+after one successful save; the Allow page uses the normal session; the course to update is picked on the Allow page from
+the approver's own courses; the upload takes JSON as well as a .zip.
+
+- **Scope (part A, server and tests; branch `m26-approve-upload`):**
+  - Migration 0021, `device_grants`.
+  - `POST /api/v1/device/code`, `POST /api/v1/device/token` and `POST /api/v1/courses/upload`, with their exact origin
+    exemptions, limits (`RATE_LIMIT_DEVICE`, 3 waiting codes per IP, `RATE_LIMIT_API`) and `cache-control: no-store`.
+  - `deviceGrant.lookup`, `.approve` and `.deny` (policy `author`, `RATE_LIMIT_DEVICE_APPROVE`).
+  - A `DeviceActor`, JSON packed into the course file, the token used up in the batch that saves, audit `via: "device"`, and
+    the daily cleanup.
+  - `/ai.md`, built by `pnpm format:build`.
+  - Decision 0066, security.md and data-model.md.
+- **Scope (part B, pages and docs):**
+  - `/approve`: the code (from the link or typed), what will be saved, a choice of New draft or one of the approver's own
+    courses, Allow and Deny. It says to allow only a code your own AI just showed you. A signed-in learner who is no author
+    gets a link to apply. The version to send is `course.get`'s `version`; `course.list`'s is the live course's.
+  - `/course-format` opens with "Make a course with AI": the one message to copy, with the way for chat apps that can't run
+    commands (a file) below it.
+  - `public/course-format/SKILL.md` becomes short and points at `/ai.md`; `llms.txt` names `/ai.md`.
+  - The team guide in three steps; `docs/current-state.md`.
+  - e2e: allow a code and see the draft; deny one.
+- **Tests (part A):** the full flow; .zip and JSON give the same course; nothing accepted without approval; deny; expiry of code
+  and token; `slow_down`; the token given once and used once, also by two uploads at once; the token refused as a
+  sign-in; a non-author and another author's course refused; a live course's update stays private; a revoked author 403; a
+  stale version 409; the limits; cleanup; no answer key in any response. Security, permission and data guards proven by
+  removing them.
+- **Done when:** a teammate pastes one message, presses Allow and finds the draft in their own courses, a token can do nothing
+  else, and CI passes.
+- **Depends on:** M22, M23, M27.
+
 ### M27. Many authors
 
 Goal: the site becomes a platform. Every course has an owner. A learner with a verified email can apply to be an author;

@@ -170,4 +170,39 @@ describe("rateLimitRules", () => {
     expect(await checkRateLimit({ ...options, limiter: refusing })).toBe("limited");
     expect(await checkRateLimit({ ...options, limiter: undefined })).toBe("unavailable");
   });
+
+  it("the device flow's routes: codes 5 a minute per IP, polls their own count, uploads the API's; all fail closed (M26)", () => {
+    const code = { binding: "RATE_LIMIT_DEVICE", key: "device-code:ip:203.0.113.5", failClosed: true };
+    const poll = { binding: "RATE_LIMIT_RPC", key: "device-token:ip:203.0.113.5", failClosed: true };
+    const upload = { binding: "RATE_LIMIT_API", key: "api:ip:203.0.113.5", failClosed: true };
+    for (const [path, rule] of [["device/code", code], ["device/token", poll], ["courses/upload", upload]] as const) {
+      for (const spelling of [`/api/v1/${path}`, `/api//v1/${path}/`, `/api/v1/${path}?x=1`]) {
+        expect(rateLimitRules({ ...base, path: spelling, userId: null }), spelling).toEqual([rule]);
+      }
+    }
+  });
+
+  it("the Allow page's calls count per user, together, and are refused when the limiter is missing (M26)", () => {
+    for (const path of ["/rpc/deviceGrant/lookup", "/rpc//deviceGrant/approve", "/rpc/deviceGrant/deny/"]) {
+      expect(rateLimitRules({ ...base, path, userId: "u1" })).toEqual([
+        { binding: "RATE_LIMIT_RPC", key: "rpc:user:u1", failClosed: false },
+        { binding: "RATE_LIMIT_DEVICE_APPROVE", key: "device-approve:user:u1", failClosed: true },
+      ]);
+      // A visitor is refused by the policy (401).
+      expect(rateLimitRules({ ...base, path, userId: null }).map((rule) => rule.binding)).toEqual(["RATE_LIMIT_RPC"]);
+    }
+  });
+
+  it("every per-IP limit counts an IPv6 client by its /64 network", () => {
+    const paths = [
+      "/rpc/quiz/get", APPLICATION_SUBMIT_PATH, "/api/auth/sign-in/email", "/api/lesson-format/v1/check", "/api/course-format/v1/check",
+      "/api/v1/courses/import", "/api/v1/courses/upload", "/api/v1/device/code", "/api/v1/device/token",
+    ];
+    for (const path of paths) {
+      const keys = (ip: string) => rateLimitRules({ method: "POST", path, ip, userId: null }).map((rule) => rule.key);
+      expect(keys("2001:db8:1:2::1").at(-1), path).toMatch(/:ip:2001:db8:1:2::\/64$/);
+      expect(keys("2001:db8:1:2:9:8:7:6")).toEqual(keys("2001:db8:1:2::1"));
+      expect(keys("2001:db8:1:3::1")).not.toEqual(keys("2001:db8:1:2::1"));
+    }
+  });
 });

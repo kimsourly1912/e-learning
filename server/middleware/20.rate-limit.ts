@@ -19,6 +19,8 @@ import type { RateLimitBinding, RateLimitBindingName } from "#server/utils/rate-
 //   the auth limit: no account is needed, so the limit is the only cost guard.
 // - The public course format check (M19): RATE_LIMIT_COURSE_FORMAT, keyed by client IP, 5 a minute, failing closed.
 // - The course import API (M22): RATE_LIMIT_API, keyed by client IP, 20 a minute on both paths, failing closed.
+// - Approve first, then upload (M26): RATE_LIMIT_DEVICE (codes, 5 a minute per IP), RATE_LIMIT_DEVICE_APPROVE (the Allow
+//   page, 10 a minute per user) and RATE_LIMIT_API (the upload), all failing closed.
 
 const warned = new Set<string>();
 
@@ -27,7 +29,7 @@ export default defineEventHandler(async (event) => {
   const rules = rateLimitRules({
     method: event.method,
     path: event.path,
-    ip: getRequestHeader(event, "cf-connecting-ip") ?? "unknown",
+    ip: getRequestHeader(event, "cf-connecting-ip"),
     userId: actor?.kind === "user" ? actor.userId : null,
   });
 

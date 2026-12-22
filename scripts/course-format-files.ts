@@ -98,7 +98,7 @@ function manifest(options: { siteUrl: string; limits: CheckLimits }) {
 }
 
 /** An example quiz question of every type, as course.json holds them. */
-const EXAMPLE_QUIZ = [
+export const EXAMPLE_QUIZ = [
   { type: "single", prompt: "Which keyword reads rows from a table?", choices: [{ text: "SELECT", correct: true }, { text: "DELETE", correct: false }, { text: "DROP", correct: false }], explanation: "SELECT only reads; it never changes data." },
   { type: "multi", prompt: "Which of these filter or sort rows?", choices: [{ text: "WHERE", correct: true }, { text: "ORDER BY", correct: true }, { text: "CREATE", correct: false }] },
   { type: "true_false", prompt: "SELECT changes the data in a table.", correct: false, explanation: "SELECT reads; UPDATE changes." },
@@ -223,6 +223,8 @@ export function courseLlmsSection(options: { siteUrl: string; callsPerMinutePerI
   const url = (path: string) => served(siteUrl, path);
   return `# Course file format (${COURSE_FORMAT})
 
+> To have an AI make a course and save it as a draft, follow ${siteUrl}/ai.md: no API key, the author presses Allow.
+>
 > A whole course can be written as one .zip: ${COURSE_MANIFEST_NAME} (the outline, quizzes and exam questions) with ${LESSON_FORMAT} lesson files and images. Anyone can check a course file at ${siteUrl}${COURSE_FORMAT_CHECK_PATH} (no account, ${callsPerMinutePerIp} calls a minute); the author imports it as a new draft.
 
 ## Format

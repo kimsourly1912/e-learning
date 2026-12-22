@@ -96,6 +96,8 @@ const NO_COURSE_ID = [
   "certificate.fixName", // Takes a certificate id: certificates.scenarios.ts.
   "apiKey.list", "apiKey.create", "apiKey.revoke", // The caller's own keys: api-keys.rpc.test.ts.
   "authorProfile.get", "authorProfile.update", // The caller's own profile.
+  "deviceGrant.lookup", "deviceGrant.deny", // Take a code, no course.
+  "deviceGrant.approve", // Needs a waiting code first: server/http/tests/device-api.test.ts.
 ];
 
 let db: Db;

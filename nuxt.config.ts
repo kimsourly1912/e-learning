@@ -191,6 +191,8 @@ export default defineNuxtConfig({
     // The admin's pages and the author application (M27): the signed-in account's own, SPA, never in search results.
     "/admin/**": { ssr: false, headers: { "x-robots-tag": "noindex" } },
     "/become-an-author": { ssr: false, headers: { "x-robots-tag": "noindex" } },
+    // The Allow page an AI's link opens (M26): the signed-in account's own.
+    "/approve": { ssr: false, headers: { "x-robots-tag": "noindex" } },
     // Lesson player and My learning (M8): personal progress, SPA, no ads. The player's addresses (lesson ids) are
     // never a lesson's lasting address: the public document page is (M16). The header keeps them out of search
     // results in production too, before any script runs (the page's own robots meta tag needs JavaScript).

@@ -12,6 +12,7 @@ import {
 } from "#server/features/courses/courses.procedures";
 import { certificateProcedures } from "#server/features/certificates/certificates.procedures";
 import { certificateClaimProcedure } from "#server/features/exams/certificate-claim.procedures";
+import { deviceGrantProcedures } from "#server/features/device-grants/device-grants.procedures";
 import { examProcedures } from "#server/features/exams/exams.procedures";
 import { healthProcedures } from "#server/features/health/health.procedures";
 import { leaderboardProcedures } from "#server/features/leaderboard/leaderboard.procedures";
@@ -36,6 +37,7 @@ export const router = os.router({
   certificate: { ...certificateProcedures, claim: certificateClaimProcedure },
   course: courseProcedures,
   courseUpdate: courseUpdateProcedures,
+  deviceGrant: deviceGrantProcedures,
   document: documentProcedures,
   exam: examProcedures,
   health: healthProcedures,

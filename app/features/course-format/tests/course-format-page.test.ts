@@ -43,6 +43,17 @@ describe("/course-format", () => {
     expect(wrapper.get("[data-testid=course-format-example]").text()).toContain('"format": "course/v1"');
   });
 
+  it("opens with the AI way: the message to copy names the site's own /ai.md", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    const wrapper = await open();
+    expect(wrapper.get("h1").text()).toBe("Make a course with AI");
+    const message = `Make a course about <your topic>. Follow ${useRuntimeConfig().public.siteUrl}/ai.md`;
+    expect(wrapper.get("[data-testid=guide-code]").text()).toBe(message);
+    await wrapper.get("[data-testid=guide-copy]").trigger("click");
+    expect(writeText).toHaveBeenCalledWith(message);
+  });
+
   it("has the Use an API key guide with its own anchor, linked from the top, with the site's own address in the commands", async () => {
     const wrapper = await open();
     expect(wrapper.get("[data-testid=course-format-guide-link]").attributes("href")).toBe("/course-format#use-an-api-key");

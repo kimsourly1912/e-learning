@@ -16,6 +16,7 @@ erDiagram
   user ||--o| author_profiles : has
   user ||--o{ author_applications : sends
   user ||--o{ courses : owns
+  user ||--o{ device_grants : allows
   user ||--o| learner_stats : has
   user ||--o| point_replays : has
 
@@ -207,6 +208,27 @@ Checks: a rejected row has a reason; `decided_by` and `decided_at` are set exact
 | `version`, `updated_at` | `INTEGER NOT NULL` | Edits send `expectedVersion`. |
 
 Written in the batch that makes someone an author; migration 0020 made the first one from that user's name.
+
+### `device_grants` (M26)
+
+One row per code an AI asked for ([decision 0066](decisions/0066-approve-first-then-upload.md)). It holds hashes, never the device
+code or the upload token. Migration 0021.
+
+| Column | Type | Rules |
+| --- | --- | --- |
+| `id` | `TEXT` | Primary key. The only name audit rows and logs use. |
+| `device_code_hash` | `TEXT NOT NULL` | SHA-256 of the secret the AI polls with. Unique. |
+| `user_code` | `TEXT NOT NULL` | The 8 letters a person checks, without the dash. Unique while `pending`. |
+| `status` | `TEXT NOT NULL` | `pending`, `approved`, `denied`, `used`, `expired`. |
+| `approved_by` | `TEXT` | -> `user.id`, cascade. Never null once `approved` or `used`. |
+| `target_course_id`, `target_version` | `TEXT`, `INTEGER` | -> `courses.id`, cascade; both or neither. Null = a new draft. The version is the one the author saw at Allow. |
+| `target_update_id` | `TEXT` | The private update that version belongs to, null when none was open. Plain text: each update counts versions from its own start, so the number alone could match a later update. |
+| `upload_token_hash`, `token_expires_at` | `TEXT`, `INTEGER` | SHA-256 of the token (unique) and its end; both or neither, and only once approved. |
+| `created_at`, `code_expires_at`, `last_polled_at` | `INTEGER` |  |
+| `created_ip_hash` | `TEXT NOT NULL` | HMAC of the caller's IP, for the cap of 3 waiting codes. |
+
+A waiting code past its time counts as expired everywhere; the next new code sets its status. The daily cleanup deletes a row a
+day after its token (or a code that never got one) expired.
 
 ## Course content
 
@@ -707,7 +729,8 @@ after `sent_at` and dead rows 30 days after `created_at`; an account deletion de
 
 Your author actions (publish, unpublish, remove, certificate name fix, course import and replace, API key create and
 revoke) and account deletions. `course.import` and `course.replace` say where the file came from: `via: "app"`, or
-`via: "api_key"` with the key's id (M22); an API key row is named by its id only, never its key, hash or name. An `account.delete` row
+`via: "api_key"` with the key's id (M22), or `via: "device"` with the grant's id (M26, the actor is the author who
+pressed Allow); an API key row is named by its id only, never its key, hash or name. An `account.delete` row
 names no user (actor null, target a fresh random id, metadata counts only), and the deletion replaces the user's id in
 older rows with `deleted-user` (actor: null), so no table keeps it (owner's decision, Dec 12, M13).
 
@@ -740,6 +763,8 @@ Two rules cover almost every relation: a deleted user takes all their rows with 
 | `user` → every learner table (profiles, progress, attempts, tries, certificates, points, stats, badges, replays, reports about them) | cascade | Agreed account deletion | `account.delete` returns `{ deleted: true }` (M13). Later verify links return 404. | Warning first, with a reminder to download certificate PDFs. Verify page: "Certificate not found". |
 | `user` → `nickname_reports.reporter_user_id` | set null | The report is still useful to you | n/a | Report shows "reporter deleted" |
 | `user` → `author_applications`, `author_profiles` (M27) | cascade | Personal data | n/a | n/a |
+| `user` → `device_grants.approved_by` (M26) | cascade | A deleted account leaves no working token | The upload answers 401 `UPLOAD_TOKEN_INVALID` | n/a |
+| `courses` → `device_grants.target_course_id` (M26) | cascade | Set null would turn an allowed update into a new draft | The upload answers 401 `UPLOAD_TOKEN_INVALID` | n/a |
 | `user` → `courses.owner_id` (M27) | restrict | A live course always has an owner | 403 `AUTHOR_HAS_COURSES` while one has left draft; drafts are deleted in the same batch | "Unpublished courses count too: learners may still be finishing them" |
 | `user` → `session`, `account` | cascade (Better Auth) | Ends every sign-in at once | n/a | Signed out |
 | `categories` → `courses` | restrict | A course always has a category once published | 409 `CATEGORY_IN_USE` | "Move its courses to another category first" |
@@ -762,6 +787,7 @@ The service enforces these with guarded updates (`where status = :from`); zero r
 - **Course:** `draft` → `published` ↔ `unpublished`. A course never goes back to `draft`, because learners may have started it. An unpublished course leaves the catalog and its page returns 404, except to learners with a `course_progress` row, who can finish it (agreed).
 - **Exam try:** `open` → `passed` or `failed`, once. A closed try never reopens.
 - **Author application (M27):** `pending` → `approved`, `rejected` or `withdrawn`, once. A new try is a new row.
+- **Device grant (M26):** `pending` → `approved`, `denied` or `expired`; `approved` → `used`, once. A code already decided answers 404.
 - **Nickname report:** `open` → `dismissed` or `actioned`.
 - **Removed content:** a removed lesson, section or question is hidden from learners and returns 404 `LESSON_NOT_FOUND` if opened by URL. You can restore it by clearing `removed_at` (no screen for that in v1).
 

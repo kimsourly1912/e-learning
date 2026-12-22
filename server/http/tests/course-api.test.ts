@@ -6,8 +6,9 @@ import { auditEvents } from "#server/db/schema/audit";
 import { apikey, user } from "#server/db/schema/auth";
 import { categories, courses, courseUpdates } from "#server/db/schema/courses";
 import { SAMPLE_MANIFEST, sampleZip } from "#server/features/courses/tests/course-files";
+import type { ApiResponse } from "#server/http/api-response";
 import { API_KEY_INVALID_MESSAGE, handleCourseImport, handleCourseReplace } from "#server/http/course-api";
-import type { CourseApiOptions, CourseApiResponse } from "#server/http/course-api";
+import type { CourseApiOptions } from "#server/http/course-api";
 import { createTestAuth } from "#server/testing/auth";
 import { createTestDb } from "#server/testing/db";
 import { createMemoryFileStore } from "#server/testing/files";
@@ -95,7 +96,7 @@ function sendReplace(options: SendOptions & { courseId: string; version: number 
   }));
 }
 
-function bodyOf(response: CourseApiResponse) {
+function bodyOf(response: ApiResponse) {
   return response.body as { code?: string; message?: string; data?: Record<string, unknown>; [key: string]: unknown };
 }
 

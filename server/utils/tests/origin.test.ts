@@ -1,6 +1,7 @@
 import { COURSE_IMPORT_API_PATH, COURSE_REPLACE_API_PATH } from "#shared/api-keys";
 import { describe, expect, it } from "vitest";
 import { isAllowedOrigin } from "#server/utils/origin";
+import { COURSE_UPLOAD_API_PATH, DEVICE_CODE_API_PATH, DEVICE_TOKEN_API_PATH } from "#shared/device-grants";
 import { COURSE_FORMAT_CHECK_PATH } from "#shared/documents/course-file";
 import { LESSON_FORMAT_CHECK_PATH } from "#shared/documents/lesson-file";
 
@@ -83,6 +84,22 @@ describe("isAllowedOrigin", () => {
       ["POST", "/rpc/apiKey/create"],
     ] as const) {
       expect(isAllowedOrigin({ method, origin: undefined, host, path: other }), `${method} ${other}`).toBe(false);
+    }
+  });
+
+  it("lets a POST to the three device routes through with any Origin or none, on their exact paths only (M26)", () => {
+    for (const path of [DEVICE_CODE_API_PATH, DEVICE_TOKEN_API_PATH, COURSE_UPLOAD_API_PATH]) {
+      for (const origin of [undefined, "https://evil.example"]) {
+        expect(isAllowedOrigin({ method: "POST", origin, host, path }), `${path} ${origin}`).toBe(true);
+      }
+      for (const other of [`${path}/`, `${path}/x`, path.toUpperCase(), path.replace("/v1/", "//v1/")]) {
+        expect(isAllowedOrigin({ method: "POST", origin: undefined, host, path: other }), other).toBe(false);
+      }
+      expect(isAllowedOrigin({ method: "DELETE", origin: undefined, host, path })).toBe(false);
+    }
+    // Allowing a code needs this site's Origin like every other call of the app.
+    for (const path of ["/rpc/deviceGrant/approve", "/rpc/deviceGrant/deny", "/api/v1/device/approve"]) {
+      expect(isAllowedOrigin({ method: "POST", origin: "https://evil.example", host, path }), path).toBe(false);
     }
   });
 });

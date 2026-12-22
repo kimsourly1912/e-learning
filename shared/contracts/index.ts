@@ -8,6 +8,7 @@ import { categoryContract } from "./category";
 import { certificateContract } from "./certificate";
 import { courseContract } from "./course";
 import { courseUpdateContract } from "./course-update";
+import { deviceGrantContract } from "./device-grant";
 import { examContract } from "./exam";
 import { healthContract } from "./health";
 import { leaderboardContract } from "./leaderboard";
@@ -32,6 +33,7 @@ export const contract = {
   certificate: certificateContract,
   course: courseContract,
   courseUpdate: courseUpdateContract,
+  deviceGrant: deviceGrantContract,
   document: documentContract,
   exam: examContract,
   health: healthContract,

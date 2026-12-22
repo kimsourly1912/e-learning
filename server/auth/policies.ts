@@ -58,6 +58,12 @@ export function keyScope(scope: ApiKeyScope): PolicyCheck {
   };
 }
 
+/** A device upload's actor (M26, decision 0066) whose approver is still an active author. Nobody else, not even a key. */
+export function deviceUpload(actor: PolicyActor): PolicyResult {
+  if (actor.kind !== "device") return "unauthenticated";
+  return actor.isAuthor ? "allow" : "forbidden";
+}
+
 export const POLICIES = {
   "health.check": anyone,
   "profile.get": signedIn,
@@ -149,6 +155,15 @@ export const POLICIES = {
   // Only a verified API key actor can pass, and only with the exact scope.
   "api.course.import": keyScope("course:import"),
   "api.course.replace": keyScope("course:replace"),
+  // Approve first, then upload (M26, decision 0066): server/routes/api/v1/device/*.post.ts and courses/upload.post.ts. Asking
+  // for a code and polling need no account and save no course; the upload needs a token an author allowed.
+  "api.device.code": anyone,
+  "api.device.token": anyone,
+  "api.course.upload": deviceUpload,
+  // The Allow page (M26): an author decides on a code. The target must be their own course (service).
+  "deviceGrant.lookup": author,
+  "deviceGrant.approve": author,
+  "deviceGrant.deny": author,
   // API keys (M22): an author makes, lists and revokes their own keys. Creating one also needs a recent sign-in
   // (service). A key is never a session, so no key can reach these.
   "apiKey.list": author,

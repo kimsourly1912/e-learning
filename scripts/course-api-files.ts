@@ -1,6 +1,7 @@
 // The course import API's public texts (M22, decision 0058): public/course-format/SKILL.md, an agent skill for writing a
-// course, checking it, importing it with an API key and replacing the draft later, and the "Course import API" part of
-// public/llms.txt. Built by `pnpm format:build` with the other format files; a test fails while a committed copy is stale.
+// course, checking it, importing it with an API key and replacing the draft later (with no key it points at /ai.md,
+// M26), and the "Course import API" part of public/llms.txt. Built by `pnpm format:build` with the other format files; a
+// test fails while a committed copy is stale.
 import { API_KEY_CALLS_PER_HOUR, API_KEY_EXPIRY_DAYS, COURSE_IMPORT_API_PATH, COURSE_REPLACE_API_PATH } from "#shared/api-keys";
 import { COURSE_FORMAT, COURSE_FORMAT_CHECK_PATH, COURSE_MANIFEST_NAME } from "#shared/documents/course-file";
 
@@ -24,74 +25,67 @@ export function courseApiSkill(options: CourseApiTextOptions) {
   const served = (path: string) => `${siteUrl}/${path.replace(/^public\//, "")}`;
   return `---
 name: course-import
-description: Write a whole course (format ${COURSE_FORMAT}) for ${siteUrl}, check it, import it as a draft with the author's API key, and replace it later (a published course gets a private update). Use when asked to make or update a course on this site.
+description: Write a whole course (format ${COURSE_FORMAT}) for ${siteUrl} and save it as a draft. With no API key, follow ${siteUrl}/ai.md. With the author's API key, import it, or replace it later (a published course gets a private update). Use when asked to make or update a course on this site.
 ---
 
-# Course import with an API key (${COURSE_FORMAT})
+# Course import (${COURSE_FORMAT})
 
-A course is one .zip: \`${COURSE_MANIFEST_NAME}\`, lesson files under \`lessons/\` and images under \`images/\`. With
-the author's API key you import it as a new draft, or replace a course you imported before. Replacing a published (or
-unpublished) course writes its private update: learners see nothing until the author reviews and publishes it. A key
-can do nothing else: it can't publish, discard an update, delete, edit single lessons or read answers.
+**No API key (no \`${API_KEY_ENV}\` variable)? Follow ${siteUrl}/ai.md instead of this file.** You ask for a code, the
+author presses Allow, and you send the course. There is nothing to set up. The rest of this file is for an author who
+gave you an API key.
 
 ## The key
 
 - Read it from the \`${API_KEY_ENV}\` environment variable. Never write it in a file, a commit, a log or the chat, and
-  never print it. If the variable is missing, ask the author to set it.
-- The author makes keys on the API keys page. A key starts with \`el_\`, lasts ${API_KEY_EXPIRY_DAYS.join(", ")} days, and
-  may be allowed to replace courses or not.
-- Send it only as \`Authorization: Bearer $${API_KEY_ENV}\`, only to ${siteUrl}.
-- This file names ${siteUrl}. If the author gave you this file from another address (for example a staging site), use
-  that address in every URL below instead, and send the key only there. Never send it to any other address.
+  never print it. It starts with \`el_\`, lasts ${API_KEY_EXPIRY_DAYS.join(", ")} days, and may or may not allow replace.
+- Send it only as \`Authorization: Bearer $${API_KEY_ENV}\`, only to ${siteUrl}. If the author gave you this file from
+  another address (for example a staging site), use that address everywhere below and send the key only there.
+- A key can import and replace drafts. It can't publish, discard an update, delete, edit single lessons or read answers.
 
 ## Steps
 
-1. Write the course: read ${served("public/lesson-format/SKILL.md")} ("Whole courses") and the manifest
-   ${served("public/course-format/v1.json")}.
-2. Zip the folder and check it, until \`ok\` is true (no key needed, ${checkCallsPerMinutePerIp} calls a minute):
+1. Write the course (one .zip: \`${COURSE_MANIFEST_NAME}\`, \`lessons/\`, \`images/\`): read
+   ${served("public/lesson-format/SKILL.md")} ("Whole courses") and ${served("public/course-format/v1.json")}.
+2. Zip it and check it until \`ok\` is true (no key needed, ${checkCallsPerMinutePerIp} calls a minute):
 
    \`\`\`bash
    cd my-course && zip -r ../my-course.zip . && cd ..
    curl -sS -X POST ${siteUrl}${COURSE_FORMAT_CHECK_PATH} -H 'content-type: application/zip' --data-binary @my-course.zip
    \`\`\`
 
-3. Import it as a new draft:
+3. Import it as a new draft. 201: \`{ "courseId", "version", "editUrl", "notes" }\`. Keep \`courseId\` and \`version\`, and
+   give the author the \`editUrl\` (a path on ${siteUrl}) and the notes. Every import makes another draft.
 
    \`\`\`bash
    curl -sS -X POST ${siteUrl}${COURSE_IMPORT_API_PATH} \\
      -H "Authorization: Bearer $${API_KEY_ENV}" -H 'content-type: application/zip' --data-binary @my-course.zip
    \`\`\`
 
-   201: \`{ "courseId", "version", "editUrl", "notes" }\`. Keep \`courseId\` and \`version\`: a replace needs both. Give
-   the author the \`editUrl\` (a path on ${siteUrl}) and the notes (an unmatched category, what still blocks
-   publishing, ignored files). Every import makes another draft: to change the course, replace it instead.
-4. Replace the course later (the key must allow replace):
+4. To change that course, replace it (the key must allow replace). 200: \`{ "courseId", "version", "notes" }\`; keep the
+   new \`version\`.
 
    \`\`\`bash
    curl -sS -X POST "${siteUrl}${COURSE_REPLACE_API_PATH}?courseId=$COURSE_ID&expectedVersion=$VERSION" \\
      -H "Authorization: Bearer $${API_KEY_ENV}" -H 'content-type: application/zip' --data-binary @my-course.zip
    \`\`\`
 
-   200: \`{ "courseId", "version", "notes" }\`. The course keeps its id; keep the new \`version\` for the next replace.
-   A draft is replaced as it is. A published or unpublished course gets the file in its private update (started if
-   none is open; the returned \`version\` is the update's): sections, lessons and questions are matched by title (lessons
-   also by type, questions by prompt) and keep their ids, so learners keep their progress. A lesson you rename counts
-   as removed and added: its learners lose their progress on it. Tell the author to review and publish the update.
+   A draft is replaced as it is. A published or unpublished course gets the file in its private update (the returned
+   \`version\` is the update's): tell the author to review and publish it. Sections, lessons and questions are matched by
+   title (lessons also by type, questions by prompt), so learners keep their progress; a renamed lesson counts as removed
+   and added, and its learners lose their progress on it.
 
 ## Errors
 
 Every error is \`{ "code", "status", "message", "data": { "requestId" } }\`.
 
-- 400 \`COURSE_FILE_INVALID\`: \`data.problems\` lists what to fix, as the check does. Fix them and send again.
-- 401 \`API_KEY_INVALID\`: the key is missing, wrong, expired or revoked. Stop and ask the author for a new key.
-- 403 \`FORBIDDEN\`: this key may not do that (for example replace), or its owner is no longer the author. Stop and ask.
-- 409 \`VERSION_CONFLICT\`: the course (or its update) changed since your version: the author edited, published or
-  discarded it. Stop: ask the author, or import a new draft instead. Never guess a version and never retry with another
-  one.
-- 409 \`COURSE_NOT_DRAFT\`: the draft was published while you sent it. Ask the author for the new version.
-- 413 \`PAYLOAD_TOO_LARGE\` (over 10 MB) and 415 \`UNSUPPORTED_MEDIA_TYPE\` (send \`application/zip\`).
-- 429 \`RATE_LIMITED\`: wait the seconds in the \`retry-after\` header. Limits: ${apiCallsPerMinutePerIp} calls a minute per
-  IP, and ${API_KEY_CALLS_PER_HOUR} calls per key until the key has had an hour without calls.
+- 400 \`COURSE_FILE_INVALID\`: fix what \`data.problems\` lists and send again.
+- 401 \`API_KEY_INVALID\`, 403 \`FORBIDDEN\`: the key is wrong, expired or revoked, may not do that, or its owner is no
+  longer an author. Stop and ask the author.
+- 409 \`VERSION_CONFLICT\` or \`COURSE_NOT_DRAFT\`: the course changed since your version. Stop and ask the author, or
+  import a new draft. Never guess a version and never retry with another one.
+- 413 \`PAYLOAD_TOO_LARGE\` (over 10 MB), 415 \`UNSUPPORTED_MEDIA_TYPE\` (send \`application/zip\`).
+- 429 \`RATE_LIMITED\`: wait the seconds in the \`retry-after\` header (${apiCallsPerMinutePerIp} calls a minute per IP,
+  ${API_KEY_CALLS_PER_HOUR} per key until it has had an hour without calls).
 `;
 }
 
