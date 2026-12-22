@@ -164,17 +164,25 @@ describe("allow and deny", () => {
     {
       name: "an open update's changes are lost",
       update: full.update,
+      title: 'Replace "<b>SQL</b> basics"?',
+      confirmLabel: "Allow and replace",
       text: "Your unpublished changes in this course's private update will be replaced. You can't undo this. Learners see nothing until you publish.",
     },
-    { name: "a new update is started", update: null, text: "The course goes into a new private update. Learners see nothing until you publish it." },
-  ])("says on a live course that $name, on the page and in the question", async ({ update, text }) => {
+    {
+      name: "a new update is started",
+      update: null,
+      title: 'Save into "<b>SQL</b> basics"?',
+      confirmLabel: "Allow",
+      text: "The course goes into a new private update. Learners see nothing until you publish it.",
+    },
+  ])("says on a live course that $name, on the page and in the question", async ({ update, title, confirmLabel, text }) => {
     confirm.mockResolvedValue(false);
     rpc.course.get.mockResolvedValue({ ...full, update });
     const wrapper = await open();
     await pick({ wrapper, value: "c1" });
     expect(wrapper.get("[data-testid=approve-loss]").text()).toBe(text);
     await press({ wrapper, button: "allow" });
-    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ description: text }));
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title, confirmLabel, description: text }));
   });
 
   it("clears the error when loading the course again works", async () => {
@@ -193,6 +201,8 @@ describe("allow and deny", () => {
     const wrapper = await open();
     await pick({ wrapper, value: "c1" });
     expect(wrapper.get("[data-testid=approve-loss]").text()).toBe("Everything in this draft will be replaced. You can't undo this.");
+    await press({ wrapper, button: "allow" });
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'Replace "<b>SQL</b> basics"?', confirmLabel: "Allow and replace" }));
   });
 
   it("sends nothing when the question is cancelled", async () => {

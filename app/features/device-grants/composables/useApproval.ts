@@ -154,10 +154,12 @@ export function useApproval() {
 
   function confirmReplace(target: CourseView) {
     const title = courses.value.find((item) => item.id === target.id)?.title ?? target.title;
+    // A live course with no open update loses nothing: don't say "replace".
+    const replaces = target.status === "draft" || target.update !== null;
     return askConfirm({
-      title: `Replace "${title}"?`,
+      title: replaces ? `Replace "${title}"?` : `Save into "${title}"?`,
       description: lossText(target),
-      confirmLabel: "Allow and replace",
+      confirmLabel: replaces ? "Allow and replace" : "Allow",
       icon: "i-lucide-check",
     });
   }
