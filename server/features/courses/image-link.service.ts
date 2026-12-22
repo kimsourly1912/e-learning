@@ -1,7 +1,7 @@
 import { LESSON_IMAGE_MAX_BYTES } from "#shared/courses";
 import { readLimitedBody } from "#server/utils/request-body";
-import { imageLinkNotAllowedError, imageLinkNotImageError, imageLinkTooLargeError, imageLinkUnreachableError } from "./courses.errors";
-import { sniffImage } from "./files.rules";
+import { imageLinkNotAllowedError, imageLinkNotImageError, imageLinkTooLargeError, imageLinkUnreachableError, imageTooManyPixelsError } from "./courses.errors";
+import { readPicture } from "./files.rules";
 import { publicImageUrl } from "./image-link.rules";
 
 // Reads a picture from a link the author gives (decision 0061), so it can be stored like an upload. The other site is
@@ -29,7 +29,7 @@ async function openLink(options: { url: URL; fetchLink: FetchLink; signal: Abort
   }
 }
 
-/** The picture's bytes and real kind, or a 400 that says what is wrong with the link. */
+/** The picture's bytes, real kind and size, or a 400 that says what is wrong with the link. */
 export async function readImageLink(options: ReadImageLinkOptions) {
   const { url: link, fetchLink = (url, init) => fetch(url, init) } = options;
   const signal = AbortSignal.timeout(TIME_LIMIT_MS);
@@ -50,8 +50,9 @@ export async function readImageLink(options: ReadImageLinkOptions) {
       throw imageLinkUnreachableError();
     });
     if (bytes === "too_large") throw imageLinkTooLargeError();
-    const kind = sniffImage(bytes);
-    if (!kind) throw imageLinkNotImageError();
+    const kind = readPicture(bytes);
+    if (kind === null) throw imageLinkNotImageError();
+    if (kind === "too_many_pixels") throw imageTooManyPixelsError();
     return { bytes, kind };
   }
   throw imageLinkUnreachableError();

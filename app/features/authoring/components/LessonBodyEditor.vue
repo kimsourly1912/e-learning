@@ -87,7 +87,7 @@ async function start() {
 }
 
 /** Refusals of the picture itself: sending the same one again can't work. */
-const WRONG_PICTURE = new Set(["PAYLOAD_TOO_LARGE", "VALIDATION_FAILED", "IMAGE_LINK_NOT_ALLOWED", "IMAGE_LINK_TOO_LARGE", "IMAGE_LINK_NOT_IMAGE"]);
+const WRONG_PICTURE = new Set(["PAYLOAD_TOO_LARGE", "VALIDATION_FAILED", "IMAGE_TOO_MANY_PIXELS", "IMAGE_LINK_NOT_ALLOWED", "IMAGE_LINK_TOO_LARGE", "IMAGE_LINK_NOT_IMAGE"]);
 
 /** The file as it can be sent, or why it can't: the type is checked first, and one that is too big is made smaller. */
 async function readyFile(file: File) {

@@ -37,7 +37,7 @@ import {
 import type { CourseChanges, CourseRow } from "./courses.repository";
 import type { AuthorContext } from "./courses.types";
 import { lessonFileKeys } from "./document.rules";
-import { fileKey, sniffImage } from "./files.rules";
+import { fileKey, readPicture } from "./files.rules";
 import { r2DeleteSteps, readUpload, withStoredFile } from "./files.service";
 import { listLessonFilesOfCourse, listLiveLessonSummaries } from "./lessons.repository";
 import { canPublish, canUnpublish, publishProblems } from "./publish.rules";
@@ -446,7 +446,7 @@ export async function uploadCourseCover(options: UploadCoverOptions) {
   if (!target.update && course.version !== expectedVersion) throw versionConflictError(course.version);
   if (target.update && target.update.version !== expectedVersion) throw versionConflictError(target.update.version);
 
-  const { bytes, kind } = await readUpload({ file, sniff: sniffImage });
+  const { bytes, kind } = await readUpload({ file, read: readPicture });
   const key = fileKey({ folder: "cover", ownerId: id, fileId: newId(), kind });
   const metadata = { bytes: bytes.byteLength, type: kind.extension };
   if (target.update) {

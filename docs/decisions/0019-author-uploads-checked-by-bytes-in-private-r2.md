@@ -40,3 +40,4 @@ courses become public in M6.
   403 before its body is read, and every body is capped (JSON 2 MiB, uploads 10 MiB plus 512 KiB) by its declared
   length and again while it is read, with 413 `PAYLOAD_TOO_LARGE`.
 - File names change with every upload, so served files may be cached privately for an hour.
+- Added by [0076](0076-pictures-made-small-in-the-browser.md): a picture's pixels are limited too, and its file name carries its width and height.

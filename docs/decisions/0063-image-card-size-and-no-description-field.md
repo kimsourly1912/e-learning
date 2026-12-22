@@ -30,3 +30,4 @@ hard selection outlines, and no way to size a picture.
 - `width` joins lesson/v1 as an optional prop, which [0052](0052-public-lesson-format-v1.md) allows.
 - A picture from a link over 2 MB is still refused: the server reads it, and doesn't resize.
 - An animated WebP over 2 MB loses its animation when it is made smaller.
+- Added by [0076](0076-pictures-made-small-in-the-browser.md): every picture is made small, not only one over 2 MB, and the page keeps its place while it loads.

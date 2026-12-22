@@ -220,14 +220,17 @@ export const lessonContract = {
     .meta({ policy: "lesson.exportDocument" })
     .input(lessonGetInputSchema)
     .output(lessonExportDocumentViewSchema),
-  /** Stores an image for the lesson's document and returns its URL for the editor. Changes no lesson field. */
+  /**
+   * Stores an image for the lesson's document and returns its URL for the editor. Changes no lesson field. 400
+   * FILE_TYPE_NOT_ALLOWED or IMAGE_TOO_MANY_PIXELS.
+   */
   uploadImage: contractBase
     .meta({ policy: "lesson.uploadImage" })
     .input(lessonImageInputSchema)
     .output(v.object({ src: v.string() })),
   /**
    * Copies the picture at a link into the lesson's images, like an upload (decision 0061). 400 IMAGE_LINK_NOT_ALLOWED,
-   * IMAGE_LINK_UNREACHABLE, IMAGE_LINK_TOO_LARGE or IMAGE_LINK_NOT_IMAGE.
+   * IMAGE_LINK_UNREACHABLE, IMAGE_LINK_TOO_LARGE, IMAGE_LINK_NOT_IMAGE or IMAGE_TOO_MANY_PIXELS.
    */
   addImageFromLink: contractBase
     .meta({ policy: "lesson.addImageFromLink" })

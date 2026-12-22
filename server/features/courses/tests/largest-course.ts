@@ -4,10 +4,11 @@
 import { COURSE_FILE_LIMITS } from "#shared/documents/course-file";
 import { lessonFile, zipOf } from "./course-files";
 import type { FolderFiles } from "./course-files";
+import { pictureBytes } from "./pictures";
 
 /** A small PNG that differs by `n`, so the images are 100 different files. */
 function png(n: number) {
-  return new Uint8Array([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, n & 0xFF, (n >> 8) & 0xFF, 1, 2, 3]);
+  return pictureBytes({ extra: [n & 0xFF, (n >> 8) & 0xFF] });
 }
 
 /** About `length` characters of varied Markdown: headings, paragraphs, lists, a table, code, a tip. */

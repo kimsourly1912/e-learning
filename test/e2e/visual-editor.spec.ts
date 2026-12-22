@@ -404,7 +404,7 @@ test("an image is uploaded from the slash menu and saves with its file's name as
   // It saves as it is: nobody is asked for a description.
   await save(page);
   await expect(toast(page, "Lesson saved")).toBeVisible();
-  expect((await rpc.lesson.get({ id: lesson.id })).documentBody).toMatch(new RegExp(`!\\[single pixel\\]\\(/files/lesson-images/${lesson.id}/[0-9a-f-]{36}\\.(png|webp|jpg)\\)`));
+  expect((await rpc.lesson.get({ id: lesson.id })).documentBody).toMatch(new RegExp(`!\\[single pixel\\]\\(/files/lesson-images/${lesson.id}/[0-9a-f-]{36}-1x1\\.(png|webp|jpg)\\)`));
   await expect.poll(() => page.getByTestId("image-view").locator("img").evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
 });
 

@@ -276,7 +276,7 @@ describe("lesson files", () => {
     const { documentId, videoId } = await buildCourse({ db });
     const { store } = createMemoryFileStore();
     const { src } = await uploadLessonImage({ ...context, files: store, input: { id: documentId, file: fileOf({ bytes: PNG_BYTES, name: "a.png", type: "image/png" }) } });
-    expect(src).toMatch(new RegExp(`^/files/lesson-images/${documentId}/[0-9a-f-]{36}\\.png$`));
+    expect(src).toMatch(new RegExp(`^/files/lesson-images/${documentId}/[0-9a-f-]{36}-3x2\\.png$`));
 
     const refused = await errorOf(updateLesson({
       ...context,

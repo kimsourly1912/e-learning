@@ -236,6 +236,7 @@ export const courseContract = {
     .meta({ policy: "course.delete" })
     .input(courseVersionInputSchema)
     .output(v.object({ ok: v.literal(true) })),
+  /** 400 FILE_TYPE_NOT_ALLOWED or IMAGE_TOO_MANY_PIXELS. */
   uploadCover: contractBase.meta({ policy: "course.uploadCover" }).input(courseCoverInputSchema).output(courseViewSchema),
   removeCover: contractBase.meta({ policy: "course.removeCover" }).input(courseVersionInputSchema).output(courseViewSchema),
   /**

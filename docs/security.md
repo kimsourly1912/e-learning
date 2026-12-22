@@ -277,7 +277,7 @@ too ([decision 0031](decisions/0031-verify-page-is-noindex.md)), and no sitemap 
 - Lesson PDFs go through the `signedIn` procedure `document.download`, after the same course check; the key comes
   from the lesson row, never from the client ([decision 0026](decisions/0026-learner-files-through-the-worker.md)).
   Visitors get no PDF (401); document text and its images are public for published courses (M16).
-- A file key is `<folder>/<ownerId>/<uuid>.<ext>` and is served only while a row still points at it, so a
+- A file key is `<folder>/<ownerId>/<uuid>.<ext>`, a picture's with `-<width>x<height>` after the id (older ones have none), and is served only while a row still points at it, so a
   replaced or removed file stops being served at once even before the outbox deletes it. A file only a course's open
   update points at (M23) is the author's alone until the update is published. A document image is
   queued for deletion when a save drops it from the lesson's text.
@@ -287,6 +287,11 @@ too ([decision 0031](decisions/0031-verify-page-is-noindex.md)), and no sitemap 
   (`server/utils/request-body.ts`).
 - Uploads are checked by their bytes (PNG, JPEG, WebP, PDF magic numbers), not the browser's type or name, and
   by size (cover and lesson image 2 MB, PDF 10 MB) ([decision 0019](decisions/0019-author-uploads-checked-by-bytes-in-private-r2.md)).
+- A picture has at most 12,000 pixels on a side and 50 million in all, read from its header without decoding it, at every
+  way in: covers, lesson uploads, links and course files ([decision 0076](decisions/0076-pictures-made-small-in-the-browser.md)).
+  The browser's own shrinking proves nothing, because anyone can call the API.
+- **Course file pictures keep their hidden data.** A picture in a .zip, in JSON or sent with an API key is stored as it
+  comes, so a phone photo keeps its GPS location and readers can download it. The format's docs tell authors to remove it.
 - A picture from a link (`lesson.addImageFromLink`, author only) is read by the server: public `https` names only, checked
   again at each redirect, 10 seconds and 2 MB at most, known by its bytes
   ([decision 0061](decisions/0061-pictures-from-a-file-or-a-link.md)).

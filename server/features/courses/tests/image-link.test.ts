@@ -67,7 +67,7 @@ describe("lesson.addImageFromLink", () => {
     const { documentId, fetchLink, run } = await add({
       answers: [redirect("/b.png"), new Response(PNG_BYTES, { headers: { "content-type": "text/html" } })],
     });
-    expect((await run()).src).toMatch(new RegExp(`^/files/lesson-images/${documentId}/[0-9a-f-]{36}\\.png$`));
+    expect((await run()).src).toMatch(new RegExp(`^/files/lesson-images/${documentId}/[0-9a-f-]{36}-3x2\\.png$`));
     expect(fetchLink).toHaveBeenLastCalledWith("https://example.com/b.png", expect.objectContaining({ redirect: "manual" }));
   });
 

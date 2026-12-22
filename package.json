@@ -67,6 +67,7 @@
     "d3-transition": "3.0.2",
     "drizzle-orm": "0.45.4",
     "fflate": "0.8.4",
+    "image-dimensions": "2.6.0",
     "mermaid": "12.4.1",
     "nuxt": "4.7.1",
     "pdf-lib": "1.17.1",

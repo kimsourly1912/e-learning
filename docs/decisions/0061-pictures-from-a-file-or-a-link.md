@@ -33,3 +33,4 @@ free picture libraries. A lesson may only show its own uploads ([0046](0046-mark
   network, which has no route to a private network of ours; check this again if the Worker ever gets one (VPC binding).
 - The author is responsible for the right to use a linked picture; the form says so.
 - Free picture libraries: Pexels ([0062](0062-free-photos-from-pexels.md)).
+- Added by [0076](0076-pictures-made-small-in-the-browser.md): a linked picture has the pixel limit of an upload, and the browser will redraw the server's copy.

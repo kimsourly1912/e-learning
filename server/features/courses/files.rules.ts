@@ -1,3 +1,7 @@
+import { imageDimensionsFromData } from "image-dimensions";
+import { FILE_ID, PICTURE_NAME, PICTURE_PIXELS_MAX, PICTURE_SIDE_MAX } from "#shared/pictures";
+import type { PictureSize } from "#shared/pictures";
+
 // Pure rules for uploaded files: what a file really is (from its first bytes, never its name or claimed type),
 // and the R2 keys and URLs for each kind. Tested without a database.
 
@@ -5,6 +9,9 @@ export interface FileKind {
   extension: "png" | "jpg" | "webp" | "pdf";
   contentType: string;
 }
+
+/** A picture's kind with its width and height, which its stored name carries (decision 0076). */
+export type PictureKind = FileKind & PictureSize;
 
 const PNG: FileKind = { extension: "png", contentType: "image/png" };
 const JPEG: FileKind = { extension: "jpg", contentType: "image/jpeg" };
@@ -34,13 +41,47 @@ export function sniffImage(bytes: Uint8Array): FileKind | null {
   return null;
 }
 
+const hasTooManyPixels = ({ width, height }: PictureSize) =>
+  width > PICTURE_SIDE_MAX || height > PICTURE_SIDE_MAX || width * height > PICTURE_PIXELS_MAX;
+
+/**
+ * True when any frame header in a JPEG is over the limit. The package reads the first one it reaches, and a crafted file
+ * can lead it past the one a browser draws (a segment length after a marker that has none). Real headers are all here:
+ * marker, length (8 + 3 per colour channel), precision, height, width, channels.
+ */
+function hasLargeJpegFrame(bytes: Uint8Array) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  for (let at = bytes.indexOf(0xFF); at !== -1 && at + 10 <= bytes.length; at = bytes.indexOf(0xFF, at + 1)) {
+    const marker = bytes[at + 1]!;
+    if (marker < 0xC0 || marker > 0xCF || marker === 0xC4 || marker === 0xC8 || marker === 0xCC) continue;
+    const channels = bytes[at + 9]!;
+    if (channels < 1 || channels > 4 || view.getUint16(at + 2) !== 8 + 3 * channels) continue;
+    if (hasTooManyPixels({ height: view.getUint16(at + 5), width: view.getUint16(at + 7) })) return true;
+  }
+  return false;
+}
+
+/**
+ * A picture's kind, width and height from its header; nothing is decoded. Null when it isn't an allowed picture or its
+ * header can't be read, "too_many_pixels" over the limit. The size is the one before a photo is turned upright.
+ */
+export function readPicture(bytes: Uint8Array): PictureKind | "too_many_pixels" | null {
+  // First, because the package also reads GIF, AVIF and HEIC, which are not allowed.
+  const kind = sniffImage(bytes);
+  const size = kind && imageDimensionsFromData(bytes);
+  if (!size || size.width === 0 || size.height === 0) return null;
+  if (hasTooManyPixels(size) || (kind === JPEG && hasLargeJpegFrame(bytes))) return "too_many_pixels";
+  return { ...kind, width: size.width, height: size.height };
+}
+
 /** A PDF starts with "%PDF-". */
 export function sniffPdf(bytes: Uint8Array): FileKind | null {
   return startsWith({ bytes, prefix: ascii("%PDF-") }) ? PDF : null;
 }
 
-// Keys: <folder>/<owner id>/<file id>.<ext>. The owner id lets a read check the file belongs to that row.
-const FILE_NAME_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg|webp|pdf)$/;
+// Keys: <folder>/<owner id>/<file id>.pdf, or <file id>-<width>x<height>.<ext> for a picture (one stored before decision
+// 0076 has no size). The owner id lets a read check the file belongs to that row.
+const FILE_NAME_PATTERN = new RegExp(`^(?:${FILE_ID}\\.pdf|${PICTURE_NAME})$`);
 
 export const FILE_FOLDERS = {
   cover: "covers",
@@ -49,16 +90,15 @@ export const FILE_FOLDERS = {
 } as const;
 export type FileFolder = keyof typeof FILE_FOLDERS;
 
-export interface FileKeyOptions {
-  folder: FileFolder;
-  ownerId: string;
-  fileId: string;
-  kind: FileKind;
-}
+export type FileKeyOptions = { ownerId: string; fileId: string } & (
+  | { folder: "lessonPdf"; kind: FileKind }
+  | { folder: "cover" | "lessonImage"; kind: PictureKind }
+);
 
 export function fileKey(options: FileKeyOptions) {
   const { folder, ownerId, fileId, kind } = options;
-  return `${FILE_FOLDERS[folder]}/${ownerId}/${fileId}.${kind.extension}`;
+  const size = options.folder === "lessonPdf" ? "" : `-${options.kind.width}x${options.kind.height}`;
+  return `${FILE_FOLDERS[folder]}/${ownerId}/${fileId}${size}.${kind.extension}`;
 }
 
 /** The URL the Worker serves a stored file at: /files/<folder>/<owner id>/<file name>. */

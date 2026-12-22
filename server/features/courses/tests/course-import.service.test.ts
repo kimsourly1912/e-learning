@@ -57,7 +57,7 @@ describe("importCourse", () => {
       fileVersion: result.version,
       publishedAt: null,
     });
-    expect(course?.coverKey).toMatch(new RegExp(`^covers/${result.courseId}/[0-9a-f-]{36}\\.png$`));
+    expect(course?.coverKey).toMatch(new RegExp(`^covers/${result.courseId}/[0-9a-f-]{36}-3x2\\.png$`));
 
     const view = await getCourseView({ db, actorId: "author-1", id: result.courseId });
     expect(view.sections.map((section) => [section.title, section.lessons.map((lesson) => [lesson.type, lesson.title, lesson.durationSeconds])])).toEqual([
@@ -188,7 +188,7 @@ describe("importCourse", () => {
   it("refuses an image over 2 MB", async () => {
     const files = sampleFiles();
     const big = new Uint8Array(2 * 1024 * 1024 + 1);
-    big.set([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+    big.set(PNG_BYTES);
     files["images/table.png"] = big;
     const error = await errorOf(importZip({ bytes: zipOf(files) }));
     expect(error.data?.problems).toMatchObject([{ code: "IMAGE_INVALID", file: "images/table.png" }]);
