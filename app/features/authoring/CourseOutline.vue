@@ -112,7 +112,7 @@ function run(work: (current: CourseView) => Promise<CourseView>) {
     } finally {
       pending -= 1;
       if (pending === 0) {
-        // Inside an update every change moves the course version. The answers came from this tab, so the page may take
+        // In a draft and inside an update every change moves the course version. The answers came from this tab, so the page may take
         // the version for its next course-level save, unless a reload brought in something this tab didn't see.
         emit("update", confirmed, ownVersions);
         ownVersions = true;

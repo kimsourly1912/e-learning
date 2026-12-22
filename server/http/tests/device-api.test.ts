@@ -186,18 +186,18 @@ describe("the whole flow", () => {
     const { uploadToken } = token.body as { uploadToken: string };
 
     const saved = await upload({ token: uploadToken });
-    const { courseId } = saved.body as { courseId: string };
+    const { courseId, version } = saved.body as { courseId: string; version: number };
     expect(saved).toEqual({
       status: 201,
       headers: { "content-type": "application/json", "cache-control": "no-store" },
       body: {
         courseId,
-        version: 1,
+        version: expect.any(Number),
         editUrl: `/author/courses/${courseId}`,
         notes: { unmatchedCategory: "databases", publishProblems: ["CATEGORY_MISSING", "EXAM_POOL_TOO_SMALL"], ignoredFiles: [] },
       },
     });
-    expect(await allCourses()).toMatchObject([{ id: courseId, status: "draft", ownerId: TEST_AUTHOR_ID, publishedAt: null }]);
+    expect(await allCourses()).toMatchObject([{ id: courseId, status: "draft", ownerId: TEST_AUTHOR_ID, publishedAt: null, version }]);
 
     const grant = await grantRow();
     expect(grant).toMatchObject({ status: "used", approvedBy: TEST_AUTHOR_ID });
@@ -422,8 +422,10 @@ describe("updating a course", () => {
     const { courseId } = await buildPublishableCourse({ db });
     const { version } = await versionOf(courseId);
     const response = await upload({ token: await allowedToken({ courseId, expectedVersion: version }) });
-    expect(response).toMatchObject({ status: 201, body: { courseId, version: version + 1, editUrl: `/author/courses/${courseId}` } });
-    expect(await allCourses()).toMatchObject([{ id: courseId, summary: SAMPLE_MANIFEST.summary, status: "draft" }]);
+    expect(response).toMatchObject({ status: 201, body: { courseId, version: expect.any(Number), editUrl: `/author/courses/${courseId}` } });
+    const saved = (response.body as { version: number }).version;
+    expect(saved).toBeGreaterThan(version);
+    expect(await allCourses()).toMatchObject([{ id: courseId, summary: SAMPLE_MANIFEST.summary, status: "draft", version: saved }]);
     const [audit] = await db.select().from(auditEvents).where(eq(auditEvents.action, "course.replace")).all();
     expect(JSON.parse(audit!.metadataJson)).toMatchObject({ via: "device", grantId: (await grantRow()).id });
   });

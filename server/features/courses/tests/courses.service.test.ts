@@ -75,7 +75,8 @@ describe("courses", () => {
     const context = authorContext(db);
     const { courseId, documentId } = await buildCourse({ db });
     const { store, files } = createMemoryFileStore();
-    const withCover = await uploadCourseCover({ ...context, files: store, input: { id: courseId, expectedVersion: 1, file: fileOf({
+    const { version } = await getCourseView({ db, actorId: "author-1", id: courseId });
+    await uploadCourseCover({ ...context, files: store, input: { id: courseId, expectedVersion: version, file: fileOf({
       bytes: PNG_BYTES,
       name: "c.png",
       type: "image/png",
@@ -88,7 +89,8 @@ describe("courses", () => {
     // The cover, the PDF and the document's tree carried over to version 2 by the PDF upload.
     expect(files.size).toBe(3);
 
-    await deleteCourse({ ...context, input: { id: courseId, expectedVersion: withCover.version } });
+    const latest = await getCourseView({ db, actorId: "author-1", id: courseId });
+    await deleteCourse({ ...context, input: { id: courseId, expectedVersion: latest.version } });
     expect(await db.select().from(courses).all()).toHaveLength(0);
     expect(await db.select().from(sections).all()).toHaveLength(0);
     expect(await db.select().from(lessons).all()).toHaveLength(0);

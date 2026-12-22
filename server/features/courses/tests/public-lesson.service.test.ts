@@ -32,7 +32,8 @@ async function publishedCourse(key = "sql") {
   const reading = await getLesson({ db, actorId: "author-1", id: course.documentId });
   await updateLesson({ ...context, files, input: { id: reading.id, expectedVersion: reading.version, title: "Reading", durationSeconds: 600, documentBody: BODY } });
   const extra = await createLesson({ ...context, input: { type: "document", sectionId: course.sectionId, title: "Extra", durationSeconds: 60 } });
-  const published = await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: course.version } });
+  const { version } = await getCourseView({ db, actorId: "author-1", id: course.courseId });
+  const published = await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: version } });
   return { ...course, readingId: reading.id, extraId: extra.id, version: published.version };
 }
 

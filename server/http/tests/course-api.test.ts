@@ -101,19 +101,19 @@ function bodyOf(response: ApiResponse) {
 }
 
 describe("POST /api/v1/courses/import", () => {
-  it("imports with a key: 201, the draft's id, version 1, where to edit it and the notes; nothing cached, no CORS", async () => {
+  it("imports with a key: 201, the draft's id and version, where to edit it and the notes; nothing cached, no CORS", async () => {
     const { key } = await makeKey();
     const response = await sendImport({ key });
     expect(response.status).toBe(201);
     const body = bodyOf(response) as { courseId: string; version: number; editUrl: string; notes: unknown };
     expect(body).toEqual({
       courseId: expect.any(String),
-      version: 1,
+      version: expect.any(Number),
       editUrl: `/author/courses/${body.courseId}`,
       notes: { unmatchedCategory: "databases", publishProblems: ["CATEGORY_MISSING", "EXAM_POOL_TOO_SMALL"], ignoredFiles: [] },
     });
     expect(response.headers).toEqual({ "content-type": "application/json", "cache-control": "no-store" });
-    expect(await db.select().from(courses).where(eq(courses.id, body.courseId)).get()).toMatchObject({ status: "draft", ownerId: authorId });
+    expect(await db.select().from(courses).where(eq(courses.id, body.courseId)).get()).toMatchObject({ status: "draft", ownerId: authorId, version: body.version });
   });
 
   it("records the key in the audit row, by id only", async () => {
@@ -202,53 +202,55 @@ describe("POST /api/v1/courses/import", () => {
 
 describe("POST /api/v1/courses/replace", () => {
   async function importedDraft(key: string) {
-    return (bodyOf(await sendImport({ key })) as { courseId: string }).courseId;
+    return bodyOf(await sendImport({ key })) as { courseId: string; version: number };
   }
 
   it("replaces a draft with a key allowed to: 200, same id, next version", async () => {
     const created = await makeKey({ actions: ["import", "replace"] });
-    const courseId = await importedDraft(created.key);
-    const response = await sendReplace({ key: created.key, courseId, version: 1, bytes: sampleZip({ ...SAMPLE_MANIFEST, title: "Second take" }) });
+    const { courseId, version } = await importedDraft(created.key);
+    const response = await sendReplace({ key: created.key, courseId, version, bytes: sampleZip({ ...SAMPLE_MANIFEST, title: "Second take" }) });
     expect(response.status).toBe(200);
-    expect(bodyOf(response)).toEqual({ courseId, version: 2, notes: expect.any(Object) });
-    expect(await db.select().from(courses).where(eq(courses.id, courseId)).get()).toMatchObject({ title: "Second take", version: 2 });
+    const replaced = bodyOf(response) as { courseId: string; version: number; notes: unknown };
+    expect(replaced).toEqual({ courseId, version: expect.any(Number), notes: expect.any(Object) });
+    expect(replaced.version).toBeGreaterThan(version);
+    expect(await db.select().from(courses).where(eq(courses.id, courseId)).get()).toMatchObject({ title: "Second take", version: replaced.version });
     const [row] = await db.select().from(auditEvents).where(eq(auditEvents.action, "course.replace")).all();
     expect(JSON.parse(row!.metadataJson)).toMatchObject({ via: "api_key", keyId: created.id });
   });
 
   it("an import-only key is 403 on replace, and the draft is unchanged", async () => {
     const { key } = await makeKey();
-    const courseId = await importedDraft(key);
-    const response = await sendReplace({ key, courseId, version: 1 });
+    const { courseId, version } = await importedDraft(key);
+    const response = await sendReplace({ key, courseId, version });
     expect([response.status, bodyOf(response).code]).toEqual([403, "FORBIDDEN"]);
-    expect(await db.select().from(courses).where(eq(courses.id, courseId)).get()).toMatchObject({ version: 1 });
+    expect(await db.select().from(courses).where(eq(courses.id, courseId)).get()).toMatchObject({ version });
   });
 
   it("a stale version is 409 VERSION_CONFLICT without the current version", async () => {
     const { key } = await makeKey({ actions: ["import", "replace"] });
-    const courseId = await importedDraft(key);
-    await sendReplace({ key, courseId, version: 1 });
-    const response = await sendReplace({ key, courseId, version: 1 });
+    const { courseId, version } = await importedDraft(key);
+    expect((await sendReplace({ key, courseId, version })).status).toBe(200);
+    const response = await sendReplace({ key, courseId, version });
     expect(response.status).toBe(409);
     expect(bodyOf(response)).toEqual({ code: "VERSION_CONFLICT", status: 409, message: expect.any(String), data: { requestId: "request-1" } });
   });
 
   it("published and unpublished courses get the file in their update (M23): started once, then its version; live untouched", async () => {
     const { key } = await makeKey({ actions: ["import", "replace"] });
-    const courseId = await importedDraft(key);
+    const { courseId, version: liveVersion } = await importedDraft(key);
     const [category] = await db.insert(categories).values({ id: crypto.randomUUID(), slug: "db", name: "DB", createdAt: START, updatedAt: START }).returning();
     for (const status of ["published", "unpublished"] as const) {
       await db.delete(courseUpdates).where(eq(courseUpdates.courseId, courseId));
       await db.update(courses).set({ status, categoryId: category!.id, publishedAt: START }).where(eq(courses.id, courseId));
-      const started = await sendReplace({ key, courseId, version: 1 });
+      const started = await sendReplace({ key, courseId, version: liveVersion });
       expect(started.status, status).toBe(200);
       const { version } = bodyOf(started) as unknown as { version: number };
       const update = await db.select().from(courseUpdates).where(eq(courseUpdates.courseId, courseId)).get();
-      expect([update?.version, update?.baseVersion], status).toEqual([version, 1]);
+      expect([update?.version, update?.baseVersion], status).toEqual([version, liveVersion]);
       // The next replace sends the update's version; the live course's is stale now.
-      expect((await sendReplace({ key, courseId, version: 1 })).status, status).toBe(409);
+      expect((await sendReplace({ key, courseId, version: liveVersion })).status, status).toBe(409);
       expect((await sendReplace({ key, courseId, version })).status, status).toBe(200);
-      expect((await db.select().from(courses).where(eq(courses.id, courseId)).get())?.version, status).toBe(1);
+      expect((await db.select().from(courses).where(eq(courses.id, courseId)).get())?.version, status).toBe(liveVersion);
     }
   });
 

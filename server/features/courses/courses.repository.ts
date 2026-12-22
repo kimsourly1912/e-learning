@@ -102,6 +102,15 @@ export function replaceDraftCourseStatement(options: ReplaceDraftCourseOptions) 
     .where(and(eq(courses.id, id), eq(courses.version, expectedVersion), eq(courses.status, "draft")));
 }
 
+/**
+ * Remembers the draft's version as the one its course file was saved at (decision 0072). The last content step of an
+ * import's or replace's batch: the content rows before it have moved the version (triggers).
+ */
+export function markDraftFileVersionStatement(options: { db: Db; id: string }) {
+  const { db, id } = options;
+  return db.update(courses).set({ fileVersion: sql`${courses.version}` }).where(eq(courses.id, id));
+}
+
 export interface CourseChanges {
   /** A new title also rewrites the hidden slug, in the same statement. */
   title?: string;

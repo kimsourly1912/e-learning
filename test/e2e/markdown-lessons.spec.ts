@@ -95,7 +95,7 @@ async function publish(options: PublishOptions) {
   const { rpc, course, suffix } = options;
   const category = await rpc.category.create({ name: `Markdown ${suffix}`, slug: `markdown-${suffix}` });
   let view = await rpc.course.get({ id: course.courseId });
-  view = await rpc.course.update({
+  await rpc.course.update({
     id: course.courseId,
     expectedVersion: view.version,
     title: course.title,
@@ -107,6 +107,8 @@ async function publish(options: PublishOptions) {
   for (let n = 1; n <= 20; n += 1) {
     await rpc.question.create({ pool: "exam", sectionId: course.sectionId, question: { type: "true_false", prompt: `Claim ${n}`, explanation: null, correct: n % 2 === 0 } });
   }
+  // Each question moved the draft's version on.
+  view = await rpc.course.get({ id: course.courseId });
   await rpc.course.publish({ id: course.courseId, expectedVersion: view.version });
 }
 

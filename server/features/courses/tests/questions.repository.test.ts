@@ -61,7 +61,7 @@ describe("publish guards in SQL", () => {
     const course = await buildPublishableCourse({ db, poolSize: 19 });
     expect(await changesNothing(publishCourseStatement({ db, id: course.courseId, expectedVersion: course.version, now: NOW }))).toBe(true);
     await createQuestion({ ...authorContext(db), input: { pool: "exam", sectionId: course.sectionId, question: singleChoice({ n: 20 }) } });
-    expect(await changesNothing(publishCourseStatement({ db, id: course.courseId, expectedVersion: course.version, now: NOW }))).toBe(false);
+    expect(await changesNothing(publishCourseStatement({ db, id: course.courseId, expectedVersion: await versionOf(course.courseId), now: NOW }))).toBe(false);
   });
 
   it("publish changes no row without a category, without a live lesson, or with an empty quiz lesson", async () => {

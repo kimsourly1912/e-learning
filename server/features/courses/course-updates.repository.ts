@@ -86,7 +86,11 @@ export function startUpdateStatements(options: StartUpdateOptions) {
           courseId: courses.id,
           id: sql`${updateId}`,
           baseVersion: courses.version,
-          version: sql`1`,
+          // Above the live version, so a number read from the live course never matches its update: both count their
+          // rows now, and a stale replace would delete the update's edits (decision 0072).
+          version: sql`${courses.version} + 1`,
+          // A person's start holds no file yet, whatever the course was made from; a replace sets it at its end.
+          fileVersion: sql`null`,
           applying: sql`0`,
           createdAt: sql`${now}`,
           updatedAt: sql`${now}`,
@@ -145,6 +149,12 @@ export function updateCourseUpdateStatement(options: { db: Db; courseId: string;
     .update(courseUpdates)
     .set({ ...changes, version: expectedVersion + 1, updatedAt: now })
     .where(and(eq(courseUpdates.courseId, courseId), eq(courseUpdates.version, expectedVersion), eq(courseUpdates.applying, 0)));
+}
+
+/** Remembers the open update's version as the one its course file was saved at: the last content step of a replace's batch. */
+export function markUpdateFileVersionStatement(options: { db: Db; courseId: string }) {
+  const { db, courseId } = options;
+  return db.update(courseUpdates).set({ fileVersion: sql`${courseUpdates.version}` }).where(eq(courseUpdates.courseId, courseId));
 }
 
 /**
