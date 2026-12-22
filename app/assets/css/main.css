@@ -58,10 +58,11 @@ html.signed-in .visitor-only {
   display: none !important;
 }
 
-/* The author's account or a learner's, the same way: until the signed-in summary answers, the header renders both
-   links and the is-author class (from the browser's hint) hides the other one. */
+/* The header links that depend on the account, the same way (decision 0045): until the signed-in summary answers,
+   the header renders them and the classes from the browser's hints hide the ones the account doesn't have. */
 html:not(.is-author) .author-only,
-html.is-author .learner-only {
+html:not(.is-admin) .admin-only,
+html:not(.can-apply) .apply-only {
   display: none !important;
 }
 

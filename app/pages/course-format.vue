@@ -31,7 +31,7 @@ const limits = limitLines(manifest.limits);
         <span class="font-mono">{{ manifest.format }}</span>. {{ manifest.versioning }}
       </p>
       <p class="text-muted">
-        To import one, sign in as the author and choose “Import course” in the
+        To import one, sign in as an author and choose “Import course” in the
         <NuxtLink
           to="/author"
           class="underline"

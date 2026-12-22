@@ -1,6 +1,6 @@
 import { ME_SUMMARY_MAX_COURSES } from "#shared/contracts/me";
 import type { MeCourseProgress, MeSummaryView } from "#shared/contracts/me";
-import { writeAuthorHint } from "~/features/auth";
+import { writeAccountHints } from "~/features/auth";
 import { useRpc } from "~/utils/rpc";
 
 // The signed-in summary, asked once per page from the browser (decision 0041). Public pages are cached for everyone,
@@ -39,6 +39,13 @@ const pageCourseIds = new Set<() => readonly string[]>();
 /** Counts the resets (sign-in, sign-out): an answer to a call sent before the last one is for the old account. */
 let epoch = 0;
 
+/** The header's account links for an answer. Hints only: every page behind them is checked by the server. */
+export function accountLinksOf(view: MeSummaryView | undefined) {
+  if (!view?.signedIn) return { isAuthor: false, isAdmin: false, canApply: false };
+  const { isAuthor, isAdmin, applicationsOpen, applicationStatus } = view;
+  return { isAuthor, isAdmin, canApply: applicationsOpen && !isAuthor && applicationStatus !== "pending" };
+}
+
 /** Joins the course ids of everyone asking in this tick into one call. Browser only: a server render never asks. */
 export async function requestMeSummary(options: { courseIds?: readonly string[] } = {}) {
   if (import.meta.server) return;
@@ -66,7 +73,7 @@ export async function requestMeSummary(options: { courseIds?: readonly string[] 
     const answers = await Promise.all(pieces.map((courseIds) => rpc.me.summary({ courseIds })));
     if (epochAtSend !== epoch) return;
     const first = answers[0];
-    writeAuthorHint(first?.signedIn === true && first.isAuthor);
+    writeAccountHints(accountLinksOf(first));
     if (!first?.signedIn) {
       state.value = { status: "ready", summary: null, courses: {}, saved: state.value.saved };
       return;

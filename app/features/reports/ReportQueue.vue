@@ -4,7 +4,7 @@ import { rpcErrorCode, useRpc } from "~/utils/rpc";
 import { formatReportedOn } from "./format";
 import { reportErrorMessage } from "./messages";
 
-// The author's review queue (plan M12; spec "Leaderboard"): open reports grouped by nickname, oldest first. Dismiss says
+// The admin's review queue (plan M12; spec "Leaderboard"): open reports grouped by nickname, oldest first. Dismiss says
 // the nickname is fine; Reset replaces it with a starting nickname. One decision closes every open report of that
 // learner's nickname. The server decides who may review (403 to anyone else) and whether a decision still stands:
 // a 409 means someone else got there first, so the list is read again. A reset can't be undone (the old nickname is

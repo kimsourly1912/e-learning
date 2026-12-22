@@ -38,7 +38,7 @@ describe("author stats page", () => {
     rpc.stats.overview.mockRejectedValue(new ORPCError("FORBIDDEN", { status: 403 }));
     const wrapper = await mountSuspended(StatsPage, { route: "/author/stats" });
     await flushPromises();
-    expect(wrapper.text()).toContain("This area is for the course author only.");
+    expect(wrapper.text()).toContain("This area is for authors only.");
     expect(wrapper.find("[data-testid=stats-retry]").exists()).toBe(false);
   });
 });

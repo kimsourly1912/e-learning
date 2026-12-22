@@ -4,13 +4,12 @@ Updated 2026-12-22. [Archive through M11](history.md).
 
 ## Built
 
-- **Stack (M1):** Nuxt 4.7 + NuxtHub 0.10 (D1 `DB`, R2 `BLOB`), Drizzle, Valibot, Nuxt UI 4, strict TypeScript,
-  ESLint, Vitest 5, pnpm 12. Domains: production `learn.angder.app`, staging `staging.learn.angder.app`.
+- **Stack (M1):** see AGENTS.md; NuxtHub D1 `DB`, R2 `BLOB`. Domains: production `learn.angder.app`, staging `staging.learn.angder.app`.
 - Daybreak (`logo.svg`, `favicon.svg`).
 - **Dev seed:** `pnpm dev:seed` (`server/dev/`, README).
 - **API (M2):** oRPC contract in `shared/contracts/` (one policy per procedure), router `server/orpc/router.ts` at
   `/rpc`. Policy runs before input validation; no policy = 403, unknown = 500. Policies `anyone`, `signedIn`,
-  `verifiedLearner`, `author` (`server/auth/policies.ts`). Only public reads are GET (decision 0023). Bodies capped
+  `verifiedLearner`, `author`, `admin` (`server/auth/policies.ts`). Only public reads are GET (decision 0023). Bodies capped
   and non-author uploads refused before oRPC reads them (`server/utils/request-body.ts`). One error format (0015).
 - **Middleware:** `00.request-id`, `05.security-headers` (`/rpc` is `no-store`), `10.origin-check`, `15.actor`,
   `20.rate-limit` ([security.md](security.md)). CSP with hashes per page (0011); Turnstile pages and
@@ -19,16 +18,16 @@ Updated 2026-12-22. [Archive through M11](history.md).
   error helpers (`isUniqueViolation` and others), crypto helpers.
   `runJob` with fenced lock; outbox written in the batch, sent after commit, retried every 5 minutes.
 - **Auth and profiles (M3):** Better Auth used directly (0013): Google + email/password, verification, reset;
-  DB sessions idle 7 d, absolute 30 d (enforced on `/api/auth/*` and `/rpc`). `user.is_author` set by hand.
+  DB sessions idle 7 d, absolute 30 d (enforced on `/api/auth/*` and `/rpc`).
   Turnstile on sign-up and reset. Email through Cloudflare Email Sending via the outbox (0014). Profiles: nickname
   rules, 8 animal avatars, certificate name (Latin only, locked after the first certificate, 0029).
 - **Authoring (M4, M5):** categories, courses, sections, lessons (video, document, quiz), questions (six types,
   content and answer key apart, 0021; only listed files read keys, `test/unit/answer-keys.test.ts`). Every edit takes
   `expectedVersion` (409 `VERSION_CONFLICT`); deletes fall back to soft remove (0016); audit event per write; R2
-  deletes through the outbox. Documents are Markdown (M15 below); uploads checked by bytes in private R2
-  (0019), served by `/files/<folder>/<ownerId>/<file>`. Publish rules in service and SQL. Author pages under `/author` (SPA).
-- **Public pages (M6):** `/`, `/courses` (category, title search 0022), `/courses/<course id>`; SSR as
-  visitor, `public, max-age=60`; `useRpc()` calls the API in the Worker as a visitor (0023).
+  deletes through the outbox. Uploads checked by bytes in private R2 (0019), served by
+  `/files/<folder>/<ownerId>/<file>`. Publish rules in service and SQL. Author pages under `/author` (SPA).
+- **Public pages (M6):** `/`, `/courses` (category, search 0022), `/courses/<course id>`; SSR as visitor,
+  `public, max-age=60` (0023).
 - **Points (M7):** `pointAwardSteps` returns batch steps for `lesson_done` 5, `quiz_first_pass` 20, `course_done`
   100, streak day 5 and badges; totals follow the ledger row (0024); nothing for unverified learners or authors.
   Rebuild script `scripts/rebuild-point-totals.sql` (change with any award rule).
@@ -52,13 +51,15 @@ Updated 2026-12-22. [Archive through M11](history.md).
   `NUXT_SEARCH_INDEXING=true`, `/ads.txt`, backup Worker (`server/backup/`), `deploy-production.yml`. `/privacy`,
   `/terms`, one `AdUnit` per page. e2e never resolves Google's ad hosts. Specs: `launch.spec.ts`, `smoke.spec.ts`.
 - **Route guards:** `app/middleware/` (0060).
-- **Header:** sticky; menu below `md` (0043, 0045).
-- **Redesign:** done (every screen), dark mode (0042), confirm modals, page-shaped skeletons. `me.summary` and its UI
-  (0041, `app/features/me`, e2e `signed-in-ui.spec.ts`). Still skipped: QR panel and course box on verify.
-- **Author editor:** URL tabs, leave warnings (0049), publish review, batched reorder (0048), exam pool ordering and
-  conflict recovery. E2e `author.spec.ts`, `publish.spec.ts`.
+- **Header:** sticky; account links in the menu below `lg`, the rest below `md` (0043, 0045).
+- **Many authors (M27, PR #59):** [0067](decisions/0067-many-authors-and-platform-admin.md). One owner per course, an
+  admin (`pnpm admin:grant`), `{server,app}/features/authors/`, `app/features/admin/`. Pages `/become-an-author`,
+  `/author/profile`, `/admin` (applications, reports, categories). Apply is off until M28. Spec: `many-authors.spec`.
+- **Redesign:** done, with dark mode (0042). `me.summary` (0041, `app/features/me`, `signed-in-ui.spec.ts`). Still
+  skipped: QR panel and course box on verify.
+- **Author editor:** URL tabs, leave warnings (0049), publish review, reorder (0048). `author.spec`, `publish.spec`.
 - **Error page:** `app/error.vue` (SVGs in `public/errors/`).
-- **UI:** [design/ui-standard.md](design/ui-standard.md) (Nuxt UI, tokens, 0044), checked by `ui-standard.test`.
+- **UI:** [design/ui-standard.md](design/ui-standard.md) (0044), checked by `ui-standard.test`.
 - **Tests and CI:** Vitest projects unit, server (SQLite), d1 (local D1), nuxt (components); Playwright on the built
   staging Worker. CI: parallel jobs (static, fast tests, d1 x3, e2e x4) behind `Check` and `e2e`, on the pull request
   only (0055); `deploy-staging.yml` runs on the push to main. Sessions check by risk (0069). Agent docs load by folder (0070).
@@ -76,18 +77,17 @@ Updated 2026-12-22. [Archive through M11](history.md).
   (`lesson-pages.ts`), slugs hidden; `AuthorAddress`. Import: **Replace anyway**. `lessons.slug_locked_at` was dropped by migration 0016.
 - **Course import (M19):** [0056](decisions/0056-course-file-v1-and-draft-import.md). A `course/v1` .zip becomes a new
   draft (`course.import`, `course-import.service.ts`, fflate). `POST /api/course-format/v1/check` (anyone, 5/min per
-  IP); `pnpm format:build` writes `public/course-format/`. UI: `ImportCourseDialog`, `CourseProblemList`,
-  `CourseImportNotice`, `/course-format`. Spec: `course-import`.
+  IP); `pnpm format:build` writes `public/course-format/`. UI: `ImportCourseDialog`, `/course-format`.
+  Spec: `course-import`.
 - **Optional exam (M21):** [0057](decisions/0057-optional-exam-and-certificate-on-completion.md). `courses.exam_enabled`
-  (new courses off). Off: `certificate.claim` after every lesson, no try; verify page says `earnedBy`. UI: switch on
-  the Final exam tab, `GetCertificate`. Spec: `optional-exam.spec.ts`.
+  (off for new courses). Off: `certificate.claim` after every lesson. Spec: `optional-exam.spec.ts`.
 - **API keys (M22):** [0058](decisions/0058-api-keys-for-course-import.md). Better Auth api-key plugin; scopes
   `course:import` and `course:replace`; 7/30/90 days; 5 keys; `POST /api/v1/courses/{import,replace}` with a Bearer
-  key; `course.replaceFromFile`. UI: `/author/api-keys` (`app/features/api-keys`; shown key cleared on close), `ReplaceFromFileDialog`. Guide `ApiKeyGuide` at `/course-format#use-an-api-key` (uses `siteUrl`); SKILL.md and llms.txt stay static. Spec: `api-keys.spec`.
+  key. UI: `/author/api-keys` (`app/features/api-keys`); guide at `/course-format#use-an-api-key`. Spec: `api-keys.spec`.
 - **Private updates (M23):** [0050](decisions/0050-review-private-course-updates-before-publishing.md),
   [0059](decisions/0059-private-course-updates-in-update-tables.md). A course that has left draft is edited only in its
   update (`course_updates`, `update_*`, same ids): `courseUpdate.*`. UI: read-only course + Start update,
-  `CourseUpdateBanner`, `/author/courses/:id/review`, `useCourseUpdateGate`, `LessonReadOnlyView`. `course.version` is
+  `/author/courses/:id/review`. `course.version` is
   the update's; `liveVersion` for Start, Unpublish, Publish again, Delete. Discard sends the loaded version (409: reload).
   No course-level preview yet (open-questions.md). Spec: `course-update.spec`.
 - **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0019` in `server/db/migrations/sqlite/`.
@@ -108,6 +108,8 @@ Updated 2026-12-22. [Archive through M11](history.md).
 10. M19 on staging: the three checks in [verification.md](verification.md#m19-staging-checks-the-owner) (`pnpm course:largest`).
     Review 0056 and the defaults in [open-questions.md](open-questions.md).
 11. M21 on staging: turn the exam off on a course, finish it, press Get certificate, open the verify link.
+12. M27 on staging: [verification.md](verification.md#m27-staging-checks-the-owner). Production's first admin:
+    [launch.md](launch.md#the-first-admin).
 
 ## Known gaps and notes
 
@@ -135,4 +137,4 @@ Rules and traps:
 
 ## Next
 
-M23 (#50) waits for the owner.
+M23 (#50) waits for the owner. After M27: M28, admin controls ([plan.md](plan.md#m28-admin-controls)).

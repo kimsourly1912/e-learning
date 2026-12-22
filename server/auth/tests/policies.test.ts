@@ -40,7 +40,7 @@ describe("access rules", () => {
     const names = Object.entries(POLICIES).filter(([, check]) => check === admin).map(([name]) => name);
     expect(names.sort()).toEqual([
       "admin.application.approve", "admin.application.get", "admin.application.list", "admin.application.reject", "admin.author.grant",
-      "category.create", "category.delete", "category.update",
+      "category.create", "category.delete", "category.update", "report.listOpen", "report.resolve",
     ]);
   });
 });

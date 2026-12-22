@@ -85,6 +85,22 @@ Local D1 proves the largest import commits in one batch; only staging shows the 
 3. Import a zip of about 9 MB with a few real photos (a phone photo is often over 2 MB: resize some to under 2 MB).
    Confirm the draft opens and the images show. Delete the draft.
 
+## M27 staging checks (the owner)
+
+`AUTHOR_APPLICATIONS_OPEN` is `"false"` on staging until M28, so staging can't send a request: CI's `many-authors.spec.ts`
+covers apply, approve and reject.
+
+1. Make yourself the admin: `pnpm admin:grant --env staging --email <your address>`. Reload: the header shows Admin and
+   Author area, your old courses are still in `/author`, and they show your public name (set it on `/author/profile`)
+   on the catalog, the course page and a certificate's verify page.
+2. Open `/admin`. Make a second account with a verified email an author under **Make an author**. Signed in as it: no
+   Admin link, `/author` lists none of your courses, and the address of one of yours says it no longer exists.
+3. As a third account (a learner): `/admin` says "This page is for admins only.", and `/become-an-author` says
+   applications are closed. The header has no Become an author link.
+4. `/admin/categories` adds and renames a category; `/author/reports` moves to `/admin/reports`.
+5. As the admin and author account, at about 768 px and on a phone: the header links don't overlap, and the menu holds
+   the ones that don't fit.
+
 ## Test layers
 
 | Layer | Where | What it covers | From |

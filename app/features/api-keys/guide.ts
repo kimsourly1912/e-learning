@@ -55,7 +55,7 @@ export function guideCommands(options: GuideCommandOptions): GuideCommands {
 /** The common answers, in plain words. */
 export const GUIDE_ANSWERS = [
   { status: "401", means: "The key is wrong, has expired or was revoked.", todo: "Make a new key on the API keys page." },
-  { status: "403", means: "The key is not allowed to do this. Most often it was made without “Replace drafts”. It also happens when you are no longer the author.", todo: "Make a new key with the Replace drafts option. If you are no longer the author, ask the site owner." },
+  { status: "403", means: "The key is not allowed to do this. Most often it was made without “Replace drafts”. It also happens when you are no longer an author.", todo: "Make a new key with the Replace drafts option. If you are no longer an author, ask the site owner." },
   { status: "409", means: "The course changed since you last read it, or it is not a draft.", todo: "Read the course again, then use its new version. Do not guess a version." },
   { status: "429", means: `Too many calls. A key can make ${API_KEY_CALLS_PER_HOUR} calls, then it must rest for an hour. One connection can make ${API_CALLS_PER_MINUTE} calls a minute.`, todo: "Wait. The answer says how many seconds (the retry-after header)." },
 ] as const;

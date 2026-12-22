@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { courseHref } from "#shared/utils/lesson-pages";
 import type { CourseSummaryView } from "#shared/contracts/course";
-import { CategoryManager, ImportCourseDialog, NewCourseForm, useAuthorErrors } from "~/features/authoring";
+import { ImportCourseDialog, NewCourseForm, useAuthorErrors } from "~/features/authoring";
 import { FixCertificateName } from "~/features/certificates";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 import { useConfirmDiscard } from "~/utils/author-leave";
 
-// The author area's home. Wide screen: courses and categories on the left; the new-course form, links to stats and
-// reports, and the certificate name fix on the right. Narrow screen: one column led by the courses; "New course"
-// opens the form in a dialog from the header, and the stats and reports links give way to the sub-bar's tabs.
-// The server allows only the author; this page only explains its answer.
+// The author area's home: the author's own courses. Wide screen: courses on the left; the new-course form, a link to
+// stats and the certificate name fix on the right. Narrow screen: one column led by the courses; "New course"
+// opens the form in a dialog from the header, and the stats link gives way to the sub-bar's tabs.
+// The server allows only authors; this page only explains its answer.
 
 definePageMeta({ layout: "author", middleware: "signed-in" });
 useSeoMeta({ title: "Author · E-learning", robots: "noindex" });
@@ -93,11 +93,6 @@ onMounted(load);
             badge
           />
         </div>
-        <SkeletonPanel
-          :fields="0"
-          description
-          :button="false"
-        />
       </div>
       <div class="space-y-4 max-lg:hidden">
         <SkeletonPanel
@@ -213,22 +208,6 @@ onMounted(load);
             </li>
           </ul>
         </section>
-
-        <section
-          class="border border-default bg-default p-4 sm:p-5"
-          aria-labelledby="categories-heading"
-        >
-          <h2
-            id="categories-heading"
-            class="text-base font-semibold"
-          >
-            Categories
-          </h2>
-          <p class="mt-1 text-sm text-muted">
-            Group courses in the catalog. The order number sets where each category shows.
-          </p>
-          <CategoryManager class="mt-4" />
-        </section>
       </div>
 
       <aside class="min-w-0 space-y-4">
@@ -265,24 +244,6 @@ onMounted(load);
             <span class="min-w-0 flex-1">
               <span class="block font-medium">See stats</span>
               <span class="block text-sm text-muted">Learners, lesson completions and exam pass rate for each course.</span>
-            </span>
-            <UIcon
-              name="i-lucide-chevron-right"
-              class="mt-0.5 size-4 shrink-0 text-muted"
-            />
-          </NuxtLink>
-          <NuxtLink
-            to="/author/reports"
-            class="flex items-start gap-3 p-4 hover:bg-muted"
-            data-testid="author-reports-link"
-          >
-            <UIcon
-              name="i-lucide-flag"
-              class="mt-0.5 size-5 shrink-0 text-muted"
-            />
-            <span class="min-w-0 flex-1">
-              <span class="block font-medium">Review reports</span>
-              <span class="block text-sm text-muted">Learners flag bad nicknames on the leaderboard. You dismiss a report or reset the nickname.</span>
             </span>
             <UIcon
               name="i-lucide-chevron-right"

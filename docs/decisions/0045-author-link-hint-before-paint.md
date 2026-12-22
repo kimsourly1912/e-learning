@@ -2,6 +2,10 @@
 
 Status: accepted (2026-12-15, asked by the owner). Extends [0043](0043-signed-in-hint-before-paint.md).
 
+Changed by [0067](0067-many-authors-and-platform-admin.md) (M27): an author is a learner on other people's courses, so
+My learning shows to everyone signed in (`learner-only` is gone). The same hint now covers three links: Author area
+(`is-author`), Admin (`is-admin`) and Become an author (`can-apply`); see `ACCOUNT_HINTS` in `app/features/auth`.
+
 ## Decision
 
 - The header links the author's account to the author area on every page, in place of My learning. The signed-in

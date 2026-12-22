@@ -84,6 +84,13 @@ const facts = computed(() => {
         {{ course.title }}
       </h3>
       <p
+        v-if="course.authorName"
+        class="text-xs text-muted break-words"
+        data-testid="course-author"
+      >
+        By {{ course.authorName }}
+      </p>
+      <p
         v-if="course.summary"
         class="line-clamp-3 text-sm text-muted"
       >

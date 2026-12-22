@@ -49,6 +49,13 @@ const courseLink = computed(() => (props.certificate.courseId ? courseHref(props
       {{ certificate.courseTitle }}
     </p>
     <p
+      v-if="certificate.authorName"
+      class="mt-1 text-sm text-muted break-words"
+      data-testid="verify-author"
+    >
+      A course by {{ certificate.authorName }}
+    </p>
+    <p
       class="mt-6 border-t border-default pt-4 text-sm tabular-nums text-muted"
       data-testid="verify-date"
     >

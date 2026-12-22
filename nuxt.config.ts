@@ -20,7 +20,7 @@ export default defineNuxtConfig({
       script: [
         {
           innerHTML:
-            'try{var c=document.documentElement.classList;if(localStorage.getItem("auth:signed-in")==="1")c.add("signed-in");if(localStorage.getItem("auth:author")==="1")c.add("is-author")}catch(e){}',
+            'try{var c=document.documentElement.classList;if(localStorage.getItem("auth:signed-in")==="1")c.add("signed-in");for(var h of ["author:is-author","admin:is-admin","can-apply:can-apply"]){var p=h.split(":");if(localStorage.getItem("auth:"+p[0])==="1")c.add(p[1])}}catch(e){}',
           tagPosition: "head",
         },
       ],
@@ -186,6 +186,11 @@ export default defineNuxtConfig({
     "/reset-password": { ssr: false },
     "/settings": { ssr: false },
     "/author/**": { ssr: false },
+    // The nickname queue moved to the admin area (M27).
+    "/author/reports": { redirect: "/admin/reports" },
+    // The admin's pages and the author application (M27): the signed-in account's own, SPA, never in search results.
+    "/admin/**": { ssr: false, headers: { "x-robots-tag": "noindex" } },
+    "/become-an-author": { ssr: false, headers: { "x-robots-tag": "noindex" } },
     // Lesson player and My learning (M8): personal progress, SPA, no ads. The player's addresses (lesson ids) are
     // never a lesson's lasting address: the public document page is (M16). The header keeps them out of search
     // results in production too, before any script runs (the page's own robots meta tag needs JavaScript).

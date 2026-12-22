@@ -9,9 +9,19 @@ import { authClient } from "./auth-client";
 
 export const SIGNED_IN_HINT_KEY = "auth:signed-in";
 export const SIGNED_IN_CLASS = "signed-in";
-/** The same kind of hint for "is this the author's account?", from the signed-in summary: the header's link. */
-export const AUTHOR_HINT_KEY = "auth:author";
-export const AUTHOR_CLASS = "is-author";
+/**
+ * The same kind of hint for the header links that wait for the signed-in summary (decision 0045): each has a key in
+ * localStorage and a class on <html>. The head script in nuxt.config.ts repeats these names.
+ */
+export const ACCOUNT_HINTS = {
+  isAuthor: { key: "auth:author", className: "is-author" },
+  isAdmin: { key: "auth:admin", className: "is-admin" },
+  canApply: { key: "auth:can-apply", className: "can-apply" },
+} as const;
+
+export type AccountHints = Record<keyof typeof ACCOUNT_HINTS, boolean>;
+
+const NO_HINTS: AccountHints = { isAuthor: false, isAdmin: false, canApply: false };
 
 export function useSignedIn() {
   return useState("auth:signed-in", () => false);
@@ -51,22 +61,31 @@ export function writeSignedInHint(signedIn: boolean) {
   } catch {
     // Storage blocked: the class still follows the state for this page.
   }
-  if (!signedIn) writeAuthorHint(false);
+  if (!signedIn) writeAccountHints(NO_HINTS);
 }
 
-/** Whether the last summary said the account is the author's (the <html> class the head script set from the hint). */
-export function readAuthorHint() {
-  return import.meta.client && document.documentElement.classList.contains(AUTHOR_CLASS);
+/** What the last summary said, as the head script put it on <html>. All false before any answer. */
+export function readAccountHints(): AccountHints {
+  if (!import.meta.client) return { ...NO_HINTS };
+  const classes = document.documentElement.classList;
+  return {
+    isAuthor: classes.contains(ACCOUNT_HINTS.isAuthor.className),
+    isAdmin: classes.contains(ACCOUNT_HINTS.isAdmin.className),
+    canApply: classes.contains(ACCOUNT_HINTS.canApply.className),
+  };
 }
 
-/** Keeps the author hint and the <html> class in step with the signed-in summary's answer. */
-export function writeAuthorHint(isAuthor: boolean) {
-  document.documentElement.classList.toggle(AUTHOR_CLASS, isAuthor);
-  try {
-    if (isAuthor) localStorage.setItem(AUTHOR_HINT_KEY, "1");
-    else localStorage.removeItem(AUTHOR_HINT_KEY);
-  } catch {
-    // Storage blocked: the class still follows the answer for this page.
+/** Keeps the account hints and the <html> classes in step with the signed-in summary's answer. */
+export function writeAccountHints(hints: AccountHints) {
+  for (const name of ["isAuthor", "isAdmin", "canApply"] as const) {
+    const { key, className } = ACCOUNT_HINTS[name];
+    document.documentElement.classList.toggle(className, hints[name]);
+    try {
+      if (hints[name]) localStorage.setItem(key, "1");
+      else localStorage.removeItem(key);
+    } catch {
+      // Storage blocked: the class still follows the answer for this page.
+    }
   }
 }
 

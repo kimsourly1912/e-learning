@@ -7,13 +7,13 @@ export { useTurnstile } from "./useTurnstile";
 export {
   applySignedIn,
   fetchSessionUser,
-  readAuthorHint,
+  readAccountHints,
   readSignedInHint,
   refreshSignedIn,
   setSignedIn,
   useAccountView,
   useSignedIn,
   useSignedInKnown,
-  writeAuthorHint,
+  writeAccountHints,
   writeSignedInHint,
 } from "./useSignedIn";

@@ -953,7 +953,9 @@ onMounted(load);
                 <UFormField
                   label="Category"
                   name="categoryId"
-                  help="Learners filter the catalog by it. Needed to publish."
+                  :help="categories.length === 0
+                    ? 'There are no categories yet. The admin adds them; a course needs one to be published.'
+                    : 'Learners filter the catalog by it. Needed to publish.'"
                 >
                   <USelect
                     v-model="form.categoryId"

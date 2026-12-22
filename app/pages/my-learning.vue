@@ -163,7 +163,6 @@ function continuePath(course: MyLearningCourse) {
       </template>
     </LearningEmptyState>
     <template v-if="learning">
-      <!-- Null for the author's account, which never earns points. -->
       <section
         v-if="learning.points"
         class="mt-6"
