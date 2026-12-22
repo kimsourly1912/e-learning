@@ -5,21 +5,6 @@ When the owner answers, move the answer into the right doc (spec, data model or 
 
 ## Waiting on the owner
 
-### Author application defaults picked in M27 part A (please confirm)
-
-[Decision 0067](decisions/0067-many-authors-and-platform-admin.md) left these open; part A picked a default for each, all easy to change in
-`shared/authors.ts` or `server/features/authors/`:
-
-1. A bio is up to 500 characters and may be empty.
-2. The admin can make someone an author by email only when the account exists, has a verified email and was never an
-   author. The admin types the public name; the author can change it later.
-3. An approval takes no message. A rejection's reason is in the applicant's email and on their page.
-4. A withdrawal sends no email and writes no audit row. After it a learner may apply again at once, held back only by
-   Turnstile and 5 requests a minute per IP.
-5. The email to admins about a new request names nobody: it would outlive the applicant's account.
-6. Public names use the nickname word lists, also across spaces, so a harmless name can be refused when two words
-   join into a listed one.
-
 ### Course file defaults picked in M19 part A (please confirm)
 
 The spec and plan didn't settle these; part A picked a default for each, all easy to change in

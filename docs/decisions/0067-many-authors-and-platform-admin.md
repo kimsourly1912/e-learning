@@ -36,6 +36,18 @@ author works only on their own courses.
   rebuilding `user` would delete every session and account by cascade (tried on a copy). It is out of the Drizzle schema
   and a test fails if code reads it.
 
+### Application details (accepted by the owner, Dec 22)
+
+1. A bio is up to 500 characters and may be empty.
+2. The admin can make someone an author by email only when the account exists, has a verified email and was never an
+   author. The admin types the public name; the author can change it later.
+3. An approval takes no message. A rejection's reason is in the applicant's email and on their page.
+4. A withdrawal sends no email and writes no audit row. After it a learner may apply again at once, held back only by
+   Turnstile and 5 requests a minute per IP.
+5. The email to admins about a new request names nobody: it would outlive the applicant's account.
+6. Public names use the nickname word lists, also across spaces, so a harmless name can be refused when two words
+   join into a listed one.
+
 ## Alternatives
 
 - **A role column with names** (`learner`, `author`, `admin`). One person is two of them at once, and `revoked` is a
