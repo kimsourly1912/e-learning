@@ -18,7 +18,7 @@ A milestone is a piece of the app that works end to end and can be tested on its
 - Every new API procedure names one policy from the central policies file. The default-deny test fails if one has none.
 - Learner queries take userId from the session. Author edits send expectedVersion and get 409 when stale.
 - Writes for one use case run in one db.batch.
-- At the end, Claude Code rewrites docs/current-state.md and adds a decision file for any real decision it made.
+- At the end, Claude Code updates docs/current-state.md in place (change only the lines that changed) and adds a decision file for any real decision it made.
 - If the spec doesn't answer a question, Claude Code adds it to docs/open-questions.md and asks you. It never guesses a product rule.
 
 ### What "done" means for every milestone
