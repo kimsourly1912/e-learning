@@ -226,7 +226,7 @@ describe("refusals", () => {
     await pick({ wrapper, value: "c1" });
     await press({ wrapper, button: "allow" });
     expect(rpc.course.list).toHaveBeenCalledTimes(2);
-    expect(wrapper.findComponent(USelect).props("modelValue")).toBe("new");
+    expect(wrapper.get("[data-testid=approve-target]").text()).toBe("New draft");
     expect(noticeOf(wrapper)).toBe("That course is gone. Choose again.");
   });
 
