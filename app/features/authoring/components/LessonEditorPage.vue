@@ -1,23 +1,20 @@
 <script setup lang="ts">
-import { createReusableTemplate, useMediaQuery } from "@vueuse/core";
+import { useMediaQuery } from "@vueuse/core";
 import type { FormErrorEvent, FormSubmitEvent } from "@nuxt/ui";
-import { LESSON_DESCRIPTION_MAX } from "#shared/documents";
 import { useLessonEditor } from "~/features/authoring/composables/useLessonEditor";
 import { lessonEditFormSchema } from "~/features/authoring/schemas/form-schemas";
 import type { LessonEditFormData } from "~/features/authoring/schemas/form-schemas";
 import { lessonAddress } from "~/features/authoring/utils/address";
 import { readLessonLink } from "~/features/authoring/utils/lesson-link";
-import { LESSON_TYPE_ICONS } from "~/features/authoring/utils/lesson-types";
 import { authoringErrorMessage } from "~/features/authoring/utils/messages";
-import AuthorAddress from "./AuthorAddress.vue";
-import DurationInput from "./DurationInput.vue";
-import FilePickButton from "./FilePickButton.vue";
 import LessonBodyEditor from "./LessonBodyEditor.vue";
-import LessonFileTools from "./LessonFileTools.vue";
+import LessonEditorHeader from "./LessonEditorHeader.vue";
+import LessonFilesPanel from "./LessonFilesPanel.vue";
 import LessonPageSkeleton from "./LessonPageSkeleton.vue";
 import LessonPreview from "./LessonPreview.vue";
 import LessonQuizEditor from "./LessonQuizEditor.vue";
 import LessonReadOnlyView from "./LessonReadOnlyView.vue";
+import LessonSettingsFields from "./LessonSettingsFields.vue";
 
 // One lesson in the author area. The lesson, its form and text, their versions and every call are in useLessonEditor;
 // this page is the form around them, the layout and what is open.
@@ -82,8 +79,6 @@ const wide = useMediaQuery("(min-width: 1024px)");
 const panelOpen = ref(true);
 const dialogOpen = ref(false);
 const settingsShown = computed(() => (wide.value ? panelOpen.value : dialogOpen.value));
-const [DefineFields, LessonFields] = createReusableTemplate();
-const [DefineFiles, LessonFiles] = createReusableTemplate();
 const SETTINGS_FIELDS = new Set(["title", "description", "durationSeconds"]);
 
 function toggleSettings() {
@@ -129,199 +124,17 @@ onMounted(load);
     @submit="submit"
     @error="onInvalid"
   >
-    <!-- The lesson's fields, drawn once here and shown where they fit: the settings column (wide screen), the settings
-         dialog (narrow) or, for a video or a quiz, the main column. -->
-    <DefineFields>
-      <div
-        v-if="lesson"
-        class="space-y-4"
-      >
-        <UFormField
-          label="Title"
-          name="title"
-        >
-          <UInput
-            v-model="form.title"
-            maxlength="120"
-            class="w-full"
-            data-testid="lesson-title"
-          />
-        </UFormField>
-        <template v-if="lesson.type === 'document'">
-          <UFormField
-            label="Description (optional)"
-            name="description"
-            :help="`${form.description.length} / ${LESSON_DESCRIPTION_MAX} · Shown in search results`"
-          >
-            <AutoTextarea
-              v-model="form.description"
-              :rows="2"
-              :maxlength="LESSON_DESCRIPTION_MAX"
-              class="w-full"
-              data-testid="lesson-description"
-            />
-          </UFormField>
-        </template>
-        <UFormField
-          v-if="lesson.type === 'video'"
-          label="YouTube or Vimeo link"
-          name="videoLink"
-          help="Swapping the video keeps every learner's progress."
-        >
-          <UInput
-            v-model="form.videoLink"
-            icon="i-lucide-link"
-            class="w-full"
-          />
-        </UFormField>
-        <DurationInput
-          v-model="form.durationSeconds"
-          :legend="lesson.type === 'video' ? 'Video length' : 'Estimated time'"
-          :compact="lesson.type === 'document'"
-        />
-        <p
-          v-if="lesson.type === 'quiz'"
-          class="text-sm text-muted"
-        >
-          Questions save on their own, below.
-        </p>
-        <AuthorAddress
-          v-if="address"
-          :address="address"
-          label="Lesson address"
-          inline
-        />
-      </div>
-    </DefineFields>
-
-    <DefineFiles>
-      <div
-        v-if="lesson"
-        class="space-y-3"
-      >
-        <h2 class="text-base font-semibold">
-          Files
-        </h2>
-        <div>
-          <div class="flex items-center justify-between gap-2">
-            <h3 class="text-sm font-medium">
-              PDF for learners (optional)
-            </h3>
-            <a
-              v-if="lesson.pdfUrl"
-              :href="lesson.pdfUrl"
-              class="text-sm underline"
-              aria-label="Download the attached PDF"
-            >
-              Download
-            </a>
-          </div>
-          <p class="text-xs text-muted">
-            At most 10 MB. Only signed-in learners get it.
-          </p>
-          <div class="mt-2 flex flex-wrap items-center gap-2">
-            <FilePickButton
-              :label="lesson.pdfUrl ? 'Replace PDF' : 'Attach PDF'"
-              accept="application/pdf"
-              :loading="uploading"
-              @pick="uploadPdf"
-            />
-            <UButton
-              v-if="lesson.pdfUrl"
-              size="sm"
-              variant="ghost"
-              color="error"
-              :disabled="uploading"
-              @click="removePdf"
-            >
-              Remove PDF
-            </UButton>
-          </div>
-        </div>
-        <LessonFileTools
-          :lesson-id="lessonId"
-          :current="importCurrent"
-          :loaded-version="filledVersion"
-          :unsaved="unsaved"
-          :disabled="!bodyEditor?.ready || saving"
-          @load="loadLessonFile"
-        />
-      </div>
-    </DefineFiles>
-
-    <!-- The page's header (this layout has no site header): it stays at the top, so Save is always in reach. -->
-    <header class="sticky top-0 z-40 border-b border-default bg-default">
-      <UContainer class="flex h-14 items-center gap-2">
-        <UButton
-          :to="`/author/courses/${courseId}`"
-          color="neutral"
-          variant="ghost"
-          icon="i-lucide-arrow-left"
-          aria-label="Back to the course"
-          data-testid="lesson-back"
-        />
-        <!-- Hidden on a phone, where only a few letters would fit; the title is in the settings. -->
-        <h1 class="sr-only min-w-0 truncate text-sm font-semibold text-highlighted sm:not-sr-only">
-          {{ lesson ? form.title || "Untitled lesson" : "Edit lesson" }}
-        </h1>
-        <UBadge
-          v-if="lesson"
-          variant="outline"
-          color="neutral"
-          :icon="LESSON_TYPE_ICONS[lesson.type]"
-          class="hidden shrink-0 sm:inline-flex"
-        >
-          {{ lesson.type }}
-        </UBadge>
-        <div class="ml-auto flex shrink-0 items-center gap-2">
-          <span
-            v-if="lesson"
-            class="hidden text-xs text-muted sm:inline"
-            aria-live="polite"
-            data-testid="save-state"
-          >{{ unsaved ? "Unsaved changes" : "All changes saved" }}</span>
-          <!-- The icon buttons touch: their own padding is the space between the icons. -->
-          <div class="flex items-center">
-            <UColorModeButton />
-            <UButton
-              v-if="lesson?.type === 'document'"
-              type="button"
-              color="neutral"
-              variant="ghost"
-              icon="i-lucide-eye"
-              aria-label="Preview as learner"
-              data-testid="preview-toggle"
-              @click="previewOpen = true"
-            />
-            <UButton
-              v-if="lesson?.type === 'document'"
-              type="button"
-              color="neutral"
-              variant="ghost"
-              icon="i-lucide-settings-2"
-              :aria-label="wide && panelOpen ? 'Hide lesson settings' : 'Show lesson settings'"
-              :aria-expanded="settingsShown"
-              data-testid="settings-toggle"
-              @click="toggleSettings"
-            />
-          </div>
-          <UTooltip
-            v-if="lesson"
-            text="Save"
-            :kbds="['meta', 's']"
-          >
-            <UButton
-              type="submit"
-              size="sm"
-              icon="i-lucide-save"
-              label="Save"
-              aria-label="Save lesson"
-              :loading="saving"
-            />
-          </UTooltip>
-        </div>
-      </UContainer>
-    </header>
+    <LessonEditorHeader
+      :course-id="courseId"
+      :lesson="lesson"
+      :title="form.title"
+      :unsaved="unsaved"
+      :saving="saving"
+      :wide="wide"
+      :settings-shown="settingsShown"
+      @preview="previewOpen = true"
+      @toggle-settings="toggleSettings"
+    />
 
     <UContainer
       as="main"
@@ -429,7 +242,11 @@ onMounted(load);
               <h2 class="text-base font-semibold">
                 Details
               </h2>
-              <LessonFields />
+              <LessonSettingsFields
+                :form="form"
+                :lesson="lesson"
+                :address="address"
+              />
             </section>
           </div>
 
@@ -447,10 +264,24 @@ onMounted(load);
               <h2 class="text-base font-semibold">
                 Lesson settings
               </h2>
-              <LessonFields />
+              <LessonSettingsFields
+                :form="form"
+                :lesson="lesson"
+                :address="address"
+              />
             </section>
             <section class="border border-default bg-default p-4">
-              <LessonFiles />
+              <LessonFilesPanel
+                :lesson="lesson"
+                :uploading="uploading"
+                :current="importCurrent"
+                :loaded-version="filledVersion"
+                :unsaved="unsaved"
+                :import-disabled="!bodyEditor?.ready || saving"
+                @upload-pdf="uploadPdf"
+                @remove-pdf="removePdf"
+                @load="loadLessonFile"
+              />
             </section>
           </aside>
         </div>
@@ -466,9 +297,23 @@ onMounted(load);
               class="space-y-6"
               data-testid="lesson-settings-dialog"
             >
-              <LessonFields />
+              <LessonSettingsFields
+                :form="form"
+                :lesson="lesson"
+                :address="address"
+              />
               <USeparator />
-              <LessonFiles />
+              <LessonFilesPanel
+                :lesson="lesson"
+                :uploading="uploading"
+                :current="importCurrent"
+                :loaded-version="filledVersion"
+                :unsaved="unsaved"
+                :import-disabled="!bodyEditor?.ready || saving"
+                @upload-pdf="uploadPdf"
+                @remove-pdf="removePdf"
+                @load="loadLessonFile"
+              />
             </div>
           </template>
         </UModal>
