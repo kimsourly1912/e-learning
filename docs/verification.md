@@ -6,9 +6,10 @@
 | --- | --- |
 | `pnpm lint` | ESLint over the whole repo (Nuxt flat config) |
 | `pnpm typecheck` | `nuxt typecheck` (vue-tsc) for the app |
-| `pnpm check` | `pnpm lint`, `pnpm typecheck` and `pnpm test`: the full local check before a pull request |
+| `pnpm check` | `pnpm lint`, `pnpm typecheck` and `pnpm test`: the whole check on your own machine, for a person who wants it. Sessions don't run it; CI does |
 | `pnpm test` | All Vitest projects, local D1 included |
-| `pnpm test:fast` | Every project but `d1` (about 20 s instead of about 60 s): the default while working |
+| `pnpm test:fast` | Every project but `d1` (about 85 s on 4 cores): once before pushing a server, data, auth or shared-code change |
+| `pnpm test:related <files>` | `vitest related` without `d1`: only the tests that import the files, directly or not (a listed test file runs too) |
 | `pnpm test:d1` | The `d1` project: `server/**/tests/**/*.d1.test.ts`, the same scenarios on local D1 (Miniflare) |
 | `pnpm test:unit` | The `unit` project: `test/unit/**` and `shared/**/tests/**` (docs, architecture, shared helpers) |
 | `pnpm test:server` | The `server` project: `server/**/tests/**` except `*.d1.test.ts` (rules, services, oRPC, auth, batches on SQLite; `batch.test.ts` also on local D1) |
@@ -44,21 +45,32 @@ set yet (owner's decision, Dec 11).
 
 ## While working, and before the pull request
 
-Each check's output stays in the agent's context for the rest of the session, and each full run costs time, so:
+Each check's output stays in the agent's context for the rest of the session, and each run costs time. CI already
+runs lint, typecheck, every test project and e2e on the pull request (0055), so a session checks by risk
+([0069](decisions/0069-session-checks-by-risk.md)), once the change is done, not after every edit:
 
-1. While working, run the tests for what you changed: `pnpm vitest run server/features/<f>` or a single file, and
-   `pnpm test:fast` when a change reaches across features. Lint and typecheck a feature with
-   `pnpm eslint <paths>`; `pnpm typecheck` covers the whole app (about 10 s once warm).
-2. For e2e, build once (`CLOUDFLARE_ENV=staging pnpm build > build.log 2>&1`) and run the one spec you touched:
-   `pnpm test:e2e quiz.spec.ts`. Rebuild only after a change to app or server code.
-3. Once, at a milestone finish: `pnpm check`. Don't run the full `pnpm test:e2e` yourself: CI runs it in shards.
-   In a cloud session don't run e2e at all unless asked: the host Turnstile needs is blocked there. For a small fix,
-   the touched files and `pnpm test:fast`, then push and let CI run the d1 files and e2e.
-4. On a failure, rerun only the failing file, not the whole suite.
+| Change | Run before pushing |
+| --- | --- |
+| UI or copy | `pnpm test:related <changed files> test/unit/ui-standard.test.ts`, `pnpm eslint <changed files>` |
+| Docs only | `pnpm test:related <changed files> test/unit/docs.test.ts` |
+| Server, data, auth, shared code (`shared/`, composables and utils used across features), config or dependencies | `pnpm test:related <changed files>`, `pnpm eslint <changed files>`, then `pnpm test:fast` once |
+
+A change in two rows takes the stronger one. A session doesn't run `pnpm check`, and runs no typecheck for UI, copy or
+docs changes: CI does both.
+
+- `related` follows imports, Nuxt's auto-imports included. It can't see a test that reads source files from disk
+  (`test/unit/`: docs, UI standard, architecture, answer keys, Worker config), so name that file, or rely on `test:fast`.
+- A changed `package.json` or Vite or Vitest config makes `related` run every test, so run `pnpm test:fast` alone.
+- "No test files found" is a pass: nothing imports the file. Say so instead of running more.
+- `test:related` leaves out the `d1` project, which CI runs (with it, one repository file took 167 s instead of 34 s).
+  Run a `*.d1.test.ts` file you edited with `pnpm vitest run <file>`.
+- For e2e, only on your own machine or when asked: build once (`CLOUDFLARE_ENV=staging pnpm build > build.log 2>&1`)
+  and run the one spec you touched: `pnpm test:e2e quiz.spec.ts`. Rebuild only after a change to app or server code.
+  In a cloud session don't run e2e unless asked: the host Turnstile needs is blocked there.
+- On a failure, here or in CI, rerun only the failing file, not the whole suite.
 
 Local D1 files are slow because every query makes a few round trips from Node to workerd (about 10 ms each). They
-run the same scenarios as the SQLite tests, so a pass on SQLite during work and on both before the pull request
-loses nothing.
+run the same scenarios as the SQLite tests; CI runs both before anything can merge.
 
 ## M19 staging checks (the owner)
 
@@ -95,8 +107,9 @@ Local D1 proves the largest import commits in one batch; only staging shows the 
 
 ## Proving a guard
 
-A guard (a constraint, a policy, a version check, a row-count check) is proven only when removing it makes a
-test fail. When you add one:
+A guard that protects security, permissions or data integrity (a policy, an ownership or `userId` scope, a database
+constraint, a version check, a row-count check) is proven only when removing it makes a test fail. Other guards (form
+checks for a nicer message, UI states) need a test, but not this removal run. When you add one that needs it:
 
 1. Write the test that hits the guard.
 2. Remove or weaken the guard and run the test. It must fail.

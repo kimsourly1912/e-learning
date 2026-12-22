@@ -61,7 +61,7 @@ Updated 2026-12-22. [Archive through M11](history.md).
 - **UI:** [design/ui-standard.md](design/ui-standard.md) (Nuxt UI, tokens, 0044), checked by `ui-standard.test`.
 - **Tests and CI:** Vitest projects unit, server (SQLite), d1 (local D1), nuxt (components); Playwright on the built
   staging Worker. CI: parallel jobs (static, fast tests, d1 x3, e2e x4) behind `Check` and `e2e`, on the pull request
-  only (0055); `deploy-staging.yml` runs on the push to main. A guard is proven by removing it once.
+  only (0055); `deploy-staging.yml` runs on the push to main. Sessions check by risk (0069).
 - **Documents (M15, M16):** Markdown lessons ([0046](decisions/0046-markdown-document-lessons.md),
   [0047](decisions/0047-lesson-slugs-lock-once-public.md)) and public readings at `/courses/<course id>/<lesson id>`.
   Detail: [history.md](history.md#m15-m16-and-m18-detail).
