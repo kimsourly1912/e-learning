@@ -2,7 +2,7 @@ import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { flushPromises } from "@vue/test-utils";
 import { describe, expect, it, vi } from "vitest";
 import { COVER_MAX_BYTES } from "#shared/courses";
-import CoverPanel from "~/features/authoring/CoverPanel.vue";
+import CoverPanel from "~/features/authoring/components/CoverPanel.vue";
 
 // A picked cover is checked in the browser with the server's schema: a wrong file is never handed to the page, and the
 // reason shows under the buttons until a good file is picked.

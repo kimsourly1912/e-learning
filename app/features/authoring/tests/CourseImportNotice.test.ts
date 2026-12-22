@@ -3,8 +3,8 @@ import { flushPromises } from "@vue/test-utils";
 import { UApp } from "#components";
 import { beforeEach, describe, expect, it } from "vitest";
 import { defineComponent, h } from "vue";
-import CourseImportNotice from "~/features/authoring/CourseImportNotice.vue";
-import { useImportNotes } from "~/features/authoring/useImportNotice";
+import CourseImportNotice from "~/features/authoring/components/CourseImportNotice.vue";
+import { useImportNotes } from "~/features/authoring/composables/useImportNotice";
 
 // The notes of an import show once on the new draft's page, only for that draft, and say nothing when there is nothing.
 

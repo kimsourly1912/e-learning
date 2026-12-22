@@ -4,7 +4,7 @@ import { ORPCError } from "@orpc/client";
 import { UApp } from "#components";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h, ref } from "vue";
-import CreateApiKeyDialog from "~/features/api-keys/CreateApiKeyDialog.vue";
+import CreateApiKeyDialog from "~/features/api-keys/components/CreateApiKeyDialog.vue";
 
 // The create dialog: the form's defaults and what it sends, the server's refusals in plain words, and above all the
 // shown-once key: it is on the page only while the dialog is open, and every way of closing removes it.

@@ -3,8 +3,8 @@ import { flushPromises } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 import { defineComponent, h, reactive } from "vue";
 import { UForm } from "#components";
-import DurationInput from "~/features/authoring/DurationInput.vue";
-import { lessonFormSchema } from "~/features/authoring/form-schemas";
+import DurationInput from "~/features/authoring/components/DurationInput.vue";
+import { lessonFormSchema } from "~/features/authoring/schemas/form-schemas";
 import type { DOMWrapper } from "@vue/test-utils";
 
 function boxes(wrapper: Awaited<ReturnType<typeof mountSuspended>>) {

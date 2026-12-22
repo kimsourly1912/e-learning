@@ -3,9 +3,9 @@ import { ORPCError } from "@orpc/client";
 import { flushPromises } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AdminApplicationView } from "#shared/contracts/admin";
-import ApplicationList from "~/features/admin/ApplicationList.vue";
-import ApplicationReview from "~/features/admin/ApplicationReview.vue";
-import CategoryAdmin from "~/features/admin/CategoryAdmin.vue";
+import ApplicationList from "~/features/admin/components/ApplicationList.vue";
+import ApplicationReview from "~/features/admin/components/ApplicationReview.vue";
+import CategoryAdmin from "~/features/admin/components/CategoryAdmin.vue";
 
 const rpc = vi.hoisted(() => ({
   admin: { application: { list: vi.fn(), get: vi.fn(), approve: vi.fn(), reject: vi.fn() }, author: { grant: vi.fn() } },

@@ -4,7 +4,7 @@ import { UApp, UFileUpload } from "#components";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h } from "vue";
 import CourseFormatPage from "~/pages/course-format.vue";
-import { manifest } from "~/features/course-format/manifest";
+import { manifest } from "~/features/course-format/utils/manifest";
 
 // The public course format page is built from the manifest the site serves, so it lists every problem code and limit,
 // and its "Check a file" box shows what the public check answers.

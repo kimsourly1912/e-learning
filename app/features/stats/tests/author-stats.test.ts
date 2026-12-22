@@ -1,8 +1,8 @@
 import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { describe, expect, it } from "vitest";
 import type { CourseStats, StatsOverview } from "#shared/contracts/stats";
-import AuthorStatsTable from "~/features/stats/AuthorStatsTable.vue";
-import { passRateLabel } from "~/features/stats/format";
+import AuthorStatsTable from "~/features/stats/components/AuthorStatsTable.vue";
+import { passRateLabel } from "~/features/stats/utils/format";
 
 const zero = { learners: 0, lessonCompletions: 0, passedTries: 0, closedTries: 0, passRatePercent: null, passedLearners: 0 };
 const course = (over: Partial<CourseStats>): CourseStats => ({ courseId: "c1", title: "SQL basics", status: "published", ...zero, ...over });

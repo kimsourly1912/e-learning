@@ -2,10 +2,10 @@ import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { flushPromises } from "@vue/test-utils";
 import { ORPCError } from "@orpc/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import FixCertificateName from "~/features/certificates/FixCertificateName.vue";
-import MyCertificates from "~/features/certificates/MyCertificates.vue";
-import VerifiedCertificate from "~/features/certificates/VerifiedCertificate.vue";
-import { formatIssuedOn } from "~/features/certificates/format";
+import FixCertificateName from "~/features/certificates/components/FixCertificateName.vue";
+import MyCertificates from "~/features/certificates/components/MyCertificates.vue";
+import VerifiedCertificate from "~/features/certificates/components/VerifiedCertificate.vue";
+import { formatIssuedOn } from "~/features/certificates/utils/format";
 
 const rpc = vi.hoisted(() => ({
   certificate: { verify: vi.fn(), fixName: vi.fn(), download: vi.fn(), listMine: vi.fn() },

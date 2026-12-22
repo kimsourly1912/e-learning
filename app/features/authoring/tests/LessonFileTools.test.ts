@@ -3,7 +3,7 @@ import { flushPromises } from "@vue/test-utils";
 import { UApp } from "#components";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h } from "vue";
-import LessonFileTools from "~/features/authoring/LessonFileTools.vue";
+import LessonFileTools from "~/features/authoring/components/LessonFileTools.vue";
 
 // Import .md reads a file, shows what changes, and hands values to the page only when the author confirms. Nothing is
 // sent to the server by the import itself.

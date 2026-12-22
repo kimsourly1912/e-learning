@@ -1,4 +1,4 @@
-import { loadMermaid } from "~/features/documents/load-mermaid";
+import { loadMermaid } from "~/features/documents/utils/load-mermaid";
 
 // Whether a diagram's text can be drawn (M24, decision 0064), for the error line under "Edit diagram". Mermaid's own
 // messages list its grammar's token names, and it counts lines after it has taken out front matter, settings and

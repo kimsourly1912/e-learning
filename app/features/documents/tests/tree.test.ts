@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DocumentTree, DocumentTreeNode } from "#shared/documents";
-import { safeTree } from "~/features/documents/tree";
+import { safeTree } from "~/features/documents/utils/tree";
 
 const tree = (...nodes: DocumentTreeNode[]): DocumentTree => ({ format: 2, nodes });
 

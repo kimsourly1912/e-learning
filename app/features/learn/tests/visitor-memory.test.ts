@@ -1,13 +1,13 @@
 import { ORPCError } from "@orpc/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { carryOverWatchedVideos } from "~/features/learn/carryover";
+import { carryOverWatchedVideos } from "~/features/learn/utils/carryover";
 import {
   closePrompt,
   forgetWatchedVideos,
   isPromptClosed,
   readWatchedVideos,
   rememberWatchedVideo,
-} from "~/features/learn/visitor-memory";
+} from "~/features/learn/utils/visitor-memory";
 
 const carryover = vi.fn();
 vi.mock("~/utils/rpc", async (importOriginal) => ({

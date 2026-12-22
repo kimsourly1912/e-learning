@@ -1,7 +1,7 @@
 import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { describe, expect, it } from "vitest";
 import { AVATAR_IDS } from "#shared/profiles";
-import AvatarPicker from "~/features/profiles/AvatarPicker.vue";
+import AvatarPicker from "~/features/profiles/components/AvatarPicker.vue";
 
 describe("AvatarPicker", () => {
   it("shows every preset avatar and marks the chosen one", async () => {

@@ -2,12 +2,12 @@
 import { NodeViewContent, NodeViewWrapper, nodeViewProps } from "@tiptap/vue-3";
 import type { DropdownMenuItem } from "@nuxt/ui";
 import { CODE_LANGUAGES } from "#shared/documents";
-import LessonMermaid from "~/features/documents/LessonMermaid.vue";
+import LessonMermaid from "~/features/documents/components/LessonMermaid.vue";
 import { problemsOf } from "~/features/documents/editor/block-problems";
 import type { PropChange } from "~/features/documents/editor/block-fields";
 import { checkDiagram } from "~/features/documents/editor/check-diagram";
 import { cursorAfter } from "~/features/documents/editor/cursor-after";
-import { useCopy } from "~/features/documents/use-copy";
+import { useCopy } from "~/features/documents/composables/use-copy";
 import BlockBar from "./BlockBar.vue";
 import BlockFrame from "./BlockFrame.vue";
 import { useCursorInside } from "./use-cursor-inside";

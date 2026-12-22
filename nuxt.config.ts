@@ -13,7 +13,7 @@ export default defineNuxtConfig({
   css: ["~/assets/css/main.css"],
 
   // Before paint: the signed-in class from the browser's hint (decision 0043), so the account links don't jump on load.
-  // Keep the key and class in step with app/features/auth/useSignedIn.ts. The CSP hashes this script like Nuxt's own.
+  // Keep the key and class in step with app/features/auth/composables/useSignedIn.ts. The CSP hashes this script like Nuxt's own.
   app: {
     head: {
       link: [

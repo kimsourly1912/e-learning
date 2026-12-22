@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { authoringErrorMessage, closestFileField, lessonFileProblemMessage } from "~/features/authoring/messages";
+import { authoringErrorMessage, closestFileField, lessonFileProblemMessage } from "~/features/authoring/utils/messages";
 
 describe("closestFileField", () => {
   it("suggests the lesson field an author most likely meant", () => {

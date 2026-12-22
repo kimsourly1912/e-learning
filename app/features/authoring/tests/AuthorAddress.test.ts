@@ -1,8 +1,8 @@
 import { mockNuxtImport, mountSuspended } from "@nuxt/test-utils/runtime";
 import { flushPromises } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import AuthorAddress from "~/features/authoring/AuthorAddress.vue";
-import type { AddressInfo } from "~/features/authoring/address";
+import AuthorAddress from "~/features/authoring/components/AuthorAddress.vue";
+import type { AddressInfo } from "~/features/authoring/utils/address";
 
 // The address of a course or lesson: Copy and Open, and a line saying when a draft's address goes live.
 

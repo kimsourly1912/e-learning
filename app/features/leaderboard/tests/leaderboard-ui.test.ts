@@ -1,10 +1,10 @@
 import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { describe, expect, it } from "vitest";
 import { BADGE_IDS } from "#shared/points";
-import BoardTable from "~/features/leaderboard/BoardTable.vue";
-import MyPoints from "~/features/leaderboard/MyPoints.vue";
-import PlaceCard from "~/features/leaderboard/PlaceCard.vue";
-import { BADGE_INFO, formatWeekStart } from "~/features/leaderboard/badges";
+import BoardTable from "~/features/leaderboard/components/BoardTable.vue";
+import MyPoints from "~/features/leaderboard/components/MyPoints.vue";
+import PlaceCard from "~/features/leaderboard/components/PlaceCard.vue";
+import { BADGE_INFO, formatWeekStart } from "~/features/leaderboard/utils/badges";
 
 const entries = [
   { rank: 1, nickname: "Sok_Dara", avatarId: "owl" as const, points: 40, isMe: false },

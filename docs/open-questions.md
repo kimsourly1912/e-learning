@@ -86,7 +86,7 @@ The owner confirmed all three picks ("Go with the picks"). Recorded in [decision
 The recommendation: on a draft course, the course page and a document lesson show the address with Copy and "This
 address goes live when you publish the course", with no Open. On a draft video or quiz lesson Open goes to the player.
 On a published course Open always works. Recorded in [decision 0054](decisions/0054-addresses-use-row-ids.md); the
-rule is `app/features/authoring/address.ts`.
+rule is `app/features/authoring/utils/address.ts`.
 
 ### May document links point to a heading on the same page? (answered 2026-12-16, M16 part A)
 
