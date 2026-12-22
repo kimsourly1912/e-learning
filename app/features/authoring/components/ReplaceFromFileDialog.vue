@@ -11,10 +11,11 @@ import { useAuthorErrors } from "~/features/authoring/composables/useAuthorError
 // problem by file, like the import dialog, and stays open so a fixed file can be picked. The author has already been
 // asked to confirm by the page. A draft is replaced in place. A course that has left draft (M23) gets the file in its
 // private update, started if none is open: learners see nothing until the author publishes it. `version` is the
-// course's version, which is the open update's while one is open. COURSE_NOT_DRAFT now only happens in a race (the
+// course's version, which is the open update's while one is open, and `updateId` is that update's id (null for the course
+// itself): each update counts its own versions, so both must come from the same course view. COURSE_NOT_DRAFT now only happens in a race (the
 // draft was published in another tab while this was open).
 
-const props = defineProps<{ courseId: string; version: number; draft: boolean }>();
+const props = defineProps<{ courseId: string; version: number; updateId: string | null; draft: boolean }>();
 const open = defineModel<boolean>("open", { required: true });
 const emit = defineEmits<{
   /** The draft was replaced: the page loads the new course. */
@@ -69,7 +70,12 @@ async function submit() {
   failure.value = null;
   conflict.value = false;
   try {
-    const result = await useRpc().course.replaceFromFile({ id: props.courseId, expectedVersion: props.version, file: file.value });
+    const result = await useRpc().course.replaceFromFile({
+      id: props.courseId,
+      expectedVersion: props.version,
+      expectedUpdateId: props.updateId,
+      file: file.value,
+    });
     emit("replaced", result);
     open.value = false;
     reset();

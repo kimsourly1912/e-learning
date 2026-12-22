@@ -220,7 +220,7 @@ describe("course.replaceFromFile over RPC (M22)", () => {
     const { client } = clientFor();
     const { courseId } = await client.course.import({ file: zipFile(sampleZip()) });
     const { version } = await client.course.get({ id: courseId });
-    const result = await client.course.replaceFromFile({ id: courseId, expectedVersion: version, file: zipFile(sampleZip({ ...SAMPLE_MANIFEST, title: "Intro to SQL, again" })) });
+    const result = await client.course.replaceFromFile({ id: courseId, expectedVersion: version, expectedUpdateId: null, file: zipFile(sampleZip({ ...SAMPLE_MANIFEST, title: "Intro to SQL, again" })) });
     expect(result.courseId).toBe(courseId);
     expect(result.version).toBeGreaterThan(version);
     expect(await client.course.get({ id: courseId })).toMatchObject({ title: "Intro to SQL, again", version: result.version, status: "draft" });
@@ -230,8 +230,8 @@ describe("course.replaceFromFile over RPC (M22)", () => {
     const { client } = clientFor();
     const { courseId } = await client.course.import({ file: zipFile(sampleZip()) });
     const { version } = await client.course.get({ id: courseId });
-    const replaced = await client.course.replaceFromFile({ id: courseId, expectedVersion: version, file: zipFile(sampleZip()) });
-    await expect(client.course.replaceFromFile({ id: courseId, expectedVersion: version, file: zipFile(sampleZip()) }))
+    const replaced = await client.course.replaceFromFile({ id: courseId, expectedVersion: version, expectedUpdateId: null, file: zipFile(sampleZip()) });
+    await expect(client.course.replaceFromFile({ id: courseId, expectedVersion: version, expectedUpdateId: null, file: zipFile(sampleZip()) }))
       .rejects.toMatchObject({ code: "VERSION_CONFLICT", status: 409, data: { currentVersion: replaced.version } });
   });
 
@@ -241,16 +241,21 @@ describe("course.replaceFromFile over RPC (M22)", () => {
     const { version } = await client.course.get({ id: courseId });
     const [category] = await db.insert(categories).values({ id: crypto.randomUUID(), slug: "db", name: "DB", createdAt: 1, updatedAt: 1 }).returning();
     await db.update(courses).set({ status: "published", categoryId: category!.id, publishedAt: 1 }).where(eq(courses.id, courseId));
-    const first = await client.course.replaceFromFile({ id: courseId, expectedVersion: version, file: zipFile(sampleZip()) });
+    const first = await client.course.replaceFromFile({ id: courseId, expectedVersion: version, expectedUpdateId: null, file: zipFile(sampleZip()) });
     const view = await client.course.get({ id: courseId });
     expect(view).toMatchObject({ liveVersion: version, version: first.version, update: { version: first.version, baseVersion: version } });
-    await expect(client.course.replaceFromFile({ id: courseId, expectedVersion: version, file: zipFile(sampleZip()) }))
+    const expectedUpdateId = view.update!.id;
+    await expect(client.course.replaceFromFile({ id: courseId, expectedVersion: version, expectedUpdateId, file: zipFile(sampleZip()) }))
       .rejects.toMatchObject({ code: "VERSION_CONFLICT", status: 409, data: { currentVersion: first.version } });
+    // The update's version without its id is refused too; with it, the file goes in.
+    await expect(client.course.replaceFromFile({ id: courseId, expectedVersion: first.version, expectedUpdateId: null, file: zipFile(sampleZip()) }))
+      .rejects.toMatchObject({ code: "VERSION_CONFLICT", status: 409 });
+    await client.course.replaceFromFile({ id: courseId, expectedVersion: first.version, expectedUpdateId, file: zipFile(sampleZip()) });
 
     const learner = { kind: "user", userId: "learner-1", emailVerified: true, isAdmin: false, isAuthor: false } as const;
-    await expect(clientFor({ files: createMemoryFileStore(), actor: learner }).client.course.replaceFromFile({ id: courseId, expectedVersion: version, file: zipFile(sampleZip()) }))
+    await expect(clientFor({ files: createMemoryFileStore(), actor: learner }).client.course.replaceFromFile({ id: courseId, expectedVersion: version, expectedUpdateId: null, file: zipFile(sampleZip()) }))
       .rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(clientFor({ files: createMemoryFileStore(), actor: { kind: "visitor" } }).client.course.replaceFromFile({ id: courseId, expectedVersion: version, file: zipFile(sampleZip()) }))
+    await expect(clientFor({ files: createMemoryFileStore(), actor: { kind: "visitor" } }).client.course.replaceFromFile({ id: courseId, expectedVersion: version, expectedUpdateId: null, file: zipFile(sampleZip()) }))
       .rejects.toMatchObject({ code: "UNAUTHENTICATED" });
   });
 });

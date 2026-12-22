@@ -16,8 +16,8 @@ import type { LessonFormData } from "~/features/authoring/schemas/form-schemas";
 import { useAuthorErrors } from "~/features/authoring/composables/useAuthorErrors";
 
 // The course outline: sections and their lessons. Every change returns the whole course again; the page takes it
-// with `update`. `ownVersionBump` is true when the change was guarded by the course version the page holds (the
-// reorder board), so the page knows the new course version came from this tab.
+// with `update`. `ownVersionBump` is true when the new course version came from this tab's own change. The answer may
+// still hold another tab's work (only the reorder board sends the course version), so the page compares the details.
 // The list itself only adds, renames, opens and removes; every move happens on the reorder board. Changes reach the
 // server one at a time, in click order, and a refused one reloads the outline. The row buttons are the same on a
 // phone.
@@ -43,7 +43,8 @@ const canReorder = computed(() => props.course.sections.length > 1
 const newSection = reactive({ title: "" });
 const newSectionForm = useTemplateRef("newSectionForm");
 const addingSection = ref(props.course.sections.length === 0);
-const renaming = ref<{ id: string; title: string; originalTitle: string; version: number } | null>(null);
+/** The open rename box. `renamedTo` is another tab's title for the section, once a save was refused because of it. */
+const renaming = ref<{ id: string; title: string; originalTitle: string; version: number; renamedTo?: string } | null>(null);
 const adding = ref<{ sectionId: string; type: LessonType; title: string; durationSeconds: number; videoLink: string } | null>(null);
 const newSectionDirty = computed(() => addingSection.value && newSection.title !== "");
 const renameDirty = computed(() => renaming.value?.title !== renaming.value?.originalTitle);
@@ -112,8 +113,8 @@ function run(work: (current: CourseView) => Promise<CourseView>) {
     } finally {
       pending -= 1;
       if (pending === 0) {
-        // In a draft and inside an update every change moves the course version. The answers came from this tab, so the page may take
-        // the version for its next course-level save, unless a reload brought in something this tab didn't see.
+        // In a draft and inside an update every change moves the course version. After this tab's own changes the page may
+        // take the new one for its details form, not after a reload.
         emit("update", confirmed, ownVersions);
         ownVersions = true;
         busy.value = false;
@@ -153,16 +154,31 @@ async function addSection(event: FormSubmitEvent<SectionFormData>) {
   }
 }
 
+/**
+ * This tab's own changes move a section's version too (a reorder), so a rename sends the latest one, but only while the
+ * title is the one the box opened with. Otherwise another tab renamed the section, and the version from then lets the
+ * server refuse (409). The box then stays open and names the newer title, and the next press replaces it.
+ */
 async function saveRename(event: FormSubmitEvent<SectionFormData>) {
-  if (!renaming.value) return;
-  const { id, version } = renaming.value;
+  const rename = renaming.value;
+  if (!rename) return;
+  const { id, originalTitle, version } = rename;
   const title = event.data.title;
-  if (await run((current) => useRpc().section.update({ id, expectedVersion: sectionVersion({
-    current,
-    id,
-    fallback: version,
-  }), title }))) {
+  let sentFrom = confirmed;
+  const saved = await run((current) => {
+    sentFrom = current;
+    const latest = current.sections.find((section) => section.id === id);
+    const expectedVersion = latest?.title === originalTitle ? latest.version : version;
+    return useRpc().section.update({ id, expectedVersion, title });
+  });
+  if (saved) {
     renaming.value = null;
+    return;
+  }
+  // Only after a refusal that loaded the course again, not after a lost connection.
+  const latest = confirmed.sections.find((section) => section.id === id);
+  if (confirmed !== sentFrom && latest && latest.title !== originalTitle) {
+    Object.assign(rename, { originalTitle: latest.title, version: latest.version, renamedTo: latest.title });
   }
 }
 
@@ -296,6 +312,7 @@ async function closeNewSection() {
             <!-- On a phone the field takes its own line and the two small buttons share the next one. -->
             <UFormField
               name="title"
+              :help="renaming.renamedTo ? `Another tab renamed this section to “${renaming.renamedTo}”. Save again to use your title.` : undefined"
               class="min-w-0 sm:flex-1"
             >
               <UInput

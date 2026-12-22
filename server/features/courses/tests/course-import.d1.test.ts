@@ -64,7 +64,7 @@ describe("course import on local D1", () => {
 
     const [section] = await db.select().from(sections).where(eq(sections.courseId, courseId)).all();
     await updateSection({ ...context, input: { id: section!.id, expectedVersion: section!.version, title: "Edited by hand" } });
-    const replaceAt = (expectedVersion: number) => replaceCourseFromFile({ ...context, files: store, bytes: sampleZip(), courseId, expectedVersion });
+    const replaceAt = (expectedVersion: number) => replaceCourseFromFile({ ...context, files: store, bytes: sampleZip(), courseId, expectedVersion, expectedUpdateId: null });
     expect(await errorOf(replaceAt(version))).toMatchObject({ code: "VERSION_CONFLICT", data: { currentVersion: version + 1 } });
     expect((await db.select().from(sections).where(eq(sections.id, section!.id)).get())?.title).toBe("Edited by hand");
 

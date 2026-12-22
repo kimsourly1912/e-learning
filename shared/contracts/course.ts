@@ -153,6 +153,8 @@ export const courseImportOutputSchema = v.object({
 export const courseReplaceFromFileInputSchema = v.strictObject({
   id: idSchema,
   expectedVersion: expectedVersionSchema,
+  /** The open update that version belongs to, null for the course itself: each update counts its own versions. */
+  expectedUpdateId: v.nullable(idSchema),
   file: v.file("Choose a course file (.zip)."),
 });
 

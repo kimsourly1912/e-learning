@@ -41,5 +41,5 @@ Private updates didn't have the bug: triggers move `course_updates.version` on w
   the number they were given, never one they worked out. An import no longer answers 1.
 - `file_version` can be compared with `version` only for a draft or an open update. Publishing moves the live version
   without touching it.
-- A number read from one update can still match a later update of the same course. Allow already checks the update's id
-  (0066); the API and the author page don't yet.
+- A number read from one update can match a later update of the same course, so every replace also names the update: the
+  upload after Allow (0066), the API (0073) and "Replace from file" on the author page.

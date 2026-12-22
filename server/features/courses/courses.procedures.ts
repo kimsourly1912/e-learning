@@ -86,6 +86,7 @@ export const courseProcedures = {
       files: context.files,
       courseId: input.id,
       expectedVersion: input.expectedVersion,
+      expectedUpdateId: input.expectedUpdateId,
       bytes: new Uint8Array(await input.file.arrayBuffer()),
     })),
   publish: os.course.publish.handler(async ({ context, input }) => publishCourse({ ...authorContext(context), input })),

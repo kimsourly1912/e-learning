@@ -657,10 +657,9 @@ export interface ReplaceCourseOptions extends ImportCourseOptions {
   expectedVersion: number;
   /**
    * The private update that version belongs to, null for the course itself (M26). Each update counts
-   * versions from its own start, so a number read from one update could match a later one. The API and the upload after
-   * Allow always send it. Left out (the app's "Replace from file"): only the version is checked.
+   * versions from its own start, so a number read from one update could match a later one.
    */
-  expectedUpdateId?: string | null;
+  expectedUpdateId: string | null;
 }
 
 /**
@@ -693,7 +692,7 @@ async function replaceDraft(options: ReplaceCourseOptions) {
   if (!current) throw courseNotFoundError();
   if (current.status !== "draft") throw courseNotDraftForReplaceError();
   // A draft has no update, so a version that came with an update's id was never this draft's.
-  if (current.version !== expectedVersion || (expectedUpdateId ?? null) !== null) throw versionConflictError(current.version);
+  if (current.version !== expectedVersion || expectedUpdateId !== null) throw versionConflictError(current.version);
 
   const prepared = await prepareCourse({ bytes, courseId });
   if (!prepared.course) throw courseFileInvalidError(limitProblems(prepared.problems));
@@ -834,8 +833,7 @@ async function replaceIntoUpdate(options: ReplaceCourseOptions) {
   if (!live) throw courseNotFoundError();
   const open = await findCourseUpdate({ db, courseId });
   const currentVersion = open ? open.version : live.version;
-  const otherUpdate = expectedUpdateId !== undefined && expectedUpdateId !== (open?.id ?? null);
-  if (currentVersion !== expectedVersion || otherUpdate) throw versionConflictError(currentVersion);
+  if (currentVersion !== expectedVersion || expectedUpdateId !== (open?.id ?? null)) throw versionConflictError(currentVersion);
 
   const base = open ? UPDATE_CONTENT : LIVE_CONTENT;
   const content = await matchableContent({ db, target: base, courseId });

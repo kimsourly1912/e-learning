@@ -140,7 +140,7 @@ export function useCourseActions(editor: CourseEditor) {
     }
   }
 
-  /** Publish or unpublish. Guarded by the course version this tab holds, so the details form may adopt the new one. */
+  /** Publish or unpublish. Guarded by the published course's version, so an open update may hold another tab's work. */
   async function changeStatus(to: "published" | "unpublished") {
     if (!course.value) return;
     if (to === "published" && (hasUnsavedChanges.value || uploading.value || course.value.publishProblems.length > 0)) return;
