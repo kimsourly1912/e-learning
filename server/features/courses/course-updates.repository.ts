@@ -18,11 +18,15 @@ export function findCourseUpdate(options: { db: Db; courseId: string }) {
   return db.select().from(courseUpdates).where(eq(courseUpdates.courseId, courseId)).get();
 }
 
-/** The course ids among these that have an open update (the author's course list). */
-export async function listCourseIdsWithUpdate(options: { db: Db; courseIds: string[] }) {
-  const { db, courseIds } = options;
-  if (courseIds.length === 0) return [];
-  const rows = await db.select({ courseId: courseUpdates.courseId }).from(courseUpdates).where(inArray(courseUpdates.courseId, courseIds)).all();
+/** The ids of this author's courses that have an open update (the author's course list). */
+export async function listCourseIdsWithUpdate(options: { db: Db; ownerId: string }) {
+  const { db, ownerId } = options;
+  const rows = await db
+    .select({ courseId: courseUpdates.courseId })
+    .from(courseUpdates)
+    .innerJoin(courses, eq(courses.id, courseUpdates.courseId))
+    .where(eq(courses.ownerId, ownerId))
+    .all();
   return rows.map((row) => row.courseId);
 }
 

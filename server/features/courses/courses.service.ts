@@ -47,7 +47,7 @@ import { examPoolMinimum } from "#shared/questions";
 export async function listCourses(options: { db: Db; actorId: string }) {
   const { db, actorId } = options;
   const rows = await listCourseRows({ db, ownerId: actorId });
-  const withUpdate = new Set(await listCourseIdsWithUpdate({ db, courseIds: rows.map((row) => row.id) }));
+  const withUpdate = new Set(await listCourseIdsWithUpdate({ db, ownerId: actorId }));
   return rows.map((row) => toCourseSummaryView({ row, hasUpdate: withUpdate.has(row.id) }));
 }
 
