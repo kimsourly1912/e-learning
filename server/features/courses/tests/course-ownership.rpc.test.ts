@@ -240,9 +240,7 @@ async function buildOwn(context: ReturnType<typeof authorContext>) {
   const { sections } = await createSection({ ...context, input: { courseId: course.id, title: "Mine" } });
   const sectionId = sections[0]!.id;
   const quiz = await createLesson({ ...context, input: { type: "quiz", sectionId, title: "Quiz", durationSeconds: 60 } });
-  const examQuestion = await createQuestion({ ...context, input: { pool: "exam", sectionId, question: singleChoice({
-    n: 4,
-  }) } });
+  const examQuestion = await createQuestion({ ...context, input: { pool: "exam", sectionId, question: singleChoice({ n: 4 }) } });
   const { version } = await getCourseView({ ...context, id: course.id });
   return { courseId: course.id, sectionId, quizId: quiz.id, examQuestionId: examQuestion.id, version };
 }

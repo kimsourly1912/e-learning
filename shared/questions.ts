@@ -126,10 +126,7 @@ export const questionInputSchema = v.variant("type", [
     type: v.literal("matching"),
     ...base,
     pairs: v.pipe(
-      v.array(v.strictObject({ left: textSchema({ label: "an item", max: PAIR_TEXT_MAX }), right: textSchema({
-        label: "its match",
-        max: PAIR_TEXT_MAX,
-      }) })),
+      v.array(v.strictObject({ left: textSchema({ label: "an item", max: PAIR_TEXT_MAX }), right: textSchema({ label: "its match", max: PAIR_TEXT_MAX }) })),
       v.minLength(CHOICES_MIN, `Give at least ${CHOICES_MIN} pairs`),
       v.maxLength(CHOICES_MAX, `Give at most ${CHOICES_MAX} pairs`),
       v.check((pairs) => allDifferent(pairs.map((pair) => pair.left)), "Two items on the left read the same"),

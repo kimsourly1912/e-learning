@@ -48,10 +48,7 @@ describe("checkLessonFile", () => {
 
   it("lists at most 50 problems and counts the rest", async () => {
     const body = Array.from({ length: 60 }, (_, index) => `![A chart](images/chart-${index}.png)`).join("\n\n");
-    const result = await checkLessonFile({ text: lessonFile({
-      body,
-      frontMatter: "format: lesson/v1\ntitle: A\nauthor: Sam",
-    }) });
+    const result = await checkLessonFile({ text: lessonFile({ body, frontMatter: "format: lesson/v1\ntitle: A\nauthor: Sam" }) });
     expect(result.ok).toBe(false);
     expect(result.problems).toHaveLength(50);
     expect(result.problems[0]).toEqual({ code: "FIELD_NOT_ALLOWED", element: "front-matter", detail: "author", line: 4 });

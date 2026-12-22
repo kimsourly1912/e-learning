@@ -117,9 +117,7 @@ export async function buildPublishableCourse(input: BuildPublishableCourseOption
   });
   const questionIds: string[] = [];
   for (let n = 1; n <= poolSize; n += 1) {
-    const question = await createQuestion({ ...context, input: { pool: "exam", sectionId: ids.sectionId, question: singleChoice({
-      n,
-    }) } });
+    const question = await createQuestion({ ...context, input: { pool: "exam", sectionId: ids.sectionId, question: singleChoice({ n }) } });
     questionIds.push(question.id);
   }
   const view = await getCourseView({ db, actorId: "author-1", id: ids.courseId });

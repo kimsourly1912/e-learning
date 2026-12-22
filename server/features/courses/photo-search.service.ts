@@ -89,10 +89,7 @@ export async function searchPhotos(options: SearchPhotosOptions): Promise<PhotoS
     const preview = await readPreview({ url: photo.src.tiny, fetchLink }).catch(() => null);
     if (preview === null) return [];
     const photographer = plainLine({ text: photo.photographer, max: 100 }) || "Unknown";
-    return [{ id: photo.id, preview, src: photo.src.large2x, pageUrl: photo.url, photographer, alt: plainLine({
-      text: photo.alt,
-      max: 300,
-    }) }];
+    return [{ id: photo.id, preview, src: photo.src.large2x, pageUrl: photo.url, photographer, alt: plainLine({ text: photo.alt, max: 300 }) }];
   }));
   return { photos: photos.flat(), nextPage: answer.next_page ? input.page + 1 : null };
 }

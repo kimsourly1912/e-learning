@@ -38,9 +38,7 @@ describe("publish rules", () => {
     const refused = await errorOf(publishCourse({ ...context, input: { id: course.courseId, expectedVersion: course.version } }));
     expect(refused).toMatchObject({ code: "COURSE_NOT_READY", status: 409, data: { problems: ["EXAM_POOL_TOO_SMALL"] } });
 
-    await createQuestion({ ...context, input: { pool: "exam", sectionId: course.sectionId, question: singleChoice({
-      n: 20,
-    }) } });
+    await createQuestion({ ...context, input: { pool: "exam", sectionId: course.sectionId, question: singleChoice({ n: 20 }) } });
     const published = await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: course.version } });
     expect(published).toMatchObject({ status: "published", publishedAt: NOW, publishProblems: [] });
     const [event] = await db.select().from(auditEvents).where(eq(auditEvents.action, "course.publish")).all();
@@ -77,10 +75,7 @@ describe("publish rules", () => {
     expect(view.sections[0]?.lessons.find((lesson) => lesson.id === quiz.id)?.questionCount).toBe(0);
     expect(await errorOf(publishCourse({ ...context, input: { id: course.courseId, expectedVersion: view.version } }))).toMatchObject({ code: "COURSE_NOT_READY" });
 
-    await createQuestion({ ...context, input: { pool: "lesson", lessonId: quiz.id, question: singleChoice({
-      n: 1,
-      explanation: "Because.",
-    }) } });
+    await createQuestion({ ...context, input: { pool: "lesson", lessonId: quiz.id, question: singleChoice({ n: 1, explanation: "Because." }) } });
     const ready = await getCourseView({ db, actorId: "author-1", id: course.courseId });
     expect(ready.publishProblems).toEqual([]);
     expect(ready.sections[0]?.lessons.find((lesson) => lesson.id === quiz.id)?.questionCount).toBe(1);
@@ -163,9 +158,7 @@ describe("the exam pool once published (M23: inside an update the rules are free
     expect(await getPublicCourse({ db, id: course.courseId })).toMatchObject({ title: "Intro to SQL" });
     expect((await db.select().from(questions).where(eq(questions.id, course.questionIds[0]!)).get())?.removedAt).toBeNull();
 
-    for (let n = 21; n <= 23; n += 1) await createQuestion({ ...context, input: { pool: "exam", sectionId: course.sectionId, question: singleChoice({
-      n,
-    }) } });
+    for (let n = 21; n <= 23; n += 1) await createQuestion({ ...context, input: { pool: "exam", sectionId: course.sectionId, question: singleChoice({ n }) } });
     const live = await publishUpdate(course.courseId);
     expect(live).toMatchObject({ examQuestionsPerTry: 11, examPoolSize: 22, update: null });
   });
@@ -191,9 +184,7 @@ describe("the exam pool once published (M23: inside an update the rules are free
     expect(events.map((event) => JSON.parse(event.metadataJson))).toContainEqual({ examEnabled: true, update: true });
     expect(await errorOf(publishUpdate(course.courseId))).toMatchObject({ code: "COURSE_NOT_READY" });
 
-    await createQuestion({ ...context, input: { pool: "exam", sectionId: course.sectionId, question: singleChoice({
-      n: 20,
-    }) } });
+    await createQuestion({ ...context, input: { pool: "exam", sectionId: course.sectionId, question: singleChoice({ n: 20 }) } });
     expect(await publishUpdate(course.courseId)).toMatchObject({ examEnabled: true, examPoolSize: 20 });
 
     await startUpdate(course.courseId);

@@ -107,18 +107,12 @@ const deleteColumnItem = () => command({ label: "Delete column", icon: "i-lucide
 const deleteTableItem = () => command({ label: "Delete table", icon: "i-lucide-trash", name: "deleteTable", color: "error" });
 
 function openColumn(column: number) {
-  props.editor.commands.setCellSelection({ anchorCell: cellAt({ row: 0, column }), headCell: cellAt({
-    row: map.value.height - 1,
-    column,
-  }) });
+  props.editor.commands.setCellSelection({ anchorCell: cellAt({ row: 0, column }), headCell: cellAt({ row: map.value.height - 1, column }) });
   items.value = [insertColumnItems(), alignItems(columnAlign(column)), [deleteColumnItem(), deleteTableItem()]];
 }
 
 function openRow(row: number) {
-  props.editor.commands.setCellSelection({ anchorCell: cellAt({ row, column: 0 }), headCell: cellAt({
-    row,
-    column: map.value.width - 1,
-  }) });
+  props.editor.commands.setCellSelection({ anchorCell: cellAt({ row, column: 0 }), headCell: cellAt({ row, column: map.value.width - 1 }) });
   items.value = [rowItems(), [deleteRowItem(), deleteTableItem()]];
 }
 

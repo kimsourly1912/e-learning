@@ -311,11 +311,7 @@ function applyTableStatements(options: { db: Db; pair: ContentPair; courseId: st
   const keys = [...pair.content, ...pair.placement];
   const set: Record<string, SQL> = {};
   for (const key of keys) set[key] = fromUpdate(key);
-  const contentChanged = sql`exists (select 1 from ${update} where ${sameRow} and (${differs({
-    pair,
-    keys: pair.content,
-    other: update,
-  })}))`;
+  const contentChanged = sql`exists (select 1 from ${update} where ${sameRow} and (${differs({ pair, keys: pair.content, other: update })}))`;
   set.version = sql`case when ${contentChanged} then ${liveVersion} + 1 else ${liveVersion} end`;
   set.updatedAt = sql`${now}`;
   const change = db

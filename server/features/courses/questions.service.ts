@@ -252,13 +252,7 @@ export async function createQuestion(options: CreateQuestionOptions) {
       steps: [
         parentStep,
         { statement: insertQuestionStatement({ db, target: target.content, id, courseId, parent, fields, now }) },
-        { statement: auditQuestion({
-          context,
-          action: "question.create",
-          questionId: id,
-          target,
-          metadata: { ...parent, pool: input.pool, type: fields.type },
-        }) },
+        { statement: auditQuestion({ context, action: "question.create", questionId: id, target, metadata: { ...parent, pool: input.pool, type: fields.type } }) },
       ],
     });
   } catch (error) {
@@ -299,13 +293,7 @@ export async function updateQuestion(options: UpdateQuestionOptions) {
   const fields = encode(input.question);
   steps.push(
     { statement: updateQuestionStatement({ db, target: content, id: question.id, expectedVersion: input.expectedVersion, fields, sectionId, now }), expectRows: 1 },
-    { statement: auditQuestion({
-      context,
-      action: "question.update",
-      questionId: question.id,
-      target,
-      metadata: { type: fields.type },
-    }) },
+    { statement: auditQuestion({ context, action: "question.update", questionId: question.id, target, metadata: { type: fields.type } }) },
   );
 
   try {
@@ -375,13 +363,7 @@ export async function removeQuestion(options: RemoveQuestionOptions) {
       now,
       steps: [
         { statement: deleteQuestionStatement({ db, target: target.content, id, expectedVersion }), expectRows: 1 },
-        { statement: auditQuestion({
-          context,
-          action: "question.remove",
-          questionId: id,
-          target,
-          metadata: { mode: "deleted", pool: question.pool },
-        }) },
+        { statement: auditQuestion({ context, action: "question.remove", questionId: id, target, metadata: { mode: "deleted", pool: question.pool } }) },
       ],
     });
   } catch (error) {
@@ -394,13 +376,7 @@ export async function removeQuestion(options: RemoveQuestionOptions) {
         now,
         steps: [
           { statement: softRemoveQuestionStatement({ db, id, expectedVersion, now }), expectRows: 1 },
-          { statement: auditQuestion({
-            context,
-            action: "question.remove",
-            questionId: id,
-            target,
-            metadata: { mode: "removed", pool: question.pool },
-          }) },
+          { statement: auditQuestion({ context, action: "question.remove", questionId: id, target, metadata: { mode: "removed", pool: question.pool } }) },
         ],
       });
     } catch (softError) {

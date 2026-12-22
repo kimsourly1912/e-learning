@@ -99,9 +99,7 @@ describe("lesson quiz questions", () => {
     const { sectionId } = await buildCourse({ db });
     const quiz = await quizLesson({ sectionId });
     const ids: string[] = [];
-    for (const n of [1, 2, 3]) ids.push((await createQuestion({ ...context, input: { pool: "lesson", lessonId: quiz.id, question: singleChoice({
-      n,
-    }) } })).id);
+    for (const n of [1, 2, 3]) ids.push((await createQuestion({ ...context, input: { pool: "lesson", lessonId: quiz.id, question: singleChoice({ n }) } })).id);
     const [a, b, c] = ids as [string, string, string];
 
     const reordered = await reorderQuestions({ ...context, input: { lessonId: quiz.id, expectedVersion: 1, questionIds: [c, a, b] } });
@@ -119,12 +117,8 @@ describe("lesson quiz questions", () => {
     const context = authorContext(db);
     const { sectionId } = await buildCourse({ db });
     const quiz = await quizLesson({ sectionId });
-    const first = await createQuestion({ ...context, input: { pool: "lesson", lessonId: quiz.id, question: singleChoice({
-      n: 1,
-    }) } });
-    const second = await createQuestion({ ...context, input: { pool: "lesson", lessonId: quiz.id, question: singleChoice({
-      n: 2,
-    }) } });
+    const first = await createQuestion({ ...context, input: { pool: "lesson", lessonId: quiz.id, question: singleChoice({ n: 1 }) } });
+    const second = await createQuestion({ ...context, input: { pool: "lesson", lessonId: quiz.id, question: singleChoice({ n: 2 }) } });
 
     await removeQuestion({ ...context, input: { id: first.id, expectedVersion: 1 } });
     expect(await db.select().from(questions).where(eq(questions.id, first.id)).all()).toEqual([]);
@@ -160,10 +154,7 @@ describe("exam pool questions", () => {
     const created = await createQuestion({ ...context, input: { pool: "exam", sectionId, question: singleChoice() } });
     expect(created).toMatchObject({ pool: "exam", sectionId, lessonId: null });
 
-    const explained = await errorOf(createQuestion({ ...context, input: { pool: "exam", sectionId, question: singleChoice({
-      n: 2,
-      explanation: "No.",
-    }) } }));
+    const explained = await errorOf(createQuestion({ ...context, input: { pool: "exam", sectionId, question: singleChoice({ n: 2, explanation: "No." }) } }));
     expect(explained).toMatchObject({ code: "QUESTION_FIELDS_DONT_FIT", status: 400 });
     // An empty explanation is no explanation.
     await createQuestion({ ...context, input: { pool: "exam", sectionId, question: singleChoice({ n: 3, explanation: "" }) } });

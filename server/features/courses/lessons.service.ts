@@ -201,13 +201,7 @@ export async function createLesson(options: CreateLessonOptions) {
             now,
           }),
         },
-        { statement: auditLesson({
-          context,
-          action: "lesson.create",
-          lessonId: id,
-          target,
-          metadata: { sectionId: section.id, type: input.type },
-        }) },
+        { statement: auditLesson({ context, action: "lesson.create", lessonId: id, target, metadata: { sectionId: section.id, type: input.type } }) },
       ],
     });
   } catch (error) {
@@ -366,13 +360,7 @@ export async function moveLesson(options: MoveLessonOptions) {
           statement: updateLessonStatement({ db, target: content, id: lesson.id, expectedVersion: input.expectedVersion, changes: { moveToSectionId: destination.id }, now }),
           expectRows: 1,
         },
-        { statement: auditLesson({
-          context,
-          action: "lesson.move",
-          lessonId: lesson.id,
-          target,
-          metadata: { from: lesson.sectionId, to: destination.id },
-        }) },
+        { statement: auditLesson({ context, action: "lesson.move", lessonId: lesson.id, target, metadata: { from: lesson.sectionId, to: destination.id } }) },
         ...r2.steps,
       ],
     });
@@ -482,13 +470,7 @@ export async function removeLesson(options: RemoveLessonOptions) {
         steps: [
           { statement: softRemoveLessonStatement({ db, id, expectedVersion, now }), expectRows: 1 },
           { statement: softRemoveQuestionsOfLessonStatement({ db, lessonId: id, now }) },
-          { statement: auditLesson({
-            context,
-            action: "lesson.remove",
-            lessonId: id,
-            target,
-            metadata: { mode: "removed" },
-          }) },
+          { statement: auditLesson({ context, action: "lesson.remove", lessonId: id, target, metadata: { mode: "removed" } }) },
           ...trees.steps,
         ],
       });

@@ -220,9 +220,7 @@ export function defineExamTests(getDb: () => Db) {
       change: async () => {
       const withSection = await createSection({ ...context, input: { courseId: course.courseId, title: "Joins" } });
       const joins = withSection.sections.find((section) => section.title === "Joins")!;
-      for (let n = 1; n <= 20; n += 1) await createQuestion({ ...context, input: { pool: "exam", sectionId: joins.id, question: singleChoice({
-        n: 100 + n,
-      }) } });
+      for (let n = 1; n <= 20; n += 1) await createQuestion({ ...context, input: { pool: "exam", sectionId: joins.id, question: singleChoice({ n: 100 + n }) } });
     },
     });
 
@@ -358,9 +356,7 @@ export function defineExamTests(getDb: () => Db) {
       db,
       courseId: course.courseId,
       change: async () => {
-      await createQuestion({ ...context, input: { pool: "exam", sectionId: course.sectionId, question: singleChoice({
-        n: 99,
-      }) } });
+      await createQuestion({ ...context, input: { pool: "exam", sectionId: course.sectionId, question: singleChoice({ n: 99 }) } });
       const first = await getQuestion({ db, actorId: "author-1", id: copies[0]!.questionId });
       await updateQuestion({
         ...context,

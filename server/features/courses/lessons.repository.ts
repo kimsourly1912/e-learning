@@ -216,10 +216,7 @@ export function updateLessonStatement(options: UpdateLessonOptions) {
   const { db, target, id, expectedVersion, changes, now } = options;
   const table = target.lessons;
   const { moveToSectionId, ...fields } = changes;
-  const move = moveToSectionId === undefined ? {} : { sectionId: moveToSectionId, sortOrder: nextSortOrder({
-    target,
-    sectionId: moveToSectionId,
-  }) };
+  const move = moveToSectionId === undefined ? {} : { sectionId: moveToSectionId, sortOrder: nextSortOrder({ target, sectionId: moveToSectionId }) };
   const slug = fields.title === undefined ? {} : { slug: hiddenSlugFromTitle({ title: fields.title, fallback: "lesson" }) };
   return db
     .update(table)

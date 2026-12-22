@@ -91,10 +91,7 @@ interface ToSubmitAnswersOptions {
 /** One entry per question, with the version it was read at, in quiz order. */
 export function toSubmitAnswers(options: ToSubmitAnswersOptions): QuizSubmitInput["answers"] {
   const { questions, draft } = options;
-  return questions.map((question) => ({ questionId: question.id, version: question.version, answer: toAnswer({
-    question,
-    entry: draft[question.id],
-  }) }));
+  return questions.map((question) => ({ questionId: question.id, version: question.version, answer: toAnswer({ question, entry: draft[question.id] }) }));
 }
 
 interface UnansweredCountOptions {

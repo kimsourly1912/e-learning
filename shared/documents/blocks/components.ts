@@ -32,10 +32,7 @@ export const COMPONENT_BLOCKS: readonly DocumentBlock[] = [
     kind: "component",
     elements: [
       { tag: "tabs", node: "tabs", children: ["tabs-item"], noText: true },
-      { tag: "tabs-item", node: "tabsItem", parents: ["tabs"], required: ["label"], props: { label: textProp({
-        label: "Tab label",
-        max: 40,
-      }) } },
+      { tag: "tabs-item", node: "tabsItem", parents: ["tabs"], required: ["label"], props: { label: textProp({ label: "Tab label", max: 40 }) } },
     ],
     insert: {
       group: "layout",

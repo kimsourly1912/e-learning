@@ -37,11 +37,7 @@ async function imageInDocument(options: { saved: boolean }) {
     db,
     courseId: course.courseId,
     change: async () => {
-    ({ src } = await uploadLessonImage({ ...context, files: store, input: { id: course.documentId, file: fileOf({
-      bytes: PNG_BYTES,
-      name: "a.png",
-      type: "image/png",
-    }) } }));
+    ({ src } = await uploadLessonImage({ ...context, files: store, input: { id: course.documentId, file: fileOf({ bytes: PNG_BYTES, name: "a.png", type: "image/png" }) } }));
     if (options.saved) {
       const lesson = await getLesson({ db, actorId: "author-1", id: course.documentId });
       await updateLesson({

@@ -322,9 +322,7 @@ function shown(options: ShownOptions) {
 
 type Raw = Record<string, unknown>;
 const isObject = (value: unknown): value is Raw => typeof value === "object" && value !== null && !Array.isArray(value);
-const titled = (label: string, title: unknown) => (typeof title === "string" && title.trim() !== "" ? `${label} “${shown({
-  value: title.trim(),
-})}”` : label);
+const titled = (label: string, title: unknown) => (typeof title === "string" && title.trim() !== "" ? `${label} “${shown({ value: title.trim() })}”` : label);
 
 /** Where a course.json path points, by number and title: "Section 2 “Basics”, lesson 3 “Select”, question 2". */
 export function placeOf(options: { path: readonly (string | number)[]; manifest: unknown }) {

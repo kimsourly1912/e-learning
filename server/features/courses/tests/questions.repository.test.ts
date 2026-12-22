@@ -60,9 +60,7 @@ describe("publish guards in SQL", () => {
   it("publish changes no row with 19 pool questions at 10 per try, and one row at 20", async () => {
     const course = await buildPublishableCourse({ db, poolSize: 19 });
     expect(await changesNothing(publishCourseStatement({ db, id: course.courseId, expectedVersion: course.version, now: NOW }))).toBe(true);
-    await createQuestion({ ...authorContext(db), input: { pool: "exam", sectionId: course.sectionId, question: singleChoice({
-      n: 20,
-    }) } });
+    await createQuestion({ ...authorContext(db), input: { pool: "exam", sectionId: course.sectionId, question: singleChoice({ n: 20 }) } });
     expect(await changesNothing(publishCourseStatement({ db, id: course.courseId, expectedVersion: course.version, now: NOW }))).toBe(false);
   });
 
@@ -87,9 +85,7 @@ describe("publish guards in SQL", () => {
   it("publish doesn't count exam questions whose section was removed", async () => {
     const course = await buildPublishableCourse({ db });
     const withSecond = await createSection({ ...authorContext(db), input: { courseId: course.courseId, title: "Second" } });
-    await createQuestion({ ...authorContext(db), input: { pool: "exam", sectionId: withSecond.sections[1]!.id, question: singleChoice({
-      n: 99,
-    }) } });
+    await createQuestion({ ...authorContext(db), input: { pool: "exam", sectionId: withSecond.sections[1]!.id, question: singleChoice({ n: 99 }) } });
     // Only the section row is marked removed (by hand), so only the join keeps its 20 questions out.
     await db.run(sql`update sections set removed_at = ${NOW} where id = ${course.sectionId}`);
     expect(await changesNothing(publishCourseStatement({ db, id: course.courseId, expectedVersion: course.version, now: NOW }))).toBe(true);
@@ -127,9 +123,7 @@ describe("publish guards in SQL", () => {
     expect(await turn(true)).toBe(true);
     // A course that has left draft takes edits only through an update (M23); the live row is added as a draft.
     await setStatus({ courseId: course.courseId, status: "draft" });
-    await createQuestion({ ...authorContext(db), input: { pool: "exam", sectionId: course.sectionId, question: singleChoice({
-      n: 20,
-    }) } });
+    await createQuestion({ ...authorContext(db), input: { pool: "exam", sectionId: course.sectionId, question: singleChoice({ n: 20 }) } });
     await setStatus({ courseId: course.courseId, status: "published" });
     expect(await turn(true)).toBe(false);
     await db.run(sql`update questions set removed_at = ${NOW} where course_id = ${course.courseId}`);
@@ -153,9 +147,7 @@ describe("exam pool guards in SQL", () => {
     expect(await changesNothing(deleteQuestionStatement({ target: LIVE_CONTENT, db, id: first, expectedVersion: 1 }))).toBe(true);
 
     await setStatus({ courseId: course.courseId, status: "draft" });
-    await createQuestion({ ...authorContext(db), input: { pool: "exam", sectionId: course.sectionId, question: singleChoice({
-      n: 21,
-    }) } });
+    await createQuestion({ ...authorContext(db), input: { pool: "exam", sectionId: course.sectionId, question: singleChoice({ n: 21 }) } });
     await setStatus({ courseId: course.courseId, status: "unpublished" });
     expect(await changesNothing(softRemoveQuestionStatement({ db, id: first, expectedVersion: 1, now: NOW }))).toBe(false);
   });

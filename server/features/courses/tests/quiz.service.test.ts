@@ -95,9 +95,7 @@ describe("quiz size", () => {
   it(`a quiz holds at most ${QUIZ_QUESTIONS_MAX} questions`, async () => {
     const context = authorContext(db);
     const lesson = await createLesson({ ...context, input: { type: "quiz", sectionId, title: "Big", durationSeconds: 60 } });
-    for (let n = 1; n <= QUIZ_QUESTIONS_MAX; n += 1) await createQuestion({ ...context, input: { pool: "lesson", lessonId: lesson.id, question: singleChoice({
-      n,
-    }) } });
+    for (let n = 1; n <= QUIZ_QUESTIONS_MAX; n += 1) await createQuestion({ ...context, input: { pool: "lesson", lessonId: lesson.id, question: singleChoice({ n }) } });
     expect(await errorOf(createQuestion({ ...context, input: { pool: "lesson", lessonId: lesson.id, question: singleChoice({
       n: 0,
     }) } }))).toMatchObject({ code: "QUIZ_FULL", status: 409 });

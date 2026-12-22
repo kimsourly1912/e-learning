@@ -154,11 +154,7 @@ describe("editing lessons", () => {
     expect(body(treeKey(3))).toBe(first);
     await updateLesson({ ...context, files: store, input: { id: documentId, expectedVersion: 3, title: "Renamed", durationSeconds: 600, description: "New" } });
     expect(body(treeKey(4))).toBe(first);
-    await uploadLessonPdf({ ...context, files: store, input: { id: documentId, expectedVersion: 4, file: fileOf({
-      bytes: PDF_BYTES,
-      name: "a.pdf",
-      type: "application/pdf",
-    }) } });
+    await uploadLessonPdf({ ...context, files: store, input: { id: documentId, expectedVersion: 4, file: fileOf({ bytes: PDF_BYTES, name: "a.pdf", type: "application/pdf" }) } });
     expect(body(treeKey(5))).toBe(first);
     await removeLessonPdf({ ...context, files: store, input: { id: documentId, expectedVersion: 5 } });
     expect(body(treeKey(6))).toBe(first);
@@ -231,11 +227,7 @@ describe("removing lessons", () => {
     const context = authorContext(db);
     const { courseId, documentId } = await buildCourse({ db });
     const { store, files } = createMemoryFileStore();
-    await uploadLessonPdf({ ...context, files: store, input: { id: documentId, expectedVersion: 1, file: fileOf({
-      bytes: PDF_BYTES,
-      name: "a.pdf",
-      type: "application/pdf",
-    }) } });
+    await uploadLessonPdf({ ...context, files: store, input: { id: documentId, expectedVersion: 1, file: fileOf({ bytes: PDF_BYTES, name: "a.pdf", type: "application/pdf" }) } });
     const view = await removeLesson({ ...context, input: { id: documentId, expectedVersion: 2 } });
     expect(view.sections[0]?.lessons.map((lesson) => lesson.title)).toEqual(["Welcome"]);
     expect(await db.select().from(lessons).where(eq(lessons.id, documentId)).all()).toHaveLength(0);
@@ -283,11 +275,7 @@ describe("lesson files", () => {
     const context = authorContext(db);
     const { documentId, videoId } = await buildCourse({ db });
     const { store } = createMemoryFileStore();
-    const { src } = await uploadLessonImage({ ...context, files: store, input: { id: documentId, file: fileOf({
-      bytes: PNG_BYTES,
-      name: "a.png",
-      type: "image/png",
-    }) } });
+    const { src } = await uploadLessonImage({ ...context, files: store, input: { id: documentId, file: fileOf({ bytes: PNG_BYTES, name: "a.png", type: "image/png" }) } });
     expect(src).toMatch(new RegExp(`^/files/lesson-images/${documentId}/[0-9a-f-]{36}\\.png$`));
 
     const refused = await errorOf(updateLesson({
@@ -309,16 +297,8 @@ describe("lesson files", () => {
     const context = authorContext(db);
     const { documentId } = await buildCourse({ db });
     const { store } = createMemoryFileStore();
-    const first = await uploadLessonImage({ ...context, files: store, input: { id: documentId, file: fileOf({
-      bytes: PNG_BYTES,
-      name: "a.png",
-      type: "image/png",
-    }) } });
-    const second = await uploadLessonImage({ ...context, files: store, input: { id: documentId, file: fileOf({
-      bytes: PNG_BYTES,
-      name: "b.png",
-      type: "image/png",
-    }) } });
+    const first = await uploadLessonImage({ ...context, files: store, input: { id: documentId, file: fileOf({ bytes: PNG_BYTES, name: "a.png", type: "image/png" }) } });
+    const second = await uploadLessonImage({ ...context, files: store, input: { id: documentId, file: fileOf({ bytes: PNG_BYTES, name: "b.png", type: "image/png" }) } });
     const image = (src: string) => `![An image](${src})`;
     const save = (expectedVersion: number, content: string[]) =>
       updateLesson({ ...context, files: store, input: { id: documentId, expectedVersion, title: "Reading", durationSeconds: 600, documentBody: content.join("\n\n") } });
@@ -340,16 +320,8 @@ describe("lesson files", () => {
     const context = authorContext(db);
     const { documentId } = await buildCourse({ db });
     const { store, files } = createMemoryFileStore();
-    const kept = await uploadLessonImage({ ...context, files: store, input: { id: documentId, file: fileOf({
-      bytes: PNG_BYTES,
-      name: "a.png",
-      type: "image/png",
-    }) } });
-    const swept = await uploadLessonImage({ ...context, files: store, input: { id: documentId, file: fileOf({
-      bytes: PNG_BYTES,
-      name: "b.png",
-      type: "image/png",
-    }) } });
+    const kept = await uploadLessonImage({ ...context, files: store, input: { id: documentId, file: fileOf({ bytes: PNG_BYTES, name: "a.png", type: "image/png" }) } });
+    const swept = await uploadLessonImage({ ...context, files: store, input: { id: documentId, file: fileOf({ bytes: PNG_BYTES, name: "b.png", type: "image/png" }) } });
     const image = (src: string) => `![An image](${src})`;
     const save = (expectedVersion: number, content: string[]) =>
       updateLesson({ ...context, files: store, input: { id: documentId, expectedVersion, title: "Reading", durationSeconds: 600, documentBody: content.join("\n\n") } });
