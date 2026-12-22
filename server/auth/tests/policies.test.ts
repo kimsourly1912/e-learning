@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Actor, ApiKeyActor } from "#server/auth/actor";
-import { admin, anyone, author, authorApplicant, keyScope, POLICIES, signedIn, verifiedLearner } from "#server/auth/policies";
+import type { Actor, ApiKeyActor, DeviceActor } from "#server/auth/actor";
+import { admin, anyone, author, authorApplicant, deviceUpload, keyScope, POLICIES, signedIn, verifiedLearner } from "#server/auth/policies";
 
 const visitor: Actor = { kind: "visitor" };
 const unverified: Actor = { kind: "user", userId: "u1", emailVerified: false, isAdmin: false, isAuthor: false };
@@ -73,6 +73,23 @@ describe("API key actors (M22, decision 0058)", () => {
     const anyoneNames = Object.entries(POLICIES).filter(([, check]) => check === anyone).map(([name]) => name);
     expect(allowed.sort()).toEqual(anyoneNames.sort());
     // And a key never reaches those either: /rpc builds its actor from the session only (auth tests).
+  });
+});
+
+describe("device upload actors (M26, decision 0066)", () => {
+  const upload: DeviceActor = { kind: "device", userId: "u3", grantId: "g1", isAuthor: true, target: null };
+
+  it("deviceUpload allows only an upload whose approver is still an author; no session and no key passes", () => {
+    const key: ApiKeyActor = { kind: "apiKey", userId: "u3", keyId: "k1", scopes: ["course:import", "course:replace"], isAuthor: true };
+    expect([upload, { ...upload, isAuthor: false }].map(deviceUpload)).toEqual(["allow", "forbidden"]);
+    expect([visitor, learner, owner, siteAdmin, key].map(deviceUpload)).toEqual(Array.from({ length: 5 }, () => "unauthenticated"));
+    expect(POLICIES["api.course.upload"]).toBe(deviceUpload);
+  });
+
+  it("every other policy refuses an upload actor, except the anyone ones", () => {
+    const allowed = Object.entries(POLICIES).filter(([, check]) => check(upload) === "allow").map(([name]) => name);
+    const anyoneNames = Object.entries(POLICIES).filter(([, check]) => check === anyone).map(([name]) => name);
+    expect(allowed.sort()).toEqual([...anyoneNames, "api.course.upload"].sort());
   });
 });
 

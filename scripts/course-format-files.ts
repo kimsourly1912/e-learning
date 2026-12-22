@@ -98,7 +98,7 @@ function manifest(options: { siteUrl: string; limits: CheckLimits }) {
 }
 
 /** An example quiz question of every type, as course.json holds them. */
-const EXAMPLE_QUIZ = [
+export const EXAMPLE_QUIZ = [
   { type: "single", prompt: "Which keyword reads rows from a table?", choices: [{ text: "SELECT", correct: true }, { text: "DELETE", correct: false }, { text: "DROP", correct: false }], explanation: "SELECT only reads; it never changes data." },
   { type: "multi", prompt: "Which of these filter or sort rows?", choices: [{ text: "WHERE", correct: true }, { text: "ORDER BY", correct: true }, { text: "CREATE", correct: false }] },
   { type: "true_false", prompt: "SELECT changes the data in a table.", correct: false, explanation: "SELECT reads; UPDATE changes." },

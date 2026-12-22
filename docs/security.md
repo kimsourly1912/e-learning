@@ -12,7 +12,8 @@ what that code must do. Product rules come from [spec.md](spec.md); tables from
 | Learner | Any account | A Better Auth session |
 | Author | An approved learner (M27) | `user.author_status = 'active'` |
 | Admin | The site's owner | `user.is_admin = 1` |
-| Author's agent | An API key the author made (M22) | `Authorization: Bearer el_...` on the two `/api/v1/courses/*` routes only; see [API keys](#api-keys) |
+| Author's agent | An API key the author made (M22) | `Authorization: Bearer el_...` on `/api/v1/courses/import` and `/replace` only; see [API keys](#api-keys) |
+| An AI an author allowed | One upload token (M26) | `Authorization: Bearer elu_...` on `/api/v1/courses/upload` only; see [Approve first, then upload](#approve-first-then-upload) |
 
 Both flags are Better Auth fields with `input: false`, so sign-up and profile updates can't set them, and the server reads
 them from the session's user row on every request. A missing flag counts as "not". The client never sends a role.
@@ -160,6 +161,30 @@ For course import by an AI agent (M22, [decision 0058](decisions/0058-api-keys-f
   overwrite drafts and write private updates the author still has to review and publish (or discard). The skill (`public/course-format/SKILL.md`) tells agents to read the key from `ELEARNING_API_KEY`
   and never write it anywhere.
 
+## Approve first, then upload
+
+For an AI that has no key (M26, [decision 0066](decisions/0066-approve-first-then-upload.md)). It asks for a code, an author
+allows it, and it gets a token that saves one draft.
+
+- **Nothing is accepted before Allow.** `POST /api/v1/device/code` and `/device/token` need no account (`api.device.code` and
+  `api.device.token`, `anyone`): they save no course and give no token until an author approved. Neither reads a cookie.
+- **Who may allow:** an active author, with the normal session (`deviceGrant.lookup`, `.approve`, `.deny`, policy `author`), into a
+  new draft or a course they own (404 otherwise) at the version they saw (409 otherwise). Unknown, expired and already decided
+  codes answer the same 404 `DEVICE_CODE_NOT_FOUND`, and each user has 10 calls a minute, so codes can't be guessed.
+- **What a token can do:** save that one course once, within 15 minutes. It is never a session: it makes a `DeviceActor`, which
+  every policy refuses but `api.course.upload` (`deviceUpload`) and the `anyone` ones; a test walks the list. It can't
+  publish, delete, read, or write learners' live content: a live course gets its private update.
+- **Checked at upload:** the token (one 401 `UPLOAD_TOKEN_INVALID` for missing, wrong, used and expired), then the approver's user
+  row (403 when no longer an active author), then the course file's own checks, then the owner (403) and the version (409,
+  without the current one). The token is used up and the author checked again inside the batch that saves.
+- **Storage:** SHA-256 hashes of the device code and the token, and an HMAC of the IP. The secrets are answered once and are never
+  in a log or audit row; those name the grant's id (`via: "device"`).
+- **JSON uploads** are packed into a course file and checked as one. Their picture links follow the image link rules (https,
+  public addresses only, no cookies; [decision 0061](decisions/0061-pictures-from-a-file-or-a-link.md)) and are opened only
+  with a valid token and after the course passed.
+- **Phishing:** someone could send an author their own code. An allowed code can at most add a draft only that author sees, or
+  overwrite the draft or private update the author picked. The Allow page says to allow only a code their own AI showed them.
+
 ## Data the client must never get
 
 - Correct answers (`answer_key_json`) before a quiz or exam is submitted; for lesson quizzes and exam tries, never
@@ -179,9 +204,9 @@ Worker middleware runs in file order (`server/middleware/`):
 | --- | --- |
 | `00.request-id` | A fresh UUID v7 per request, returned as `x-request-id`; a client-sent id is ignored |
 | `05.security-headers` | `nosniff`, `Referrer-Policy`, `X-Frame-Options: DENY`, `COOP`, `Permissions-Policy`, HSTS (not in dev), `default-src 'none'` CSP for non-HTML, `Cache-Control: private, no-store` on `/rpc` |
-| `10.origin-check` | POST, PUT, PATCH and DELETE must carry an `Origin` whose host is the request's host, else 403 (CSRF guard). No `Origin` is refused too. Exceptions by exact path (`ORIGIN_EXEMPT_POSTS`): `POST /api/lesson-format/v1/check` and `POST /api/course-format/v1/check`, which store nothing and read no cookie ([decisions 0052](decisions/0052-public-lesson-format-v1.md) and [0056](decisions/0056-course-file-v1-and-draft-import.md)), and `POST /api/v1/courses/import` and `/replace`, which read only an API key from `Authorization` ([decision 0058](decisions/0058-api-keys-for-course-import.md)) |
+| `10.origin-check` | POST, PUT, PATCH and DELETE must carry an `Origin` whose host is the request's host, else 403 (CSRF guard). No `Origin` is refused too. Exceptions by exact path (`ORIGIN_EXEMPT_POSTS`): `POST /api/lesson-format/v1/check` and `POST /api/course-format/v1/check`, which store nothing and read no cookie ([decisions 0052](decisions/0052-public-lesson-format-v1.md) and [0056](decisions/0056-course-file-v1-and-draft-import.md)), and `POST /api/v1/courses/import` and `/replace`, which read only an API key from `Authorization` ([decision 0058](decisions/0058-api-keys-for-course-import.md)), and `POST /api/v1/device/code`, `/api/v1/device/token` and `/api/v1/courses/upload`, which read no cookie either ([decision 0066](decisions/0066-approve-first-then-upload.md)) |
 | `15.actor` | `/rpc/*`: reads the session cookie into the actor once (used by the rate limit and every procedure) |
-| `20.rate-limit` | `/rpc/*`: 300 requests per 60 s per user when signed in, else per client IP (`RATE_LIMIT_RPC`). Generous because Cambodian mobile carriers share one IP among many people. `quiz.submit` also counts against 10 per 60 s per learner (`RATE_LIMIT_QUIZ`), because every try is stored (M9). `exam.saveAnswer` also counts against 60 per 60 s per learner (`RATE_LIMIT_EXAM`, [decision 0030](decisions/0030-exam-answer-saves-have-a-per-learner-limit.md)). `report.create` also counts against 5 per 60 s per learner (`RATE_LIMIT_REPORT`, M12). Password and email auth endpoints (sign-in, sign-up, password reset, resend verification): 20 per 60 s per client IP (`RATE_LIMIT_AUTH`). The public lesson format check: 20 per 60 s per client IP (`RATE_LIMIT_FORMAT`, M18). The public course format check: 5 per 60 s per client IP (`RATE_LIMIT_COURSE_FORMAT`, M19). The course import API: 20 per 60 s per client IP on both paths (`RATE_LIMIT_API`, M22). Else 429 |
+| `20.rate-limit` | `/rpc/*`: 300 requests per 60 s per user when signed in, else per client IP (`RATE_LIMIT_RPC`). Generous because Cambodian mobile carriers share one IP among many people. `quiz.submit` also counts against 10 per 60 s per learner (`RATE_LIMIT_QUIZ`), because every try is stored (M9). `exam.saveAnswer` also counts against 60 per 60 s per learner (`RATE_LIMIT_EXAM`, [decision 0030](decisions/0030-exam-answer-saves-have-a-per-learner-limit.md)). `report.create` also counts against 5 per 60 s per learner (`RATE_LIMIT_REPORT`, M12). Password and email auth endpoints (sign-in, sign-up, password reset, resend verification): 20 per 60 s per client IP (`RATE_LIMIT_AUTH`). The public lesson format check: 20 per 60 s per client IP (`RATE_LIMIT_FORMAT`, M18). The public course format check: 5 per 60 s per client IP (`RATE_LIMIT_COURSE_FORMAT`, M19). The course import API: 20 per 60 s per client IP on both paths (`RATE_LIMIT_API`, M22), shared with the device upload. Device codes: 5 per 60 s per client IP (`RATE_LIMIT_DEVICE`, M26); polls: 300 per 60 s per client IP, counted apart in `RATE_LIMIT_RPC`. `deviceGrant.*` also counts against 10 per 60 s per user (`RATE_LIMIT_DEVICE_APPROVE`). Else 429 |
 
 - Under `nuxt dev` there are no bindings and nothing is limited.
 - `RATE_LIMIT_RPC` missing or failing: logged, and calls pass, so one limiter error can't break every API call.
@@ -189,7 +214,8 @@ Worker middleware runs in file order (`server/middleware/`):
 - `RATE_LIMIT_AUTH` missing or failing: auth requests are refused with 503 `UNAVAILABLE`; there the limit is
   the protection. `RATE_LIMIT_FORMAT` and `RATE_LIMIT_COURSE_FORMAT` the same: the format checks need no account, so the limit is
   their only cost guard. `RATE_LIMIT_API` the same: it runs before the key is looked up.
-- CI checks the built Worker config keeps all eight limiters, `DB`, `EMAIL` and the crons
+  `RATE_LIMIT_DEVICE`, `RATE_LIMIT_DEVICE_APPROVE` and the poll's use of `RATE_LIMIT_RPC` the same (M26).
+- CI checks the built Worker config keeps all eleven limiters, `DB`, `EMAIL` and the crons
   (`scripts/check-worker-config.ts`).
 
 ## Errors
@@ -272,7 +298,7 @@ session signed in within the last 24 hours (403 `REAUTH_REQUIRED`) and refuses a
 guard in the delete statement) and an author who owns a course that has left draft (403 `AUTHOR_HAS_COURSES`; the
 `restrict` key on `courses.owner_id` is the final guard). An author's drafts and their files go in the same batch (M27). The same batch drops every outbox email to the address and takes the id out of older
 audit rows; the sessions end with the user row (no cookie cache). The daily cleanup job deletes expired sessions and
-verification tokens, old outbox rows, cached PDFs whose certificate is gone and uploads no saved row points at after 7
+verification tokens, old outbox rows, device grants a day after they ended (M26), cached PDFs whose certificate is gone and uploads no saved row points at after 7
 days ([decision 0036](decisions/0036-account-deletion-cleanup-and-stats.md)). Nightly backups are kept 30 days, so a deleted account is gone from backups
 within 30 days ([decision 0008](decisions/0008-backups-kept-30-days.md)), even while backups are failing. Backups are
 encrypted for the owner's offline key, in a bucket only the backup Worker can reach

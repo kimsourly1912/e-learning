@@ -5,6 +5,7 @@ export * from "./audit";
 export * from "./auth";
 export * from "./authors";
 export * from "./courses";
+export * from "./device-grants";
 export * from "./jobs";
 export * from "./outbox";
 export * from "./points";

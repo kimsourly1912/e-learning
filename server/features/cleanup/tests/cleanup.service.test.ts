@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { session, verification } from "#server/db/schema/auth";
 import { courses, lessons } from "#server/db/schema/courses";
+import { deviceGrants } from "#server/db/schema/device-grants";
 import { outboxMessages } from "#server/db/schema/outbox";
 import { issueCertificate, T0 } from "#server/features/certificates/tests/fixtures";
 import { runDailyCleanup } from "#server/features/cleanup";
@@ -92,6 +93,23 @@ describe("daily cleanup", () => {
 
     await runDailyCleanup({ db, files: createMemoryFileStore().store, now: NOW });
     expect(await ids(db.select({ id: outboxMessages.id }).from(outboxMessages).all())).toEqual(["dead-recent", "pending-old", "sent-recent"]);
+  });
+
+  it("deletes device grants a day after their token, or a code never collected, expired (M26)", async () => {
+    await insertTestUser({ db, id: "cleanup-user" });
+    const grant = (id: string) => ({ id, deviceCodeHash: `hash-${id}`, userCode: "BCDFGHJK", createdIpHash: "ip", createdAt: T0 });
+    const approved = { approvedBy: "cleanup-user", codeExpiresAt: NOW - 3 * DAY };
+    await db.insert(deviceGrants).values([
+      { ...grant("waiting"), status: "pending", codeExpiresAt: NOW + 1 },
+      { ...grant("denied-recent"), status: "denied", codeExpiresAt: NOW - DAY + 1 },
+      { ...grant("denied-old"), status: "denied", codeExpiresAt: NOW - DAY },
+      { ...grant("expired-old"), status: "expired", codeExpiresAt: NOW - DAY },
+      { ...grant("used-recent"), ...approved, status: "used", uploadTokenHash: "t1", tokenExpiresAt: NOW - DAY + 1 },
+      { ...grant("used-old"), ...approved, status: "used", uploadTokenHash: "t2", tokenExpiresAt: NOW - DAY },
+      { ...grant("never-collected-old"), ...approved, status: "approved" },
+    ]);
+    await runDailyCleanup({ db, files: createMemoryFileStore().store, now: NOW });
+    expect(await ids(db.select({ id: deviceGrants.id }).from(deviceGrants).all())).toEqual(["denied-recent", "used-recent", "waiting"]);
   });
 
   it("deletes cached PDFs of certificates that no longer exist, and keeps live ones and keys it never writes", async () => {

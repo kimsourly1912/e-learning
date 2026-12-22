@@ -471,10 +471,20 @@ export interface ImportCourseOptions extends AuthorContext {
   bytes: Uint8Array;
   /** The API key that sent the file (M22), recorded in the audit row. Left out for the app. */
   keyId?: string;
+  /** The device grant that sent the file (M26), recorded in the audit row. Left out for the app. */
+  grantId?: string;
+  /**
+   * Steps that run first in the same batch as the save, so both happen or neither does (M26: the upload token is used
+   * up). A failed guard here is thrown as it is by an import, and as VERSION_CONFLICT by a replace: the caller tells
+   * its own guards apart by reading its rows again.
+   */
+  guards?: BatchStep[];
 }
 
-/** Where a file came from, for the audit row (M22): the app, or an API key by its id. Never the key itself. */
-function viaMetadata(keyId: string | undefined): AuditMetadata {
+/** Where a file came from, for the audit row (M22): the app, an API key or a device grant (M26) by its id. Never the key itself. */
+function viaMetadata(options: { keyId?: string; grantId?: string }): AuditMetadata {
+  const { keyId, grantId } = options;
+  if (grantId !== undefined) return { via: "device", grantId };
   return keyId === undefined ? { via: "app" } : { via: "api_key", keyId };
 }
 
@@ -564,7 +574,7 @@ async function deleteUploads(options: { files: FileStore; keys: string[]; reques
  * nothing. The draft needn't be ready to publish: the notes say what still blocks it.
  */
 export async function importCourse(options: ImportCourseOptions) {
-  const { files, bytes, keyId, ...context } = options;
+  const { files, bytes, keyId, grantId, guards = [], ...context } = options;
   const { db, actorId, requestId, now } = context;
   const prepared = await prepareCourse({ bytes });
   if (!prepared.course) throw courseFileInvalidError(limitProblems(prepared.problems));
@@ -574,6 +584,7 @@ export async function importCourse(options: ImportCourseOptions) {
   const settings = await courseSettings({ db, course });
   const { category, examQuestionsPerTry, examEnabled } = settings;
   const steps: BatchStep[] = [
+    ...guards,
     {
       statement: insertCourseStatement({
         db,
@@ -598,7 +609,7 @@ export async function importCourse(options: ImportCourseOptions) {
         action: "course.import",
         targetType: "course",
         targetId: course.id,
-        metadata: { ...viaMetadata(keyId), ...countOf(course), bytes: bytes.byteLength, ignoredFiles: course.ignoredFiles.length },
+        metadata: { ...viaMetadata({ keyId, grantId }), ...countOf(course), bytes: bytes.byteLength, ignoredFiles: course.ignoredFiles.length },
         requestId,
         now,
       }),
@@ -625,6 +636,11 @@ export interface ReplaceCourseOptions extends ImportCourseOptions {
   courseId: string;
   /** The draft's version, or its open update's (M23), as the caller last saw it. */
   expectedVersion: number;
+  /**
+   * The private update that version belongs to, null for the course itself (M26). An update counts its own versions from
+   * 1, so a number alone could match an update started since. Left out: only the version is checked.
+   */
+  expectedUpdateId?: string | null;
 }
 
 /**
@@ -635,7 +651,8 @@ export interface ReplaceCourseOptions extends ImportCourseOptions {
  * version (the HTTP API leaves it out).
  */
 export async function replaceCourseFromFile(options: ReplaceCourseOptions) {
-  const current = await findCourse({ db: options.db, id: options.courseId, ownerId: options.actorId });
+  const { db, courseId, actorId } = options;
+  const current = await findCourse({ db, id: courseId, ownerId: actorId });
   if (!current) throw courseNotFoundError();
   return current.status === "draft" ? replaceDraft(options) : replaceIntoUpdate(options);
 }
@@ -647,7 +664,7 @@ export async function replaceCourseFromFile(options: ReplaceCourseOptions) {
  * new ones inserted with new ids, the old cover and lesson files queued for deletion, and a `course.replace` audit row.
  */
 async function replaceDraft(options: ReplaceCourseOptions) {
-  const { files, bytes, keyId, courseId, expectedVersion, ...context } = options;
+  const { files, bytes, keyId, grantId, guards = [], courseId, expectedVersion, ...context } = options;
   const { db, actorId, requestId, now, afterCommit } = context;
 
   // Cheap checks before the file is unpacked; the batch guard repeats them.
@@ -666,6 +683,7 @@ async function replaceDraft(options: ReplaceCourseOptions) {
   const oldLessonFiles = await listLessonFilesOfCourse({ db, target: LIVE_CONTENT, courseId });
   const r2 = r2DeleteSteps({ db, keys: [current.coverKey, ...oldLessonFiles.flatMap(lessonFileKeys)], now });
   const steps: BatchStep[] = [
+    ...guards,
     {
       statement: replaceDraftCourseStatement({
         db,
@@ -695,7 +713,7 @@ async function replaceDraft(options: ReplaceCourseOptions) {
         action: "course.replace",
         targetType: "course",
         targetId: courseId,
-        metadata: { ...viaMetadata(keyId), ...countOf(course), bytes: bytes.byteLength, ignoredFiles: course.ignoredFiles.length },
+        metadata: { ...viaMetadata({ keyId, grantId }), ...countOf(course), bytes: bytes.byteLength, ignoredFiles: course.ignoredFiles.length },
         requestId,
         now,
       }),
@@ -785,14 +803,15 @@ function keepMatchedPdfs(options: { course: PreparedCourse; existing: Map<string
  * author's.
  */
 async function replaceIntoUpdate(options: ReplaceCourseOptions) {
-  const { files, bytes, keyId, courseId, expectedVersion, ...context } = options;
+  const { files, bytes, keyId, grantId, guards = [], courseId, expectedVersion, expectedUpdateId, ...context } = options;
   const { db, actorId, requestId, now } = context;
 
   const live = await findCourse({ db, id: courseId, ownerId: actorId });
   if (!live) throw courseNotFoundError();
   const open = await findCourseUpdate({ db, courseId });
   const currentVersion = open ? open.version : live.version;
-  if (currentVersion !== expectedVersion) throw versionConflictError(currentVersion);
+  const otherUpdate = expectedUpdateId !== undefined && expectedUpdateId !== (open?.id ?? null);
+  if (currentVersion !== expectedVersion || otherUpdate) throw versionConflictError(currentVersion);
 
   const base = open ? UPDATE_CONTENT : LIVE_CONTENT;
   const content = await matchableContent({ db, target: base, courseId });
@@ -824,6 +843,7 @@ async function replaceIntoUpdate(options: ReplaceCourseOptions) {
         { statement: setCourseUpdateDetailsStatement({ db, courseId, changes: details, now }), expectRows: 1 },
       ];
   const steps: BatchStep[] = [
+    ...guards,
     ...head,
     { statement: deleteQuestionsOfCourseStatement({ db, target: UPDATE_CONTENT, courseId }) },
     { statement: deleteLessonsOfCourseStatement({ db, target: UPDATE_CONTENT, courseId }) },
@@ -836,7 +856,7 @@ async function replaceIntoUpdate(options: ReplaceCourseOptions) {
         action: "course.replace",
         targetType: "course",
         targetId: courseId,
-        metadata: { ...viaMetadata(keyId), ...countOf(course), bytes: bytes.byteLength, ignoredFiles: course.ignoredFiles.length, update: true, started: !open },
+        metadata: { ...viaMetadata({ keyId, grantId }), ...countOf(course), bytes: bytes.byteLength, ignoredFiles: course.ignoredFiles.length, update: true, started: !open },
         requestId,
         now,
       }),

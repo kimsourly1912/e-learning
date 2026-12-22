@@ -54,6 +54,15 @@ export async function readTargetOf(options: ReadTargetOptions): Promise<CourseTa
   return update ? { content: UPDATE_CONTENT, course, update } : { content: LIVE_CONTENT, course, update: null };
 }
 
+/**
+ * What a replace of this course would be checked against (M26): its open update's version and id, else the course's
+ * version. 404 COURSE_NOT_FOUND, also for another author's course.
+ */
+export async function replaceTargetOf(options: ReadTargetOptions) {
+  const { course, update } = await readTargetOf(options);
+  return update ? { version: update.version, updateId: update.id } : { version: course.version, updateId: null };
+}
+
 type ContentKind = "section" | "lesson" | "question";
 
 /**

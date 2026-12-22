@@ -5,16 +5,13 @@ import type { Auth } from "#server/auth/auth";
 import { POLICIES } from "#server/auth/policies";
 import type { PolicyCheck } from "#server/auth/policies";
 import { importCourse, replaceCourseFromFile } from "#server/features/courses";
-import { courseCheckContentType, courseCheckDeclaredTooLarge, courseCheckTooLarge, COURSE_CHECK_MAX_BYTES } from "#server/features/lesson-format";
-import { deliverOutbox } from "#server/features/outbox";
+import { courseCheckContentType } from "#server/features/lesson-format";
 import type { OutboxSenders } from "#server/features/outbox";
-import { apiErrorBody } from "#server/utils/api-error";
 import type { Db } from "#server/utils/db";
-import { isAppError } from "#server/utils/errors";
 import type { FileStore } from "#server/utils/file-store";
-import { logError } from "#server/utils/log";
-import { readLimitedBody } from "#server/utils/request-body";
 import { expectedVersionSchema, idSchema } from "#shared/courses";
+import { afterCommit, courseBody, courseEditPath, errorResponse, respond, serviceError } from "./api-response";
+import type { ApiRequest, ApiResponse } from "./api-response";
 
 // The course import API for AI agents (M22, decision 0058): POST /api/v1/courses/import and /api/v1/courses/replace.
 // Plain HTTP and JSON so curl and any agent can call it; the route files (server/routes/api/v1/courses/) only hand the
@@ -28,59 +25,21 @@ import { expectedVersionSchema, idSchema } from "#shared/courses";
 // Errors use the app's format ({ code, status, message, data: { requestId } }). No CORS headers; nothing is cached.
 // Logs name the key by its id only, never the header or the key.
 
-/** Where the author opens a draft (app/pages/author/courses/[id]). */
-export function courseEditPath(courseId: string) {
-  return `/author/courses/${courseId}`;
-}
-
 /** One message for a missing, wrong, cut, expired or revoked key, so a caller learns nothing about which. */
 export const API_KEY_INVALID_MESSAGE = "The API key is missing, wrong, expired or revoked. Ask the author for a new key.";
 
-export interface CourseApiResponse {
-  status: number;
-  headers: Record<string, string>;
-  body: unknown;
-}
-
-export interface CourseApiOptions {
+export interface CourseApiOptions extends ApiRequest {
   auth: Auth;
   db: Db;
   files: FileStore;
   outboxSenders: OutboxSenders;
-  requestId: string;
   now: number;
   /** Keeps the Worker alive for work after the response (the R2 deletes a replace queued). */
   waitUntil: (promise: Promise<unknown>) => void;
-  /** The request URL (path and query). */
-  url: URL;
-  headers: Headers;
-  body: ReadableStream<Uint8Array> | null;
-}
-
-const JSON_HEADERS = { "content-type": "application/json", "cache-control": "no-store" };
-
-function respond(options: { status: number; body: unknown; headers?: Record<string, string> }): CourseApiResponse {
-  const { status, body, headers = {} } = options;
-  return { status, headers: { ...JSON_HEADERS, ...headers }, body };
-}
-
-interface ErrorOptions {
-  api: CourseApiOptions;
-  status: number;
-  code: string;
-  message: string;
-  data?: Record<string, unknown>;
-  headers?: Record<string, string>;
-}
-
-function errorResponse(options: ErrorOptions): CourseApiResponse {
-  const { api, status, code, message, data, headers } = options;
-  const body = apiErrorBody({ status, code, message, data, path: api.url.pathname, requestId: api.requestId });
-  return respond({ status, body, headers });
 }
 
 /** The key actor allowed by this route's policy, or the refusal (401, 403 or 429). */
-async function allowedKeyActor(options: { api: CourseApiOptions; policy: PolicyCheck }): Promise<ApiKeyActor | CourseApiResponse> {
+async function allowedKeyActor(options: { api: CourseApiOptions; policy: PolicyCheck }): Promise<ApiKeyActor | ApiResponse> {
   const { api, policy } = options;
   const result = await apiKeyActor({ auth: api.auth, db: api.db, authorization: api.headers.get("authorization") });
   if (!result.ok && result.reason === "rate_limited") {
@@ -99,48 +58,15 @@ async function allowedKeyActor(options: { api: CourseApiOptions; policy: PolicyC
   return result.actor;
 }
 
-/** The course file from the body: application/zip, at most 10 MB, checked before and while reading. */
-async function zipBody(api: CourseApiOptions): Promise<Uint8Array | CourseApiResponse> {
+/** The course file from the body: application/zip, at most 10 MB. */
+async function zipBody(api: CourseApiOptions): Promise<Uint8Array | ApiResponse> {
   const type = courseCheckContentType(api.headers.get("content-type"));
   if (!type.ok) return errorResponse({ api, status: type.status, code: type.code, message: type.message });
-  if (courseCheckDeclaredTooLarge(api.headers.get("content-length"))) {
-    const tooLarge = courseCheckTooLarge();
-    return errorResponse({ api, status: tooLarge.status, code: tooLarge.code, message: tooLarge.message });
-  }
-  const bytes = await readLimitedBody({ body: api.body, maxBytes: COURSE_CHECK_MAX_BYTES });
-  if (bytes === "too_large") {
-    const tooLarge = courseCheckTooLarge();
-    return errorResponse({ api, status: tooLarge.status, code: tooLarge.code, message: tooLarge.message });
-  }
-  return bytes;
-}
-
-function afterCommit(api: CourseApiOptions) {
-  return (ids: string[]) => {
-    if (ids.length === 0) return;
-    const delivery = deliverOutbox({ db: api.db, senders: api.outboxSenders, now: Date.now(), ids }).catch((error: unknown) => {
-      logError({ message: "after-commit outbox delivery failed", error, fields: { requestId: api.requestId } });
-    });
-    api.waitUntil(delivery);
-  };
-}
-
-/**
- * A service error in the app's format. Only a file's problems travel as data: a VERSION_CONFLICT never carries the
- * current version here, so an agent can't retry with a version it never read (it stops and asks, decision 0058).
- */
-function serviceError(options: { api: CourseApiOptions; error: unknown; actor: ApiKeyActor }): CourseApiResponse {
-  const { api, error, actor } = options;
-  if (isAppError(error) && error.status < 500) {
-    const data = error.code === "COURSE_FILE_INVALID" ? error.data : undefined;
-    return errorResponse({ api, status: error.status, code: error.code, message: error.message, data });
-  }
-  logError({ message: "course API call failed", error, fields: { requestId: api.requestId, keyId: actor.keyId } });
-  return errorResponse({ api, status: 500, code: "INTERNAL", message: "Internal error" });
+  return courseBody(api);
 }
 
 /** POST /api/v1/courses/import: the file becomes a brand-new draft. 201 { courseId, version, editUrl, notes }. */
-export async function handleCourseImport(api: CourseApiOptions): Promise<CourseApiResponse> {
+export async function handleCourseImport(api: CourseApiOptions): Promise<ApiResponse> {
   const actor = await allowedKeyActor({ api, policy: POLICIES["api.course.import"] });
   if (!("kind" in actor)) return actor;
   const bytes = await zipBody(api);
@@ -162,7 +88,7 @@ export async function handleCourseImport(api: CourseApiOptions): Promise<CourseA
       body: { courseId: result.courseId, version: result.version, editUrl: courseEditPath(result.courseId), notes: result.notes },
     });
   } catch (error) {
-    return serviceError({ api, error, actor });
+    return serviceError({ api, error, caller: { keyId: actor.keyId } });
   }
 }
 
@@ -178,7 +104,7 @@ const replaceQuerySchema = v.object({
  * version when one is open, else the course's. 200 { courseId, version, notes }. 409 VERSION_CONFLICT (without the
  * current version).
  */
-export async function handleCourseReplace(api: CourseApiOptions): Promise<CourseApiResponse> {
+export async function handleCourseReplace(api: CourseApiOptions): Promise<ApiResponse> {
   const actor = await allowedKeyActor({ api, policy: POLICIES["api.course.replace"] });
   if (!("kind" in actor)) return actor;
   const query = v.safeParse(replaceQuerySchema, {
@@ -211,6 +137,6 @@ export async function handleCourseReplace(api: CourseApiOptions): Promise<Course
     });
     return respond({ status: 200, body: { courseId: result.courseId, version: result.version, notes: result.notes } });
   } catch (error) {
-    return serviceError({ api, error, actor });
+    return serviceError({ api, error, caller: { keyId: actor.keyId } });
   }
 }

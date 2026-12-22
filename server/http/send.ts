@@ -1,13 +1,13 @@
 import type { H3Event } from "h3";
 import { setResponseHeader, setResponseStatus } from "h3";
-import type { CourseApiResponse } from "./course-api";
+import type { ApiResponse } from "./api-response";
 
 interface SendCourseApiResponseOptions {
   event: H3Event;
-  response: CourseApiResponse;
+  response: ApiResponse;
 }
 
-/** Writes a course API answer to the H3 event. */
+/** Writes a plain HTTP API answer to the H3 event. */
 export function sendCourseApiResponse(options: SendCourseApiResponseOptions) {
   const { event, response } = options;
   setResponseStatus(event, response.status);

@@ -1,6 +1,7 @@
 import { deleteExpiredSessionsStatement, deleteExpiredVerificationsStatement } from "#server/auth/account-rows";
 import { deleteStaleCertificatePdfs } from "#server/features/certificates";
 import { deleteUnsavedUploads } from "#server/features/courses";
+import { deleteOldDeviceGrants } from "#server/features/device-grants";
 import { deleteOldOutboxMessages } from "#server/features/outbox";
 import { runBatch } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
@@ -23,7 +24,8 @@ export interface DailyCleanupResult {
 }
 
 /**
- * Deletes expired sessions and verification tokens, old sent and dead outbox messages, cached PDFs of certificates
+ * Deletes expired sessions and verification tokens, old sent and dead outbox messages, device
+ * grants a day after they ended (M26), cached PDFs of certificates
  * that no longer exist and uploads nothing saved points at. A failed step doesn't stop the others; the job fails
  * afterwards (so job_runs records it and the next fire retries the day).
  */
@@ -61,6 +63,12 @@ export async function runDailyCleanup(options: DailyCleanupOptions): Promise<Dai
     run: async () => {
     await deleteOldOutboxMessages({ db, now });
   },
+  });
+  await step({
+    name: "device-grants",
+    run: async () => {
+      await deleteOldDeviceGrants({ db, now });
+    },
   });
   await step({
     name: "certificate-pdfs",

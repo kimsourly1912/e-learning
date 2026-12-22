@@ -24,6 +24,14 @@ export function turnstileSecret(event: H3Event) {
   return useRuntimeConfig(event).turnstileSecretKey || (import.meta.dev ? DEV_TURNSTILE_SECRET : "");
 }
 
+/** The server's own secret: Better Auth's, and the key of the IP hashes on device grants (M26). */
+export function authSecret(event: H3Event) {
+  const secret = useRuntimeConfig(event).betterAuthSecret || (import.meta.dev ? DEV_SECRET : "");
+  // Fail closed: a deployed Worker without its secret must not sign anyone in with a guessable key.
+  if (secret.length < 32) throw new Error("NUXT_BETTER_AUTH_SECRET is missing or shorter than 32 characters");
+  return secret;
+}
+
 const outboxSenders = createOutboxSenders({ dev: import.meta.dev });
 let instance: Auth | undefined;
 
@@ -46,17 +54,13 @@ export function getAuth(event: H3Event): Auth {
   const config = useRuntimeConfig(event);
   const dev = import.meta.dev;
 
-  const secret = config.betterAuthSecret || (dev ? DEV_SECRET : "");
-  // Fail closed: a deployed Worker without its secret must not sign anyone in with a guessable key.
-  if (secret.length < 32) throw new Error("NUXT_BETTER_AUTH_SECRET is missing or shorter than 32 characters");
-
   const google = config.googleClientId && config.googleClientSecret
     ? { clientId: config.googleClientId, clientSecret: config.googleClientSecret }
     : undefined;
 
   instance = createAuth({
     db,
-    secret,
+    secret: authSecret(event),
     baseURL: config.public.siteUrl,
     google,
     turnstileSecretKey: turnstileSecret(event),
