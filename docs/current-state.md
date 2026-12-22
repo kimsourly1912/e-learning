@@ -6,7 +6,7 @@ Updated 2026-12-22. [Archive through M11](history.md).
 
 - **Stack (M1):** AGENTS.md; D1 `DB`, R2 `BLOB`. Domains: production `learn.angder.app`, staging `staging.learn.angder.app`.
 - **Dev seed:** `pnpm dev:seed` (`server/dev/`, README).
-- **App folders (0071):** unmoved pages are `PAGES_TO_MOVE` in `eslint.config.mjs`.
+- **App folders (0071):** every route file in `app/pages/` is thin; `pnpm lint` checks it.
 - **API (M2):** oRPC contract in `shared/contracts/` (one policy per procedure), router `server/orpc/router.ts` at
   `/rpc`. Policy runs before input validation; no policy = 403, unknown = 500. Policies `anyone`, `signedIn`,
   `verifiedLearner`, `author`, `admin` (`server/auth/policies.ts`). Only public reads are GET (decision 0023). Bodies capped
