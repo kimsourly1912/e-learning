@@ -1,29 +1,28 @@
 <script setup lang="ts">
-import { createReusableTemplate, useMediaQuery } from "@vueuse/core";
-import type { DropdownMenuItem, FormErrorEvent, FormSubmitEvent } from "@nuxt/ui";
-import { COURSE_DESCRIPTION_MAX, COURSE_SUMMARY_MAX } from "#shared/courses";
+import { useMediaQuery } from "@vueuse/core";
+import type { DropdownMenuItem, FormErrorEvent } from "@nuxt/ui";
 import type { PublishProblem } from "#shared/courses";
-import { EXAM_QUESTIONS_PER_TRY_MAX, EXAM_QUESTIONS_PER_TRY_MIN } from "#shared/questions";
 import { useCourseActions } from "~/features/authoring/composables/useCourseActions";
 import { useCourseEditor } from "~/features/authoring/composables/useCourseEditor";
-import { NO_CATEGORY, courseDetailsSchema } from "~/features/authoring/schemas/course-details";
-import type { CourseDetails } from "~/features/authoring/schemas/course-details";
-import { courseAddress } from "~/features/authoring/utils/address";
 import {
-  examPoolPercent,
   findPreviewLessonId,
   isReadOnly,
   listPublishChecks,
   needsPublishing,
   outlineLine,
 } from "~/features/authoring/utils/course-editor";
-import { publishCheckDoneMessage, publishProblemMessage } from "~/features/authoring/utils/messages";
 import { courseHref, playerLessonPath } from "#shared/utils/lesson-pages";
 import { useConfirm } from "~/utils/confirm";
 import { useAuthorLeaveGuard } from "~/utils/author-leave";
-import AuthorAddress from "./AuthorAddress.vue";
+import CourseDangerZone from "./CourseDangerZone.vue";
+import CourseDetailsForm from "./CourseDetailsForm.vue";
+import CourseEditorSkeleton from "./CourseEditorSkeleton.vue";
+import CourseExamSettings from "./CourseExamSettings.vue";
 import CourseImportNotice from "./CourseImportNotice.vue";
 import CourseOutline from "./CourseOutline.vue";
+import CoursePublishPanel from "./CoursePublishPanel.vue";
+import CourseReviewDialog from "./CourseReviewDialog.vue";
+import CourseSaveActions from "./CourseSaveActions.vue";
 import CourseUpdateBanner from "./CourseUpdateBanner.vue";
 import CoverPanel from "./CoverPanel.vue";
 import ReplaceFromFileDialog from "./ReplaceFromFileDialog.vue";
@@ -60,9 +59,6 @@ function setTab(value: string | number) {
 /** At `lg` and up publishing, cover and delete are a column next to the tabs; below it, a dialog. */
 const wide = useMediaQuery("(min-width: 1024px)");
 const settingsOpen = ref(false);
-const [DefinePublishing, PublishingBox] = createReusableTemplate();
-const [DefineDanger, DangerBox] = createReusableTemplate();
-const [DefineSaveActions, SaveActions] = createReusableTemplate();
 /** What to do once the settings dialog has closed and given the focus back to its button (where the review dialog, opened
  * next, gives it back in turn). */
 let afterSettings: (() => unknown) | null = null;
@@ -84,7 +80,6 @@ function onSettingsClosed() {
 }
 
 const tabsTop = useTemplateRef("tabsTop");
-const categoryField = useTemplateRef("categoryField");
 const detailsForm = useTemplateRef("detailsForm");
 
 /** Where each publish problem is fixed. */
@@ -104,8 +99,16 @@ const readyToPublish = computed(() => course.value?.publishProblems.length === 0
 async function goFix(problem: PublishProblem) {
   await setTab(PROBLEM_TAB[problem]);
   await nextTick();
-  if (problem === "CATEGORY_MISSING") categoryField.value?.querySelector("button")?.focus();
+  if (problem === "CATEGORY_MISSING") detailsForm.value?.focusCategory();
   else tabsTop.value?.scrollIntoView({ block: "start" });
+}
+
+function fixProblem(problem: PublishProblem) {
+  leaveSettings(() => goFix(problem));
+}
+
+function openReview() {
+  leaveSettings(() => (reviewing.value = true));
 }
 
 /** A save the schema stopped: show the tab that holds the field. */
@@ -113,6 +116,7 @@ function showFormError(event: FormErrorEvent) {
   const onlyExam = event.errors.every((error) => error.name === "examQuestionsPerTry");
   void setTab(onlyExam ? "exam" : "details");
 }
+
 const askConfirm = useConfirm();
 const leaveGuard = useAuthorLeaveGuard();
 
@@ -155,15 +159,6 @@ const {
 const previewLessonId = computed(() => (course.value ? findPreviewLessonId(course.value) : null));
 const readOnly = computed(() => !!course.value && isReadOnly(course.value));
 
-const categoryItems = computed(() => [
-  { label: "No category yet", value: NO_CATEGORY },
-  ...categories.value.map((category) => ({ label: category.name, value: category.id })),
-]);
-/** Awaited by the form: its fields are off until the answer is in. */
-function submitDetails(event: FormSubmitEvent<CourseDetails>) {
-  return saveDetails(event.data);
-}
-
 /** Discard beside Save: asks first, then puts the form back to the course as it is saved. */
 async function discardEdits() {
   const confirmed = await askConfirm({
@@ -174,7 +169,7 @@ async function discardEdits() {
   });
   if (!confirmed) return;
   loadLatest();
-  detailsForm.value?.clear();
+  detailsForm.value?.clearErrors();
 }
 
 /** The header's "More actions" menu: what an author needs now and then. A reason an item is off is its second line. */
@@ -222,60 +217,7 @@ onMounted(load);
       variant="subtle"
       :title="blocked"
     />
-    <LoadingSkeleton
-      v-else-if="!course"
-      label="Loading the course"
-      data-testid="course-editor-loading"
-    >
-      <div class="mb-6 space-y-3">
-        <USkeleton class="h-3 w-24 motion-reduce:animate-none" />
-        <USkeleton class="h-8 w-1/2 motion-reduce:animate-none" />
-        <USkeleton class="h-4 w-2/3 motion-reduce:animate-none" />
-      </div>
-      <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <div class="min-w-0 space-y-4">
-          <div class="flex gap-6 border-b border-default pb-3">
-            <USkeleton
-              v-for="tabSkeleton in 3"
-              :key="tabSkeleton"
-              class="h-5 w-20 motion-reduce:animate-none"
-            />
-          </div>
-          <div>
-            <USkeleton class="mb-3 h-4 w-2/3 motion-reduce:animate-none" />
-            <div class="border border-default bg-default">
-              <div class="flex items-center gap-2 border-b border-default p-4">
-                <div class="flex-1 space-y-2">
-                  <USkeleton class="h-3 w-28 motion-reduce:animate-none" />
-                  <USkeleton class="h-5 w-1/3 motion-reduce:animate-none" />
-                </div>
-                <USkeleton
-                  v-for="action in 4"
-                  :key="action"
-                  class="size-7 motion-reduce:animate-none"
-                />
-              </div>
-              <SkeletonRows
-                :rows="3"
-                :actions="3"
-                :bordered="false"
-              />
-            </div>
-          </div>
-        </div>
-        <div class="space-y-4 max-lg:hidden">
-          <SkeletonPanel
-            :fields="0"
-            description
-          />
-          <div class="space-y-3 border border-default bg-default p-5">
-            <USkeleton class="h-5 w-1/3 motion-reduce:animate-none" />
-            <USkeleton class="aspect-video w-full motion-reduce:animate-none" />
-            <USkeleton class="h-8 w-24 motion-reduce:animate-none" />
-          </div>
-        </div>
-      </div>
-    </LoadingSkeleton>
+    <CourseEditorSkeleton v-else-if="!course" />
 
     <template v-else>
       <AuthorPageHeader
@@ -426,130 +368,6 @@ onMounted(load);
 
       <CourseImportNotice :course-id="courseId" />
 
-      <!-- The publish checklist and delete, drawn once here and shown where they fit: the aside (wide screen) or the settings dialog. -->
-      <DefinePublishing>
-        <template v-if="course">
-          <div class="mb-3 flex items-baseline justify-between gap-2">
-            <h2 class="text-base font-semibold">
-              Publishing
-            </h2>
-            <p
-              class="text-xs text-muted tabular-nums"
-            >
-              {{ publishChecksDone }} of {{ publishChecks.length }} done
-            </p>
-          </div>
-          <ul
-            class="mb-4 grid gap-2 text-sm"
-            data-testid="publish-checks"
-          >
-            <li
-              v-for="check in publishChecks"
-              :key="check.problem"
-              class="flex gap-2"
-            >
-              <UIcon
-                :name="check.done ? 'i-lucide-circle-check' : 'i-lucide-circle-alert'"
-                class="mt-0.5 size-4 shrink-0"
-                :class="check.done ? 'text-success' : 'text-warning'"
-              />
-              <span
-                v-if="check.done"
-                class="text-muted"
-              >{{ publishCheckDoneMessage(check.problem) }}</span>
-              <UButton
-                v-else
-                variant="link"
-                color="neutral"
-                size="sm"
-                trailing-icon="i-lucide-arrow-right"
-                class="w-full justify-between gap-2 p-0 text-left font-normal text-default"
-                @click="leaveSettings(() => goFix(check.problem))"
-              >
-                {{ publishProblemMessage(check.problem) }}
-              </UButton>
-            </li>
-          </ul>
-          <p
-            v-if="hasUnsavedChanges"
-            class="mb-4 text-sm text-warning"
-            role="status"
-          >
-            Save or discard your open edits before reviewing this course.
-          </p>
-          <p
-            v-else-if="course.publishProblems.length === 0"
-            class="mb-4 text-sm text-muted"
-          >
-            Ready for review.
-          </p>
-          <div>
-            <UButton
-              icon="i-lucide-list-checks"
-              class="w-full justify-center"
-              :loading="publishing"
-              :disabled="hasUnsavedChanges || uploading || course.publishProblems.length > 0"
-              @click="leaveSettings(() => (reviewing = true))"
-            >
-              Review &amp; publish
-            </UButton>
-          </div>
-        </template>
-      </DefinePublishing>
-      <!-- Discard and Save for the details form (form="course-details"): the first box of the aside on a wide screen, on every
-           tab; on a narrower one, at the right of the Details and Final exam headings. Both stay in view while scrolling. -->
-      <DefineSaveActions>
-        <div
-          class="flex shrink-0 items-center gap-2"
-          data-testid="save-actions"
-        >
-          <p
-            class="mr-auto text-sm max-sm:sr-only"
-            :class="dirty ? 'text-warning' : 'text-muted'"
-            role="status"
-          >
-            {{ dirty ? "Unsaved changes" : wide ? "All changes saved" : "" }}
-          </p>
-          <UButton
-            size="sm"
-            color="neutral"
-            variant="ghost"
-            label="Discard"
-            aria-label="Discard changes"
-            :disabled="!dirty || saving"
-            data-testid="details-discard"
-            @click="discardEdits"
-          />
-          <UButton
-            type="submit"
-            form="course-details"
-            size="sm"
-            label="Save"
-            aria-label="Save changes"
-            :loading="saving"
-            :disabled="!dirty"
-            data-testid="details-save"
-          />
-        </div>
-      </DefineSaveActions>
-      <DefineDanger>
-        <h2 class="text-base font-semibold">
-          Danger zone
-        </h2>
-        <p class="mt-1 text-sm text-muted">
-          Only a draft can be deleted. Its sections, lessons and questions go with it.
-        </p>
-        <UButton
-          class="mt-3"
-          color="error"
-          variant="outline"
-          icon="i-lucide-trash-2"
-          @click="deleteCourse"
-        >
-          Delete this draft
-        </UButton>
-      </DefineDanger>
-
       <!-- A narrower screen: how far publishing is, in one row, so the tabs stay near the top. While an update is open the
            banner above says it, and the settings button is with the page's actions. -->
       <div
@@ -614,202 +432,49 @@ onMounted(load);
             />
           </div>
 
-          <UForm
+          <CourseDetailsForm
             v-show="tab === 'details'"
-            id="course-details"
             ref="detailsForm"
-            :schema="courseDetailsSchema"
-            :state="form"
-            :disabled="readOnly"
-            class="mt-4 border border-default bg-default"
-            @submit="submitDetails"
-            @error="showFormError"
+            :form="form"
+            :course="course"
+            :categories="categories"
+            :read-only="readOnly"
+            class="mt-4"
+            @save="saveDetails"
+            @invalid="showFormError"
           >
-            <div class="z-10 flex min-h-13 max-lg:sticky max-lg:top-[57px] items-center justify-between gap-3 border-b border-default bg-default px-5 py-3">
-              <h2 class="text-base font-semibold">
-                Details
-              </h2>
-              <SaveActions v-if="!wide && !readOnly" />
-            </div>
-            <p class="px-5 pt-4 text-sm text-muted">
-              What learners see in the catalog and on the course page.
-            </p>
-            <div class="grid gap-4 p-5 md:grid-cols-2">
-              <UFormField
-                label="Title"
-                name="title"
-              >
-                <UInput
-                  v-model="form.title"
-                  maxlength="120"
-                  class="w-full"
-                />
-              </UFormField>
-              <AuthorAddress
-                :address="courseAddress({ courseId: course.id, published: course.status === 'published' })"
-                label="Course address"
+            <template #actions>
+              <CourseSaveActions
+                v-if="!wide && !readOnly"
+                :dirty="dirty"
+                :saving="saving"
+                :wide="wide"
+                @discard="discardEdits"
               />
-              <div
-                ref="categoryField"
-                class="md:col-span-2"
-              >
-                <UFormField
-                  label="Category"
-                  name="categoryId"
-                  :help="categories.length === 0
-                    ? 'There are no categories yet. The admin adds them; a course needs one to be published.'
-                    : 'Learners filter the catalog by it. Needed to publish.'"
-                >
-                  <USelect
-                    v-model="form.categoryId"
-                    :items="categoryItems"
-                    class="w-full md:w-1/2"
-                  />
-                </UFormField>
-              </div>
-              <UFormField
-                label="Summary"
-                name="summary"
-                class="md:col-span-2"
-                :help="`Shown on the catalog card. ${form.summary.length}/${COURSE_SUMMARY_MAX}`"
-              >
-                <AutoTextarea
-                  v-model="form.summary"
-                  :maxlength="COURSE_SUMMARY_MAX"
-                  :rows="2"
-                  class="w-full"
-                />
-              </UFormField>
-              <UFormField
-                label="Description"
-                name="description"
-                class="md:col-span-2"
-                :help="`Shown on the course page. ${form.description.length}/${COURSE_DESCRIPTION_MAX}`"
-              >
-                <AutoTextarea
-                  v-model="form.description"
-                  :maxlength="COURSE_DESCRIPTION_MAX"
-                  :rows="6"
-                  class="w-full"
-                />
-              </UFormField>
-            </div>
-          </UForm>
+            </template>
+          </CourseDetailsForm>
 
-          <section
+          <CourseExamSettings
             v-show="tab === 'exam'"
-            class="mt-4 border border-default bg-default"
-            aria-labelledby="exam-heading"
+            :form="form"
+            :course="course"
+            :read-only="readOnly"
+            :switching="switchingExam"
+            :switch-error="examSwitchError"
+            class="mt-4"
+            @switch="setExamEnabled"
           >
-            <div class="z-10 flex min-h-13 max-lg:sticky max-lg:top-[57px] items-center justify-between gap-3 border-b border-default bg-default px-5 py-3">
-              <h2
-                id="exam-heading"
-                class="text-base font-semibold"
-              >
-                Final exam
-              </h2>
+            <template #actions>
               <!-- The switch saves itself, so with the exam off there is nothing here to save. -->
-              <SaveActions v-if="!wide && !readOnly && (course.examEnabled || dirty)" />
-            </div>
-            <p class="px-5 pt-4 text-sm text-muted">
-              Each try draws its questions at random from the pool.
-            </p>
-            <div class="space-y-5 p-5">
-              <div class="flex items-start justify-between gap-4">
-                <div>
-                  <p class="text-sm font-medium">
-                    Final exam
-                  </p>
-                  <p
-                    id="exam-switch-help"
-                    class="mt-1 text-sm text-muted"
-                  >
-                    {{ course.examEnabled
-                      ? "Learners must pass the exam to get the certificate."
-                      : "No exam. Learners get the certificate when they finish every lesson and press Get certificate." }}
-                  </p>
-                </div>
-                <USwitch
-                  :model-value="course.examEnabled"
-                  :loading="switchingExam"
-                  :disabled="switchingExam || readOnly"
-                  aria-label="Final exam"
-                  aria-describedby="exam-switch-help"
-                  data-testid="exam-switch"
-                  @update:model-value="setExamEnabled"
-                />
-              </div>
-              <UAlert
-                v-if="examSwitchError"
-                color="warning"
-                variant="subtle"
-                icon="i-lucide-circle-alert"
-                :title="examSwitchError"
-                role="alert"
-                data-testid="exam-switch-error"
+              <CourseSaveActions
+                v-if="!wide && !readOnly && (course.examEnabled || dirty)"
+                :dirty="dirty"
+                :saving="saving"
+                :wide="wide"
+                @discard="discardEdits"
               />
-              <template v-if="course.examEnabled">
-                <UFormField
-                  label="Questions per try"
-                  name="examQuestionsPerTry"
-                  :help="`Between ${EXAM_QUESTIONS_PER_TRY_MIN} and ${EXAM_QUESTIONS_PER_TRY_MAX}. The pool needs twice as many.`"
-                >
-                  <UInputNumber
-                    v-model="form.examQuestionsPerTry"
-                    orientation="vertical"
-                    :min="EXAM_QUESTIONS_PER_TRY_MIN"
-                    :max="EXAM_QUESTIONS_PER_TRY_MAX"
-                    :maxlength="String(EXAM_QUESTIONS_PER_TRY_MAX).length"
-                    :format-options="{ useGrouping: false }"
-                    class="w-32"
-                  />
-                </UFormField>
-                <USeparator />
-              </template>
-              <div>
-                <div class="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <p class="text-2xs font-medium uppercase tracking-label text-muted">
-                      Question pool
-                    </p>
-                    <p
-                      v-if="course.examEnabled"
-                      class="mt-1 text-sm tabular-nums"
-                      data-testid="exam-pool-summary"
-                    >
-                      {{ course.examPoolSize }} of at least {{ course.examPoolMinimum }} questions in the pool
-                      ({{ course.examQuestionsPerTry }} per try).
-                    </p>
-                    <p
-                      v-else
-                      class="mt-1 text-sm tabular-nums"
-                      data-testid="exam-pool-summary"
-                    >
-                      {{ course.examPoolSize }} {{ course.examPoolSize === 1 ? "question" : "questions" }} saved. They are kept if you turn the exam on later.
-                    </p>
-                  </div>
-                  <UButton
-                    color="neutral"
-                    variant="outline"
-                    icon="i-lucide-list-checks"
-                    :to="`/author/courses/${courseId}/exam`"
-                    class="max-sm:w-full max-sm:justify-center"
-                  >
-                    {{ readOnly ? "See the exam questions" : "Edit the exam questions" }}
-                  </UButton>
-                </div>
-                <UProgress
-                  v-if="course.examEnabled"
-                  class="mt-4"
-                  :model-value="examPoolPercent(course)"
-                  :color="examPoolPercent(course) < 100 ? 'secondary' : 'success'"
-                  size="sm"
-                  aria-label="Exam pool filled"
-                  data-testid="exam-pool-bar"
-                />
-              </div>
-            </div>
-          </section>
+            </template>
+          </CourseExamSettings>
         </div>
 
         <aside
@@ -820,14 +485,26 @@ onMounted(load);
             v-if="!readOnly"
             class="border border-default bg-default py-3 pr-3 pl-5"
           >
-            <SaveActions />
+            <CourseSaveActions
+              :dirty="dirty"
+              :saving="saving"
+              :wide="wide"
+              @discard="discardEdits"
+            />
           </div>
           <section
             v-if="needsPublishing(course)"
             class="border border-default bg-default p-5"
             data-testid="publishing"
           >
-            <PublishingBox />
+            <CoursePublishPanel
+              :course="course"
+              :has-unsaved-changes="hasUnsavedChanges"
+              :uploading="uploading"
+              :publishing="publishing"
+              @fix="fixProblem"
+              @review="openReview"
+            />
           </section>
           <section class="space-y-3 border border-default bg-default p-5">
             <h2 class="text-base font-semibold">
@@ -845,7 +522,7 @@ onMounted(load);
             v-if="course.status === 'draft'"
             class="border border-error bg-default p-5"
           >
-            <DangerBox />
+            <CourseDangerZone @delete="deleteCourse" />
           </section>
         </aside>
       </div>
@@ -865,7 +542,14 @@ onMounted(load);
           >
             <template v-if="needsPublishing(course)">
               <section data-testid="publishing">
-                <PublishingBox />
+                <CoursePublishPanel
+                  :course="course"
+                  :has-unsaved-changes="hasUnsavedChanges"
+                  :uploading="uploading"
+                  :publishing="publishing"
+                  @fix="fixProblem"
+                  @review="openReview"
+                />
               </section>
               <USeparator />
             </template>
@@ -887,54 +571,21 @@ onMounted(load);
             <template v-if="course.status === 'draft'">
               <USeparator />
               <section>
-                <DangerBox />
+                <CourseDangerZone @delete="deleteCourse" />
               </section>
             </template>
           </div>
         </template>
       </UModal>
 
-      <UModal
+      <CourseReviewDialog
         v-model:open="reviewing"
-        title="Review course before publishing"
-        :description="course.status === 'draft' ? 'Publishing adds the course to the catalog and makes its address work.' : 'Publishing adds the course back to the catalog.'"
-        :dismissible="!publishing"
-        :close="!publishing"
-      >
-        <template #body>
-          <div class="space-y-3">
-            <div>
-              <p class="font-semibold">{{ course.title }}</p>
-              <p class="break-all text-sm text-muted">{{ courseHref(course.id) }}</p>
-            </div>
-            <ul class="space-y-2 text-sm">
-              <li>{{ outlineLine(course) }}</li>
-              <li v-if="course.examEnabled">{{ course.examQuestionsPerTry }} questions per exam try</li>
-              <li v-else>No final exam: learners get the certificate by finishing every lesson</li>
-              <li>{{ course.coverUrl ? 'Cover image added' : 'No cover image' }}</li>
-            </ul>
-            <UAlert
-              v-if="course.publishProblems.length > 0"
-              color="warning"
-              variant="subtle"
-              title="The course needs changes before it can be published."
-              description="Go back to see the publishing checklist."
-            />
-          </div>
-        </template>
-        <template #footer>
-          <UButton color="neutral" variant="outline" :disabled="publishing" @click="reviewing = false">
-            Keep editing
-          </UButton>
-          <UButton
-            :loading="publishing"
-            :disabled="hasUnsavedChanges || uploading || course.publishProblems.length > 0"
-            @click="changeStatus('published')"
-          >
-            {{ course.status === 'draft' ? 'Publish course' : 'Publish again' }}
-          </UButton>
-        </template>
-      </UModal>
+        :course="course"
+        :has-unsaved-changes="hasUnsavedChanges"
+        :uploading="uploading"
+        :publishing="publishing"
+        @publish="changeStatus('published')"
+      />
     </template>
   </UContainer>
 </template>
