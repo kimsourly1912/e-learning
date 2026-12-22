@@ -1,20 +1,40 @@
 # E-learning: agent rules
 
-Shared rules for Claude Code and Codex. Folder rules in [app/AGENTS.md](app/AGENTS.md) and
-[server/AGENTS.md](server/AGENTS.md) load when you work there. Read docs only when the table says so.
+A free, English-only learning site, mainly for learners in Cambodia: courses, quizzes, a final exam, certificates,
+points and leaderboards. One author; learners never see correct answers before they submit.
 
-## Essential rules
+Shared rules for Claude Code and Codex. `app/`, `server/`, `server/db/`, `shared/` and some feature folders have their
+own `AGENTS.md`: read it before you change a file there, if your tool has not loaded it.
 
-- Security first. The server decides every rule. Never trust ids, roles or scores sent by the client.
-- Don't guess. If the spec or docs don't answer it, add it to [docs/open-questions.md](docs/open-questions.md) and ask.
-- Functions only, no classes. More than one input: one options interface, destructured in the body.
-- One-way chain: procedure -> service -> repository -> schema.
-- Every learner query is scoped by the session userId.
-- Every edit sends its version (`expectedVersion`); stale gets 409.
-- Writes for one use case run in one db.batch.
-- Check library APIs against the installed version's docs, not memory.
-- App and server imports use `~/` (app only), `#server`, `#shared` and `./`. Never `../`.
-- Type-only imports go on their own `import type` line.
+## Stack
+
+Versions are in `package.json`. TypeScript 6.0 (strict), Node >= 24.15, pnpm 12.29.
+
+- Nuxt 4.7, Vue 3.5, Nuxt UI 4.13, Tailwind CSS 4.3
+- NuxtHub 0.10 on Cloudflare Workers (D1, R2), wrangler 4.172, Drizzle ORM 0.45
+- oRPC 1.17, Valibot 1.6, Better Auth 1.7
+- Vitest 5.1, Playwright 1.65, ESLint 10
+
+## Rules for every file
+
+"Check" names what fails when a rule is broken; "review" means no tool checks it yet.
+
+- Security first: the server decides every rule. Never trust ids, roles or scores sent by the client. Check: `server/orpc/tests/rpc.test.ts` (policies); else review.
+- Don't guess: if the spec or docs don't answer it, add it to [docs/open-questions.md](docs/open-questions.md) and ask. Check: review.
+- Functions only, no classes. More than one input: one options interface, destructured in the body. Check: review.
+- One-way chain: procedure -> service -> repository -> schema. Check: `test/unit/architecture.test.ts` (schema imports); else review.
+- Every learner query is scoped by the session userId. Check: review.
+- Every edit sends its version (`expectedVersion`); stale gets 409. Check: review.
+- Writes for one use case run in one db.batch. Check: review.
+- Check library APIs against the installed version's docs, not memory. Check: review.
+- App and server imports use `~/` (app only), `#server`, `#shared` and `./`. Never `../`. Check: review.
+- Type-only imports go on their own `import type` line. Check: `pnpm lint` (a type-only statement); else review.
+
+## Commands
+
+- `pnpm dev`; `pnpm dev:seed` for local data ([README.md](README.md))
+- `pnpm test:related <files>`, `pnpm eslint <files>`, `pnpm test:fast`
+- `pnpm db:generate --name <name>` ([server/db/AGENTS.md](server/db/AGENTS.md) first)
 
 ## Load context for the task
 
@@ -33,6 +53,11 @@ Shared rules for Claude Code and Codex. Folder rules in [app/AGENTS.md](app/AGEN
 | A past choice | [docs/decisions/](docs/decisions/README.md) (search titles first) |
 | Tests | [docs/verification.md](docs/verification.md) |
 
+Read long docs by section (`grep -n '^#' <doc>`, then `sed -n` the part you need); never read data-model.md,
+tech-stack.md, plan.md or current-state.md whole. Put independent reads and commands in one call, don't re-read what
+you just wrote or read, and keep output short (`2>&1 | tail -n 30`; send build and e2e logs to a file and grep it):
+every later call re-sends it.
+
 ## Verify
 
 CI is the full check (lint, typecheck, all tests, e2e), so no session runs `pnpm check`. Check by risk, when the change
@@ -50,19 +75,12 @@ is done, not after every edit ([0069](docs/decisions/0069-session-checks-by-risk
 A security, permission or data-integrity guard is proven only when removing it makes a test fail. Other guards need a
 test, not the removal run.
 
-## Keep the session lean
-
-Every call re-sends the whole conversation, so what you read stays in each later call's cost.
-
-- Read long docs by section: `grep -n '^#' <doc>`, then `sed -n` the part you need. Never read data-model.md,
-  tech-stack.md, plan.md or current-state.md whole.
-- Put independent reads and commands in one call. Don't re-read a file you just wrote or a doc you already read.
-- Keep output short: `2>&1 | tail -n 30`; send build and e2e logs to a file and grep it.
-
 ## When done
 
 - Update [docs/current-state.md](docs/current-state.md) in place: change only the lines that changed, never append
   history. Keep it under 12 KB: a line or two per milestone under Built; details live in the code, the decisions
   and docs/verification.md. docs/history.md is an archive of the record up to M11: don't read it whole or add to it.
 - New decision: add `docs/decisions/NNNN-title.md` and list it in [docs/decisions/README.md](docs/decisions/README.md).
+- A review fix leaves a rule behind: a test, a lint rule or one trap line in a feature's `AGENTS.md`
+  ([0070](docs/decisions/0070-agent-docs-load-by-folder.md)).
 - One milestone per branch and pull request. Never merge, never push to main.

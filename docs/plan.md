@@ -18,7 +18,7 @@ A milestone is a piece of the app that works end to end and can be tested on its
 - Every new API procedure names one policy from the central policies file. The default-deny test fails if one has none.
 - Learner queries take userId from the session. Author edits send expectedVersion and get 409 when stale.
 - Writes for one use case run in one db.batch.
-- At the end, Claude Code rewrites docs/current-state.md and adds a decision file for any real decision it made.
+- At the end, Claude Code updates docs/current-state.md in place (change only the lines that changed) and adds a decision file for any real decision it made.
 - If the spec doesn't answer a question, Claude Code adds it to docs/open-questions.md and asks you. It never guesses a product rule.
 
 ### What "done" means for every milestone
@@ -637,17 +637,7 @@ Branch `m25-editor-surface`, one pull request. The owner's decisions are in [M24
 
 ## Handing a milestone to Claude Code
 
-Start each milestone in a fresh Claude Code session with the same short prompt. From M1 on, the repo's own docs (docs/spec.md, docs/data-model.md, docs/plan.md) are the copy Claude Code reads, so a change to a rule is made there.
-
-```markdown
-Build milestone M<N> from docs/plan.md: "<milestone title>".
-
-1. Read AGENTS.md, docs/current-state.md and the M<N> section of docs/plan.md.
-2. Show me a short step list before writing code.
-3. Work on branch m<N>-<short-name>. Open a draft pull request. Never merge, never push to main.
-4. If the spec or data model doesn't answer something, add it to docs/open-questions.md and ask me. Don't guess a product rule.
-5. Finish with CI green, every "Done when" check passing, and docs/current-state.md rewritten.
-```
+Start each milestone in a fresh Claude Code session with a prompt from [milestone-sessions.md](milestone-sessions.md).
 
 ### Your review loop for each pull request
 

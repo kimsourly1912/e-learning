@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import GithubSlugger from "github-slugger";
 import { describe, expect, it } from "vitest";
 
@@ -101,13 +101,40 @@ describe("agent docs size", () => {
     ["AGENTS.md", 6 * 1024],
     ["app/AGENTS.md", 3 * 1024],
     ["server/AGENTS.md", 4 * 1024],
+    ["server/db/AGENTS.md", 3 * 1024],
+    ["shared/AGENTS.md", 3 * 1024],
   ];
 
   it.each(limits)("%s is under its size target", (path, limit) => {
     expect(statSync(join(ROOT, path)).size).toBeLessThan(limit);
   });
 
-  it("CLAUDE.md only loads AGENTS.md", () => {
-    expect(readFileSync(join(ROOT, "CLAUDE.md"), "utf8").trim()).toBe("@AGENTS.md");
+  it("AGENTS.md is under 100 lines", () => {
+    expect(readFileSync(join(ROOT, "AGENTS.md"), "utf8").trimEnd().split("\n").length).toBeLessThan(100);
+  });
+});
+
+/** AGENTS.md files below the root with no CLAUDE.md beside them: Claude Code would never load them (decision 0070). */
+function missingClaudeFiles(files: string[]) {
+  const all = new Set(files);
+  return files.filter(
+    (file) => basename(file) === "AGENTS.md" && dirname(file) !== ROOT && !all.has(join(dirname(file), "CLAUDE.md")),
+  );
+}
+
+describe("agent docs loading", () => {
+  const claudeFiles = markdownFiles.filter((file) => basename(file) === "CLAUDE.md");
+
+  it("every AGENTS.md below the root has a CLAUDE.md beside it", () => {
+    expect(missingClaudeFiles(markdownFiles).map((file) => relative(ROOT, file))).toEqual([]);
+  });
+
+  it.each(claudeFiles.map((file) => [relative(ROOT, file), file] as const))("%s only loads AGENTS.md", (_name, file) => {
+    expect(readFileSync(file, "utf8").trim()).toBe("@AGENTS.md");
+  });
+
+  it("the check itself catches a missing one", () => {
+    const files = ["AGENTS.md", "app/AGENTS.md", "app/CLAUDE.md", "shared/AGENTS.md", "server/CLAUDE.md"];
+    expect(missingClaudeFiles(files.map((file) => join(ROOT, file)))).toEqual([join(ROOT, "shared/AGENTS.md")]);
   });
 });

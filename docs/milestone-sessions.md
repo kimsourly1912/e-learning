@@ -1,7 +1,7 @@
 # Milestone sessions
 
-How to start a milestone in Claude Code so it uses less of the usage limit. This replaces the prompt in
-[plan.md](plan.md#handing-a-milestone-to-claude-code) until that section is updated.
+How to start a milestone in Claude Code so it uses less of the usage limit. It replaces the prompt
+that was in [plan.md](plan.md#handing-a-milestone-to-claude-code).
 
 ## Why two sessions
 
