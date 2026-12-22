@@ -23,7 +23,7 @@ A milestone is a piece of the app that works end to end and can be tested on its
 
 ### What "done" means for every milestone
 
-- pnpm lint, pnpm typecheck and pnpm test pass in CI. Where a milestone's checks below say `pnpm check`, green CI is that check: sessions don't run it ([0064](decisions/0064-session-checks-by-risk.md)).
+- pnpm lint, pnpm typecheck and pnpm test pass in CI. Where a milestone's checks below say `pnpm check`, green CI is that check: sessions don't run it ([0069](decisions/0069-session-checks-by-risk.md)).
 - The milestone's own done checks (listed below) pass.
 - docs/current-state.md says what was built and what is next.
 - You have reviewed and merged the pull request.
@@ -46,7 +46,7 @@ flowchart LR
 
 The app grows in one line from setup to launch. M15 and M16 were added on Dec 16, 2026, from
 [markdown-lessons.md](markdown-lessons.md); each is built in two sessions (part A server, part B UI) as that spec's
-session plan says. M20 (automatic addresses, Dec 18) runs before M19; M21 (optional exam, Dec 19) follows M19, M22 (API keys, Dec 19) follows M21, and M23 (private course updates, Dec 19) follows M22. The points engine (M7) is built before lessons (M8), so every completion pays points in its own write from the start.
+session plan says. M20 (automatic addresses, Dec 18) runs before M19; M21 (optional exam, Dec 19) follows M19, M22 (API keys, Dec 19) follows M21, and M23 (private course updates, Dec 19) follows M22. M24 and M25 (the lesson editor, Dec 22) don't depend on M23. The points engine (M7) is built before lessons (M8), so every completion pays points in its own write from the start.
 
 ## Milestone details
 
@@ -586,6 +586,54 @@ v1; (5) adding or removing a lesson warns with the count of learners still in pr
 - **Done when:** the author updates a published course privately and publishes it in one step, learners keep their
   history, and `pnpm check` and CI pass.
 - **Depends on:** M22.
+
+### M24. Code, diagrams and tables like Claude Docs
+
+Goal: the lesson editor feels like Claude Docs. Blocks are drawn as learners see them, with controls only on hover or
+select, not as a header strip and a form. M24 covers code blocks, diagrams, tables and the shared block bar M25 reuses.
+Lessons stay Markdown in lesson/v1: no new syntax, no migration, and the server checks every save as today. Decision
+[0064](decisions/0064-editor-blocks-drawn-as-learners-see-them.md). Branch `m24-editor-blocks`, one pull request.
+
+Owner's decisions (Dec 22, 2026; for M24 and M25): (1) code, diagrams, tables and the block bar first (M24), the page
+later (M25); (2) M25 puts the toolbar in a floating pill at the bottom; (3) no column width dragging, columns share the
+width as today; (4) diagrams are drawn first, "Edit diagram" shows the Mermaid text beside the drawing, with three
+starters: flowchart, sequence, ERD; (5) the image title shows as a caption (M25); (6) keep the app's look: Inter, the
+lesson page's own styles, no serif headings. Desktop first.
+
+- **Scope (part A, engine):** table commands (add a row or column on either side, delete either, align a column, delete
+  the table) with the header-row and last-row rules; code colours in the browser, loaded on demand; the three starter
+  diagrams in the catalog and the format files; a diagram check that gives a plain message and its line; decision 0064.
+  No new Vue components.
+- **Scope (part B, blocks):** the block bar (hover or select: settings in a `UPopover` holding `BlockProps`, plus the
+  block's actions) in place of `BlockFrame`'s header and field row, `BlockFrame` kept for problems; the code block drawn
+  like `LessonCodeBlock` with the language label (click to change), file name, Copy and highlighted lines; the diagram
+  drawn first with Edit diagram beside it and the error line in place; table grips on rows and columns with their menus,
+  and + buttons on the right and bottom edges; docs/current-state.md.
+- **Tests (part A):** every table command, a language change and each starter round-trips to the same Comark tree; the
+  header and last-column rules; the starters pass the allowlist unchanged; colours change no document content; the build
+  keeps Shiki and Mermaid out of the learner pages' chunks. Every guard proven by removing it.
+- **Tests (part B):** component tests per view; e2e: add a row and a column with the mouse and save, change a code
+  block's language, edit a diagram and see it redraw.
+- **Done when:** an author builds a table, a code block and a diagram without seeing Markdown or a form, every save reads
+  back the same, and `pnpm check` and CI pass.
+- **Depends on:** M17 and the image card (decision 0063).
+
+### M25. A writing surface like Claude Docs
+
+Goal: the editor page looks like the lesson page, with tools that show where you point. Decision 0065 (to write).
+Branch `m25-editor-surface`, one pull request. The owner's decisions are in [M24](#m24-code-diagrams-and-tables-like-claude-docs).
+
+- **Scope (part A, rules and commands):** Turn into commands, their targets read from the catalog (text, headings, lists,
+  quote, the four callouts), refused where the schema forbids it (a table cell); a YouTube or Vimeo link pasted on an
+  empty line becomes a video block (`parseVideoLink`); YouTube thumbnails allowed by the editor page's CSP; the image
+  title as a caption on the lesson page.
+- **Scope (part B, the page):** a floating toolbar at the bottom; a + button beside the grip; the Turn into menu;
+  callouts, tabs, steps, collapsible, prompt, code group and video drawn with the lesson's styles and M24's block bar;
+  the video thumbnail; the caption in the editor; no box around the writing area; the lesson's typography.
+- **Tests:** each Turn into round-trips and a refused one changes nothing; the CSP test names the editor page; a caption
+  shows and a missing title shows nothing; e2e for the toolbar, the + button and Turn into.
+- **Done when:** the editor page looks like the lesson page, and `pnpm check` and CI pass.
+- **Depends on:** M24.
 
 ## Handing a milestone to Claude Code
 

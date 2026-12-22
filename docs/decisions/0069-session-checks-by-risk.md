@@ -1,4 +1,4 @@
-# 0064. Agent sessions check by risk; CI is the full check
+# 0069. Agent sessions check by risk; CI is the full check
 
 Accepted on 2026-12-22 (owner). Refines [0055](0055-ci-runs-once-on-the-pull-request.md).
 

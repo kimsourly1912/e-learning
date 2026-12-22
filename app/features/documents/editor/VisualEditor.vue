@@ -27,6 +27,7 @@ import ImageUploadView from "./views/ImageUploadView.vue";
 import ImageView from "./views/ImageView.vue";
 import ListItemView from "./views/ListItemView.vue";
 import LockedBlockView from "./views/LockedBlockView.vue";
+import TableBlockView from "./views/TableBlockView.vue";
 import TabsItemView from "./views/TabsItemView.vue";
 import TabsView from "./views/TabsView.vue";
 import VideoView from "./views/VideoView.vue";
@@ -65,6 +66,7 @@ const SPECIFIC_VIEWS = {
   tabsItem: TabsItemView,
   videoEmbed: VideoView,
   codeBlock: CodeBlockView,
+  table: TableBlockView,
   image: ImageView,
   imageUpload: ImageUploadView,
   listItem: ListItemView,
@@ -82,7 +84,8 @@ function redraw(update: { oldNode: ProseMirrorNode; newNode: ProseMirrorNode; up
 
 const views = Object.fromEntries(
   [...Object.entries(SPECIFIC_VIEWS), ...componentElements().filter((element) => !(element.node in SPECIFIC_VIEWS)).map((element) => [element.node, ComponentView] as const)].map(
-    ([name, component]) => [name, VueNodeViewRenderer(component, { update: redraw })],
+    // A table's text goes in its `tbody`, which the view's template provides.
+    ([name, component]) => [name, VueNodeViewRenderer(component, { update: redraw, contentDOMElementTag: name === "table" ? "tbody" : undefined })],
   ),
 );
 
@@ -272,7 +275,14 @@ onMounted(async () => {
 
 /** Nuxt UI's editor has no table styles: the grid of the lesson page's table, so a blank table can be seen and clicked. */
 const TABLE_CLASSES =
-  "[&_table]:w-full [&_table]:table-fixed [&_table]:border-collapse [&_:is(th,td)]:border [&_:is(th,td)]:border-default [&_:is(th,td)]:px-4 [&_:is(th,td)]:py-3 [&_:is(th,td)]:align-top [&_:is(th,td)]:text-sm [&_th]:text-start [&_th]:font-semibold";
+  "[&_table]:w-full [&_table]:table-fixed [&_table]:border-collapse [&_:is(th,td)]:border [&_:is(th,td)]:border-default [&_:is(th,td)]:px-4 [&_:is(th,td)]:py-3 [&_:is(th,td)]:align-top [&_:is(th,td)]:text-sm [&_th]:text-start [&_th]:font-semibold [&_.selectedCell]:bg-primary/10 [&_[data-align=left]]:text-start [&_[data-align=center]]:text-center [&_[data-align=right]]:text-end";
+
+/**
+ * Nuxt UI's editor styles every `pre` and `code` itself. A code block and a diagram look as they do on the lesson page
+ * (decision 0064), so these win over it (one more class or attribute than its selectors).
+ */
+const CODE_CLASSES =
+  "[&_pre.shiki-code]:m-0 [&_pre.shiki-code]:border-0 [&_pre.shiki-code]:bg-transparent [&_pre.shiki-code]:p-4 [&_pre.shiki-code]:whitespace-pre [&_pre.shiki-code]:wrap-normal [&_pre.shiki-code_code]:font-normal [&_[data-testid=mermaid]>pre]:border-default [&_[data-testid=mermaid]>pre]:bg-default [&_[data-testid=mermaid]>pre]:p-4";
 
 /** What the cursor's empty line says: an empty heading says which one it is, as nothing else shows it. */
 function emptyLineHint(options: { node: ProseMirrorNode }) {
@@ -457,7 +467,7 @@ function remove(options: { editor: Editor; pos: number }) {
       :handlers="handlers"
       :placeholder="{ placeholder: emptyLineHint }"
       class="border border-default bg-default"
-      :ui="{ base: ['min-h-96 px-8 py-4 outline-none sm:px-10 [&_code]:inline', TABLE_CLASSES] }"
+      :ui="{ base: ['min-h-96 px-8 py-4 outline-none sm:px-10 [&_code]:inline', TABLE_CLASSES, CODE_CLASSES] }"
       role="textbox"
       aria-multiline="true"
       aria-label="Lesson content"

@@ -1,6 +1,6 @@
 # Current state
 
-Updated 2026-12-21. [Archive through M11](history.md).
+Updated 2026-12-22. [Archive through M11](history.md).
 
 ## Built
 
@@ -13,7 +13,7 @@ Updated 2026-12-21. [Archive through M11](history.md).
   `verifiedLearner`, `author` (`server/auth/policies.ts`). Only public reads are GET (decision 0023). Bodies capped
   and non-author uploads refused before oRPC reads them (`server/utils/request-body.ts`). One error format (0015).
 - **Middleware:** `00.request-id`, `05.security-headers` (`/rpc` is `no-store`), `10.origin-check`, `15.actor`,
-  `20.rate-limit` (limits in [security.md](security.md)). CSP with hashes per page (0011); Turnstile pages and
+  `20.rate-limit` ([security.md](security.md)). CSP with hashes per page (0011); Turnstile pages and
   `/learn/**` get their own.
 - **Utils and infra (M2):** `runBatch` with in-SQL guards (0012), ids, Cambodia day and week helpers, JSON logs,
   error helpers (`isUniqueViolation` and others), crypto helpers.
@@ -61,7 +61,7 @@ Updated 2026-12-21. [Archive through M11](history.md).
 - **UI:** [design/ui-standard.md](design/ui-standard.md) (Nuxt UI, tokens, 0044), checked by `ui-standard.test`.
 - **Tests and CI:** Vitest projects unit, server (SQLite), d1 (local D1), nuxt (components); Playwright on the built
   staging Worker. CI: parallel jobs (static, fast tests, d1 x3, e2e x4) behind `Check` and `e2e`, on the pull request
-  only (0055); `deploy-staging.yml` runs on the push to main. Sessions check by risk (0064).
+  only (0055); `deploy-staging.yml` runs on the push to main. Sessions check by risk (0069).
 - **Documents (M15, M16):** Markdown lessons ([0046](decisions/0046-markdown-document-lessons.md),
   [0047](decisions/0047-lesson-slugs-lock-once-public.md)) and public readings at `/courses/<course id>/<lesson id>`.
   Detail: [history.md](history.md#m15-m16-and-m18-detail).
@@ -69,6 +69,7 @@ Updated 2026-12-21. [Archive through M11](history.md).
   [0053](decisions/0053-one-visual-lesson-editor.md). Pictures: 0061 to 0063. Catalog in `shared/documents/blocks/`; editor in
   `app/features/documents/editor/`, loaded lazily by `LessonBodyEditor`; a block it can't hold opens locked. New
   block: [markdown-lessons.md](markdown-lessons.md#how-to-add-a-block). Spec: `visual-editor.spec.ts`.
+- **Editor blocks (M24, #56):** [0064](decisions/0064-editor-blocks-drawn-as-learners-see-them.md); M25 does the rest.
 - **Public lesson format (M18):** [0052](decisions/0052-public-lesson-format-v1.md), `lesson/v1` files, `LessonFileTools`.
   Detail: [history.md](history.md#m15-m16-and-m18-detail).
 - **Automatic addresses (M20, PR #44):** [0054](decisions/0054-addresses-use-row-ids.md). Addresses use ids
@@ -97,7 +98,7 @@ Updated 2026-12-21. [Archive through M11](history.md).
 2. M11 on staging: pass an exam, download the PDF, scan its QR. Review decisions 0029 to 0032.
 3. M12 on staging: two accounts on both boards; report and reset a nickname. Review 0033 to 0035.
 4. M13 on staging: delete a test account with a certificate; open its verify link. Review 0036.
-5. Earlier staging checks and reviews, if not done: [history.md](history.md).
+5. Earlier staging checks: [history.md](history.md).
 6. M14: everything in [launch.md](launch.md) (production resources, secrets, legal texts; ads off, M20),
    then one backup restore.
 7. M15 and M16 on staging: the CPU checks (warm render under 30 ms, cold under 150 ms, preview under 300 ms). Then
@@ -110,7 +111,7 @@ Updated 2026-12-21. [Archive through M11](history.md).
 
 ## Known gaps and notes
 
-- The catalog isn't paginated.
+- No catalog pagination.
 Rules and traps:
 
 - drizzle-orm 0.45's D1 batch crashes on raw SQL with bound parameters (0012): use query builders.
@@ -126,12 +127,12 @@ Rules and traps:
 - e2e helpers write the local D1 file with their own short SQLite transaction (`test/e2e/author-helpers.ts`). A Worker
   write inside it (about 0.2 ms) can fail with 500 `SQLITE_BUSY`: rare, CI's retry covers it. Test-only.
 - e2e specs import `test` from `test/e2e/fixtures.ts`.
-- Accepted race: a double quiz submit saves two tries (pays once).
-- Not in CI: Google sign-in, real email, real YouTube.
-- Settings hides the certificate name (exam page sets it). Document videos have no thumbnail.
+- Accepted: a double quiz submit saves two tries, pays once.
+- Not in CI: Google, email, YouTube.
+- Settings hides the certificate name. Document videos have no thumbnail.
 - M16: format 1 trees in R2 are left unread. An M15 reading with placeholder image text loses that image on rebuild.
-- M18: body problems have no line number (open-questions.md).
+- M18: body problems have no line number.
 
 ## Next
 
-M23 (#50) stays a draft until the owner asks.
+M23 (#50) waits for the owner.

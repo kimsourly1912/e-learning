@@ -36,7 +36,7 @@ Shared rules for Claude Code and Codex. Folder rules in [app/AGENTS.md](app/AGEN
 ## Verify
 
 CI is the full check (lint, typecheck, all tests, e2e), so no session runs `pnpm check`. Check by risk, when the change
-is done, not after every edit ([0064](docs/decisions/0064-session-checks-by-risk.md)):
+is done, not after every edit ([0069](docs/decisions/0069-session-checks-by-risk.md)):
 
 - UI, copy or docs: `pnpm test:related <changed files>` and `pnpm eslint <changed code files>`. Add
   `test/unit/ui-standard.test.ts` (UI) or `test/unit/docs.test.ts` (docs) to the first command: they read files from

@@ -7,6 +7,8 @@ export { BlockMovesExtension, moveBlock, moveTarget, topLevelBlockAt } from "./b
 export type { MoveBlockOptions, MoveDirection } from "./block-moves";
 export { BlockProblemsExtension, locateProblems, problemsOf } from "./block-problems";
 export type { BlockProblems, EditorProblem, LocatedProblems } from "./block-problems";
+export { CodeColorsExtension } from "./code-colors";
+export type { CodeToken, HighlightCode, HighlightOptions } from "./code-colors";
 export { comarkToTiptap } from "./comark-to-tiptap";
 export type { ComarkToTiptapOptions, ComarkToTiptapResult } from "./comark-to-tiptap";
 export { editorBehaviour, looksLikeMarkdown, markdownPaste } from "./editor-behaviour";
@@ -20,5 +22,7 @@ export { documentToMarkdown, openDocument } from "./open-document";
 export type { DocumentToMarkdownResult, OpenDocumentResult } from "./open-document";
 export { SLASH_ITEMS, selectInserted, slashItemContent, toolbarGroups } from "./slash-items";
 export type { SlashItem } from "./slash-items";
+export { DocumentTable } from "./table-commands";
+export type { ColumnAlign } from "./table-commands";
 export { tiptapToComark } from "./tiptap-to-comark";
 export type { TiptapToComarkOptions, TiptapToComarkResult } from "./tiptap-to-comark";

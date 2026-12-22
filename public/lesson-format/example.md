@@ -68,6 +68,42 @@ flowchart LR
   A[Start] --> B[Finish]
 ```
 
+**Flowchart** (`flowchart`):
+
+```mermaid
+flowchart LR
+  A[Start] --> B{Is it ready?}
+  B -->|Yes| C[Publish]
+  B -->|No| D[Keep working]
+  D --> B
+```
+
+**Sequence diagram** (`sequence-diagram`):
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant S as Server
+  B->>S: Ask for the page
+  S-->>B: Send the page
+```
+
+**ERD** (`erd`):
+
+```mermaid
+erDiagram
+  COURSE ||--o{ LESSON : has
+  COURSE {
+    int id PK
+    string title
+  }
+  LESSON {
+    int id PK
+    int course_id FK
+    string title
+  }
+```
+
 **Note** (`note`):
 
 ::note

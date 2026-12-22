@@ -214,6 +214,12 @@ describe("slash menu", () => {
     expect(groups.flatMap((group) => group.items.map((item) => item.id)).sort()).toEqual(SLASH_ITEMS.map((item) => item.id).sort());
   });
 
+  it("has three starter diagrams, in the Media group; every other block goes in blank", () => {
+    const starters = SLASH_ITEMS.filter((item) => item.starter);
+    expect(starters.map((item) => [item.id, item.group])).toEqual([["flowchart", "media"], ["sequence-diagram", "media"], ["erd", "media"]]);
+    for (const item of starters) expect(DOCUMENT_BLOCKS.find((block) => block.id === item.id)).toMatchObject({ variantOf: "code-block", elements: [], added: "2026-12-22" });
+  });
+
   it("covers every block an author adds as a block (not marks, line breaks or list parts)", () => {
     const notInserted = DOCUMENT_BLOCKS.filter((block) => !block.insert).map((block) => block.id);
     expect(notInserted.sort()).toEqual(["bold", "inline-code", "italic", "line-break", "link", "list-item", "strike"]);
@@ -239,6 +245,17 @@ describe("slash menu", () => {
       expect(checked.markdown).toBe(item.snippet);
       expect((await roundTrip(item.snippet)).markdown).toBe(item.snippet);
     });
+
+    if (item.starter) {
+      it(`"${item.id}" goes in with its words, opens with nothing locked and saves as it is`, async () => {
+        const { content, problems } = await slashItemContent(item);
+        expect(problems).toEqual([]);
+        expect(content).toHaveLength(1);
+        expect(await documentToMarkdown({ doc: { type: "doc", content } })).toEqual({ ok: true, markdown: item.snippet });
+        expect(await openDocument({ markdown: item.snippet! })).toMatchObject({ ok: true, locked: 0, content: { content } });
+      });
+      continue;
+    }
 
     it(`"${item.id}" goes in blank, takes the cursor and never blocks the editor's own save check`, async () => {
       if (item.snippet === undefined) return;

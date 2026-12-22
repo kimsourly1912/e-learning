@@ -65,6 +65,11 @@ D1 row per key and hour, checked in the route before the import). Recommendation
 
 ## Answered
 
+### May a row go above a table's header? (answered 2026-12-22, M24 part A)
+
+No. "Insert a row above" stays refused on the header row: the first row is always the header. Recorded in
+[decision 0064](decisions/0064-editor-blocks-drawn-as-learners-see-them.md).
+
 ### Private updates: choices made in M23 part A (answered 2026-12-19, M23 part B)
 
 The owner confirmed all three picks ("Go with the picks"). Recorded in [decision 0059](decisions/0059-private-course-updates-in-update-tables.md).

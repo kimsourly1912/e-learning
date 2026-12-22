@@ -20,15 +20,18 @@ function files(dir: string): string[] {
     .map((entry) => relative(ROOT, join(entry.parentPath, entry.name)));
 }
 
-/** Every import of something heavy, with whether it is a dynamic `import()` (loaded on demand) or a static one. */
-function heavyImportsOf(source: string) {
+/** Every import, with whether it is a dynamic `import()` (loaded on demand) or a static one. */
+function importsOf(source: string) {
   // `import type` is erased by the build, so it carries nothing to the browser.
   // So is `typeof import("...")` in a type position.
   const code = source.replace(/\bimport\s+type\s[^;]*?\sfrom\s*["'][^"']+["'];?/gs, "").replace(/typeof\s+import\s*\([^)]*\)/g, "");
   const pattern = /(?:\bfrom\s*|(\bimport\s*\(\s*)|\bimport\s+)["']([^"']+)["']/g;
   return [...code.matchAll(pattern)]
-    .map((match) => ({ specifier: match[2] ?? "", dynamic: match[1] !== undefined }))
-    .filter(({ specifier }) => HEAVY.some((heavy) => heavy.test(specifier)));
+    .map((match) => ({ specifier: match[2] ?? "", dynamic: match[1] !== undefined }));
+}
+
+function heavyImportsOf(source: string) {
+  return importsOf(source).filter(({ specifier }) => HEAVY.some((heavy) => heavy.test(specifier)));
 }
 
 function heavyImports(source: string) {
@@ -65,6 +68,18 @@ describe("the visual editor loads only on the author lesson page", () => {
     // The authoring door (features/authoring/index.ts) exports LessonBodyEditor, so what it imports must stay light.
     const door = readFileSync(join(ROOT, "app/features/authoring/index.ts"), "utf8");
     expect(heavyImports(door)).toEqual([]);
+  });
+
+  it("Shiki and Mermaid load only on demand: no app file names them outside an import(), but the chunk Shiki is in", () => {
+    const heavy = /^(?:shiki|mermaid|@shikijs|d3-transition)(?:\/|$)|code-highlighter$/;
+    const found = files(join(ROOT, "app")).flatMap((file) => importsOf(readFileSync(join(ROOT, file), "utf8")).filter(({ specifier }) => heavy.test(specifier)).map((each) => ({ file, ...each })));
+    const highlighter = "app/features/documents/editor/code-highlighter.ts";
+    expect(found.filter(({ file, dynamic }) => !dynamic && file !== highlighter)).toEqual([]);
+    expect([...new Set(found.filter(({ dynamic }) => dynamic).map(({ file }) => file))].sort()).toEqual([
+      "app/features/documents/editor/code-colors.ts",
+      highlighter,
+      "app/features/documents/load-mermaid.ts",
+    ]);
   });
 
   it("the check itself catches an import, and tells a dynamic one from a static one", () => {

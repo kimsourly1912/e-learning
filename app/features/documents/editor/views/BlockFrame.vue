@@ -10,6 +10,8 @@ defineProps<{
   icon: string;
   problems: string[];
   selected?: boolean;
+  /** Only the block and its problems: a block with a bar of its own (decision 0064) draws itself. */
+  bare?: boolean;
   /** Border colour token for the left edge (callouts). */
   tone?: "default" | "success" | "warning" | "error";
 }>();
@@ -17,8 +19,9 @@ defineProps<{
 
 <template>
   <div
-    class="my-3 border border-default bg-default"
+    class="my-3"
     :class="[
+      bare ? '' : 'border border-default bg-default',
       selected ? SELECTED_RING : '',
       tone === 'success' ? 'border-l-4 border-l-success' : '',
       tone === 'warning' ? 'border-l-4 border-l-warning' : '',
@@ -27,6 +30,7 @@ defineProps<{
     data-testid="block-frame"
   >
     <div
+      v-if="!bare"
       class="flex flex-wrap items-center gap-2 border-b border-default px-3 py-1.5 text-xs text-muted"
       contenteditable="false"
     >
@@ -44,7 +48,7 @@ defineProps<{
     >
       <slot name="fields" />
     </div>
-    <div class="p-3">
+    <div :class="bare ? '' : 'p-3'">
       <slot />
     </div>
     <div

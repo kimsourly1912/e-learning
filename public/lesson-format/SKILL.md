@@ -64,6 +64,9 @@ editor (Import .md) and presses Save. You can't save it yourself: there is no wr
 - Image (`image`)
 - Code block (`code-block`): ````ts`
 - Diagram (`diagram`): ````mermaid`
+- Flowchart (`flowchart`): ````mermaid`
+- Sequence diagram (`sequence-diagram`): ````mermaid`
+- ERD (`erd`): ````mermaid`
 - Note (`note`): `::note`
 - Tip (`tip`): `::tip`
 - Warning (`warning`): `::warning`

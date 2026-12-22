@@ -250,7 +250,7 @@ test("a save from an older tab gets the conflict, keeps what was typed, and load
   await expect(editorOf(older)).not.toContainText("Older tab.");
 });
 
-test("every slash item inserts a blank block with the cursor in it, and the lesson saves with no problems", async ({ page }) => {
+test("every slash item inserts a blank block with the cursor in it (a starter diagram whole), and the lesson saves with no problems", async ({ page }) => {
   test.setTimeout(240_000);
   const { rpc, lesson, url } = await draftLesson(page, `s${Date.now().toString(36)}`);
   await openLesson(page, url);
@@ -264,6 +264,11 @@ test("every slash item inserts a blank block with the cursor in it, and the less
     const query = block.label.includes(" ") ? (block.insert?.keywords[0] ?? block.label) : block.label.toLowerCase();
     await page.keyboard.type(`/${query}`);
     await page.getByRole("option", { name: block.label, exact: true }).click();
+    // A starter diagram goes in whole: something to change, not an empty block.
+    if (block.insert?.starter) {
+      await expect(editorOf(page)).toContainText(block.insert.snippet!.split("\n")[2]!.trim());
+      continue;
+    }
     // The block has no words of its own: what is typed next is the only text in it.
     if (block.id === "divider") continue;
     if (block.id === "video") {
@@ -287,7 +292,7 @@ test("every slash item inserts a blank block with the cursor in it, and the less
   await expect(toast(page, "Lesson saved")).toBeVisible();
   await expect(page.getByTestId("visual-problems")).toHaveCount(0);
   const body = (await rpc.lesson.get({ id: lesson.id })).documentBody ?? "";
-  for (const expected of ["## Typed heading-2", "### Typed heading-3", "#### Typed heading-4", "- Typed bullet-list", "1. Typed numbered-list", "- [ ] Typed task-list", "> Typed quote", "---", "| Typed table |", "```\nTyped code-block", "```mermaid\nflowchart LR", "::note", "::tip", "::warning", "::caution", "::tabs", "::code-group", "::steps", "::prompt", "::collapsible", "::video-embed"]) {
+  for (const expected of ["## Typed heading-2", "### Typed heading-3", "#### Typed heading-4", "- Typed bullet-list", "1. Typed numbered-list", "- [ ] Typed task-list", "> Typed quote", "---", "| Typed table |", "```\nTyped code-block", "```mermaid\nflowchart LR", "B -->|Yes| C[Publish]", "```mermaid\nsequenceDiagram", "```mermaid\nerDiagram", "::note", "::tip", "::warning", "::caution", "::tabs", "::code-group", "::steps", "::prompt", "::collapsible", "::video-embed"]) {
     expect(body, expected).toContain(expected);
   }
   for (const example of ["Heading\n", "First point", "A quote.", "Column", "const answer", "Write the", "npm install"]) expect(body, example).not.toContain(example);
@@ -776,3 +781,80 @@ test("a click in the empty part of the editor box, beside or under the text, put
   }
 });
 
+
+test("an author adds a row and a column to a table with the mouse and saves", async ({ page }) => {
+  test.setTimeout(90_000);
+  const { rpc, lesson, url } = await draftLesson(page, `t${Date.now().toString(36)}`, "| A | B |\n| :-- | --: |\n| 1 | 2 |\n\nAfter.\n");
+  await openLesson(page, url);
+  const table = editorOf(page).getByTestId("table-block");
+
+  await table.hover();
+  await table.getByRole("button", { name: "Add a row" }).click();
+  await page.keyboard.type("new row");
+  await table.hover();
+  await table.getByRole("button", { name: "Add a column" }).click();
+  await page.keyboard.type("C");
+  await expect(table.getByTestId("column-grip")).toHaveCount(3);
+  await expect(table.getByTestId("row-grip")).toHaveCount(3);
+
+  // The grip's menu acts on its column; the header row can't be deleted.
+  await table.hover();
+  await table.getByRole("button", { name: "Column 3 actions" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Align center" }).click();
+  await table.hover();
+  await table.getByRole("button", { name: "Header row actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Delete row" })).toHaveAttribute("data-disabled", "");
+  await page.keyboard.press("Escape");
+
+  await save(page);
+  await expect(toast(page, "Lesson saved")).toBeVisible();
+  const lines = ((await rpc.lesson.get({ id: lesson.id })).documentBody ?? "").split("\n").map((line) => line.replace(/ +/g, " ").replace(/-+/g, "-"));
+  expect(lines.slice(0, 4)).toEqual(["| A | B | C |", "| :- | -: | :-: |", "| 1 | 2 | |", "| new row | | |"]);
+});
+
+test("an author changes a code block's language from its corner and sees its colours", async ({ page }) => {
+  test.setTimeout(90_000);
+  const { rpc, lesson, url } = await draftLesson(page, `k${Date.now().toString(36)}`, "```text\nconst answer = 42;\n```\n");
+  await openLesson(page, url);
+  const block = editorOf(page).getByTestId("code-block");
+  // Plain text has no coloured pieces.
+  await expect(block.locator("pre span[style]")).toHaveCount(0);
+
+  await block.getByRole("button", { name: "Code language" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "ts", exact: true }).click();
+  await expect(block.getByTestId("code-language")).toHaveText("ts");
+  await expect(block.locator("pre span[style]").first()).toBeVisible();
+
+  await save(page);
+  await expect(toast(page, "Lesson saved")).toBeVisible();
+  expect((await rpc.lesson.get({ id: lesson.id })).documentBody).toContain("```ts\nconst answer = 42;\n```");
+});
+
+test("an author edits a diagram, sees which line is wrong, fixes it and sees it redraw", async ({ page }) => {
+  test.setTimeout(120_000);
+  const { rpc, lesson, url } = await draftLesson(page, `d${Date.now().toString(36)}`, "```mermaid\nflowchart LR\n  A[Draft] --> B[Review]\n```\n\nAfter.\n");
+  await openLesson(page, url);
+  const block = editorOf(page).getByTestId("diagram-block");
+  const drawing = block.getByTestId("mermaid-preview").locator("svg");
+  // Drawn first; its text is closed.
+  await expect(drawing).toContainText("Review");
+  await expect(block.locator("pre.shiki-code")).toBeHidden();
+
+  await block.hover();
+  await block.getByRole("button", { name: "Edit diagram" }).click();
+  // The second line: lines are 24px under the box's 16px of padding.
+  await block.locator("pre.shiki-code").click({ position: { x: 40, y: 52 } });
+  await page.keyboard.press("End");
+  await page.keyboard.type(" --> C[");
+  await expect(block.getByTestId("diagram-error")).toContainText("Line 2");
+
+  await page.keyboard.type("Publish]");
+  await expect(block.getByTestId("diagram-error")).toHaveCount(0);
+  await expect(drawing).toContainText("Publish");
+
+  await block.getByRole("button", { name: "Done" }).click();
+  await expect(block.locator("pre.shiki-code")).toBeHidden();
+  await save(page);
+  await expect(toast(page, "Lesson saved")).toBeVisible();
+  expect((await rpc.lesson.get({ id: lesson.id })).documentBody).toContain("A[Draft] --> B[Review] --> C[Publish]");
+});

@@ -201,6 +201,21 @@ header shows the unsaved text through the server's check. A save with no change 
 Text typed while a save is on its way is kept and counts as unsaved (the form's fields are locked during a save). A server problem or a save-check refusal shows on
 its block, in a polite live region (`role="alert"` is not used while the author is editing).
 
+**M24 ([decision 0064](decisions/0064-editor-blocks-drawn-as-learners-see-them.md)):** code blocks, diagrams and
+tables are drawn as learners see them. A bar on hover, selection or cursor (`views/BlockBar.vue`) holds the block's
+settings (the catalog form in a popover) and actions, in place of the frame's header and fields; `BlockFrame` keeps the
+problems. The other blocks keep their frames until M25.
+
+- Tables: a grip on each column and row (menu: insert, delete, align, delete table), + on the right and bottom edges,
+  and the same actions for the cell with the cursor from the bar or Shift+F10. The commands are TipTap's own with our
+  rules (`table-commands.ts`): the first row is always the header; the last body row or column takes the table with it;
+  pasted cells take their column's alignment.
+- Code: the learner's colours while typing (Shiki in the browser, as decorations, `code-colors.ts`), the file name,
+  highlighted lines, a language menu and Copy. Lines don't wrap, as on the lesson page.
+- Diagrams: drawn first; "Edit diagram" shows the text beside the drawing (under it in a narrow editor), and the check
+  names the wrong line (`check-diagram.ts`) while the last good drawing stays. Starters for a flowchart, a sequence and
+  an ERD go in drawn.
+
 Decided (owner, Dec 16): a Markdown source editor with a live preview, not UEditor's visual Markdown mode.
 
 **Why (checked in @nuxt/ui 4.13.1):** `UEditor` with `content-type="markdown"` reads and writes Markdown through `@tiptap/markdown`, which uses the `marked` parser, not Comark. It has no idea what `::tip` or `::tabs` are. Each component would need its own TipTap node plus a Markdown tokenizer and writer, and anything it doesn't know is lost on save. A source editor can't lose anything.
@@ -227,7 +242,8 @@ For agents and authors of new components (M17). Every block lives in one catalog
    (the server keeps the prop only when it passes) and a `label` if the author sets it, `children`/`parents`/
    `noChildren`/`noText`, and for a component its TipTap `node` name (camelCase). Give it `insert` (group, icon,
    keywords, snippet) to put it in the slash menu and in its group's dropdown in the toolbar. The snippet is an example:
-   the lesson format page shows it, and the menus insert it blank (no text, empty fields). New icons go in
+   the lesson format page shows it, and the menus insert it blank (no text, empty fields) unless it is a `starter`
+   (inserted as it is, like the flowchart). New icons go in
    the icon list in `nuxt.config.ts`.
 2. Add the tag to `SERVER_RULES` in `server/features/courses/markdown.rules.ts` (`{}` when the catalog says it all).
    `document-blocks.test.ts` fails until both sides name the same tags.
