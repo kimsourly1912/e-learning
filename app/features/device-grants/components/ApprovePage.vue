@@ -23,7 +23,7 @@ const {
   deny,
   form,
   grant,
-  loadCourse,
+  loadCourseAgain,
   loadCourses,
   notice,
   step,
@@ -168,7 +168,7 @@ watch(grant, () => (now.value = Date.now()));
           class="text-sm"
           data-testid="approve-loss"
         >
-          {{ lossText(course.status) }}
+          {{ lossText(course) }}
         </p>
         <UButton
           v-else-if="choice !== NEW_DRAFT"
@@ -176,7 +176,7 @@ watch(grant, () => (now.value = Date.now()));
           variant="outline"
           size="sm"
           label="Load the course again"
-          @click="loadCourse(choice)"
+          @click="loadCourseAgain"
         />
 
         <div class="flex flex-wrap gap-2">

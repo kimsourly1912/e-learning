@@ -6,7 +6,9 @@ import { COURSE_FORMAT_DOWNLOADS, CourseCheckBox, EXAMPLE_FILES, example, limitL
 // from /course-format/v1.json so it says exactly what the check enforces, then the API key guide.
 
 // The site's own address from its config (NUXT_PUBLIC_SITE_URL), so staging and production each show their own.
-const aiMessage = `Make a course about <your topic>. Follow ${useRuntimeConfig().public.siteUrl}/ai.md`;
+const { siteUrl } = useRuntimeConfig().public;
+const aiMessage = `Make a course about <your topic>. Follow ${siteUrl}/ai.md`;
+const chatMessage = `Read ${siteUrl}/lesson-format/SKILL.md (the part on whole courses) and ${siteUrl}/course-format/v1.json. Then make a course about <your topic> as a .zip file I can download.`;
 
 const limits = limitLines(manifest.limits);
 </script>
@@ -66,6 +68,13 @@ const limits = limitLines(manifest.limits);
           to="/author"
           class="underline"
         >author area</NuxtLink>.
+      </p>
+      <GuideCode
+        :code="chatMessage"
+        label="Message to paste to your chat app"
+      />
+      <p class="text-muted">
+        If it can't open the links, download the two files and attach them.
       </p>
     </section>
 

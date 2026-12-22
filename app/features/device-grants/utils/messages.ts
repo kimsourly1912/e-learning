@@ -13,7 +13,8 @@ export function failureMessage(code: string) {
 }
 
 /** What saving into this course overwrites. */
-export function lossText(status: CourseView["status"]) {
-  if (status === "draft") return "Everything in this draft will be replaced. You can't undo this.";
-  return "Its private update will be replaced, or started if there is none. Learners see nothing until you publish it.";
+export function lossText(course: Pick<CourseView, "status" | "update">) {
+  if (course.status === "draft") return "Everything in this draft will be replaced. You can't undo this.";
+  if (course.update) return "Your unpublished changes in this course's private update will be replaced. You can't undo this. Learners see nothing until you publish.";
+  return "The course goes into a new private update. Learners see nothing until you publish it.";
 }

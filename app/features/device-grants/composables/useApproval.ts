@@ -109,6 +109,12 @@ export function useApproval() {
     }
   }
 
+  /** The author's retry. Not part of loadCourse, which must keep the "course changed" notice after a 409. */
+  function loadCourseAgain() {
+    notice.value = null;
+    return loadCourse(choice.value);
+  }
+
   async function forgetCourse() {
     choice.value = NEW_DRAFT;
     course.value = null;
@@ -148,10 +154,12 @@ export function useApproval() {
 
   function confirmReplace(target: CourseView) {
     const title = courses.value.find((item) => item.id === target.id)?.title ?? target.title;
+    // A live course with no open update loses nothing: don't say "replace".
+    const replaces = target.status === "draft" || target.update !== null;
     return askConfirm({
-      title: `Replace "${title}"?`,
-      description: lossText(target.status),
-      confirmLabel: "Allow and replace",
+      title: replaces ? `Replace "${title}"?` : `Save into "${title}"?`,
+      description: lossText(target),
+      confirmLabel: replaces ? "Allow and replace" : "Allow",
       icon: "i-lucide-check",
     });
   }
@@ -209,7 +217,7 @@ export function useApproval() {
     deny,
     form,
     grant,
-    loadCourse,
+    loadCourseAgain,
     loadCourses,
     notice,
     step,
