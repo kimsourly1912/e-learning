@@ -2,6 +2,7 @@ import type { ShallowRef } from "vue";
 import type { LessonView } from "#shared/contracts/lesson";
 import { lessonPdfFileSchema } from "#shared/courses";
 import type LessonBodyEditor from "~/features/authoring/components/LessonBodyEditor.vue";
+import type LessonQuizEditor from "~/features/authoring/components/LessonQuizEditor.vue";
 import { useAuthorErrors } from "~/features/authoring/composables/useAuthorErrors";
 import { useCourseUpdateGate } from "~/features/authoring/composables/useCourseUpdateGate";
 import type { LessonEditFormData } from "~/features/authoring/schemas/form-schemas";
@@ -20,6 +21,8 @@ export interface LessonEditorOptions {
   lessonId: string;
   /** The page's template ref to the text's editor: null until a document lesson is drawn. */
   bodyEditor: Readonly<ShallowRef<InstanceType<typeof LessonBodyEditor> | null>>;
+  /** The page's template ref to the questions: null unless the lesson is a quiz. */
+  quizEditor: Readonly<ShallowRef<InstanceType<typeof LessonQuizEditor> | null>>;
 }
 
 /**
@@ -34,7 +37,7 @@ export interface LessonEditorOptions {
  * or in the list.
  */
 export function useLessonEditor(options: LessonEditorOptions) {
-  const { courseId, lessonId, bodyEditor } = options;
+  const { courseId, lessonId, bodyEditor, quizEditor } = options;
   const { checkUpload, report, messageFor } = useAuthorErrors();
   const toast = useToast();
 
@@ -188,6 +191,7 @@ export function useLessonEditor(options: LessonEditorOptions) {
         return;
       }
       fill(view);
+      quizEditor.value?.adoptLessonVersion({ previous: sent, next: view.version });
       await bodyEditor.value?.rebase(view.documentBody ?? "");
       conflict.value = false;
       toast.add({ title: "Lesson saved" });

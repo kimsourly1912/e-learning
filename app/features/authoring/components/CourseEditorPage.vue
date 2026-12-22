@@ -125,6 +125,7 @@ const {
   course,
   categories,
   blocked,
+  busy,
   saving,
   conflict,
   form,
@@ -449,6 +450,7 @@ onMounted(load);
                 v-if="!wide && !readOnly"
                 :dirty="dirty"
                 :saving="saving"
+                :busy="busy"
                 :wide="wide"
                 @discard="discardEdits"
               />
@@ -461,6 +463,8 @@ onMounted(load);
             :course="course"
             :read-only="readOnly"
             :switching="switchingExam"
+            :busy="busy"
+            :saving="saving"
             :switch-error="examSwitchError"
             class="mt-4"
             @switch="setExamEnabled"
@@ -471,6 +475,7 @@ onMounted(load);
                 v-if="!wide && !readOnly && (course.examEnabled || dirty)"
                 :dirty="dirty"
                 :saving="saving"
+                :busy="busy"
                 :wide="wide"
                 @discard="discardEdits"
               />
@@ -489,6 +494,7 @@ onMounted(load);
             <CourseSaveActions
               :dirty="dirty"
               :saving="saving"
+              :busy="busy"
               :wide="wide"
               @discard="discardEdits"
             />
@@ -514,6 +520,7 @@ onMounted(load);
             <CoverPanel
               :cover-url="course.coverUrl"
               :saving="savingCover"
+              :disabled="busy"
               :read-only="readOnly"
               @pick="uploadCover"
               @remove="removeCover"
@@ -564,6 +571,7 @@ onMounted(load);
               <CoverPanel
                 :cover-url="course.coverUrl"
                 :saving="savingCover"
+                :disabled="busy"
                 :read-only="readOnly"
                 @pick="uploadCover"
                 @remove="removeCover"

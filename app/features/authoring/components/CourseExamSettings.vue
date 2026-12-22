@@ -12,6 +12,10 @@ const props = defineProps<{
   readOnly: boolean;
   /** The exam is being turned on or off. */
   switching: boolean;
+  /** A change of the course is on its way, this switch included. */
+  busy: boolean;
+  /** The details are being saved. UForm can't reach "Questions per try" out here, so it is turned off by hand. */
+  saving: boolean;
   /** Why the last try to turn the exam on was refused. */
   switchError: string | null;
 }>();
@@ -57,7 +61,7 @@ const poolPercent = computed(() => examPoolPercent(props.course));
         <USwitch
           :model-value="props.course.examEnabled"
           :loading="props.switching"
-          :disabled="props.switching || props.readOnly"
+          :disabled="props.busy || props.readOnly"
           aria-label="Final exam"
           aria-describedby="exam-switch-help"
           data-testid="exam-switch"
@@ -86,6 +90,7 @@ const poolPercent = computed(() => examPoolPercent(props.course));
             :max="EXAM_QUESTIONS_PER_TRY_MAX"
             :maxlength="String(EXAM_QUESTIONS_PER_TRY_MAX).length"
             :format-options="{ useGrouping: false }"
+            :disabled="props.saving"
             class="w-32"
           />
         </UFormField>

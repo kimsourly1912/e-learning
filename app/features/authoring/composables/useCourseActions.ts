@@ -8,8 +8,9 @@ import { useConfirm } from "~/utils/confirm";
 import { rpcErrorCode, rpcPoolShortfall, useRpc } from "~/utils/rpc";
 
 /**
- * What an author does to the course besides saving its details, each with its busy flag. It changes the course only
- * through the editor's functions, which keep the form and its version right.
+ * What an author does to the course besides saving its details. It changes the course only through the editor's
+ * functions, which keep the form and its version right. The cover and the exam switch run through its `runChange`, so
+ * neither runs beside a save or beside the other; the rest have their own busy flag.
  *
  * Which version a call sends: `liveVersion` for Start update, Publish, Unpublish and Publish again, which act on the
  * published course; `version` for the rest. Delete is one of the rest: only a draft can be deleted, and there both are
@@ -23,13 +24,24 @@ export function useCourseActions(editor: CourseEditor) {
   const toast = useToast();
   const askConfirm = useConfirm();
   const leaveGuard = useAuthorLeaveGuard();
-  const { courseId, course, hasUnsavedChanges, reloadCourse, showCourse, applyCourse, showLatestAfterConflict } = editor;
+  const {
+    courseId,
+    course,
+    changing,
+    hasUnsavedChanges,
+    reloadCourse,
+    showCourse,
+    applyCourse,
+    showLatestAfterConflict,
+    canChange,
+    runChange,
+  } = editor;
 
-  const savingCover = ref<"upload" | "remove" | null>(null);
+  const savingCover = computed(() => (changing.value === "upload" || changing.value === "remove" ? changing.value : null));
   /** The cover is being uploaded or removed: the course version is about to change. */
   const uploading = computed(() => savingCover.value !== null);
   const publishing = ref(false);
-  const switchingExam = ref(false);
+  const switchingExam = computed(() => changing.value === "exam");
   /** Why the last try to turn the exam on was refused (a pool that is too small), shown under the switch. */
   const examSwitchError = ref<string | null>(null);
   /** The review dialog before publishing is open. */
@@ -68,10 +80,9 @@ export function useCourseActions(editor: CourseEditor) {
    * change, so unsaved edits in the form stay untouched. The server checks the pool when turning on a course that left
    * draft: the refusal is shown in words under the switch and the switch stays where it was.
    */
-  async function setExamEnabled(enabled: boolean) {
+  async function sendExamEnabled(enabled: boolean) {
     const current = course.value;
-    if (!current || switchingExam.value || enabled === current.examEnabled) return;
-    switchingExam.value = true;
+    if (!current || enabled === current.examEnabled) return;
     examSwitchError.value = null;
     try {
       const view = await useRpc().course.update({
@@ -92,14 +103,15 @@ export function useCourseActions(editor: CourseEditor) {
         const code = await report(error);
         if (code === "VERSION_CONFLICT") await showLatestAfterConflict();
       }
-    } finally {
-      switchingExam.value = false;
     }
   }
 
-  async function uploadCover(file: File) {
-    if (!course.value || uploading.value) return;
-    savingCover.value = "upload";
+  function setExamEnabled(enabled: boolean) {
+    return runChange({ change: "exam", run: () => sendExamEnabled(enabled) });
+  }
+
+  async function sendCover(file: File) {
+    if (!course.value) return;
     try {
       applyCourse({
         next: await useRpc().course.uploadCover({ id: courseId, expectedVersion: course.value.version, file }),
@@ -109,23 +121,15 @@ export function useCourseActions(editor: CourseEditor) {
     } catch (error) {
       const code = await report(error);
       if (code === "VERSION_CONFLICT") await showLatestAfterConflict();
-    } finally {
-      savingCover.value = null;
     }
   }
 
-  async function removeCover() {
-    if (!course.value || uploading.value) return;
-    const confirmed = await askConfirm({
-      title: "Remove the cover image?",
-      description: course.value.update
-        ? "Your update will have no cover. Learners keep seeing the current one until you publish."
-        : "The course will have no cover until you upload another image.",
-      confirmLabel: "Remove cover",
-      icon: "i-lucide-trash-2",
-    });
-    if (!confirmed || !course.value || uploading.value) return;
-    savingCover.value = "remove";
+  function uploadCover(file: File) {
+    return runChange({ change: "upload", run: () => sendCover(file) });
+  }
+
+  async function sendCoverRemoval() {
+    if (!course.value) return;
     try {
       applyCourse({
         next: await useRpc().course.removeCover({ id: courseId, expectedVersion: course.value.version }),
@@ -135,9 +139,20 @@ export function useCourseActions(editor: CourseEditor) {
     } catch (error) {
       const code = await report(error);
       if (code === "VERSION_CONFLICT") await showLatestAfterConflict();
-    } finally {
-      savingCover.value = null;
     }
+  }
+
+  async function removeCover() {
+    if (!course.value || !canChange("remove")) return;
+    const confirmed = await askConfirm({
+      title: "Remove the cover image?",
+      description: course.value.update
+        ? "Your update will have no cover. Learners keep seeing the current one until you publish."
+        : "The course will have no cover until you upload another image.",
+      confirmLabel: "Remove cover",
+      icon: "i-lucide-trash-2",
+    });
+    if (confirmed) await runChange({ change: "remove", run: sendCoverRemoval });
   }
 
   /** Publish or unpublish. Guarded by the published course's version, so an open update may hold another tab's work. */
@@ -223,10 +238,10 @@ export function useCourseActions(editor: CourseEditor) {
   }
 
   return {
-    savingCover: shallowReadonly(savingCover),
+    savingCover,
     uploading,
     publishing: shallowReadonly(publishing),
-    switchingExam: shallowReadonly(switchingExam),
+    switchingExam,
     examSwitchError: shallowReadonly(examSwitchError),
     starting: shallowReadonly(starting),
     busyReason,

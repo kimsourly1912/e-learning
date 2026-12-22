@@ -12,7 +12,8 @@ import { useAuthorErrors } from "~/features/authoring/composables/useAuthorError
 // with. On a 409 the form stays open with the author's edits and a warning; saving again still sends the old
 // version (so it can't overwrite the newer question) until the author reopens the question to load the latest.
 // A reorder is guarded by the lesson version (it covers the question order), so the parent page hears the new
-// lesson version through `lessonVersion` and can adopt it.
+// lesson version through `lessonVersion` and can adopt it. The other way round, the page tells this editor about its own
+// save through `adoptLessonVersion`.
 
 const props = defineProps<{ lessonId: string }>();
 const askConfirm = useConfirm();
@@ -118,7 +119,16 @@ async function move(options: MoveOptions) {
   }
 }
 
-defineExpose({ load });
+/**
+ * This tab saved the lesson's own fields, which raises the version a reorder sends. Taken only if the questions were read
+ * at the version that save sent: otherwise another tab may have changed them, and the next reorder must get its 409.
+ */
+function adoptLessonVersion(change: { previous: number; next: number }) {
+  const { previous, next } = change;
+  if (quiz.value?.lessonVersion === previous) quiz.value = { ...quiz.value, lessonVersion: next };
+}
+
+defineExpose({ load, adoptLessonVersion });
 onMounted(load);
 </script>
 

@@ -8,6 +8,18 @@ import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
 export type CourseEditor = ReturnType<typeof useCourseEditor>;
 
+/** The changes that send the version this page holds and save on their own press. */
+type CourseChange = "save" | "upload" | "remove" | "exam";
+
+/** The toast for a change that has to wait: "Wait for the save to finish, then choose the cover again." */
+const RUNNING: Record<CourseChange, string> = { save: "save", upload: "cover", remove: "cover", exam: "exam switch" };
+const NEXT: Record<CourseChange, string> = {
+  save: "save",
+  upload: "choose the cover again",
+  remove: "remove the cover",
+  exam: "switch the exam",
+};
+
 /**
  * The course an author edits, its details form and the version that form was filled from. They are one unit on purpose:
  * `applyCourse` decides whether the form may take a new version, and two owners of that rule would let an old save
@@ -31,7 +43,13 @@ export function useCourseEditor(courseId: string) {
   const categories = ref<CategoryView[]>([]);
   /** Why this course can't be shown at all (not yours, or gone). */
   const blocked = ref<string | null>(null);
-  const saving = ref(false);
+  /**
+   * The change on its way. Only one runs at a time: each sends the version this page holds, so a second one would get a
+   * 409 for the page's own change.
+   */
+  const changing = ref<CourseChange | null>(null);
+  const busy = computed(() => changing.value !== null);
+  const saving = computed(() => changing.value === "save");
   const form = reactive<CourseDetailsState>({ title: "", summary: "", description: "", categoryId: "", examQuestionsPerTry: 20 });
   /** The course version the details form was filled from. */
   const formVersion = ref(0);
@@ -115,8 +133,31 @@ export function useCourseEditor(courseId: string) {
     conflict.value = false;
   }
 
-  async function saveDetails(details: CourseDetails) {
-    saving.value = true;
+  /** Whether this change may start now. If not, a toast says what to wait for. */
+  function canChange(next: CourseChange) {
+    if (!changing.value) return true;
+    toast.add({ title: `Wait for the ${RUNNING[changing.value]} to finish, then ${NEXT[next]}.` });
+    return false;
+  }
+
+  interface RunChangeOptions {
+    change: CourseChange;
+    run: () => Promise<void>;
+  }
+
+  /** Runs one change of the course, or nothing while another is on its way. `run` handles its own errors. */
+  async function runChange(options: RunChangeOptions) {
+    const { change, run } = options;
+    if (!canChange(change)) return;
+    changing.value = change;
+    try {
+      await run();
+    } finally {
+      changing.value = null;
+    }
+  }
+
+  async function sendDetails(details: CourseDetails) {
     try {
       const view = await useRpc().course.update({
         id: courseId,
@@ -128,9 +169,11 @@ export function useCourseEditor(courseId: string) {
     } catch (error) {
       const code = await report(error);
       if (code === "VERSION_CONFLICT") await showLatestAfterConflict();
-    } finally {
-      saving.value = false;
     }
+  }
+
+  function saveDetails(details: CourseDetails) {
+    return runChange({ change: "save", run: () => sendDetails(details) });
   }
 
   return {
@@ -138,7 +181,9 @@ export function useCourseEditor(courseId: string) {
     course: shallowReadonly(course),
     categories: shallowReadonly(categories),
     blocked: shallowReadonly(blocked),
-    saving: shallowReadonly(saving),
+    changing: shallowReadonly(changing),
+    busy,
+    saving,
     conflict: shallowReadonly(conflict),
     form,
     dirty,
@@ -149,6 +194,8 @@ export function useCourseEditor(courseId: string) {
     applyCourse,
     showLatestAfterConflict,
     loadLatest,
+    canChange,
+    runChange,
     saveDetails,
   };
 }

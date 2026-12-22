@@ -15,6 +15,8 @@ const props = defineProps<{
   coverUrl: string | null;
   /** What is being saved right now, if anything. */
   saving: "upload" | "remove" | null;
+  /** Another change of the course is on its way, so the cover can't change now. */
+  disabled?: boolean;
   readOnly?: boolean;
 }>();
 const emit = defineEmits<{ pick: [file: File]; remove: [] }>();
@@ -28,7 +30,7 @@ const state = reactive<{ file: File | undefined }>({ file: undefined });
 const form = useTemplateRef("form");
 const editor = reactive<{ open: boolean; file: File | null }>({ open: false, file: null });
 const loading = ref(false);
-const busy = computed(() => props.saving !== null || loading.value);
+const busy = computed(() => props.saving !== null || props.disabled || loading.value);
 /** The button that opened the editor gets the focus back when it closes. */
 const buttons = useTemplateRef<HTMLDivElement>("buttons");
 let opener: "pick" | "edit" = "pick";
