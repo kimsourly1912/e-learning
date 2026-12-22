@@ -1,7 +1,9 @@
 // Author stats on SQLite built from the real migrations: real learners' progress and exam tries, made by the features'
 // own services.
+import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Actor } from "#server/auth/actor";
+import { courses } from "#server/db/schema/courses";
 import { deleteAccount } from "#server/features/accounts/accounts.service";
 import { startExam, submitExam } from "#server/features/exams/exams.service";
 import { answerTry, finishLessons, setCertificateName } from "#server/features/exams/tests/fixtures";
@@ -9,6 +11,7 @@ import { carryOver } from "#server/features/progress/progress.service";
 import { buildLearnerCourse, newLearner, T0 } from "#server/features/progress/tests/fixtures";
 import type { BuiltCourse } from "#server/features/progress/tests/fixtures";
 import { getStatsOverview } from "#server/features/stats/stats.service";
+import { insertTestAuthor } from "#server/testing/users";
 import { createAuthorTestDb } from "#server/testing/db";
 import type { Db } from "#server/utils/db";
 
@@ -59,6 +62,23 @@ describe("stats.overview", () => {
     expect(stats.totals).toEqual({ learners: 3, lessonCompletions: 10, passedTries: 2, closedTries: 3, passRatePercent: 67, passedLearners: 1 });
     // Counts only: no learner id anywhere in the payload.
     expect(JSON.stringify(stats)).not.toMatch(/stats-(passer|opener|watcher)/);
+  });
+
+  it("shows an author only their own courses, in the rows and in the totals (M27)", async () => {
+    const mine = await buildLearnerCourse(db, { key: "stats-mine" });
+    const theirs = await buildLearnerCourse(db, { key: "stats-theirs" });
+    await insertTestAuthor({ db, id: "author-2" });
+    await db.update(courses).set({ ownerId: "author-2" }).where(eq(courses.id, theirs.courseId));
+    const learner = await newLearner(db, "stats-both");
+    await finishLessons(db, { actor: learner, course: mine, now: T0 });
+    await carryOver({ db, actor: learner, input: { lessonIds: [theirs.videoId] }, now: T0 });
+
+    const own = await getStatsOverview({ db, actorId: "author-1" });
+    expect(own.courses.map((course) => course.courseId)).toEqual([mine.courseId]);
+    expect(own.totals).toMatchObject({ learners: 1, lessonCompletions: 3 });
+    const other = await getStatsOverview({ db, actorId: "author-2" });
+    expect(other.courses.map((course) => course.courseId)).toEqual([theirs.courseId]);
+    expect(other.totals).toMatchObject({ learners: 1, lessonCompletions: 1 });
   });
 
   it("a deleted learner drops out of every number", async () => {

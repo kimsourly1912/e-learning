@@ -14,7 +14,7 @@ test("sign up, sign in and change the nickname", async ({ page, goto, request, b
 
   const signUp = await request.post("/api/auth/sign-up/email", {
     headers: { origin: new URL(baseURL!).origin, "content-type": "application/json", "x-captcha-response": DUMMY_TURNSTILE_TOKEN },
-    data: { email, password, name: "Learner", isAuthor: true },
+    data: { email, password, name: "Learner", isAdmin: true, authorStatus: "active" },
   });
   expect(signUp.status()).toBe(200);
 
@@ -50,7 +50,8 @@ test("sign up, sign in and change the nickname", async ({ page, goto, request, b
     await expect(page.getByRole("button", { name: "Email sent" })).toBeDisabled({ timeout: 1_000 });
   }).toPass({ timeout: 30_000 });
 
-  // isAuthor in the sign-up body was dropped: author procedures (M4) will see a learner.
+  // The roles in the sign-up body were dropped: every procedure sees a learner.
   const profile = await page.evaluate(async () => (await fetch("/api/auth/get-session")).json());
-  expect(profile.user.isAuthor).toBe(false);
+  expect(profile.user.isAdmin).toBe(false);
+  expect(profile.user.authorStatus).toBe("none");
 });

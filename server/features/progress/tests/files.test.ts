@@ -4,6 +4,8 @@ import { getLesson, updateLesson, uploadLessonImage, uploadLessonPdf } from "#se
 import { PDF_BYTES, PNG_BYTES, authorContext, changeLiveCourse, fileOf } from "#server/features/courses/tests/fixtures";
 import { mayReadCourseFiles } from "#server/features/progress";
 import { openLesson } from "#server/features/progress/progress.service";
+import { fileAccess } from "#server/http/file-access";
+import { insertTestAuthor } from "#server/testing/users";
 import { createAuthorTestDb } from "#server/testing/db";
 import { createMemoryFileStore } from "#server/testing/files";
 import type { Db } from "#server/utils/db";
@@ -44,6 +46,27 @@ async function imageInDocument(options: { saved: boolean }) {
   });
   return src;
 }
+
+describe("who the /files route lets in (M27)", () => {
+  it("gives a file kept for the owner to nobody else: 401 a visitor, 403 a learner, 404 another author or an admin", async () => {
+    const src = await imageInDocument({ saved: false });
+    const stored = await findStoredFile({ db, ...partsOf(src) });
+    expect(stored).toMatchObject({ isPublic: false, courseOwnerId: "author-1" });
+    await insertTestAuthor({ db, id: "author-2" });
+    const learner = await newLearner(db, "reader");
+    const other = { kind: "user", userId: "author-2", emailVerified: true, isAdmin: true, isAuthor: true } as const;
+    const answers = await Promise.all([AUTHOR, other, learner, VISITOR].map((actor) => fileAccess({ db, actor, stored: stored! })));
+    expect(answers).toEqual(["allow", "not_found", "forbidden", "unauthenticated"]);
+    // A file that doesn't exist: the other author can't tell the two apart.
+    expect(await fileAccess({ db, actor: other, stored: null })).toBe("not_found");
+    expect(await fileAccess({ db, actor: AUTHOR, stored: null })).toBe("not_found");
+  });
+
+  it("lets anyone read an image a published course shows", async () => {
+    const stored = await findStoredFile({ db, ...partsOf(await imageInDocument({ saved: true })) });
+    expect(await fileAccess({ db, actor: VISITOR, stored: stored! })).toBe("allow");
+  });
+});
 
 describe("lesson files for learners", () => {
   it("makes an image the saved document of a published course shows public (M16), visitors included", async () => {

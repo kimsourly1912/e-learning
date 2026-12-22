@@ -101,7 +101,7 @@ describe("POST /api/v1/courses/import", () => {
       notes: { unmatchedCategory: "databases", publishProblems: ["CATEGORY_MISSING", "EXAM_POOL_TOO_SMALL"], ignoredFiles: [] },
     });
     expect(response.headers).toEqual({ "content-type": "application/json", "cache-control": "no-store" });
-    expect(await db.select().from(courses).where(eq(courses.id, body.courseId)).get()).toMatchObject({ status: "draft" });
+    expect(await db.select().from(courses).where(eq(courses.id, body.courseId)).get()).toMatchObject({ status: "draft", ownerId: authorId });
   });
 
   it("records the key in the audit row, by id only", async () => {

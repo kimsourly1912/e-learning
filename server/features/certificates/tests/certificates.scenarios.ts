@@ -179,6 +179,14 @@ export function defineCertificateTests(getDb: () => Db) {
 
   // the author's typo fix
 
+  it("fixName: another author gets 404, the same as a missing certificate, and nothing changes (M27)", async () => {
+    const { db, certificate } = await issued();
+    const input = { certificateId: certificate.id, expectedVersion: 1, fullName: "Someone Else" };
+    expect(await errorOf(fixCertificateName({ ...fixOptions(db, input), actorId: "author-2" }))).toMatchObject({ code: "CERTIFICATE_NOT_FOUND", status: 404 });
+    const [row] = await db.select().from(certificates).where(eq(certificates.id, certificate.id)).all();
+    expect(row).toMatchObject({ fullName: "Jhon Smith", version: 1 });
+  });
+
   it("fixName: the certificate, the profile name, the PDF cache delete and the audit event land together", async () => {
     const { db, learner, certificate } = await issued();
     const queued: string[][] = [];
