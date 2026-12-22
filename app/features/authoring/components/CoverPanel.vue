@@ -2,14 +2,14 @@
 import type { FormSubmitEvent } from "@nuxt/ui";
 import * as v from "valibot";
 import { COVER_MAX_BYTES, IMAGE_MIME_TYPES, coverFileSchema } from "#shared/courses";
-import { isMovingWebp } from "~/features/authoring/utils/animated-webp";
 import FilePickButton from "./FilePickButton.vue";
 import PictureEditor from "./PictureEditor.vue";
 
 // The course cover with its upload, edit and remove buttons. The course page shows it in the aside on a wide screen and
 // in a modal on a small one; the page does the saving. A picture opens in the picture editor first (a 16:9 crop); what
-// comes out is checked here with the server's own schema, so a file that is too big or of the wrong type is never sent,
-// and the reason shows under the buttons. A moving WebP is sent as it is: a crop would freeze it.
+// comes out is a new picture of at most 1280 x 720, so the picked file is never sent. It is checked here with the
+// server's own schema, so a file that is too big or of the wrong type is never sent, and the reason shows under the
+// buttons.
 
 const props = defineProps<{
   coverUrl: string | null;
@@ -18,6 +18,10 @@ const props = defineProps<{
   readOnly?: boolean;
 }>();
 const emit = defineEmits<{ pick: [file: File]; remove: [] }>();
+
+/** A cover is stored and downloaded as it is sent, so it is made no larger than the pages need. */
+const MAX_WIDTH = 1280;
+const MAX_HEIGHT = 720;
 
 const schema = v.object({ file: coverFileSchema });
 const state = reactive<{ file: File | undefined }>({ file: undefined });
@@ -48,7 +52,7 @@ async function pick(file: File) {
   form.value?.clear();
   opener = "pick";
   // Another type is not opened: the schema says why.
-  if (!isImage(file) || await isMovingWebp(file)) return submit(file);
+  if (!isImage(file)) return submit(file);
   openEditor(file);
 }
 
@@ -68,7 +72,6 @@ async function edit() {
     const blob = await response.blob();
     const file = new File([blob], url.split("/").pop() ?? "cover", { type: blob.type });
     if (!isImage(file)) throw new Error(`Cover: ${blob.type}`);
-    if (await isMovingWebp(file)) return fail("A moving picture can't be cropped. Use Replace to change it.");
     openEditor(file);
   } catch {
     fail("The cover couldn't be loaded. Check your connection and try again.");
@@ -185,6 +188,8 @@ function remove() {
       :open="editor.open"
       :file="editor.file"
       :ratio="16 / 9"
+      :max-width="MAX_WIDTH"
+      :max-height="MAX_HEIGHT"
       :max-bytes="COVER_MAX_BYTES"
       save-label="Save cover"
       @done="onDone"

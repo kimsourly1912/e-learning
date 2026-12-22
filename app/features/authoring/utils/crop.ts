@@ -25,10 +25,10 @@ export function turnedSize(options: { size: Size; turns: number }): Size {
   return turns % 2 === 0 ? { width: size.width, height: size.height } : { width: size.height, height: size.width };
 }
 
-/** The largest size within `maxSide` on its long side. Never larger than the size given. */
-export function fitWithin(options: { size: Size; maxSide: number }): Size {
-  const { size, maxSide } = options;
-  const scale = Math.min(1, maxSide / Math.max(size.width, size.height));
+/** The largest size of the same shape within the box. Never larger than the size given. */
+export function fitWithin(options: { size: Size; maxWidth: number; maxHeight: number }): Size {
+  const { size, maxWidth, maxHeight } = options;
+  const scale = Math.min(1, maxWidth / size.width, maxHeight / size.height);
   return { width: Math.max(1, Math.round(size.width * scale)), height: Math.max(1, Math.round(size.height * scale)) };
 }
 

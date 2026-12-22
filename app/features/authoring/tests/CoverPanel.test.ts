@@ -3,8 +3,8 @@ import { flushPromises } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CoverPanel from "~/features/authoring/components/CoverPanel.vue";
 
-// A picked picture opens in the picture editor, and only what the editor gives back is handed to the page. A wrong type
-// never opens it, and a moving WebP skips it. Cropper, the image decoder and the canvas are stand-ins: what the crop
+// A picked picture opens in the picture editor, and only what the editor draws is handed to the page, never the picked
+// file. A wrong type never opens it. Cropper, the image decoder and the canvas are stand-ins: what the crop
 // looks like is tested in crop.test.ts and, in a real browser, in test/e2e/cover-editor.spec.ts.
 
 const cropper = vi.hoisted(() => ({ destroyed: 0 }));
@@ -64,7 +64,7 @@ describe("CoverPanel", () => {
     const { wrapper, pick } = await openPanel();
     await pick(fileOf({ type: "image/jpeg", bytes: 3 * 1024 * 1024 }));
     await ready();
-    expect(document.body.textContent).toContain("Result: 1600 × 900 pixels");
+    expect(document.body.textContent).toContain("Result: 1280 × 720 pixels");
     expect(wrapper.emitted("pick")).toBeUndefined();
     expect(wrapper.find("[data-testid=cover-error]").exists()).toBe(false);
     expect(wrapper.text()).toContain("You can crop it next.");
@@ -91,13 +91,16 @@ describe("CoverPanel", () => {
     await vi.waitFor(() => expect(editorShown()).toBe(false));
   });
 
-  it("sends the picture itself with Use as it is", async () => {
+  it("never sends the picked file, also with Use as it is", async () => {
     const { wrapper, pick } = await openPanel();
-    const file = fileOf({ type: "image/png" });
+    const file = new File(["\xFF\xD8\xFF\xE1 Exif GPS 11.55,104.92"], "photo.jpg", { type: "image/jpeg" });
     await pick(file);
     await ready();
     button("picture-as-is")!.click();
-    await vi.waitFor(() => expect(wrapper.emitted("pick")).toEqual([[file]]));
+    await vi.waitFor(() => expect(wrapper.emitted("pick")).toHaveLength(1));
+    const sent = wrapper.emitted("pick")![0]![0] as File;
+    expect(sent).not.toBe(file);
+    expect(await sent.text()).not.toContain("GPS");
   });
 
   it("says so for a picture that can't be opened", async () => {
@@ -120,12 +123,12 @@ describe("CoverPanel", () => {
     expect(wrapper.emitted("pick")).toBeUndefined();
   });
 
-  it("sends a moving WebP as it is, without the editor", async () => {
+  it("opens a moving WebP like any picture, and says it becomes a still one", async () => {
     const { wrapper, pick } = await openPanel();
-    const moving = new File(["RIFF\0\0\0\0WEBPVP8X\n\0\0\0", new Uint8Array([2, 0, 0, 0])], "cover", { type: "image/webp" });
-    await pick(moving);
-    await vi.waitFor(() => expect(wrapper.emitted("pick")).toEqual([[moving]]));
-    expect(editorShown()).toBe(false);
+    await pick(new File(["RIFF\0\0\0\0WEBPVP8X\n\0\0\0", new Uint8Array([2, 0, 0, 0])], "cover", { type: "image/webp" }));
+    await ready();
+    expect(document.body.textContent).toContain("A moving picture becomes a still one.");
+    expect(wrapper.emitted("pick")).toBeUndefined();
   });
 
   it("loads the current cover into the editor on Edit", async () => {

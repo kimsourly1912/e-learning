@@ -64,7 +64,7 @@ describe("cropRect", () => {
 
   it("crops a portrait photo across its width", () => {
     const full = { width: 3024, height: 4032 };
-    const small = fitWithin({ size: full, maxSide: 1600 });
+    const small = fitWithin({ size: full, maxWidth: 1600, maxHeight: 1600 });
     const rect = rectOf({ place: centredPlace({ frame, size: small }), full, small });
     expect(rect).toEqual({ x: 0, y: 1166, width: 3024, height: 1701 });
   });
@@ -73,7 +73,7 @@ describe("cropRect", () => {
     for (const full of [{ width: 1919, height: 1081 }, { width: 333, height: 1999 }, { width: 2001, height: 3 }, { width: 1, height: 1 }]) {
       for (const turns of [0, 1]) {
         const turned = turns ? { width: full.height, height: full.width } : full;
-        const small = fitWithin({ size: turned, maxSide: 1600 });
+        const small = fitWithin({ size: turned, maxWidth: 1600, maxHeight: 1600 });
         const start = centredPlace({ frame, size: small });
         for (const zoom of [1, 1.0001, 2.37, MAX_ZOOM]) {
           const zoomed = zoomPlace({ place: start, zoom, frame, size: small });

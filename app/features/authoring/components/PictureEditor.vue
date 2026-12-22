@@ -16,11 +16,11 @@ import {
   zoomPlace,
 } from "~/features/authoring/utils/crop";
 import type { Place, Rect, Size } from "~/features/authoring/utils/crop";
-import { MAX_SIDE, cropImage, drawTurned, shrinkImage } from "~/features/authoring/utils/shrink-image";
+import { drawTurned, redrawImage } from "~/features/authoring/utils/shrink-image";
 
 // The picture editor: a frame of a fixed shape that stays still, with the picture moving, zooming and turning behind it
 // (arrows move, the slider zooms). Cropper.js only draws the picture and reports drags, the wheel and pinches: the crop
-// is our own arithmetic (utils/crop.ts) and the file is made from the full picture (utils/shrink-image.ts). This is the
+// is our own arithmetic (utils/crop.ts) and the file is drawn from the full picture (utils/shrink-image.ts). This is the
 // one file that knows Cropper. It is loaded when the dialog opens, and its own `keyboard` stays off: that one listens on
 // the whole page, and its Delete key removes the frame.
 
@@ -29,7 +29,9 @@ const props = defineProps<{
   file: File | null;
   /** The frame's shape, width / height. */
   ratio: number;
-  /** The largest file the finished picture may be. */
+  /** The largest the finished picture may be. */
+  maxWidth: number;
+  maxHeight: number;
   maxBytes: number;
   saveLabel: string;
 }>();
@@ -144,7 +146,7 @@ function onHidden() {
 /** A turned, smaller copy of the picture, as a data: address (the page's CSP allows no blob: pictures). */
 function drawPreview(source: ImageBitmap) {
   const full = turnedSize({ size: source, turns });
-  preview = fitWithin({ size: full, maxSide: PREVIEW_SIDE });
+  preview = fitWithin({ size: full, maxWidth: PREVIEW_SIDE, maxHeight: PREVIEW_SIDE });
   const canvas = document.createElement("canvas");
   canvas.width = preview.width;
   canvas.height = preview.height;
@@ -209,7 +211,8 @@ function refit() {
 function report() {
   zoom.value = zoomOf({ place, frame, size: preview });
   if (!bitmap) return;
-  result.value = fitWithin({ size: cropRect({ picture: bitmap, turns, preview, place, frame }), maxSide: MAX_SIDE });
+  const size = cropRect({ picture: bitmap, turns, preview, place, frame });
+  result.value = fitWithin({ size, maxWidth: props.maxWidth, maxHeight: props.maxHeight });
 }
 
 function apply(next: Place) {
@@ -274,21 +277,22 @@ async function finish(options: { kind: "save" | "asIs"; make: () => Promise<File
 }
 
 function save() {
-  const { file, maxBytes } = props;
+  const { file, maxWidth, maxHeight, maxBytes } = props;
   const source = bitmap;
   if (!file || !source || !ready.value) return;
   const rect = cropRect({ picture: source, turns, preview, place, frame });
   return finish({
     kind: "save",
-    make: () => cropImage({ file, bitmap: source, turns, rect, maxBytes }),
+    make: () => redrawImage({ file, bitmap: source, turns, rect, maxWidth, maxHeight, maxBytes }),
     problem: "This picture couldn't be saved. Try again, or choose another one.",
   });
 }
 
+/** The whole picture, uncropped, but drawn again like a crop: the picked file itself is never sent. */
 function useAsItIs() {
-  const { file, maxBytes } = props;
+  const { file, maxWidth, maxHeight, maxBytes } = props;
   if (!file) return;
-  return finish({ kind: "asIs", make: () => shrinkImage({ file, maxBytes }), problem: UNREADABLE });
+  return finish({ kind: "asIs", make: () => redrawImage({ file, maxWidth, maxHeight, maxBytes }), problem: UNREADABLE });
 }
 
 watch(() => props.open, (open) => {
@@ -331,7 +335,7 @@ onBeforeUnmount(release);
             id="picture-editor-hint"
             class="text-xs text-muted"
           >
-            Drag to move, or use the arrow keys (with Shift to move further). Zoom with the slider, the wheel or two fingers.
+            Drag to move, or use the arrow keys (with Shift to move further). Zoom with the slider, the wheel or two fingers. A moving picture becomes a still one.
           </p>
         </div>
         <div class="space-y-4">
