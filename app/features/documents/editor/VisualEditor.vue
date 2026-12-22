@@ -27,6 +27,7 @@ import ImageUploadView from "./views/ImageUploadView.vue";
 import ImageView from "./views/ImageView.vue";
 import ListItemView from "./views/ListItemView.vue";
 import LockedBlockView from "./views/LockedBlockView.vue";
+import TableBlockView from "./views/TableBlockView.vue";
 import TabsItemView from "./views/TabsItemView.vue";
 import TabsView from "./views/TabsView.vue";
 import VideoView from "./views/VideoView.vue";
@@ -65,6 +66,7 @@ const SPECIFIC_VIEWS = {
   tabsItem: TabsItemView,
   videoEmbed: VideoView,
   codeBlock: CodeBlockView,
+  table: TableBlockView,
   image: ImageView,
   imageUpload: ImageUploadView,
   listItem: ListItemView,
@@ -82,7 +84,8 @@ function redraw(update: { oldNode: ProseMirrorNode; newNode: ProseMirrorNode; up
 
 const views = Object.fromEntries(
   [...Object.entries(SPECIFIC_VIEWS), ...componentElements().filter((element) => !(element.node in SPECIFIC_VIEWS)).map((element) => [element.node, ComponentView] as const)].map(
-    ([name, component]) => [name, VueNodeViewRenderer(component, { update: redraw })],
+    // A table's text goes in its `tbody`, which the view's template provides.
+    ([name, component]) => [name, VueNodeViewRenderer(component, { update: redraw, contentDOMElementTag: name === "table" ? "tbody" : undefined })],
   ),
 );
 
@@ -272,7 +275,7 @@ onMounted(async () => {
 
 /** Nuxt UI's editor has no table styles: the grid of the lesson page's table, so a blank table can be seen and clicked. */
 const TABLE_CLASSES =
-  "[&_table]:w-full [&_table]:table-fixed [&_table]:border-collapse [&_:is(th,td)]:border [&_:is(th,td)]:border-default [&_:is(th,td)]:px-4 [&_:is(th,td)]:py-3 [&_:is(th,td)]:align-top [&_:is(th,td)]:text-sm [&_th]:text-start [&_th]:font-semibold";
+  "[&_table]:w-full [&_table]:table-fixed [&_table]:border-collapse [&_:is(th,td)]:border [&_:is(th,td)]:border-default [&_:is(th,td)]:px-4 [&_:is(th,td)]:py-3 [&_:is(th,td)]:align-top [&_:is(th,td)]:text-sm [&_th]:text-start [&_th]:font-semibold [&_.selectedCell]:bg-primary/10 [&_[data-align=left]]:text-start [&_[data-align=center]]:text-center [&_[data-align=right]]:text-end";
 
 /**
  * Nuxt UI's editor styles every `pre` and `code` itself. A code block and a diagram look as they do on the lesson page

@@ -55,6 +55,8 @@ const NO_WRAP = { whiteSpace: "pre" } as const;
 const DRAW_DELAY_MS = 500;
 const source = ref(props.node.textContent);
 const wrong = ref("");
+/** The last text that could be drawn: what stays on screen beside the text while a line is half written. */
+const good = ref(props.node.textContent);
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 watch(
@@ -75,12 +77,14 @@ watch(
     // An empty diagram is one being written, not a mistake.
     if (!isDiagram.value || text.trim() === "") {
       wrong.value = "";
+      good.value = text;
       return;
     }
     const result = await checkDiagram(text);
     // The author typed on meanwhile: this answer is about older text.
     if (text !== props.node.textContent) return;
     wrong.value = result.ok ? "" : result.message;
+    if (result.ok) good.value = text;
   },
   { immediate: true },
 );
@@ -235,10 +239,12 @@ function done() {
           <div
             v-if="isDiagram && source.trim() !== ''"
             class="min-w-0"
+            :class="editing ? '*:my-0' : ''"
             contenteditable="false"
             data-testid="mermaid-preview"
           >
-            <LessonMermaid :source="source" />
+            <!-- With the text closed, exactly what the learner gets, a diagram that can't be drawn included. -->
+            <LessonMermaid :source="editing && good.trim() !== '' ? good : source" />
           </div>
           <p
             v-else-if="isDiagram"

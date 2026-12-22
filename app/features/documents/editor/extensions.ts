@@ -254,7 +254,7 @@ export function documentExtensions(options: DocumentExtensionsOptions = {}): Any
     drawn(DocumentCodeBlock, "codeBlock", views),
     // Inline, as Markdown has it: an image sits in a paragraph, a list item or a table cell, with or without text.
     drawn(DocumentImage, "image", views).configure({ inline: true, allowBase64: false }),
-    DocumentTable.configure({ resizable: false }),
+    drawn(DocumentTable, "table", views).configure({ resizable: false }),
     TableRow,
     documentCell(TableHeader),
     documentCell(TableCell),

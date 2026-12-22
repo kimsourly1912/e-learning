@@ -7,7 +7,7 @@ import { useCopy } from "./use-copy";
 // their own `--shiki-light` / `--shiki-dark` styles, written by the server); `code` is the plain text for copying.
 // A `mermaid` block is a diagram, drawn in the browser.
 
-const props = defineProps<{ code: string; language?: string; filename?: string; highlights?: number[] }>();
+defineProps<{ code: string; language?: string; filename?: string; highlights?: number[] }>();
 
 const { copied, copy } = useCopy();
 </script>

@@ -201,13 +201,20 @@ header shows the unsaved text through the server's check. A save with no change 
 Text typed while a save is on its way is kept and counts as unsaved (the form's fields are locked during a save). A server problem or a save-check refusal shows on
 its block, in a polite live region (`role="alert"` is not used while the author is editing).
 
-**M24 ([decision 0064](decisions/0064-editor-blocks-drawn-as-learners-see-them.md)), engine built, views in part B:**
-blocks drawn as learners see them, with a bar on hover or select in place of the frame's header and fields.
+**M24 ([decision 0064](decisions/0064-editor-blocks-drawn-as-learners-see-them.md)):** code blocks, diagrams and
+tables are drawn as learners see them. A bar on hover, selection or cursor (`views/BlockBar.vue`) holds the block's
+settings (the catalog form in a popover) and actions, in place of the frame's header and fields; `BlockFrame` keeps the
+problems. The other blocks keep their frames until M25.
 
-- Tables: rows and columns are added, deleted and aligned by TipTap's own commands with our rules
-  (`table-commands.ts`). The first row is always the header; the last body row or column takes the table with it.
-- Code: the learner's colours while typing, from Shiki in the browser, as decorations (`code-colors.ts`).
-- Diagrams: starters for a flowchart, a sequence and an ERD, and a check that names the wrong line (`check-diagram.ts`).
+- Tables: a grip on each column and row (menu: insert, delete, align, delete table), + on the right and bottom edges,
+  and the same actions for the cell with the cursor from the bar or Shift+F10. The commands are TipTap's own with our
+  rules (`table-commands.ts`): the first row is always the header; the last body row or column takes the table with it;
+  pasted cells take their column's alignment.
+- Code: the learner's colours while typing (Shiki in the browser, as decorations, `code-colors.ts`), the file name,
+  highlighted lines, a language menu and Copy. Lines don't wrap, as on the lesson page.
+- Diagrams: drawn first; "Edit diagram" shows the text beside the drawing (under it in a narrow editor), and the check
+  names the wrong line (`check-diagram.ts`) while the last good drawing stays. Starters for a flowchart, a sequence and
+  an ERD go in drawn.
 
 Decided (owner, Dec 16): a Markdown source editor with a live preview, not UEditor's visual Markdown mode.
 

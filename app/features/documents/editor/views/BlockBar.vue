@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { blockFields } from "~/features/documents/editor/block-fields";
 import type { PropChange } from "~/features/documents/editor/block-fields";
 import BlockProps from "./BlockProps.vue";
 
@@ -12,10 +13,13 @@ const props = defineProps<{
   attrs: Record<string, unknown>;
   only?: readonly string[];
   shown?: boolean;
+  /** Sits above the block, not in its corner: a table's corner is a header cell. */
+  above?: boolean;
 }>();
 const emit = defineEmits<{ update: [change: PropChange] }>();
 
 const open = ref(false);
+const hasSettings = computed(() => blockFields(props.node).length > 0);
 const fade = computed(() => [
   "transition-opacity motion-reduce:transition-none",
   props.shown || open.value ? "opacity-100" : "opacity-0 group-hover/block:opacity-100 group-focus-within/block:opacity-100",
@@ -24,7 +28,8 @@ const fade = computed(() => [
 
 <template>
   <div
-    class="absolute top-1.5 right-1.5 z-10 flex items-center gap-0.5"
+    class="absolute z-10 flex items-center gap-0.5"
+    :class="above ? 'right-0 bottom-full mb-2' : 'top-1.5 right-1.5'"
     contenteditable="false"
     data-testid="block-bar"
   >
@@ -34,6 +39,7 @@ const fade = computed(() => [
     >
       <slot name="actions" />
       <UPopover
+        v-if="hasSettings"
         v-model:open="open"
         :content="{ align: 'end' }"
       >
