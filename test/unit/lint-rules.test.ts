@@ -91,8 +91,8 @@ describe("code rules as lint", { timeout: 60_000 }, () => {
 // app/AGENTS.md: route files are thin, and a feature is reached through its index.ts.
 describe("folder rules as lint", { timeout: 60_000 }, () => {
   const route = "app/pages/x.vue";
-  // A route file on the list of pages not moved yet would be skipped, so these names are not on it.
   const idRoute = "app/pages/courses/[courseId]/x.vue";
+  const lessonRoute = "app/pages/author/courses/[id]/lessons/[lessonId].vue";
 
   interface Page {
     script?: string;
@@ -116,7 +116,7 @@ describe("folder rules as lint", { timeout: 60_000 }, () => {
     expect(await errorsOf({ file, source: page({ script, lines: 25 }) })).toEqual([]);
   });
 
-  it.each([route, idRoute])("refuses work in %s", async (file) => {
+  it.each([route, idRoute, lessonRoute])("refuses work in %s", async (file) => {
     const cases = [
       "const a = ref(1);",
       "const rpc = useRpc();",
@@ -130,11 +130,6 @@ describe("folder rules as lint", { timeout: 60_000 }, () => {
       expect((await errorsOf({ file, source: page({ script }) })).join("\n"), script).toMatch(/app\/AGENTS\.md/);
     }
     expect((await errorsOf({ file, source: page({ lines: 26 }) })).join("\n")).toMatch(/^vue\/max-lines-per-block: /);
-  });
-
-  it("skips the pages not moved yet, [ and ] included", async () => {
-    const file = "app/pages/author/courses/[id]/lessons/[lessonId].vue";
-    expect(await errorsOf({ file, source: page({ script: "const a = ref(1);", lines: 26 }) })).toEqual([]);
   });
 
   it.each(["app/features/catalog/components/X.vue", "app/features/catalog/utils/x.ts"])(
