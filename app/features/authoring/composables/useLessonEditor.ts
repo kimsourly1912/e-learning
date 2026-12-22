@@ -66,10 +66,13 @@ export function useLessonEditor(options: LessonEditorOptions) {
   const conflict = ref(false);
   /** The form holds a loaded file (Import .md), so a 409 is worded for it. Cleared when the page is filled again. */
   const fromFile = ref(false);
-  /** Addresses from a 409 IMAGE_MISSING: the save added images the daily cleanup removed. The edits stay as typed. */
-  const missingSrcs = ref<string[]>([]);
-  /** Where those images sit in the document now; empty once the author has deleted them all. */
-  const missingNumbers = computed(() => missingImageNumbers({ markdown: documentBody.value, srcs: missingSrcs.value }));
+  /**
+   * The last save refused with 409 IMAGE_MISSING: the Markdown it sent and the addresses in it that the daily cleanup
+   * removed. The edits stay as typed.
+   */
+  const refusedImages = ref<{ markdown: string; srcs: string[] } | null>(null);
+  /** Where those images sit in the text that save sent. They stay until the next save, whatever is typed meanwhile. */
+  const missingNumbers = computed(() => (refusedImages.value ? missingImageNumbers(refusedImages.value) : []));
   /**
    * A course that has left draft is edited through its update (M23), so without one the page shows a way back to the
    * course instead of an editor whose every save would be refused.
@@ -95,6 +98,7 @@ export function useLessonEditor(options: LessonEditorOptions) {
     formVersion.value = view.version;
     filledVersion.value = view.version;
     fromFile.value = false;
+    refusedImages.value = null;
     savedForm.value = currentForm.value;
   }
 
@@ -140,11 +144,11 @@ export function useLessonEditor(options: LessonEditorOptions) {
     const fields = lessonDetailsToRequest({ type: lesson.value.type, details });
     if (!fields) return;
     saving.value = true;
-    missingSrcs.value = [];
+    refusedImages.value = null;
+    let body = documentBody.value;
     try {
       // A document's text comes from the visual editor, converted and checked here (a refusal is shown on its block).
       // Nothing changed anywhere: nothing is sent.
-      let body = documentBody.value;
       if (lesson.value.type === "document" && bodyEditor.value) {
         const collected = await bodyEditor.value.collect();
         if (!collected.ok) return;
@@ -165,11 +169,11 @@ export function useLessonEditor(options: LessonEditorOptions) {
       conflict.value = false;
       toast.add({ title: "Lesson saved" });
     } catch (error) {
-      // IMAGE_MISSING shows in the notice above the editor, so no toast repeats it; with no addresses, it falls back to
-      // the toast.
-      const srcs = missingImageSrcs(error);
-      if (srcs.length > 0) {
-        missingSrcs.value = srcs;
+      // IMAGE_MISSING shows in the notice above the editor, so no toast repeats it; when none of its addresses is in the
+      // text that was sent, there is nothing to point to and it falls back to the toast.
+      const refused = { markdown: body, srcs: missingImageSrcs(error) };
+      if (missingImageNumbers(refused).length > 0) {
+        refusedImages.value = refused;
         return;
       }
       const code = await report(error);
@@ -192,7 +196,7 @@ export function useLessonEditor(options: LessonEditorOptions) {
     Object.assign(form, importedFields({ frontMatter, body, current: importCurrent.value }));
     formVersion.value = importVersion({ fileVersion: frontMatter.version, loadedVersion: filledVersion.value, replaceAnyway });
     fromFile.value = true;
-    missingSrcs.value = [];
+    refusedImages.value = null;
     await bodyEditor.value?.importText({ text: body });
     toast.add({ title: "File loaded. Nothing is saved until you press Save." });
   }

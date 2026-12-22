@@ -33,7 +33,7 @@ describe("missingImageNumbers", () => {
     expect(missingImageNumbers({ markdown: body, srcs: ["/files/a.png"] })).toEqual([1]);
   });
 
-  it("drops an image the author already deleted, and handles empty text", () => {
+  it("leaves out an image that isn't in the text, and handles empty text", () => {
     const withoutB = body.replace("- ![Second](/files/b.png)", "");
     expect(missingImageNumbers({ markdown: withoutB, srcs: ["/files/b.png"] })).toEqual([]);
     expect(missingImageNumbers({ markdown: withoutB, srcs: ["/files/c.png"] })).toEqual([2]);
