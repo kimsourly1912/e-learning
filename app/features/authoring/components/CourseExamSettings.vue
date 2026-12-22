@@ -12,6 +12,8 @@ const props = defineProps<{
   readOnly: boolean;
   /** The exam is being turned on or off. */
   switching: boolean;
+  /** A change of the course is on its way, this switch included. */
+  busy: boolean;
   /** Why the last try to turn the exam on was refused. */
   switchError: string | null;
 }>();
@@ -57,7 +59,7 @@ const poolPercent = computed(() => examPoolPercent(props.course));
         <USwitch
           :model-value="props.course.examEnabled"
           :loading="props.switching"
-          :disabled="props.switching || props.readOnly"
+          :disabled="props.busy || props.readOnly"
           aria-label="Final exam"
           aria-describedby="exam-switch-help"
           data-testid="exam-switch"
