@@ -261,7 +261,8 @@ Only a course's owner writes it (the admin writes `categories`), through the cou
 | `exam_enabled` | `INTEGER NOT NULL DEFAULT 0` | `CHECK (exam_enabled in (0, 1))` (M21, [decision 0057](decisions/0057-optional-exam-and-certificate-on-completion.md)). 1: the certificate needs a passed final exam. 0: no exam; the certificate comes from `certificate.claim` once every visible lesson is done. New courses start at 0; migration 0017 set 1 for every course with a live exam question in a live section, and an import sets 1 only when the file has exam questions. |
 | `owner_id` | `TEXT` | Foreign key to `user.id`, **on delete restrict** (M27, migration 0020). The author who made the course; written from the session, never changed. The column is nullable, because SQLite can't add a `NOT NULL` one to a table with rows; the triggers `courses_owner_required_insert` and `courses_owner_required_update` refuse a null. |
 | `published_at` | `INTEGER` | First time it was published. Never cleared by an unpublish. |
-| `version`, `created_at`, `updated_at` | `INTEGER NOT NULL` | `version` also covers the order of the course's sections. |
+| `version`, `created_at`, `updated_at` | `INTEGER NOT NULL` | `version` also covers the order of the course's sections. In a draft it moves on with every insert, update or delete of its sections, lessons and questions (nine triggers, `<table>_bump_draft_on_*`, migration 0022, [decision 0072](decisions/0072-a-drafts-version-counts-every-edit.md)); once the course has left draft, those triggers do nothing. |
+| `file_version` | `INTEGER` | The version right after the last course file was saved (import or replace). Null: no file ever was. |
 
 Table checks:
 
@@ -376,7 +377,8 @@ id at once.
 | `course_id` | `TEXT` | Primary key. Foreign key to `courses(id)`, **on delete cascade**. |
 | `id` | `TEXT NOT NULL` | Unique. Names the update's render trees (`lesson-documents/updates/<id>/...`). |
 | `base_version` | `INTEGER NOT NULL` | The live course version at start; publishing or unpublishing the live course moves it along. Publish needs it to equal the live version. |
-| `version` | `INTEGER NOT NULL DEFAULT 1` | `>= 1`. Moves on with each details save and, by trigger, each change to the update's rows. |
+| `version` | `INTEGER NOT NULL DEFAULT 1` | `>= 1`. Starts just above the live version, so the two never match ([decision 0072](decisions/0072-a-drafts-version-counts-every-edit.md)). Moves on with each details save and, by trigger, each change to the update's rows. |
+| `file_version` | `INTEGER` | The version right after the last course file was saved into this update. Null: a person started it and no file was saved since. |
 | `applying` | `INTEGER NOT NULL DEFAULT 0` | `0` or `1`. Set to 1 only inside the publish batch. |
 | `title`, `summary`, `description`, `cover_key`, `exam_enabled`, `exam_questions_per_try` | as on `courses` | The same checks as `courses`. |
 | `category_id` | `TEXT NOT NULL` | Foreign key to `categories(id)`, **restrict** (a course that has left draft always has one; check). |

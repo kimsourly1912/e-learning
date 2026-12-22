@@ -68,8 +68,12 @@ export const courses = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: "restrict" }),
     publishedAt: integer("published_at"),
-    // Also covers the order of the course's sections.
+    // Moves on with every change to the course. In a draft that includes its sections, lessons and questions (triggers,
+    // migration 0022, decision 0072), so a stale course file can't delete an edit. Once the course has left draft its
+    // content changes only by publishing an update, which moves the version itself. Also covers the section order.
     version: integer("version").notNull().default(1),
+    // The version right after the last course file was saved here. Null: no file ever was (decision 0072).
+    fileVersion: integer("file_version"),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },
@@ -319,8 +323,12 @@ export const courseUpdates = sqliteTable(
     id: text("id").notNull(),
     // The live course version when the update started; publish needs the live course to be still at it.
     baseVersion: integer("base_version").notNull(),
-    // Moves on with every change to the update (triggers on the update_* tables, and details saves).
+    // Starts above the live version. Moves on with every change to the update (triggers on the update_* tables, and
+    // details saves).
     version: integer("version").notNull().default(1),
+    // The version right after the last course file was saved into this update. Null: a person started it and no file was
+    // saved since (decision 0072).
+    fileVersion: integer("file_version"),
     // 1 only inside the publish batch, which lets the live guard triggers through.
     applying: integer("applying").notNull().default(0),
     title: text("title").notNull(),

@@ -68,6 +68,8 @@ async function publishQuizCourse(options: PublishQuizCourseOptions) {
   for (let n = 1; n <= 20; n += 1) {
     await rpc.question.create({ pool: "exam", sectionId, question: { type: "true_false", prompt: `Claim ${n}`, explanation: null, correct: n % 2 === 0 } });
   }
+  // Each question moved the draft's version on.
+  course = await rpc.course.get({ id: course.id });
   await rpc.course.publish({ id: course.id, expectedVersion: course.version });
   return { courseId: course.id, quizId: quiz.id };
 }

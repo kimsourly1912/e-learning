@@ -50,8 +50,8 @@ import {
 } from "./courses.errors";
 import { LIVE_CONTENT, UPDATE_CONTENT } from "./content-target";
 import type { ContentTarget } from "./content-target";
-import { findCourseUpdate, setCourseUpdateDetailsStatement, startUpdateStatements, updateCourseUpdateStatement } from "./course-updates.repository";
-import { findCourse, insertCourseStatement, replaceDraftCourseStatement } from "./courses.repository";
+import { findCourseUpdate, markUpdateFileVersionStatement, setCourseUpdateDetailsStatement, startUpdateStatements, updateCourseUpdateStatement } from "./course-updates.repository";
+import { findCourse, insertCourseStatement, markDraftFileVersionStatement, replaceDraftCourseStatement } from "./courses.repository";
 import type { AuthorContext } from "./courses.types";
 import { lessonFileKeys } from "./document.rules";
 import { fileKey, fileUrl, sniffImage } from "./files.rules";
@@ -574,6 +574,18 @@ async function deleteUploads(options: { files: FileStore; keys: string[]; reques
 }
 
 /**
+ * The version the course file just saved to a draft ended at, for the caller's next replace. Not the course's version
+ * now: another tab may have saved since, and that edit must answer the next replace with 409 (decision 0072).
+ */
+async function savedFileVersion(options: { db: AuthorContext["db"]; actorId: string; courseId: string }) {
+  const { db, actorId, courseId } = options;
+  const saved = await findCourse({ db, id: courseId, ownerId: actorId });
+  // Deleted in another tab right after the batch.
+  if (!saved || saved.fileVersion === null) throw courseNotFoundError();
+  return saved.fileVersion;
+}
+
+/**
  * Imports a course file as a brand-new draft: course details, cover, sections, lessons, quiz and exam questions and
  * lesson images, in file order. Never changes an existing course; importing the same file twice makes two drafts.
  * Any problem refuses the whole file with 400 COURSE_FILE_INVALID (`data.problems`, `data.moreProblems`) and saves
@@ -608,6 +620,7 @@ export async function importCourse(options: ImportCourseOptions) {
       }),
     },
     ...contentSteps({ db, target: LIVE_CONTENT, course, now }),
+    { statement: markDraftFileVersionStatement({ db, id: course.id }), expectRows: 1 },
     {
       statement: auditEventStatement({
         db,
@@ -633,8 +646,8 @@ export async function importCourse(options: ImportCourseOptions) {
     throw error;
   }
 
-  // A new course starts at version 1 (the column default).
-  return { courseId: course.id, version: 1, notes: importNotes({ course, settings }) };
+  const version = await savedFileVersion({ db, actorId, courseId: course.id });
+  return { courseId: course.id, version, notes: importNotes({ course, settings }) };
 }
 
 export interface ReplaceCourseOptions extends ImportCourseOptions {
@@ -643,8 +656,8 @@ export interface ReplaceCourseOptions extends ImportCourseOptions {
   /** The draft's version, or its open update's (M23), as the caller last saw it. */
   expectedVersion: number;
   /**
-   * The private update that version belongs to, null for the course itself (M26). An update counts its own versions from
-   * 1, so a number alone could match an update started since. Left out: only the version is checked.
+   * The private update that version belongs to, null for the course itself (M26). Each update counts
+   * versions from its own start, so a number read from one update could match a later one. Left out: only the version is checked.
    */
   expectedUpdateId?: string | null;
 }
@@ -666,8 +679,9 @@ export async function replaceCourseFromFile(options: ReplaceCourseOptions) {
 /**
  * A draft replaced in place: the course keeps its id, and everything the file holds (details, cover, sections, lessons,
  * questions, images) is written over the old content, which goes. New images to R2, then one batch: the course row,
- * guarded on draft status and `expectedVersion` (version moves on), the old questions, lessons and sections deleted, the
- * new ones inserted with new ids, the old cover and lesson files queued for deletion, and a `course.replace` audit row.
+ * guarded on draft status and `expectedVersion` (first: the content steps after it move the version on), the old
+ * questions, lessons and sections deleted, the new ones inserted with new ids, the file version set (decision 0072), the
+ * old cover and lesson files queued for deletion, and a `course.replace` audit row.
  */
 async function replaceDraft(options: ReplaceCourseOptions) {
   const { files, bytes, keyId, grantId, guards = [], courseId, expectedVersion, ...context } = options;
@@ -711,6 +725,7 @@ async function replaceDraft(options: ReplaceCourseOptions) {
     { statement: deleteLessonsOfCourseStatement({ db, target: LIVE_CONTENT, courseId }) },
     { statement: deleteSectionsOfCourseStatement({ db, target: LIVE_CONTENT, courseId }) },
     ...contentSteps({ db, target: LIVE_CONTENT, course, now }),
+    { statement: markDraftFileVersionStatement({ db, id: courseId }), expectRows: 1 },
     ...r2.steps,
     {
       statement: auditEventStatement({
@@ -748,7 +763,8 @@ async function replaceDraft(options: ReplaceCourseOptions) {
     throw error;
   }
   afterCommit(r2.ids);
-  return { courseId, version: expectedVersion + 1, notes: importNotes({ course, settings }) };
+  const version = await savedFileVersion({ db, actorId, courseId });
+  return { courseId, version, notes: importNotes({ course, settings }) };
 }
 
 /** The rows a course file is matched to: the open update's, else the live course's (what a start would copy). */
@@ -855,6 +871,7 @@ async function replaceIntoUpdate(options: ReplaceCourseOptions) {
     { statement: deleteLessonsOfCourseStatement({ db, target: UPDATE_CONTENT, courseId }) },
     { statement: deleteSectionsOfCourseStatement({ db, target: UPDATE_CONTENT, courseId }) },
     ...contentSteps({ db, target: UPDATE_CONTENT, course, now }),
+    { statement: markUpdateFileVersionStatement({ db, courseId }), expectRows: 1 },
     {
       statement: auditEventStatement({
         db,
@@ -884,6 +901,6 @@ async function replaceIntoUpdate(options: ReplaceCourseOptions) {
     if (isForeignKeyViolation(error)) throw categoryNotFoundError();
     throw error;
   }
-  const saved = await findCourseUpdate({ db, courseId });
-  return { courseId, version: saved?.version ?? expectedVersion, notes: importNotes({ course, settings, keptCategoryId }) };
+  const version = (await findCourseUpdate({ db, courseId }))?.fileVersion ?? expectedVersion;
+  return { courseId, version, notes: importNotes({ course, settings, keptCategoryId }) };
 }

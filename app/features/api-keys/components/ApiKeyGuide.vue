@@ -234,7 +234,7 @@ const days = API_KEY_EXPIRY_DAYS.join(", ");
       </p>
       <ul class="list-disc space-y-1 pl-5 text-muted">
         <li><code class="font-mono text-sm">courseId</code>: the number of your course.</li>
-        <li><code class="font-mono text-sm">version</code>: how many times the course has changed.</li>
+        <li><code class="font-mono text-sm">version</code>: a number that grows each time the course changes.</li>
         <li><code class="font-mono text-sm">editUrl</code>: the page where you open the draft (an import only).</li>
       </ul>
       <p class="text-muted">

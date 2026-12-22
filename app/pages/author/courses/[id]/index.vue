@@ -42,8 +42,9 @@ import { rpcErrorCode, rpcPoolShortfall, useRpc } from "~/utils/rpc";
 // but belongs to the same form: every tab stays mounted, so switching tabs keeps what was typed.
 // A course that has left draft (M23) opens read-only with Start update. While it has an open update, every tab edits
 // the update under a banner, and `course.version` is the update's version: it moves with every change inside the
-// update, so each answer's version is taken before the next course-level save. `liveVersion` is for Start update,
-// Unpublish, Publish again and Delete, which act on the published course.
+// update, as a draft's does with every outline change (decision 0072), so each answer's version is taken before the next
+// course-level save. `liveVersion` is for Start update, Unpublish, Publish again and Delete, which act on the published
+// course.
 
 definePageMeta({ layout: "author", middleware: "signed-in" });
 useSeoMeta({ title: "Edit course · E-learning", robots: "noindex" });

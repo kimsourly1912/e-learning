@@ -108,6 +108,34 @@ test("a broken zip lists both problems under course.json, keeps the dialog open 
   await expect(page.getByText(title)).toHaveCount(0);
 });
 
+test("a tab opened before a lesson edit can't replace the draft over it: the conflict message shows and the edit stays", async ({ page, goto }) => {
+  test.setTimeout(90_000);
+  await signInAsAuthor({ page, goto, suffix: Date.now().toString(36) });
+  const rpc = rpcAs({ page, origin: HOST });
+  await chooseZip({ page, buffer: exampleCourseZip() });
+  await page.getByTestId("course-import-submit").click();
+  await page.waitForURL(/\/author\/courses\/[^/]+$/);
+  await expect(page.getByText("2 sections · 4 lessons")).toBeVisible();
+  const courseId = page.url().split("/").pop()!;
+
+  // The edit is made somewhere else: this page still holds the version from before it (decision 0072).
+  const course = await rpc.course.get({ id: courseId });
+  const lesson = course.sections[0]!.lessons[0]!;
+  await rpc.lesson.update({ id: lesson.id, expectedVersion: lesson.version, title: "Edited by hand", durationSeconds: lesson.durationSeconds });
+
+  await page.getByTestId("course-more-actions").click();
+  await page.getByTestId("course-replace-open").click();
+  await page.getByTestId("confirm-accept").click();
+  const dialog = page.getByRole("dialog", { name: "Replace from course file" });
+  await dialog.getByTestId("course-replace-file").setInputFiles({ name: "course.zip", mimeType: "application/zip", buffer: exampleCourseZip() });
+  await dialog.getByTestId("course-replace-submit").click();
+  await expect(dialog.getByTestId("course-replace-result")).toContainText("This course changed in another tab or window. Nothing was replaced.");
+  await dialog.getByTestId("course-replace-load-latest").click();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("link", { name: "Edited by hand" }).first()).toBeVisible();
+  expect((await rpc.lesson.get({ id: lesson.id })).title).toBe("Edited by hand");
+});
+
 test("a learner has no Import course button", async ({ page, goto }) => {
   const email = `import-learner-${Date.now().toString(36)}@example.com`;
   await seedLearner({ email, password: PASSWORD });

@@ -52,7 +52,9 @@ describe("importCourse", () => {
       examQuestionsPerTry: 10,
       // The file brings exam questions, so the exam is on (M21).
       examEnabled: true,
-      version: 1,
+      // The content rows moved the version on; the answer is the version the file was saved at (decision 0072).
+      version: result.version,
+      fileVersion: result.version,
       publishedAt: null,
     });
     expect(course?.coverKey).toMatch(new RegExp(`^covers/${result.courseId}/[0-9a-f-]{36}\\.png$`));
@@ -119,7 +121,7 @@ describe("importCourse", () => {
     const second = await importZip({ bytes: sampleZip() });
     expect(first.courseId).not.toBe(second.courseId);
     expect(await courseCount()).toBe(2);
-    expect((await getCourseView({ db, actorId: "author-1", id: first.courseId })).version).toBe(1);
+    expect((await getCourseView({ db, actorId: "author-1", id: first.courseId })).version).toBe(first.version);
   });
 
   it("leaves the category empty when none matches, and says so", async () => {

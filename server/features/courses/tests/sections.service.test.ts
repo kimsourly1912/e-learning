@@ -56,7 +56,7 @@ describe("sections", () => {
 
     const reordered = await reorderSections({ ...context, input: { courseId: course.id, expectedVersion: loaded.version, sectionIds: [c, a, b] } });
     expect(reordered.sections.map((section) => section.title)).toEqual(["C", "A", "B"]);
-    expect(reordered.version).toBe(loaded.version + 1);
+    expect(reordered.version).toBeGreaterThan(loaded.version);
 
     // From an older tab: the course version moved on.
     const stale = await errorOf(reorderSections({ ...context, input: { courseId: course.id, expectedVersion: loaded.version, sectionIds: [a, b, c] } }));
@@ -121,7 +121,7 @@ describe("arrangeOutline", () => {
       ["More", ["Reading"]],
       ["Basics", ["Welcome"]],
     ]);
-    expect(arranged.version).toBe(view.version + 1);
+    expect(arranged.version).toBeGreaterThan(view.version);
     // Both sections' lessons changed: their versions move on, so a lesson reorder from an older tab is refused.
     expect(arranged.sections.map((section) => section.version)).toEqual([view.sections[1]!.version + 1, view.sections[0]!.version + 1]);
     const stale = await errorOf(reorderLessons({ ...context, input: { sectionId, expectedVersion: view.sections[0]!.version, lessonIds: [videoId] } }));

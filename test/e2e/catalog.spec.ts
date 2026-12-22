@@ -68,6 +68,8 @@ test("a visitor finds a published course by category and by title, and never a d
   for (let n = 1; n <= 20; n += 1) {
     await rpc.question.create({ pool: "exam", sectionId, question: { type: "true_false", prompt: `Claim ${n}`, explanation: null, correct: n % 2 === 0 } });
   }
+  // Each question moved the draft's version on.
+  course = await rpc.course.get({ id: course.id });
   course = await rpc.course.publish({ id: course.id, expectedVersion: course.version });
   // M23: a published course changes only through its private update, and an update with an empty quiz can't be
   // published. So the quiz is added in an update that stays open: visitors see nothing of it.

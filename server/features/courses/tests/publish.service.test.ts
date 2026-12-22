@@ -39,7 +39,8 @@ describe("publish rules", () => {
     expect(refused).toMatchObject({ code: "COURSE_NOT_READY", status: 409, data: { problems: ["EXAM_POOL_TOO_SMALL"] } });
 
     await createQuestion({ ...context, input: { pool: "exam", sectionId: course.sectionId, question: singleChoice({ n: 20 }) } });
-    const published = await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: course.version } });
+    const { version } = await getCourseView({ db, actorId: "author-1", id: course.courseId });
+    const published = await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: version } });
     expect(published).toMatchObject({ status: "published", publishedAt: NOW, publishProblems: [] });
     const [event] = await db.select().from(auditEvents).where(eq(auditEvents.action, "course.publish")).all();
     expect(JSON.parse(event!.metadataJson)).toEqual({ firstPublish: true });
