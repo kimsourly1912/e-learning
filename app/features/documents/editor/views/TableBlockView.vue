@@ -122,8 +122,13 @@ function openBar() {
 
 function toggle(options: { key: string; value: boolean; fill: () => void }) {
   const { key, value, fill } = options;
-  if (value) fill();
-  open.value = value ? key : null;
+  if (value) {
+    fill();
+    open.value = key;
+  } else if (open.value === key) {
+    // Only its own: a menu that is closing can say so again after the next one has opened.
+    open.value = null;
+  }
 }
 
 /** Tab moves between cells, so the menu has a key of its own: the usual one for a menu about where you are. */
@@ -133,11 +138,12 @@ function onKeydown(event: KeyboardEvent) {
   toggle({ key: "bar", value: true, fill: openBar });
 }
 
-/** Back to the text, not to a grip that may be gone. */
+/** Back to the text, not to a grip that may be gone. Not when the next menu has opened while this one faded out: focus
+ *  leaving that menu would close it. */
 const MENU_CONTENT = {
   onCloseAutoFocus: (event: Event) => {
     event.preventDefault();
-    props.editor.commands.focus();
+    if (open.value === null) props.editor.commands.focus();
   },
 };
 
