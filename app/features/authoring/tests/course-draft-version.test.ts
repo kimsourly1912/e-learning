@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setSignedIn } from "~/features/auth";
 import CoursePage from "~/pages/author/courses/[id]/index.vue";
 import CoverPanel from "~/features/authoring/components/CoverPanel.vue";
+import ReorderBoard from "~/features/authoring/components/ReorderBoard.vue";
 
 // In a draft every outline change moves the course's version on (decision 0072). This tab's own changes must never give
 // it a false 409: the fake server below keeps one version, moves it on with every write and refuses a stale one.
@@ -14,7 +15,7 @@ import CoverPanel from "~/features/authoring/components/CoverPanel.vue";
 const rpc = vi.hoisted(() => ({
   course: { get: vi.fn(), update: vi.fn(), uploadCover: vi.fn(), publish: vi.fn(), unpublish: vi.fn(), replaceFromFile: vi.fn() },
   courseUpdate: { start: vi.fn() },
-  section: { create: vi.fn() },
+  section: { create: vi.fn(), update: vi.fn() },
   category: { list: vi.fn() },
 }));
 vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));
@@ -71,6 +72,14 @@ function addSection(title: string) {
   return write({ changes: { sections: [...saved.sections, { id: `section-${saved.sections.length}`, title, version: 1, lessons: [] }] } });
 }
 
+/** Moves a section's own version on, with a new title or (as a reorder does) without one. */
+function writeSection(options: { id: string; title?: string }) {
+  const { id, title } = options;
+  return write({
+    changes: { sections: saved.sections.map((item) => (item.id === id ? { ...item, title: title ?? item.title, version: item.version + 1 } : item)) },
+  });
+}
+
 beforeEach(() => {
   vi.resetAllMocks();
   setSignedIn(true);
@@ -78,6 +87,10 @@ beforeEach(() => {
   rpc.category.list.mockResolvedValue([]);
   rpc.course.get.mockImplementation(async () => structuredClone(saved));
   rpc.section.create.mockImplementation(async (input: { title: string }) => addSection(input.title));
+  rpc.section.update.mockImplementation(async ({ id, expectedVersion, title }) => {
+    if (saved.sections.find((item) => item.id === id)?.version !== expectedVersion) throw new ORPCError("VERSION_CONFLICT", { status: 409 });
+    return writeSection({ id, title });
+  });
   rpc.course.update.mockImplementation(async ({ id: _id, expectedVersion, ...changes }) => write({ expectedVersion, changes }));
   rpc.course.uploadCover.mockImplementation(async ({ expectedVersion }) => write({ expectedVersion, changes: { coverUrl: "/files/covers/a.png" } }));
   rpc.course.publish.mockImplementation(async ({ expectedVersion }) => write({ expectedVersion, changes: { status: "published" } }));
@@ -259,6 +272,68 @@ describe("Replace from file", () => {
     document.querySelector<HTMLElement>("[data-testid=course-replace-submit]")!.click();
     await flushPromises();
     expect(rpc.course.replaceFromFile).toHaveBeenCalledExactlyOnceWith({ id: COURSE_ID, ...expected, file: expect.any(File) });
+    wrapper.unmount();
+  });
+});
+
+describe("Rename section", () => {
+  async function openRename() {
+    addSection("One");
+    const wrapper = await openCourse();
+    await wrapper.get("[aria-label='Rename section']").trigger("click");
+    await wrapper.get("[aria-label='Section title']").setValue("Typed here");
+    return wrapper;
+  }
+
+  async function saveRename(wrapper: Wrapper) {
+    await wrapper.findAll("form").find((form) => form.find("[aria-label='Section title']").exists())!.trigger("submit");
+    await flushPromises();
+  }
+
+  it("another tab renamed it, then this tab adds a section: 409, the text stays, the newer title shows, the next press saves", async () => {
+    const wrapper = await openRename();
+    writeSection({ id: "section-0", title: "From the other tab" });
+    // Its answer brings the renamed section and its new version here.
+    await addSectionOnPage({ wrapper, title: "Two" });
+
+    await saveRename(wrapper);
+    await vi.waitFor(() => expect(rpc.section.update).toHaveBeenCalledTimes(1));
+    await flushPromises();
+    expect(saved.sections[0]!.title).toBe("From the other tab");
+    expect((wrapper.get("[aria-label='Section title']").element as HTMLInputElement).value).toBe("Typed here");
+    expect(wrapper.get("[data-testid=section-0]").text()).toContain("Another tab renamed this section to “From the other tab”");
+
+    await saveRename(wrapper);
+    await vi.waitFor(() => expect(saved.sections[0]!.title).toBe("Typed here"));
+    await flushPromises();
+    expect(wrapper.find("[aria-label='Section title']").exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("this tab's own changes while the box is open give no false 409", async () => {
+    const wrapper = await openRename();
+    await addSectionOnPage({ wrapper, title: "Two" });
+    // A reorder moves the section's own version on.
+    wrapper.getComponent(ReorderBoard).vm.$emit("update", writeSection({ id: "section-0" }) as never, true);
+    await flushPromises();
+    await saveRename(wrapper);
+    await vi.waitFor(() => expect(saved.sections[0]!.title).toBe("Typed here"));
+    expect(rpc.section.update).toHaveBeenCalledExactlyOnceWith({ id: "section-0", expectedVersion: 2, title: "Typed here" });
+    wrapper.unmount();
+  });
+
+  it("a lost connection isn't a refusal: the next press still gets the 409", async () => {
+    const wrapper = await openRename();
+    writeSection({ id: "section-0", title: "From the other tab" });
+    await addSectionOnPage({ wrapper, title: "Two" });
+    rpc.section.update.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await saveRename(wrapper);
+    await vi.waitFor(() => expect(rpc.section.update).toHaveBeenCalledTimes(1));
+    await flushPromises();
+    await saveRename(wrapper);
+    await vi.waitFor(() => expect(rpc.section.update).toHaveBeenCalledTimes(2));
+    await flushPromises();
+    expect(saved.sections[0]!.title).toBe("From the other tab");
     wrapper.unmount();
   });
 });
