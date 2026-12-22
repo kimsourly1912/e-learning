@@ -130,6 +130,14 @@ For decision [0074](decisions/0074-public-docs-from-content.md), on Windows. Ope
 PowerShell from start to draft: make a key, set it, save `my-course.json`, import it, open the `editUrl`. Every command
 must work as copied and show staging's address, and the draft must be there. Revoke the key afterwards.
 
+Three more checks:
+
+1. A new AI in an empty folder gets only staging's `/docs` address and a topic: once with a key in
+   `ELEARNING_API_KEY`, once with no key (Allow). It passes when the draft arrives, with no other help and the key never
+   printed.
+2. A person who is new to APIs follows `/docs` without help.
+3. Read one docs page with a screen reader.
+
 ## Test layers
 
 | Layer | Where | What it covers | From |

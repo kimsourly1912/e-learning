@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { parse as parseYaml } from "yaml";
 import { COURSE_CHECK_MAX_BYTES } from "#server/features/lesson-format/lesson-format.rules";
 import {
   API_KEY_CALLS_PER_HOUR,
@@ -11,6 +12,7 @@ import {
   COURSE_LIST_API_PATH,
   COURSE_REPLACE_API_PATH,
 } from "#shared/api-keys";
+import { DEVICE_CODE_SECONDS, UPLOAD_TOKEN_SECONDS } from "#shared/device-grants";
 import { fillSiteUrl } from "#shared/docs-pages/fill";
 import { DOCS_PAGES, DOCS_SITE_PLACEHOLDER } from "#shared/docs-pages/pages";
 import type { DocsPageId } from "#shared/docs-pages/pages";
@@ -19,12 +21,15 @@ import type { DocumentTreeNode } from "#shared/documents";
 import { COURSE_FILE_LIMITS, COURSE_FORMAT_CHECK_PATH, COURSE_LIMIT_WORDS } from "#shared/documents/course-file";
 import { buildDocsPages, DOCS_GENERATED_FOLDER } from "../../scripts/docs-pages.ts";
 import { productionCallsPerMinute, productionSiteUrl } from "../../scripts/worker-config.ts";
+import { KEY_CALL_CODES } from "./key-call-codes";
 
 // The public docs pages (decision 0074): the committed files are fresh, the facts are the code's, and the page and its
 // Markdown say the same.
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const IDS = Object.keys(DOCS_PAGES) as DocsPageId[];
+/** The fewest code blocks each page has, so a fence the parser misses can't pass as "both have none". */
+const CODE_BLOCKS: Record<DocsPageId, number> = { "index": 4, "automation": 3, "api": 4, "ai-agents": 2 };
 const apiCalls = productionCallsPerMinute({ name: "RATE_LIMIT_API" });
 const checkCalls = productionCallsPerMinute({ name: "RATE_LIMIT_COURSE_FORMAT" });
 const files = await buildDocsPages({ apiCallsPerMinutePerIp: apiCalls, checkCallsPerMinutePerIp: checkCalls });
@@ -71,7 +76,7 @@ describe("docs pages", () => {
     expect(page.headings.map((heading) => heading.text)).toEqual(markdown.headings);
     expect(all.filter(([tag]) => tag === "th" || tag === "td").map((cell) => textOf(cell).trim())).toEqual(markdown.cells);
     expect(all.filter(([tag]) => tag === "pre").map(([, props]) => String(props.code).trimEnd())).toEqual(markdown.code);
-    expect(markdown.code.length).toBeGreaterThan(3);
+    expect(markdown.code.length).toBeGreaterThanOrEqual(CODE_BLOCKS[id]);
   });
 
   it.each(IDS)("%s: one title, no skipped heading level, no sentence over 25 words outside code and tables", (id) => {
@@ -118,12 +123,43 @@ describe("docs pages", () => {
   });
 
   it("name every code the key calls can return", () => {
-    const codes = [
-      "VALIDATION_FAILED", "COURSE_FILE_INVALID", "API_KEY_INVALID", "FORBIDDEN", "COURSE_NOT_FOUND", "CATEGORY_NOT_FOUND",
-      "VERSION_CONFLICT", "COURSE_NOT_DRAFT", "COURSE_HAS_LEARNERS", "PAYLOAD_TOO_LARGE", "UNSUPPORTED_MEDIA_TYPE",
-      "RATE_LIMITED", "INTERNAL", "UNAVAILABLE",
-    ];
-    for (const code of codes) expect(markdownOf("api"), code).toContain(`| \`${code}\` |`);
+    for (const code of KEY_CALL_CODES) expect(markdownOf("api"), code).toContain(`| \`${code}\` |`);
+  });
+
+  it("say the key's days and how long the code and token last as the code has them", () => {
+    expect(markdownOf("automation")).toContain(`${API_KEY_EXPIRY_DAYS.slice(0, -1).join(", ")} or ${API_KEY_EXPIRY_DAYS.at(-1)} days`);
+    expect(markdownOf("ai-agents")).toContain(`The code lasts ${DEVICE_CODE_SECONDS / 60} minutes.`);
+    expect(markdownOf("ai-agents")).toContain(`a token that lasts ${UPLOAD_TOKEN_SECONDS / 60} minutes.`);
+  });
+
+  it("give the message to paste in the same words as /course-format", () => {
+    const message = "Make a course about <your topic>. Follow ";
+    expect(markdownOf("ai-agents")).toContain(`${message}${DOCS_SITE_PLACEHOLDER}/ai.md`);
+    expect(read("app/features/course-format/components/CourseFormatPage.vue")).toContain(`${message}\${siteUrl}/ai.md`);
+  });
+
+  it("give a GitHub Actions workflow that can only read the repository and hands the key to one step", () => {
+    const text = /^```yaml\n(name:[\s\S]*?)\n```$/m.exec(markdownOf("automation"))![1]!;
+    const workflow = parseYaml(text) as {
+      on: { push: { branches: string[]; paths: string[] } } & Record<string, unknown>;
+      permissions: Record<string, string>;
+      concurrency: { "group": string; "cancel-in-progress"?: boolean };
+      jobs: Record<string, { permissions?: unknown; steps: { uses?: string; run?: string; env?: Record<string, string> }[] }>;
+    };
+    expect(Object.keys(workflow.on)).toEqual(["push", "workflow_dispatch"]);
+    expect(workflow.on.push).toEqual({ branches: ["main"], paths: ["my-course.json", "update-course.mjs"] });
+    expect(workflow.permissions).toEqual({ contents: "read" });
+    expect(workflow.concurrency["cancel-in-progress"]).toBeUndefined();
+    const jobs = Object.values(workflow.jobs);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]!.permissions).toBeUndefined();
+    const major = /actions\/checkout@[0-9a-f]{40} # v(\d+)\./.exec(read(".github/workflows/ci.yml"))![1];
+    const [checkout, send, ...rest] = jobs[0]!.steps;
+    expect(rest).toEqual([]);
+    expect(checkout).toEqual({ uses: `actions/checkout@v${major}` });
+    expect(send!.env).toEqual({ ELEARNING_API_KEY: "${{ secrets.ELEARNING_API_KEY }}" });
+    expect(send!.run).toBe("node update-course.mjs my-course.json");
+    expect(text.match(/secrets\./g)).toHaveLength(1);
   });
 
   it("take the site's address everywhere the placeholder stands", () => {

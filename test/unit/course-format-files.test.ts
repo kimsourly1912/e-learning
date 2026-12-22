@@ -6,6 +6,8 @@ import { buildCourseFormatFiles, COURSE_FORMAT_FILES } from "../../scripts/cours
 import { LESSON_FORMAT_FILES, buildLessonFormatFiles } from "../../scripts/lesson-format-files.ts";
 import { productionCallsPerMinute, productionSiteUrl } from "../../scripts/worker-config.ts";
 import { DOCUMENT_BLOCKS } from "#shared/documents/blocks";
+import { COURSE_API_SKILL_FILE } from "../../scripts/course-api-files.ts";
+import { KEY_CALL_CODES } from "./key-call-codes";
 
 // The public course format files (M19, decision 0056) are made from the course/v1 schema, limits and codes; a
 // committed copy that differs from a fresh build means someone changed them without running `pnpm format:build`.
@@ -49,5 +51,9 @@ describe("course format files", () => {
     const lessonFiles = buildLessonFormatFiles({ blocks: DOCUMENT_BLOCKS, siteUrl, callsPerMinutePerIp: 20, courseCallsPerMinutePerIp: callsPerMinutePerIp, apiCallsPerMinutePerIp });
     for (const code of COURSE_FILE_PROBLEM_CODES) expect(lessonFiles[LESSON_FORMAT_FILES.skill], code).toContain(`\`${code}\``);
     expect(lessonFiles[LESSON_FORMAT_FILES.llms]).toContain(`${siteUrl}${COURSE_FORMAT_CHECK_PATH} (no account, ${callsPerMinutePerIp} calls a minute)`);
+  });
+
+  it("says in SKILL.md what to do about every code a key call can return", () => {
+    for (const code of KEY_CALL_CODES) expect(fresh[COURSE_API_SKILL_FILE], code).toContain(`\`${code}\``);
   });
 });

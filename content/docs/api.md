@@ -235,6 +235,8 @@ A course file you sent by hand on the site counts as a file, not as an edit. If 
 
 After a 409, list your courses again. Then follow this table. Never guess a version.
 
+To run one of these files each time your course file changes, see [Automation](https://site.invalid/docs/automation).
+
 ## A JavaScript file
 
 This file lists your courses and finds the one with the same title. It imports the course when there is none, and replaces it when there is one. It stops when a person edited it on the site. Because it finds the course by title, a new title makes a new course.

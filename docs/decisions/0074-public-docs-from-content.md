@@ -18,8 +18,9 @@ of [0058](0058-api-keys-for-course-import.md) off `/course-format`. Uses the les
   and `wrangler.jsonc` in as `{{name}}`, checks the text with the lesson allowlist, builds the render tree, and writes
   `shared/docs-pages/generated/`. A test fails while a committed file is stale. No request parses or highlights (the
   first highlight costs hundreds of ms of CPU).
-- **Page and Markdown:** `/docs` and `/docs/api` draw the tree with `LessonDocument`, server-rendered. `/docs.md` and
-  `/docs/api.md` answer the source text with the facts filled in. `llms.txt` names them.
+- **Page and Markdown:** `/docs`, `/docs/automation`, `/docs/api` and `/docs/ai-agents` draw the tree with
+  `LessonDocument`, server-rendered. The same address with `.md` answers the source text with the facts filled in.
+  `llms.txt` names them.
 - **The site's address** is `https://site.invalid` in the source and the generated files, replaced from
   `NUXT_PUBLIC_SITE_URL` when served, never from the request. Site links are full addresses, because the lesson link
   rule drops site paths and is not widened.
@@ -29,7 +30,7 @@ of [0058](0058-api-keys-for-course-import.md) off `/course-format`. Uses the les
 
 ## Alternatives
 
-- **Nuxt Content:** a second Markdown parser and renderer, and its database on Workers, for two pages.
+- **Nuxt Content:** a second Markdown parser and renderer, and its database on Workers, for a few pages.
 - **A docs service:** another host, deploy and look; facts copied by hand.
 - **OpenAPI:** describes the calls well but not the steps, the key safety or the scripts. It can be added later.
 

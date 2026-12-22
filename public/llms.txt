@@ -43,4 +43,6 @@
 > How a person or an AI uses this site with an API key, in plain Markdown.
 
 - [Quick start](https://learn.angder.app/docs.md): make a key, import a small course, publish it
+- [Automation](https://learn.angder.app/docs/automation.md): keep a course up to date from a file in a repository, with GitHub Actions
 - [API reference](https://learn.angder.app/docs/api.md): the calls, permissions, limits, every error code, JavaScript and Python examples
+- [AI agents](https://learn.angder.app/docs/ai-agents.md): which file an agent follows, the Allow way and the key way
