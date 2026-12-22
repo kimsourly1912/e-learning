@@ -23,23 +23,30 @@ function collectProblems(page: Page) {
   return problems;
 }
 
-async function signInAsAuthor(page: Page, goto: (url: string, options: { waitUntil: "hydration" }) => Promise<unknown>, suffix: string) {
+interface SignInAsAuthorOptions {
+  page: Page;
+  goto: (url: string, options: { waitUntil: "hydration" }) => Promise<unknown>;
+  suffix: string;
+}
+
+async function signInAsAuthor(options: SignInAsAuthorOptions) {
+  const { page, goto, suffix } = options;
   const email = `catalog-${suffix}@example.com`;
   const password = "author password long enough";
-  await seedAuthor(email, password);
+  await seedAuthor({ email, password });
   await goto("/sign-in?returnTo=/author", { waitUntil: "hydration" });
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   // "**/author" would also match /sign-in?returnTo=/author, before the session exists.
   await page.waitForURL((url) => url.pathname === "/author");
-  return rpcAs(page, HOST);
+  return rpcAs({ page, origin: HOST });
 }
 
 test("a visitor finds a published course by category and by title, and never a draft", async ({ page, goto, browser }) => {
   test.setTimeout(120_000);
   const suffix = Date.now().toString(36);
-  const rpc = await signInAsAuthor(page, goto, suffix);
+  const rpc = await signInAsAuthor({ page, goto, suffix });
 
   // A published course: category, a video, a document, a cover and a pool of 20, with an open update that adds an empty quiz (private).
   const category = await rpc.category.create({ name: `Databases ${suffix}`, slug: `databases-${suffix}` });

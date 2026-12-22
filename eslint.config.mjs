@@ -7,6 +7,7 @@ import withNuxt from "./.nuxt/eslint.config.mjs";
 const SEE = "See AGENTS.md, \"Rules for every file\".";
 
 const NO_CLASSES = `No classes: use a factory function that returns a plain object. ${SEE}`;
+const ONE_INPUT = `One input per function: use one options interface and destructure it in the body. ${SEE}`;
 const TYPE_LINE = `Put type-only imports on their own \`import type\` line (\`pnpm eslint --fix\` does it). ${SEE}`;
 const NO_PARENT_IMPORT = `No ../ imports: use ~/ (app only), #server, #shared or ./. ${SEE}`;
 
@@ -18,6 +19,10 @@ export default withNuxt(
       "no-restricted-syntax": [
         "error",
         { selector: "ClassDeclaration, ClassExpression", message: NO_CLASSES },
+        // Function declarations only: libraries decide the shape of arrow functions and callbacks.
+        { selector: "FunctionDeclaration[params.length>1]", message: ONE_INPUT },
+        { selector: "FunctionDeclaration > ObjectPattern.params", message: ONE_INPUT },
+        { selector: "FunctionDeclaration > AssignmentPattern.params > ObjectPattern.left", message: ONE_INPUT },
         // The rule below has the autofix but a fixed message, so this one says where the rule is written.
         { selector: "ImportSpecifier[importKind='type']", message: TYPE_LINE },
       ],

@@ -68,11 +68,23 @@ interface PipeItem {
   message?: unknown;
 }
 
-function addRule(spec: PropSpec, rule: unknown) {
+interface AddRuleOptions {
+  spec: PropSpec;
+  rule: unknown;
+}
+
+function addRule(options: AddRuleOptions) {
+  const { spec, rule } = options;
   if (typeof rule === "string" && !spec.rules?.includes(rule)) spec.rules = [...(spec.rules ?? []), rule];
 }
 
-function applyAction(spec: PropSpec, action: PipeItem) {
+interface ApplyActionOptions {
+  spec: PropSpec;
+  action: PipeItem;
+}
+
+function applyAction(options: ApplyActionOptions) {
+  const { spec, action } = options;
   const { requirement } = action;
   if (action.kind !== "validation") return; // trim and other transformations change no rule
   if (action.type === "max_length" && typeof requirement === "number") spec.maxLength = requirement;
@@ -81,30 +93,36 @@ function applyAction(spec: PropSpec, action: PipeItem) {
   else if (action.type === "integer" || action.type === "safe_integer") spec.integer = true;
   else if (action.type === "min_value" && typeof requirement === "number") spec.minimum = requirement;
   else if (action.type === "max_value" && typeof requirement === "number") spec.maximum = requirement;
-  else addRule(spec, action.message); // check() and anything else: its message says the rule
+  else addRule({ spec, rule: action.message }); // check() and anything else: its message says the rule
+}
+
+interface DescribeSchemaOptions {
+  schema: AnySchema;
+  spec?: PropSpec;
 }
 
 /**
  * Reads what a catalog prop's Valibot schema states: type, allowed values, lengths, pattern, and custom checks as
  * their message. A pipe's first item is its base schema (itself possibly a pipe), then its actions.
  */
-function describeSchema(schema: AnySchema, spec: PropSpec = {}): PropSpec {
+function describeSchema(options: DescribeSchemaOptions): PropSpec {
+  const { schema, spec = {} } = options;
   if (schema.pipe) {
-    describeSchema(schema.pipe[0] as unknown as AnySchema, spec);
-    for (const action of schema.pipe.slice(1)) applyAction(spec, action);
+    describeSchema({ schema: schema.pipe[0] as unknown as AnySchema, spec });
+    for (const action of schema.pipe.slice(1)) applyAction({ spec, action });
     return spec;
   }
   const fields = schema as unknown as { options?: readonly unknown[]; literal?: unknown; item?: AnySchema; message?: unknown };
   if (schema.type === "picklist") Object.assign(spec, { type: "string", values: fields.options });
   else if (schema.type === "literal") spec.values = [fields.literal];
-  else if (schema.type === "array") Object.assign(spec, { type: "array", items: describeSchema(fields.item!) });
-  else if (schema.type === "custom") addRule(spec, fields.message);
+  else if (schema.type === "array") Object.assign(spec, { type: "array", items: describeSchema({ schema: fields.item! }) });
+  else if (schema.type === "custom") addRule({ spec, rule: fields.message });
   else spec.type = schema.type;
   return spec;
 }
 
 function describeProp(prop: BlockProp) {
-  return { ...describeSchema(prop.schema as AnySchema), ...(prop.label ? { label: prop.label } : {}) };
+  return { ...describeSchema({ schema: prop.schema as AnySchema }), ...(prop.label ? { label: prop.label } : {}) };
 }
 
 function describeElement(element: BlockElement) {

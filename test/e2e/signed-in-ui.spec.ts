@@ -10,7 +10,7 @@ import { HOST, publishExamCourse, signIn } from "./exam-helpers";
 test("signed-in extras: header chip and avatar, card bar, Continue on home, aside progress; nothing for a visitor", async ({ page, goto, browser }) => {
   test.setTimeout(150_000);
   const suffix = `u${Date.now().toString(36)}`;
-  const course = await publishExamCourse(page, goto, suffix);
+  const course = await publishExamCourse({ page, goto, suffix });
   const title = `Exam course ${suffix}`;
 
   // A visitor: no chip, no avatar image, no bar, no panel, and the aside keeps its sign-up wording.
@@ -32,15 +32,15 @@ test("signed-in extras: header chip and avatar, card bar, Continue on home, asid
 
   const email = `ui-learner-${suffix}@example.com`;
   const password = "learner password long enough";
-  await seedLearner(email, password);
+  await seedLearner({ email, password });
   verifyEmailLocally(email);
   const context = await browser.newContext();
   const learner = await context.newPage();
   await learner.goto(`${HOST}/sign-in?returnTo=/my-learning`);
-  await signIn(learner, email, password);
+  await signIn({ page: learner, email, password });
   await learner.waitForURL((url) => url.pathname === "/my-learning");
 
-  const rpc = rpcAs(learner, HOST);
+  const rpc = rpcAs({ page: learner, origin: HOST });
   const profile = await rpc.profile.get();
   const [first, second] = course.lessonIds;
   await rpc.learn.openLesson({ courseId: course.courseId, lessonId: first! });
@@ -153,11 +153,11 @@ test("an author's account sees My learning and Author area on learner pages from
   const suffix = `a${Date.now().toString(36)}`;
   const email = `ui-author-${suffix}@example.com`;
   const password = "author password long enough";
-  await seedAuthor(email, password);
+  await seedAuthor({ email, password });
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.goto(`${HOST}/sign-in?returnTo=/courses`);
-  await signIn(page, email, password);
+  await signIn({ page, email, password });
   await page.waitForURL((url) => url.pathname === "/courses");
   // The summary's answer names the author's account and keeps the hint.
   await expect(page.getByTestId("header-author-link")).toBeVisible();

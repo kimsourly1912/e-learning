@@ -46,7 +46,15 @@ function collectProblems(page: Page) {
   return problems;
 }
 
-async function signIn(page: Page, email: string, password: string, returnTo: string) {
+interface SignInOptions {
+  page: Page;
+  email: string;
+  password: string;
+  returnTo: string;
+}
+
+async function signIn(options: SignInOptions) {
+  const { page, email, password, returnTo } = options;
   await page.goto(`${HOST}/sign-in?returnTo=${encodeURIComponent(returnTo)}`);
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
@@ -54,13 +62,19 @@ async function signIn(page: Page, email: string, password: string, returnTo: str
   await page.waitForURL((url) => url.pathname === returnTo.split("?")[0]);
 }
 
+interface DraftCourseOptions {
+  page: Page;
+  suffix: string;
+}
+
 /** A draft course with one empty document lesson, built through the author API, for the author's browser tab. */
-async function draftCourse(page: Page, suffix: string) {
+async function draftCourse(options: DraftCourseOptions) {
+  const { page, suffix } = options;
   const email = `md-author-${suffix}@example.com`;
   const password = "author password long enough";
-  await seedAuthor(email, password);
-  await signIn(page, email, password, "/author");
-  const rpc = rpcAs(page, HOST);
+  await seedAuthor({ email, password });
+  await signIn({ page, email, password, returnTo: "/author" });
+  const rpc = rpcAs({ page, origin: HOST });
   const title = `Markdown course ${suffix}`;
   let course = await rpc.course.create({ title });
   course = await rpc.section.create({ courseId: course.id, title: "Start here" });
@@ -71,7 +85,14 @@ async function draftCourse(page: Page, suffix: string) {
 
 type Rpc = Awaited<ReturnType<typeof draftCourse>>["rpc"];
 
-async function publish(rpc: Rpc, course: { courseId: string; title: string; sectionId: string }, suffix: string) {
+interface PublishOptions {
+  rpc: Rpc;
+  course: { courseId: string; title: string; sectionId: string };
+  suffix: string;
+}
+
+async function publish(options: PublishOptions) {
+  const { rpc, course, suffix } = options;
   const category = await rpc.category.create({ name: `Markdown ${suffix}`, slug: `markdown-${suffix}` });
   let view = await rpc.course.get({ id: course.courseId });
   view = await rpc.course.update({
@@ -89,24 +110,31 @@ async function publish(rpc: Rpc, course: { courseId: string; title: string; sect
   await rpc.course.publish({ id: course.courseId, expectedVersion: view.version });
 }
 
+interface LearnerPageOptions {
+  browser: import("@playwright/test").Browser;
+  suffix: string;
+  lessonPath: string;
+}
+
 /** A learner in a fresh browser context; the players' hosts answer with an empty page and Google's ad hosts are blocked (no network in CI). */
-async function learnerPage(browser: import("@playwright/test").Browser, suffix: string, lessonPath: string) {
+async function learnerPage(options: LearnerPageOptions) {
+  const { browser, suffix, lessonPath } = options;
   const email = `md-learner-${suffix}@example.com`;
   const password = "learner password long enough";
-  await seedLearner(email, password);
+  await seedLearner({ email, password });
   const context: BrowserContext = await browser.newContext();
   await context.route("https://www.youtube-nocookie.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>player</title>" }));
   // A published reading is an ad page (M16): its ad script never reaches Google from a test.
   await context.route(GOOGLE_AD_HOSTS, (route) => route.abort());
   const page = await context.newPage();
-  await signIn(page, email, password, lessonPath);
+  await signIn({ page, email, password, returnTo: lessonPath });
   return page;
 }
 
 test("an author's lesson shows in Preview as learner, saves from the editor, and a learner sees highlighted code, a diagram, a note and a video that loads on click", async ({ page, browser }) => {
   test.setTimeout(150_000);
   const suffix = `m${Date.now().toString(36)}`;
-  const { rpc, course } = await draftCourse(page, suffix);
+  const { rpc, course } = await draftCourse({ page, suffix });
   const draft = await rpc.lesson.get({ id: course.lessonId });
   await rpc.lesson.update({ id: draft.id, expectedVersion: draft.version, title: draft.title, durationSeconds: 120, description: "", documentBody: CODE_MARKDOWN });
 
@@ -128,12 +156,12 @@ test("an author's lesson shows in Preview as learner, saves from the editor, and
 
   await page.getByRole("button", { name: "Save lesson" }).click();
   await expect(page.getByText("Lesson saved", { exact: true })).toBeVisible();
-  await publish(rpc, course, suffix);
+  await publish({ rpc, course, suffix });
 
   // A published reading has its own public page (M16); its old player address sends the browser there with a 301
   // that is kept an hour at most.
   const publicPath = publicLessonPath({ courseId: course.courseId, lessonId: course.lessonId });
-  const learner = await learnerPage(browser, suffix, publicPath);
+  const learner = await learnerPage({ browser, suffix, lessonPath: publicPath });
   const problems = collectProblems(learner);
   const response = await learner.goto(`${HOST}${playerLessonPath({ courseId: course.courseId, lessonId: course.lessonId })}`, { waitUntil: "networkidle" });
   expect(new URL(learner.url()).pathname).toBe(publicPath);
@@ -173,7 +201,7 @@ test("an author's lesson shows in Preview as learner, saves from the editor, and
 test("an author uploads an image, saves, and the learner sees it", async ({ page, browser }) => {
   test.setTimeout(120_000);
   const suffix = `i${Date.now().toString(36)}`;
-  const { rpc, course } = await draftCourse(page, suffix);
+  const { rpc, course } = await draftCourse({ page, suffix });
   await page.goto(`${HOST}${course.lessonUrl}`);
   const editor = page.getByTestId("visual-editor");
   await expect(editor).toBeVisible();
@@ -188,10 +216,10 @@ test("an author uploads an image, saves, and the learner sees it", async ({ page
   await expect(page.getByTestId("image-view")).toBeVisible();
   await page.getByRole("button", { name: "Save lesson" }).click();
   await expect(page.getByText("Lesson saved", { exact: true })).toBeVisible();
-  await publish(rpc, course, suffix);
+  await publish({ rpc, course, suffix });
 
   const publicPath = publicLessonPath({ courseId: course.courseId, lessonId: course.lessonId });
-  const learner = await learnerPage(browser, suffix, publicPath);
+  const learner = await learnerPage({ browser, suffix, lessonPath: publicPath });
   await learner.goto(`${HOST}${publicPath}`, { waitUntil: "networkidle" });
   const image = learner.getByTestId("lesson-document").getByRole("img", { name: "A single pixel" });
   await expect(image).toBeVisible();

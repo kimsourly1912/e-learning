@@ -64,18 +64,26 @@ interface PublishedCourse {
   documentId: string;
 }
 
+interface PublishCourseOptions {
+  page: Page;
+  goto: (url: string, options: { waitUntil: "hydration" }) => Promise<unknown>;
+  suffix: string;
+  videoRef: string;
+  videoSeconds: number;
+}
+
 /** A published course built through the author API: a 12 s YouTube video and a document, and a pool of 20. */
-async function publishCourse(page: Page, goto: (url: string, options: { waitUntil: "hydration" }) => Promise<unknown>, options: { suffix: string; videoRef: string; videoSeconds: number }): Promise<PublishedCourse> {
-  const { suffix, videoRef, videoSeconds } = options;
+async function publishCourse(options: PublishCourseOptions): Promise<PublishedCourse> {
+  const { page, goto, suffix, videoRef, videoSeconds } = options;
   const email = `learn-author-${suffix}@example.com`;
   const password = "author password long enough";
-  await seedAuthor(email, password);
+  await seedAuthor({ email, password });
   await goto("/sign-in?returnTo=/author", { waitUntil: "hydration" });
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.waitForURL((url) => url.pathname === "/author");
-  const rpc = rpcAs(page, HOST);
+  const rpc = rpcAs({ page, origin: HOST });
 
   const category = await rpc.category.create({ name: `Learning ${suffix}`, slug: `learning-${suffix}` });
   const title = `Player course ${suffix}`;
@@ -100,21 +108,41 @@ async function publishCourse(page: Page, goto: (url: string, options: { waitUnti
   return { courseId: course.id, videoId: video.id, documentId: document.id };
 }
 
-async function signIn(page: Page, email: string, password: string) {
+interface SignInOptions {
+  page: Page;
+  email: string;
+  password: string;
+}
+
+async function signIn(options: SignInOptions) {
+  const { page, email, password } = options;
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
+}
+
+interface WaitForPathOptions {
+  page: Page;
+  path: string;
+  timeout?: number;
 }
 
 /**
  * Waits until the page itself is at `path`. A glob like `**\/learn/...` would also match the sign-in or sign-up page,
  * whose `returnTo` the router shows with plain slashes.
  */
-function waitForPath(page: Page, path: string, options: { timeout?: number } = {}) {
+function waitForPath(input: WaitForPathOptions) {
+  const { page, path, ...options } = input;
   return page.waitForURL((url) => url.pathname === path, options);
 }
 
-function outlineLesson(page: Page, lessonId: string) {
+interface OutlineLessonOptions {
+  page: Page;
+  lessonId: string;
+}
+
+function outlineLesson(options: OutlineLessonOptions) {
+  const { page, lessonId } = options;
   return page.getByTestId(`outline-lesson-${lessonId}`);
 }
 
@@ -131,11 +159,11 @@ test("the lesson pages carry a CSP that allows only the YouTube and Vimeo player
 test("a signed-in learner's video completes at 90% from real-time heartbeats, and a document by Mark as complete", async ({ page, goto, browser }) => {
   test.setTimeout(120_000);
   const suffix = `l${Date.now().toString(36)}`;
-  const course = await publishCourse(page, goto, { suffix, videoRef: "aaaaaaaaaaa", videoSeconds: VIDEO_SECONDS });
+  const course = await publishCourse({ page, goto, suffix, videoRef: "aaaaaaaaaaa", videoSeconds: VIDEO_SECONDS });
 
   const email = `learner-${suffix}@example.com`;
   const password = "learner password long enough";
-  await seedLearner(email, password);
+  await seedLearner({ email, password });
   const context = await browser.newContext();
   await useYouTubeStandIn(context);
   const learner = await context.newPage();
@@ -145,21 +173,21 @@ test("a signed-in learner's video completes at 90% from real-time heartbeats, an
 
   const lessonPath = playerLessonPath({ courseId: course.courseId, lessonId: course.videoId });
   await learner.goto(`${HOST}/sign-in?returnTo=${encodeURIComponent(lessonPath)}`);
-  await signIn(learner, email, password);
-  await waitForPath(learner, lessonPath);
+  await signIn({ page: learner, email, password });
+  await waitForPath({ page: learner, path: lessonPath });
   await expect(learner.getByTestId("course-percent")).toContainText("0 of 2 done");
 
   // The note says when a video counts; it goes away once the lesson is done.
   await expect(learner.getByTestId("video-90-note")).toHaveText("Counts as watched at 90%.");
   await learner.getByTestId("stand-in-play").click();
   // The video ends after 12 s; the last beat is credited only real time, which is enough for 90%.
-  await expect(outlineLesson(learner, course.videoId)).toHaveAttribute("data-completed", "true", { timeout: 30_000 });
+  await expect(outlineLesson({ page: learner, lessonId: course.videoId })).toHaveAttribute("data-completed", "true", { timeout: 30_000 });
   await expect(learner.getByTestId("course-percent")).toContainText("1 of 2 done · 50%");
   await expect(learner.getByTestId("video-90-note")).toHaveCount(0);
 
   // The reading opens on its public page (M16), a full page load, with Mark as complete once the learner's state loads.
-  await outlineLesson(learner, course.documentId).click();
-  await waitForPath(learner, publicLessonPath({ courseId: course.courseId, lessonId: course.documentId }));
+  await outlineLesson({ page: learner, lessonId: course.documentId }).click();
+  await waitForPath({ page: learner, path: publicLessonPath({ courseId: course.courseId, lessonId: course.documentId }) });
   await expect(learner.getByText("The reading text.")).toBeVisible();
   await learner.getByTestId("mark-complete").click();
   await expect(learner.getByTestId("document-done")).toBeVisible();
@@ -174,10 +202,10 @@ test("a signed-in learner's video completes at 90% from real-time heartbeats, an
 test("a visitor watches a video, gets the prompts, signs in and lands back on the lesson with the video done", async ({ page, goto, browser }) => {
   test.setTimeout(120_000);
   const suffix = `v${Date.now().toString(36)}`;
-  const course = await publishCourse(page, goto, { suffix, videoRef: "bbbbbbbbbbb", videoSeconds: VIDEO_SECONDS });
+  const course = await publishCourse({ page, goto, suffix, videoRef: "bbbbbbbbbbb", videoSeconds: VIDEO_SECONDS });
   const email = `visitor-${suffix}@example.com`;
   const password = "visitor password long enough";
-  await seedLearner(email, password);
+  await seedLearner({ email, password });
 
   const context = await browser.newContext();
   await useYouTubeStandIn(context);
@@ -189,7 +217,7 @@ test("a visitor watches a video, gets the prompts, signs in and lands back on th
   // From the public course page, "Start learning free" opens the first lesson as a full page.
   await visitor.goto(`${HOST}${courseHref(course.courseId)}`);
   await visitor.getByTestId("start-learning").click();
-  await waitForPath(visitor, lessonPath);
+  await waitForPath({ page: visitor, path: lessonPath });
   await expect(visitor.getByTestId("course-percent")).toHaveCount(0);
 
   await visitor.getByTestId("stand-in-play").click();
@@ -208,16 +236,16 @@ test("a visitor watches a video, gets the prompts, signs in and lands back on th
   await expect(visitor.getByTestId("sign-up-prompt")).toHaveCount(0);
 
   // M16: documents are open to visitors (no lock), on their public page with the sign-up card at the end.
-  await outlineLesson(visitor, course.documentId).click();
-  await waitForPath(visitor, publicLessonPath({ courseId: course.courseId, lessonId: course.documentId }));
+  await outlineLesson({ page: visitor, lessonId: course.documentId }).click();
+  await waitForPath({ page: visitor, path: publicLessonPath({ courseId: course.courseId, lessonId: course.documentId }) });
   await expect(visitor.getByText("The reading text.")).toBeVisible();
   await expect(visitor.getByTestId("sign-up-prompt")).toContainText("Sign up free to save your progress, take the quiz and earn a certificate.");
 
   // Prompt 7: sign in and come back to the video lesson, with the video carried over.
   await visitor.goto(`${HOST}/sign-in?returnTo=${encodeURIComponent(lessonPath)}`);
-  await signIn(visitor, email, password);
-  await waitForPath(visitor, lessonPath);
-  await expect(outlineLesson(visitor, course.videoId)).toHaveAttribute("data-completed", "true");
+  await signIn({ page: visitor, email, password });
+  await waitForPath({ page: visitor, path: lessonPath });
+  await expect(outlineLesson({ page: visitor, lessonId: course.videoId })).toHaveAttribute("data-completed", "true");
   await expect(visitor.getByTestId("course-percent")).toContainText("1 of 2 done");
   expect(await visitor.evaluate(() => localStorage.getItem("elearning:watched-videos:v1"))).toBeNull();
   expect(withoutBlockedRequests(problems)).toEqual([]);
@@ -230,7 +258,7 @@ test.describe("with internet", () => {
   test("done when: a visitor watches, sees the prompt, signs up and lands back on the same lesson with progress kept", async ({ page, goto, browser }) => {
     test.setTimeout(150_000);
     const suffix = `s${Date.now().toString(36)}`;
-    const course = await publishCourse(page, goto, { suffix, videoRef: "ccccccccccc", videoSeconds: VIDEO_SECONDS });
+    const course = await publishCourse({ page, goto, suffix, videoRef: "ccccccccccc", videoSeconds: VIDEO_SECONDS });
     const context = await browser.newContext();
     await useYouTubeStandIn(context);
     const visitor = await context.newPage();
@@ -241,17 +269,17 @@ test.describe("with internet", () => {
     const prompt = visitor.getByTestId("sign-up-prompt");
     await expect(prompt).toContainText("Sign up free to save your progress", { timeout: 30_000 });
     await prompt.getByTestId("prompt-sign-up").click();
-    await waitForPath(visitor, "/sign-up");
+    await waitForPath({ page: visitor, path: "/sign-up" });
 
     await visitor.getByLabel("Email").fill(`signup-${suffix}@example.com`);
     await visitor.getByLabel("Password").fill("sign up password long enough");
     // Cloudflare's test widget passes on its own after a moment; until then the form asks to complete the check.
     await expect(async () => {
       if (new URL(visitor.url()).pathname === "/sign-up") await visitor.getByRole("button", { name: "Sign up", exact: true }).click({ timeout: 2_000 });
-      await waitForPath(visitor, lessonPath, { timeout: 3_000 });
+      await waitForPath({ page: visitor, path: lessonPath, timeout: 3_000 });
     }).toPass({ timeout: 30_000 });
 
-    await expect(outlineLesson(visitor, course.videoId)).toHaveAttribute("data-completed", "true");
+    await expect(outlineLesson({ page: visitor, lessonId: course.videoId })).toHaveAttribute("data-completed", "true");
     await expect(visitor.getByTestId("course-percent")).toContainText("1 of 2 done");
     await context.close();
   });
@@ -265,20 +293,20 @@ test.describe("a real unlisted YouTube video", () => {
   test("reports progress and completes the lesson", async ({ page, goto, browser }) => {
     test.setTimeout(120_000 + videoSeconds * 2_000);
     const suffix = `y${Date.now().toString(36)}`;
-    const course = await publishCourse(page, goto, { suffix, videoRef: videoId, videoSeconds });
+    const course = await publishCourse({ page, goto, suffix, videoRef: videoId, videoSeconds });
     const email = `youtube-${suffix}@example.com`;
     const password = "youtube password long enough";
-    await seedLearner(email, password);
+    await seedLearner({ email, password });
     const context = await browser.newContext();
     const learner = await context.newPage();
     const problems = collectProblems(learner);
     const lessonPath = playerLessonPath({ courseId: course.courseId, lessonId: course.videoId });
 
     await learner.goto(`${HOST}/sign-in?returnTo=${encodeURIComponent(lessonPath)}`);
-    await signIn(learner, email, password);
-    await waitForPath(learner, lessonPath);
+    await signIn({ page: learner, email, password });
+    await waitForPath({ page: learner, path: lessonPath });
     await learner.frameLocator("iframe[src*='youtube-nocookie.com']").locator(".ytp-large-play-button").click();
-    await expect(outlineLesson(learner, course.videoId)).toHaveAttribute("data-completed", "true", { timeout: videoSeconds * 1_000 + 60_000 });
+    await expect(outlineLesson({ page: learner, lessonId: course.videoId })).toHaveAttribute("data-completed", "true", { timeout: videoSeconds * 1_000 + 60_000 });
     expect(problems.filter((problem) => problem.includes("Content Security Policy"))).toEqual([]);
     await context.close();
   });

@@ -9,10 +9,10 @@ import { answerAll, collectProblems, HOST, publishExamCourse, signIn } from "./e
 test("done when: a learner fails a try and sees section scores, then passes and gets exactly one certificate", async ({ page, goto, browser }) => {
   test.setTimeout(150_000);
   const suffix = `e${Date.now().toString(36)}`;
-  const course = await publishExamCourse(page, goto, suffix);
+  const course = await publishExamCourse({ page, goto, suffix });
   const email = `exam-learner-${suffix}@example.com`;
   const password = "learner password long enough";
-  await seedLearner(email, password);
+  await seedLearner({ email, password });
 
   const context = await browser.newContext();
   const learner = await context.newPage();
@@ -24,12 +24,12 @@ test("done when: a learner fails a try and sees section scores, then passes and 
 
   const examPath = examPathOf(course.courseId);
   await learner.goto(`${HOST}/sign-in?returnTo=${encodeURIComponent(examPath)}`);
-  await signIn(learner, email, password);
+  await signIn({ page: learner, email, password });
   await learner.waitForURL((url) => url.pathname === examPath);
   await expect(learner.getByTestId("exam-locked")).toContainText("Finish 2 more lessons");
 
   // Finish both readings, then the page asks for the certificate name before the first try.
-  const rpc = rpcAs(learner, HOST);
+  const rpc = rpcAs({ page: learner, origin: HOST });
   for (const lessonId of course.lessonIds) await rpc.progress.completeDocument({ lessonId });
   await learner.reload();
   await learner.getByTestId("certificate-name").fill("Sok Dara");
@@ -39,7 +39,7 @@ test("done when: a learner fails a try and sees section scores, then passes and 
   // Try 1: 2 of 10 right. Section scores, no answers.
   await learner.getByTestId("exam-start").click();
   await expect(learner.getByTestId("exam-timer")).toHaveText(/^\s*\d+:\d\d\s*$/);
-  await answerAll(learner, (position) => position <= 2);
+  await answerAll({ page: learner, right: (position) => position <= 2 });
   await learner.getByTestId("exam-submit").click();
   await expect(learner.getByTestId("exam-score")).toContainText("Try 1 not passed: 20%");
   await expect(learner.getByTestId("exam-sections")).toContainText("Basics");
@@ -50,7 +50,7 @@ test("done when: a learner fails a try and sees section scores, then passes and 
 
   // Try 2: all right. The certificate, and one row in the database.
   await learner.getByTestId("exam-start").click();
-  await answerAll(learner, () => true);
+  await answerAll({ page: learner, right: () => true });
   await learner.getByTestId("exam-submit").click();
   await expect(learner.getByTestId("exam-certificate")).toContainText("Sok Dara");
   await expect(learner.getByTestId("exam-score")).toContainText("Passed: 100%");

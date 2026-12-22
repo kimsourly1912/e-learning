@@ -44,7 +44,7 @@ test("anyone can check a file with no Origin and no cookie, as JSON or as text/m
 
 test("the answer is the same with an author's session cookie", async ({ request, playwright, baseURL }) => {
   const email = `format-author-${Date.now()}@example.com`;
-  await seedAuthor(email, "author password 1");
+  await seedAuthor({ email, password: "author password 1" });
   const origin = new URL(baseURL!).origin;
   const signIn = await request.post("/api/auth/sign-in/email", {
     headers: { origin, "content-type": "application/json" },

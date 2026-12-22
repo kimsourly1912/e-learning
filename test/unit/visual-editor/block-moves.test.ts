@@ -18,8 +18,14 @@ function texts(state: EditorState) {
   return found;
 }
 
+interface BlockStartOptions {
+  state: EditorState;
+  index: number;
+}
+
 /** Where the n-th top-level block starts. */
-function blockStart(state: EditorState, index: number) {
+function blockStart(options: BlockStartOptions) {
+  const { state, index } = options;
   let pos = 0;
   for (let at = 0; at < index; at += 1) pos += state.doc.child(at).nodeSize;
   return pos;
@@ -29,13 +35,13 @@ describe("moving a block", () => {
   it("moves a top-level block up and down, and the cursor goes with it", () => {
     let state = stateOf([paragraph("one"), paragraph("two"), paragraph("three")]);
     // The cursor two letters into "two".
-    state = state.apply(state.tr.setSelection(TextSelection.create(state.doc, blockStart(state, 1) + 3)));
+    state = state.apply(state.tr.setSelection(TextSelection.create(state.doc, blockStart({ state, index: 1 }) + 3)));
 
     const up = state.tr;
     expect(moveBlock({ tr: up, pos: topLevelBlockAt({ selection: state.selection }), direction: "up" })).toBe(true);
     state = state.apply(up);
     expect(texts(state)).toEqual(["two", "one", "three"]);
-    expect(state.selection.from).toBe(blockStart(state, 0) + 3);
+    expect(state.selection.from).toBe(blockStart({ state, index: 0 }) + 3);
 
     const down = state.tr;
     expect(moveBlock({ tr: down, pos: topLevelBlockAt({ selection: state.selection }), direction: "down" })).toBe(true);
@@ -51,7 +57,7 @@ describe("moving a block", () => {
     const state = stateOf([paragraph("one"), paragraph("two")]);
     const tr = state.tr;
     expect(moveBlock({ tr, pos: 0, direction: "up" })).toBe(false);
-    expect(moveBlock({ tr, pos: blockStart(state, 1), direction: "down" })).toBe(false);
+    expect(moveBlock({ tr, pos: blockStart({ state, index: 1 }), direction: "down" })).toBe(false);
     expect(tr.docChanged).toBe(false);
   });
 
@@ -68,7 +74,7 @@ describe("moving a block", () => {
 
   it("keeps a selected block selected", () => {
     let state = stateOf([paragraph("one"), { type: "horizontalRule" }]);
-    const rule = blockStart(state, 1);
+    const rule = blockStart({ state, index: 1 });
     state = state.apply(state.tr.setSelection(NodeSelection.create(state.doc, rule)));
     const tr = state.tr;
     expect(moveBlock({ tr, pos: topLevelBlockAt({ selection: state.selection }), direction: "up" })).toBe(true);

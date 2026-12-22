@@ -18,7 +18,7 @@ const ready: WorkerConfig = {
 
 describe("checkDeployValues", () => {
   it("passes a filled-in production config", () => {
-    expect(checkDeployValues("production", ready)).toEqual([]);
+    expect(checkDeployValues({ environment: "production", source: ready })).toEqual([]);
   });
 
   it("stops a deploy while a placeholder is left", () => {
@@ -27,7 +27,7 @@ describe("checkDeployValues", () => {
       d1_databases: [{ binding: "DB", database_id: "00000000-0000-0000-0000-000000000000" }],
       vars: { ...ready.vars, NUXT_PUBLIC_TURNSTILE_SITE_KEY: "", NUXT_PUBLIC_ADSENSE_CLIENT: "pub-123" },
     };
-    expect(checkDeployValues("production", placeholder)).toEqual([
+    expect(checkDeployValues({ environment: "production", source: placeholder })).toEqual([
       "D1 database_id is still the placeholder",
       "NUXT_PUBLIC_TURNSTILE_SITE_KEY is empty",
       "NUXT_PUBLIC_ADSENSE_CLIENT must be empty or ca-pub- and 16 digits",
@@ -35,18 +35,30 @@ describe("checkDeployValues", () => {
   });
 
   it("accepts an empty or 10 digit ad unit id and refuses anything else", () => {
-    expect(checkDeployValues("production", { ...ready, vars: { ...ready.vars, NUXT_PUBLIC_ADSENSE_SLOT: "1234567890" } })).toEqual([]);
-    expect(checkDeployValues("production", { ...ready, vars: { ...ready.vars, NUXT_PUBLIC_ADSENSE_SLOT: "" } })).toEqual([]);
-    expect(checkDeployValues("production", { ...ready, vars: { ...ready.vars, NUXT_PUBLIC_ADSENSE_SLOT: "12345" } })).toEqual([
+    expect(checkDeployValues({
+      environment: "production",
+      source: { ...ready, vars: { ...ready.vars, NUXT_PUBLIC_ADSENSE_SLOT: "1234567890" } },
+    })).toEqual([]);
+    expect(checkDeployValues({
+      environment: "production",
+      source: { ...ready, vars: { ...ready.vars, NUXT_PUBLIC_ADSENSE_SLOT: "" } },
+    })).toEqual([]);
+    expect(checkDeployValues({
+      environment: "production",
+      source: { ...ready, vars: { ...ready.vars, NUXT_PUBLIC_ADSENSE_SLOT: "12345" } },
+    })).toEqual([
       "NUXT_PUBLIC_ADSENSE_SLOT must be empty or 10 digits",
     ]);
   });
 
   it("opens only production to search engines", () => {
-    expect(checkDeployValues("production", { ...ready, vars: { ...ready.vars, NUXT_SEARCH_INDEXING: "" } })).toEqual([
+    expect(checkDeployValues({
+      environment: "production",
+      source: { ...ready, vars: { ...ready.vars, NUXT_SEARCH_INDEXING: "" } },
+    })).toEqual([
       'production must set NUXT_SEARCH_INDEXING to "true"',
     ]);
-    expect(checkDeployValues("staging", ready)).toEqual(["staging must not set NUXT_SEARCH_INDEXING: only production is indexed"]);
+    expect(checkDeployValues({ environment: "staging", source: ready })).toEqual(["staging must not set NUXT_SEARCH_INDEXING: only production is indexed"]);
   });
 });
 
@@ -59,41 +71,41 @@ describe("checkBackupConfig", () => {
   };
 
   it("passes a backup that reads the app's database into its own bucket", () => {
-    expect(checkBackupConfig(good, ready)).toEqual([]);
+    expect(checkBackupConfig({ backup: good, app: ready })).toEqual([]);
   });
 
   it("catches another database, a shared bucket, no cron and a placeholder key", () => {
     expect(
-      checkBackupConfig(
-        {
+      checkBackupConfig({
+        backup: {
           d1_databases: [{ binding: "DB", database_id: "other" }],
           r2_buckets: [{ binding: "BACKUPS", bucket_name: "files" }],
           vars: { BACKUP_PUBLIC_KEY: "REPLACE_WITH_BACKUP_PUBLIC_KEY_PEM" },
         },
-        ready,
-      ),
+        app: ready,
+      }),
     ).toEqual([
       "backup D1 is not the app's database",
       "backups must go to their own bucket",
       "backup has no cron",
       KEY_PROBLEM,
     ]);
-    expect(checkBackupConfig(undefined, ready)).toEqual(["wrangler.backup.jsonc has no such environment"]);
+    expect(checkBackupConfig({ backup: undefined, app: ready })).toEqual(["wrangler.backup.jsonc has no such environment"]);
   });
 });
 
 describe("the real configs", () => {
   it.each(["staging", "production"])("%s: the backup Worker reads the app's database into its own bucket", (environment) => {
-    const problems = checkBackupConfig(backup.env[environment], app.env[environment]!).filter((problem) => problem !== KEY_PROBLEM);
+    const problems = checkBackupConfig({ backup: backup.env[environment], app: app.env[environment]! }).filter((problem) => problem !== KEY_PROBLEM);
     expect(problems).toEqual([]);
   });
 
   it("staging is ready to deploy and never indexed", () => {
-    expect(checkDeployValues("staging", app.env.staging!)).toEqual([]);
+    expect(checkDeployValues({ environment: "staging", source: app.env.staging! })).toEqual([]);
   });
 
   it("production differs from staging only by the values the owner fills in", () => {
-    const problems = checkDeployValues("production", app.env.production!);
+    const problems = checkDeployValues({ environment: "production", source: app.env.production! });
     for (const problem of problems) {
       expect(["D1 database_id is still the placeholder", "NUXT_PUBLIC_TURNSTILE_SITE_KEY is empty"]).toContain(problem);
     }

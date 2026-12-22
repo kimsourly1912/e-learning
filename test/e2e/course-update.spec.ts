@@ -12,7 +12,7 @@ const courseUrl = (courseId: string) => `/author/courses/${courseId}`;
 test("a published course is read-only until Start update; the change reaches learners only after Publish update", async ({ page, goto, request }) => {
   test.setTimeout(150_000);
   const suffix = `u${Date.now().toString(36)}`;
-  const course = await publishLessonsOnlyCourse(page, goto, { suffix });
+  const course = await publishLessonsOnlyCourse({ page, goto, suffix });
   const problems = collectProblems(page);
   const renamed = `${course.title} v2`;
   const visitorSees = async () => (await request.get(`${HOST}${courseHref(course.courseId)}`)).text();
@@ -71,7 +71,7 @@ test("a published course is read-only until Start update; the change reaches lea
 test("Discard asks first, then throws the update away and the course is the published one again", async ({ page, goto }) => {
   test.setTimeout(120_000);
   const suffix = `d${Date.now().toString(36)}`;
-  const course = await publishLessonsOnlyCourse(page, goto, { suffix });
+  const course = await publishLessonsOnlyCourse({ page, goto, suffix });
 
   await goto(`${courseUrl(course.courseId)}?tab=details`, { waitUntil: "hydration" });
   await page.getByTestId("start-update").click();
@@ -104,7 +104,7 @@ test("Discard asks first, then throws the update away and the course is the publ
 test("a save made in a second tab makes Publish update reload the review instead of publishing what was not seen", async ({ page, goto, context }) => {
   test.setTimeout(150_000);
   const suffix = `c${Date.now().toString(36)}`;
-  const course = await publishLessonsOnlyCourse(page, goto, { suffix });
+  const course = await publishLessonsOnlyCourse({ page, goto, suffix });
   const problems = collectProblems(page);
 
   await goto(courseUrl(course.courseId), { waitUntil: "hydration" });

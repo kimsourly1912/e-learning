@@ -11,7 +11,7 @@ test("an author builds a draft course and a stale tab gets a clear conflict", as
   const suffix = Date.now().toString(36);
   const email = `author-${suffix}@example.com`;
   const password = "author password long enough";
-  await seedAuthor(email, password);
+  await seedAuthor({ email, password });
 
   await goto("/sign-in?returnTo=/author", { waitUntil: "hydration" });
   await page.getByLabel("Email").fill(email);

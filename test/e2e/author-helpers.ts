@@ -11,18 +11,36 @@ import type { contract } from "#shared/contracts";
 // verified learner) is written straight into the Worker's local D1 (the same files `pnpm e2e:serve` uses). Signing in with a password needs no
 // Turnstile or network.
 
+interface SeedAuthorOptions {
+  email: string;
+  password: string;
+}
+
 /** The site owner as after `pnpm admin:grant`: an author who is also the admin, because the category list is the admin's (M27). */
-export async function seedAuthor(email: string, password: string) {
+export async function seedAuthor(options: SeedAuthorOptions) {
+  const { email, password } = options;
   await seedUser({ email, password, isAuthor: true, isAdmin: true });
 }
 
+interface SeedPlainAuthorOptions {
+  email: string;
+  password: string;
+}
+
 /** An author who is not the admin, like everyone the admin approves (M27). */
-export async function seedPlainAuthor(email: string, password: string) {
+export async function seedPlainAuthor(options: SeedPlainAuthorOptions) {
+  const { email, password } = options;
   await seedUser({ email, password, isAuthor: true, isAdmin: false });
 }
 
+interface SeedLearnerOptions {
+  email: string;
+  password: string;
+}
+
 /** A verified learner with a password (no Turnstile needed to sign in). */
-export async function seedLearner(email: string, password: string) {
+export async function seedLearner(options: SeedLearnerOptions) {
+  const { email, password } = options;
   await seedUser({ email, password, isAuthor: false, isAdmin: false });
 }
 
@@ -91,11 +109,17 @@ function openLocalDb() {
   return db;
 }
 
+interface RpcAsOptions {
+  page: Page;
+  origin: string;
+}
+
 /**
  * The app's typed API client, sending requests with the page's cookies (the signed-in author) and its origin. For
  * setup that would be slow through the UI, such as 20 exam questions.
  */
-export function rpcAs(page: Page, origin: string) {
+export function rpcAs(options: RpcAsOptions) {
+  const { page, origin } = options;
   const link = new RPCLink({
     url: `${origin}/rpc`,
     fetch: async (request) => {

@@ -33,11 +33,11 @@ async function publishPublicCourse(options: PublishPublicCourseOptions): Promise
   const { page, goto, suffix, extraVideos = 0 } = options;
   const email = `public-author-${suffix}@example.com`;
   const password = "author password long enough";
-  await seedAuthor(email, password);
+  await seedAuthor({ email, password });
   await goto("/sign-in?returnTo=/author", { waitUntil: "hydration" });
-  await signIn(page, email, password);
+  await signIn({ page, email, password });
   await page.waitForURL((url) => url.pathname === "/author");
-  const rpc = rpcAs(page, HOST);
+  const rpc = rpcAs({ page, origin: HOST });
 
   const category = await rpc.category.create({ name: `Public ${suffix}`, slug: `public-${suffix}` });
   const title = `Public course ${suffix}`;
@@ -75,7 +75,7 @@ test("done when: a visitor reads a lesson by its address with no sign-up, sees t
   const readingPath = publicLessonPath({ courseId: course.courseId, lessonId: course.readingId });
   const email = `public-learner-${suffix}@example.com`;
   const password = "learner password long enough";
-  await seedLearner(email, password);
+  await seedLearner({ email, password });
 
   const context = await browser.newContext({ viewport: { width: 1200, height: 650 } });
   const visitor = await context.newPage();
@@ -101,7 +101,7 @@ test("done when: a visitor reads a lesson by its address with no sign-up, sees t
   // "I have an account" comes back to the same reading, with Mark as complete ready and nothing marked for them.
   await card.getByRole("link", { name: "I have an account" }).click();
   await visitor.waitForURL((url) => url.pathname === "/sign-in");
-  await signIn(visitor, email, password);
+  await signIn({ page: visitor, email, password });
   await visitor.waitForURL((url) => url.pathname === readingPath);
   await expect(visitor.getByTestId("mark-complete")).toBeVisible();
   await expect(visitor.getByTestId(`outline-lesson-${course.readingId}`)).toHaveAttribute("data-completed", "false");
@@ -178,7 +178,7 @@ test("renaming a published lesson keeps its address: the old link opens the same
   expect(before).toContain("Reading tables");
 
   // The author renames the reading in a private update (M23) and publishes it: no slug lock refuses it (decision 0054).
-  const rpc = rpcAs(page, HOST);
+  const rpc = rpcAs({ page, origin: HOST });
   const live = await rpc.course.get({ id: course.courseId });
   await rpc.courseUpdate.start({ courseId: course.courseId, expectedVersion: live.liveVersion });
   const reading = await rpc.lesson.get({ id: course.readingId });

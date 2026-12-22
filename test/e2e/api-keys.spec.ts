@@ -22,10 +22,10 @@ test("an author makes a key, sees it once, and an agent imports and replaces a d
   test.setTimeout(180_000);
   const suffix = Date.now().toString(36);
   const email = `keys-author-${suffix}@example.com`;
-  await seedAuthor(email, PASSWORD);
+  await seedAuthor({ email, password: PASSWORD });
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: HOST });
   await goto("/sign-in?returnTo=/author", { waitUntil: "hydration" });
-  await signIn(page, email, PASSWORD);
+  await signIn({ page, email, password: PASSWORD });
   await page.waitForURL((url) => url.pathname === "/author");
 
   // The API keys page is in the author menu, and starts empty with a link to the format page.
@@ -130,9 +130,9 @@ test("a key made without Replace drafts imports but gets 403 on replace, and the
   test.setTimeout(120_000);
   const suffix = Date.now().toString(36);
   const email = `keys-import-only-${suffix}@example.com`;
-  await seedAuthor(email, PASSWORD);
+  await seedAuthor({ email, password: PASSWORD });
   await goto("/sign-in?returnTo=/author/api-keys", { waitUntil: "hydration" });
-  await signIn(page, email, PASSWORD);
+  await signIn({ page, email, password: PASSWORD });
   await page.waitForURL((url) => url.pathname === "/author/api-keys");
 
   await page.getByTestId("api-key-open").click();
@@ -162,7 +162,7 @@ test("a key made without Replace drafts imports but gets 403 on replace, and the
   expect(((await replace.json()) as ApiBody).code).toBe("FORBIDDEN");
 
   // The sixth key is refused with words, not a generic error. (Four more keys fill the limit of five.)
-  const rpc = rpcAs(page, HOST);
+  const rpc = rpcAs({ page, origin: HOST });
   for (const name of ["two", "three", "four", "five"]) await rpc.apiKey.create({ name, expiresInDays: 7, scopes: [] });
   await page.reload();
   await page.getByTestId("api-key-open").click();
@@ -175,9 +175,9 @@ test("a key made without Replace drafts imports but gets 403 on replace, and the
 test("a learner has no API keys page", async ({ page, goto }) => {
   const suffix = Date.now().toString(36);
   const email = `keys-learner-${suffix}@example.com`;
-  await seedLearner(email, PASSWORD);
+  await seedLearner({ email, password: PASSWORD });
   await goto("/sign-in?returnTo=/author/api-keys", { waitUntil: "hydration" });
-  await signIn(page, email, PASSWORD);
+  await signIn({ page, email, password: PASSWORD });
   await page.waitForURL((url) => url.pathname === "/author/api-keys");
   await expect(page.getByText("This area is for authors only.")).toBeVisible();
   await expect(page.getByTestId("api-key-open")).toHaveCount(0);

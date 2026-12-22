@@ -16,13 +16,20 @@ type Goto = (url: string, options: { waitUntil: "hydration" }) => Promise<unknow
 async function signInAsAuthor(options: { page: Page; goto: Goto; suffix: string }) {
   const { page, goto, suffix } = options;
   const email = `import-author-${suffix}@example.com`;
-  await seedAuthor(email, PASSWORD);
+  await seedAuthor({ email, password: PASSWORD });
   await goto("/sign-in?returnTo=/author", { waitUntil: "hydration" });
-  await signIn(page, email, PASSWORD);
+  await signIn({ page, email, password: PASSWORD });
   await page.waitForURL((url) => url.pathname === "/author");
 }
 
-async function chooseZip(page: Page, buffer: Buffer, name = "course.zip") {
+interface ChooseZipOptions {
+  page: Page;
+  buffer: Buffer;
+  name?: string;
+}
+
+async function chooseZip(options: ChooseZipOptions) {
+  const { page, buffer, name = "course.zip" } = options;
   await page.getByTestId("course-import-open").click();
   await expect(page.getByRole("dialog", { name: "Import a course" })).toBeVisible();
   await page.getByTestId("course-import-file").setInputFiles({ name, mimeType: "application/zip", buffer });
@@ -35,11 +42,11 @@ test("importing the example course opens a draft with 2 sections and 4 lessons, 
   test.setTimeout(120_000);
   const suffix = Date.now().toString(36);
   await signInAsAuthor({ page, goto, suffix });
-  const rpc = rpcAs(page, HOST);
+  const rpc = rpcAs({ page, origin: HOST });
   // The example names the category "Databases": a match is by name, case ignored. A name that already exists is fine.
   await rpc.category.create({ name: "Databases", slug: `databases-${suffix}` }).catch(() => undefined);
 
-  await chooseZip(page, exampleCourseZip(), "intro-sql.zip");
+  await chooseZip({ page, buffer: exampleCourseZip(), name: "intro-sql.zip" });
   await page.getByTestId("course-import-submit").click();
   await page.waitForURL(/\/author\/courses\/[^/]+$/);
 
@@ -61,7 +68,7 @@ test("a category the file names but the site doesn't have is said in a notice on
   await signInAsAuthor({ page, goto, suffix: Date.now().toString(36) });
 
   const category = `No such category ${Date.now().toString(36)}`;
-  await chooseZip(page, exampleCourseZip({ edit: (manifest) => (manifest.category = category) }));
+  await chooseZip({ page, buffer: exampleCourseZip({ edit: (manifest) => (manifest.category = category) }) });
   await page.getByTestId("course-import-submit").click();
   await page.waitForURL(/\/author\/courses\/[^/]+$/);
   await expect(page.getByTestId("course-import-notice")).toContainText(`No category “${category}”: pick one before publishing.`);
@@ -75,7 +82,7 @@ test("a broken zip lists both problems under course.json, keeps the dialog open 
   const title = `Broken import ${Date.now().toString(36)}`;
   await signInAsAuthor({ page, goto, suffix: Date.now().toString(36) });
 
-  await chooseZip(page, brokenCourseZip(title), "broken.zip");
+  await chooseZip({ page, buffer: brokenCourseZip(title), name: "broken.zip" });
   await page.getByTestId("course-import-submit").click();
 
   const dialog = page.getByRole("dialog", { name: "Import a course" });
@@ -103,9 +110,9 @@ test("a broken zip lists both problems under course.json, keeps the dialog open 
 
 test("a learner has no Import course button", async ({ page, goto }) => {
   const email = `import-learner-${Date.now().toString(36)}@example.com`;
-  await seedLearner(email, PASSWORD);
+  await seedLearner({ email, password: PASSWORD });
   await goto("/sign-in?returnTo=/author", { waitUntil: "hydration" });
-  await signIn(page, email, PASSWORD);
+  await signIn({ page, email, password: PASSWORD });
   await expect(page.getByText("This area is for authors only.")).toBeVisible();
   await expect(page.getByTestId("course-import-open")).toHaveCount(0);
 });

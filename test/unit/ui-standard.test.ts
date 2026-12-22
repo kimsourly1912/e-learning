@@ -44,7 +44,13 @@ function classTokens(template: string) {
     });
 }
 
-export function findUiViolations(file: string, source: string) {
+interface FindUiViolationsOptions {
+  file: string;
+  source: string;
+}
+
+export function findUiViolations(options: FindUiViolationsOptions) {
+  const { file, source } = options;
   const template = templateOf(source);
   const problems: string[] = [];
 
@@ -94,7 +100,7 @@ describe("UI standard in app templates", () => {
   const files = listVueFiles(APP_DIR).map((file) => relative(ROOT, file).replaceAll("\\", "/"));
 
   it.each(files)("%s follows docs/design/ui-standard.md", (file) => {
-    expect(findUiViolations(file, readFileSync(join(ROOT, file), "utf8"))).toEqual([]);
+    expect(findUiViolations({ file, source: readFileSync(join(ROOT, file), "utf8") })).toEqual([]);
   });
 
   it("the check itself catches violations", () => {
@@ -110,7 +116,7 @@ const odd = list[0]; // script is not scanned: text-[11px]
   <div :class="ok ? 'border-red-600/50' : 'sm:p-[18px]'" />
   <div class="lg:grid-cols-[minmax(0,1fr)_20rem] max-[399px]:hidden top-[57px] rounded-full text-2xs text-accent" />
 </template>`;
-    expect(findUiViolations("app/x.vue", source)).toEqual([
+    expect(findUiViolations({ file: "app/x.vue", source })).toEqual([
       "raw <button>: use the Nuxt UI component",
       "raw <form>: use the Nuxt UI component",
       "text-[11px]: arbitrary value, use the scale or a token",
@@ -124,6 +130,6 @@ const odd = list[0]; // script is not scanned: text-[11px]
       "border-red-600/50: raw palette colour, use a semantic token",
       "sm:p-[18px]: arbitrary value, use the scale or a token",
     ]);
-    expect(findUiViolations("app/features/learn/VideoPlayer.vue", '<div class="bg-black text-white" />')).toEqual([]);
+    expect(findUiViolations({ file: "app/features/learn/VideoPlayer.vue", source: '<div class="bg-black text-white" />' })).toEqual([]);
   });
 });

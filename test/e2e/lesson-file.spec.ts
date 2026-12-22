@@ -11,7 +11,14 @@ import { rpcAs, seedAuthor } from "./author-helpers";
 const HOST = "http://127.0.0.1:8787";
 const BODY = "## Hello\n\nThe first paragraph.\n\n::tip\nA tip.\n::\n";
 
-async function signIn(page: Page, email: string, password: string) {
+interface SignInOptions {
+  page: Page;
+  email: string;
+  password: string;
+}
+
+async function signIn(options: SignInOptions) {
+  const { page, email, password } = options;
   await page.goto(`${HOST}/sign-in?returnTo=${encodeURIComponent("/author")}`);
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
@@ -19,13 +26,19 @@ async function signIn(page: Page, email: string, password: string) {
   await page.waitForURL((url) => url.pathname === "/author");
 }
 
+interface DraftLessonOptions {
+  page: Page;
+  suffix: string;
+}
+
 /** A draft course with one document lesson holding BODY, and the author's browser tab signed in. */
-async function draftLesson(page: Page, suffix: string) {
+async function draftLesson(options: DraftLessonOptions) {
+  const { page, suffix } = options;
   const email = `file-author-${suffix}@example.com`;
   const password = "author password long enough";
-  await seedAuthor(email, password);
-  await signIn(page, email, password);
-  const rpc = rpcAs(page, HOST);
+  await seedAuthor({ email, password });
+  await signIn({ page, email, password });
+  const rpc = rpcAs({ page, origin: HOST });
   let course = await rpc.course.create({ title: `File course ${suffix}` });
   course = await rpc.section.create({ courseId: course.id, title: "Start here" });
   const lesson = await rpc.lesson.create({ type: "document", sectionId: course.sections[0]?.id ?? "", title: "Read this", durationSeconds: 90 });
@@ -33,7 +46,13 @@ async function draftLesson(page: Page, suffix: string) {
   return { rpc, lesson: saved, url: `/author/courses/${course.id}/lessons/${lesson.id}` };
 }
 
-async function openLesson(page: Page, url: string) {
+interface OpenLessonOptions {
+  page: Page;
+  url: string;
+}
+
+async function openLesson(options: OpenLessonOptions) {
+  const { page, url } = options;
   await page.goto(`${HOST}${url}`);
   await expect(page.getByTestId("visual-editor")).toBeVisible();
   await expect(page.getByTestId("lesson-file-import")).toBeEnabled();
@@ -50,7 +69,13 @@ async function exportFile(page: Page) {
   return { name: file.suggestedFilename(), text: await readFile((await file.path()) ?? "", "utf8") };
 }
 
-async function importText(page: Page, text: string) {
+interface ImportTextOptions {
+  page: Page;
+  text: string;
+}
+
+async function importText(options: ImportTextOptions) {
+  const { page, text } = options;
   await page.getByTestId("lesson-file-input").setInputFiles({ name: "lesson.md", mimeType: "text/markdown", buffer: Buffer.from(text) });
   await expect(page.getByTestId("lesson-file-review")).toBeVisible();
 }
@@ -66,8 +91,8 @@ function countUpdates(page: Page) {
 
 test("export, import the same file and Save sends nothing", async ({ page }) => {
   test.setTimeout(90_000);
-  const { rpc, lesson, url } = await draftLesson(page, `a${Date.now().toString(36)}`);
-  await openLesson(page, url);
+  const { rpc, lesson, url } = await draftLesson({ page, suffix: `a${Date.now().toString(36)}` });
+  await openLesson({ page, url });
   const updates = countUpdates(page);
 
   const file = await exportFile(page);
@@ -76,7 +101,7 @@ test("export, import the same file and Save sends nothing", async ({ page }) => 
   expect(file.text).toContain(`version: ${lesson.version}`);
   expect(file.text.endsWith(BODY)).toBe(true);
 
-  await importText(page, file.text);
+  await importText({ page, text: file.text });
   const review = page.getByTestId("lesson-file-review");
   await expect(review.getByTestId("lesson-file-row-text")).toContainText("no change");
   await expect(review.getByTestId("lesson-file-row-title")).toContainText("no change");
@@ -94,12 +119,12 @@ test("export, import the same file and Save sends nothing", async ({ page }) => 
 
 test("an edited file loads unsaved and Save stores only its body, with the file's version", async ({ page }) => {
   test.setTimeout(90_000);
-  const { rpc, lesson, url } = await draftLesson(page, `b${Date.now().toString(36)}`);
-  await openLesson(page, url);
+  const { rpc, lesson, url } = await draftLesson({ page, suffix: `b${Date.now().toString(36)}` });
+  await openLesson({ page, url });
   const file = await exportFile(page);
 
   const edited = file.text.replace("title: \"Read this\"", "title: \"Read this, edited\"").replace("The first paragraph.", "The edited paragraph.");
-  await importText(page, edited);
+  await importText({ page, text: edited });
   await expect(page.getByTestId("lesson-file-row-title")).toContainText("Read this → Read this, edited");
   await page.getByTestId("lesson-file-load").click();
   await expect(page.getByTestId("visual-editor")).toContainText("The edited paragraph.");
@@ -118,14 +143,14 @@ test("an edited file loads unsaved and Save stores only its body, with the file'
 
 test("a file loaded into a page another save has made stale gets the 409 and Load the latest version", async ({ page }) => {
   test.setTimeout(90_000);
-  const { rpc, lesson, url } = await draftLesson(page, `c${Date.now().toString(36)}`);
-  await openLesson(page, url);
+  const { rpc, lesson, url } = await draftLesson({ page, suffix: `c${Date.now().toString(36)}` });
+  await openLesson({ page, url });
   const file = await exportFile(page);
 
   // Someone else saves a newer version while this page is open, so the file still matches the page but not the lesson.
   const newer = await rpc.lesson.update({ id: lesson.id, expectedVersion: lesson.version, title: lesson.title, durationSeconds: 90, description: "", documentBody: `${BODY}\nAdded by someone else.\n` });
 
-  await importText(page, file.text.replace("The first paragraph.", "The old file's paragraph."));
+  await importText({ page, text: file.text.replace("The first paragraph.", "The old file's paragraph.") });
   await expect(page.getByTestId("lesson-file-stale")).toHaveCount(0);
   await page.getByTestId("lesson-file-load").click();
   await page.getByRole("button", { name: "Save lesson" }).click();
@@ -144,8 +169,8 @@ test("a file loaded into a page another save has made stale gets the 409 and Loa
 
 test("Replace anyway loads an older file over the lesson, and a lesson changed after the page opened still gets the 409", async ({ page }) => {
   test.setTimeout(120_000);
-  const { rpc, lesson, url } = await draftLesson(page, `g${Date.now().toString(36)}`);
-  await openLesson(page, url);
+  const { rpc, lesson, url } = await draftLesson({ page, suffix: `g${Date.now().toString(36)}` });
+  await openLesson({ page, url });
   const file = await exportFile(page);
 
   // Someone else saves a newer version after the file was exported; this page opens after that.
@@ -155,7 +180,7 @@ test("Replace anyway loads an older file over the lesson, and a lesson changed a
 
   // A slug line in the file is ignored, said once and quietly.
   const older = file.text.replace("format: lesson/v1", "format: lesson/v1\nslug: some-old-address").replace("The first paragraph.", "The old file's paragraph.");
-  await importText(page, older);
+  await importText({ page, text: older });
   await expect(page.getByTestId("lesson-file-review")).toContainText("This file is older than the lesson");
   await expect(page.getByTestId("lesson-file-review")).not.toContainText(/version \d/);
   // An older file can't be loaded normally (Save would always get the 409): only Cancel and Replace anyway.
@@ -180,7 +205,7 @@ test("Replace anyway loads an older file over the lesson, and a lesson changed a
 
   // Now the lesson changes after this page opened: the same flow gets the 409, in plain words.
   const changed = await rpc.lesson.update({ id: lesson.id, expectedVersion: replaced.version, title: lesson.title, durationSeconds: 90, description: "", documentBody: `${BODY}\nChanged after the page opened.\n` });
-  await importText(page, older.replace("The old file's paragraph.", "The old file's second try."));
+  await importText({ page, text: older.replace("The old file's paragraph.", "The old file's second try.") });
   await page.getByTestId("lesson-file-replace-anyway").click();
   await page.getByRole("button", { name: "Save lesson" }).click();
   const conflict = page.getByTestId("version-conflict");
@@ -193,10 +218,13 @@ test("Replace anyway loads an older file over the lesson, and a lesson changed a
 
 test("a file with no version asks to replace the current text; an unknown block shows its problem and saves nothing", async ({ page }) => {
   test.setTimeout(90_000);
-  const { rpc, lesson, url } = await draftLesson(page, `d${Date.now().toString(36)}`);
-  await openLesson(page, url);
+  const { rpc, lesson, url } = await draftLesson({ page, suffix: `d${Date.now().toString(36)}` });
+  await openLesson({ page, url });
 
-  await importText(page, "---\nformat: lesson/v1\ntitle: Unknown block\n---\n\n## Chart\n\n::chart\nA chart.\n::\n");
+  await importText({
+    page,
+    text: "---\nformat: lesson/v1\ntitle: Unknown block\n---\n\n## Chart\n\n::chart\nA chart.\n::\n",
+  });
   await expect(page.getByTestId("lesson-file-review")).toContainText("This file can't tell if the lesson changed");
   await page.getByRole("button", { name: "Replace the current text" }).click();
 
@@ -214,10 +242,10 @@ test("a file with no version asks to replace the current text; an unknown block 
 
 test("front matter problems show with their line and nothing is loaded", async ({ page }) => {
   test.setTimeout(90_000);
-  const { rpc, lesson, url } = await draftLesson(page, `e${Date.now().toString(36)}`);
-  await openLesson(page, url);
+  const { rpc, lesson, url } = await draftLesson({ page, suffix: `e${Date.now().toString(36)}` });
+  await openLesson({ page, url });
 
-  await importText(page, "---\nformat: lesson/v1\ntitle: A\nauthor: Sam\nminutes: soon\n---\n\nText\n");
+  await importText({ page, text: "---\nformat: lesson/v1\ntitle: A\nauthor: Sam\nminutes: soon\n---\n\nText\n" });
   const items = page.getByTestId("lesson-file-problem");
   await expect(items).toHaveCount(2);
   await expect(items.nth(0)).toContainText("Line 4");

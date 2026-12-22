@@ -10,26 +10,26 @@ import { answerAll, collectProblems, HOST, publishExamCourse, signIn } from "./e
 test("done when: a learner with a certificate deletes their account (after signing in again), the verify link shows not found and they are signed out", async ({ page, goto, browser }) => {
   test.setTimeout(240_000);
   const suffix = `d${Date.now().toString(36)}`;
-  const course = await publishExamCourse(page, goto, suffix);
+  const course = await publishExamCourse({ page, goto, suffix });
   const password = "learner password long enough";
   const email = `delete-learner-${suffix}@example.com`;
-  await seedLearner(email, password);
+  await seedLearner({ email, password });
 
   const learnerContext = await browser.newContext();
   const learner = await learnerContext.newPage();
   const problems = collectProblems(learner);
   const examPath = examPathOf(course.courseId);
   await learner.goto(`${HOST}/sign-in?returnTo=${encodeURIComponent(examPath)}`);
-  await signIn(learner, email, password);
+  await signIn({ page: learner, email, password });
   await learner.waitForURL((url) => url.pathname === examPath);
 
   // Earn a certificate: finish the lessons, set the name, pass the exam.
-  for (const lessonId of course.lessonIds) await rpcAs(learner, HOST).progress.completeDocument({ lessonId });
+  for (const lessonId of course.lessonIds) await rpcAs({ page: learner, origin: HOST }).progress.completeDocument({ lessonId });
   await learner.reload();
   await learner.getByTestId("certificate-name").fill("Delete Me");
   await learner.getByTestId("certificate-name-save").click();
   await learner.getByTestId("exam-start").click();
-  await answerAll(learner, () => true);
+  await answerAll({ page: learner, right: () => true });
   await learner.getByTestId("exam-submit").click();
   const certificateId = (await learner.getByTestId("exam-certificate").locator(".font-mono").innerText()).trim();
 
@@ -61,7 +61,7 @@ test("done when: a learner with a certificate deletes their account (after signi
     await expect(visitor.getByTestId("verify-status")).toHaveText("Valid");
     await learner.getByTestId("delete-sign-in-link").click();
     await learner.waitForURL((url) => url.pathname === "/sign-in");
-    await signIn(learner, email, password);
+    await signIn({ page: learner, email, password });
     await learner.waitForURL((url) => url.pathname === "/settings");
   });
 
@@ -71,7 +71,7 @@ test("done when: a learner with a certificate deletes their account (after signi
     await learner.waitForURL((url) => url.pathname === "/");
     await expect(learner.getByRole("link", { name: "Sign in" }).first()).toBeVisible();
     // The old cookie now reads as a visitor.
-    await expect(rpcAs(learner, HOST).profile.get()).rejects.toMatchObject({ code: "UNAUTHENTICATED" });
+    await expect(rpcAs({ page: learner, origin: HOST }).profile.get()).rejects.toMatchObject({ code: "UNAUTHENTICATED" });
     expect(queryLocalDb<{ n: number }>(`select count(*) as n from user where email = '${email}'`)[0]?.n).toBe(0);
   });
 
@@ -90,18 +90,18 @@ test("done when: a learner with a certificate deletes their account (after signi
 test("the author sees the stats page; a learner and a visitor are refused", async ({ page, goto, browser }) => {
   test.setTimeout(120_000);
   const suffix = `s${Date.now().toString(36)}`;
-  const course = await publishExamCourse(page, goto, suffix);
+  const course = await publishExamCourse({ page, goto, suffix });
   const authorProblems = collectProblems(page);
   const learnerEmail = `stats-learner-${suffix}@example.com`;
-  await seedLearner(learnerEmail, "learner password long enough");
+  await seedLearner({ email: learnerEmail, password: "learner password long enough" });
 
   // One learner starts the course and completes a lesson, so the numbers are not all zero.
   const learnerContext = await browser.newContext();
   const learner = await learnerContext.newPage();
   await learner.goto(`${HOST}/sign-in`);
-  await signIn(learner, learnerEmail, "learner password long enough");
+  await signIn({ page: learner, email: learnerEmail, password: "learner password long enough" });
   await learner.waitForURL((url) => url.pathname !== "/sign-in");
-  await rpcAs(learner, HOST).progress.completeDocument({ lessonId: course.lessonIds[0]! });
+  await rpcAs({ page: learner, origin: HOST }).progress.completeDocument({ lessonId: course.lessonIds[0]! });
 
   await goto("/author", { waitUntil: "hydration" });
   await page.getByTestId("author-stats-link").click();
@@ -117,7 +117,7 @@ test("the author sees the stats page; a learner and a visitor are refused", asyn
   // A learner on the page gets the message, and the API answers 403.
   await learner.goto(`${HOST}/author/stats`);
   await expect(learner.getByText("This area is for authors only.")).toBeVisible();
-  await expect(rpcAs(learner, HOST).stats.overview()).rejects.toMatchObject({ code: "FORBIDDEN", status: 403 });
+  await expect(rpcAs({ page: learner, origin: HOST }).stats.overview()).rejects.toMatchObject({ code: "FORBIDDEN", status: 403 });
   expect(authorProblems).toEqual([]);
   await learnerContext.close();
 });

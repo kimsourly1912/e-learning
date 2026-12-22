@@ -14,19 +14,31 @@ import { collectProblems, HOST, publishExamCourse, signIn } from "./exam-helpers
 
 const PASSWORD = "learner password long enough";
 
-async function learnerSession(browser: Browser, email: string) {
-  await seedLearner(email, PASSWORD);
+interface LearnerSessionOptions {
+  browser: Browser;
+  email: string;
+}
+
+async function learnerSession(options: LearnerSessionOptions) {
+  const { browser, email } = options;
+  await seedLearner({ email, password: PASSWORD });
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.goto(`${HOST}/sign-in`);
-  await signIn(page, email, PASSWORD);
+  await signIn({ page, email, password: PASSWORD });
   await page.waitForURL((url) => url.pathname !== "/sign-in");
-  const nickname = (await rpcAs(page, HOST).profile.get()).nickname;
+  const nickname = (await rpcAs({ page, origin: HOST }).profile.get()).nickname;
   return { page, nickname };
 }
 
+interface BoardOrderOptions {
+  page: Page;
+  testId: string;
+}
+
 /** Nicknames in the order of a board's rows (the page must show that board). */
-async function boardOrder(page: Page, testId: string) {
+async function boardOrder(options: BoardOrderOptions) {
+  const { page, testId } = options;
   await expect(page.getByTestId(testId)).toBeVisible();
   const rows = await page.getByTestId(`${testId}-row`).allTextContents();
   return rows.map((text) => /Learner\d{4}/.exec(text)?.[0] ?? text);
@@ -34,7 +46,7 @@ async function boardOrder(page: Page, testId: string) {
 
 /** Each learner's own rank on both boards, from the server (null when not ranked). */
 async function ranks(page: Page) {
-  const rpc = rpcAs(page, HOST);
+  const rpc = rpcAs({ page, origin: HOST });
   const [weekly, allTime] = await Promise.all([rpc.leaderboard.weekly(), rpc.leaderboard.allTime()]);
   return { weekly: weekly.me?.rank ?? null, allTime: allTime.me?.rank ?? null };
 }
@@ -48,18 +60,18 @@ async function openAllTime(page: Page) {
 test("done when: the boards order two learners (a tie goes to the first), a hidden learner is gone, a reset nickname shows on the board, a visitor joins, My learning shows points", async ({ page, goto, browser }) => {
   test.setTimeout(240_000);
   const suffix = `l${Date.now().toString(36)}`;
-  const course = await publishExamCourse(page, goto, suffix);
+  const course = await publishExamCourse({ page, goto, suffix });
   const [firstLesson] = course.lessonIds as [string, string];
 
-  const first = await learnerSession(browser, `board-first-${suffix}@example.com`);
-  const second = await learnerSession(browser, `board-second-${suffix}@example.com`);
-  const third = await learnerSession(browser, `board-third-${suffix}@example.com`);
+  const first = await learnerSession({ browser, email: `board-first-${suffix}@example.com` });
+  const second = await learnerSession({ browser, email: `board-second-${suffix}@example.com` });
+  const third = await learnerSession({ browser, email: `board-third-${suffix}@example.com` });
   const problems = collectProblems(first.page);
 
   await test.step("two learners score the same, the first one to score ranks higher", async () => {
-    await rpcAs(first.page, HOST).progress.completeDocument({ lessonId: firstLesson });
-    await rpcAs(second.page, HOST).progress.completeDocument({ lessonId: firstLesson });
-    await rpcAs(third.page, HOST).progress.completeDocument({ lessonId: firstLesson });
+    await rpcAs({ page: first.page, origin: HOST }).progress.completeDocument({ lessonId: firstLesson });
+    await rpcAs({ page: second.page, origin: HOST }).progress.completeDocument({ lessonId: firstLesson });
+    await rpcAs({ page: third.page, origin: HOST }).progress.completeDocument({ lessonId: firstLesson });
 
     const [firstRanks, secondRanks, thirdRanks] = await Promise.all([ranks(first.page), ranks(second.page), ranks(third.page)]);
     expect(firstRanks.weekly).not.toBeNull();
@@ -69,14 +81,14 @@ test("done when: the boards order two learners (a tie goes to the first), a hidd
     expect(thirdRanks.weekly ?? Infinity, TOP_50).toBeLessThanOrEqual(50);
 
     await first.page.goto(`${HOST}/leaderboard`);
-    const weekly = await boardOrder(first.page, "board-weekly");
+    const weekly = await boardOrder({ page: first.page, testId: "board-weekly" });
     expect(weekly.indexOf(first.nickname)).toBeGreaterThanOrEqual(0);
     expect(weekly.indexOf(first.nickname)).toBeLessThan(weekly.indexOf(second.nickname));
     await expect(first.page.getByTestId("board-weekly-row").filter({ hasText: first.nickname })).toHaveAttribute("data-me", "true");
     await expect(first.page.getByTestId("place-rank")).toContainText("10 points");
 
     await openAllTime(first.page);
-    const allTime = await boardOrder(first.page, "board-all-time");
+    const allTime = await boardOrder({ page: first.page, testId: "board-all-time" });
     expect(allTime.indexOf(first.nickname)).toBeGreaterThanOrEqual(0);
     expect(allTime.indexOf(first.nickname)).toBeLessThan(allTime.indexOf(second.nickname));
     await expect(first.page.getByTestId("place-rank")).toBeVisible();
@@ -87,7 +99,7 @@ test("done when: the boards order two learners (a tie goes to the first), a hidd
     const visitor = await visitorContext.newPage();
     const visitorProblems = collectProblems(visitor);
     await visitor.goto(`${HOST}/leaderboard`);
-    const weekly = await boardOrder(visitor, "board-weekly");
+    const weekly = await boardOrder({ page: visitor, testId: "board-weekly" });
     expect(weekly).toContain(first.nickname);
     await expect(visitor.getByTestId("join-week")).toBeVisible();
     await expect(visitor.getByTestId("join-week")).toHaveAttribute("href", /^\/sign-up\?returnTo=%2Fleaderboard$/);
@@ -136,24 +148,24 @@ test("done when: the boards order two learners (a tie goes to the first), a hidd
     await expect(decision).toContainText(`Reset: ${third.nickname} is now Learner`);
     await expect(decision).toContainText("2 reports closed");
     await expect(page.getByTestId(`report-${third.nickname}`)).toHaveCount(0);
-    const newNickname = (await rpcAs(third.page, HOST).profile.get()).nickname;
+    const newNickname = (await rpcAs({ page: third.page, origin: HOST }).profile.get()).nickname;
     expect(newNickname).toMatch(/^Learner\d{4}$/);
     expect(newNickname).not.toBe(third.nickname);
 
     await first.page.goto(`${HOST}/leaderboard`);
-    const weekly = await boardOrder(first.page, "board-weekly");
+    const weekly = await boardOrder({ page: first.page, testId: "board-weekly" });
     expect(weekly).toContain(newNickname);
     expect(weekly).not.toContain(third.nickname);
   });
 
   await test.step("a learner who hides is gone from both boards on the next load", async () => {
-    const profile = await rpcAs(second.page, HOST).profile.get();
-    await rpcAs(second.page, HOST).profile.update({ expectedVersion: profile.version, hideFromLeaderboard: true });
+    const profile = await rpcAs({ page: second.page, origin: HOST }).profile.get();
+    await rpcAs({ page: second.page, origin: HOST }).profile.update({ expectedVersion: profile.version, hideFromLeaderboard: true });
 
     await first.page.goto(`${HOST}/leaderboard`);
-    expect(await boardOrder(first.page, "board-weekly")).not.toContain(second.nickname);
+    expect(await boardOrder({ page: first.page, testId: "board-weekly" })).not.toContain(second.nickname);
     await openAllTime(first.page);
-    expect(await boardOrder(first.page, "board-all-time")).not.toContain(second.nickname);
+    expect(await boardOrder({ page: first.page, testId: "board-all-time" })).not.toContain(second.nickname);
 
     await second.page.goto(`${HOST}/leaderboard`);
     await expect(second.page.getByTestId("place-hidden")).toBeVisible();
