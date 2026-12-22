@@ -105,5 +105,38 @@ li:has(> [data-task-box]) {
 .shiki-code .highlight {
   display: inline-block;
   width: 100%;
-  background-color: var(--ui-bg-accented);
+  background-color: var(--ui-bg-elevated);
+}
+
+/* The themes' colours under 4.5:1 on the code block or on its highlighted line, replaced here by value, so lessons
+   saved before are fixed too. Both spellings: the server writes `--shiki-light:#...`, and a style set in the browser
+   (Vue, the editor) reads back with a space. The last two of each theme are meant for a coloured background that
+   tokens don't get. test/unit/code-colors-contrast.test.ts fails when a Shiki update brings a new weak colour. */
+:root:not(.dark) .shiki-code span:is([style*="--shiki-light:#6a737d" i], [style*="--shiki-light: #6a737d" i]) {
+  color: #636c76;
+}
+:root:not(.dark) .shiki-code span:is([style*="--shiki-light:#22863a" i], [style*="--shiki-light: #22863a" i]) {
+  color: #1a7f37;
+}
+:root:not(.dark) .shiki-code span:is([style*="--shiki-light:#d73a49" i], [style*="--shiki-light: #d73a49" i]) {
+  color: #cf222e;
+}
+:root:not(.dark) .shiki-code span:is([style*="--shiki-light:#e36209" i], [style*="--shiki-light: #e36209" i]) {
+  color: #bc4c00;
+}
+:root:not(.dark) .shiki-code span:is([style*="--shiki-light:#fafbfc" i], [style*="--shiki-light: #fafbfc" i]) {
+  color: #24292e;
+}
+:root:not(.dark) .shiki-code span:is([style*="--shiki-light:#f6f8fa" i], [style*="--shiki-light: #f6f8fa" i]) {
+  color: #24292e;
+}
+
+.dark .shiki-code span:is([style*="--shiki-dark:#6a737d" i], [style*="--shiki-dark: #6a737d" i]) {
+  color: #8b949e;
+}
+.dark .shiki-code span:is([style*="--shiki-dark:#24292e" i], [style*="--shiki-dark: #24292e" i]) {
+  color: #e1e4e8;
+}
+.dark .shiki-code span:is([style*="--shiki-dark:#2f363d" i], [style*="--shiki-dark: #2f363d" i]) {
+  color: #e1e4e8;
 }

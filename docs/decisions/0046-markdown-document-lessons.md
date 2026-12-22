@@ -36,4 +36,6 @@ fail loudly rather than lose parts silently (Dec 16).
 
 - The player gets a tree (`{format, nodes}`), never Markdown or HTML; the browser renders it without parsing.
 - A lost R2 tree only costs one rebuild. A tree orphaned by a reader's rebuild racing a save is not swept yet.
+- Theme colours under 4.5:1 are replaced by value in `main.css`, not in the server's theme: both colours are written
+  into each saved tree, so only CSS also fixes lessons saved before, with no rebuild (Dec 22).
 - A rule made stricter later shows as a problem on the next save of an old lesson, not on read.

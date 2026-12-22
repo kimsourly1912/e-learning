@@ -10,6 +10,9 @@ import { loadMermaid } from "~/features/documents/utils/load-mermaid";
 
 const props = defineProps<{ source: string }>();
 
+/** Mermaid's dark theme has two texts under 4.5:1: the labels on arrows and relations, and a sequence diagram's note. */
+const DARK_CONTRAST = { edgeLabelBackground: "#505050", noteTextColor: "#cccccc" };
+
 /** What the box shows before the first drawing. Not the live prop: Vue would write each new text over the drawing. */
 const firstText = props.source;
 const authorView = inject(AUTHOR_VIEW, false);
@@ -32,7 +35,8 @@ async function drawNow() {
   stage.value.replaceChildren(drawing);
   try {
     const mermaid = await loadMermaid();
-    mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: colorMode.value === "dark" ? "dark" : "default" });
+    const dark = colorMode.value === "dark";
+    mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: dark ? "dark" : "default", themeVariables: dark ? DARK_CONTRAST : {} });
     await mermaid.run({ nodes: [drawing], suppressErrors: false });
     element.replaceChildren(...drawing.childNodes);
     failed.value = false;
