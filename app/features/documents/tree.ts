@@ -21,21 +21,33 @@ function isShikiStyle(value: unknown) {
   return value.split(";").every((declaration) => SHIKI_DECLARATION.test(declaration.trim()));
 }
 
-function isAllowedStyle(tag: string, value: unknown) {
+interface IsAllowedStyleOptions {
+  tag: string;
+  value: unknown;
+}
+
+function isAllowedStyle(options: IsAllowedStyleOptions) {
+  const { tag, value } = options;
   if (tag === "span") return isShikiStyle(value);
   if (tag === "th" || tag === "td") return CELL_STYLES.has(value as string);
   return false;
+}
+
+interface SafePropsOptions {
+  tag: string;
+  props: Record<string, unknown> | undefined;
 }
 
 /**
  * Props the page never passes on, whatever the tree says: event handlers, raw HTML, `as` (it would swap the element a
  * component draws) and `:name` bindings (Comark reads their value as data), and a style that isn't one the server writes.
  */
-function safeProps(tag: string, props: Record<string, unknown> | undefined) {
+function safeProps(options: SafePropsOptions) {
+  const { tag, props } = options;
   return Object.fromEntries(
     Object.entries(props ?? {}).filter(([key, value]) => {
       if (/^on/i.test(key) || key === "innerHTML" || key === "srcdoc" || key === "as" || key.startsWith(":")) return false;
-      if (key === "style") return isAllowedStyle(tag, value);
+      if (key === "style") return isAllowedStyle({ tag, value });
       return true;
     }),
   );
@@ -49,7 +61,7 @@ function cleanNode(node: DocumentTreeNode): DocumentTreeNode | null {
   const safeChildren = children.map(cleanNode).filter((child): child is DocumentTreeNode => child !== null);
   // A link the save rule would refuse (javascript:, data:, another site path) keeps its text, not its link.
   if (tag === "a" && !isAllowedLinkHref(props?.href)) return ["span", {}, ...safeChildren];
-  return [tag, safeProps(tag, props), ...safeChildren];
+  return [tag, safeProps({ tag, props }), ...safeChildren];
 }
 
 /** The tree with every element the page doesn't draw left out (with its children), and unsafe props dropped. */

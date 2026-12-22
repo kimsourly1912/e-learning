@@ -21,7 +21,13 @@ function fakeServer() {
 const RATE_LIMITED = new Error("RATE_LIMITED");
 const savers: { stop: () => void }[] = [];
 
-function saverFor(server: ReturnType<typeof fakeServer>, saved: PositionAnswer[] = [{ position: 1, answer: null }, { position: 2, answer: null }]) {
+interface SaverForOptions {
+  server: ReturnType<typeof fakeServer>;
+  saved?: PositionAnswer[];
+}
+
+function saverFor(options: SaverForOptions) {
+  const { server, saved = [{ position: 1, answer: null }, { position: 2, answer: null }] } = options;
   const onClosed = vi.fn();
   const saver = createExamSaver({
     saved,
@@ -43,7 +49,7 @@ afterEach(() => {
 describe("exam answer saves", () => {
   it("a failed save is counted and sent again by flush, so the server holds it before the try is sent", async () => {
     const server = fakeServer();
-    const { saver } = saverFor(server);
+    const { saver } = saverFor({ server });
     server.goOffline();
     await saver.save({ position: 1, answer: A });
     expect(saver.failedCount.value).toBe(1);
@@ -61,7 +67,7 @@ describe("exam answer saves", () => {
 
   it("flush says how many answers are still unsaved when the connection is still down", async () => {
     const server = fakeServer();
-    const { saver } = saverFor(server);
+    const { saver } = saverFor({ server });
     server.goOffline();
     await saver.save({ position: 1, answer: A });
     const result = await saver.flush([{ position: 1, answer: A }, { position: 2, answer: B }]);
@@ -70,7 +76,7 @@ describe("exam answer saves", () => {
 
   it("flush sends a change that was never saved (a typed answer still waiting) and skips what the server holds", async () => {
     const server = fakeServer();
-    const { saver } = saverFor(server, [{ position: 1, answer: A }, { position: 2, answer: null }]);
+    const { saver } = saverFor({ server, saved: [{ position: 1, answer: A }, { position: 2, answer: null }] });
     const result = await saver.flush([{ position: 1, answer: A }, { position: 2, answer: B }]);
     expect(result.unsaved).toBe(0);
     expect(server.send).toHaveBeenCalledTimes(1);
@@ -79,7 +85,7 @@ describe("exam answer saves", () => {
 
   it("the last change of a question wins", async () => {
     const server = fakeServer();
-    const { saver } = saverFor(server);
+    const { saver } = saverFor({ server });
     void saver.save({ position: 1, answer: A });
     await saver.save({ position: 1, answer: B });
     expect(server.held.get(1)).toEqual(B);
@@ -88,7 +94,7 @@ describe("exam answer saves", () => {
   it("a closed try stops saving and reports once", async () => {
     const server = fakeServer();
     server.send.mockRejectedValue(CLOSED);
-    const { saver, onClosed } = saverFor(server);
+    const { saver, onClosed } = saverFor({ server });
     await saver.save({ position: 1, answer: A });
     const result = await saver.flush([{ position: 1, answer: A }, { position: 2, answer: B }]);
     expect(result.closed).toBe(true);
@@ -101,7 +107,7 @@ describe("background retries of failed saves (owner's decision, Dec 12)", () => 
   it("a failed save is sent again every few seconds on its own, without a change or a submit", async () => {
     vi.useFakeTimers();
     const server = fakeServer();
-    const { saver } = saverFor(server);
+    const { saver } = saverFor({ server });
     server.goOffline();
     await saver.save({ position: 1, answer: A });
     expect(saver.failedCount.value).toBe(1);
@@ -124,7 +130,7 @@ describe("background retries of failed saves (owner's decision, Dec 12)", () => 
   it("retries the answer the learner has now, not the one that failed", async () => {
     vi.useFakeTimers();
     const server = fakeServer();
-    const { saver } = saverFor(server);
+    const { saver } = saverFor({ server });
     server.goOffline();
     await saver.save({ position: 1, answer: A });
     server.goOnline();
@@ -138,7 +144,7 @@ describe("background retries of failed saves (owner's decision, Dec 12)", () => 
   it("waits a minute after the server's rate limit, so a limited learner isn't kept limited", async () => {
     vi.useFakeTimers();
     const server = fakeServer();
-    const { saver } = saverFor(server);
+    const { saver } = saverFor({ server });
     server.send.mockRejectedValueOnce(RATE_LIMITED);
     await saver.save({ position: 1, answer: A });
     expect(saver.failedCount.value).toBe(1);
@@ -153,7 +159,7 @@ describe("background retries of failed saves (owner's decision, Dec 12)", () => 
   it("stop() ends the retries (the page is leaving)", async () => {
     vi.useFakeTimers();
     const server = fakeServer();
-    const { saver } = saverFor(server);
+    const { saver } = saverFor({ server });
     server.goOffline();
     await saver.save({ position: 1, answer: A });
     saver.stop();
@@ -164,7 +170,7 @@ describe("background retries of failed saves (owner's decision, Dec 12)", () => 
   it("a closed try ends the retries too", async () => {
     vi.useFakeTimers();
     const server = fakeServer();
-    const { saver, onClosed } = saverFor(server);
+    const { saver, onClosed } = saverFor({ server });
     server.goOffline();
     await saver.save({ position: 1, answer: A });
     server.send.mockRejectedValueOnce(CLOSED);

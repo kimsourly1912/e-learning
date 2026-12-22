@@ -41,12 +41,25 @@ async function mountDialog() {
 const byId = (id: string) => document.body.querySelector<HTMLElement>(`[data-testid=${id}]`);
 const submit = () => byId("course-import-submit") as HTMLButtonElement;
 
-async function pick(wrapper: Awaited<ReturnType<typeof mountDialog>>, name = "course.zip", size = 20) {
+interface PickOptions {
+  wrapper: Awaited<ReturnType<typeof mountDialog>>;
+  name?: string;
+  size?: number;
+}
+
+async function pick(options: PickOptions) {
+  const { wrapper, name = "course.zip", size = 20 } = options;
   wrapper.findComponent(UFileUpload).vm.$emit("update:modelValue", new File([new Uint8Array(size)], name, { type: "application/zip" }));
   await flushPromises();
 }
 
-function refused(problems: CourseFileProblem[], moreProblems?: number) {
+interface RefusedOptions {
+  problems: CourseFileProblem[];
+  moreProblems?: number;
+}
+
+function refused(options: RefusedOptions) {
+  const { problems, moreProblems } = options;
   return new ORPCError("COURSE_FILE_INVALID", { status: 400, data: { problems, ...(moreProblems ? { moreProblems } : {}) } });
 }
 
@@ -60,7 +73,7 @@ describe("ImportCourseDialog", () => {
 
   it("refuses a file that isn't a .zip before sending anything", async () => {
     const wrapper = await mountDialog();
-    await pick(wrapper, "course.pdf");
+    await pick({ wrapper, name: "course.pdf" });
     expect(byId("course-import-file-problem")?.textContent).toContain("not a .zip file");
     expect(submit().disabled).toBe(true);
     expect(rpc.course.import).not.toHaveBeenCalled();
@@ -70,7 +83,7 @@ describe("ImportCourseDialog", () => {
     let finish: (value: unknown) => void = () => undefined;
     rpc.course.import.mockReturnValue(new Promise((resolve) => (finish = resolve)));
     const wrapper = await mountDialog();
-    await pick(wrapper);
+    await pick({ wrapper });
     expect(submit().disabled).toBe(false);
     submit().click();
     submit().click();
@@ -91,17 +104,17 @@ describe("ImportCourseDialog", () => {
 
   it("lists the problems by file with a fix for each, and the count of the rest, and keeps the dialog open", async () => {
     rpc.course.import.mockRejectedValue(
-      refused(
-        [
+      refused({
+        problems: [
           { code: "FIELD_NOT_ALLOWED", file: "course.json", where: "Section 1 “Basics”", message: "Section 1 “Basics”: \"tittle\" isn't a field. Did you mean \"title\"?" },
           { code: "FILE_MISSING", file: "course.json", where: "Section 1 “Basics”, lesson 2 “Select”", message: "Section 1 “Basics”, lesson 2 “Select” points to lessons/02.md, which isn't in the course file." },
           { code: "PACKAGE_INVALID", message: "The zip holds a folder this format doesn't use." },
         ],
-        47,
-      ),
+        moreProblems: 47,
+      }),
     );
     const wrapper = await mountDialog();
-    await pick(wrapper);
+    await pick({ wrapper });
     submit().click();
     await flushPromises();
 
@@ -120,20 +133,22 @@ describe("ImportCourseDialog", () => {
   });
 
   it("clears the old list when another file is picked", async () => {
-    rpc.course.import.mockRejectedValue(refused([{ code: "MANIFEST_MISSING", message: "There is no course.json." }]));
+    rpc.course.import.mockRejectedValue(refused({
+      problems: [{ code: "MANIFEST_MISSING", message: "There is no course.json." }],
+    }));
     const wrapper = await mountDialog();
-    await pick(wrapper);
+    await pick({ wrapper });
     submit().click();
     await flushPromises();
     expect(byId("course-import-problems-title")).not.toBeNull();
-    await pick(wrapper, "fixed.zip");
+    await pick({ wrapper, name: "fixed.zip" });
     expect(byId("course-import-problems-title")).toBeNull();
   });
 
   it("says a category deleted mid-import means nothing was saved, and shows no list", async () => {
     rpc.course.import.mockRejectedValue(new ORPCError("CATEGORY_NOT_FOUND", { status: 404 }));
     const wrapper = await mountDialog();
-    await pick(wrapper);
+    await pick({ wrapper });
     submit().click();
     await flushPromises();
     expect(byId("course-import-failure")?.textContent).toContain("Nothing was saved. Try again.");
@@ -144,7 +159,7 @@ describe("ImportCourseDialog", () => {
   it("says to check the connection inside the dialog when the upload never reaches the server", async () => {
     rpc.course.import.mockRejectedValue(new TypeError("Failed to fetch"));
     const wrapper = await mountDialog();
-    await pick(wrapper);
+    await pick({ wrapper });
     submit().click();
     await flushPromises();
     expect(byId("course-import-failure")?.textContent).toContain("Check your connection and try again.");
@@ -153,7 +168,7 @@ describe("ImportCourseDialog", () => {
 
   it("closes with Cancel and forgets the file", async () => {
     const wrapper = await mountDialog();
-    await pick(wrapper);
+    await pick({ wrapper });
     byId("course-import-cancel")?.click();
     await flushPromises();
     expect(open.value).toBe(false);

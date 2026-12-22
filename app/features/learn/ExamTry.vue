@@ -38,11 +38,11 @@ const confirmOpen = ref(false);
 let closedReported = false;
 
 for (const question of props.openTry.questions) {
-  draft.value[String(question.position)] = draftFromAnswer(question, question.answer);
+  draft.value[String(question.position)] = draftFromAnswer({ question, answer: question.answer });
 }
 
 function answerOf(question: ExamQuestion) {
-  return toAnswer(question, draft.value[String(question.position)]);
+  return toAnswer({ question, entry: draft.value[String(question.position)] });
 }
 
 function reportClosed() {
@@ -60,7 +60,13 @@ const saver = createExamSaver({
 });
 const { savingCount, failedCount } = saver;
 
-function onChange(question: ExamQuestion, entry: QuizDraftEntry) {
+interface OnChangeOptions {
+  question: ExamQuestion;
+  entry: QuizDraftEntry;
+}
+
+function onChange(options: OnChangeOptions) {
+  const { question, entry } = options;
   draft.value[String(question.position)] = entry;
   const timer = timers.get(question.position);
   if (timer) clearTimeout(timer);
@@ -121,7 +127,7 @@ async function submit(options: { timeUp?: boolean } = {}) {
 }
 
 // The countdown, on the server's clock.
-const offset = clockOffset(props.serverNow, Date.now());
+const offset = clockOffset({ serverNow: props.serverNow, deviceNow: Date.now() });
 const left = ref(secondsLeft({ deadlineAt: props.openTry.deadlineAt, offset, deviceNow: Date.now() }));
 let ticker: ReturnType<typeof setInterval> | undefined;
 
@@ -208,7 +214,7 @@ const lowTime = computed(() => left.value <= 60);
           :question="question"
           :entry="draft[String(question.position)]"
           :disabled="submitting"
-          @update:entry="(entry) => onChange(question, entry)"
+          @update:entry="(entry) => onChange({ question, entry })"
         />
       </li>
     </ol>

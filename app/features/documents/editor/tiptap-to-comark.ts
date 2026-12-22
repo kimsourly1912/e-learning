@@ -20,7 +20,13 @@ const COMPONENTS = new Map(componentElements().map((element) => [element.node, e
 const MARK_TAGS: Readonly<Record<string, string>> = { link: "a", bold: "strong", italic: "em", strike: "del" };
 const MARK_ORDER = Object.keys(MARK_TAGS);
 
-function report(state: State, problem: string) {
+interface ReportOptions {
+  state: State;
+  problem: string;
+}
+
+function report(options: ReportOptions) {
+  const { state, problem } = options;
   state.problems.add(problem);
 }
 
@@ -30,16 +36,28 @@ interface InlineItem {
   marks: Mark[];
 }
 
-function sameMark(a: Mark, b: Mark) {
+interface SameMarkOptions {
+  a: Mark;
+  b: Mark;
+}
+
+function sameMark(options: SameMarkOptions) {
+  const { a, b } = options;
   return a.type === b.type && (a.type !== "link" || a.attrs?.href === b.attrs?.href);
 }
 
-function inlineItems(content: readonly JSONContent[], state: State): InlineItem[] {
+interface InlineItemsOptions {
+  content: readonly JSONContent[];
+  state: State;
+}
+
+function inlineItems(options: InlineItemsOptions): InlineItem[] {
+  const { content, state } = options;
   const items: InlineItem[] = [];
   for (const node of content) {
     const marks = (node.marks ?? []).filter((mark) => {
       if (mark.type === "code" || Object.hasOwn(MARK_TAGS, mark.type)) return true;
-      report(state, `the "${mark.type}" mark has no Markdown form`);
+      report({ state, problem: `the "${mark.type}" mark has no Markdown form` });
       return false;
     });
     const outer = marks.filter((mark) => mark.type !== "code");
@@ -48,7 +66,7 @@ function inlineItems(content: readonly JSONContent[], state: State): InlineItem[
       items.push({ node: marks.some((mark) => mark.type === "code") ? ["code", {}, value] : value, marks: outer });
     } else if (node.type === "hardBreak") items.push({ node: ["br", {}], marks: outer });
     else if (node.type === "image") items.push({ node: image(node), marks: outer });
-    else report(state, `"${node.type}" can't sit inside text`);
+    else report({ state, problem: `"${node.type}" can't sit inside text` });
   }
   return items;
 }
@@ -61,10 +79,17 @@ function image(node: JSONContent): ElementNode {
   return ["img", props];
 }
 
+interface RunLengthOptions {
+  items: readonly InlineItem[];
+  start: number;
+  mark: Mark;
+}
+
 /** How many items from `start` on carry `mark`. */
-function runLength(items: readonly InlineItem[], start: number, mark: Mark) {
+function runLength(options: RunLengthOptions) {
+  const { items, start, mark } = options;
   let end = start;
-  while (end < items.length && items[end]!.marks.some((each) => sameMark(each, mark))) end += 1;
+  while (end < items.length && items[end]!.marks.some((each) => sameMark({ a: each, b: mark }))) end += 1;
   return end - start;
 }
 
@@ -82,7 +107,7 @@ function nest(items: readonly InlineItem[]): ComarkNode[] {
     for (const type of MARK_ORDER) {
       const mark = item.marks.find((each) => each.type === type);
       if (!mark) continue;
-      const length = runLength(items, index, mark);
+      const length = runLength({ items, start: index, mark });
       if (!best || length > best.length) best = { mark, length };
     }
     if (!best) {
@@ -91,7 +116,10 @@ function nest(items: readonly InlineItem[]): ComarkNode[] {
       continue;
     }
     const { mark, length } = best;
-    const inner = items.slice(index, index + length).map((each) => ({ ...each, marks: each.marks.filter((other) => !sameMark(other, mark)) }));
+    const inner = items.slice(index, index + length).map((each) => ({ ...each, marks: each.marks.filter((other) => !sameMark({
+      a: other,
+      b: mark,
+    })) }));
     out.push([MARK_TAGS[mark.type]!, mark.type === "link" ? { href: mark.attrs?.href } : {}, ...nest(inner)]);
     index += length;
   }
@@ -108,8 +136,14 @@ function mergeText(nodes: ComarkNode[]) {
   return out;
 }
 
-function inline(content: readonly JSONContent[] | undefined, state: State): ComarkNode[] {
-  return nest(inlineItems(content ?? [], state));
+interface InlineOptions {
+  content: readonly JSONContent[] | undefined;
+  state: State;
+}
+
+function inline(options: InlineOptions): ComarkNode[] {
+  const { content, state } = options;
+  return nest(inlineItems({ content: content ?? [], state }));
 }
 
 function isParagraph(node: ComarkNode): node is ElementNode {
@@ -122,17 +156,36 @@ function unwrapSole(nodes: ComarkNode[]): ComarkNode[] {
   return nodes.length === 1 && only !== undefined && isParagraph(only) ? (only.slice(2) as ComarkNode[]) : nodes;
 }
 
-function blocks(content: readonly JSONContent[] | undefined, state: State): ComarkNode[] {
-  return (content ?? []).flatMap((node) => block(node, state));
+interface BlocksOptions {
+  content: readonly JSONContent[] | undefined;
+  state: State;
+}
+
+function blocks(options: BlocksOptions): ComarkNode[] {
+  const { content, state } = options;
+  return (content ?? []).flatMap((node) => block({ node, state }));
+}
+
+interface ContainerChildrenOptions {
+  content: readonly JSONContent[] | undefined;
+  state: State;
 }
 
 /** Blocks inside a container. Empty paragraphs are dropped: Markdown has no empty paragraph. */
-function containerChildren(content: readonly JSONContent[] | undefined, state: State) {
-  return unwrapSole(blocks(content, state));
+function containerChildren(options: ContainerChildrenOptions) {
+  const { content, state } = options;
+  return unwrapSole(blocks({ content, state }));
 }
 
-function listItem(node: JSONContent, tight: boolean, state: State): ElementNode {
-  let children = blocks(node.content, state);
+interface ListItemOptions {
+  node: JSONContent;
+  tight: boolean;
+  state: State;
+}
+
+function listItem(options: ListItemOptions): ElementNode {
+  const { node, tight, state } = options;
+  let children = blocks({ content: node.content, state });
   const paragraphs = children.filter(isParagraph).length;
   // A tight list writes its items' text without paragraphs; an item with two paragraphs makes the list loose.
   if (tight || (children.length === 1 && paragraphs === 1)) {
@@ -150,7 +203,7 @@ function listItem(node: JSONContent, tight: boolean, state: State): ElementNode 
   // The checkbox goes first in the item's text. The allowlist refuses it inside a paragraph, which Markdown would
   // need for a task item with two paragraphs or with a paragraph before a nested block in a loose list.
   if (first !== undefined && isParagraph(first)) {
-    report(state, "a task item can hold only one paragraph");
+    report({ state, problem: "a task item can hold only one paragraph" });
     children = [["p", first[1], ...withSpace(first.slice(2) as ComarkNode[])], ...rest];
   } else {
     const inlineEnd = children.findIndex((child) => Array.isArray(child) && !["strong", "em", "del", "code", "a", "br", "img"].includes(String(child[0])));
@@ -160,30 +213,48 @@ function listItem(node: JSONContent, tight: boolean, state: State): ElementNode 
   return ["li", { class: "task-list-item" }, ...children];
 }
 
-function list(node: JSONContent, state: State): ElementNode {
+interface ListOptions {
+  node: JSONContent;
+  state: State;
+}
+
+function list(options: ListOptions): ElementNode {
+  const { node, state } = options;
   const items = node.content ?? [];
   // A tight list stays tight only while each item has at most one paragraph.
   const tight = node.attrs?.tight !== false && items.every((item) => (item.content ?? []).filter((child) => child.type === "paragraph").length <= 1);
-  const children = items.map((item) => listItem(item, tight, state));
+  const children = items.map((item) => listItem({ node: item, tight, state }));
   const hasTask = items.some((item) => item.attrs?.checked === true || item.attrs?.checked === false);
   if (node.type === "bulletList") return ["ul", hasTask ? { class: "contains-task-list" } : {}, ...children];
-  if (hasTask) report(state, "a numbered list can't hold task items");
+  if (hasTask) report({ state, problem: "a numbered list can't hold task items" });
   const start = Number(node.attrs?.start ?? 1);
   return ["ol", start === 1 ? {} : { start: String(start) }, ...children];
 }
 
-function table(node: JSONContent, state: State): ElementNode {
+interface TableOptions {
+  node: JSONContent;
+  state: State;
+}
+
+function table(options: TableOptions): ElementNode {
+  const { node, state } = options;
   const rows = (node.content ?? []).map((row, rowIndex): ElementNode => {
     const cells = (row.content ?? []).map((cell): ElementNode => {
-      if (Number(cell.attrs?.colspan ?? 1) !== 1 || Number(cell.attrs?.rowspan ?? 1) !== 1) report(state, "merged table cells have no Markdown form");
+      if (Number(cell.attrs?.colspan ?? 1) !== 1 || Number(cell.attrs?.rowspan ?? 1) !== 1) report({
+        state,
+        problem: "merged table cells have no Markdown form",
+      });
       // GFM: the first row is the header row.
       const tag = rowIndex === 0 ? "th" : "td";
       const align = cell.attrs?.align;
       const content = (cell.content ?? []).flatMap((child) => {
-        if (child.type !== "paragraph") return (report(state, "a table cell holds more than text"), []);
+        if (child.type !== "paragraph") return (report({ state, problem: "a table cell holds more than text" }), []);
         // A GFM table cell is one line: Comark would write a line break as spaces.
-        if (child.content?.some((each) => each.type === "hardBreak")) report(state, "a table cell can't hold a line break");
-        return inline(child.content, state);
+        if (child.content?.some((each) => each.type === "hardBreak")) report({
+          state,
+          problem: "a table cell can't hold a line break",
+        });
+        return inline({ content: child.content, state });
       });
       return [tag, typeof align === "string" ? { style: `text-align:${align}` } : {}, ...content];
     });
@@ -204,7 +275,13 @@ function codeBlock(node: JSONContent): ElementNode {
   return ["pre", props, ["code", language !== undefined ? { class: `language-${language}` } : {}, code]];
 }
 
-function component(node: JSONContent, state: State): ElementNode {
+interface ComponentOptions {
+  node: JSONContent;
+  state: State;
+}
+
+function component(options: ComponentOptions): ElementNode {
+  const { node, state } = options;
   const element = COMPONENTS.get(node.type!)!;
   // Catalog order: Comark writes props in the order it gets them.
   const props: Record<string, unknown> = {};
@@ -213,35 +290,41 @@ function component(node: JSONContent, state: State): ElementNode {
     if (value != null) props[key] = value;
   }
   if (element.noChildren) return [element.tag, props];
-  if (element.children) return [element.tag, props, ...blocks(node.content, state)];
-  return [element.tag, props, ...containerChildren(node.content, state)];
+  if (element.children) return [element.tag, props, ...blocks({ content: node.content, state })];
+  return [element.tag, props, ...containerChildren({ content: node.content, state })];
 }
 
-function block(node: JSONContent, state: State): ComarkNode[] {
+interface BlockOptions {
+  node: JSONContent;
+  state: State;
+}
+
+function block(options: BlockOptions): ComarkNode[] {
+  const { node, state } = options;
   switch (node.type) {
     case "paragraph": {
-      const content = inline(node.content, state);
+      const content = inline({ content: node.content, state });
       return content.length > 0 ? [["p", {}, ...content]] : [];
     }
     case "heading":
-      return [[`h${Number(node.attrs?.level ?? 2)}`, {}, ...inline(node.content, state)]];
+      return [[`h${Number(node.attrs?.level ?? 2)}`, {}, ...inline({ content: node.content, state })]];
     case "bulletList":
     case "orderedList":
-      return [list(node, state)];
+      return [list({ node, state })];
     case "blockquote":
-      return [["blockquote", {}, ...containerChildren(node.content, state)]];
+      return [["blockquote", {}, ...containerChildren({ content: node.content, state })]];
     case "horizontalRule":
       return [["hr", {}]];
     case "table":
-      return [table(node, state)];
+      return [table({ node, state })];
     case "codeBlock":
       return [codeBlock(node)];
     case "lockedBlock":
       // Written back exactly as it was read: the editor never changed it.
       return [...((node.attrs?.nodes ?? []) as ComarkNode[])];
   }
-  if (node.type && COMPONENTS.has(node.type)) return [component(node, state)];
-  report(state, `"${node.type}" has no Markdown form`);
+  if (node.type && COMPONENTS.has(node.type)) return [component({ node, state })];
+  report({ state, problem: `"${node.type}" has no Markdown form` });
   return [];
 }
 
@@ -262,6 +345,6 @@ export interface TiptapToComarkResult {
 export function tiptapToComark(options: TiptapToComarkOptions): TiptapToComarkResult {
   const { doc } = options;
   const state: State = { problems: new Set() };
-  const nodes = blocks(doc.content, state);
+  const nodes = blocks({ content: doc.content, state });
   return { nodes, problems: [...state.problems] };
 }

@@ -33,7 +33,14 @@ async function mountTools(extra: Record<string, unknown> = {}) {
   return wrapper;
 }
 
-async function pick(wrapper: Awaited<ReturnType<typeof mountTools>>, text: string, name = "reading.md") {
+interface PickOptions {
+  wrapper: Awaited<ReturnType<typeof mountTools>>;
+  text: string;
+  name?: string;
+}
+
+async function pick(options: PickOptions) {
+  const { wrapper, text, name = "reading.md" } = options;
   const input = wrapper.get("[data-testid=lesson-file-input]").element as HTMLInputElement;
   const file = new File([text], name, { type: "text/markdown" });
   Object.defineProperty(input, "files", { value: [file], configurable: true });
@@ -47,7 +54,7 @@ const body = () => document.body;
 describe("Import .md", () => {
   it("shows what changes and loads nothing until the author confirms", async () => {
     const wrapper = await mountTools();
-    await pick(wrapper, "---\nformat: lesson/v1\ntitle: New title\nversion: 3\n---\n\n## Hello\n\nMore\n");
+    await pick({ wrapper, text: "---\nformat: lesson/v1\ntitle: New title\nversion: 3\n---\n\n## Hello\n\nMore\n" });
     expect(body().querySelector("[data-testid=lesson-file-row-title]")?.textContent).toContain("Reading → New title");
     expect(body().querySelector("[data-testid=lesson-file-row-slug]")).toBeNull();
     expect(onLoad).not.toHaveBeenCalled();
@@ -60,7 +67,7 @@ describe("Import .md", () => {
 
   it("asks to replace the current text when the file has no version", async () => {
     const wrapper = await mountTools();
-    await pick(wrapper, "---\nformat: lesson/v1\ntitle: Reading\n---\n\nText\n");
+    await pick({ wrapper, text: "---\nformat: lesson/v1\ntitle: Reading\n---\n\nText\n" });
     expect(body().querySelector("[data-testid=lesson-file-load]")?.textContent).toContain("Replace the current text");
     expect(body().textContent).toContain("This file can't tell if the lesson changed");
     expect(body().textContent).not.toMatch(/no version/i);
@@ -68,7 +75,7 @@ describe("Import .md", () => {
 
   it("lists front matter problems with their line and offers no load", async () => {
     const wrapper = await mountTools();
-    await pick(wrapper, "---\nformat: lesson/v1\ntitle: A\nauthor: Sam\n---\n\nText\n");
+    await pick({ wrapper, text: "---\nformat: lesson/v1\ntitle: A\nauthor: Sam\n---\n\nText\n" });
     const problems = [...body().querySelectorAll("[data-testid=lesson-file-problem]")].map((item) => item.textContent?.trim());
     expect(problems).toEqual([expect.stringContaining("Line 4:")]);
     expect(problems[0]).toContain('"author" isn\'t a lesson field');
@@ -79,7 +86,7 @@ describe("Import .md", () => {
 
   it("says once, quietly, that a slug line is ignored, and never lists or warns about the slug", async () => {
     const wrapper = await mountTools();
-    await pick(wrapper, "---\nformat: lesson/v1\ntitle: Reading\nslug: other\nversion: 3\n---\n\nText\n");
+    await pick({ wrapper, text: "---\nformat: lesson/v1\ntitle: Reading\nslug: other\nversion: 3\n---\n\nText\n" });
     expect(body().querySelectorAll("[data-testid=lesson-file-slug-note]")).toHaveLength(1);
     expect(body().querySelector("[data-testid=lesson-file-slug-note]")?.textContent).toContain("The slug line is ignored: the site makes the address");
     expect(body().textContent).not.toMatch(/locked|will refuse/i);
@@ -87,13 +94,13 @@ describe("Import .md", () => {
 
   it("shows no slug note for a file without a slug line", async () => {
     const wrapper = await mountTools();
-    await pick(wrapper, "---\nformat: lesson/v1\ntitle: Reading\nversion: 3\n---\n\nText\n");
+    await pick({ wrapper, text: "---\nformat: lesson/v1\ntitle: Reading\nversion: 3\n---\n\nText\n" });
     expect(body().querySelector("[data-testid=lesson-file-slug-note]")).toBeNull();
   });
 
   it("offers Replace anyway for an older file, explains it in plain words, and loads it as a replacement", async () => {
     const wrapper = await mountTools();
-    await pick(wrapper, "---\nformat: lesson/v1\ntitle: Reading\nversion: 1\n---\n\nText\n");
+    await pick({ wrapper, text: "---\nformat: lesson/v1\ntitle: Reading\nversion: 1\n---\n\nText\n" });
     const note = body().querySelector("[data-testid=lesson-file-stale]")?.textContent ?? "";
     expect(note).toContain("This file is older than the lesson");
     expect(note).not.toMatch(/\d/);
@@ -113,7 +120,7 @@ describe("Import .md", () => {
       "---\nformat: lesson/v1\ntitle: Reading\n---\n\nText\n",
     ]) {
       const wrapper = await mountTools();
-      await pick(wrapper, text);
+      await pick({ wrapper, text });
       expect(body().querySelector("[data-testid=lesson-file-replace-anyway]")).toBeNull();
       wrapper.unmount();
       mounted = null;
@@ -123,7 +130,7 @@ describe("Import .md", () => {
 
   it("turns Replace anyway off while the page is saving", async () => {
     const wrapper = await mountTools({ disabled: true });
-    await pick(wrapper, "---\nformat: lesson/v1\ntitle: Reading\nversion: 1\n---\n\nText\n");
+    await pick({ wrapper, text: "---\nformat: lesson/v1\ntitle: Reading\nversion: 1\n---\n\nText\n" });
     const replace = body().querySelector<HTMLButtonElement>("[data-testid=lesson-file-replace-anyway]")!;
     expect(replace.disabled).toBe(true);
     replace.click();
@@ -133,7 +140,7 @@ describe("Import .md", () => {
 
   it("lists one plain message per field, and suggests the closest field name", async () => {
     const wrapper = await mountTools();
-    await pick(wrapper, "---\nformat: lesson/v1\ntitle: A\ntitel: B\nminutes: soon\n---\n\nText\n");
+    await pick({ wrapper, text: "---\nformat: lesson/v1\ntitle: A\ntitel: B\nminutes: soon\n---\n\nText\n" });
     const problems = [...body().querySelectorAll("[data-testid=lesson-file-problem]")].map((item) => item.textContent?.trim());
     expect(problems).toEqual([
       'Line 4: "titel" isn\'t a lesson field. Did you mean "title"?',
@@ -143,7 +150,7 @@ describe("Import .md", () => {
 
   it("offers no load while the page is saving", async () => {
     const wrapper = await mountTools({ disabled: true });
-    await pick(wrapper, "---\nformat: lesson/v1\ntitle: New title\nversion: 3\n---\n\nText\n");
+    await pick({ wrapper, text: "---\nformat: lesson/v1\ntitle: New title\nversion: 3\n---\n\nText\n" });
     const accept = body().querySelector<HTMLButtonElement>("[data-testid=lesson-file-load]")!;
     expect(accept.disabled).toBe(true);
     accept.click();

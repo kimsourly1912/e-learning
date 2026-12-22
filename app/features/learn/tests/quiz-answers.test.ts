@@ -14,8 +14,8 @@ const QUESTIONS: QuizQuestion[] = [
 describe("quiz form answers", () => {
   it("a fresh form sends blanks, except ordering, whose list on screen is an answer", () => {
     const draft = emptyQuizDraft(QUESTIONS);
-    expect(unansweredCount(QUESTIONS, draft)).toBe(5);
-    expect(toSubmitAnswers(QUESTIONS, draft)).toEqual([
+    expect(unansweredCount({ questions: QUESTIONS, draft })).toBe(5);
+    expect(toSubmitAnswers({ questions: QUESTIONS, draft })).toEqual([
       { questionId: "q1", version: 1, answer: null },
       { questionId: "q2", version: 2, answer: null },
       { questionId: "q3", version: 1, answer: null },
@@ -34,8 +34,8 @@ describe("quiz form answers", () => {
       q4: { type: "fill_blank" as const, text: "   " },
       q5: { type: "matching" as const, pairs: { l1: "r2", l2: "" } },
     };
-    expect(unansweredCount(QUESTIONS, draft)).toBe(2);
-    expect(toSubmitAnswers(QUESTIONS, draft).map((entry) => entry.answer)).toEqual([
+    expect(unansweredCount({ questions: QUESTIONS, draft })).toBe(2);
+    expect(toSubmitAnswers({ questions: QUESTIONS, draft }).map((entry) => entry.answer)).toEqual([
       { type: "single", choiceId: "cb" },
       null,
       { type: "true_false", value: false },
@@ -57,12 +57,12 @@ describe("exam form answers", () => {
       { type: "ordering" as const, itemIds: ["i1", "i2"] },
     ];
     QUESTIONS.forEach((question, index) => {
-      expect(toAnswer(question, draftFromAnswer(question, saved[index]!))).toEqual(saved[index]);
+      expect(toAnswer({ question, entry: draftFromAnswer({ question, answer: saved[index]! }) })).toEqual(saved[index]);
     });
   });
 
   it("an unanswered question starts blank, and an ordering list in the order sent", () => {
-    expect(QUESTIONS.map((question) => draftFromAnswer(question, null))).toEqual([
+    expect(QUESTIONS.map((question) => draftFromAnswer({ question, answer: null }))).toEqual([
       undefined,
       undefined,
       undefined,

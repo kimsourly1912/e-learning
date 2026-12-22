@@ -60,11 +60,17 @@ export function examSwitchOnRefusedMessage(shortfall: { size: number; minimum: n
   return `The exam can't be turned on yet. The pool has ${size} ${size === 1 ? "question" : "questions"} and needs at least ${minimum}. Add ${missing} more, then try again.`;
 }
 
+interface UploadProblemOptions {
+  schema: v.GenericSchema<File>;
+  file: File;
+}
+
 /**
  * Why a picked file can't be uploaded (too large or the wrong type), from the schema the server checks it with, or
  * null when it may be sent. Checking first saves sending a file the server would refuse with a generic error.
  */
-export function uploadProblem(schema: v.GenericSchema<File>, file: File) {
+export function uploadProblem(options: UploadProblemOptions) {
+  const { schema, file } = options;
   const result = v.safeParse(schema, file);
   return result.success ? null : (result.issues[0]?.message ?? authoringErrorMessage("VALIDATION_FAILED"));
 }
@@ -126,8 +132,14 @@ const FIELD_HINTS: Record<string, string> = {
 /** The fields a lesson file takes (slug is read and ignored, so it is never "not allowed"). */
 const FILE_FIELDS = ["format", "title", "description", "minutes", "version"] as const;
 
+interface DistanceOptions {
+  a: string;
+  b: string;
+}
+
 /** Edit distance, for suggesting the field an author probably meant. Short words only, so the plain version is fine. */
-function distance(a: string, b: string) {
+function distance(options: DistanceOptions) {
+  const { a, b } = options;
   let previous = Array.from({ length: b.length + 1 }, (_, index) => index);
   for (let i = 1; i <= a.length; i += 1) {
     const row = [i];
@@ -147,7 +159,7 @@ export function closestFileField(name: string) {
   if (prefix) return prefix;
   let best: { field: string; score: number } | null = null;
   for (const field of FILE_FIELDS) {
-    const score = distance(wanted, field);
+    const score = distance({ a: wanted, b: field });
     if (score <= 2 && (!best || score < best.score)) best = { field, score };
   }
   return best?.field ?? null;

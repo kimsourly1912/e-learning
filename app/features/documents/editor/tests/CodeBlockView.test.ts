@@ -54,10 +54,10 @@ describe("the code block", () => {
   it("shows its controls when the cursor is inside, not otherwise", async () => {
     page = await mountEditor(CODE);
     const controls = () => find("block-settings")!.parentElement!.className;
-    page.editor.commands.setTextSelection(textAt(page.editor, "After"));
+    page.editor.commands.setTextSelection(textAt({ editor: page.editor, words: "After" }));
     await flushPromises();
     expect(controls()).toContain("opacity-0");
-    page.editor.commands.setTextSelection(textAt(page.editor, "const a") + 2);
+    page.editor.commands.setTextSelection(textAt({ editor: page.editor, words: "const a" }) + 2);
     await flushPromises();
     expect(controls()).not.toContain("opacity-0 ");
     expect(controls()).toContain("opacity-100");
@@ -74,7 +74,7 @@ describe("the diagram", () => {
     find("diagram-edit")!.click();
     await flushPromises();
     expect(shown(source() as HTMLElement)).toBe(true);
-    page.editor.commands.setTextSelection(textAt(page.editor, "flowchart") + 3);
+    page.editor.commands.setTextSelection(textAt({ editor: page.editor, words: "flowchart" }) + 3);
     find("diagram-done")!.click();
     await flushPromises();
     expect(shown(source() as HTMLElement)).toBe(false);
@@ -111,7 +111,7 @@ describe("the diagram", () => {
 
   it("opens its text when the cursor comes into it", async () => {
     page = await mountEditor(DIAGRAM);
-    page.editor.commands.setTextSelection(textAt(page.editor, "flowchart") + 3);
+    page.editor.commands.setTextSelection(textAt({ editor: page.editor, words: "flowchart" }) + 3);
     await flushPromises();
     expect(shown(source() as HTMLElement)).toBe(true);
   });
@@ -129,7 +129,7 @@ describe("the diagram", () => {
     const drawn = () => find("mermaid-label")!.textContent!;
     find("diagram-edit")!.click();
     await flushPromises();
-    page.editor.commands.insertContentAt(textAt(page.editor, "flowchart"), "x");
+    page.editor.commands.insertContentAt(textAt({ editor: page.editor, words: "flowchart" }), "x");
     await vi.waitFor(() => expect(find("diagram-error")).not.toBeNull(), { timeout: 2000 });
     expect(drawn()).not.toContain("xflowchart");
     find("diagram-done")!.click();
@@ -142,7 +142,7 @@ describe("the diagram", () => {
     vi.mocked(checkDiagram).mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
     page = await mountEditor(DIAGRAM);
     await vi.waitFor(() => expect(answers).toHaveLength(1));
-    page.editor.commands.insertContentAt(textAt(page.editor, "flowchart"), "x");
+    page.editor.commands.insertContentAt(textAt({ editor: page.editor, words: "flowchart" }), "x");
     // The first answer comes back after the author typed on: it is about text that is gone.
     answers[0]!({ ok: false, message: "Old news." });
     await flushPromises();

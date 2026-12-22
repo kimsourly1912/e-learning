@@ -49,7 +49,7 @@ const dirty = computed(() => sectionId.value !== startingSection || JSON.stringi
 defineExpose({ dirty });
 
 const typeItems = QUESTION_TYPES.map((type) => ({ label: QUESTION_TYPE_LABELS[type], value: type }));
-const question = computed(() => toQuestionInput(draft, { withExplanation: !exam.value }));
+const question = computed(() => toQuestionInput({ draft, withExplanation: !exam.value }));
 const problem = computed(() => firstProblem(question.value));
 
 function setType(type: QuestionType) {
@@ -61,7 +61,13 @@ function setType(type: QuestionType) {
   }
 }
 
-function markCorrect(index: number, value: boolean) {
+interface MarkCorrectOptions {
+  index: number;
+  value: boolean;
+}
+
+function markCorrect(options: MarkCorrectOptions) {
+  const { index, value } = options;
   if (draft.type === "single") draft.choices.forEach((choice, other) => (choice.correct = other === index));
   else if (draft.choices[index]) draft.choices[index].correct = value;
 }
@@ -208,7 +214,7 @@ watch([draft, sectionId, () => props.sectionItems], () => {
               <UCheckbox
                 :model-value="choice.correct"
                 :aria-label="`Choice ${index + 1} is correct`"
-                @update:model-value="(value) => markCorrect(index, value === true)"
+                @update:model-value="(value) => markCorrect({ index, value: value === true })"
               />
             </UFormField>
             <UFormField :name="`choices.${index}.text`" class="min-w-0 flex-1">

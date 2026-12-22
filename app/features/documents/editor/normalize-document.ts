@@ -48,7 +48,13 @@ function markTypes(node: JSONContent | undefined) {
   return new Set((node?.marks ?? []).map((mark) => mark.type));
 }
 
-function text(value: string, marks: readonly Mark[]): JSONContent {
+interface TextOptions {
+  value: string;
+  marks: readonly Mark[];
+}
+
+function text(options: TextOptions): JSONContent {
+  const { value, marks } = options;
   return marks.length > 0 ? { type: "text", text: value, marks: [...marks] } : { type: "text", text: value };
 }
 
@@ -61,14 +67,17 @@ function moveEdgeSpaces(content: readonly JSONContent[]): JSONContent[] {
     const endsAfter = markTypes(content[index + 1]);
     const openHere = new Set(marks.filter((mark) => EMPHASIS.has(mark.type) && !endsBefore.has(mark.type)).map((mark) => mark.type));
     const closeHere = new Set(marks.filter((mark) => EMPHASIS.has(mark.type) && !endsAfter.has(mark.type)).map((mark) => mark.type));
-    if (node.text.trim() === "") return [text(node.text, marks.filter((mark) => !openHere.has(mark.type) && !closeHere.has(mark.type)))];
+    if (node.text.trim() === "") return [text({
+      value: node.text,
+      marks: marks.filter((mark) => !openHere.has(mark.type) && !closeHere.has(mark.type)),
+    })];
     const lead = openHere.size > 0 ? (LEADING_SPACE.exec(node.text)?.[0] ?? "") : "";
     const trail = closeHere.size > 0 ? (TRAILING_SPACE.exec(node.text)?.[0] ?? "") : "";
     const middle = node.text.slice(lead.length, node.text.length - trail.length);
     return [
-      ...(lead ? [text(lead, marks.filter((mark) => !openHere.has(mark.type)))] : []),
-      text(middle, marks),
-      ...(trail ? [text(trail, marks.filter((mark) => !closeHere.has(mark.type)))] : []),
+      ...(lead ? [text({ value: lead, marks: marks.filter((mark) => !openHere.has(mark.type)) })] : []),
+      text({ value: middle, marks }),
+      ...(trail ? [text({ value: trail, marks: marks.filter((mark) => !closeHere.has(mark.type)) })] : []),
     ];
   });
 }

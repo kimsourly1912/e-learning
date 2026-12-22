@@ -2,8 +2,14 @@
 // the device clock may be wrong, so the page measures how far it is from the server's clock (serverNow, sent with
 // every exam view) and counts down on server time. The server closes the try anyway; this only shows the time.
 
+interface ClockOffsetOptions {
+  serverNow: number;
+  deviceNow: number;
+}
+
 /** Server time minus device time, measured when a view arrives. */
-export function clockOffset(serverNow: number, deviceNow: number) {
+export function clockOffset(options: ClockOffsetOptions) {
+  const { serverNow, deviceNow } = options;
   return serverNow - deviceNow;
 }
 

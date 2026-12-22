@@ -6,9 +6,9 @@ import { SCOPE_LABELS, apiKeyErrorMessage, scopeLabel } from "~/features/api-key
 describe("isExpired", () => {
   const now = Date.UTC(2026, 11, 19);
   it("is true once the expiry has passed or arrived, false before it", () => {
-    expect(isExpired({ expiresAt: now - 1 }, now)).toBe(true);
-    expect(isExpired({ expiresAt: now }, now)).toBe(true);
-    expect(isExpired({ expiresAt: now + 1 }, now)).toBe(false);
+    expect(isExpired({ key: { expiresAt: now - 1 }, now })).toBe(true);
+    expect(isExpired({ key: { expiresAt: now }, now })).toBe(true);
+    expect(isExpired({ key: { expiresAt: now + 1 }, now })).toBe(false);
   });
 });
 

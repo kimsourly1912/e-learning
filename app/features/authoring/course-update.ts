@@ -43,14 +43,21 @@ export function reviewFieldLabels(fields: readonly string[]) {
 /** Shown once under the Review lists: a course file uploads its pictures again, so they always look changed. */
 export const REVIEW_FILE_HINT = "After a replace from a course file, the cover and lessons with images show as changed even when the pictures are the same.";
 
-function plural(count: number, one: string, many: string) {
+interface PluralOptions {
+  count: number;
+  one: string;
+  many: string;
+}
+
+function plural(options: PluralOptions) {
+  const { count, one, many } = options;
   return `${count} ${count === 1 ? one : many}`;
 }
 
 /** What publishing does to learners who started the course and haven't finished it. Publishing is still allowed. */
 export function reviewWarningMessage(warning: CourseUpdateWarning) {
-  const lessons = plural(warning.lessons, "lesson", "lessons");
-  const learners = plural(warning.learnersInProgress, "learner is", "learners are");
+  const lessons = plural({ count: warning.lessons, one: "lesson", many: "lessons" });
+  const learners = plural({ count: warning.learnersInProgress, one: "learner is", many: "learners are" });
   const who = warning.learnersInProgress === 0 ? "No learner is in progress." : `${learners} still in progress.`;
   return warning.code === "LESSONS_ADDED"
     ? `${lessons} added. ${who} They will have more to do before they finish.`

@@ -70,7 +70,7 @@ const emit = defineEmits<{ revoke: [key: ApiKeyView] }>();
         >
           <span><span class="text-muted md:hidden">Expires </span>{{ keyDate(key.expiresAt) }}</span>
           <UBadge
-            v-if="isExpired(key, now)"
+            v-if="isExpired({ key, now })"
             color="error"
             variant="subtle"
             data-testid="api-key-expired"

@@ -35,7 +35,7 @@ const confirmOpen = computed({
 async function confirmReset() {
   const report = resetTarget.value;
   resetTarget.value = null;
-  if (report) await decide(report, "reset");
+  if (report) await decide({ report, action: "reset" });
 }
 
 async function load() {
@@ -51,7 +51,13 @@ async function load() {
   }
 }
 
-async function decide(report: OpenReport, action: "dismiss" | "reset") {
+interface DecideOptions {
+  report: OpenReport;
+  action: "dismiss" | "reset";
+}
+
+async function decide(options: DecideOptions) {
+  const { report, action } = options;
   if (busyId.value) return;
   busyId.value = report.reportId;
   busyAction.value = action;
@@ -176,7 +182,7 @@ onMounted(load);
             :disabled="busyId !== null"
             :loading="busyId === report.reportId && busyAction === 'dismiss'"
             data-testid="report-dismiss"
-            @click="decide(report, 'dismiss')"
+            @click="decide({ report, action: 'dismiss' })"
           />
           <UButton
             class="max-sm:flex-1 max-sm:justify-center"

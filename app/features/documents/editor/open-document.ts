@@ -31,13 +31,25 @@ export interface OpenDocumentOptions {
 
 type ComarkNodes = Awaited<ReturnType<typeof parseDocumentMarkdown>>["nodes"];
 
+interface SameTreeOptions {
+  a: unknown;
+  b: unknown;
+}
+
 /** Two parsed documents hold the same content: the same elements, props and text, in the same order. */
-function sameTree(a: unknown, b: unknown) {
+function sameTree(options: SameTreeOptions) {
+  const { a, b } = options;
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
+interface OpenNodesOptions {
+  nodes: ComarkNodes;
+  locked?: ReadonlyMap<number, string>;
+}
+
 /** Opens `nodes`, with the blocks in `locked` kept as they are, when the result gives back the same tree. */
-async function openNodes(nodes: ComarkNodes, locked?: ReadonlyMap<number, string>): Promise<OpenDocumentResult> {
+async function openNodes(options: OpenNodesOptions): Promise<OpenDocumentResult> {
+  const { nodes, locked } = options;
   const converted = comarkToTiptap({ nodes, locked });
   if (converted.problems.length > 0) return { ok: false, problems: converted.problems };
   let content: JSONContent;
@@ -50,7 +62,7 @@ async function openNodes(nodes: ComarkNodes, locked?: ReadonlyMap<number, string
   }
   const back = await documentToMarkdown({ doc: content });
   if (!back.ok) return back;
-  if (!sameTree(nodes, (await parseDocumentMarkdown(back.markdown)).nodes)) {
+  if (!sameTree({ a: nodes, b: (await parseDocumentMarkdown(back.markdown)).nodes })) {
     return { ok: false, problems: ["the visual editor would change how it is written"] };
   }
   return { ok: true, content, locked: locked?.size ?? 0 };
@@ -60,17 +72,17 @@ async function openNodes(nodes: ComarkNodes, locked?: ReadonlyMap<number, string
 export async function openDocument(options: OpenDocumentOptions): Promise<OpenDocumentResult> {
   const { markdown } = options;
   const { nodes } = await parseDocumentMarkdown(markdown);
-  const whole = await openNodes(nodes);
+  const whole = await openNodes({ nodes });
   if (whole.ok) return whole;
 
   // Block by block: each top-level block that opens alone stays editable; the others are locked with their reason.
   const locked = new Map<number, string>();
   for (const [index, node] of nodes.entries()) {
-    const alone = await openNodes([node]);
+    const alone = await openNodes({ nodes: [node] });
     if (!alone.ok) locked.set(index, alone.problems[0] ?? "the visual editor can't show this part");
   }
   if (locked.size > 0) {
-    const mixed = await openNodes(nodes, locked);
+    const mixed = await openNodes({ nodes, locked });
     if (mixed.ok) return mixed;
   }
 
@@ -103,8 +115,14 @@ function blockText(node: JSONContent | undefined): string {
   return (node.content ?? []).map(blockText).join(inline ? "" : " ").replace(/\s+/g, " ").trim();
 }
 
+interface FirstBlockDifferenceOptions {
+  expected: JSONContent;
+  actual: JSONContent;
+}
+
 /** The first top-level block where two documents differ, for the reason shown to the author. */
-function firstBlockDifference(expected: JSONContent, actual: JSONContent) {
+function firstBlockDifference(options: FirstBlockDifferenceOptions) {
+  const { expected, actual } = options;
   const a = expected.content ?? [];
   const b = actual.content ?? [];
   const index = a.findIndex((block, at) => JSON.stringify(block) !== JSON.stringify(b[at]));
@@ -133,7 +151,7 @@ export async function documentToMarkdown(options: DocumentToMarkdownOptions): Pr
     return { ok: false, problems: [`the editor's document doesn't fit its schema (${error instanceof Error ? error.message : String(error)})`] };
   }
   if (back.problems.length > 0 || JSON.stringify(expected) !== JSON.stringify(actual)) {
-    const { block, label } = firstBlockDifference(expected, actual);
+    const { block, label } = firstBlockDifference({ expected, actual });
     // The block number counts the normalized document; the editor's own list may hold empty paragraphs the save dropped.
     const editorIndex = keptBlockIndexes({ doc: editorDoc })[block - 1];
     return { ok: false, problems: [`saving would change ${label}`], ...(editorIndex === undefined ? {} : { block: editorIndex + 1 }) };

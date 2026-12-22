@@ -24,7 +24,13 @@ interface UpdateInfo {
   updatedAt: number;
 }
 
-function courseView(status: "draft" | "published", update: UpdateInfo | null = null) {
+interface CourseViewOptions {
+  status: "draft" | "published";
+  update?: UpdateInfo | null;
+}
+
+function courseView(options: CourseViewOptions) {
+  const { status, update = null } = options;
   return {
     id: COURSE_ID,
     slug: "intro",
@@ -56,7 +62,7 @@ beforeEach(() => {
 });
 
 async function openCourse(status: "draft" | "published") {
-  rpc.course.get.mockResolvedValue(courseView(status));
+  rpc.course.get.mockResolvedValue(courseView({ status }));
   const wrapper = await mountSuspended(CoursePage, { route: `/author/courses/${COURSE_ID}` });
   await flushPromises();
   return wrapper;
@@ -74,7 +80,7 @@ async function replaceItem(wrapper: Awaited<ReturnType<typeof mountSuspended>>) 
 
 describe("Replace from course file (M22)", () => {
   it.each(["published", "unpublished"] as const)("has the button on a %s course too: the file goes into its private update", async (status) => {
-    rpc.course.get.mockResolvedValue({ ...courseView("published"), status });
+    rpc.course.get.mockResolvedValue({ ...courseView({ status: "published" }), status });
     const wrapper = await mountSuspended(CoursePage, { route: `/author/courses/${COURSE_ID}` });
     await flushPromises();
     confirm.mockResolvedValueOnce(false);
@@ -131,7 +137,7 @@ describe("Replace from course file (M22)", () => {
     await flushPromises();
     expect((await replaceItem(wrapper)).hasAttribute("data-disabled")).toBe(true);
     expect((await replaceItem(wrapper)).textContent).toContain("Wait for the cover image to finish saving");
-    finish({ ...courseView("draft"), version: 3 });
+    finish({ ...courseView({ status: "draft" }), version: 3 });
     await flushPromises();
     expect((await replaceItem(wrapper)).hasAttribute("data-disabled")).toBe(false);
     wrapper.unmount();
@@ -140,8 +146,8 @@ describe("Replace from course file (M22)", () => {
 
 describe("Remove the cover", () => {
   it("asks first, and removes only after a yes", async () => {
-    rpc.course.get.mockResolvedValue({ ...courseView("draft"), coverUrl: "/files/covers/a.png" });
-    rpc.course.removeCover.mockResolvedValue({ ...courseView("draft"), version: 3 });
+    rpc.course.get.mockResolvedValue({ ...courseView({ status: "draft" }), coverUrl: "/files/covers/a.png" });
+    rpc.course.removeCover.mockResolvedValue({ ...courseView({ status: "draft" }), version: 3 });
     const wrapper = await mountSuspended(CoursePage, { route: `/author/courses/${COURSE_ID}` });
     await flushPromises();
     confirm.mockResolvedValueOnce(false);
@@ -215,7 +221,7 @@ describe("course settings", () => {
   });
 
   it("saves without a slug", async () => {
-    rpc.course.update.mockResolvedValue(courseView("draft"));
+    rpc.course.update.mockResolvedValue(courseView({ status: "draft" }));
     const wrapper = await openCourse("draft");
     await wrapper.get("#course-details input[maxlength='120']").setValue("Intro, renamed");
     await wrapper.get("#course-details").trigger("submit");

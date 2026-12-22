@@ -110,7 +110,7 @@ const fromFile = ref(false);
 /** Addresses from a 409 IMAGE_MISSING: the save added images the daily cleanup removed. The edits stay as typed. */
 const missingSrcs = ref<string[]>([]);
 /** Where those images sit in the document now; empty once the author has deleted them all. */
-const missingNumbers = computed(() => missingImageNumbers(documentBody.value, missingSrcs.value));
+const missingNumbers = computed(() => missingImageNumbers({ markdown: documentBody.value, srcs: missingSrcs.value }));
 
 const schema = computed(() => lessonEditFormSchema(lesson.value?.type ?? "document"));
 const VIDEO_LINKS = { youtube: "https://www.youtube.com/watch?v=", vimeo: "https://vimeo.com/", stream: "" } as const;
@@ -284,10 +284,11 @@ function refusedProblems(error: unknown) {
  * A question reorder is guarded by the lesson version (it covers the question order). If this tab's form held that
  * version, the new one came from this tab, so the form adopts it and a title save doesn't get a false 409.
  */
-function applyQuestionOrderBump(previous: number, next: number) {
+// An arrow: the quiz editor emits these two as separate arguments.
+const applyQuestionOrderBump = (previous: number, next: number) => {
   if (formVersion.value === previous) formVersion.value = next;
   if (lesson.value?.version === previous) lesson.value = { ...lesson.value, version: next };
-}
+};
 
 /** A PDF change is guarded by the version this tab holds, so the form may adopt the new version. */
 function applyPdfChange(view: LessonView) {
@@ -297,7 +298,7 @@ function applyPdfChange(view: LessonView) {
 }
 
 async function uploadPdf(file: File) {
-  if (!lesson.value || !checkUpload(lessonPdfFileSchema, file)) return;
+  if (!lesson.value || !checkUpload({ schema: lessonPdfFileSchema, file })) return;
   uploading.value = true;
   try {
     applyPdfChange(await useRpc().lesson.uploadPdf({ id: lessonId, expectedVersion: lesson.value.version, file }));

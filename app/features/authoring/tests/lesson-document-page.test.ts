@@ -59,8 +59,14 @@ async function tiptapOf(wrapper: Awaited<ReturnType<typeof open>>) {
   return editor as Editor;
 }
 
+interface WriteOptions {
+  wrapper: Awaited<ReturnType<typeof open>>;
+  html: string;
+}
+
 /** Replaces the lesson's text in the editor, as an author typing it would. */
-async function write(wrapper: Awaited<ReturnType<typeof open>>, html: string) {
+async function write(options: WriteOptions) {
+  const { wrapper, html } = options;
   const editor = await tiptapOf(wrapper);
   editor.commands.setContent(html);
   await flushPromises();
@@ -131,7 +137,7 @@ describe("lesson page: a document", () => {
     rpc.lesson.update.mockResolvedValue({ ...lesson, version: 4, documentBody: "## Changed\n" });
     const wrapper = await open();
     await wrapper.get("[data-testid=lesson-description]").setValue("Short text");
-    await write(wrapper, "<h2>Changed</h2>");
+    await write({ wrapper, html: "<h2>Changed</h2>" });
     await submit(wrapper);
     await vi.waitFor(() => expect(rpc.lesson.update).toHaveBeenCalledWith({
       id: LESSON_ID,
@@ -148,7 +154,7 @@ describe("lesson page: a document", () => {
     let answer: (view: object) => void = () => {};
     rpc.lesson.update.mockReturnValue(new Promise((resolve) => (answer = resolve)));
     const wrapper = await open();
-    const editor = await write(wrapper, "<h2>Sent</h2>");
+    const editor = await write({ wrapper, html: "<h2>Sent</h2>" });
     await wrapper.get("form").trigger("submit");
     await vi.waitFor(() => expect(rpc.lesson.update).toHaveBeenCalledTimes(1));
     expect(wrapper.get("[data-testid=lesson-description]").attributes("disabled")).toBeDefined();
@@ -162,7 +168,7 @@ describe("lesson page: a document", () => {
   it("saves on Ctrl+S, also while the author is typing in the text", async () => {
     rpc.lesson.update.mockResolvedValue({ ...lesson, version: 4, documentBody: "## Typed\n" });
     const wrapper = await open();
-    const editor = await write(wrapper, "<h2>Typed</h2>");
+    const editor = await write({ wrapper, html: "<h2>Typed</h2>" });
     editor.commands.focus("end");
     const press = new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true, cancelable: true });
     document.dispatchEvent(press);
@@ -225,7 +231,7 @@ describe("lesson page: a document", () => {
       data: { problems: [{ code: "ELEMENT_NOT_ALLOWED", element: "chart" }, { code: "LINK_NOT_ALLOWED", element: "a", detail: "//evil.example" }] },
     }));
     const wrapper = await open();
-    const editor = await write(wrapper, "<p>My text</p>");
+    const editor = await write({ wrapper, html: "<p>My text</p>" });
     await submit(wrapper);
     await vi.waitFor(() => expect(wrapper.findAll("[data-testid=visual-problem]")).toHaveLength(2));
     expect(toast.add).toHaveBeenCalledWith(expect.objectContaining({ color: "error", title: expect.stringContaining("nothing was saved") }));
@@ -237,7 +243,7 @@ describe("lesson page: a document", () => {
     rpc.lesson.update.mockRejectedValue(new ORPCError("VERSION_CONFLICT", { status: 409 }));
     const wrapper = await open();
     rpc.lesson.get.mockResolvedValue({ ...lesson, version: 4, documentBody: "Newer text\n" });
-    await write(wrapper, "<p>My long edit</p>");
+    await write({ wrapper, html: "<p>My long edit</p>" });
     await submit(wrapper);
     expect(wrapper.find("[data-testid=version-conflict]").exists()).toBe(true);
     expect((await tiptapOf(wrapper)).getText()).toBe("My long edit");
@@ -251,7 +257,7 @@ describe("lesson page: a document", () => {
   it("previews the unsaved text as learners will see it, checked by the server", async () => {
     rpc.lesson.previewDocument.mockResolvedValue({ tree: { format: 1, nodes: [] }, problems: [{ code: "ELEMENT_NOT_ALLOWED", element: "chart" }] });
     const wrapper = await open();
-    await write(wrapper, "<p>Not saved yet</p>");
+    await write({ wrapper, html: "<p>Not saved yet</p>" });
     await wrapper.get("[data-testid=preview-toggle]").trigger("click");
     await vi.waitFor(() => expect(rpc.lesson.previewDocument).toHaveBeenCalledWith({ id: LESSON_ID, documentBody: "Not saved yet\n" }));
     await vi.waitFor(() => expect(document.querySelectorAll("[data-testid=lesson-preview] [data-testid=document-problem]")).toHaveLength(1));
@@ -262,7 +268,15 @@ describe("lesson page: a document", () => {
 
 // Import .md (M18): the file's values load unsaved, and Save is the normal save. The review itself is LessonFileTools.test.ts.
 describe("lesson page: Import .md", () => {
-  async function importFile(wrapper: Awaited<ReturnType<typeof open>>, frontMatter: object, body: string, replaceAnyway = false) {
+  interface ImportFileOptions {
+    wrapper: Awaited<ReturnType<typeof open>>;
+    frontMatter: object;
+    body: string;
+    replaceAnyway?: boolean;
+  }
+
+  async function importFile(options: ImportFileOptions) {
+    const { wrapper, frontMatter, body, replaceAnyway = false } = options;
     // The file goes into the editor, so it must be drawn first.
     await tiptapOf(wrapper);
     wrapper.findComponent(LessonFileTools).vm.$emit("load", { frontMatter: { format: "lesson/v1", ...frontMatter }, body, replaceAnyway });
@@ -272,7 +286,11 @@ describe("lesson page: Import .md", () => {
   it("fills the form without saving, ignores the file's slug, then Save sends the body only, with the file's version", async () => {
     rpc.lesson.update.mockResolvedValue({ ...lesson, version: 6, title: "Imported", documentBody: "## Imported\n" });
     const wrapper = await open();
-    await importFile(wrapper, { title: "Imported", slug: "imported", description: "From a file", minutes: 5, version: 3 }, "## Imported\n");
+    await importFile({
+      wrapper,
+      frontMatter: { title: "Imported", slug: "imported", description: "From a file", minutes: 5, version: 3 },
+      body: "## Imported\n",
+    });
     expect(rpc.lesson.update).not.toHaveBeenCalled();
     expect((await tiptapOf(wrapper)).getText().trim()).toBe("Imported");
     await submit(wrapper);
@@ -290,7 +308,7 @@ describe("lesson page: Import .md", () => {
     rpc.lesson.update.mockRejectedValue(new ORPCError("VERSION_CONFLICT", { status: 409 }));
     rpc.lesson.get.mockResolvedValue({ ...lesson, version: 5 });
     const wrapper = await open({ ...lesson, version: 5 });
-    await importFile(wrapper, { title: "Reading", version: 2 }, "## Older\n");
+    await importFile({ wrapper, frontMatter: { title: "Reading", version: 2 }, body: "## Older\n" });
     await submit(wrapper);
     expect(rpc.lesson.update).toHaveBeenCalledWith(expect.objectContaining({ expectedVersion: 2, documentBody: "## Older\n" }));
     expect(wrapper.find("[data-testid=version-conflict]").exists()).toBe(true);
@@ -301,7 +319,7 @@ describe("lesson page: Import .md", () => {
     rpc.lesson.update.mockRejectedValue(new ORPCError("VERSION_CONFLICT", { status: 409 }));
     rpc.lesson.get.mockResolvedValue({ ...lesson, version: 5 });
     const wrapper = await open({ ...lesson, version: 5 });
-    await importFile(wrapper, { title: "Reading", version: 2 }, "## Older\n", true);
+    await importFile({ wrapper, frontMatter: { title: "Reading", version: 2 }, body: "## Older\n", replaceAnyway: true });
     await submit(wrapper);
     // The page's version (5), not the file's (2): the 409 is only for a change after the page opened.
     expect(rpc.lesson.update).toHaveBeenCalledWith(expect.objectContaining({ expectedVersion: 5, documentBody: "## Older\n" }));
@@ -315,7 +333,7 @@ describe("lesson page: Import .md", () => {
   it("words a 409 for a typed edit, not a file, when nothing was imported", async () => {
     rpc.lesson.update.mockRejectedValue(new ORPCError("VERSION_CONFLICT", { status: 409 }));
     const wrapper = await open();
-    await write(wrapper, "<p>My edit</p>");
+    await write({ wrapper, html: "<p>My edit</p>" });
     await submit(wrapper);
     expect(wrapper.get("[data-testid=version-conflict]").text()).toContain("This lesson changed in another tab or window");
   });
@@ -323,7 +341,7 @@ describe("lesson page: Import .md", () => {
   it("saves a file newer than the page against the page's version, so older kept fields can't overwrite newer ones", async () => {
     rpc.lesson.update.mockRejectedValue(new ORPCError("VERSION_CONFLICT", { status: 409 }));
     const wrapper = await open();
-    await importFile(wrapper, { title: "Reading", version: 7 }, "## Newer\n");
+    await importFile({ wrapper, frontMatter: { title: "Reading", version: 7 }, body: "## Newer\n" });
     await submit(wrapper);
     expect(rpc.lesson.update).toHaveBeenCalledWith(expect.objectContaining({ expectedVersion: 3, documentBody: "## Newer\n" }));
     expect(wrapper.find("[data-testid=version-conflict]").exists()).toBe(true);
@@ -333,11 +351,15 @@ describe("lesson page: Import .md", () => {
     let finish: (value: unknown) => void = () => {};
     rpc.lesson.update.mockReturnValue(new Promise((resolve) => (finish = resolve)));
     const wrapper = await open();
-    await write(wrapper, "<h2>Typed</h2>");
+    await write({ wrapper, html: "<h2>Typed</h2>" });
     await wrapper.get("form").trigger("submit");
     await flushPromises();
     expect(wrapper.findComponent(LessonFileTools).props("disabled")).toBe(true);
-    await importFile(wrapper, { title: "From the file", slug: "from-the-file" }, "## From the file\n");
+    await importFile({
+      wrapper,
+      frontMatter: { title: "From the file", slug: "from-the-file" },
+      body: "## From the file\n",
+    });
     finish({ ...lesson, version: 4, documentBody: "## Typed\n" });
     await flushPromises();
     expect(wrapper.findComponent(LessonFileTools).props("disabled")).toBe(false);
@@ -346,7 +368,7 @@ describe("lesson page: Import .md", () => {
   it("saves a file with no version against the version the page loaded", async () => {
     rpc.lesson.update.mockResolvedValue({ ...lesson, version: 4 });
     const wrapper = await open();
-    await importFile(wrapper, { title: "Reading" }, "## Replaced\n");
+    await importFile({ wrapper, frontMatter: { title: "Reading" }, body: "## Replaced\n" });
     await submit(wrapper);
     expect(rpc.lesson.update).toHaveBeenCalledWith(expect.objectContaining({ expectedVersion: 3, description: "", durationSeconds: 600 }));
     expect(rpc.lesson.update.mock.calls[0]![0]).not.toHaveProperty("slug");
@@ -355,14 +377,18 @@ describe("lesson page: Import .md", () => {
   it("keeps the lesson's own seconds when the file's minutes are the ones it exported", async () => {
     rpc.lesson.update.mockResolvedValue({ ...lesson, version: 4 });
     const wrapper = await open({ ...lesson, durationSeconds: 90 });
-    await importFile(wrapper, { title: "Reading", minutes: 2 }, "## Changed\n");
+    await importFile({ wrapper, frontMatter: { title: "Reading", minutes: 2 }, body: "## Changed\n" });
     await submit(wrapper);
     expect(rpc.lesson.update).toHaveBeenCalledWith(expect.objectContaining({ durationSeconds: 90 }));
   });
 
   it("sends nothing when the file is the lesson as it was exported", async () => {
     const wrapper = await open();
-    await importFile(wrapper, { title: "Reading", slug: "reading", description: "", minutes: 10, version: 3 }, "## Hello\n");
+    await importFile({
+      wrapper,
+      frontMatter: { title: "Reading", slug: "reading", description: "", minutes: 10, version: 3 },
+      body: "## Hello\n",
+    });
     await submit(wrapper);
     expect(rpc.lesson.update).not.toHaveBeenCalled();
     expect(toast.add).toHaveBeenCalledWith({ title: "No changes to save" });

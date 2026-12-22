@@ -78,7 +78,14 @@ describe("FixCertificateName", () => {
     vi.clearAllMocks();
   });
 
-  async function fill(wrapper: Awaited<ReturnType<typeof mountSuspended>>, link: string, name: string) {
+  interface FillOptions {
+    wrapper: Awaited<ReturnType<typeof mountSuspended>>;
+    link: string;
+    name: string;
+  }
+
+  async function fill(options: FillOptions) {
+    const { wrapper, link, name } = options;
     await wrapper.get("[data-testid=fix-link]").setValue(link);
     await wrapper.get("[data-testid=fix-name]").setValue(name);
     await vi.advanceTimersByTimeAsync(500);
@@ -88,7 +95,7 @@ describe("FixCertificateName", () => {
   it("reads the id from the pasted verify link, shows the certificate it found and sends the fix with version 1", async () => {
     rpc.certificate.fixName.mockResolvedValue({ id: ID, fullName: "Sok Dara", nameCorrectedAt: 1, version: 2 });
     const wrapper = await mountSuspended(FixCertificateName);
-    await fill(wrapper, `https://learn.angder.app/verify/${ID}`, "Sok Dara");
+    await fill({ wrapper, link: `https://learn.angder.app/verify/${ID}`, name: "Sok Dara" });
     expect(rpc.certificate.verify).toHaveBeenCalledWith({ certificateId: ID });
     expect(wrapper.get("[data-testid=fix-current-name]").text()).toBe("Sok Dra");
 
@@ -100,7 +107,7 @@ describe("FixCertificateName", () => {
   it("takes a bare id too, and sends the version of the fix it just made next time", async () => {
     rpc.certificate.fixName.mockResolvedValue({ id: ID, fullName: "Sok Dara", nameCorrectedAt: 1, version: 2 });
     const wrapper = await mountSuspended(FixCertificateName);
-    await fill(wrapper, ID, "Sok Dara");
+    await fill({ wrapper, link: ID, name: "Sok Dara" });
     await wrapper.get("form").trigger("submit");
     await flushPromises();
     await wrapper.get("[data-testid=fix-name]").setValue("Sok Dara Chan");
@@ -111,7 +118,7 @@ describe("FixCertificateName", () => {
 
   it("doesn't send while the link isn't an id or the name isn't Latin", async () => {
     const wrapper = await mountSuspended(FixCertificateName);
-    await fill(wrapper, "https://learn.angder.app/courses/sql", "សុខ ដារ៉ា");
+    await fill({ wrapper, link: "https://learn.angder.app/courses/sql", name: "សុខ ដារ៉ា" });
     await wrapper.get("form").trigger("submit");
     await flushPromises();
     expect(wrapper.text()).toContain("Paste the learner's verify link or the certificate id.");
@@ -123,7 +130,7 @@ describe("FixCertificateName", () => {
   it("on a stale version reloads the certificate and waits for another press, which sends the server's version", async () => {
     rpc.certificate.fixName.mockRejectedValueOnce(conflict(3)).mockResolvedValue({ id: ID, fullName: "Sok Dara", nameCorrectedAt: 1, version: 4 });
     const wrapper = await mountSuspended(FixCertificateName);
-    await fill(wrapper, ID, "Sok Dara");
+    await fill({ wrapper, link: ID, name: "Sok Dara" });
     rpc.certificate.verify.mockClear();
 
     await wrapper.get("form").trigger("submit");
@@ -140,7 +147,7 @@ describe("FixCertificateName", () => {
   it("says so when no certificate has that id", async () => {
     rpc.certificate.verify.mockRejectedValue(new ORPCError("CERTIFICATE_NOT_FOUND", { status: 404 }));
     const wrapper = await mountSuspended(FixCertificateName);
-    await fill(wrapper, ID, "Sok Dara");
+    await fill({ wrapper, link: ID, name: "Sok Dara" });
     expect(wrapper.find("[data-testid=fix-missing]").exists()).toBe(true);
     expect(wrapper.get("[data-testid=fix-submit]").attributes("disabled")).toBeDefined();
   });

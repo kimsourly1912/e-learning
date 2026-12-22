@@ -23,11 +23,23 @@ function entryOf<T extends QuizDraftEntry["type"]>(type: T) {
   return props.entry?.type === type ? (props.entry as Extract<QuizDraftEntry, { type: T }>) : undefined;
 }
 
-function setMatch(leftId: string, rightId: string) {
+interface SetMatchOptions {
+  leftId: string;
+  rightId: string;
+}
+
+function setMatch(options: SetMatchOptions) {
+  const { leftId, rightId } = options;
   emit("update:entry", { type: "matching", pairs: { ...(entryOf("matching")?.pairs ?? {}), [leftId]: rightId } });
 }
 
-function move(index: number, by: -1 | 1) {
+interface MoveOptions {
+  index: number;
+  by: -1 | 1;
+}
+
+function move(options: MoveOptions) {
+  const { index, by } = options;
   const entry = entryOf("ordering");
   if (!entry) return;
   const items = [...entry.itemIds];
@@ -37,7 +49,13 @@ function move(index: number, by: -1 | 1) {
   emit("update:entry", { type: "ordering", itemIds: items });
 }
 
-function itemText(question: Extract<LearnerQuestion, { type: "ordering" }>, id: string) {
+interface ItemTextOptions {
+  question: Extract<LearnerQuestion, { type: "ordering" }>;
+  id: string;
+}
+
+function itemText(options: ItemTextOptions) {
+  const { question, id } = options;
   return question.items.find((item) => item.id === id)?.text ?? "";
 }
 </script>
@@ -90,7 +108,7 @@ function itemText(question: Extract<LearnerQuestion, { type: "ordering" }>, id: 
           :items="question.right.map((right) => ({ label: right.text, value: right.id }))"
           placeholder="Choose a match"
           :aria-label="`Match for ${left.text}`"
-          @update:model-value="(value) => setMatch(left.id, String(value))"
+          @update:model-value="(value) => setMatch({ leftId: left.id, rightId: String(value) })"
         />
       </div>
     </div>
@@ -105,15 +123,15 @@ function itemText(question: Extract<LearnerQuestion, { type: "ordering" }>, id: 
         data-testid="ordering-item"
       >
         <span class="w-6 text-sm text-muted">{{ position + 1 }}.</span>
-        <span class="flex-1">{{ itemText(question, itemId) }}</span>
+        <span class="flex-1">{{ itemText({ question, id: itemId }) }}</span>
         <UButton
           icon="i-lucide-arrow-up"
           color="neutral"
           variant="ghost"
           size="sm"
           :disabled="disabled || position === 0"
-          :aria-label="`Move ${itemText(question, itemId)} up`"
-          @click="move(position, -1)"
+          :aria-label="`Move ${itemText({ question, id: itemId })} up`"
+          @click="move({ index: position, by: -1 })"
         />
         <UButton
           icon="i-lucide-arrow-down"
@@ -121,8 +139,8 @@ function itemText(question: Extract<LearnerQuestion, { type: "ordering" }>, id: 
           variant="ghost"
           size="sm"
           :disabled="disabled || position === question.items.length - 1"
-          :aria-label="`Move ${itemText(question, itemId)} down`"
-          @click="move(position, 1)"
+          :aria-label="`Move ${itemText({ question, id: itemId })} down`"
+          @click="move({ index: position, by: 1 })"
         />
       </li>
     </ol>

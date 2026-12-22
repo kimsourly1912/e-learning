@@ -4,21 +4,27 @@ import { COURSE_PROBLEM_FIXES } from "#shared/documents/course-file";
 import { courseFileProblem, groupProblems } from "~/utils/course-file";
 import { importErrorMessage, importNotice, importProblemsOf, isConnectionError } from "~/features/authoring/course-import";
 
-function file(name: string, size: number) {
+interface FileOptions {
+  name: string;
+  size: number;
+}
+
+function file(options: FileOptions) {
+  const { name, size } = options;
   return new File([new Uint8Array(size)], name, { type: "application/zip" });
 }
 
 describe("courseFileProblem", () => {
   it("lets a .zip through, whatever the case of its extension", () => {
-    expect(courseFileProblem(file("course.zip", 10))).toBeNull();
-    expect(courseFileProblem(file("COURSE.ZIP", 10))).toBeNull();
+    expect(courseFileProblem(file({ name: "course.zip", size: 10 }))).toBeNull();
+    expect(courseFileProblem(file({ name: "COURSE.ZIP", size: 10 }))).toBeNull();
   });
 
   it("refuses another type, an empty file and one over 10 MB before anything is sent", () => {
-    expect(courseFileProblem(file("course.tar.gz", 10))).toContain("not a .zip file");
-    expect(courseFileProblem(file("course.zip", 0))).toContain("is empty");
-    expect(courseFileProblem(file("course.zip", 10 * 1024 * 1024 + 1))).toContain("larger than 10 MB");
-    expect(courseFileProblem(file("course.zip", 10 * 1024 * 1024))).toBeNull();
+    expect(courseFileProblem(file({ name: "course.tar.gz", size: 10 }))).toContain("not a .zip file");
+    expect(courseFileProblem(file({ name: "course.zip", size: 0 }))).toContain("is empty");
+    expect(courseFileProblem(file({ name: "course.zip", size: 10 * 1024 * 1024 + 1 }))).toContain("larger than 10 MB");
+    expect(courseFileProblem(file({ name: "course.zip", size: 10 * 1024 * 1024 }))).toBeNull();
   });
 });
 
