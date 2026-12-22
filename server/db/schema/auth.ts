@@ -103,7 +103,7 @@ export const verification = sqliteTable(
  * API keys for course import (M22, decision 0058): the @better-auth/api-key plugin's table, written by the plugin
  * (create, verify) and by server/auth/api-key-rows.ts (list, revoke). Only the SHA-256 hash of a key is stored, never
  * the key. Every column the installed plugin's schema names is here, though this app uses no refill, quota or
- * metadata. A key belongs to a user (reference_id) and goes when the user goes.
+ * metadata. end_email_at is the one column of ours. A key belongs to a user (reference_id) and goes when the user goes.
  */
 export const apikey = sqliteTable(
   "apikey",
@@ -139,6 +139,9 @@ export const apikey = sqliteTable(
     // JSON, for example {"course":["import","replace"]}. Set only by server calls.
     permissions: text("permissions"),
     metadata: text("metadata"),
+    // Ours, not the plugin's (decision 0075): when the "your key ends soon" email was made; null = not made. The plugin
+    // never reads or writes it. Only server/auth/api-key-rows.ts does.
+    endEmailAt: integer("end_email_at", { mode: "timestamp_ms" }),
   },
   (table) => [
     uniqueIndex("apikey_key_unique").on(table.key),

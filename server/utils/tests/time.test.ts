@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cambodiaLocalDate, cambodiaWeekStart } from "#server/utils/time";
+import { cambodiaLocalDate, cambodiaLongDate, cambodiaWeekStart } from "#server/utils/time";
 
 const utc = (iso: string) => Date.parse(iso);
 
@@ -29,5 +29,12 @@ describe("cambodiaLocalDate", () => {
   it("turns at 17:00 UTC", () => {
     expect(cambodiaLocalDate(utc("2026-12-11T16:59:59.999Z"))).toBe("2026-12-11");
     expect(cambodiaLocalDate(utc("2026-12-11T17:00:00.000Z"))).toBe("2026-12-12");
+  });
+});
+
+describe("cambodiaLongDate", () => {
+  it("writes the Cambodia date in words, across a year end", () => {
+    expect(cambodiaLongDate(utc("2026-12-31T16:59:59.999Z"))).toBe("December 31, 2026");
+    expect(cambodiaLongDate(utc("2026-12-31T17:00:00.000Z"))).toBe("January 1, 2027");
   });
 });

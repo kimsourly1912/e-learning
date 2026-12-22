@@ -11,5 +11,6 @@ export const SCHEDULED_TASKS: Record<string, string[]> = {
   // minutes later instead of waiting a week.
   // The daily cleanup (plan M13) works the same way with the Cambodia date as its run key: once a day, from Cambodia
   // midnight, and retried on the next fire if it failed.
-  "*/5 * * * *": ["outbox:deliver", "exams:close-expired", "leaderboard:weekly-badges", "cleanup:daily"],
+  // The API key end emails (decision 0075) have no run key: each key's end_email_at stops a second email.
+  "*/5 * * * *": ["outbox:deliver", "exams:close-expired", "leaderboard:weekly-badges", "cleanup:daily", "api-keys:end-emails"],
 };

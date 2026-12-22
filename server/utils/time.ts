@@ -9,6 +9,13 @@ export function cambodiaLocalDate(instantMs: number) {
   return new Date(instantMs + CAMBODIA_OFFSET_MS).toISOString().slice(0, 10);
 }
 
+const LONG_DATE = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" });
+
+/** The Cambodia calendar date of an instant in words, for emails: "January 5, 2027". */
+export function cambodiaLongDate(instantMs: number) {
+  return LONG_DATE.format(new Date(instantMs + CAMBODIA_OFFSET_MS));
+}
+
 /**
  * The Monday that starts the Cambodia week holding this instant, as "YYYY-MM-DD".
  * A week runs Monday 00:00 to Sunday 24:00 Cambodia time, so it turns at Sunday 17:00 UTC.

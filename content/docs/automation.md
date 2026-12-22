@@ -143,7 +143,12 @@ The replace command is under [Replace a course](https://site.invalid/docs/api#re
 
 ## Change the key in time
 
-A key ends after {{keyDays}} days, as you chose. The site sends no reminder email, so set your own reminder.
+A key ends after {{keyDays}} days, as you chose.
+
+- **A {{keyEmailedDays}}-day key:** we email you {{keyEndEmailDays}} days before it ends.
+- **A {{keyNotEmailedDays}}-day key:** you get no email.
+
+An email can be late or land in spam, so don't wait for it. Set your own reminder too.
 
 1. Make a new key.
 2. Change the `ELEARNING_API_KEY` secret.
