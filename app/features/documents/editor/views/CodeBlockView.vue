@@ -96,20 +96,37 @@ watch([inside, isDiagram], () => {
   if (isDiagram.value && (inside.value || props.node.textContent === "")) editing.value = true;
 });
 
-function done() {
-  editing.value = false;
+/** Puts the cursor past this block, so it is never left in text that is closed. */
+function leave(options: { focus: boolean }) {
   const pos = props.getPos();
   if (pos === undefined) return;
   const end = pos + props.node.nodeSize;
-  props.editor
-    .chain()
-    .focus()
+  const chain = options.focus ? props.editor.chain().focus() : props.editor.chain();
+  chain
     .command(({ tr }) => {
       cursorAfter({ tr, end });
+      // Not an edit of the author's: nothing to undo.
+      tr.setMeta("addToHistory", false);
       return true;
     })
     .run();
 }
+
+function done() {
+  editing.value = false;
+  leave({ focus: true });
+}
+
+// The editor opens with the cursor at the start of the lesson, which may be a diagram: that is not the author going
+// into it.
+onMounted(() =>
+  nextTick(() => {
+    const pos = props.getPos();
+    if (pos === undefined || !isDiagram.value || editing.value) return;
+    const { from, to } = props.editor.state.selection;
+    if (from > pos && to < pos + props.node.nodeSize) leave({ focus: false });
+  }),
+);
 </script>
 
 <template>

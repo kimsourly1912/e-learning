@@ -80,6 +80,14 @@ describe("the diagram", () => {
     expect(page.editor.state.selection.$from.parent.textContent).toBe("After.");
   });
 
+  it("stays closed in a lesson that starts with it: the cursor the editor opens with goes past it", async () => {
+    page = await mountEditor("```mermaid\nflowchart LR\n  A --> B\n```\n\n```mermaid\nflowchart LR\n  C --> D\n```\n\nAfter.\n");
+    await flushPromises();
+    for (const text of document.body.querySelectorAll<HTMLElement>("pre.shiki-code")) expect(shown(text)).toBe(false);
+    expect(page.editor.state.selection.$from.parent.textContent).toBe("After.");
+    expect(page.editor.can().undo()).toBe(false);
+  });
+
   it("opens its text when the cursor comes into it", async () => {
     page = await mountEditor(DIAGRAM);
     page.editor.commands.setTextSelection(textAt(page.editor, "flowchart") + 3);
