@@ -1,4 +1,5 @@
 import type { CatalogListInput } from "#shared/contracts/catalog";
+import { DOCS_PAGES } from "#shared/docs-pages/pages";
 import type { Db } from "#server/utils/db";
 import type { FileStore } from "#server/utils/file-store";
 import { getPublicNames } from "#server/features/authors";
@@ -163,7 +164,7 @@ export interface SitemapEntry {
 }
 
 /**
- * The public pages for /sitemap.xml (docs/markdown-lessons.md "SEO"): home, the catalog, the lesson and course format pages, every published course and
+ * The public pages for /sitemap.xml (docs/markdown-lessons.md "SEO"): home, the catalog, the docs pages, the lesson and course format pages, every published course and
  * its document lessons. Video and quiz lessons are left out: their public address is a redirect to the noindex player.
  */
 export async function listSitemapEntries(db: Db): Promise<SitemapEntry[]> {
@@ -173,6 +174,7 @@ export async function listSitemapEntries(db: Db): Promise<SitemapEntry[]> {
     { path: "/courses", lastModified: null },
     { path: "/lesson-format", lastModified: null },
     { path: "/course-format", lastModified: null },
+    ...Object.values(DOCS_PAGES).map((page) => ({ path: page.path, lastModified: null })),
     ...courseRows.map((row) => ({ path: courseHref(row.id), lastModified: row.updatedAt })),
     ...lessonRows.map((row) => ({ path: publicLessonPath({ courseId: row.courseId, lessonId: row.id }), lastModified: row.updatedAt })),
   ];

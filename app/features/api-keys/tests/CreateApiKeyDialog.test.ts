@@ -71,7 +71,7 @@ describe("CreateApiKeyDialog guide link", () => {
     expect(byId("api-key-guide-link")).toBeNull();
     await fillAndCreate();
     const link = byId("api-key-guide-link") as HTMLAnchorElement;
-    expect(link.getAttribute("href")).toBe("/course-format#use-an-api-key");
+    expect(link.getAttribute("href")).toBe("/docs");
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("rel")).toContain("noopener");
     expect(link.outerHTML).not.toContain(KEY);

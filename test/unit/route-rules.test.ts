@@ -25,4 +25,8 @@ describe("route rules", () => {
     expect(routeRules["/courses/**"]?.headers).toEqual({ "cache-control": "public, max-age=60" });
     expect(routeRules["/courses/**"]?.ssr).not.toBe(false);
   });
+
+  it("leaves the docs pages indexable, cached a minute by browsers", () => {
+    for (const path of ["/docs", "/docs/**"]) expect(routeRules[path], path).toEqual({ headers: { "cache-control": "public, max-age=60" } });
+  });
 });
