@@ -1,19 +1,50 @@
 import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { flushPromises } from "@vue/test-utils";
-import { describe, expect, it, vi } from "vitest";
-import { COVER_MAX_BYTES } from "#shared/courses";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CoverPanel from "~/features/authoring/components/CoverPanel.vue";
 
-// A picked cover is checked in the browser with the server's schema: a wrong file is never handed to the page, and the
-// reason shows under the buttons until a good file is picked.
+// A picked picture opens in the picture editor, and only what the editor gives back is handed to the page. A wrong type
+// never opens it, and a moving WebP skips it. Cropper, the image decoder and the canvas are stand-ins: what the crop
+// looks like is tested in crop.test.ts and, in a real browser, in test/e2e/cover-editor.spec.ts.
 
-function fileOf(options: { bytes: number; type: string }) {
-  const { bytes, type } = options;
+const cropper = vi.hoisted(() => ({ destroyed: 0 }));
+vi.mock("cropperjs", () => ({
+  // Called with `new`, so not an arrow.
+  Cropper: vi.fn(function fakeCropper() {
+    const image = Object.assign(new EventTarget(), { $ready: async () => {}, $setTransform: () => {} });
+    const selection = { style: {}, $change: () => {} };
+    return { getCropperImage: () => image, getCropperSelection: () => selection, destroy: () => void (cropper.destroyed += 1) };
+  }),
+}));
+
+const open = vi.fn(async () => ({ width: 1600, height: 1200, close: vi.fn() }));
+
+beforeEach(() => {
+  cropper.destroyed = 0;
+  vi.stubGlobal("createImageBitmap", open);
+  vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/png;base64,");
+  vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((...[done, type]) => done(new Blob(["cropped"], { type })));
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  document.body.innerHTML = "";
+});
+
+function fileOf(options: { type: string; bytes?: number }) {
+  const { type, bytes = 10 } = options;
   return new File([new Uint8Array(bytes)], "cover", { type });
 }
 
-async function openPanel(props: { coverUrl?: string; saving?: "upload" | "remove" } = {}) {
-  const wrapper = await mountSuspended(CoverPanel, { props: { coverUrl: null, saving: null, ...props } });
+/** The editor's dialog is teleported to the body. */
+function button(testid: string) {
+  return document.body.querySelector<HTMLButtonElement>(`[data-testid=${testid}]`);
+}
+
+const editorShown = () => !!button("picture-editor");
+
+async function openPanel(props: { coverUrl?: string; saving?: "upload" | "remove"; readOnly?: boolean } = {}) {
+  const wrapper = await mountSuspended(CoverPanel, { props: { coverUrl: null, saving: null, ...props }, attachTo: document.body });
   const pick = async (file: File) => {
     const input = wrapper.get("input[type=file]");
     Object.defineProperty(input.element, "files", { value: [file], configurable: true });
@@ -23,31 +54,110 @@ async function openPanel(props: { coverUrl?: string; saving?: "upload" | "remove
   return { wrapper, pick };
 }
 
+/** Waits for the dialog to open and Cropper to start. */
+async function ready() {
+  await vi.waitFor(() => expect(button("picture-save")?.disabled).toBe(false));
+}
+
 describe("CoverPanel", () => {
-  it("keeps a file over 2 MB in the browser and says why, then takes a good one", async () => {
+  it("opens the editor for a picked picture of any size, and sends nothing yet", async () => {
     const { wrapper, pick } = await openPanel();
-    await pick(fileOf({ bytes: COVER_MAX_BYTES + 1024 * 1024, type: "image/png" }));
-    expect(wrapper.get("[data-testid=cover-error]").text()).toBe("This image is 3.0 MB. It can be at most 2 MB: choose a smaller one.");
+    await pick(fileOf({ type: "image/jpeg", bytes: 3 * 1024 * 1024 }));
+    await ready();
+    expect(document.body.textContent).toContain("Result: 1600 × 900 pixels");
     expect(wrapper.emitted("pick")).toBeUndefined();
-
-    const good = fileOf({ bytes: 10, type: "image/png" });
-    await pick(good);
-    await vi.waitFor(() => expect(wrapper.emitted("pick")).toEqual([[good]]));
     expect(wrapper.find("[data-testid=cover-error]").exists()).toBe(false);
-    expect(wrapper.text()).toContain("at most 2 MB");
+    expect(wrapper.text()).toContain("You can crop it next.");
   });
 
-  it("refuses a file of another type", async () => {
+  it("sends nothing on Cancel, and removes Cropper", async () => {
     const { wrapper, pick } = await openPanel();
-    await pick(fileOf({ bytes: 10, type: "image/svg+xml" }));
-    expect(wrapper.get("[data-testid=cover-error]").text()).toBe("This file type is not allowed. Choose a PNG, JPEG or WebP image.");
+    await pick(fileOf({ type: "image/png" }));
+    await ready();
+    button("picture-cancel")!.click();
+    await vi.waitFor(() => expect(editorShown()).toBe(false));
+    await vi.waitFor(() => expect(cropper.destroyed).toBe(1));
     expect(wrapper.emitted("pick")).toBeUndefined();
   });
 
-  it("turns both buttons off while the cover is being saved", async () => {
+  it("sends one cropped file on Save", async () => {
+    const { wrapper, pick } = await openPanel();
+    await pick(fileOf({ type: "image/jpeg" }));
+    await ready();
+    button("picture-save")!.click();
+    await vi.waitFor(() => expect(wrapper.emitted("pick")).toHaveLength(1));
+    const sent = wrapper.emitted("pick")![0]![0] as File;
+    expect([sent.name, sent.type]).toEqual(["cover", "image/webp"]);
+    await vi.waitFor(() => expect(editorShown()).toBe(false));
+  });
+
+  it("sends the picture itself with Use as it is", async () => {
+    const { wrapper, pick } = await openPanel();
+    const file = fileOf({ type: "image/png" });
+    await pick(file);
+    await ready();
+    button("picture-as-is")!.click();
+    await vi.waitFor(() => expect(wrapper.emitted("pick")).toEqual([[file]]));
+  });
+
+  it("says so for a picture that can't be opened", async () => {
+    open.mockRejectedValueOnce(new Error("damaged"));
+    const { wrapper, pick } = await openPanel();
+    await pick(fileOf({ type: "image/png" }));
+    await vi.waitFor(() => expect(button("picture-failure")?.textContent)
+      .toContain("This picture can't be opened. It may be damaged: choose another one."));
+    expect(button("picture-save")?.disabled).toBe(true);
+    expect(button("picture-as-is")?.disabled).toBe(true);
+    expect(wrapper.emitted("pick")).toBeUndefined();
+  });
+
+  it("never opens the editor for a file of another type", async () => {
+    const { wrapper, pick } = await openPanel();
+    await pick(fileOf({ type: "image/svg+xml" }));
+    await vi.waitFor(() => expect(wrapper.get("[data-testid=cover-error]").text())
+      .toBe("This file type is not allowed. Choose a PNG, JPEG or WebP image."));
+    expect(editorShown()).toBe(false);
+    expect(wrapper.emitted("pick")).toBeUndefined();
+  });
+
+  it("sends a moving WebP as it is, without the editor", async () => {
+    const { wrapper, pick } = await openPanel();
+    const moving = new File(["RIFF\0\0\0\0WEBPVP8X\n\0\0\0", new Uint8Array([2, 0, 0, 0])], "cover", { type: "image/webp" });
+    await pick(moving);
+    await vi.waitFor(() => expect(wrapper.emitted("pick")).toEqual([[moving]]));
+    expect(editorShown()).toBe(false);
+  });
+
+  it("loads the current cover into the editor on Edit", async () => {
+    const load = vi.fn(async () => new Response(new Blob(["cover"], { type: "image/png" }), { headers: { "content-type": "image/png" } }));
+    vi.stubGlobal("fetch", load);
+    const { wrapper } = await openPanel({ coverUrl: "/files/covers/a.png" });
+    await wrapper.get("[data-testid=cover-edit]").trigger("click");
+    await ready();
+    expect(load).toHaveBeenCalledWith("/files/covers/a.png");
+    const [file] = open.mock.calls.at(-1) as unknown as [File];
+    expect([file.name, file.type]).toEqual(["a.png", "image/png"]);
+    expect(wrapper.emitted("pick")).toBeUndefined();
+  });
+
+  it("says when the current cover can't be loaded", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 404 })));
+    const { wrapper } = await openPanel({ coverUrl: "/files/covers/a.png" });
+    await wrapper.get("[data-testid=cover-edit]").trigger("click");
+    await vi.waitFor(() => expect(wrapper.get("[data-testid=cover-error]").text())
+      .toBe("The cover couldn't be loaded. Check your connection and try again."));
+    expect(editorShown()).toBe(false);
+  });
+
+  it("turns every button off while the cover is being saved", async () => {
     const { wrapper } = await openPanel({ coverUrl: "/files/covers/a.png", saving: "remove" });
     const buttons = wrapper.findAll("button");
-    expect(buttons.map((button) => button.text())).toEqual(["Replace", "Remove"]);
-    for (const button of buttons) expect(button.attributes("disabled")).toBeDefined();
+    expect(buttons.map((one) => one.text())).toEqual(["Replace", "Edit", "Remove"]);
+    for (const one of buttons) expect(one.attributes("disabled")).toBeDefined();
+  });
+
+  it("has no buttons when read-only", async () => {
+    const { wrapper } = await openPanel({ coverUrl: "/files/covers/a.png", readOnly: true });
+    expect(wrapper.findAll("button")).toEqual([]);
   });
 });
