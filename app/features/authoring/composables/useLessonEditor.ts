@@ -42,6 +42,10 @@ export function useLessonEditor(options: LessonEditorOptions) {
   const liveLesson = ref<LessonView | null>(null);
   /** Why this lesson can't be shown at all (not yours, or gone). */
   const blocked = ref<string | null>(null);
+  /**
+   * A save, or a PDF change (attach or remove), is on its way. Only one runs at a time: both send the version this page
+   * holds, so the second would get a 409 for the page's own change.
+   */
   const saving = ref(false);
   const uploading = ref(false);
   const form = reactive<LessonDetailsState>({ title: "", durationSeconds: 0, videoLink: "", description: "" });
@@ -140,7 +144,11 @@ export function useLessonEditor(options: LessonEditorOptions) {
   }
 
   async function saveLesson(details: LessonEditFormData) {
-    if (!lesson.value) return;
+    if (!lesson.value || saving.value) return;
+    if (uploading.value) {
+      toast.add({ title: "Wait for the PDF to finish, then save." });
+      return;
+    }
     const fields = lessonDetailsToRequest({ type: lesson.value.type, details });
     if (!fields) return;
     saving.value = true;
@@ -219,6 +227,11 @@ export function useLessonEditor(options: LessonEditorOptions) {
   }
 
   async function uploadPdf(file: File) {
+    // The buttons are off then, but a file window that was already open can still give a file.
+    if (saving.value || uploading.value) {
+      toast.add({ title: saving.value ? "Wait for the save to finish, then attach the PDF." : "Wait for the PDF to finish, then try again." });
+      return;
+    }
     if (!lesson.value || !checkUpload({ schema: lessonPdfFileSchema, file })) return;
     uploading.value = true;
     try {
@@ -232,7 +245,7 @@ export function useLessonEditor(options: LessonEditorOptions) {
   }
 
   async function removePdf() {
-    if (!lesson.value) return;
+    if (!lesson.value || saving.value || uploading.value) return;
     uploading.value = true;
     try {
       applyPdfChange(await useRpc().lesson.removePdf({ id: lessonId, expectedVersion: lesson.value.version }));

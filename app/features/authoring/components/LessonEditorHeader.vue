@@ -13,6 +13,8 @@ const props = defineProps<{
   title: string;
   unsaved: boolean;
   saving: boolean;
+  /** A PDF change is on its way: a save has to wait for it. */
+  saveDisabled: boolean;
   /** The settings are a column next to the text, not a dialog. */
   wide: boolean;
   settingsShown: boolean;
@@ -88,6 +90,7 @@ const emit = defineEmits<{ preview: []; toggleSettings: [] }>();
             label="Save"
             aria-label="Save lesson"
             :loading="props.saving"
+            :disabled="props.saveDisabled"
           />
         </UTooltip>
       </div>

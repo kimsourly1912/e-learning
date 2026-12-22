@@ -10,6 +10,8 @@ const props = defineProps<{
   lesson: LessonView;
   /** A PDF change is on its way. */
   uploading: boolean;
+  /** A save is on its way: a PDF change has to wait for it. */
+  pdfDisabled: boolean;
   /** What Import .md compares a file with. */
   current: ImportCurrent;
   /** The version the form was filled from: what a file with no version of its own is saved against. */
@@ -52,6 +54,7 @@ const emit = defineEmits<{
           :label="props.lesson.pdfUrl ? 'Replace PDF' : 'Attach PDF'"
           accept="application/pdf"
           :loading="props.uploading"
+          :disabled="props.pdfDisabled"
           @pick="emit('uploadPdf', $event)"
         />
         <UButton
@@ -59,7 +62,7 @@ const emit = defineEmits<{
           size="sm"
           variant="ghost"
           color="error"
-          :disabled="props.uploading"
+          :disabled="props.uploading || props.pdfDisabled"
           @click="emit('removePdf')"
         >
           Remove PDF
