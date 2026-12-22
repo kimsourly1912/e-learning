@@ -1,7 +1,7 @@
 import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { afterEach, describe, expect, it } from "vitest";
-import AdUnit from "~/features/ads/AdUnit.vue";
-import { openConsentChoices, watchConsentApplies } from "~/features/ads/consent";
+import AdUnit from "~/features/ads/components/AdUnit.vue";
+import { openConsentChoices, watchConsentApplies } from "~/features/ads/utils/consent";
 
 // The app's own runtime config, set the way the Worker's vars set it.
 function setAds(values: { adsenseClient: string; adsenseSlot: string }) {

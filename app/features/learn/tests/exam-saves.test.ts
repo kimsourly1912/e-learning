@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { QuizAnswer } from "#shared/contracts/quiz";
-import { createExamSaver } from "~/features/learn/exam-saves";
-import type { PositionAnswer } from "~/features/learn/exam-saves";
+import { createExamSaver } from "~/features/learn/utils/exam-saves";
+import type { PositionAnswer } from "~/features/learn/utils/exam-saves";
 
 const A: QuizAnswer = { type: "true_false", value: true };
 const B: QuizAnswer = { type: "true_false", value: false };

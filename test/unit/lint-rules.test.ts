@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 const ROOT = resolve(import.meta.dirname, "../..");
 const eslint = new ESLint({ cwd: ROOT });
 
-const RULES = ["no-restricted-syntax", "no-restricted-imports", "import/consistent-type-specifier-style"];
+const RULES = ["no-restricted-syntax", "no-restricted-imports", "import/consistent-type-specifier-style", "vue/max-lines-per-block"];
 
 interface Code {
   /** Decides which config blocks apply. The file need not exist. */
@@ -15,7 +15,7 @@ interface Code {
   source: string;
 }
 
-/** The errors of the four code rules only, each as `rule: message`. */
+/** The errors of the code and folder rules only, each as `rule: message`. */
 async function errorsOf(code: Code) {
   const { file, source } = code;
   const [result] = await eslint.lintText(source, { filePath: resolve(ROOT, file) });
@@ -85,5 +85,85 @@ describe("code rules as lint", { timeout: 60_000 }, () => {
 
   it.each(["scripts/x.ts", "test/unit/x.test.ts"])("allows ../ in %s, which Node runs without the aliases", async (file) => {
     expect(await errorsOf({ file, source: "import { a } from \"../a\";\nexport const b = a;" })).toEqual([]);
+  });
+});
+
+// app/AGENTS.md: route files are thin, and a feature is reached through its index.ts.
+describe("folder rules as lint", { timeout: 60_000 }, () => {
+  const route = "app/pages/x.vue";
+  // A route file on the list of pages not moved yet would be skipped, so these names are not on it.
+  const idRoute = "app/pages/courses/[courseId]/x.vue";
+
+  interface Page {
+    script?: string;
+    /** Lines inside <template>. */
+    lines?: number;
+  }
+
+  const page = (parts: Page) => {
+    const { script = "", lines = 1 } = parts;
+    const body = Array.from({ length: lines }, () => "  <div />").join("\n");
+    return `<script setup lang="ts">\n${script}\n</script>\n\n<template>\n${body}\n</template>\n`;
+  };
+
+  it.each([route, idRoute])("passes a thin route file, %s", async (file) => {
+    const script = [
+      'import XPage from "~/features/catalog/components/XPage.vue";',
+      'import { AuthCard } from "~/features/auth";',
+      'definePageMeta({ layout: "default" });',
+      'useSeoMeta({ title: "X" });',
+    ].join("\n");
+    expect(await errorsOf({ file, source: page({ script, lines: 25 }) })).toEqual([]);
+  });
+
+  it.each([route, idRoute])("refuses work in %s", async (file) => {
+    const cases = [
+      "const a = ref(1);",
+      "const rpc = useRpc();",
+      "function save() {}",
+      'import AuthCard from "~/features/auth/components/AuthCard.vue";',
+      'import { saveFile } from "~/features/certificates/utils/save-file";',
+      'import { manifest } from "~/features/lesson-format/utils/XPage.vue";',
+      'import { openDocument } from "~/features/documents/editor";',
+    ];
+    for (const script of cases) {
+      expect((await errorsOf({ file, source: page({ script }) })).join("\n"), script).toMatch(/app\/AGENTS\.md/);
+    }
+    expect((await errorsOf({ file, source: page({ lines: 26 }) })).join("\n")).toMatch(/^vue\/max-lines-per-block: /);
+  });
+
+  it("skips the pages not moved yet, [ and ] included", async () => {
+    const file = "app/pages/author/courses/[id]/lessons/[lessonId].vue";
+    expect(await errorsOf({ file, source: page({ script: "const a = ref(1);", lines: 26 }) })).toEqual([]);
+  });
+
+  it.each(["app/features/catalog/components/X.vue", "app/features/catalog/utils/x.ts"])(
+    "opens a feature's own files to %s, and other features only through their door",
+    async (file) => {
+      const wrap = (source: string) => (file.endsWith(".vue") ? vue(source) : source);
+      const allowed = [
+        'import { a } from "~/features/catalog/utils/links";',
+        'import { b } from "~/features/auth";',
+        'import { c } from "~/features/documents/editor";',
+      ];
+      for (const source of allowed) expect(await errorsOf({ file, source: wrap(source) }), source).toEqual([]);
+      const refused = 'import { saveFile } from "~/features/certificates/utils/save-file";';
+      expect((await errorsOf({ file, source: wrap(refused) })).join("\n")).toMatch(/^no-restricted-imports: .*app\/AGENTS\.md/s);
+    },
+  );
+
+  it.each(["app/utils/x.ts", "app/layouts/x.vue"])("refuses a deep feature import in %s", async (file) => {
+    const source = 'import { a } from "~/features/catalog/utils/links";';
+    const errors = await errorsOf({ file, source: file.endsWith(".vue") ? vue(source) : source });
+    expect(errors.join("\n")).toMatch(/^no-restricted-imports: .*app\/AGENTS\.md/s);
+  });
+
+  it.each(["app/pages/x.vue", "app/features/catalog/components/X.vue"])("keeps the code rules in %s", async (file) => {
+    const cases = [
+      { source: "export class A {}", says: "No classes" },
+      { source: "function f(a: string, b: string) {\n  return a + b;\n}", says: "One input per function" },
+      { source: 'import { a } from "../a";', says: "No ../ imports" },
+    ];
+    for (const { source, says } of cases) expect((await errorsOf({ file, source: vue(source) })).join("\n"), source).toContain(says);
   });
 });

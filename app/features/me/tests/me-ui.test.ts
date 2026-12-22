@@ -2,7 +2,7 @@ import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { flushPromises } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import SiteHeader from "~/components/SiteHeader.vue";
-import CourseCard from "~/features/catalog/CourseCard.vue";
+import CourseCard from "~/features/catalog/components/CourseCard.vue";
 import { setSignedIn, useSignedIn, useSignedInKnown } from "~/features/auth";
 import { ContinueLearning, CourseProgress } from "~/features/me";
 import type { MeSummaryView } from "#shared/contracts/me";

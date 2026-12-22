@@ -247,7 +247,7 @@ For agents and authors of new components (M17). Every block lives in one catalog
    the icon list in `nuxt.config.ts`.
 2. Add the tag to `SERVER_RULES` in `server/features/courses/markdown.rules.ts` (`{}` when the catalog says it all).
    `document-blocks.test.ts` fails until both sides name the same tags.
-3. Draw it on the lesson page (`app/features/documents/prose-components.ts`) and bump the tree format if the render
+3. Draw it on the lesson page (`app/features/documents/utils/prose-components.ts`) and bump the tree format if the render
    tree's shape changes (decision 0046).
 4. Add Markdown for it to `test/unit/visual-editor/block-fixtures.ts`. A component needs nothing else in the editor: its
    node, converter mapping, generic view and props form come from the catalog (a view of its own is only for what the

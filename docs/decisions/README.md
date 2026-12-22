@@ -72,4 +72,5 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0067](0067-many-authors-and-platform-admin.md) | Many authors: every course has an owner, authors apply, and the admin approves | Accepted |
 | [0069](0069-session-checks-by-risk.md) | Agent sessions check by risk; CI is the full check | Accepted |
 | [0070](0070-agent-docs-load-by-folder.md) | Agent docs load by folder and name their checks | Accepted |
+| [0071](0071-thin-pages-and-feature-folders.md) | Route files are thin, and the kind of file picks the folder in every app feature | Accepted |
 | [0072](0072-a-drafts-version-counts-every-edit.md) | A draft's version counts every edit, so a stale course file can't delete one | Accepted |

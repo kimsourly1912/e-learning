@@ -3,7 +3,7 @@ import { ORPCError } from "@orpc/client";
 import { flushPromises } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { MyApplication, MyApplicationView } from "#shared/contracts/author";
-import BecomeAuthor from "~/features/authors/BecomeAuthor.vue";
+import BecomeAuthor from "~/features/authors/components/BecomeAuthor.vue";
 
 const rpc = vi.hoisted(() => ({
   authorApplication: { mine: vi.fn(), submit: vi.fn(), withdraw: vi.fn() },
@@ -12,10 +12,10 @@ const rpc = vi.hoisted(() => ({
 vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));
 
 const turnstile = vi.hoisted(() => ({ token: { value: "token-1" as string | null }, failed: { value: false }, reset: vi.fn() }));
-vi.mock("~/features/auth/useTurnstile", () => ({ useTurnstile: () => turnstile }));
+vi.mock("~/features/auth/composables/useTurnstile", () => ({ useTurnstile: () => turnstile }));
 
 const getSession = vi.hoisted(() => vi.fn());
-vi.mock("~/features/auth/auth-client", () => ({ authClient: { getSession, useSession: () => ({ value: { data: null } }) } }));
+vi.mock("~/features/auth/utils/auth-client", () => ({ authClient: { getSession, useSession: () => ({ value: { data: null } }) } }));
 
 const confirm = vi.hoisted(() => vi.fn());
 vi.mock("~/utils/confirm", () => ({ useConfirm: () => confirm }));

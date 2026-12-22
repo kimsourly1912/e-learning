@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { COVER_MAX_BYTES, coverFileSchema, lessonPdfFileSchema } from "#shared/courses";
-import { uploadProblem } from "~/features/authoring/messages";
+import { uploadProblem } from "~/features/authoring/utils/messages";
 
 function fileOf(options: { bytes: number; type: string }) {
   const { bytes, type } = options;

@@ -17,7 +17,7 @@ const RAW_BLACK_WHITE = new RegExp(`^(?:${COLOR_UTILITY})-(?:black|white)(?:/\\d
 const ALLOWED_ARBITRARY = /^(?:grid-cols|grid-rows|top|bottom|left|right|start|end)-\[|^shadow-\[inset_3px_0_0_var\(--ui-secondary\)\]$/;
 const BANNED_LOOKS = /^(?:rounded(?:-(?:xs|sm|md|lg|xl|2xl|3xl|4xl))?|shadow(?:-(?:xs|sm|md|lg|xl|2xl))?|bg-gradient-.+|bg-linear-.+|font-(?:thin|extralight|light|bold|extrabold|black))$/;
 /** Raw black and white stay only where it is media (docs/design/ui-standard.md, Not allowed). */
-const BLACK_WHITE_FILES = new Set(["app/features/learn/VideoPlayer.vue"]);
+const BLACK_WHITE_FILES = new Set(["app/features/learn/components/VideoPlayer.vue"]);
 
 function listVueFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true, recursive: true })
@@ -130,6 +130,6 @@ const odd = list[0]; // script is not scanned: text-[11px]
       "border-red-600/50: raw palette colour, use a semantic token",
       "sm:p-[18px]: arbitrary value, use the scale or a token",
     ]);
-    expect(findUiViolations({ file: "app/features/learn/VideoPlayer.vue", source: '<div class="bg-black text-white" />' })).toEqual([]);
+    expect(findUiViolations({ file: "app/features/learn/components/VideoPlayer.vue", source: '<div class="bg-black text-white" />' })).toEqual([]);
   });
 });

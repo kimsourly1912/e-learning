@@ -4,7 +4,7 @@ import { UApp } from "#components";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h } from "vue";
 import type { CourseView } from "#shared/contracts/course";
-import CourseOutline from "~/features/authoring/CourseOutline.vue";
+import CourseOutline from "~/features/authoring/components/CourseOutline.vue";
 
 // Removing something asks in a UModal (ConfirmDialog through useConfirm), never with the browser's confirm box.
 // CourseOutline's "Remove lesson" stands for every caller: nothing is sent until the modal's own button is pressed.

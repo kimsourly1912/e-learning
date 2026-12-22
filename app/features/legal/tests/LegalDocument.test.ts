@@ -1,6 +1,6 @@
 import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { describe, expect, it } from "vitest";
-import LegalDocument from "~/features/legal/LegalDocument.vue";
+import LegalDocument from "~/features/legal/components/LegalDocument.vue";
 
 describe("LegalDocument", () => {
   it("says the text is being written until the owner has written it", async () => {

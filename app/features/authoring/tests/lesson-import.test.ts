@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { IGNORED_SLUG_NOTE, describeImport, hasSlugLine, importVersion, importedFields, isOlderFile, versionNote } from "~/features/authoring/lesson-import";
+import { IGNORED_SLUG_NOTE, describeImport, hasSlugLine, importVersion, importedFields, isOlderFile, versionNote } from "~/features/authoring/utils/lesson-import";
 
 const current = { title: "Reading", description: "Old text", durationSeconds: 90, savedDurationSeconds: 90, body: "## Hello\n" };
 

@@ -6,6 +6,7 @@ Updated 2026-12-22. [Archive through M11](history.md).
 
 - **Stack (M1):** AGENTS.md; D1 `DB`, R2 `BLOB`. Domains: production `learn.angder.app`, staging `staging.learn.angder.app`.
 - **Dev seed:** `pnpm dev:seed` (`server/dev/`, README).
+- **App folders (0071):** unmoved pages are `PAGES_TO_MOVE` in `eslint.config.mjs`.
 - **API (M2):** oRPC contract in `shared/contracts/` (one policy per procedure), router `server/orpc/router.ts` at
   `/rpc`. Policy runs before input validation; no policy = 403, unknown = 500. Policies `anyone`, `signedIn`,
   `verifiedLearner`, `author`, `admin` (`server/auth/policies.ts`). Only public reads are GET (decision 0023). Bodies capped
@@ -126,8 +127,7 @@ Rules and traps:
 - `pnpm-workspace.yaml` overrides `tar` to 8.1.6 (remove once upstream moves). pnpm 12 refuses packages released
   less than a day ago; don't add `minimumReleaseAgeExclude` entries.
 - `profiles.certificate_name` has only a length check in SQL; `certificates.full_name` has the Latin rule.
-- e2e helpers write the local D1 file with their own short SQLite transaction (`test/e2e/author-helpers.ts`). A Worker
-  write inside it can fail with 500 `SQLITE_BUSY`: rare, CI's retry covers it.
+- e2e helpers (`test/e2e/author-helpers.ts`) write local D1 directly: a rare `SQLITE_BUSY` is covered by CI's retry.
 - e2e specs import `test` from `test/e2e/fixtures.ts`.
 - Accepted: a double quiz submit saves two tries.
 - Not in CI: Google, email, YouTube.

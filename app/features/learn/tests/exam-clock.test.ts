@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clockOffset, formatClock, secondsLeft } from "~/features/learn/exam-clock";
+import { clockOffset, formatClock, secondsLeft } from "~/features/learn/utils/exam-clock";
 
 describe("exam countdown", () => {
   it("counts down on the server's clock, whatever the device clock says", () => {
