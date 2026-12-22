@@ -69,6 +69,19 @@ Pictures in a .zip, in JSON or sent with an API key are stored as they come, a p
 ([decision 0076](decisions/0076-pictures-made-small-in-the-browser.md)). Today only the owner's own courses use course files,
 and the docs tell authors to remove it. Decide before other authors can apply (M28).
 
+### M25 part A: the lesson editor (please answer before part B)
+
+1. **Thumbnails after an in-app link.** A page keeps the CSP it was loaded with. The course outline opens the lesson editor
+   without a page load, so YouTube thumbnails stay blocked until a reload. Recommendation: make that one link in
+   `CourseOutline.vue` a full page load, once author-save-fixes has merged. The cost is a slower open, and the link's
+   `state` (lesson type, course update) is lost, so the page must do without it. Until then part B draws the play box
+   when the thumbnail doesn't load.
+2. **Is the caption line in the editor editable?** The plan says the title shows as a caption there, not whether an author
+   can type it. Today no field sets a title. Recommendation: editable, at most 300 characters on one line, as the catalog
+   checks it. A Pexels photo's title is its credit, which an author could then change.
+3. **Turn into, more than one line into a heading** (a list of three, a callout with two paragraphs): refused, because
+   joining lines would change the text. Alternative: every line becomes a heading.
+
 ## Answered
 
 ### May a row go above a table's header? (answered 2026-12-22, M24 part A)

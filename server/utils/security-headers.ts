@@ -39,6 +39,8 @@ export interface HtmlCspOptions {
    * Vimeo player frame on click, and shows a YouTube thumbnail. No player script: the embed is a plain iframe.
    */
   lessonPage?: boolean;
+  /** The author's lesson editor (M25): shows a video block's YouTube thumbnail. Images only: no player frame or script. */
+  lessonEditor?: boolean;
 }
 
 const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
@@ -58,15 +60,15 @@ export { TURNSTILE_PAGES } from "#shared/utils/turnstile-pages";
  * The strict default CSP for pages (decision 0011). Inline scripts are allowed only by their exact
  * hash, so an injected script never runs. Inline styles are allowed: Nuxt UI sets them, and styles
  * cannot run code. Lesson player pages (M8) also allow the YouTube and Vimeo players, and public document lesson pages
- * (M16) their frames and YouTube thumbnails. Ad pages use adPageCsp()
+ * (M16) their frames and YouTube thumbnails; the lesson editor (M25) only the thumbnails. Ad pages use adPageCsp()
  * instead (decision 0037). No upgrade-insecure-requests: HSTS covers https, and it would break local http.
  */
 export function htmlCsp(options: HtmlCspOptions) {
-  const { scriptHashes, turnstile = false, player = false, lessonPage = false } = options;
+  const { scriptHashes, turnstile = false, player = false, lessonPage = false, lessonEditor = false } = options;
   const videos = player || lessonPage;
   const extra = [...(turnstile ? [TURNSTILE_ORIGIN] : []), ...(player ? [YOUTUBE_SCRIPT_ORIGIN] : [])];
   const frames = [...(turnstile ? [TURNSTILE_ORIGIN] : []), ...(videos ? PLAYER_FRAME_ORIGINS : [])];
-  const images = ["'self'", "data:", ...(videos ? VIDEO_THUMBNAIL_ORIGINS : [])];
+  const images = ["'self'", "data:", ...(videos || lessonEditor ? VIDEO_THUMBNAIL_ORIGINS : [])];
   const scriptSources = ["'self'", ...extra, ...scriptHashes.map((hash) => `'${hash}'`)].join(" ");
   return [
     "default-src 'self'",

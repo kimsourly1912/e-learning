@@ -620,19 +620,26 @@ lesson page's own styles, no serif headings. Desktop first.
 
 ### M25. A writing surface like Claude Docs
 
-Goal: the editor page looks like the lesson page, with tools that show where you point. Decision 0065 (to write).
-Branch `m25-editor-surface`, one pull request. The owner's decisions are in [M24](#m24-code-diagrams-and-tables-like-claude-docs).
+Goal: the editor page looks like the lesson page, with tools that show where you point. Decision
+[0065](decisions/0065-editor-page-like-the-lesson.md). Branch `m25-editor-surface`, one pull request: part A, then part B.
+The owner's decisions are in [M24](#m24-code-diagrams-and-tables-like-claude-docs). Desktop first. lesson/v1 gets no new
+syntax and no migration.
 
-- **Scope (part A, rules and commands):** Turn into commands, their targets read from the catalog (text, headings, lists,
-  quote, the four callouts), refused where the schema forbids it (a table cell); a YouTube or Vimeo link pasted on an
-  empty line becomes a video block (`parseVideoLink`); YouTube thumbnails allowed by the editor page's CSP; the image
-  title as a caption on the lesson page.
-- **Scope (part B, the page):** a floating toolbar at the bottom; a + button beside the grip; the Turn into menu;
+- **Scope (part A, rules and commands; no new editor views):** Turn into as commands, with targets read from the catalog
+  (text, headings 2 to 4, the three lists, quote, the four callouts), refused where the schema or Markdown can't hold the
+  result, and the list of allowed targets for a block; a YouTube or Vimeo link pasted alone on an empty top-level line
+  becomes a video block; the image title as a caption on the lesson page; YouTube thumbnails allowed by the editor page's
+  CSP, and by no other page's.
+- **Scope (part B, the page):** a floating toolbar pill at the bottom; a + button beside the grip; the Turn into menu;
   callouts, tabs, steps, collapsible, prompt, code group and video drawn with the lesson's styles and M24's block bar;
-  the video thumbnail; the caption in the editor; no box around the writing area; the lesson's typography.
-- **Tests:** each Turn into round-trips and a refused one changes nothing; the CSP test names the editor page; a caption
-  shows and a missing title shows nothing; e2e for the toolbar, the + button and Turn into.
-- **Done when:** the editor page looks like the lesson page, and `pnpm check` and CI pass.
+  the video thumbnail; the caption line under a picture in the editor; no box around the writing area; the lesson's
+  typography; docs/current-state.md.
+- **Tests (part A):** each Turn into round-trips and a refused one changes nothing; the targets per block; the pasted link
+  in each place; the caption, and none without a title; the CSP test names the editor page and refuses thumbnails
+  elsewhere (proven by removing the guard).
+- **Tests (part B):** component tests per view; e2e for the toolbar, the + button and Turn into.
+- **Done when:** the editor page looks like the lesson page, the checks of
+  [0069](decisions/0069-session-checks-by-risk.md) pass, and CI is green.
 - **Depends on:** M24.
 
 ### M26. Approve first, then upload

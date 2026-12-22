@@ -8,6 +8,8 @@ import { BlockMovesExtension } from "./block-moves";
 import { BlockProblemsExtension } from "./block-problems";
 import { CodeColorsExtension } from "./code-colors";
 import { comarkToTiptap } from "./comark-to-tiptap";
+import { PasteVideoExtension } from "./paste-video";
+import { TurnIntoExtension } from "./turn-into";
 
 // How the editor behaves while the author types (M17), apart from its schema: Markdown shortcuts and pasted Markdown.
 // Plain TipTap and ProseMirror, no Vue. Typing `## `, `- `, `1. `, `> `, `---` and a fence of three backticks comes from
@@ -93,8 +95,10 @@ export function editorBehaviour(options: PasteMarkdownOptions): AnyExtension[] {
     TrailingNode,
     ListKeymap,
     CalloutShortcuts,
+    PasteVideoExtension,
     pasteMarkdown(options),
     BlockMovesExtension,
+    TurnIntoExtension,
     BlockProblemsExtension,
     CodeColorsExtension,
   ];

@@ -125,6 +125,14 @@ describe("htmlCsp on public document lesson pages (M16, ads off)", () => {
   });
 });
 
+describe("htmlCsp on the author's lesson editor (M25)", () => {
+  it("adds YouTube thumbnails to the images and nothing else", () => {
+    const strict = htmlCsp({ scriptHashes: ["sha256-abc"] });
+    expect(htmlCsp({ scriptHashes: ["sha256-abc"], lessonEditor: true })).toBe(strict.replace("img-src 'self' data:", "img-src 'self' data: https://i.ytimg.com"));
+    expect(strict).toContain("frame-src 'none'");
+  });
+});
+
 describe("adPageCsp", () => {
   it("runs scripts only by this response's nonce and what they load, as AdSense requires", () => {
     const csp = adPageCsp({ nonce: "abc123" });

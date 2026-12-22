@@ -216,6 +216,10 @@ problems. The other blocks keep their frames until M25.
   names the wrong line (`check-diagram.ts`) while the last good drawing stays. Starters for a flowchart, a sequence and
   an ERD go in drawn.
 
+**M25 ([decision 0065](decisions/0065-editor-page-like-the-lesson.md)), part A:** Turn into (`turn-into.ts`: the `turnInto`
+command and `turnIntoTargets`, with the catalog's text, list and callout blocks as targets), a pasted video link
+(`paste-video.ts`), and the image title as a caption on the lesson page (`LessonImage.vue`).
+
 Decided (owner, Dec 16): a Markdown source editor with a live preview, not UEditor's visual Markdown mode.
 
 **Why (checked in @nuxt/ui 4.13.1):** `UEditor` with `content-type="markdown"` reads and writes Markdown through `@tiptap/markdown`, which uses the `marked` parser, not Comark. It has no idea what `::tip` or `::tabs` are. Each component would need its own TipTap node plus a Markdown tokenizer and writer, and anything it doesn't know is lost on save. A source editor can't lose anything.

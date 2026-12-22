@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   courseHref,
   examPath,
+  isLessonEditorPage,
   isPublicLessonPage,
   lessonHref,
   parseCoursePath,
   parseExamPath,
+  parseLessonEditorPath,
   parsePlayerLessonPath,
   parsePublicLessonPath,
   playerLessonPath,
@@ -60,5 +62,25 @@ describe("lesson addresses (decision 0054)", () => {
     expect(isPublicLessonPage(publicLessonPath({ courseId: COURSE, lessonId: LESSON }))).toBe(true);
     expect(isPublicLessonPage(courseHref(COURSE))).toBe(false);
     expect(isPublicLessonPage(`${publicLessonPath({ courseId: COURSE, lessonId: LESSON })}/x`)).toBe(false);
+  });
+
+  it("know the author's lesson editor, only with well-formed ids, for the CSP", () => {
+    const editor = `/author/courses/${COURSE}/lessons/${LESSON}`;
+    expect(parseLessonEditorPath(`${editor.replace(LESSON, LESSON.toUpperCase())}?x=1#top`)).toEqual({ courseId: COURSE, lessonId: LESSON });
+    expect(isLessonEditorPage(editor)).toBe(true);
+    for (const path of [
+      "/author",
+      `/author/courses/${COURSE}`,
+      `/author/courses/${COURSE}/lessons`,
+      `/author/courses/${COURSE}/exam`,
+      `/author/courses/${COURSE}/lessons/${LESSON}/x`,
+      `/author/courses/sql/lessons/${LESSON}`,
+      `/author/courses/${COURSE}/lessons/joins`,
+      `/x${editor}`,
+      publicLessonPath({ courseId: COURSE, lessonId: LESSON }),
+      playerLessonPath({ courseId: COURSE, lessonId: LESSON }),
+    ]) {
+      expect(isLessonEditorPage(path), path).toBe(false);
+    }
   });
 });
