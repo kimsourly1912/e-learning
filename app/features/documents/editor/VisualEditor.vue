@@ -307,18 +307,7 @@ const EDITOR_UI = {
 
 /** Room the sticky page header and the floating toolbar take: the line with the cursor is never scrolled under either. */
 const CLEARANCE = { top: 80, right: 0, bottom: 64, left: 0 };
-const CURSOR_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown"]);
-const editorProps = {
-  scrollMargin: CLEARANCE,
-  scrollThreshold: CLEARANCE,
-  handleDOMEvents: {
-    // The browser moves the cursor itself and knows nothing of the toolbar over the page.
-    keyup: (view: EditorView, event: KeyboardEvent) => {
-      if (CURSOR_KEYS.has(event.key)) view.dispatch(view.state.tr.scrollIntoView());
-      return false;
-    },
-  },
-};
+const editorProps = { scrollMargin: CLEARANCE, scrollThreshold: CLEARANCE };
 
 /** What the cursor's empty line says: an empty heading says which one it is, as nothing else shows it. */
 function emptyLineHint(options: { node: ProseMirrorNode }) {

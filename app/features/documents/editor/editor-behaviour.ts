@@ -12,7 +12,8 @@ import { PasteVideoExtension } from "./paste-video";
 import { TabbedBlocksExtension } from "./tabbed-blocks";
 import { TurnIntoExtension } from "./turn-into";
 
-// How the editor behaves while the author types (M17), apart from its schema: Markdown shortcuts and pasted Markdown.
+// How the editor behaves while the author types (M17), apart from its schema: Markdown shortcuts, pasted Markdown and
+// scrolling after a cursor key.
 // Plain TipTap and ProseMirror, no Vue. Typing `## `, `- `, `1. `, `> `, `---` and a fence of three backticks comes from
 // the node extensions' own input rules; here is only what they don't have: `::tip ` and the other callouts.
 
@@ -26,6 +27,38 @@ const CalloutShortcuts = Extension.create({
       const type = this.editor.schema.nodes[name];
       return type ? [wrappingInputRule({ find: new RegExp(`^::${name}\\s$`), type })] : [];
     });
+  },
+});
+
+const CURSOR_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown"]);
+
+/**
+ * Keeps a cursor moved from the keyboard clear of the floating toolbar (the view's `scrollMargin`). The browser moves it
+ * and knows nothing of the toolbar, and ProseMirror reads the new place only later (`selectionchange`): so the scroll is
+ * asked for when that selection arrives, never on the key itself, which still sees the old place.
+ */
+const KeyboardScroll = Extension.create({
+  name: "keyboardScroll",
+  addProseMirrorPlugins() {
+    let byKey = false;
+    return [
+      new Plugin({
+        props: {
+          handleDOMEvents: {
+            keydown: (_view, event) => {
+              byKey = CURSOR_KEYS.has(event.key);
+              return false;
+            },
+            mousedown: () => {
+              byKey = false;
+              return false;
+            },
+          },
+        },
+        appendTransaction: (transactions, _oldState, newState) =>
+          byKey && transactions.some((tr) => tr.selectionSet && !tr.docChanged) ? newState.tr.scrollIntoView() : null,
+      }),
+    ];
   },
 });
 
@@ -95,6 +128,7 @@ export function editorBehaviour(options: PasteMarkdownOptions): AnyExtension[] {
     Gapcursor,
     TrailingNode,
     ListKeymap,
+    KeyboardScroll,
     CalloutShortcuts,
     PasteVideoExtension,
     pasteMarkdown(options),
