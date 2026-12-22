@@ -13,6 +13,7 @@ import type { AuthorContext } from "#server/features/courses/courses.types";
 import { createLesson } from "#server/features/courses/lessons.service";
 import { createQuestion } from "#server/features/courses/questions.service";
 import { createSection } from "#server/features/courses/sections.service";
+import { pictureBytes } from "./pictures";
 
 export const NOW = Date.parse("2026-12-11T00:00:00Z");
 
@@ -54,8 +55,8 @@ export async function buildCourse(options: BuildCourseOptions) {
   return { courseId: course.id, sectionId: section.id, videoId: video.id, documentId: document.id };
 }
 
-/** Bytes that start like a real PNG, JPEG or PDF file. */
-export const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3]);
+/** A real 3 x 2 PNG, and bytes that start like a PDF. */
+export const PNG_BYTES = pictureBytes();
 export const PDF_BYTES = new TextEncoder().encode("%PDF-1.7\n%test\n");
 
 interface FileOfOptions {

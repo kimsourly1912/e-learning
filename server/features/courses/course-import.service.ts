@@ -54,8 +54,8 @@ import { findCourseUpdate, markUpdateFileVersionStatement, setCourseUpdateDetail
 import { findCourse, insertCourseStatement, markDraftFileVersionStatement, replaceDraftCourseStatement } from "./courses.repository";
 import type { AuthorContext } from "./courses.types";
 import { lessonFileKeys } from "./document.rules";
-import { fileKey, fileUrl, sniffImage } from "./files.rules";
-import type { FileKind } from "./files.rules";
+import { fileKey, fileUrl, readPicture } from "./files.rules";
+import type { FileKind, PictureKind } from "./files.rules";
 import { r2DeleteSteps } from "./files.service";
 import { deleteLessonsOfCourseStatement, insertLessonStatement, listLessonFilesOfCourse, listLiveLessonSummaries } from "./lessons.repository";
 import { publishProblems } from "./publish.rules";
@@ -159,20 +159,21 @@ function lessonProblem(options: { problem: LessonFileProblem; file: string; wher
 
 /** Caches each package image's check: its kind, or the problem (reported once per image). */
 interface ImageChecks {
-  check: (path: string) => FileKind | null;
+  check: (path: string) => PictureKind | null;
   problems: CourseFileProblem[];
 }
 
 function imageChecks(files: PackageFiles): ImageChecks {
-  const results = new Map<string, FileKind | null>();
+  const results = new Map<string, PictureKind | null>();
   const problems: CourseFileProblem[] = [];
   function check(path: string) {
     if (results.has(path)) return results.get(path) ?? null;
     const bytes = files.get(path)!;
-    const kind = bytes.byteLength <= COURSE_FILE_LIMITS.imageBytes ? sniffImage(bytes) : null;
+    const read = bytes.byteLength <= COURSE_FILE_LIMITS.imageBytes ? readPicture(bytes) : "too_large";
+    const kind = typeof read === "string" ? null : read;
     if (!kind) {
-      const why = bytes.byteLength > COURSE_FILE_LIMITS.imageBytes ? `is ${sizeWords(bytes.byteLength)}` : "isn't a PNG, JPEG or WebP image";
-      problems.push({ code: "IMAGE_INVALID", file: path, message: `${path} ${why}. Use a PNG, JPEG or WebP image up to ${COURSE_LIMIT_WORDS.image}.` });
+      const why = read === "too_large" ? `is ${sizeWords(bytes.byteLength)}` : read === "too_many_pixels" ? "has too many pixels" : "isn't a PNG, JPEG or WebP image";
+      problems.push({ code: "IMAGE_INVALID", file: path, message: `${path} ${why}. Use a PNG, JPEG or WebP image up to ${COURSE_LIMIT_WORDS.image}, at most ${COURSE_LIMIT_WORDS.imagePixels}.` });
     }
     results.set(path, kind);
     return kind;

@@ -12,6 +12,7 @@ import {
 } from "#shared/courses";
 import { LESSON_FORMAT_CHECK_MAX_BYTES, LESSON_MINUTES_MAX, LESSON_PROBLEM_CODES, LESSON_PROBLEM_FIXES } from "#shared/documents/lesson-file";
 import type { LessonProblemCode } from "#shared/documents/lesson-file";
+import { PICTURE_PIXELS_MAX, PICTURE_SIDE_MAX } from "#shared/pictures";
 import { EXAM_QUESTIONS_PER_TRY_MAX, EXAM_QUESTIONS_PER_TRY_MIN, questionExplanationSchema, questionInputSchema } from "#shared/questions";
 import type { QuestionInput } from "#shared/questions";
 import { QUIZ_QUESTIONS_MAX } from "#shared/quizzes";
@@ -54,6 +55,9 @@ export const COURSE_FILE_LIMITS = {
   lessonFileBytes: LESSON_FORMAT_CHECK_MAX_BYTES,
   /** One image (cover or lesson image): today's upload limit. */
   imageBytes: LESSON_IMAGE_MAX_BYTES,
+  /** Pixels of one image: on a side, and in all (decision 0076). */
+  imageSide: PICTURE_SIDE_MAX,
+  imagePixels: PICTURE_PIXELS_MAX,
   /** Different images used (the cover included). */
   images: 100,
   /** Each lesson stores its own copy of an image it shows, so a shared image counts once per lesson (the cover once). */
@@ -189,7 +193,7 @@ export const COURSE_FILE_PROBLEM_CODES = [
   "FIELD_INVALID",
   /** A path in course.json or a lesson file names a file that isn't in the package. */
   "FILE_MISSING",
-  /** An image that isn't a PNG, JPEG or WebP (by its bytes) or is over the image size limit. */
+  /** An image that isn't a PNG, JPEG or WebP (by its bytes), or is over the image size or pixel limit. */
   "IMAGE_INVALID",
   /** One of COURSE_FILE_LIMITS is passed. */
   "LIMIT_EXCEEDED",
@@ -206,6 +210,7 @@ export type CourseProblemCode = CourseFileProblemCode | LessonProblemCode;
 const MB = 1024 * 1024;
 const megabytes = (bytes: number) => `${Math.round(bytes / MB)} MB`;
 const kilobytes = (bytes: number) => `${Math.round(bytes / 1024)} KB`;
+const IMAGE_PIXEL_WORDS = `${PICTURE_SIDE_MAX.toLocaleString("en-US")} pixels on a side and ${PICTURE_PIXELS_MAX / 1_000_000} million in all`;
 
 /**
  * How to fix each course code, one sentence an author or an AI agent can act on. Published in the manifest, llms.txt
@@ -221,7 +226,7 @@ export const COURSE_PROBLEM_FIXES: Record<CourseFileProblemCode, string> = {
   FIELD_MISSING: "Add the required field the message names.",
   FIELD_INVALID: "Give the field a value that fits its rule in the manifest (the message says the rule).",
   FILE_MISSING: "Add the file at that path, or fix the path: paths start at the folder holding course.json; a lesson file's images are relative to the lesson file (../images/a.png).",
-  IMAGE_INVALID: `Use a PNG, JPEG or WebP image up to ${megabytes(IMAGE_MAX_BYTES)}.`,
+  IMAGE_INVALID: `Use a PNG, JPEG or WebP image up to ${megabytes(IMAGE_MAX_BYTES)}, at most ${IMAGE_PIXEL_WORDS}.`,
   LIMIT_EXCEEDED: "Split the course or make the part smaller: the message names the limit.",
 };
 
@@ -555,6 +560,7 @@ export function sizeWords(bytes: number) {
 export const COURSE_LIMIT_WORDS = {
   lessonFile: kilobytes(COURSE_FILE_LIMITS.lessonFileBytes),
   image: megabytes(IMAGE_MAX_BYTES),
+  imagePixels: IMAGE_PIXEL_WORDS,
   package: megabytes(COURSE_FILE_LIMITS.packageBytes),
   unpacked: megabytes(COURSE_FILE_LIMITS.unpackedBytes),
   manifest: kilobytes(COURSE_FILE_LIMITS.manifestBytes),

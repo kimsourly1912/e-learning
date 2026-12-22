@@ -159,6 +159,14 @@ Three more checks:
 2. A person who is new to APIs follows `/docs` without help.
 3. Read one docs page with a screen reader.
 
+## Picture staging check (the owner)
+
+For decision [0076](decisions/0076-pictures-made-small-in-the-browser.md).
+
+1. Add a new picture in the middle of a published lesson and save.
+2. Open the lesson as a reader with the browser's network set to Slow 3G. The text under the picture doesn't move when the
+   picture arrives. A picture uploaded before this change may still move it.
+
 ## Test layers
 
 | Layer | Where | What it covers | From |

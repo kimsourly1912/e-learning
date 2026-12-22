@@ -9,6 +9,7 @@ import {
   COURSE_FILE_PROBLEM_CODES,
   COURSE_FORMAT,
   COURSE_FORMAT_CHECK_PATH,
+  COURSE_LIMIT_WORDS,
   COURSE_MANIFEST_NAME,
   COURSE_PROBLEM_FIXES,
   courseManifestSchema,
@@ -89,6 +90,7 @@ function manifest(options: { siteUrl: string; limits: CheckLimits }) {
       manifest: served(siteUrl, LESSON_MANIFEST),
       minutes: "Required in a course file (optional in a lesson file on its own).",
       images: "A lesson file may show an image from the course file by a path relative to itself (![What it shows](../images/a.png)). The import uploads it for that lesson. A lesson file on its own still can't carry images (IMAGE_NOT_UPLOADED).",
+      imageAdvice: PICTURE_ADVICE,
       ignoredFields: "version and slug lines are ignored: an import makes a new lesson.",
     },
     limits: COURSE_FILE_LIMITS,
@@ -96,6 +98,9 @@ function manifest(options: { siteUrl: string; limits: CheckLimits }) {
     lessonProblems: `A problem in a lesson file uses the lesson format's codes and fixes: ${served(siteUrl, LESSON_MANIFEST)}`,
   };
 }
+
+/** Advice, not a check (decision 0076): these pictures never pass a browser, which makes the editor's ones small. */
+export const PICTURE_ADVICE = "Save pictures as WebP, at most 1,600 pixels wide, under 300 KB, and without location data (a phone photo holds the place it was taken): the site stores them as they are, and readers can download them.";
 
 /** An example quiz question of every type, as course.json holds them. */
 export const EXAMPLE_QUIZ = [
@@ -209,7 +214,9 @@ To write a whole course, make a course file: a .zip of one folder with \`${COURS
 4. Give the .zip to the author to import, or import it yourself with the author's API key:
    ${url(COURSE_API_SKILL_FILE)}.
 
-Limits: ${COURSE_FILE_LIMITS.sections} sections, ${COURSE_FILE_LIMITS.lessons} lessons, ${COURSE_FILE_LIMITS.questions.toLocaleString("en-US")} questions (${COURSE_FILE_LIMITS.questionsPerQuiz} per quiz), ${COURSE_FILE_LIMITS.images} images of up to 2 MB, a 10 MB zip.
+Limits: ${COURSE_FILE_LIMITS.sections} sections, ${COURSE_FILE_LIMITS.lessons} lessons, ${COURSE_FILE_LIMITS.questions.toLocaleString("en-US")} questions (${COURSE_FILE_LIMITS.questionsPerQuiz} per quiz), ${COURSE_FILE_LIMITS.images} images of up to ${COURSE_LIMIT_WORDS.image} (${COURSE_LIMIT_WORDS.imagePixels}), a 10 MB zip.
+
+${PICTURE_ADVICE}
 
 Course problem codes:
 

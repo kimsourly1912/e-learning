@@ -42,6 +42,7 @@
     "manifest": "https://learn.angder.app/lesson-format/v1.json",
     "minutes": "Required in a course file (optional in a lesson file on its own).",
     "images": "A lesson file may show an image from the course file by a path relative to itself (![What it shows](../images/a.png)). The import uploads it for that lesson. A lesson file on its own still can't carry images (IMAGE_NOT_UPLOADED).",
+    "imageAdvice": "Save pictures as WebP, at most 1,600 pixels wide, under 300 KB, and without location data (a phone photo holds the place it was taken): the site stores them as they are, and readers can download them.",
     "ignoredFields": "version and slug lines are ignored: an import makes a new lesson."
   },
   "limits": {
@@ -53,6 +54,8 @@
     "lessons": 200,
     "lessonFileBytes": 262144,
     "imageBytes": 2097152,
+    "imageSide": 12000,
+    "imagePixels": 50000000,
     "images": 100,
     "imageUses": 300,
     "questionsPerQuiz": 100,
@@ -100,7 +103,7 @@
     },
     {
       "code": "IMAGE_INVALID",
-      "fix": "Use a PNG, JPEG or WebP image up to 2 MB."
+      "fix": "Use a PNG, JPEG or WebP image up to 2 MB, at most 12,000 pixels on a side and 50 million in all."
     },
     {
       "code": "LIMIT_EXCEEDED",

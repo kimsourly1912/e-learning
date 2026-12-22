@@ -130,8 +130,9 @@ describe("daily cleanup", () => {
     const cover = `covers/${course.courseId}/${newId()}.png`;
     const pdf = `lesson-pdfs/${course.documentId}/${newId()}.pdf`;
     const shown = `lesson-images/${course.documentId}/${newId()}.png`;
+    const shownWithSize = `lesson-images/${course.documentId}/${newId()}-1600x900.webp`;
     await db.update(courses).set({ coverKey: cover }).where(eq(courses.id, course.courseId));
-    await db.update(lessons).set({ pdfKey: pdf, documentBody: `![Shown](/files/${shown})\n` }).where(eq(lessons.id, course.documentId));
+    await db.update(lessons).set({ pdfKey: pdf, documentBody: `![Shown](/files/${shown})\n\n![Too](/files/${shownWithSize})\n` }).where(eq(lessons.id, course.documentId));
     // Removed after the learner finished it: a removed lesson still owns its files.
     await db.update(lessons).set({ removedAt: T0 }).where(eq(lessons.id, course.documentId));
 
@@ -139,6 +140,8 @@ describe("daily cleanup", () => {
       `covers/${course.courseId}/${newId()}.png`,
       `lesson-pdfs/${course.documentId}/${newId()}.pdf`,
       `lesson-images/${course.documentId}/${newId()}.webp`,
+      `lesson-images/${course.documentId}/${newId()}-1600x900.webp`,
+      `covers/${course.courseId}/${newId()}-1280x720.webp`,
       `lesson-images/${newId()}/${newId()}.png`,
       `covers/${newId()}/${newId()}.jpg`,
     ];
@@ -147,14 +150,14 @@ describe("daily cleanup", () => {
     const { store, files } = createMemoryFileStore({ pageSize: 2 });
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW - 7 * DAY);
-    for (const key of [cover, pdf, shown, foreign, ...orphans]) await store.put(key, new Uint8Array([1]), "image/png");
+    for (const key of [cover, pdf, shown, shownWithSize, foreign, ...orphans]) await store.put(key, new Uint8Array([1]), "image/png");
     vi.setSystemTime(NOW - 7 * DAY + 1);
     await store.put(young, new Uint8Array([1]), "image/png");
     vi.useRealTimers();
 
     const result = await runDailyCleanup({ db, files: store, now: NOW });
     expect(result.unsavedUploadsDeleted).toBe(orphans.length);
-    expect([...files.keys()].sort()).toEqual([cover, pdf, shown, foreign, young].sort());
+    expect([...files.keys()].sort()).toEqual([cover, pdf, shown, shownWithSize, foreign, young].sort());
   });
 
   it("runs the other steps when one fails, then fails so the job retries the day", async () => {

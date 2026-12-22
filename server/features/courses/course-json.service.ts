@@ -16,8 +16,11 @@ import type { FetchLink } from "./image-link.service";
 // one import whatever the AI sent. Nothing here decides if the course is good: paths, limits, lessons and questions are
 // the course file's own rules.
 
-/** What a PNG starts with: enough for the check to know a picture will be there, before its link is opened. */
-const PICTURE_TO_COME = new Uint8Array([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+/** The header of a 1 x 1 PNG (signature, IHDR): it passes the picture check until the picture's link is opened. */
+const PICTURE_TO_COME = new Uint8Array([
+  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+  0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0x1F, 0x15, 0xC4, 0x89,
+]);
 const PARALLEL_LINKS = 6;
 
 function readCourseJson(bytes: Uint8Array): CourseJson {
@@ -91,7 +94,7 @@ async function readPictures(options: { links: [path: string, url: string][]; fet
         pictures.set(path, bytes);
       } catch (error) {
         if (!isAppError(error)) throw error;
-        problems.push({ code: "IMAGE_INVALID", file: path, message: `${path}: ${error.message}. Use a public https link to a PNG, JPEG or WebP image up to ${COURSE_LIMIT_WORDS.image}.` });
+        problems.push({ code: "IMAGE_INVALID", file: path, message: `${path}: ${error.message}. Use a public https link to a PNG, JPEG or WebP image up to ${COURSE_LIMIT_WORDS.image}, at most ${COURSE_LIMIT_WORDS.imagePixels}.` });
       }
     }
   }

@@ -18,6 +18,7 @@ const MESSAGES: Record<string, string> = {
   COURSE_HAS_LEARNERS: "Learners have used this course, so it can't be deleted. Unpublish it instead.",
   LESSON_FIELDS_DONT_FIT: "That doesn't fit this lesson type.",
   FILE_TYPE_NOT_ALLOWED: "This file type is not allowed. Use PNG, JPEG or WebP images, or a PDF.",
+  IMAGE_TOO_MANY_PIXELS: "This picture has too many pixels. Use a smaller one.",
   IMAGE_LINK_NOT_ALLOWED: "This link can't be used. Use a public https:// link to a picture.",
   IMAGE_LINK_UNREACHABLE: "The picture couldn't be read from this link. The site may block it: save the picture, then upload it.",
   IMAGE_LINK_TOO_LARGE: "The picture at this link is over 2 MB. Use a smaller one.",

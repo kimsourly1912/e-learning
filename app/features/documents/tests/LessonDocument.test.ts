@@ -78,6 +78,17 @@ describe("LessonDocument: Markdown", () => {
     expect(await width("500")).toBeUndefined();
   });
 
+  it("keeps an image's place with the width and height of its address, and has none for an old address", async () => {
+    const id = "0190a3b2-1c2d-7e3f-8a4b-5c6d7e8f9a0b";
+    const image = async (src: string) => (await render({ document: tree(["img", { src, alt: "A", width: "60" }]) })).get("img");
+    const sized = await image(`/files/lesson-images/${id}/${id}-1600x900.webp`);
+    expect([sized.attributes("width"), sized.attributes("height"), sized.attributes("style")]).toEqual(["1600", "900", "width: 60%;"]);
+    // These keep the reader's side in charge: never wider than the text, the height always from the shape.
+    expect(sized.classes()).toEqual(expect.arrayContaining(["h-auto", "max-w-full"]));
+    const old = await image(`/files/lesson-images/${id}/${id}.webp`);
+    expect([old.attributes("width"), old.attributes("height"), old.attributes("style")]).toEqual([undefined, undefined, "width: 60%;"]);
+  });
+
   it("draws task list boxes read only", async () => {
     const wrapper = await render({ document: tree(
       ["ul", { class: "contains-task-list" }, ["li", { class: "task-list-item" }, ["input", { type: "checkbox", disabled: true, checked: true }], " done"], ["li", { class: "task-list-item" }, ["input", { type: "checkbox", disabled: true, checked: false }], " open"]],
