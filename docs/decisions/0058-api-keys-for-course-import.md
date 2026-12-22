@@ -3,6 +3,7 @@
 Accepted on 2026-12-19 (owner's decisions in the M22 plan). Builds on [0056](0056-course-file-v1-and-draft-import.md)
 (course file and import) and [0013](0013-better-auth-direct-with-absolute-session-limit.md) (Better Auth sessions).
 Changed by [0073](0073-keys-list-courses-and-name-the-update.md): a third route lists courses, and a 409 is answered by listing.
+Added to by [0075](0075-email-before-an-api-key-ends.md): the author gets one email 7 days before a 30 or 90-day key ends.
 
 ## Context
 

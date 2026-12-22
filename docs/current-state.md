@@ -78,7 +78,7 @@ Updated 2026-12-22. [Archive through M11](history.md).
   Spec: `course-import`.
 - **Optional exam (M21):** [0057](decisions/0057-optional-exam-and-certificate-on-completion.md). `courses.exam_enabled`. Off: `certificate.claim` after every lesson. Spec: `optional-exam.spec.ts`.
 - **API keys (M22):** [0058](decisions/0058-api-keys-for-course-import.md). `/api/v1/courses` (list), `/import`, `/replace` (.zip or JSON;
-  0073). UI: `/author/api-keys`. Spec: `api-keys.spec`.
+  0073). Email 7 days before a key ends (0075). UI: `/author/api-keys`. Spec: `api-keys.spec`.
 - **Private updates (M23):** [0050](decisions/0050-review-private-course-updates-before-publishing.md),
   [0059](decisions/0059-private-course-updates-in-update-tables.md). A course that has left draft is edited only in its
   update: `courseUpdate.*`. UI: read-only course + Start update,
@@ -89,7 +89,7 @@ Updated 2026-12-22. [Archive through M11](history.md).
   message to paste. Spec: `device-grant.spec`.
 - **Draft versions:** every edit in a draft moves `courses.version`; `file_version` is the last file's (0072).
 - **Public docs:** `/docs`, its 3 subpages, `.md`, from `content/docs/` ([0074](decisions/0074-public-docs-from-content.md)). Spec: `docs.spec`.
-- **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0022` in `server/db/migrations/sqlite/`.
+- **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0023` in `server/db/migrations/sqlite/`.
 
 ## Waiting on the owner
 
@@ -97,8 +97,7 @@ Updated 2026-12-22. [Archive through M11](history.md).
 2. M11 to M13 on staging: pass an exam and scan the PDF's QR; two accounts on both boards, report and reset a
    nickname; delete a test account with a certificate and open its verify link. Review 0029 to 0036.
 3. Earlier staging checks: [history.md](history.md).
-4. M14: everything in [launch.md](launch.md) (production resources, secrets, legal texts; ads off, M20),
-   then one backup restore.
+4. M14: everything in [launch.md](launch.md) (ads off, M20), then one backup restore.
 5. M15 and M16 on staging: the CPU checks (warm render under 30 ms, cold under 150 ms, preview under 300 ms). Then
    open a reading signed out by its address; see [open-questions.md](open-questions.md).
 6. M17 on staging: edit real lessons visually, compare the Markdown; try a phone and a screen reader.
@@ -108,7 +107,7 @@ Updated 2026-12-22. [Archive through M11](history.md).
 9. M21 on staging: turn the exam off on a course, finish it, press Get certificate, open the verify link.
 10. M27 on staging: [verification.md](verification.md#m27-staging-checks-the-owner). Production's first admin:
     [launch.md](launch.md#the-first-admin).
-11. On staging: [M26](verification.md#m26-staging-checks-the-owner), [key API](verification.md#key-api-staging-checks-the-owner).
+11. On staging: [M26](verification.md#m26-staging-checks-the-owner), [key API](verification.md#key-api-staging-checks-the-owner), [key email](verification.md#key-email-staging-check-the-owner).
 
 ## Known gaps and notes
 

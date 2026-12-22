@@ -76,3 +76,4 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0072](0072-a-drafts-version-counts-every-edit.md) | A draft's version counts every edit, so a stale course file can't delete one | Accepted |
 | [0073](0073-keys-list-courses-and-name-the-update.md) | A Replace key lists its author's courses, and a replace names the update | Accepted |
 | [0074](0074-public-docs-from-content.md) | Public docs live in content/docs, built once, served as a page and as Markdown | Accepted |
+| [0075](0075-email-before-an-api-key-ends.md) | One email 7 days before a 30 or 90-day API key ends, remembered in the key's row | Accepted |

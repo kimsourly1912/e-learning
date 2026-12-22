@@ -9,7 +9,7 @@ import { RECENT_SIGN_IN_MS } from "#server/features/accounts/accounts.rules";
 import { buildDocumentTree, HEADING_ID_PREFIX } from "#server/features/courses/document-tree.rules";
 import { checkFormatMarkdown } from "#server/features/courses/markdown.rules";
 import { COURSE_PAGE_SIZE } from "#server/features/courses/courses.service";
-import { API_KEY_CALLS_PER_HOUR, API_KEY_EXPIRY_DAYS, API_KEY_EXPIRY_DEFAULT_DAYS, API_KEY_MAX_ACTIVE } from "#shared/api-keys";
+import { API_KEY_CALLS_PER_HOUR, API_KEY_END_EMAIL_DAYS, API_KEY_EXPIRY_DAYS, API_KEY_EXPIRY_DEFAULT_DAYS, API_KEY_MAX_ACTIVE } from "#shared/api-keys";
 import { DOCS_PAGES, DOCS_SITE_PLACEHOLDER } from "#shared/docs-pages/pages";
 import type { DocsPageId } from "#shared/docs-pages/pages";
 import type { DocsHeading, DocsPageTree } from "#shared/docs-pages/types";
@@ -32,14 +32,20 @@ export interface DocsFactsOptions {
   checkCallsPerMinutePerIp: number;
 }
 
+function orWords(days: readonly number[]) {
+  return days.length < 2 ? days.join("") : `${days.slice(0, -1).join(", ")} or ${days.at(-1)}`;
+}
+
 /** What `{{name}}` in content/docs stands for. */
 export function docsFacts(options: DocsFactsOptions) {
-  const days = [...API_KEY_EXPIRY_DAYS];
   return {
     apiCallsPerMinute: String(options.apiCallsPerMinutePerIp),
     checkCallsPerMinute: String(options.checkCallsPerMinutePerIp),
     keyCallsPerHour: String(API_KEY_CALLS_PER_HOUR),
-    keyDays: `${days.slice(0, -1).join(", ")} or ${days.at(-1)}`,
+    keyDays: orWords(API_KEY_EXPIRY_DAYS),
+    keyEndEmailDays: String(API_KEY_END_EMAIL_DAYS),
+    keyEmailedDays: orWords(API_KEY_EXPIRY_DAYS.filter((days) => days > API_KEY_END_EMAIL_DAYS)),
+    keyNotEmailedDays: orWords(API_KEY_EXPIRY_DAYS.filter((days) => days <= API_KEY_END_EMAIL_DAYS)),
     keyDefaultDays: String(API_KEY_EXPIRY_DEFAULT_DAYS),
     maxKeys: String(API_KEY_MAX_ACTIVE),
     maxUpload: COURSE_LIMIT_WORDS.package,

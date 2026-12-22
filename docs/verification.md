@@ -124,6 +124,27 @@ in `ELEARNING_API_KEY`. The commands are in `/docs/api`.
 3. **JSON:** import the example of `/ai.md` ("Write it as one JSON file") with `content-type: application/json`, with two real
    https pictures. The draft shows both.
 
+## Key email staging check (the owner)
+
+For decision [0075](decisions/0075-email-before-an-api-key-ends.md). Your staging account must be an author with a verified
+email.
+
+1. Make a 30-day key on `/author/api-keys`, then get its id:
+
+   ```bash
+   pnpm wrangler d1 execute DB --env staging --remote --command "SELECT id, name FROM apikey ORDER BY created_at DESC LIMIT 1"
+   ```
+
+2. Move both its times back 24 days, so it ends in 6. Run this once only:
+
+   ```bash
+   pnpm wrangler d1 execute DB --env staging --remote --command "UPDATE apikey SET created_at = created_at - 2073600000, expires_at = expires_at - 2073600000 WHERE id = '<key id>'"
+   ```
+
+3. Wait about ten minutes (one cron fire makes the email, the next one sends it). You get one email: the date is the one on
+   the API keys page (Cambodia time), and both links open staging. Ten minutes later there is no second one.
+4. Revoke the key.
+
 ## Docs staging check (the owner)
 
 For decision [0074](decisions/0074-public-docs-from-content.md), on Windows. Open staging's `/docs` and follow it in
