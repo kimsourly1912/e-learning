@@ -7,7 +7,8 @@
 // environment's guard then stops its deploy (nothing is changed), and the script is run again.
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
-import { buildLessonValues, withValues, wranglerCommand } from "./m15-values.ts";
+import { buildLessonValues, withValues } from "./m15-values.ts";
+import { wranglerCommand } from "./wrangler-command.ts";
 import type { LessonRow, LessonValues } from "./m15-values.ts";
 
 const MIGRATION = new URL("./migrations/sqlite/0013_markdown_documents.sql", import.meta.url);

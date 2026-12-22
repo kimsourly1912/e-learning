@@ -689,13 +689,17 @@ Goal: the admin can act on a bad account or course, and the apply form opens. De
   - Revoke and restore an author: live courses leave the catalog, enrolled learners finish them.
   - Course takedown and restore, whole course only (`taken_down_at`, `takedown_reason`, `taken_down_by`): learner reads
     and publish refuse.
-  - Course reports. Nickname reports move from author to admin (`report.listOpen`, `report.resolve`).
+  - Course reports. (Nickname reports moved to the admin in M27.)
   - Admin users list and courses list; reading the audit log.
   - Site stats for the admin, own-course stats for authors. The admin fixes a certificate name.
   - `adminRecent` (a sign-in in the last 24 hours) for suspend, revoke, takedown and certificate fixes.
   - Two-step sign-in for admin accounts.
   - An email for each action.
   - Then `AUTHOR_APPLICATIONS_OPEN` on.
+  - To decide: `certificate.fixName` by a course's owner also changes the learner's account-wide certificate name,
+    which other authors' certificates use. Who may do that?
+  - To decide: an author can change their public name to anything after approval (another author's name, "Angder
+    Official"). Which check?
 - **Depends on:** M27.
 
 ## Handing a milestone to Claude Code

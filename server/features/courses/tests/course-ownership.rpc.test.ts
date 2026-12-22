@@ -96,7 +96,6 @@ const NO_COURSE_ID = [
   "certificate.fixName", // Takes a certificate id: certificates.scenarios.ts.
   "apiKey.list", "apiKey.create", "apiKey.revoke", // The caller's own keys: api-keys.rpc.test.ts.
   "authorProfile.get", "authorProfile.update", // The caller's own profile.
-  "report.listOpen", "report.resolve", // The nickname queue, shared by authors until M28.
 ];
 
 let db: Db;

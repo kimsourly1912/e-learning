@@ -40,8 +40,8 @@ One account can hold more than one role: the owner of the site is the admin and 
 | Author | A learner the admin approved | Everything a learner can do. Also create, edit, publish and unpublish **their own** courses, with their sections, lessons, quizzes and exams, and see basic stats for them. Another author's course answers "not found". |
 | Admin | The owner of the site, and anyone the owner adds by script | Approve or reject author applications, make someone an author by email, and manage the category list. Being admin gives no access to another author's drafts. |
 
-"You" in the rest of this spec means the author of the course, or the admin where the text says so. Nickname reports stay
-with authors until M28 moves them to the admin.
+"You" in the rest of this spec means the author of the course, or the admin where the text says so. Nickname reports go to
+the admin (M27).
 
 The server decides what each role can do. Hiding a button in the page is never the only protection.
 

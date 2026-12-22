@@ -20,10 +20,11 @@ placeholder is left (`node scripts/check-worker-config.ts production --deploy`).
 2. **D1:** `pnpm exec wrangler d1 create elearning-production`. Put its id in `wrangler.jsonc` (`env.production`) and
    in `wrangler.backup.jsonc` (`env.production`), replacing `00000000-0000-0000-0000-000000000000`.
 3. **R2:** buckets `elearning-production-files` and `elearning-production-backups`, both private.
-4. **Rate limits:** `RATE_LIMIT_RPC`, `RATE_LIMIT_QUIZ`, `RATE_LIMIT_EXAM`, `RATE_LIMIT_REPORT` and `RATE_LIMIT_AUTH` are
-   already in `env.production`, with the same limits as staging and their own namespaces (2001 to 2005). Workers rate
-   limiting bindings need nothing created in the dashboard. After the first deploy, check that all five appear in the
-   deploy log's binding list.
+4. **Rate limits:** `RATE_LIMIT_RPC`, `RATE_LIMIT_QUIZ`, `RATE_LIMIT_EXAM`, `RATE_LIMIT_REPORT`, `RATE_LIMIT_AUTH`,
+   `RATE_LIMIT_FORMAT`, `RATE_LIMIT_COURSE_FORMAT`, `RATE_LIMIT_API` and `RATE_LIMIT_APPLY` are already in
+   `env.production`, with the same limits as staging and their own namespaces (2001 to 2009). Workers rate limiting
+   bindings need nothing created in the dashboard. After the first deploy, check that all nine appear in the deploy
+   log's binding list.
 5. **Turnstile:** a widget for `learn.angder.app`. Its site key goes in `NUXT_PUBLIC_TURNSTILE_SITE_KEY` (`env.production`).
 6. **Google sign-in:** in the Google Cloud OAuth client, add the origin `https://learn.angder.app` and the redirect
    `https://learn.angder.app/api/auth/callback/google`.
@@ -43,6 +44,16 @@ Then every staging deploy of `main` starts **Deploy production**, which waits fo
 a time: newer ones queue behind it, and GitHub keeps only the newest queued one. The waiting run deploys the commit it
 was started for, which may be older than `main`. To deploy the newest commit, reject the waiting run, then approve the
 next one when it starts waiting. The first deploy creates the `learn.angder.app` custom domain.
+
+## The first admin
+
+No page can make an admin. After production is live:
+
+1. Sign up on `https://learn.angder.app` and open the link in the verification email.
+2. On your computer, logged in to Cloudflare (`pnpm exec wrangler login`):
+   `pnpm admin:grant --env production --email <your address>`.
+3. Reload the site, open `/admin` and, under **Make an author**, grant yourself author with the public name learners
+   will see.
 
 ## Legal pages
 

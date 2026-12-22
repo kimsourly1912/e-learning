@@ -113,7 +113,7 @@ them from the session's user row on every request. A missing flag counts as "not
   never a user id. Hidden learners are left out by the query itself (a subquery of visible learners from the profiles
   feature). `report.create` uses `verifiedLearner` and takes only a nickname; the server finds the learner, refuses a
   self-report (service and a table check) and a second report of the same nickname by the same learner (unique key).
-  `report.listOpen` and `report.resolve` use `author` until M28 moves them to `admin`; the queue shows no user ids and no reporters, and a reset is a
+  `report.listOpen` and `report.resolve` use `admin` (M27: any new author could otherwise reset a learner's nickname); the queue shows no user ids and no reporters, and a reset is a
   compare-and-set on the reported nickname. Lesson points are capped at 20 lessons a day,
   quiz lessons included ([decision 0033](decisions/0033-daily-lesson-points-cap.md)).
 

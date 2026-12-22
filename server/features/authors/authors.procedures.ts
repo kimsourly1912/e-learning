@@ -47,7 +47,7 @@ export const authorApplicationProcedures = {
 export const authorProfileProcedures = {
   get: os.authorProfile.get.handler(async ({ context }) => getMyAuthorProfile({ db: context.db, actor: context.actor })),
   update: os.authorProfile.update.handler(async ({ context, input }) =>
-    updateMyAuthorProfile({ db: context.db, actor: context.actor, input, now: Date.now() })),
+    updateMyAuthorProfile({ db: context.db, actor: context.actor, input, requestId: context.requestId, now: Date.now() })),
 };
 
 export const adminProcedures = {

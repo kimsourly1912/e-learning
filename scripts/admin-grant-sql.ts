@@ -1,4 +1,4 @@
-// The pure half of `pnpm admin:grant` (M27, decision 0067), tested in test/unit/admin-grant.test.ts.
+// The pure half of `pnpm admin:grant` (M27, decision 0067), tested in server/auth/tests/admin-grant.test.ts.
 
 export const ADMIN_GRANT_ENVIRONMENTS = ["staging", "production"] as const;
 export type AdminGrantEnvironment = (typeof ADMIN_GRANT_ENVIRONMENTS)[number];
@@ -40,6 +40,15 @@ export function adminGrantSql(options: AdminGrantSqlOptions) {
     `UPDATE "user" SET is_admin = 1 WHERE email = '${email}' AND email_verified = 1 AND is_admin = 0;`,
     `SELECT email_verified AS verified, is_admin AS admin, (SELECT count(*) FROM audit_events WHERE id = '${auditId}') AS changed FROM "user" WHERE email = '${email}';`,
   ];
+}
+
+/**
+ * Wrangler's arguments for running that SQL on the deployed database. `--config`: a build leaves a generated
+ * .output/server/wrangler.json that wrangler would otherwise prefer.
+ */
+export function adminGrantArgs(options: { environment: AdminGrantEnvironment; sql: string }) {
+  const { environment, sql } = options;
+  return ["d1", "execute", "DB", "--config", "wrangler.jsonc", "--env", environment, "--remote", "--yes", "--json", "--command", sql];
 }
 
 export interface AdminGrantOutcome {

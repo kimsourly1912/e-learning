@@ -64,8 +64,9 @@ author works only on their own courses.
   stops with an error and changes nothing.
 - Between the migration and the new code going live (a minute or so per deploy), the old code can't create or import a
   course: it sends no owner and the trigger refuses it. Everything else works. Accepted.
-- Until M28, nickname reports stay with authors: `report.listOpen` and `report.resolve` keep the `author` policy, so
-  every author sees that queue. `AUTHOR_APPLICATIONS_OPEN` stays `"false"` until M28 moves it to the admin.
+- Nickname reports are the admin's from M27, not M28: `admin.author.grant` already makes new authors, and any of them
+  could have reset any learner's nickname. `report.listOpen` and `report.resolve` use the `admin` policy.
+- `AUTHOR_APPLICATIONS_OPEN` stays `"false"` until M28.
 - An author can't delete their account while they own a course that has left draft; an admin can't at all. Drafts are
   deleted with the account.
 - The server refuses applications while `AUTHOR_APPLICATIONS_OPEN` isn't `"true"`; hiding the link is not the guard.

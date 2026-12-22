@@ -1,6 +1,7 @@
 import type { AuthorProfileUpdateInput, AuthorProfileView } from "#shared/contracts/author";
 import type { Actor } from "#server/auth/actor";
 import { requireUserId } from "#server/auth/actor";
+import { auditEventStatement } from "#server/features/audit";
 import { isPublicNameBanned } from "#server/features/profiles";
 import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
@@ -45,11 +46,12 @@ export interface UpdateAuthorProfileOptions {
   db: Db;
   actor: Actor;
   input: AuthorProfileUpdateInput;
+  requestId: string | null;
   now: number;
 }
 
 export async function updateMyAuthorProfile(options: UpdateAuthorProfileOptions): Promise<AuthorProfileView> {
-  const { db, actor, input, now } = options;
+  const { db, actor, input, requestId, now } = options;
   const { expectedVersion, publicName, bio } = input;
   const userId = requireUserId(actor);
   const current = await findAuthorProfile({ db, userId });
@@ -58,7 +60,14 @@ export async function updateMyAuthorProfile(options: UpdateAuthorProfileOptions)
   // Only a new name is checked: a name the word list refuses later still lets its author edit the bio.
   if (publicName !== current.publicName && isPublicNameBanned(publicName)) throw publicNameNotAllowedError();
   try {
-    await runBatch({ db, steps: [{ statement: updateAuthorProfileStatement({ db, userId, expectedVersion, publicName, bio, now }), expectRows: 1 }] });
+    await runBatch({
+      db,
+      steps: [
+        { statement: updateAuthorProfileStatement({ db, userId, expectedVersion, publicName, bio, now }), expectRows: 1 },
+        // No name or bio: audit rows outlive the account and hold no typed text.
+        { statement: auditEventStatement({ db, actorId: userId, action: "author.profile.update", targetType: "user", targetId: userId, requestId, now }) },
+      ],
+    });
   } catch (error) {
     if (!isBatchGuardError(error)) throw error;
     const latest = await findAuthorProfile({ db, userId });

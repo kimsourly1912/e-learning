@@ -20,6 +20,8 @@ export interface GetMeSummaryOptions {
   now: number;
 }
 
+const NO_APPLICATION = { state: "none", reapplyAt: null } as const;
+
 export async function getMeSummary(options: GetMeSummaryOptions): Promise<MeSummaryView> {
   const { db, actor, input, applicationsOpen, now } = options;
   if (actor.kind !== "user") return { signedIn: false };
@@ -28,7 +30,8 @@ export async function getMeSummary(options: GetMeSummaryOptions): Promise<MeSumm
   const [profile, learning, application] = await Promise.all([
     findMyAvatar({ db, userId }),
     getMyCourseSummary({ db, actor, courseIds, now }),
-    getApplicationStanding({ db, userId, now }),
+    // Two queries, on every page load: only when the header could offer or show a request.
+    applicationsOpen && actor.canApplyAsAuthor ? getApplicationStanding({ db, userId, now }) : NO_APPLICATION,
   ]);
   const withExam = learning.courses.filter((item) => item.examEnabled);
   const withoutExam = learning.courses.filter((item) => !item.examEnabled);

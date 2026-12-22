@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { buildLessonValues, valuesSql, VALUES_BEGIN, VALUES_END, withValues, wranglerCommand } from "#server/db/m15-values";
+import { buildLessonValues, valuesSql, VALUES_BEGIN, VALUES_END, withValues } from "#server/db/m15-values";
+import { wranglerCommand } from "#server/db/wrangler-command";
 import type { LessonRow } from "#server/db/m15-values";
 
 const doc = (...content: unknown[]) => JSON.stringify({ type: "doc", content });

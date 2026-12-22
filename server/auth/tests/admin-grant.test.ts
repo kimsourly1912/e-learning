@@ -3,11 +3,12 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { Client } from "@libsql/client";
 import { beforeEach, describe, expect, it } from "vitest";
+import { wranglerCommand } from "#server/db/wrangler-command";
 import { createTestDb } from "#server/testing/db";
 import { insertTestUser } from "#server/testing/users";
 import type { Db } from "#server/utils/db";
 import { newId } from "#server/utils/ids";
-import { adminGrantOutcome, adminGrantSql, checkedEmail, checkedEnvironment } from "../../../scripts/admin-grant-sql";
+import { adminGrantArgs, adminGrantOutcome, adminGrantSql, checkedEmail, checkedEnvironment } from "../../../scripts/admin-grant-sql";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 let db: Db;
@@ -81,5 +82,15 @@ describe("the flags in the code", () => {
   it("no server code but the dev seed writes is_admin", () => {
     const writers = files.filter((file) => /\.set\(\{[^}]*isAdmin|\.values\(\{[^}]*isAdmin|set: \{[^}]*isAdmin|is_admin\s*=/.test(codeOf(file)));
     expect(writers.map((file) => file.slice(ROOT.length + 1))).toEqual(["server/dev/seed.ts"]);
+  });
+});
+
+describe("the wrangler command of pnpm admin:grant", () => {
+  it("runs wrangler's own script with Node, so it starts on Windows too", () => {
+    const command = wranglerCommand(adminGrantArgs({ environment: "production", sql: "SELECT 1; SELECT 2;" }));
+    expect(command.file).toBe(process.execPath);
+    const [bin, ...args] = command.args;
+    expect(bin).toMatch(/wrangler[\\/]bin[\\/]wrangler\.js$/);
+    expect(args).toEqual(["d1", "execute", "DB", "--config", "wrangler.jsonc", "--env", "production", "--remote", "--yes", "--json", "--command", "SELECT 1; SELECT 2;"]);
   });
 });

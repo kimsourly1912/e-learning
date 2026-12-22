@@ -105,13 +105,13 @@ export const POLICIES = {
   // owner is refused in the service (M27: their preview finishes nothing), which also checks course access, every lesson done, the name and a verified email.
   "certificate.claim": signedIn,
   // Leaderboards and nickname reports (M12). Visitors view both boards (spec: view only). Reporting needs a verified
-  // email (fewer fake-account reports, owner's decision, Dec 12); you can't report yourself (service and table). Authors
-  // review the queue until M28 moves both to the admin.
+  // email (fewer fake-account reports, owner's decision, Dec 12); you can't report yourself (service and table). The
+  // admin reviews the queue (M27): an author can't reset another account's nickname.
   "leaderboard.weekly": anyone,
   "leaderboard.allTime": anyone,
   "report.create": verifiedLearner,
-  "report.listOpen": author,
-  "report.resolve": author,
+  "report.listOpen": admin,
+  "report.resolve": admin,
   // Author stats (M13): counts only, no learner ids; the caller's own courses (M27).
   "stats.overview": author,
   // Signed-in summary (redesign group 2): a visitor gets a "signed out" answer; the rest is the session user's own.
@@ -122,7 +122,7 @@ export const POLICIES = {
   "authorApplication.withdraw": signedIn,
   "authorProfile.get": author,
   "authorProfile.update": author,
-  // The admin (M27). No other policy asks for one, except the category writes.
+  // The admin (M27). No other policy asks for one, except the category writes and the nickname queue above.
   "admin.application.list": admin,
   "admin.application.get": admin,
   "admin.application.approve": admin,

@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
 import { SLUG_MAX, slugFromTitle } from "#shared/courses";
 import { checkMarkdown } from "#server/features/courses/markdown.rules";
 import { documentJsonProblems, documentJsonToMarkdown } from "#server/features/courses/tiptap-markdown.rules";
@@ -114,15 +111,4 @@ export function withValues(options: { migration: string; values: LessonValues[] 
   if (begin < 0 || end < begin) throw new Error("The migration has no values markers.");
   const block = [VALUES_BEGIN, ...valuesSql(values)].join("\n");
   return `${migration.slice(0, begin)}${block}\n${migration.slice(end)}`;
-}
-
-/**
- * How to run the project's wrangler: Node itself with wrangler's own bin script. Not `pnpm exec`: on Windows pnpm is
- * `pnpm.cmd`, which `execFileSync` can't start without a shell (spawnSync ENOENT), and a shell would need the SQL
- * quoted for cmd.exe. Node and a .js file work the same everywhere, and the arguments are passed as they are.
- */
-export function wranglerCommand(args: string[]) {
-  const packageFile = createRequire(import.meta.url).resolve("wrangler/package.json");
-  const { bin } = JSON.parse(readFileSync(packageFile, "utf8")) as { bin: { wrangler: string } };
-  return { file: process.execPath, args: [join(dirname(packageFile), bin.wrangler), ...args] };
 }

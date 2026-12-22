@@ -154,6 +154,11 @@ export function defineAuthorTests(getDb: () => Db) {
       expect((await call("authorApplication/mine", applicant.actor)).body).toMatchObject({ canApply: true, reapplyAt: null });
       expect(await submit(applicant.actor)).toMatchObject({ status: 200, body: { application: { status: "pending" } } });
       expect((await call("me/summary", applicant.actor, { courseIds: [] })).body).toMatchObject({ applicationStatus: "pending", reapplyAt: null });
+      // Switched off, or for an account that can't apply, the request isn't read at all (two queries on every page load).
+      const closed = { authorApplicationsOpen: false };
+      expect((await call("me/summary", applicant.actor, { courseIds: [] }, closed)).body).toMatchObject({ applicationStatus: "none", reapplyAt: null, applicationsOpen: false });
+      const asAuthor: Actor = { ...(applicant.actor as Extract<Actor, { kind: "user" }>), canApplyAsAuthor: false };
+      expect((await call("me/summary", asAuthor, { courseIds: [] })).body).toMatchObject({ applicationStatus: "none" });
     });
   });
 
@@ -362,6 +367,9 @@ export function defineAuthorTests(getDb: () => Db) {
       expect(await update(1, "Old Tab")).toMatchObject({ status: 409, body: { code: "VERSION_CONFLICT", data: { currentVersion: 2 } } });
       expect(await update(2, "Big Shit")).toMatchObject({ status: 400, body: { code: "PUBLIC_NAME_NOT_ALLOWED" } });
       expect(await profileOf(author.userId)).toMatchObject({ publicName: "New Name", version: 2 });
+      // One audit row, for the save that happened: no name or bio in it, none for the refused ones.
+      const audit = (await auditOf(author.userId)).map(({ action, actorId, targetType, metadataJson }) => ({ action, actorId, targetType, metadataJson }));
+      expect(audit).toEqual([{ action: "author.profile.update", actorId: author.userId, targetType: "user", metadataJson: "{}" }]);
 
       const both = await Promise.all([update(2, "Tab One"), update(2, "Tab Two")]);
       expect(both.map((result) => result.status).sort()).toEqual([200, 409]);
