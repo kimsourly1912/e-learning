@@ -11,8 +11,16 @@ export interface ImportCurrent {
   durationSeconds: number;
   /** The length the lesson has saved: Export wrote the minutes of it, so unchanged minutes keep its seconds. */
   savedDurationSeconds: number;
-  /** The Markdown the page holds (as last saved, or typed in the Markdown box). */
+  /** The Markdown the page holds (as last saved, or as a loaded file has it). */
   body: string;
+}
+
+/** A lesson file the author confirmed in the review (LessonFileTools). */
+export interface LoadedLessonFile {
+  frontMatter: LessonFrontMatter;
+  body: string;
+  /** An older file the author chose to put over the lesson. */
+  replaceAnyway: boolean;
 }
 
 export interface ImportOptions {
