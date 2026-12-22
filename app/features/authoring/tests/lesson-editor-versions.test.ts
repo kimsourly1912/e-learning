@@ -1,11 +1,12 @@
 import { mockNuxtImport, mountSuspended } from "@nuxt/test-utils/runtime";
-import { flushPromises } from "@vue/test-utils";
+import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
 import { ORPCError } from "@orpc/client";
 import type { Editor } from "@tiptap/core";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent } from "vue";
 import { setSignedIn } from "~/features/auth";
 import FilePickButton from "~/features/authoring/components/FilePickButton.vue";
+import LessonFileTools from "~/features/authoring/components/LessonFileTools.vue";
 import LessonQuizEditor from "~/features/authoring/components/LessonQuizEditor.vue";
 import LessonPage from "~/pages/author/courses/[id]/lessons/[lessonId].vue";
 
@@ -38,6 +39,9 @@ const quizLesson = { ...lesson, type: "quiz", documentBody: null };
 const PDF_URL = "/files/lesson-pdfs/a.pdf";
 const stale = () => new ORPCError("VERSION_CONFLICT", { status: 409 });
 const pdf = () => new File(["%PDF-1.7"], "notes.pdf", { type: "application/pdf" });
+
+// A page left open would hear the next test's Ctrl+S.
+enableAutoUnmount(afterEach);
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -162,6 +166,185 @@ describe("lesson page: the PDF and the form's version", () => {
   });
 });
 
+describe("lesson page: an answer that holds another tab's save", () => {
+  // The server reads the lesson again after its write, so another tab's save in between is in the answer: its version is
+  // then more than one above the version sent.
+  const newer = { ...lesson, version: 5, title: "Newer", documentBody: "Other tab\n" };
+
+  it.each(["uploadPdf", "removePdf"] as const)("%s: shows the new lesson and the notice, and the form keeps its version", async (call) => {
+    const removing = call === "removePdf";
+    rpc.lesson[call].mockResolvedValue({ ...newer, pdfUrl: removing ? null : PDF_URL });
+    rpc.lesson.update.mockRejectedValueOnce(stale());
+    const wrapper = await open({ ...lesson, pdfUrl: removing ? PDF_URL : null });
+    await tiptapOf(wrapper);
+    await typeTitle(wrapper, "Typed");
+    if (removing) await wrapper.findAll("button").find((button) => button.text() === "Remove PDF")!.trigger("click");
+    else await pickPdf(wrapper);
+    await flushPromises();
+
+    expect(hasConflict(wrapper)).toBe(true);
+    expect(wrapper.text()).toContain(removing ? "Attach PDF" : "Replace PDF");
+    expect(titleOf(wrapper)).toBe("Typed");
+    rpc.lesson.get.mockResolvedValue(newer);
+    expect(await savedWith({ wrapper, count: 1 })).toMatchObject({ expectedVersion: 3, title: "Typed" });
+
+    await loadLatest(wrapper);
+    expect(titleOf(wrapper)).toBe("Newer");
+  });
+
+  it("a save: keeps the text typed meanwhile, doesn't say it was saved, and the next save gets its 409", async () => {
+    const answer = Promise.withResolvers<object>();
+    rpc.lesson.update.mockReturnValueOnce(answer.promise).mockRejectedValueOnce(stale());
+    const wrapper = await open();
+    const editor = await tiptapOf(wrapper);
+    editor.commands.setContent("<p>Sent</p>");
+    await flushPromises();
+    await savedWith({ wrapper, count: 1 });
+    editor.commands.insertContentAt(editor.state.doc.content.size - 1, " and more");
+    answer.resolve(newer);
+
+    await vi.waitFor(() => expect(hasConflict(wrapper)).toBe(true));
+    expect(toast.add).not.toHaveBeenCalled();
+    expect(editor.getText()).toBe("Sent and more");
+    expect(titleOf(wrapper)).toBe("Reading");
+    expect(wrapper.get("[data-testid=save-state]").text()).toBe("Unsaved changes");
+    expect(await savedWith({ wrapper, count: 2 })).toMatchObject({ expectedVersion: 3, documentBody: "Sent and more\n" });
+  });
+});
+
+describe("lesson page: one of save, attach and remove at a time", () => {
+  const buttonOf = (options: { wrapper: Page; label: string }) =>
+    options.wrapper.findAll("button").find((button) => button.text() === options.label)!;
+  const isOff = (options: { wrapper: Page; label: string }) => buttonOf(options).attributes("disabled") !== undefined;
+  const pressCtrlS = () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true, cancelable: true }));
+  const SAVE_WAITS = { title: "Wait for the PDF to finish, then save." };
+
+  it("a save during a PDF upload sends nothing, says why and keeps the typed title; after it, the save sends the new version", async () => {
+    const answer = Promise.withResolvers<object>();
+    rpc.lesson.uploadPdf.mockReturnValue(answer.promise);
+    rpc.lesson.update.mockResolvedValue({ ...lesson, version: 5, title: "Typed", pdfUrl: PDF_URL });
+    const wrapper = await open();
+    await tiptapOf(wrapper);
+    await typeTitle(wrapper, "Typed");
+    await pickPdf(wrapper);
+    expect(isOff({ wrapper, label: "Save" })).toBe(true);
+
+    await wrapper.get("form").trigger("submit");
+    await vi.waitFor(() => expect(toast.add).toHaveBeenCalledExactlyOnceWith(SAVE_WAITS));
+    pressCtrlS();
+    await vi.waitFor(() => expect(toast.add).toHaveBeenCalledTimes(2));
+    expect(toast.add).toHaveBeenLastCalledWith(SAVE_WAITS);
+    expect(rpc.lesson.update).not.toHaveBeenCalled();
+    expect(titleOf(wrapper)).toBe("Typed");
+    expect(wrapper.get("[data-testid=save-state]").text()).toBe("Unsaved changes");
+
+    answer.resolve({ ...lesson, version: 4, pdfUrl: PDF_URL });
+    await flushPromises();
+    expect(isOff({ wrapper, label: "Save" })).toBe(false);
+    expect(await savedWith({ wrapper, count: 1 })).toMatchObject({ expectedVersion: 4, title: "Typed" });
+  });
+
+  it("a save while the PDF is being removed sends nothing either", async () => {
+    rpc.lesson.removePdf.mockReturnValue(new Promise(() => {}));
+    const wrapper = await open({ ...lesson, pdfUrl: PDF_URL });
+    await tiptapOf(wrapper);
+    await typeTitle(wrapper, "Typed");
+    await buttonOf({ wrapper, label: "Remove PDF" }).trigger("click");
+    await wrapper.get("form").trigger("submit");
+    await vi.waitFor(() => expect(toast.add).toHaveBeenCalledExactlyOnceWith(SAVE_WAITS));
+    expect(rpc.lesson.update).not.toHaveBeenCalled();
+  });
+
+  it("turns the PDF buttons off during a save, and a file picked then is not sent and says why", async () => {
+    const answer = Promise.withResolvers<object>();
+    rpc.lesson.update.mockReturnValue(answer.promise);
+    const wrapper = await open({ ...lesson, pdfUrl: PDF_URL });
+    await tiptapOf(wrapper);
+    await typeTitle(wrapper, "Typed");
+    await savedWith({ wrapper, count: 1 });
+    expect(isOff({ wrapper, label: "Replace PDF" })).toBe(true);
+    expect(isOff({ wrapper, label: "Remove PDF" })).toBe(true);
+
+    // The file window was already open when the save started.
+    await pickPdf(wrapper);
+    expect(rpc.lesson.uploadPdf).not.toHaveBeenCalled();
+    expect(toast.add).toHaveBeenCalledExactlyOnceWith({ title: "Wait for the save to finish, then attach the PDF." });
+
+    answer.resolve({ ...lesson, version: 4, title: "Typed", pdfUrl: PDF_URL });
+    await flushPromises();
+    await vi.waitFor(() => expect(isOff({ wrapper, label: "Replace PDF" })).toBe(false));
+    expect(isOff({ wrapper, label: "Remove PDF" })).toBe(false);
+  });
+
+  it("a file picked while another PDF change is on its way is not sent and says why", async () => {
+    rpc.lesson.uploadPdf.mockReturnValue(new Promise(() => {}));
+    const wrapper = await open();
+    await pickPdf(wrapper);
+    await pickPdf(wrapper);
+    expect(rpc.lesson.uploadPdf).toHaveBeenCalledTimes(1);
+    expect(toast.add).toHaveBeenCalledExactlyOnceWith({ title: "Wait for the PDF to finish, then try again." });
+  });
+
+  it("turns Attach PDF off during a save", async () => {
+    rpc.lesson.update.mockReturnValue(new Promise(() => {}));
+    const wrapper = await open();
+    await tiptapOf(wrapper);
+    await typeTitle(wrapper, "Typed");
+    await savedWith({ wrapper, count: 1 });
+    expect(isOff({ wrapper, label: "Attach PDF" })).toBe(true);
+  });
+});
+
+describe("lesson page: a file imported after a PDF change", () => {
+  /** Loads a file as the author does after the review; `version` is the file's own, if it has one. */
+  async function importFile(options: { wrapper: Page; version?: number }) {
+    const { wrapper, version } = options;
+    rpc.lesson.previewDocument.mockResolvedValue({ tree: { format: 1, nodes: [] }, problems: [] });
+    wrapper.findComponent(LessonFileTools).vm.$emit("load", {
+      frontMatter: { format: "lesson/v1", title: "From a file", ...(version === undefined ? {} : { version }) },
+      body: "## From a file\n",
+      replaceAnyway: false,
+    });
+    await flushPromises();
+  }
+
+  it.each([
+    { file: "exported after the change", version: 4, sent: 4 },
+    { file: "with no version", version: undefined, sent: 4 },
+    { file: "older than the page", version: 2, sent: 2 },
+  ])("a file $file is saved with version $sent", async ({ version, sent }) => {
+    rpc.lesson.uploadPdf.mockResolvedValue({ ...lesson, version: 4, pdfUrl: PDF_URL });
+    rpc.lesson.update.mockResolvedValue({ ...lesson, version: 5 });
+    const wrapper = await open();
+    await tiptapOf(wrapper);
+    await pickPdf(wrapper);
+    await importFile({ wrapper, version });
+    expect(await savedWith({ wrapper, count: 1 })).toMatchObject({ expectedVersion: sent, title: "From a file" });
+  });
+
+  it("a PDF attached after a 409 leaves the old form's version, so a file with no version still gets its 409", async () => {
+    rpc.lesson.uploadPdf.mockRejectedValueOnce(stale()).mockResolvedValueOnce({ ...lesson, version: 6, pdfUrl: PDF_URL });
+    rpc.lesson.update.mockRejectedValue(stale());
+    const wrapper = await open();
+    await tiptapOf(wrapper);
+    rpc.lesson.get.mockResolvedValue({ ...lesson, version: 5 });
+    await pickPdf(wrapper);
+    await pickPdf(wrapper);
+    await importFile({ wrapper });
+    expect(await savedWith({ wrapper, count: 1 })).toMatchObject({ expectedVersion: 3 });
+  });
+
+  it("a PDF answer that holds another tab's save leaves it too", async () => {
+    rpc.lesson.uploadPdf.mockResolvedValue({ ...lesson, version: 5, pdfUrl: PDF_URL });
+    rpc.lesson.update.mockRejectedValue(stale());
+    const wrapper = await open();
+    await tiptapOf(wrapper);
+    await pickPdf(wrapper);
+    await importFile({ wrapper });
+    expect(await savedWith({ wrapper, count: 1 })).toMatchObject({ expectedVersion: 3 });
+  });
+});
+
 describe("lesson page: a question reorder and the form's version", () => {
   function reorder(options: { wrapper: Page; previous: number; next: number }) {
     const { wrapper, previous, next } = options;
@@ -174,6 +357,24 @@ describe("lesson page: a question reorder and the form's version", () => {
     const wrapper = await open(quizLesson);
     await reorder({ wrapper, previous: 3, next: 4 });
     expect(await savedWith({ wrapper, count: 1 })).toEqual({ id: LESSON_ID, expectedVersion: 4, title: "Reading", durationSeconds: 600 });
+  });
+
+  it("leaves the form's version when the answer holds another tab's save too", async () => {
+    rpc.lesson.update.mockRejectedValue(stale());
+    const wrapper = await open(quizLesson);
+    await typeTitle(wrapper, "Typed");
+    await reorder({ wrapper, previous: 3, next: 5 });
+    expect(await savedWith({ wrapper, count: 1 })).toMatchObject({ expectedVersion: 3, title: "Typed" });
+  });
+
+  it("leaves the shown lesson's version then too, so loading it doesn't put its older title on the newer version", async () => {
+    rpc.lesson.update.mockRejectedValue(stale());
+    const wrapper = await open(quizLesson);
+    rpc.lesson.get.mockResolvedValue({ ...quizLesson, version: 5 });
+    await savedWith({ wrapper, count: 1 });
+    await reorder({ wrapper, previous: 5, next: 7 });
+    await loadLatest(wrapper);
+    expect(await savedWith({ wrapper, count: 2 })).toMatchObject({ expectedVersion: 5 });
   });
 
   it("leaves a form filled from an older version alone", async () => {
@@ -221,5 +422,24 @@ describe("lesson page: typing while a save is on its way", () => {
     rpc.lesson.update.mockResolvedValueOnce({ ...lesson, version: 5, documentBody: "Sent and more\n" });
     expect(await savedWith({ wrapper, count: 2 })).toMatchObject({ expectedVersion: 4, documentBody: "Sent and more\n" });
     await vi.waitFor(() => expect(wrapper.get("[data-testid=save-state]").text()).toBe("All changes saved"));
+  });
+
+  it("keeps them when the author opens the preview before the answer comes", async () => {
+    const answer = Promise.withResolvers<object>();
+    rpc.lesson.update.mockReturnValueOnce(answer.promise);
+    rpc.lesson.previewDocument.mockResolvedValue({ tree: { format: 1, nodes: [] }, problems: [] });
+    const wrapper = await open();
+    const editor = await tiptapOf(wrapper);
+    editor.commands.setContent("<p>Sent</p>");
+    await flushPromises();
+    await savedWith({ wrapper, count: 1 });
+
+    editor.commands.insertContentAt(editor.state.doc.content.size - 1, " and more");
+    await wrapper.get("[data-testid=preview-toggle]").trigger("click");
+    await vi.waitFor(() => expect(rpc.lesson.previewDocument).toHaveBeenCalledWith({ id: LESSON_ID, documentBody: "Sent and more\n" }));
+    answer.resolve({ ...lesson, version: 4, documentBody: "Sent\n" });
+    await vi.waitFor(() => expect(toast.add).toHaveBeenCalledWith({ title: "Lesson saved" }));
+    expect(editor.getText()).toBe("Sent and more");
+    await vi.waitFor(() => expect(wrapper.get("[data-testid=save-state]").text()).toBe("Unsaved changes"));
   });
 });

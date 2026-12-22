@@ -9,6 +9,7 @@ import { lessonDetailsToRequest, lessonToDetails } from "~/features/authoring/sc
 import type { LessonDetailsState } from "~/features/authoring/schemas/lesson-details";
 import { importVersion, importedFields } from "~/features/authoring/utils/lesson-import";
 import type { ImportCurrent, LoadedLessonFile } from "~/features/authoring/utils/lesson-import";
+import { isOwnChange } from "~/features/authoring/utils/lesson-version";
 import { missingImageNumbers, missingImageSrcs } from "~/features/authoring/utils/missing-images";
 import { refusedProblems } from "~/features/authoring/utils/refused-problems";
 import { useAuthorDraft } from "~/utils/author-leave";
@@ -42,6 +43,10 @@ export function useLessonEditor(options: LessonEditorOptions) {
   const liveLesson = ref<LessonView | null>(null);
   /** Why this lesson can't be shown at all (not yours, or gone). */
   const blocked = ref<string | null>(null);
+  /**
+   * A save, or a PDF change (attach or remove), is on its way. Only one runs at a time: both send the version this page
+   * holds, so the second would get a 409 for the page's own change.
+   */
   const saving = ref(false);
   const uploading = ref(false);
   const form = reactive<LessonDetailsState>({ title: "", durationSeconds: 0, videoLink: "", description: "" });
@@ -60,16 +65,22 @@ export function useLessonEditor(options: LessonEditorOptions) {
   const editorKey = ref(0);
   /** The version a save sends. */
   const formVersion = ref(0);
-  /** The version the form was filled from. A file with no version of its own is saved against this one. */
+  /**
+   * The version the form was filled from, moved along by this tab's own PDF changes. A file with no version of its own is
+   * saved against this one.
+   */
   const filledVersion = ref(0);
-  /** True after a 409 while the form still holds edits made on an older version. */
+  /** The form holds an older version than the lesson shown: after a 409, or an answer that holds another tab's save. */
   const conflict = ref(false);
   /** The form holds a loaded file (Import .md), so a 409 is worded for it. Cleared when the page is filled again. */
   const fromFile = ref(false);
-  /** Addresses from a 409 IMAGE_MISSING: the save added images the daily cleanup removed. The edits stay as typed. */
-  const missingSrcs = ref<string[]>([]);
-  /** Where those images sit in the document now; empty once the author has deleted them all. */
-  const missingNumbers = computed(() => missingImageNumbers({ markdown: documentBody.value, srcs: missingSrcs.value }));
+  /**
+   * The last save refused with 409 IMAGE_MISSING: the Markdown it sent and the addresses in it that the daily cleanup
+   * removed. The edits stay as typed.
+   */
+  const refusedImages = ref<{ markdown: string; srcs: string[] } | null>(null);
+  /** Where those images sit in the text that save sent. They stay until the next save, whatever is typed meanwhile. */
+  const missingNumbers = computed(() => (refusedImages.value ? missingImageNumbers(refusedImages.value) : []));
   /**
    * A course that has left draft is edited through its update (M23), so without one the page shows a way back to the
    * course instead of an editor whose every save would be refused.
@@ -95,6 +106,7 @@ export function useLessonEditor(options: LessonEditorOptions) {
     formVersion.value = view.version;
     filledVersion.value = view.version;
     fromFile.value = false;
+    refusedImages.value = null;
     savedForm.value = currentForm.value;
   }
 
@@ -128,6 +140,12 @@ export function useLessonEditor(options: LessonEditorOptions) {
     }
   }
 
+  /** An answer that holds another tab's save too: the form keeps its text and its version, so its next save gets a 409. */
+  function showNewerLesson(view: LessonView) {
+    lesson.value = view;
+    conflict.value = true;
+  }
+
   /** The author chose to drop their edits and continue from the latest version. */
   function loadLatest() {
     if (lesson.value) fill(lesson.value);
@@ -136,15 +154,19 @@ export function useLessonEditor(options: LessonEditorOptions) {
   }
 
   async function saveLesson(details: LessonEditFormData) {
-    if (!lesson.value) return;
+    if (!lesson.value || saving.value) return;
+    if (uploading.value) {
+      toast.add({ title: "Wait for the PDF to finish, then save." });
+      return;
+    }
     const fields = lessonDetailsToRequest({ type: lesson.value.type, details });
     if (!fields) return;
     saving.value = true;
-    missingSrcs.value = [];
+    refusedImages.value = null;
+    let body = documentBody.value;
     try {
       // A document's text comes from the visual editor, converted and checked here (a refusal is shown on its block).
       // Nothing changed anywhere: nothing is sent.
-      let body = documentBody.value;
       if (lesson.value.type === "document" && bodyEditor.value) {
         const collected = await bodyEditor.value.collect();
         if (!collected.ok) return;
@@ -154,22 +176,27 @@ export function useLessonEditor(options: LessonEditorOptions) {
         toast.add({ title: "No changes to save" });
         return;
       }
+      const sent = formVersion.value;
       const view = await useRpc().lesson.update({
         id: lessonId,
-        expectedVersion: formVersion.value,
+        expectedVersion: sent,
         ...fields,
         ...(lesson.value.type === "document" ? { documentBody: body } : {}),
       });
+      if (!isOwnChange({ sent, answered: view.version })) {
+        showNewerLesson(view);
+        return;
+      }
       fill(view);
       await bodyEditor.value?.rebase(view.documentBody ?? "");
       conflict.value = false;
       toast.add({ title: "Lesson saved" });
     } catch (error) {
-      // IMAGE_MISSING shows in the notice above the editor, so no toast repeats it; with no addresses, it falls back to
-      // the toast.
-      const srcs = missingImageSrcs(error);
-      if (srcs.length > 0) {
-        missingSrcs.value = srcs;
+      // IMAGE_MISSING shows in the notice above the editor, so no toast repeats it; when none of its addresses is in the
+      // text that was sent, there is nothing to point to and it falls back to the toast.
+      const refused = { markdown: body, srcs: missingImageSrcs(error) };
+      if (missingImageNumbers(refused).length > 0) {
+        refusedImages.value = refused;
         return;
       }
       const code = await report(error);
@@ -192,33 +219,47 @@ export function useLessonEditor(options: LessonEditorOptions) {
     Object.assign(form, importedFields({ frontMatter, body, current: importCurrent.value }));
     formVersion.value = importVersion({ fileVersion: frontMatter.version, loadedVersion: filledVersion.value, replaceAnyway });
     fromFile.value = true;
-    missingSrcs.value = [];
+    refusedImages.value = null;
     await bodyEditor.value?.importText({ text: body });
     toast.add({ title: "File loaded. Nothing is saved until you press Save." });
   }
 
   /**
    * A question reorder is guarded by the lesson version (it covers the question order). If this tab's form held that
-   * version, the new one came from this tab, so the form adopts it and a title save doesn't get a false 409.
+   * version, the new one came from this tab, so the form adopts it and a title save doesn't get a false 409. When
+   * another tab saved in between, both stay as they are: neither the form nor the lesson shown has that tab's work.
    */
   function applyQuestionOrderBump(bump: { previous: number; next: number }) {
     const { previous, next } = bump;
+    if (!isOwnChange({ sent: previous, answered: next })) return;
     if (formVersion.value === previous) formVersion.value = next;
     if (lesson.value?.version === previous) lesson.value = { ...lesson.value, version: next };
   }
 
-  /** A PDF change is guarded by the version this tab holds, so the form may adopt the new version. */
-  function applyPdfChange(view: LessonView) {
-    const ownBump = lesson.value !== null && formVersion.value === lesson.value.version;
+  /** A PDF change is guarded by the version it sent, so a form that held that version may adopt the new one. */
+  function applyPdfChange(change: { sent: number; view: LessonView }) {
+    const { sent, view } = change;
+    if (!isOwnChange({ sent, answered: view.version })) {
+      showNewerLesson(view);
+      return;
+    }
     lesson.value = view;
-    if (ownBump) formVersion.value = view.version;
+    if (formVersion.value === sent) formVersion.value = view.version;
+    // The rest of the lesson didn't change, so a page filled from that version is as good as filled from the new one.
+    if (filledVersion.value === sent) filledVersion.value = view.version;
   }
 
   async function uploadPdf(file: File) {
+    // The buttons are off then, but a file window that was already open can still give a file.
+    if (saving.value || uploading.value) {
+      toast.add({ title: saving.value ? "Wait for the save to finish, then attach the PDF." : "Wait for the PDF to finish, then try again." });
+      return;
+    }
     if (!lesson.value || !checkUpload({ schema: lessonPdfFileSchema, file })) return;
     uploading.value = true;
     try {
-      applyPdfChange(await useRpc().lesson.uploadPdf({ id: lessonId, expectedVersion: lesson.value.version, file }));
+      const sent = lesson.value.version;
+      applyPdfChange({ sent, view: await useRpc().lesson.uploadPdf({ id: lessonId, expectedVersion: sent, file }) });
     } catch (error) {
       const code = await report(error);
       if (code === "VERSION_CONFLICT") await showLatestAfterConflict();
@@ -228,10 +269,11 @@ export function useLessonEditor(options: LessonEditorOptions) {
   }
 
   async function removePdf() {
-    if (!lesson.value) return;
+    if (!lesson.value || saving.value || uploading.value) return;
     uploading.value = true;
     try {
-      applyPdfChange(await useRpc().lesson.removePdf({ id: lessonId, expectedVersion: lesson.value.version }));
+      const sent = lesson.value.version;
+      applyPdfChange({ sent, view: await useRpc().lesson.removePdf({ id: lessonId, expectedVersion: sent }) });
     } catch (error) {
       const code = await report(error);
       if (code === "VERSION_CONFLICT") await showLatestAfterConflict();

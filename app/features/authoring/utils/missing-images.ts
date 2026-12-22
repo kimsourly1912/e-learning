@@ -20,8 +20,8 @@ interface MissingImageNumbersOptions {
 }
 
 /**
- * The 1-based places, from the top of the Markdown, of the images whose address is in `srcs`. Recomputed as the
- * author edits, so a deleted image drops off the list.
+ * The 1-based places, from the top of the Markdown, of the images whose address is in `srcs`. The Markdown is the text
+ * the refused save sent, so the places don't follow what the author types after it.
  */
 export function missingImageNumbers(options: MissingImageNumbersOptions) {
   const { markdown, srcs } = options;

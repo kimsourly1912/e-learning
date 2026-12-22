@@ -1,6 +1,7 @@
 import { mockNuxtImport, mountSuspended } from "@nuxt/test-utils/runtime";
 import { flushPromises } from "@vue/test-utils";
 import { ORPCError } from "@orpc/client";
+import type { Editor } from "@tiptap/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent } from "vue";
 import { setSignedIn } from "~/features/auth";
@@ -43,6 +44,28 @@ async function open() {
   return wrapper;
 }
 
+const ADDED = "/files/lesson-images/c.png";
+const missing = (src: string) => new ORPCError("IMAGE_MISSING", { status: 409, data: { srcs: [src] } });
+
+type Page = Awaited<ReturnType<typeof open>>;
+
+/** Adds a picture at the end of the text, as the editor does once an upload is stored. */
+async function addPicture(wrapper: Page) {
+  const { editor } = wrapper.findComponent({ name: "UEditor" }).vm as unknown as { editor: Editor };
+  editor.commands.insertContentAt(editor.state.doc.content.size, { type: "image", attrs: { src: ADDED, alt: "Three" } });
+  await flushPromises();
+}
+
+/** Presses Save and waits for the call it made (the `count`th one). */
+async function save(options: { wrapper: Page; count: number }) {
+  const { wrapper, count } = options;
+  await wrapper.get("form").trigger("submit");
+  await vi.waitFor(() => expect(rpc.lesson.update).toHaveBeenCalledTimes(count));
+  await flushPromises();
+}
+
+const hasNotice = (wrapper: Page) => wrapper.find("[data-testid=missing-images]").exists();
+
 describe("lesson page: a save that adds a removed image", () => {
   it("shows the message, names the image by its place, keeps the typed title and saves nothing", async () => {
     rpc.lesson.update.mockRejectedValue(new ORPCError("IMAGE_MISSING", { status: 409, data: { srcs: ["/files/lesson-images/b.png"] } }));
@@ -79,5 +102,43 @@ describe("lesson page: a save that adds a removed image", () => {
     await wrapper.get("form").trigger("submit");
     await flushPromises();
     expect(wrapper.find("[data-testid=missing-images]").exists()).toBe(false);
+  });
+
+  it("names a picture added in the editor by its place in the text that was sent, with no toast", async () => {
+    rpc.lesson.update.mockRejectedValue(missing(ADDED));
+    const wrapper = await open();
+    await addPicture(wrapper);
+    await save({ wrapper, count: 1 });
+    expect(rpc.lesson.update.mock.calls[0]![0].documentBody).toContain(ADDED);
+    expect(wrapper.get("[data-testid=missing-images]").text()).toContain("Missing: image 3,");
+    expect(toast.add).not.toHaveBeenCalled();
+  });
+
+  it("shows the toast when the refused address isn't in the text, so a save never fails without a word", async () => {
+    rpc.lesson.update.mockRejectedValue(missing("/files/lesson-images/elsewhere.png"));
+    const wrapper = await open();
+    await wrapper.get("input[type=text]").setValue("Typed title");
+    await save({ wrapper, count: 1 });
+    expect(hasNotice(wrapper)).toBe(false);
+    expect(toast.add).toHaveBeenCalledExactlyOnceWith({ title: expect.stringContaining("no longer stored"), color: "error" });
+  });
+
+  it("clears the notice for an added picture on the next save, and on Load the latest version", async () => {
+    rpc.lesson.update.mockRejectedValueOnce(missing(ADDED));
+    rpc.lesson.update.mockRejectedValueOnce(new ORPCError("VERSION_CONFLICT", { status: 409 }));
+    rpc.lesson.update.mockRejectedValueOnce(missing(ADDED));
+    const wrapper = await open();
+    await addPicture(wrapper);
+    await save({ wrapper, count: 1 });
+    expect(hasNotice(wrapper)).toBe(true);
+    await save({ wrapper, count: 2 });
+    expect(hasNotice(wrapper)).toBe(false);
+
+    // The version notice is still there from the second save when the third is refused for the picture.
+    await save({ wrapper, count: 3 });
+    expect(hasNotice(wrapper)).toBe(true);
+    await wrapper.get("[data-testid=version-conflict] button").trigger("click");
+    await flushPromises();
+    expect(hasNotice(wrapper)).toBe(false);
   });
 });
