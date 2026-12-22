@@ -165,6 +165,52 @@ describe("lesson page: the PDF and the form's version", () => {
   });
 });
 
+describe("lesson page: an answer that holds another tab's save", () => {
+  // The server reads the lesson again after its write, so another tab's save in between is in the answer: its version is
+  // then more than one above the version sent.
+  const newer = { ...lesson, version: 5, title: "Newer", documentBody: "Other tab\n" };
+
+  it.each(["uploadPdf", "removePdf"] as const)("%s: shows the new lesson and the notice, and the form keeps its version", async (call) => {
+    const removing = call === "removePdf";
+    rpc.lesson[call].mockResolvedValue({ ...newer, pdfUrl: removing ? null : PDF_URL });
+    rpc.lesson.update.mockRejectedValueOnce(stale());
+    const wrapper = await open({ ...lesson, pdfUrl: removing ? PDF_URL : null });
+    await tiptapOf(wrapper);
+    await typeTitle(wrapper, "Typed");
+    if (removing) await wrapper.findAll("button").find((button) => button.text() === "Remove PDF")!.trigger("click");
+    else await pickPdf(wrapper);
+    await flushPromises();
+
+    expect(hasConflict(wrapper)).toBe(true);
+    expect(wrapper.text()).toContain(removing ? "Attach PDF" : "Replace PDF");
+    expect(titleOf(wrapper)).toBe("Typed");
+    rpc.lesson.get.mockResolvedValue(newer);
+    expect(await savedWith({ wrapper, count: 1 })).toMatchObject({ expectedVersion: 3, title: "Typed" });
+
+    await loadLatest(wrapper);
+    expect(titleOf(wrapper)).toBe("Newer");
+  });
+
+  it("a save: keeps the text typed meanwhile, doesn't say it was saved, and the next save gets its 409", async () => {
+    const answer = Promise.withResolvers<object>();
+    rpc.lesson.update.mockReturnValueOnce(answer.promise).mockRejectedValueOnce(stale());
+    const wrapper = await open();
+    const editor = await tiptapOf(wrapper);
+    editor.commands.setContent("<p>Sent</p>");
+    await flushPromises();
+    await savedWith({ wrapper, count: 1 });
+    editor.commands.insertContentAt(editor.state.doc.content.size - 1, " and more");
+    answer.resolve(newer);
+
+    await vi.waitFor(() => expect(hasConflict(wrapper)).toBe(true));
+    expect(toast.add).not.toHaveBeenCalled();
+    expect(editor.getText()).toBe("Sent and more");
+    expect(titleOf(wrapper)).toBe("Reading");
+    expect(wrapper.get("[data-testid=save-state]").text()).toBe("Unsaved changes");
+    expect(await savedWith({ wrapper, count: 2 })).toMatchObject({ expectedVersion: 3, documentBody: "Sent and more\n" });
+  });
+});
+
 describe("lesson page: one of save, attach and remove at a time", () => {
   const buttonOf = (options: { wrapper: Page; label: string }) =>
     options.wrapper.findAll("button").find((button) => button.text() === options.label)!;
@@ -260,6 +306,24 @@ describe("lesson page: a question reorder and the form's version", () => {
     const wrapper = await open(quizLesson);
     await reorder({ wrapper, previous: 3, next: 4 });
     expect(await savedWith({ wrapper, count: 1 })).toEqual({ id: LESSON_ID, expectedVersion: 4, title: "Reading", durationSeconds: 600 });
+  });
+
+  it("leaves the form's version when the answer holds another tab's save too", async () => {
+    rpc.lesson.update.mockRejectedValue(stale());
+    const wrapper = await open(quizLesson);
+    await typeTitle(wrapper, "Typed");
+    await reorder({ wrapper, previous: 3, next: 5 });
+    expect(await savedWith({ wrapper, count: 1 })).toMatchObject({ expectedVersion: 3, title: "Typed" });
+  });
+
+  it("leaves the shown lesson's version then too, so loading it doesn't put its older title on the newer version", async () => {
+    rpc.lesson.update.mockRejectedValue(stale());
+    const wrapper = await open(quizLesson);
+    rpc.lesson.get.mockResolvedValue({ ...quizLesson, version: 5 });
+    await savedWith({ wrapper, count: 1 });
+    await reorder({ wrapper, previous: 5, next: 7 });
+    await loadLatest(wrapper);
+    expect(await savedWith({ wrapper, count: 2 })).toMatchObject({ expectedVersion: 5 });
   });
 
   it("leaves a form filled from an older version alone", async () => {

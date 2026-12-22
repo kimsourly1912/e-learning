@@ -284,7 +284,7 @@ describe("lesson page: Import .md", () => {
   }
 
   it("fills the form without saving, ignores the file's slug, then Save sends the body only, with the file's version", async () => {
-    rpc.lesson.update.mockResolvedValue({ ...lesson, version: 6, title: "Imported", documentBody: "## Imported\n" });
+    rpc.lesson.update.mockResolvedValue({ ...lesson, version: 4, title: "Imported", documentBody: "## Imported\n" });
     const wrapper = await open();
     await importFile({
       wrapper,

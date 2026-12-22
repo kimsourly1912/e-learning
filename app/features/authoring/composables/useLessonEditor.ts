@@ -9,6 +9,7 @@ import { lessonDetailsToRequest, lessonToDetails } from "~/features/authoring/sc
 import type { LessonDetailsState } from "~/features/authoring/schemas/lesson-details";
 import { importVersion, importedFields } from "~/features/authoring/utils/lesson-import";
 import type { ImportCurrent, LoadedLessonFile } from "~/features/authoring/utils/lesson-import";
+import { isOwnChange } from "~/features/authoring/utils/lesson-version";
 import { missingImageNumbers, missingImageSrcs } from "~/features/authoring/utils/missing-images";
 import { refusedProblems } from "~/features/authoring/utils/refused-problems";
 import { useAuthorDraft } from "~/utils/author-leave";
@@ -66,7 +67,7 @@ export function useLessonEditor(options: LessonEditorOptions) {
   const formVersion = ref(0);
   /** The version the form was filled from. A file with no version of its own is saved against this one. */
   const filledVersion = ref(0);
-  /** True after a 409 while the form still holds edits made on an older version. */
+  /** The form holds an older version than the lesson shown: after a 409, or an answer that holds another tab's save. */
   const conflict = ref(false);
   /** The form holds a loaded file (Import .md), so a 409 is worded for it. Cleared when the page is filled again. */
   const fromFile = ref(false);
@@ -136,6 +137,12 @@ export function useLessonEditor(options: LessonEditorOptions) {
     }
   }
 
+  /** An answer that holds another tab's save too: the form keeps its text and its version, so its next save gets a 409. */
+  function showNewerLesson(view: LessonView) {
+    lesson.value = view;
+    conflict.value = true;
+  }
+
   /** The author chose to drop their edits and continue from the latest version. */
   function loadLatest() {
     if (lesson.value) fill(lesson.value);
@@ -166,12 +173,17 @@ export function useLessonEditor(options: LessonEditorOptions) {
         toast.add({ title: "No changes to save" });
         return;
       }
+      const sent = formVersion.value;
       const view = await useRpc().lesson.update({
         id: lessonId,
-        expectedVersion: formVersion.value,
+        expectedVersion: sent,
         ...fields,
         ...(lesson.value.type === "document" ? { documentBody: body } : {}),
       });
+      if (!isOwnChange({ sent, answered: view.version })) {
+        showNewerLesson(view);
+        return;
+      }
       fill(view);
       await bodyEditor.value?.rebase(view.documentBody ?? "");
       conflict.value = false;
@@ -211,19 +223,25 @@ export function useLessonEditor(options: LessonEditorOptions) {
 
   /**
    * A question reorder is guarded by the lesson version (it covers the question order). If this tab's form held that
-   * version, the new one came from this tab, so the form adopts it and a title save doesn't get a false 409.
+   * version, the new one came from this tab, so the form adopts it and a title save doesn't get a false 409. When
+   * another tab saved in between, both stay as they are: neither the form nor the lesson shown has that tab's work.
    */
   function applyQuestionOrderBump(bump: { previous: number; next: number }) {
     const { previous, next } = bump;
+    if (!isOwnChange({ sent: previous, answered: next })) return;
     if (formVersion.value === previous) formVersion.value = next;
     if (lesson.value?.version === previous) lesson.value = { ...lesson.value, version: next };
   }
 
-  /** A PDF change is guarded by the version this tab holds, so the form may adopt the new version. */
-  function applyPdfChange(view: LessonView) {
-    const ownBump = lesson.value !== null && formVersion.value === lesson.value.version;
+  /** A PDF change is guarded by the version it sent, so a form that held that version may adopt the new one. */
+  function applyPdfChange(change: { sent: number; view: LessonView }) {
+    const { sent, view } = change;
+    if (!isOwnChange({ sent, answered: view.version })) {
+      showNewerLesson(view);
+      return;
+    }
     lesson.value = view;
-    if (ownBump) formVersion.value = view.version;
+    if (formVersion.value === sent) formVersion.value = view.version;
   }
 
   async function uploadPdf(file: File) {
@@ -235,7 +253,8 @@ export function useLessonEditor(options: LessonEditorOptions) {
     if (!lesson.value || !checkUpload({ schema: lessonPdfFileSchema, file })) return;
     uploading.value = true;
     try {
-      applyPdfChange(await useRpc().lesson.uploadPdf({ id: lessonId, expectedVersion: lesson.value.version, file }));
+      const sent = lesson.value.version;
+      applyPdfChange({ sent, view: await useRpc().lesson.uploadPdf({ id: lessonId, expectedVersion: sent, file }) });
     } catch (error) {
       const code = await report(error);
       if (code === "VERSION_CONFLICT") await showLatestAfterConflict();
@@ -248,7 +267,8 @@ export function useLessonEditor(options: LessonEditorOptions) {
     if (!lesson.value || saving.value || uploading.value) return;
     uploading.value = true;
     try {
-      applyPdfChange(await useRpc().lesson.removePdf({ id: lessonId, expectedVersion: lesson.value.version }));
+      const sent = lesson.value.version;
+      applyPdfChange({ sent, view: await useRpc().lesson.removePdf({ id: lessonId, expectedVersion: sent }) });
     } catch (error) {
       const code = await report(error);
       if (code === "VERSION_CONFLICT") await showLatestAfterConflict();
