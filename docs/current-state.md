@@ -114,7 +114,7 @@ Updated 2026-12-22. [Archive through M11](history.md).
 
 ## Known gaps and notes
 
-- No catalog paging. `/author` fails above 100 courses.
+- No catalog paging.
 Rules and traps:
 
 - drizzle-orm 0.45's D1 batch crashes on raw SQL with bound parameters (0012): use query builders.

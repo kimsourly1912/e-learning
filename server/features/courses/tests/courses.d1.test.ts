@@ -8,7 +8,7 @@ import type { Db } from "#server/utils/db";
 import { newId } from "#server/utils/ids";
 import { getPublicCourse, listCatalog } from "#server/features/courses/catalog.service";
 import { createCategory, deleteCategory } from "#server/features/courses/categories.service";
-import { COURSE_PAGE_SIZE, createCourse, deleteCourse, getCourseView, listCoursePage, publishCourse, unpublishCourse, updateCourse, uploadCourseCover } from "#server/features/courses/courses.service";
+import { COURSE_PAGE_SIZE, createCourse, deleteCourse, getCourseView, listCoursePage, listCourses, publishCourse, unpublishCourse, updateCourse, uploadCourseCover } from "#server/features/courses/courses.service";
 import { createLesson, getLesson, moveLesson, removeLesson, reorderLessons, updateLesson } from "#server/features/courses/lessons.service";
 import { createQuestion, removeQuestion, reorderQuestions } from "#server/features/courses/questions.service";
 import { createSection, removeSection, reorderSections } from "#server/features/courses/sections.service";
@@ -164,6 +164,19 @@ describe("course authoring on local D1", { timeout: 60_000 }, () => {
 
     const unpublished = await unpublishCourse({ ...context, input: { id: course.courseId, expectedVersion: afterPublish.version } });
     expect(unpublished.status).toBe("unpublished");
+  });
+
+  it("lists more than 100 courses of one author and marks the one with an open update", async () => {
+    const context = authorContext(db);
+    const course = await buildPublishableCourse({ db, key: "d1-many" });
+    const published = await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: course.version } });
+    await startCourseUpdate({ ...context, input: { courseId: course.courseId, expectedVersion: published.version } });
+    // D1 takes at most 100 bound parameters per statement; libsql has no such limit, so only this test sees it.
+    for (let n = 1; n <= 101; n += 1) await createCourse({ ...context, input: { title: `Draft ${n}` } });
+
+    const listed = await listCourses({ db, actorId: context.actorId });
+    expect(listed.length).toBeGreaterThan(101);
+    expect(listed.filter((item) => item.hasUpdate).map((item) => item.id)).toEqual([course.courseId]);
   });
 });
 
