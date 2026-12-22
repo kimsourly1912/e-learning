@@ -10,6 +10,7 @@ const TABLE = "| A   | B   |\n| --- | --- |\n| 1   | 2   |\n\nAfter.\n";
 
 let page: Awaited<ReturnType<typeof mountEditor>> | undefined;
 afterEach(() => {
+  vi.unstubAllGlobals();
   page?.wrapper.unmount();
   page = undefined;
   document.body.innerHTML = "";
@@ -86,6 +87,42 @@ describe("the table", () => {
     item("Align center").click();
     await flushPromises();
     expect((await markdown())[1]).toBe("| - | :-: |");
+  });
+
+  it("gives the focus back to the text when a menu closes", async () => {
+    page = await mountEditor(TABLE);
+    await openMenu(all("row-grip")[1]!);
+    expect(document.activeElement?.getAttribute("role")).toBe("menu");
+    document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(document.activeElement).toBe(page!.editor.view.dom));
+    expect(menuItems()).toHaveLength(0);
+  });
+
+  // A menu that has closed gives the focus back after the next one has opened, which must not close that one. A click with
+  // no pointerdown (a screen reader's) does it every time; with a mouse it takes a click while the old menu fades out.
+  it("keeps a menu open that was opened while another one closes", async () => {
+    page = await mountEditor(TABLE);
+    await openMenu(all("column-grip")[1]!);
+    const closed = new Promise((resolve) => document.addEventListener("focusScope.autoFocusOnUnmount", resolve, { capture: true, once: true }));
+    all("row-grip")[0]!.click();
+    await closed;
+    // Time for the focus to move, and for the menu to close if it would.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(all("row-grip")[0]!.getAttribute("aria-expanded")).toBe("true");
+    expect(item("Delete row")).toBeDefined();
+    expect(all("column-grip")[1]!.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  // The menu whose item was chosen says "closed" twice: at once, and when the focus moves to the menu that opened next.
+  it("keeps a menu open when the last one says again that it closed", async () => {
+    page = await mountEditor(TABLE);
+    await openMenu(all("column-grip")[1]!);
+    // TipTap's focus() waits for a frame. Without frames, the late event is all that could close the menu.
+    vi.stubGlobal("requestAnimationFrame", () => 0);
+    item("Align center").click();
+    all("row-grip")[0]!.click();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(all("row-grip")[0]!.getAttribute("aria-expanded")).toBe("true");
   });
 
   it("goes with its last body row", async () => {
