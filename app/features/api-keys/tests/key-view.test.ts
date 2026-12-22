@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { API_KEY_SCOPES } from "#shared/api-keys";
-import { isExpired, lastUsedText, startText } from "~/features/api-keys/key-view";
-import { SCOPE_LABELS, apiKeyErrorMessage, scopeLabel } from "~/features/api-keys/messages";
+import { isExpired, lastUsedText, startText } from "~/features/api-keys/utils/key-view";
+import { SCOPE_LABELS, apiKeyErrorMessage, scopeLabel } from "~/features/api-keys/utils/messages";
 
 describe("isExpired", () => {
   const now = Date.UTC(2026, 11, 19);

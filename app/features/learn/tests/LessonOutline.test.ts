@@ -1,6 +1,6 @@
 import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { describe, expect, it } from "vitest";
-import LessonOutline from "~/features/learn/LessonOutline.vue";
+import LessonOutline from "~/features/learn/components/LessonOutline.vue";
 
 // M21 part B: the outline ends with "Final exam" when the course has the exam on, "Certificate" (the course page,
 // where Get certificate is) when it is off. Visitors see neither.

@@ -4,7 +4,7 @@ import { ORPCError } from "@orpc/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CERTIFICATE_CLAIM_STATES } from "#shared/exams";
 import type { CertificateClaimState } from "#shared/exams";
-import GetCertificate from "~/features/learn/GetCertificate.vue";
+import GetCertificate from "~/features/learn/components/GetCertificate.vue";
 
 // M21 part B: the Get certificate panel on the course page of a course with the exam off. One test per state the
 // server can send, and the press: a double press, a refusal and a certificate that already exists.

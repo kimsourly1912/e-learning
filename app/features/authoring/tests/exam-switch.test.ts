@@ -4,7 +4,7 @@ import { ORPCError } from "@orpc/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setSignedIn } from "~/features/auth";
 import CoursePage from "~/pages/author/courses/[id]/index.vue";
-import ExamQuestionPool from "~/features/authoring/ExamQuestionPool.vue";
+import ExamQuestionPool from "~/features/authoring/components/ExamQuestionPool.vue";
 
 // M21 part B: the exam switch on the author's Final exam tab. The pool bar and questions per try show only while the
 // exam is on; a refused switch-on says why in plain words and the switch stays off.

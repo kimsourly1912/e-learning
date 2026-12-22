@@ -2,8 +2,8 @@ import { mockNuxtImport, mountSuspended } from "@nuxt/test-utils/runtime";
 import { flushPromises } from "@vue/test-utils";
 import { ORPCError } from "@orpc/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import DeleteAccount from "~/features/accounts/DeleteAccount.vue";
-import { accountErrorMessage } from "~/features/accounts/messages";
+import DeleteAccount from "~/features/accounts/components/DeleteAccount.vue";
+import { accountErrorMessage } from "~/features/accounts/utils/messages";
 
 const rpc = vi.hoisted(() => ({ account: { delete: vi.fn() } }));
 vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));

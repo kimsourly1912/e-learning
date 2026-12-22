@@ -1,7 +1,7 @@
 import { appError, sharedError } from "#server/utils/errors";
 import type { CourseFileProblem } from "#shared/documents/course-file";
 
-// Course content error codes. The author area shows a clear message for each (app/features/authoring/messages.ts).
+// Course content error codes. The author area shows a clear message for each (app/features/authoring/utils/messages.ts).
 
 /** Someone saved first (another tab). Carries the current version when the row still exists. */
 export function versionConflictError(currentVersion?: number) {

@@ -4,7 +4,7 @@ import { ORPCError } from "@orpc/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setSignedIn } from "~/features/auth";
 import CoursePage from "~/pages/author/courses/[id]/index.vue";
-import CoverPanel from "~/features/authoring/CoverPanel.vue";
+import CoverPanel from "~/features/authoring/components/CoverPanel.vue";
 
 // In a draft every outline change moves the course's version on (decision 0072). This tab's own changes must never give
 // it a false 409: the fake server below keeps one version, moves it on with every write and refuses a stale one.

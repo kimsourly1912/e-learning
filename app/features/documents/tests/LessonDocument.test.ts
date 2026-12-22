@@ -264,7 +264,7 @@ describe("LessonDocument: diagrams", () => {
       return Promise.resolve();
     };
     mermaid.run.mockImplementationOnce(draw("first"));
-    const { default: LessonMermaid } = await import("~/features/documents/LessonMermaid.vue");
+    const { default: LessonMermaid } = await import("~/features/documents/components/LessonMermaid.vue");
     const wrapper = await mountSuspended(LessonMermaid, { props: { source: "graph TD\n  A" } });
     const shown = () => wrapper.get("[data-testid=mermaid] > pre").text();
     await vi.waitFor(() => expect(shown()).toBe("first"));
@@ -284,7 +284,7 @@ describe("LessonDocument: diagrams", () => {
   it("draws only the newest text when it changes while a draw is running", async () => {
     let finishFirst: () => void = () => {};
     mermaid.run.mockImplementationOnce(() => new Promise<void>((resolve) => { finishFirst = resolve; }));
-    const { default: LessonMermaid } = await import("~/features/documents/LessonMermaid.vue");
+    const { default: LessonMermaid } = await import("~/features/documents/components/LessonMermaid.vue");
     const wrapper = await mountSuspended(LessonMermaid, { props: { source: "graph TD\n  A" } });
     await vi.waitFor(() => expect(mermaid.run).toHaveBeenCalledTimes(1));
     await wrapper.setProps({ source: "graph TD\n  B" });

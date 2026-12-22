@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { QuizQuestion } from "#shared/contracts/quiz";
-import { draftFromAnswer, emptyQuizDraft, toAnswer, toSubmitAnswers, unansweredCount } from "~/features/learn/quiz-answers";
+import { draftFromAnswer, emptyQuizDraft, toAnswer, toSubmitAnswers, unansweredCount } from "~/features/learn/utils/quiz-answers";
 
 const QUESTIONS: QuizQuestion[] = [
   { type: "single", id: "q1", version: 1, prompt: "One?", choices: [{ id: "ca", text: "A" }, { id: "cb", text: "B" }] },

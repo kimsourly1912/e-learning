@@ -7,7 +7,7 @@ import type { EditorView } from "@tiptap/pm/view";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { DropdownMenuItem, EditorToolbarItem } from "@nuxt/ui";
 import { IMAGE_MIME_TYPES } from "#shared/courses";
-import { EMBEDS_ALLOWED, AUTHOR_VIEW } from "~/features/documents/embeds";
+import { EMBEDS_ALLOWED, AUTHOR_VIEW } from "~/features/documents/utils/embeds";
 import type { EditorProblem } from "./block-problems";
 import { locateProblems } from "./block-problems";
 import { moveTarget } from "./block-moves";

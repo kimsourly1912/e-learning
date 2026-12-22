@@ -1,7 +1,15 @@
 # App (Vue) rules
 
-- Pages live in `app/pages/`. Feature UI lives in `app/features/<feature>/` with an `index.ts` as its only door.
-- `app/components/` holds shared UI only. Feature components stay in their feature folder.
+- A route file in `app/pages/` holds `definePageMeta`, a fixed title and one feature component. No state, functions or
+  API calls. Check: `pnpm lint`.
+- A page with state or data is `app/features/<feature>/components/<Name>Page.vue`. The route file imports it directly;
+  `index.ts` never exports it. It reads its own address and query. Check: `pnpm lint` (imports); else review.
+- In a feature the kind of file picks the folder: `components/`, `composables/` (`use*.ts`), `schemas/`, `utils/`,
+  `tests/`. Check: `test/unit/architecture.test.ts`.
+- `index.ts` is the door: only what another feature or a layout uses. From outside, import only
+  `~/features/<feature>`. Check: `pnpm lint` (imports); else review.
+- When to add a composable or split a component: [docs/feature-standard.md](../docs/feature-standard.md#app-side).
+- `app/components/` holds shared UI only.
 - Read [docs/design/ui-standard.md](../docs/design/ui-standard.md) before writing or changing a template. In short:
   - Nuxt UI 4 component for every control (`UButton`, `UInput`, `USelect`, `UAlert`, `UBadge`, `UModal`, `UIcon`…),
     never `<button>`, `<select>`, `<textarea>`, `<form>`. Check props in the installed version, not memory.

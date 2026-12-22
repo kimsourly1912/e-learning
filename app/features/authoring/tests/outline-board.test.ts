@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { arrangeSections, boardOrder, stepLesson, stepSection } from "~/features/authoring/outline-board";
-import type { BoardSection } from "~/features/authoring/outline-board";
+import { arrangeSections, boardOrder, stepLesson, stepSection } from "~/features/authoring/utils/outline-board";
+import type { BoardSection } from "~/features/authoring/utils/outline-board";
 
 function board(): BoardSection[] {
   return [

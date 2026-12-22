@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { INSERTABLE_BLOCKS } from "#shared/documents/blocks";
 import { checkDiagram } from "~/features/documents/editor/check-diagram";
 import { CodeColorsExtension } from "~/features/documents/editor";
-import * as loader from "~/features/documents/load-mermaid";
+import * as loader from "~/features/documents/utils/load-mermaid";
 
 // The diagram error line (M24, decision 0064), with the real Mermaid: a plain message, on the line the author sees.
 

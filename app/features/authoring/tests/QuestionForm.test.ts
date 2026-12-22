@@ -2,8 +2,8 @@ import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { flushPromises } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 import type { QuestionInput } from "#shared/questions";
-import QuestionForm from "~/features/authoring/QuestionForm.vue";
-import { draftFrom, emptyDraft, firstProblem, toQuestionInput } from "~/features/authoring/question-draft";
+import QuestionForm from "~/features/authoring/components/QuestionForm.vue";
+import { draftFrom, emptyDraft, firstProblem, toQuestionInput } from "~/features/authoring/utils/question-draft";
 
 const ordering: QuestionInput = { type: "ordering", prompt: "Order", explanation: "Because", items: ["a", "b", "c"] };
 

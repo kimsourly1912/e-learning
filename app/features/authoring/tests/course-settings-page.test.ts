@@ -3,8 +3,8 @@ import { flushPromises } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setSignedIn } from "~/features/auth";
 import CoursePage from "~/pages/author/courses/[id]/index.vue";
-import CoverPanel from "~/features/authoring/CoverPanel.vue";
-import NewCourseForm from "~/features/authoring/NewCourseForm.vue";
+import CoverPanel from "~/features/authoring/components/CoverPanel.vue";
+import NewCourseForm from "~/features/authoring/components/NewCourseForm.vue";
 
 // M20 part B: no slug box in New course or course settings, and a read-only Address with Copy and Open.
 

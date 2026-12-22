@@ -3,9 +3,13 @@ import { join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 // Decision 0010: a feature's repository imports only its own schema file, server/db/schema/<feature>.ts.
+// Decision 0071: in app/features/<name>/ the kind of file picks the folder.
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const FEATURES_DIR = join(ROOT, "server/features");
+const APP_FEATURES_DIR = join(ROOT, "app/features");
+/** The files a feature's root may hold. */
+const ROOT_FILES = new Set(["index.ts", "AGENTS.md", "CLAUDE.md"]);
 
 function listRepositoryFiles(dir: string): string[] {
   if (!existsSync(dir)) return [];
@@ -65,5 +69,62 @@ describe("repository schema imports", () => {
       "#server/db/schema",
       "../../db/schema/lessons",
     ]);
+  });
+});
+
+/** `path` is relative to app/features, with `/`. Returns what is wrong with where the file is, or undefined. */
+export function misplaced(path: string) {
+  // documents/editor is a second door with its own shape.
+  if (path.startsWith("documents/editor/")) return undefined;
+  const [, ...inside] = path.split("/");
+  const name = inside.at(-1) ?? "";
+  const folder = inside.length > 1 ? inside[0] : undefined;
+  if (folder === undefined) return ROOT_FILES.has(name) ? undefined : "the root holds only index.ts, AGENTS.md and CLAUDE.md";
+  const isVue = name.endsWith(".vue");
+  if (isVue !== (folder === "components")) return "components/ holds the .vue files, and only them";
+  const isComposable = /^use.*\.ts$/.test(name);
+  if (isComposable !== (folder === "composables") && folder !== "tests") return "composables/ holds the use*.ts files, and only them";
+  return undefined;
+}
+
+describe("app feature folders", () => {
+  const paths = readdirSync(APP_FEATURES_DIR, { withFileTypes: true, recursive: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => relative(APP_FEATURES_DIR, join(entry.parentPath, entry.name)).replaceAll("\\", "/"));
+
+  it("every file is in the folder its kind picks", () => {
+    expect(paths.length).toBeGreaterThan(100);
+    const problems = paths.flatMap((path) => {
+      const problem = misplaced(path);
+      return problem ? [`${path}: ${problem}`] : [];
+    });
+    expect(problems).toEqual([]);
+  });
+
+  it("the check itself catches violations", () => {
+    const wrong = [
+      "catalog/CourseCard.vue",
+      "catalog/links.ts",
+      "catalog/useLinks.ts",
+      "catalog/utils/Card.vue",
+      "catalog/components/links.ts",
+      "catalog/utils/useLinks.ts",
+      "catalog/composables/links.ts",
+      "documents/tree.ts",
+    ];
+    expect(wrong.filter((path) => misplaced(path))).toEqual(wrong);
+    const right = [
+      "catalog/index.ts",
+      "catalog/AGENTS.md",
+      "catalog/CLAUDE.md",
+      "catalog/components/CourseCard.vue",
+      "catalog/composables/useLinks.ts",
+      "catalog/schemas/form.ts",
+      "catalog/utils/links.ts",
+      "catalog/tests/links.test.ts",
+      "documents/editor/index.ts",
+      "documents/editor/views/use-cursor-inside.ts",
+    ];
+    expect(right.filter((path) => misplaced(path))).toEqual([]);
   });
 });

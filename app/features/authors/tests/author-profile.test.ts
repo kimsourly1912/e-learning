@@ -2,7 +2,7 @@ import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { ORPCError } from "@orpc/client";
 import { flushPromises } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import AuthorProfileForm from "~/features/authors/AuthorProfileForm.vue";
+import AuthorProfileForm from "~/features/authors/components/AuthorProfileForm.vue";
 
 const rpc = vi.hoisted(() => ({ authorProfile: { get: vi.fn(), update: vi.fn() } }));
 vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));

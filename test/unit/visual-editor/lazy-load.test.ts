@@ -12,7 +12,7 @@ const ROOT = resolve(import.meta.dirname, "../../..");
 const HEAVY = [/^@tiptap\//, /^prosemirror-/, /features\/documents\/editor/, /^#shared\/documents\/markdown$/, /^comark$/];
 const EDITOR_FOLDER = /^app\/features\/documents\/editor\//;
 /** The two files that may name the editor: the author lesson page and the component that loads it. */
-const ALLOWED = [EDITOR_FOLDER, /^app\/pages\/author\/courses\/\[id\]\/lessons\//, /^app\/features\/authoring\/LessonBodyEditor\.vue$/];
+const ALLOWED = [EDITOR_FOLDER, /^app\/pages\/author\/courses\/\[id\]\/lessons\//, /^app\/features\/authoring\/components\/LessonBodyEditor\.vue$/];
 
 function files(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true, recursive: true })
@@ -48,7 +48,7 @@ describe("the visual editor loads only on the author lesson page", () => {
 
   it("the author lesson page and its editor component load the editor on demand, never with a static import", () => {
     const loaders = files(join(ROOT, "app")).filter((file) => ALLOWED.slice(1).some((allowed) => allowed.test(file)));
-    expect(loaders).toContain("app/features/authoring/LessonBodyEditor.vue");
+    expect(loaders).toContain("app/features/authoring/components/LessonBodyEditor.vue");
     expect(loaders.some((file) => file.includes("[lessonId].vue"))).toBe(true);
     const statics = loaders.flatMap((file) =>
       heavyImportsOf(readFileSync(join(ROOT, file), "utf8"))
@@ -57,7 +57,7 @@ describe("the visual editor loads only on the author lesson page", () => {
     );
     expect(statics).toEqual([]);
     // ...and it does load the editor (the visual editor, and the converters for opening a lesson).
-    const body = heavyImportsOf(readFileSync(join(ROOT, "app/features/authoring/LessonBodyEditor.vue"), "utf8"));
+    const body = heavyImportsOf(readFileSync(join(ROOT, "app/features/authoring/components/LessonBodyEditor.vue"), "utf8"));
     expect(body.filter(({ dynamic }) => dynamic).map(({ specifier }) => specifier).sort()).toEqual([
       "~/features/documents/editor",
       "~/features/documents/editor/VisualEditor.vue",
@@ -78,7 +78,7 @@ describe("the visual editor loads only on the author lesson page", () => {
     expect([...new Set(found.filter(({ dynamic }) => dynamic).map(({ file }) => file))].sort()).toEqual([
       "app/features/documents/editor/code-colors.ts",
       highlighter,
-      "app/features/documents/load-mermaid.ts",
+      "app/features/documents/utils/load-mermaid.ts",
     ]);
   });
 

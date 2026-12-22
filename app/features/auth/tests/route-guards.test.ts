@@ -8,7 +8,7 @@ const navigate = vi.hoisted(() => vi.fn());
 mockNuxtImport("navigateTo", () => navigate);
 
 const getSession = vi.hoisted(() => vi.fn());
-vi.mock("~/features/auth/auth-client", () => ({ authClient: { getSession } }));
+vi.mock("~/features/auth/utils/auth-client", () => ({ authClient: { getSession } }));
 const answer = (value: unknown) => getSession.mockResolvedValue(value);
 const visitor = { data: null, error: null };
 const learner = { data: { user: { emailVerified: true } }, error: null };

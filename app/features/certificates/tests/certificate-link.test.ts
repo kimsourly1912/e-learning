@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { certificateIdFromInput, verifyPath } from "~/features/certificates/certificate-link";
+import { certificateIdFromInput, verifyPath } from "~/features/certificates/utils/certificate-link";
 
 const ID = "7GqLx2VbN9pRtY4kWm3sZa";
 

@@ -1,6 +1,6 @@
 import { ORPCError } from "@orpc/client";
 import { describe, expect, it } from "vitest";
-import { missingImageNumbers, missingImageSrcs } from "~/features/authoring/missing-images";
+import { missingImageNumbers, missingImageSrcs } from "~/features/authoring/utils/missing-images";
 
 const body = [
   "Intro",

@@ -2,9 +2,9 @@ import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { flushPromises } from "@vue/test-utils";
 import { ORPCError } from "@orpc/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import ReportDialog from "~/features/reports/ReportDialog.vue";
-import ReportQueue from "~/features/reports/ReportQueue.vue";
-import { reportErrorMessage } from "~/features/reports/messages";
+import ReportDialog from "~/features/reports/components/ReportDialog.vue";
+import ReportQueue from "~/features/reports/components/ReportQueue.vue";
+import { reportErrorMessage } from "~/features/reports/utils/messages";
 
 const rpc = vi.hoisted(() => ({ report: { create: vi.fn(), listOpen: vi.fn(), resolve: vi.fn() } }));
 vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));

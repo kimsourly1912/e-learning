@@ -8,11 +8,11 @@ request per group in section 4.
 | Part | Group | State |
 | --- | --- | --- |
 | 1 | Tokens (section 1), layout shell (section 2), auth card | Done: `app/app.config.ts`, `app/assets/css/main.css`, `app/components/SiteHeader.vue`, `app/layouts/` |
-| 2 | Home, catalog, course page | Done: `app/pages/index.vue`, `app/pages/courses/`, `app/features/catalog/`, `app/features/ads/AdUnit.vue` |
+| 2 | Home, catalog, course page | Done: `app/pages/index.vue`, `app/pages/courses/`, `app/features/catalog/`, `app/features/ads/components/AdUnit.vue` |
 | 3 | Player, quiz, exam | Done: `app/pages/learn/`, `app/features/learn/` |
 | 4 | My learning, leaderboard, certificate, verify | Done: `app/pages/my-learning.vue`, `app/pages/leaderboard.vue`, `app/pages/verify/`, `app/features/{leaderboard,certificates}/` |
 | 5 | Auth, settings | Done: `app/pages/{settings,sign-in,sign-up,reset-password,verify-email}.vue`, `app/features/{auth,accounts}/` |
-| 6 | Author pages | Done: `app/pages/author/`, `app/features/{authoring,stats,reports}/`, `app/components/CourseStatusBadge.vue`, `app/features/profiles/AvatarPicker.vue` |
+| 6 | Author pages | Done: `app/pages/author/`, `app/features/{authoring,stats,reports}/`, `app/components/CourseStatusBadge.vue`, `app/features/profiles/components/AvatarPicker.vue` |
 
 Notes from part 1 (they change how the spec below is read):
 
