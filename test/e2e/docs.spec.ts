@@ -7,7 +7,7 @@ import AxeBuilder from "@axe-core/playwright";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { rpcAs, seedAuthor } from "./author-helpers";
 import { signIn } from "./exam-helpers";
-import { expect, HOST, test } from "./fixtures";
+import { expect, HOST, test, testClientIp } from "./fixtures";
 
 // The public docs pages (decision 0074) on the built Worker: they read without JavaScript, their Markdown answers, the
 // commands and the two scripts run as copied from that Markdown with a real key, axe finds nothing, and a keyboard
@@ -112,9 +112,9 @@ async function shell(options: ShellOptions) {
   return (await child).stdout;
 }
 
-/** The JSON a curl command printed. */
+/** The JSON a curl command printed. Every call here should succeed, so an error answer fails with its code. */
 function answerOf(output: string) {
-  return JSON.parse(output) as {
+  const answer = JSON.parse(output) as {
     ok?: boolean;
     code?: string;
     courseId?: string;
@@ -123,9 +123,11 @@ function answerOf(output: string) {
     editUrl?: string;
     courses?: { courseId: string; version: number; updateId: string | null; editedOnSite: boolean | null }[];
   };
+  expect(answer.code).toBeUndefined();
+  return answer;
 }
 
-test("the bash, JavaScript and Python examples run as copied", async ({ page, goto, request }) => {
+test("the bash, JavaScript and Python examples run as copied", async ({ page, goto, request }, testInfo) => {
   test.setTimeout(180_000);
   const suffix = Date.now().toString(36);
   const email = `docs-author-${suffix}@example.com`;
@@ -140,6 +142,9 @@ test("the bash, JavaScript and Python examples run as copied", async ({ page, go
   const reference = await markdownOf({ request, path: "/docs/api.md" });
   const folder = mkdtempSync(join(tmpdir(), "docs-examples-"));
   try {
+    // curl reads this from HOME, so the commands stay as copied and each try has its own count of the API's 20 calls a
+    // minute per IP (fixtures.ts). Without it a retry runs into the first try's calls and gets 429.
+    writeFileSync(join(folder, ".curlrc"), `header = "cf-connecting-ip: ${testClientIp(testInfo)}"\n`);
     // The files the pages tell the reader to save.
     writeFileSync(join(folder, "my-course.json"), blocks({ markdown: quickStart, language: "json" })[0]!);
     writeFileSync(join(folder, "update-course.mjs"), blocks({ markdown: reference, language: "js" })[0]!);
@@ -175,7 +180,7 @@ test("the bash, JavaScript and Python examples run as copied", async ({ page, go
 
     const variables = block({ markdown: reference, language: "bash", containing: "read -r COURSE_ID" });
     const replace = block({ markdown: reference, language: "bash", containing: "/api/v1/courses/replace" });
-    const draft = answerOf(await shell({ script: `${variables}\n${replace}`, folder, key, env: {}, input: `${listed.courseId}\n${listed.version}\n\n` }));
+    const draft = answerOf(await shell({ script: `{\n${variables}\n} >/dev/null\n${replace}`, folder, key, input: `${listed.courseId}\n${listed.version}\n\n`, env: { ELEARNING_API_KEY: key } }));
     expect(draft).toMatchObject({ courseId: imported.courseId, updateId: null });
 
     // Published: the same command without UPDATE_ID starts a private update, and with it writes into that update.
