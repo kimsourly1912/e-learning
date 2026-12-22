@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { ApiKeyGuide, API_KEY_GUIDE_PATH, GuideCode } from "~/features/api-keys";
+import { ApiKeyGuide, API_KEY_GUIDE_ANCHOR, GuideCode } from "~/features/api-keys";
 import { COURSE_FORMAT_DOWNLOADS, CourseCheckBox, EXAMPLE_FILES, example, limitLines, manifest } from "~/features/course-format";
 
 // The /course-format page: first how to have an AI make a course (M26, /ai.md), then the course file format, rendered
-// from /course-format/v1.json so it says exactly what the check enforces, then the API key guide.
+// from /course-format/v1.json so it says exactly what the check enforces, then where the API key docs are.
 
 // The site's own address from its config (NUXT_PUBLIC_SITE_URL), so staging and production each show their own.
 const { siteUrl } = useRuntimeConfig().public;
@@ -90,11 +90,11 @@ const limits = limitLines(manifest.limits);
       </p>
       <p class="text-muted">
         To send a course file from a terminal, see
-        <NuxtLink
-          :to="API_KEY_GUIDE_PATH"
+        <a
+          :href="`#${API_KEY_GUIDE_ANCHOR}`"
           class="underline"
           data-testid="course-format-guide-link"
-        >Use an API key</NuxtLink>.
+        >Use an API key</a>.
         For a single lesson, see the
         <NuxtLink
           to="/lesson-format"

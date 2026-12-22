@@ -42,9 +42,9 @@ describe("API keys page", () => {
 
   it("always shows the link to the guide: empty, with keys and after a failed load", async () => {
     rpc.apiKey.list.mockResolvedValueOnce([]);
-    expect((await openPage()).get("[data-testid=api-keys-guide-link]").attributes("href")).toBe("/course-format#use-an-api-key");
+    expect((await openPage()).get("[data-testid=api-keys-guide-link]").attributes("href")).toBe("/docs");
     rpc.apiKey.list.mockResolvedValueOnce([key({})]);
-    expect((await openPage()).get("[data-testid=api-keys-guide-link]").attributes("href")).toBe("/course-format#use-an-api-key");
+    expect((await openPage()).get("[data-testid=api-keys-guide-link]").attributes("href")).toBe("/docs");
     rpc.apiKey.list.mockRejectedValueOnce(new ORPCError("INTERNAL_SERVER_ERROR", { status: 500 }));
     const failed = await openPage();
     expect(failed.find("[data-testid=api-keys-load-error]").exists()).toBe(true);

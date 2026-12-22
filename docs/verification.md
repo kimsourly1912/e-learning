@@ -116,7 +116,7 @@ not production.
 ## Key API staging checks (the owner)
 
 For decision [0073](decisions/0073-keys-list-courses-and-name-the-update.md). Make a key with Replace drafts on staging and put it
-in `ELEARNING_API_KEY`. The commands are in `/course-format#use-an-api-key`.
+in `ELEARNING_API_KEY`. The commands are in `/docs/api`.
 
 1. **List:** your courses come back, newest first, with their titles and versions, and nobody else's.
 2. **Replace after a publish:** publish a course the key imported, then replace it with the old version: 409. List, and

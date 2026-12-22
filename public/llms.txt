@@ -37,3 +37,10 @@
 - POST https://learn.angder.app/api/v1/courses/import with the course as the body, a .zip (`application/zip`) or JSON (`application/json`, the shape in https://learn.angder.app/ai.md): 201 `{ courseId, version, updateId, editUrl, notes }`
 - GET https://learn.angder.app/api/v1/courses: 200 `{ courses: [{ courseId, title, status, version, updateId, editedOnSite, createdAt, editUrl }], nextAfter }`, newest first, 100 at a time (`?after=<nextAfter>`)
 - POST https://learn.angder.app/api/v1/courses/replace?courseId=...&expectedVersion=...&updateId=... with the .zip or JSON: 200 `{ courseId, version, updateId, notes }`. Leave updateId out when it is null; a published course with an open update needs it. 409 when the course or its update changed: list again, and stop if editedOnSite is true
+
+# Docs
+
+> How a person or an AI uses this site with an API key, in plain Markdown.
+
+- [Quick start](https://learn.angder.app/docs.md): make a key, import a small course, publish it
+- [API reference](https://learn.angder.app/docs/api.md): the calls, permissions, limits, every error code, JavaScript and Python examples

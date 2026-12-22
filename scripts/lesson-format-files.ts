@@ -16,6 +16,7 @@ import {
   lessonFrontMatterSchema,
   writeLessonFile,
 } from "#shared/documents/lesson-file";
+import { DOCS_PAGES } from "#shared/docs-pages/pages";
 import { courseApiLlmsSection } from "./course-api-files.ts";
 import { courseLlmsSection, courseSkillSection } from "./course-format-files.ts";
 
@@ -326,6 +327,17 @@ ${problemList()}
 ${courseSkillSection({ siteUrl, callsPerMinutePerIp: courseCallsPerMinutePerIp })}`;
 }
 
+/** The docs pages' Markdown versions (decision 0074). */
+function docsLlmsSection(siteUrl: string) {
+  return `# Docs
+
+> How a person or an AI uses this site with an API key, in plain Markdown.
+
+- [Quick start](${siteUrl}${DOCS_PAGES.index.markdownPath}): make a key, import a small course, publish it
+- [API reference](${siteUrl}${DOCS_PAGES.api.markdownPath}): the calls, permissions, limits, every error code, JavaScript and Python examples
+`;
+}
+
 function llms(options: { siteUrl: string; limits: CheckLimits; courseCallsPerMinutePerIp: number; apiCallsPerMinutePerIp: number }) {
   const { siteUrl, limits, courseCallsPerMinutePerIp, apiCallsPerMinutePerIp } = options;
   const url = (path: string) => `${siteUrl}/${path.replace(/^public\//, "")}`;
@@ -345,7 +357,8 @@ function llms(options: { siteUrl: string; limits: CheckLimits; courseCallsPerMin
 - POST ${siteUrl}${LESSON_FORMAT_CHECK_PATH} with the file as \`text/markdown\`, or JSON \`{ "file": "..." }\`. The answer lists problems as \`{ code, element, detail?, line? }\`; \`ok\` is true when there are none.
 
 ${courseLlmsSection({ siteUrl, callsPerMinutePerIp: courseCallsPerMinutePerIp })}
-${courseApiLlmsSection({ siteUrl, checkCallsPerMinutePerIp: courseCallsPerMinutePerIp, apiCallsPerMinutePerIp })}`;
+${courseApiLlmsSection({ siteUrl, checkCallsPerMinutePerIp: courseCallsPerMinutePerIp, apiCallsPerMinutePerIp })}
+${docsLlmsSection(siteUrl)}`;
 }
 
 export interface BuildLessonFormatFilesOptions {
