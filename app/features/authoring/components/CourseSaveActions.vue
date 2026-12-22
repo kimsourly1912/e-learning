@@ -6,6 +6,8 @@
 const props = defineProps<{
   dirty: boolean;
   saving: boolean;
+  /** A change of the course is on its way: a save, the cover or the exam switch. */
+  busy: boolean;
   /** The aside has room to say "All changes saved"; a heading doesn't. */
   wide: boolean;
 }>();
@@ -41,7 +43,7 @@ const emit = defineEmits<{ discard: [] }>();
       label="Save"
       aria-label="Save changes"
       :loading="props.saving"
-      :disabled="!props.dirty"
+      :disabled="!props.dirty || props.busy"
       data-testid="details-save"
     />
   </div>
