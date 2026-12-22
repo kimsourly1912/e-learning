@@ -7,7 +7,8 @@ import CoursePage from "~/pages/author/courses/[id]/index.vue";
 import CoverPanel from "~/features/authoring/components/CoverPanel.vue";
 
 // The course editor after a 409 from something other than the details save: another tab moved the course on. What the
-// author typed stays until they choose the latest version, and no change is sent again by itself.
+// author typed stays until they choose the latest version, and no change is sent again by itself. And while a save is on
+// its way, nothing can be typed that its answer would overwrite.
 
 const rpc = vi.hoisted(() => ({
   course: { get: vi.fn(), update: vi.fn(), uploadCover: vi.fn(), publish: vi.fn() },
@@ -97,6 +98,20 @@ describe("a cover upload that gets 409", () => {
     await saveDetails();
     expect(rpc.course.update).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ expectedVersion: 7, summary: "Typed after" }));
     expect(conflictShown()).toBe(false);
+  });
+});
+
+describe("a details save on its way", () => {
+  it("turns the fields off until the answer is in: letters typed meanwhile would be overwritten by it", async () => {
+    let finish: (value: unknown) => void = () => {};
+    rpc.course.update.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    await summaryBox().setValue("Typed here");
+    await saveDetails();
+    expect(rpc.course.update).toHaveBeenCalledTimes(1);
+    expect(summaryBox().element.disabled).toBe(true);
+    finish(courseView({ summary: "Typed here", version: 2, liveVersion: 2 }));
+    await flushPromises();
+    expect(summaryBox().element.disabled).toBe(false);
   });
 });
 
