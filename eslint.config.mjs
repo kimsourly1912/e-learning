@@ -6,6 +6,7 @@ import withNuxt from "./.nuxt/eslint.config.mjs";
 // test/unit/lint-rules.test.ts fails when one of these is switched off.
 const SEE = "See AGENTS.md, \"Rules for every file\".";
 
+const NO_CLASSES = `No classes: use a factory function that returns a plain object. ${SEE}`;
 const TYPE_LINE = `Put type-only imports on their own \`import type\` line (\`pnpm eslint --fix\` does it). ${SEE}`;
 
 export default withNuxt(
@@ -15,6 +16,7 @@ export default withNuxt(
     rules: {
       "no-restricted-syntax": [
         "error",
+        { selector: "ClassDeclaration, ClassExpression", message: NO_CLASSES },
         // The rule below has the autofix but a fixed message, so this one says where the rule is written.
         { selector: "ImportSpecifier[importKind='type']", message: TYPE_LINE },
       ],

@@ -15,13 +15,9 @@ afterEach(() => {
 
 describe("AutoTextarea", () => {
   it("grows to its text once its hidden tab opens, and keeps the least rows until then", async () => {
-    vi.stubGlobal("ResizeObserver", class {
-      constructor(callback: (entries: unknown[]) => void) {
-        resizeTo = (width) => callback([{ contentRect: { width } }]);
-      }
-
-      observe() {}
-      disconnect() {}
+    vi.stubGlobal("ResizeObserver", function (callback: (entries: unknown[]) => void) {
+      resizeTo = (width) => callback([{ contentRect: { width } }]);
+      return { observe() {}, disconnect() {} };
     });
     wrapper = await mountSuspended(AutoTextarea, { props: { modelValue: "Five lines of text", rows: 2 } });
     const box = wrapper.get("textarea").element;
