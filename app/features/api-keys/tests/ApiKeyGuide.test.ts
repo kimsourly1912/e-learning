@@ -18,7 +18,10 @@ describe("guideCommands", () => {
       expect(text, name).not.toContain(`${SITE}//`);
     }
     expect(commands.importUnix).toContain(`${SITE}/api/v1/courses/import`);
-    expect(commands.replaceUnix).toContain(`${SITE}/api/v1/courses/replace?courseId=YOUR_COURSE_ID&expectedVersion=YOUR_VERSION`);
+    expect(commands.replaceUnix).toContain(`${SITE}/api/v1/courses/replace?courseId=YOUR_COURSE_ID&expectedVersion=YOUR_VERSION"`);
+    expect(commands.replaceUpdateUnix).toContain("&expectedVersion=YOUR_VERSION&updateId=YOUR_UPDATE_ID\"");
+    expect(commands.replaceUpdatePowerShell).toContain("&updateId=YOUR_UPDATE_ID\"");
+    expect(commands.listUnix).toContain(`${SITE}/api/v1/courses -H`);
     expect(commands.checkUnix).toContain(`${SITE}/api/course-format/v1/check`);
     expect(commands.agentSentence).toContain(`${SITE}/course-format/SKILL.md`);
   });
@@ -75,8 +78,12 @@ describe("ApiKeyGuide", () => {
   it("explains the limits of a key and the answers 401, 403, 409 and 429", async () => {
     const wrapper = await render();
     const text = wrapper.text();
-    expect(text).toContain("can never publish, delete, edit single lessons or read answers");
+    expect(text).toContain("can never publish, delete, edit single lessons, or read lessons, questions or answers");
     expect(text).toContain("shown only one time");
+    // Said twice: what a key can do, and what a leaked one shows (decision 0073).
+    expect(text).toContain("see a list of your courses with their titles, drafts included");
+    expect(text).toContain("have seen the titles of all your courses");
+    expect(GUIDE_ANSWERS.find((answer) => answer.status === "409")!.todo).toMatch(/List your courses.*editedOnSite is true/);
     const rows = wrapper.findAll("[data-testid=api-key-guide-answers] tbody tr").map((row) => row.get("td").text());
     expect(rows).toEqual(["401", "403", "409", "429"]);
     expect(GUIDE_ANSWERS.find((answer) => answer.status === "429")!.means).toContain("30 calls");

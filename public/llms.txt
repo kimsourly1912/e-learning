@@ -31,8 +31,9 @@
 
 # Course import API
 
-> With the author's API key (`Authorization: Bearer el_...`), an agent imports a course file as a new draft or replaces a course it imported (a published course gets a private update the author publishes). A key can do nothing else. 20 calls a minute per IP, 30 per key until an hour passes without calls.
+> With the author's API key (`Authorization: Bearer el_...`), an agent imports a course as a new draft. If the key allows replace, the agent also lists the author's courses (titles, never their content) and replaces one (a published course gets a private update the author publishes). A key can do nothing else. 20 calls a minute per IP, 30 per key until an hour passes without calls.
 
-- [Agent skill](https://learn.angder.app/course-format/SKILL.md): the key, both calls, every error and what to do about it
-- POST https://learn.angder.app/api/v1/courses/import with the .zip as the body (`application/zip`): 201 `{ courseId, version, editUrl, notes }`
-- POST https://learn.angder.app/api/v1/courses/replace?courseId=...&expectedVersion=... with the .zip: 200 `{ courseId, version, notes }` (version: the update's for a published course); 409 when the course or its update changed
+- [Agent skill](https://learn.angder.app/course-format/SKILL.md): the key, the three calls, every error and what to do about it
+- POST https://learn.angder.app/api/v1/courses/import with the course as the body, a .zip (`application/zip`) or JSON (`application/json`, the shape in https://learn.angder.app/ai.md): 201 `{ courseId, version, updateId, editUrl, notes }`
+- GET https://learn.angder.app/api/v1/courses: 200 `{ courses: [{ courseId, title, status, version, updateId, editedOnSite, createdAt, editUrl }], nextAfter }`, newest first, 100 at a time (`?after=<nextAfter>`)
+- POST https://learn.angder.app/api/v1/courses/replace?courseId=...&expectedVersion=...&updateId=... with the .zip or JSON: 200 `{ courseId, version, updateId, notes }`. Leave updateId out when it is null; a published course with an open update needs it. 409 when the course or its update changed: list again, and stop if editedOnSite is true

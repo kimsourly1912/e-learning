@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { courses, courseUpdates, lessons, questions, sections, updateLessons, updateQuestions, updateSections } from "#server/db/schema/courses";
 import { outboxMessages } from "#server/db/schema/outbox";
 import { createAuthorTestDb } from "#server/testing/db";
@@ -119,6 +119,44 @@ describe("replacing a published course from a course file", () => {
     const second = await replace({ courseId, expectedVersion: first.version });
     expect(await idsByTitle({ courseId, table: updateLessons })).toEqual(ids);
     expect((await getCourseView({ db, actorId: "author-1", id: courseId })).version).toBe(second.version);
+  });
+
+  it("an update swapped for a later one with the same number while the pictures are stored: 409, the later one kept", async () => {
+    const { courseId, version: liveVersion } = await publishedSample();
+    const { version, updateId } = await replace({ courseId, expectedVersion: liveVersion });
+    const { store, files } = createMemoryFileStore();
+    const put = store.put.bind(store);
+    let swapped = false;
+    store.put = async (...args) => {
+      if (!swapped) {
+        swapped = true;
+        await db.delete(courseUpdates).where(eq(courseUpdates.courseId, courseId));
+        await startCourseUpdate({ ...authorContext(db), input: { courseId, expectedVersion: liveVersion } });
+        await db.update(courseUpdates).set({ version, title: "The author's" }).where(eq(courseUpdates.courseId, courseId));
+      }
+      return put(...args);
+    };
+    const stale = replaceCourseFromFile({ ...authorContext(db), files: store, bytes: sampleZip(), courseId, expectedVersion: version, expectedUpdateId: updateId });
+    expect(await errorOf(stale)).toMatchObject({ code: "VERSION_CONFLICT" });
+    expect(swapped).toBe(true);
+    expect(await db.select().from(courseUpdates).all()).toMatchObject([{ title: "The author's", version, fileVersion: null }]);
+    expect(files.size).toBe(0);
+  });
+
+  it("answers the update it wrote, also when another one is open by the time it answers", async () => {
+    const { courseId, version: liveVersion } = await publishedSample();
+    const batch = db.batch.bind(db);
+    let written: string | undefined;
+    vi.spyOn(db, "batch").mockImplementationOnce(async (steps) => {
+      const result = await batch(steps);
+      written = (await db.select().from(courseUpdates).get())!.id;
+      await db.delete(courseUpdates).where(eq(courseUpdates.courseId, courseId));
+      await startCourseUpdate({ ...authorContext(db), input: { courseId, expectedVersion: liveVersion } });
+      return result;
+    });
+    const answer = await replace({ courseId, expectedVersion: liveVersion });
+    expect(answer.updateId).toBe(written);
+    expect((await db.select().from(courseUpdates).get())!.id).not.toBe(written);
   });
 
   it("remembers the file's version on the update; an update a person starts has none, though the course came from a file", async () => {

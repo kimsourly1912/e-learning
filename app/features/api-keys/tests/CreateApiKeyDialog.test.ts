@@ -91,6 +91,7 @@ describe("CreateApiKeyDialog form", () => {
     expect(document.body.textContent).toContain("Always on");
     expect(document.body.textContent).toContain("Overwrites a draft");
     expect(document.body.textContent).toContain("private update, which you still review and publish");
+    expect(document.body.textContent).toContain("see the titles of all your courses, drafts included");
   });
 
   it("sends the name, 30 days and no extra scope by default", async () => {

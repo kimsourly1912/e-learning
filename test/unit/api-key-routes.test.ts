@@ -3,7 +3,7 @@ import { join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { POLICIES } from "#server/auth/policies";
 
-// API keys (M22, decision 0058) reach exactly two routes, import and replace; an upload token (M26, decision 0066) exactly
+// API keys (M22, decisions 0058 and 0073) reach exactly three routes: list, import and replace. An upload token (M26, decision 0066) exactly
 // one. No other route builds one of their actors, reads the Authorization header or names an api.* policy, so neither can
 // publish, delete, edit or read questions.
 
@@ -17,9 +17,13 @@ function filesUnder(folder: string) {
 }
 
 describe("routes an API key can reach", () => {
-  it("only the import and replace routes use the course API handler", () => {
+  it("only the list, import and replace routes use the course API handler", () => {
     const users = filesUnder("server/routes").filter((file) => readFileSync(join(ROOT, file), "utf8").includes("#server/http/course-api"));
-    expect(users).toEqual(["server/routes/api/v1/courses/import.post.ts", "server/routes/api/v1/courses/replace.post.ts"]);
+    expect(users).toEqual([
+      "server/routes/api/v1/courses/import.post.ts",
+      "server/routes/api/v1/courses/index.get.ts",
+      "server/routes/api/v1/courses/replace.post.ts",
+    ]);
     const deviceUsers = filesUnder("server/routes").filter((file) => readFileSync(join(ROOT, file), "utf8").includes("#server/http/device-api"));
     expect(deviceUsers).toEqual([
       "server/routes/api/v1/courses/upload.post.ts",
@@ -38,9 +42,9 @@ describe("routes an API key can reach", () => {
     expect(uploadUsers).toEqual(["server/features/device-grants/device-grants.service.ts", "server/http/device-api.ts"]);
   });
 
-  it("the only api.* policies are the two key ones and the three of approve first, then upload", () => {
+  it("the only api.* policies are the three key ones and the three of approve first, then upload", () => {
     expect(Object.keys(POLICIES).filter((name) => name.startsWith("api."))).toEqual([
-      "api.course.import", "api.course.replace", "api.device.code", "api.device.token", "api.course.upload",
+      "api.course.list", "api.course.import", "api.course.replace", "api.device.code", "api.device.token", "api.course.upload",
     ]);
   });
 });

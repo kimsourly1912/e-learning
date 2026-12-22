@@ -155,12 +155,15 @@ describe("rateLimitRules", () => {
     expect(rateLimitRules({ ...base, method: "GET", path: "/api/course-format/v1/check", userId: null })).toEqual([]);
   });
 
-  it("the course import API counts both paths against RATE_LIMIT_API by client IP, failing closed, before any key (M22)", () => {
+  it("the course API counts list, import and replace together against RATE_LIMIT_API by client IP, failing closed, before any key (M22)", () => {
     const rule = { binding: "RATE_LIMIT_API", key: "api:ip:203.0.113.5", failClosed: true };
     expect(rateLimitRules({ ...base, path: "/api/v1/courses/import", userId: null })).toEqual([rule]);
     expect(rateLimitRules({ ...base, path: "/api/v1/courses/replace?courseId=x&expectedVersion=2", userId: null })).toEqual([rule]);
     expect(rateLimitRules({ ...base, path: "/api//v1/courses/import/", userId: "user-1" })).toEqual([rule]);
     expect(rateLimitRules({ ...base, method: "GET", path: "/api/v1/courses/import", userId: null })).toEqual([]);
+    for (const path of ["/api/v1/courses", "/api/v1/courses?after=x", "/api//v1/courses/"]) {
+      expect(rateLimitRules({ ...base, method: "GET", path, userId: null }), path).toEqual([rule]);
+    }
   });
 
   it("the course import API: over the limit is 429, a missing binding is 503 (fails closed) (M22)", async () => {

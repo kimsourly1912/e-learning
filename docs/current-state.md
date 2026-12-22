@@ -78,15 +78,15 @@ Updated 2026-12-22. [Archive through M11](history.md).
   Spec: `course-import`.
 - **Optional exam (M21):** [0057](decisions/0057-optional-exam-and-certificate-on-completion.md). `courses.exam_enabled`
   (off for new courses). Off: `certificate.claim` after every lesson. Spec: `optional-exam.spec.ts`.
-- **API keys (M22):** [0058](decisions/0058-api-keys-for-course-import.md). Better Auth api-key plugin; scopes
-  `course:import` and `course:replace`; 7/30/90 days; 5 keys; `POST /api/v1/courses/{import,replace}` with a Bearer
-  key. UI: `/author/api-keys` (`app/features/api-keys`); guide at `/course-format#use-an-api-key`. Spec: `api-keys.spec`.
+- **API keys (M22):** [0058](decisions/0058-api-keys-for-course-import.md). Better Auth plugin; scopes `course:import`,
+  `course:replace`; 7/30/90 days; `/api/v1/courses` (list), `/import`, `/replace` (.zip or JSON;
+  0073). UI: `/author/api-keys`, `/course-format`. Spec: `api-keys.spec`.
 - **Private updates (M23):** [0050](decisions/0050-review-private-course-updates-before-publishing.md),
   [0059](decisions/0059-private-course-updates-in-update-tables.md). A course that has left draft is edited only in its
   update (`course_updates`, `update_*`, same ids): `courseUpdate.*`. UI: read-only course + Start update,
   `/author/courses/:id/review`. `course.version` is the update's; `liveVersion` for Start, Unpublish, Publish again, Delete.
   No course-level preview yet (open-questions.md). Spec: `course-update.spec`.
-- **Approve first, then upload (M26, PR #62):** [0066](decisions/0066-approve-first-then-upload.md). An AI follows `/ai.md`
+- **Approve first, then upload (M26):** [0066](decisions/0066-approve-first-then-upload.md). An AI follows `/ai.md`
   and the author allows its code at `/approve` (`{server,app}/features/device-grants/`); `/course-format` opens with the
   message to paste. Spec: `device-grant.spec`.
 - **Draft versions:** every edit in a draft moves `courses.version`; `file_version` is the last file's (0072).
@@ -109,11 +109,11 @@ Updated 2026-12-22. [Archive through M11](history.md).
 9. M21 on staging: turn the exam off on a course, finish it, press Get certificate, open the verify link.
 10. M27 on staging: [verification.md](verification.md#m27-staging-checks-the-owner). Production's first admin:
     [launch.md](launch.md#the-first-admin).
-11. M26 on staging: [verification.md](verification.md#m26-staging-checks-the-owner).
+11. On staging: [M26](verification.md#m26-staging-checks-the-owner), [key API](verification.md#key-api-staging-checks-the-owner).
 
 ## Known gaps and notes
 
-- No catalog paging.
+- No catalog paging. `/author` fails above 100 courses (a D1 limit).
 Rules and traps:
 
 - drizzle-orm 0.45's D1 batch crashes on raw SQL with bound parameters (0012): use query builders.

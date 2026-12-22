@@ -62,6 +62,26 @@ export function changedCourseFields(options: { live: CourseDetails; update: Cour
   return COURSE_DETAIL_FIELDS.filter((field) => live[field] !== update[field]);
 }
 
+export interface EditedOnSiteOptions {
+  status: "draft" | "published" | "unpublished";
+  version: number;
+  /** The version right after the last course file was saved there; null when none ever was (decision 0072). */
+  fileVersion: number | null;
+  /** The course's open update, with its own two numbers. */
+  update: { version: number; fileVersion: number | null } | null;
+}
+
+/**
+ * Whether a person changed the draft or the open update since the last course file was saved there (decision 0073). Null
+ * for a course that has left draft and has no open update: publishing moves its version without file_version, so the
+ * numbers say nothing, and a replace there only starts an update its author reviews.
+ */
+export function editedOnSite(options: EditedOnSiteOptions): boolean | null {
+  const { status, version, fileVersion, update } = options;
+  if (update) return update.fileVersion !== update.version;
+  return status === "draft" ? fileVersion !== version : null;
+}
+
 /** Keys in `before` that no key in `after` keeps: the files a change leaves unused. */
 export function unusedKeys(options: { before: (string | null)[]; after: (string | null)[] }) {
   const { before, after } = options;

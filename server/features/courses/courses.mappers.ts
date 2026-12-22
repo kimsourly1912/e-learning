@@ -6,8 +6,9 @@ import type { PublishProblem } from "#shared/courses";
 import { LESSON_FORMAT, minutesFromSeconds, writeLessonFile } from "#shared/documents/lesson-file";
 import { examPoolMinimum } from "#shared/questions";
 import type { CategoryRow } from "./categories.repository";
-import type { CourseUpdateRow } from "./course-updates.repository";
-import type { CourseRow } from "./courses.repository";
+import { editedOnSite } from "./course-update.rules";
+import type { CourseUpdateRow, listUpdateVersions } from "./course-updates.repository";
+import type { CourseRow, listCoursePageRows } from "./courses.repository";
 import { fileUrl } from "./files.rules";
 import type { LessonRow, LessonSummaryRow } from "./lessons.repository";
 import type { QuestionRow } from "./questions.repository";
@@ -32,6 +33,29 @@ export function toCourseSummaryView(options: { row: CourseRow; hasUpdate: boolea
     version: row.version,
     updatedAt: row.updatedAt,
     hasUpdate,
+  };
+}
+
+export interface CourseListItemParts {
+  row: Awaited<ReturnType<typeof listCoursePageRows>>[number];
+  /** The course's open update. */
+  update: Awaited<ReturnType<typeof listUpdateVersions>>[number] | null;
+}
+
+/**
+ * One course as an API key sees it (decision 0073): which course it is and what a replace must send, never its content.
+ * With an open update, the title, version and updateId are the update's.
+ */
+export function toCourseListItem(parts: CourseListItemParts) {
+  const { row, update } = parts;
+  return {
+    courseId: row.id,
+    title: update ? update.title : row.title,
+    status: row.status,
+    version: update ? update.version : row.version,
+    updateId: update ? update.id : null,
+    editedOnSite: editedOnSite({ status: row.status, version: row.version, fileVersion: row.fileVersion, update }),
+    createdAt: row.createdAt,
   };
 }
 

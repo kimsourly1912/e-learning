@@ -4,11 +4,12 @@ import { signIn } from "./exam-helpers";
 import { exampleCourseZip } from "./course-zip";
 
 // M22 "Done when" on the built Worker: the author makes a key on the API keys page and sees it once, an agent's calls
-// (plain fetch with the Bearer key) import and replace a draft, the app's "Replace from course file" works on a draft,
+// (plain fetch with the Bearer key) import (a .zip and JSON), list and replace a draft (decision 0073), the app's "Replace from course file" works on a draft,
 // a revoked key answers 401, and a key without Replace drafts answers 403 on replace. Each test sends its own
-// cf-connecting-ip (fixtures.ts), so the 20-calls-a-minute IP limit of the two API paths never clashes between tests.
+// cf-connecting-ip (fixtures.ts), so the 20-calls-a-minute IP limit of the API paths never clashes between tests.
 
 const IMPORT = `${HOST}/api/v1/courses/import`;
+const LIST = `${HOST}/api/v1/courses`;
 const REPLACE = `${HOST}/api/v1/courses/replace`;
 const PASSWORD = "author password long enough";
 
@@ -16,6 +17,15 @@ interface ApiBody {
   code?: string;
   courseId?: string;
   version?: number;
+  updateId?: string | null;
+}
+
+/** A small course as JSON, with no pictures: CI opens no link to another site. */
+function jsonCourse(title: string) {
+  return {
+    course: { format: "course/v1", title, sections: [{ title: "Basics", lessons: [{ type: "document", file: "lessons/01-hello.md" }] }] },
+    lessons: { "lessons/01-hello.md": "---\nformat: lesson/v1\ntitle: Hello\nminutes: 3\n---\n\n## Hello\n\nA first lesson.\n" },
+  };
 }
 
 test("an author makes a key, sees it once, and an agent imports and replaces a draft with it; revoking stops it", async ({ page, goto, request, context }) => {
@@ -94,6 +104,22 @@ test("an author makes a key, sees it once, and an agent imports and replaces a d
   await goto(`/author/courses/${created.courseId}`, { waitUntil: "hydration" });
   await expect(page.getByRole("heading", { name: replacedTitle }).first()).toBeVisible();
 
+  // The agent sends another course as JSON, then lists both, newest first, with the versions it was given.
+  const jsonTitle = `Keyed JSON ${suffix}`;
+  const fromJson = await request.post(IMPORT, { headers: { authorization: `Bearer ${key}` }, data: jsonCourse(jsonTitle) });
+  expect(fromJson.status()).toBe(201);
+  const jsonDraft = (await fromJson.json()) as ApiBody;
+  const list = await request.get(LIST, { headers: { authorization: `Bearer ${key}` } });
+  expect(list.status()).toBe(200);
+  expect(list.headers()["cache-control"]).toBe("no-store");
+  expect(await list.json()).toMatchObject({
+    courses: [
+      { courseId: jsonDraft.courseId, title: jsonTitle, status: "draft", version: jsonDraft.version, updateId: null, editedOnSite: false },
+      { courseId: created.courseId, title: replacedTitle, status: "draft", version: afterReplace.version, updateId: null, editedOnSite: false },
+    ],
+    nextAfter: null,
+  });
+
   // The same replace from the app, on the draft: confirm, pick the file, the page shows the new content.
   const appTitle = `App replace ${suffix}`;
   await page.getByTestId("course-more-actions").click();
@@ -126,7 +152,7 @@ test("an author makes a key, sees it once, and an agent imports and replaces a d
   expect(((await refused.json()) as ApiBody).code).toBe("API_KEY_INVALID");
 });
 
-test("a key made without Replace drafts imports but gets 403 on replace, and the app shows only the import scope", async ({ page, goto, request }) => {
+test("a key made without Replace drafts imports but gets 403 on replace and list, and the app shows only the import scope", async ({ page, goto, request }) => {
   test.setTimeout(120_000);
   const suffix = Date.now().toString(36);
   const email = `keys-import-only-${suffix}@example.com`;
@@ -160,6 +186,7 @@ test("a key made without Replace drafts imports but gets 403 on replace, and the
   });
   expect(replace.status()).toBe(403);
   expect(((await replace.json()) as ApiBody).code).toBe("FORBIDDEN");
+  expect((await request.get(LIST, { headers: { authorization: `Bearer ${key}` } })).status()).toBe(403);
 
   // The sixth key is refused with words, not a generic error. (Four more keys fill the limit of five.)
   const rpc = rpcAs({ page, origin: HOST });

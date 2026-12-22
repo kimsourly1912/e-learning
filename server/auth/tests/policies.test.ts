@@ -58,14 +58,16 @@ describe("API key actors (M22, decision 0058)", () => {
     expect(replace({ ...importKey, scopes: ["course:replace:all" as never, "course:*" as never] })).toBe("forbidden");
   });
 
-  it("the API's two policies use the two scopes", () => {
+  it("the API's three policies use the two scopes: the list needs replace", () => {
     expect(POLICIES["api.course.import"](importKey)).toBe("allow");
-    expect(POLICIES["api.course.replace"](importKey)).toBe("forbidden");
-    expect(POLICIES["api.course.replace"](bothKey)).toBe("allow");
+    for (const name of ["api.course.list", "api.course.replace"] as const) {
+      expect(POLICIES[name](importKey), name).toBe("forbidden");
+      expect(POLICIES[name](bothKey), name).toBe("allow");
+    }
   });
 
   it("every other policy refuses a key actor with every scope, except the anyone ones", () => {
-    const keyPolicies = new Set(["api.course.import", "api.course.replace"]);
+    const keyPolicies = new Set(["api.course.list", "api.course.import", "api.course.replace"]);
     const allowed = Object.entries(POLICIES)
       .filter(([name]) => !keyPolicies.has(name))
       .filter(([, check]) => check(bothKey) === "allow")

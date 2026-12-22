@@ -19,7 +19,7 @@ export type { PlayerCourse, PlayerDocument, PlayerLesson, PlayerLessonContent, P
 export { checkFormatDocument, loadDocumentTree } from "./document.service";
 export { checkCoursePackage, importCourse, replaceCourseFromFile } from "./course-import.service";
 export type { CoursePackageCheck } from "./course-import.service";
-export { replaceTargetOf } from "./content-target.service";
+export { checkReplaceTarget, replaceTargetOf } from "./content-target.service";
 export { packCourseJson } from "./course-json.service";
 export type { FetchLink } from "./image-link.service";
 export { lessonNotFoundError, courseNotFoundError, versionConflictError } from "./courses.errors";
@@ -29,6 +29,6 @@ export type { QuizGrade, SubmittedAnswer } from "./quiz.service";
 export { quizScore } from "./grading.rules";
 export { drawExamQuestions, gradeCopiedAnswers, parseCopiedQuestion } from "./exam.service";
 export type { CopiedAnswer, CopiedQuestion, ExamQuestionCopy } from "./exam.service";
-export { accountCourseDeletion, listCourses } from "./courses.service";
+export { accountCourseDeletion, listCoursePage, listCourses } from "./courses.service";
 export { findLessonRedirect, listSitemapEntries } from "./catalog.service";
 export type { LessonRedirect, SitemapEntry } from "./catalog.service";

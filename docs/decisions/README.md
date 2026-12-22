@@ -73,3 +73,4 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0069](0069-session-checks-by-risk.md) | Agent sessions check by risk; CI is the full check | Accepted |
 | [0070](0070-agent-docs-load-by-folder.md) | Agent docs load by folder and name their checks | Accepted |
 | [0072](0072-a-drafts-version-counts-every-edit.md) | A draft's version counts every edit, so a stale course file can't delete one | Accepted |
+| [0073](0073-keys-list-courses-and-name-the-update.md) | A Replace key lists its author's courses, and a replace names the update | Accepted |
