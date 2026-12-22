@@ -10,10 +10,18 @@ what that code must do. Product rules come from [spec.md](spec.md); tables from
 | --- | --- | --- |
 | Visitor | Not signed in | No session |
 | Learner | Any account | A Better Auth session |
-| Author | The owner only | `user.is_author = 1`, set by hand in the database (`input: false` in Better Auth) |
+| Author | An approved learner (M27) | `user.author_status = 'active'` |
+| Admin | The site's owner | `user.is_admin = 1` |
 | Author's agent | An API key the author made (M22) | `Authorization: Bearer el_...` on the two `/api/v1/courses/*` routes only; see [API keys](#api-keys) |
 
-There is no "become author" screen. The client never sends a role.
+Both flags are Better Auth fields with `input: false`, so sign-up and profile updates can't set them, and the server reads
+them from the session's user row on every request. A missing flag counts as "not". The client never sends a role.
+
+- **`author_status`** changes only through `admin.application.approve` and `admin.author.grant`.
+- **`is_admin`** has no route and no procedure. `pnpm admin:grant --env <staging|production> --email <address>` sets it for
+  an existing account with a verified email, through wrangler, and writes an audit row.
+- **Admin is not a master key:** an admin's powers are the `admin.*` policies and the category writes. Another author's
+  course answers 404 to an admin too ([decision 0067](decisions/0067-many-authors-and-platform-admin.md)).
 
 ## Sessions
 
@@ -56,6 +64,17 @@ There is no "become author" screen. The client never sends a role.
 - **Unknown policy:** a typo is an internal error, not a quiet allow.
 - **Order:** session check, then policy, then input validation.
 - **Ownership:** every learner query takes `userId` from the session. The client never sends its own user id.
+- **Course ownership (M27):** the `author` policy only says "is an author". Which course is theirs is decided by
+  `server/features/courses/content-target.service.ts`, which finds a course by its id **and** the actor's id. Someone else's
+  course answers 404 `COURSE_NOT_FOUND`, the same as a missing one; a section, lesson or question id answers its own
+  not-found code. `courses.owner_id` is written from the session (or the API key's user) and never from input. A test walks
+  every `author` procedure with a second author's ids.
+- **Applications (M27):** `authorApplication.submit` uses `authorApplicant` (verified email, `author_status` `none`), needs
+  a Turnstile token, and is limited to 5 a minute per IP (`RATE_LIMIT_APPLY`, fails closed). It is refused while
+  `AUTHOR_APPLICATIONS_OPEN` isn't `"true"`. `authorApplication.mine` and `.withdraw` use `signedIn` and the session's user
+  id. The sample link is stored as text and never fetched. `admin.application.*` and `admin.author.grant` use `admin`.
+  Reasons stay on the rows, never in audit metadata or logs.
+- **Categories (M27):** `category.list` uses `signedIn`; create, update and delete use `admin`.
 - **Public reads (M6, M16):** `catalog.list`, `course.getPublic` and `lesson.getPublic` use `anyone`, read published
   courses only, and are the only GET procedures; oRPC refuses GET for every other procedure, so writes keep the origin check
   ([decision 0023](decisions/0023-public-pages-read-through-get-procedures.md)).
@@ -71,18 +90,18 @@ There is no "become author" screen. The client never sends a role.
   come back locked with no content; a visitor never gets a PDF). `learn.myLearning`, `learn.lessonState`, `progress.*`
   and `document.download` use `signedIn`. Progress is
   credited by the server from real time ([decision 0025](decisions/0025-heartbeat-credit-compare-and-set.md)); the
-  client's position is only an upper bound. Carryover of a visitor's watched videos pays no points. An author's
-  preview saves nothing and the points engine pays an author nothing.
+  client's position is only an upper bound. Carryover of a visitor's watched videos pays no points. The
+  course owner's preview saves nothing and pays nothing; on other courses an author is a learner (M27).
 
 - **Lesson quizzes (M9):** `quiz.get` and `quiz.submit` use `signedIn` and the player's access rule (published, or
-  unpublished and started; the author previews). The payload is built from `content_json` only and shuffled on
+  unpublished and started; the course's owner previews). The payload is built from `content_json` only and shuffled on
   every read; grading runs beside the key in the courses feature and returns right or wrong and the explanation,
   never the correct answer, also after a submit (owner's decision, Dec 11, M9;
   [decision 0027](decisions/0027-lesson-quiz-grading-beside-the-answer-key.md)). The score and pass are decided by
   the server and checked by the table.
 
 - **Final exam (M10):** `exam.get`, `exam.start`, `exam.saveAnswer` and `exam.submit` use `signedIn` and the same
-  access rule; the author gets a preview and 403 `EXAM_PREVIEW` on start. The browser sends only the course, the try
+  access rule; the course's owner gets a preview and 403 `EXAM_PREVIEW` on start. The browser sends only the course, the try
   id, a position and an answer. The server picks and copies the questions, sets the deadline from its own clock,
   accepts answers until deadline + 30 seconds in the SQL guard (the try must be the session user's and open), grades
   the copied keys and issues the certificate only for a verified email with every visible lesson done
@@ -94,7 +113,7 @@ There is no "become author" screen. The client never sends a role.
   never a user id. Hidden learners are left out by the query itself (a subquery of visible learners from the profiles
   feature). `report.create` uses `verifiedLearner` and takes only a nickname; the server finds the learner, refuses a
   self-report (service and a table check) and a second report of the same nickname by the same learner (unique key).
-  `report.listOpen` and `report.resolve` use `author`; the queue shows no user ids and no reporters, and a reset is a
+  `report.listOpen` and `report.resolve` use `author` until M28 moves them to `admin`; the queue shows no user ids and no reporters, and a reset is a
   compare-and-set on the reported nickname. Lesson points are capped at 20 lessons a day,
   quiz lessons included ([decision 0033](decisions/0033-daily-lesson-points-cap.md)).
 
@@ -105,7 +124,7 @@ There is no "become author" screen. The client never sends a role.
   in its first SQL statement ([decision 0059](decisions/0059-private-course-updates-in-update-tables.md)).
 
 - **Account deletion and stats (M13):** `account.delete` uses `signedIn` (rules under [Account deletion](#account-deletion));
-  `stats.overview` uses `author` and returns counts only, no learner ids.
+  `stats.overview` uses `author` and returns counts only, for the author's own courses, no learner ids.
 
 - **Signed-in summary (redesign group 2):** `me.summary` uses `anyone` and is POST. A visitor gets `{ signedIn: false }`.
   Everything else is the session user's own: profile, points, the course to resume, and progress and exam state for the
@@ -120,9 +139,9 @@ For course import by an AI agent (M22, [decision 0058](decisions/0058-api-keys-f
   `POST /api/v1/courses/import` and `POST /api/v1/courses/replace`. Nothing else: a key is never a session
   (`enableSessionForAPIKeys: false`), so it can't publish, delete, edit single lessons or read answers, and `/rpc` and
   `/api/auth/*` ignore it in any header. Policies `api.course.import` and `api.course.replace` use `keyScope`: a key
-  actor whose scopes hold that exact string and whose user is still the author (read from the user row on every call).
+  actor whose scopes hold that exact string and whose user is still an active author (read from the user row on every call), and only for that user's courses.
   Every other policy refuses a key actor; a test walks the list.
-- **Who makes keys:** the author, through `apiKey.create` (policy `author`), with a sign-in in the last 24 hours, at
+- **Who makes keys:** an author, for their own courses, through `apiKey.create` (policy `author`), with a sign-in in the last 24 hours, at
   most 5 unexpired keys, 7, 30 or 90 days. The plugin's own HTTP endpoints (`/api/auth/api-key/create`, `/get`,
   `/list`, `/update`, `/delete`) answer 404 (`disabledPaths`): Better Auth opens them to any signed-in user.
 - **Storage:** only the SHA-256 hash (base64url) and the first 8 characters. The full key is answered once, by
@@ -211,8 +230,8 @@ too ([decision 0031](decisions/0031-verify-page-is-noindex.md)), and no sitemap 
 - R2 buckets are private. Files are served only by `server/routes/files/[folder]/[ownerId]/[file].get.ts`
   after a session check, never by a public R2 link. The cover of a published course is served to everyone (M6).
   A lesson image is served only while a visible document's saved text shows it: to everyone when the course is
-  published (M16), else to a signed-in learner who started the unpublished course (M8). Everything else is author-only. A non-public or missing file
-  gets the same 401/403 for anyone but the author.
+  published (M16), else to a signed-in learner who started the unpublished course (M8). Everything else is for the course's owner only (M27). A non-public or missing file
+  gets the same 401/403 for a visitor or a learner, and the same 404 for an author who doesn't own the course.
 - Lesson PDFs go through the `signedIn` procedure `document.download`, after the same course check; the key comes
   from the lesson row, never from the client ([decision 0026](decisions/0026-learner-files-through-the-worker.md)).
   Visitors get no PDF (401); document text and its images are public for published courses (M16).
@@ -237,8 +256,8 @@ too ([decision 0031](decisions/0031-verify-page-is-noindex.md)), and no sitemap 
   (`certificate.download` finds the row by certificate id and session user id, so another learner's id gives the
   same 404 as an unknown one). The verify page (`certificate.verify`) is public and shows the course, name, date and
   status only: no email, nickname or ids.
-- A learner can't change their certificate name once they have a certificate; only the author's `certificate.fixName`
-  can, which writes an audit event ([decision 0029](decisions/0029-certificate-name-locks-at-first-certificate.md)).
+- A learner can't change their certificate name once they have a certificate; only `certificate.fixName` by
+  the course's owner can (404 for another author), which writes an audit event ([decision 0029](decisions/0029-certificate-name-locks-at-first-certificate.md)).
 
 ## Ids
 
@@ -249,8 +268,9 @@ too ([decision 0031](decisions/0031-verify-page-is-noindex.md)), and no sitemap 
 
 Deleting an account removes all learner rows through `on delete cascade`, and cached certificate PDFs are
 deleted from R2 through the outbox. `account.delete` (M13, `signedIn`) deletes only the session's own account, needs a
-session signed in within the last 24 hours (403 `REAUTH_REQUIRED`) and refuses the author (403 `AUTHOR_ACCOUNT`, also a
-guard in the delete statement). The same batch drops every outbox email to the address and takes the id out of older
+session signed in within the last 24 hours (403 `REAUTH_REQUIRED`) and refuses an admin (403 `ADMIN_ACCOUNT`, also a
+guard in the delete statement) and an author who owns a course that has left draft (403 `AUTHOR_HAS_COURSES`; the
+`restrict` key on `courses.owner_id` is the final guard). An author's drafts and their files go in the same batch (M27). The same batch drops every outbox email to the address and takes the id out of older
 audit rows; the sessions end with the user row (no cookie cache). The daily cleanup job deletes expired sessions and
 verification tokens, old outbox rows, cached PDFs whose certificate is gone and uploads no saved row points at after 7
 days ([decision 0036](decisions/0036-account-deletion-cleanup-and-stats.md)). Nightly backups are kept 30 days, so a deleted account is gone from backups

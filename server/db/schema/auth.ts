@@ -4,9 +4,14 @@ import { check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-o
 // Better Auth's four tables (data-model.md "Better Auth tables"). Only Better Auth writes them, through its
 // drizzle adapter: the property names below are Better Auth's field names, the columns are snake_case.
 // Times are UTC milliseconds (timestamp_ms), like every other table.
-// Two fields are ours: user.is_author (set by hand, input: false) and session.absolute_expires_at
-// (Better Auth 1.7 has no absolute session lifetime; decision 0013). The fifth table, apikey, is the
-// @better-auth/api-key plugin's (M22, decision 0058); its checks are ours.
+// Ours: user.is_admin, user.author_status and the suspension fields (all input: false; decision 0067), and
+// session.absolute_expires_at (Better Auth 1.7 has no absolute session lifetime; decision 0013). The fifth table,
+// apikey, is the @better-auth/api-key plugin's (M22, decision 0058); its checks are ours.
+//
+// The database still has user.is_author, unused since M27: a table check names it, so SQLite can't drop it without
+// rebuilding `user`, and that would delete every session and account by cascade. Never read it (a test checks).
+
+export const AUTHOR_STATUSES = ["none", "active", "revoked"] as const;
 
 export const user = sqliteTable(
   "user",
@@ -16,13 +21,24 @@ export const user = sqliteTable(
     email: text("email").notNull().unique(),
     emailVerified: integer("email_verified", { mode: "boolean" }).notNull().default(false),
     image: text("image"),
-    // The author flag. Never set by sign-up or profile updates; the owner sets it by hand in D1.
-    isAuthor: integer("is_author", { mode: "boolean" }).notNull().default(false),
+    // The platform admin. No route sets it: only `pnpm admin:grant` (M27).
+    isAdmin: integer("is_admin", { mode: "boolean" }).notNull().default(false),
+    // 'active' = may write their own courses. Set only by admin.application.approve and admin.author.grant.
+    authorStatus: text("author_status", { enum: AUTHOR_STATUSES }).notNull().default("none"),
+    // Suspension (M28 writes these; all null until then).
+    suspendedAt: integer("suspended_at", { mode: "timestamp_ms" }),
+    suspendedReason: text("suspended_reason"),
+    suspendedBy: text("suspended_by"),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
   },
   (table) => [
-    check("user_is_author", sql`${table.isAuthor} in (0, 1)`),
+    check("user_is_admin", sql`${table.isAdmin} in (0, 1)`),
+    check("user_author_status", sql`${table.authorStatus} in ('none', 'active', 'revoked')`),
+    check(
+      "user_suspension",
+      sql`(${table.suspendedAt} is null and ${table.suspendedReason} is null and ${table.suspendedBy} is null) or (${table.suspendedAt} is not null and ${table.suspendedBy} is not null)`,
+    ),
     check("user_email_verified", sql`${table.emailVerified} in (0, 1)`),
   ],
 );
