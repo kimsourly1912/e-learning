@@ -96,7 +96,7 @@ describe("pages", () => {
     const guarded = useRouter().getRoutes().filter((route) => /^\/(author|admin)\b/.test(route.path) && route.path !== "/author/reports");
     expect(guarded.length).toBeGreaterThanOrEqual(12);
     for (const route of guarded) expect(route.meta.middleware, route.path).toBe("signed-in");
-    for (const path of ["/settings", "/my-learning", "/learn/a/exam", "/become-an-author"]) expect(middlewareOf(path), path).toBe("signed-in");
+    for (const path of ["/settings", "/my-learning", "/learn/a/exam", "/become-an-author", "/approve"]) expect(middlewareOf(path), path).toBe("signed-in");
     for (const path of ["/sign-in", "/sign-up", "/reset-password", "/verify-email"]) expect(middlewareOf(path), path).toBe("guest");
     for (const path of ["/", "/courses", "/leaderboard", "/learn/a/b"]) expect(middlewareOf(path), path).toBeUndefined();
   });
