@@ -29,13 +29,25 @@ import { cambodiaLocalDate, cambodiaWeekStart } from "#server/utils/time";
 
 const NOW = T0 + 60_000;
 
+interface DeleterOptions {
+  userId: string;
+  signedInAt?: number | undefined;
+}
+
 /** A learner's actor with a session that signed in a minute ago. */
-function deleter(userId: string, signedInAt: number | undefined = NOW - 60_000): Actor {
+function deleter(options: DeleterOptions): Actor {
+  const { userId, signedInAt = NOW - 60_000 } = options;
   return { kind: "user", userId, emailVerified: true, isAdmin: false, isAuthor: false, signedInAt };
 }
 
+interface RowsHoldingOptions {
+  db: Db;
+  text: string;
+}
+
 /** Every value in every table that holds this text, as "table: row". Reads whole tables (test databases are small). */
-async function rowsHolding(db: Db, text: string) {
+async function rowsHolding(options: RowsHoldingOptions) {
+  const { db, text } = options;
   const tables = await db.all<{ name: string }>(sql`select name from sqlite_master where type = 'table'
     and name not like 'sqlite_%' and name not like '_cf_%' and name not like 'd1_%' and name not like '__drizzle%'`);
   const found: string[] = [];
@@ -48,11 +60,17 @@ async function rowsHolding(db: Db, text: string) {
   return found;
 }
 
-async function newUser(db: Db, emailVerified = true) {
+interface NewUserOptions {
+  db: Db;
+  emailVerified?: boolean;
+}
+
+async function newUser(options: NewUserOptions) {
+  const { db, emailVerified = true } = options;
   const userId = crypto.randomUUID();
   await insertTestUser({ db, id: userId, emailVerified });
   const profile = await getMyProfile({ db, userId, now: T0 });
-  return { userId, nickname: profile.nickname, actor: deleter(userId) };
+  return { userId, nickname: profile.nickname, actor: deleter({ userId }) };
 }
 
 export function defineAccountTests(getDb: () => Db) {
@@ -75,14 +93,14 @@ export function defineAccountTests(getDb: () => Db) {
       createdAt: new Date(T0),
       updatedAt: new Date(T0),
     });
-    const other = await newUser(db);
-    const third = await newUser(db);
+    const other = await newUser({ db });
+    const third = await newUser({ db });
     // About them: one report the author dismissed (its audit row names them) and one still open. By them: one report.
     await createReport({ db, actor: other.actor, input: { nickname }, now: T0 });
     const [about] = await db.select().from(nicknameReports).where(eq(nicknameReports.reportedUserId, userId)).all();
     await resolveReport({ db, actorId: "author-1", requestId: null, input: { reportId: about!.id, action: "dismiss" }, now: T0 + 1 });
     await createReport({ db, actor: third.actor, input: { nickname }, now: T0 + 2 });
-    await createReport({ db, actor: deleter(userId), input: { nickname: other.nickname }, now: T0 + 3 });
+    await createReport({ db, actor: deleter({ userId }), input: { nickname: other.nickname }, now: T0 + 3 });
     // Emails to them, sent and unsent, and one to someone else.
     const email = `${userId}@example.com`;
     await db.insert(outboxMessages).values([
@@ -95,12 +113,12 @@ export function defineAccountTests(getDb: () => Db) {
 
   it("deletes every row that holds the learner's id, keeps the report they filed without a reporter, and queues the PDF delete", async () => {
     const { db, userId, certificate, other } = await richLearner();
-    expect((await rowsHolding(db, userId)).length).toBeGreaterThan(10);
+    expect((await rowsHolding({ db, text: userId })).length).toBeGreaterThan(10);
 
     const delivered: string[][] = [];
-    expect(await deleteAccount({ db, actor: deleter(userId), requestId: "req-del", now: NOW, afterCommit: (ids) => delivered.push(ids) })).toEqual({ deleted: true });
+    expect(await deleteAccount({ db, actor: deleter({ userId }), requestId: "req-del", now: NOW, afterCommit: (ids) => delivered.push(ids) })).toEqual({ deleted: true });
 
-    expect(await rowsHolding(db, userId)).toEqual([]);
+    expect(await rowsHolding({ db, text: userId })).toEqual([]);
     // The report they filed stays for the author, with no reporter.
     const filed = await db.select().from(nicknameReports).where(eq(nicknameReports.reportedUserId, other.userId)).all();
     expect(filed).toMatchObject([{ reporterUserId: null, status: "open" }]);
@@ -128,7 +146,7 @@ export function defineAccountTests(getDb: () => Db) {
   it("their verify link then shows not found", async () => {
     const { db, userId, certificate } = await richLearner();
     expect(await verifyCertificate({ db, id: certificate.id })).toMatchObject({ fullName: "Dara Sok" });
-    await deleteAccount({ db, actor: deleter(userId), requestId: null, now: NOW, afterCommit: () => {} });
+    await deleteAccount({ db, actor: deleter({ userId }), requestId: null, now: NOW, afterCommit: () => {} });
     expect(await errorOf(verifyCertificate({ db, id: certificate.id }))).toMatchObject({ code: "CERTIFICATE_NOT_FOUND", status: 404 });
   });
 
@@ -140,25 +158,25 @@ export function defineAccountTests(getDb: () => Db) {
       return [weekly.entries, allTime.entries].map((entries) => entries.some((entry) => entry.nickname === nickname));
     };
     expect(await onBoards()).toEqual([true, true]);
-    await deleteAccount({ db, actor: deleter(userId), requestId: null, now: NOW, afterCommit: () => {} });
+    await deleteAccount({ db, actor: deleter({ userId }), requestId: null, now: NOW, afterCommit: () => {} });
     expect(await onBoards()).toEqual([false, false]);
   });
 
   it("refuses an admin, and the guard in the statement keeps the row even if the session missed the flag", async () => {
     const db = getDb();
-    const admin = await newUser(db);
+    const admin = await newUser({ db });
     await db.update(user).set({ isAdmin: true }).where(eq(user.id, admin.userId));
     const asAdmin: Actor = { kind: "user", userId: admin.userId, emailVerified: true, isAdmin: true, isAuthor: false, signedInAt: NOW - 1000 };
     expect(await errorOf(deleteAccount({ db, actor: asAdmin, requestId: null, now: NOW, afterCommit: () => {} }))).toMatchObject({ code: "ADMIN_ACCOUNT", status: 403 });
     // Past the service check: the statement itself changes no admin row, so the batch rolls back.
     expect(await errorOf(deleteAccount({ db, actor: admin.actor, requestId: null, now: NOW, afterCommit: () => {} }))).toMatchObject({ code: "ADMIN_ACCOUNT", status: 403 });
     expect(await db.select().from(user).where(eq(user.id, admin.userId)).get()).toBeDefined();
-    expect((await rowsHolding(db, admin.userId)).length).toBeGreaterThan(0);
+    expect((await rowsHolding({ db, text: admin.userId })).length).toBeGreaterThan(0);
   });
 
   it("deletes an author's drafts, their files, profile and requests with the account", async () => {
     const db = getDb();
-    const author = await newUser(db);
+    const author = await newUser({ db });
     const context = { ...authorContext(db), actorId: author.userId };
     const first = await createCourse({ ...context, input: { title: "Draft one" } });
     const second = await createCourse({ ...context, input: { title: "Draft two" } });
@@ -170,7 +188,7 @@ export function defineAccountTests(getDb: () => Db) {
     const sent: string[] = [];
     expect(await deleteAccount({ db, actor: author.actor, requestId: null, now: NOW, afterCommit: (ids) => sent.push(...ids) })).toEqual({ deleted: true });
     expect(await db.select().from(courses).where(inArray(courses.id, [first.id, second.id]))).toEqual([]);
-    expect(await rowsHolding(db, author.userId)).toEqual([]);
+    expect(await rowsHolding({ db, text: author.userId })).toEqual([]);
     // The cover's R2 delete waits in the outbox.
     const queued = await db.select({ payload: outboxMessages.payloadJson }).from(outboxMessages).where(inArray(outboxMessages.id, sent));
     expect(queued.map((row) => row.payload).join()).toContain("covers/account-delete.png");
@@ -178,7 +196,7 @@ export function defineAccountTests(getDb: () => Db) {
 
   it.each(["published", "unpublished"] as const)("refuses while the caller owns a %s course, and keeps their drafts too", async (status) => {
     const db = getDb();
-    const author = await newUser(db);
+    const author = await newUser({ db });
     const context = { ...authorContext(db), actorId: author.userId };
     const draft = await createCourse({ ...context, input: { title: "Still a draft" } });
     const live = await createCourse({ ...context, input: { title: "Left draft" } });
@@ -192,20 +210,20 @@ export function defineAccountTests(getDb: () => Db) {
 
   it("needs a sign-in within 24 hours", async () => {
     const db = getDb();
-    const learner = await newUser(db);
-    const stale = deleter(learner.userId, NOW - RECENT_SIGN_IN_MS);
+    const learner = await newUser({ db });
+    const stale = deleter({ userId: learner.userId, signedInAt: NOW - RECENT_SIGN_IN_MS });
     expect(await errorOf(deleteAccount({ db, actor: stale, requestId: null, now: NOW, afterCommit: () => {} }))).toMatchObject({ code: "REAUTH_REQUIRED", status: 403 });
     const unknown: Actor = { kind: "user", userId: learner.userId, emailVerified: true, isAdmin: false, isAuthor: false };
     expect(await errorOf(deleteAccount({ db, actor: unknown, requestId: null, now: NOW, afterCommit: () => {} }))).toMatchObject({ code: "REAUTH_REQUIRED", status: 403 });
     expect(await db.select().from(user).where(eq(user.id, learner.userId)).get()).toBeDefined();
-    const recent = deleter(learner.userId, NOW - RECENT_SIGN_IN_MS + 1);
+    const recent = deleter({ userId: learner.userId, signedInAt: NOW - RECENT_SIGN_IN_MS + 1 });
     expect(await deleteAccount({ db, actor: recent, requestId: null, now: NOW, afterCommit: () => {} })).toEqual({ deleted: true });
     expect(await db.select().from(user).where(eq(user.id, learner.userId)).get()).toBeUndefined();
   });
 
   it("a second delete (a double click) finds the account gone and succeeds", async () => {
     const db = getDb();
-    const learner = await newUser(db);
+    const learner = await newUser({ db });
     await deleteAccount({ db, actor: learner.actor, requestId: null, now: NOW, afterCommit: () => {} });
     expect(await deleteAccount({ db, actor: learner.actor, requestId: null, now: NOW, afterCommit: () => {} })).toEqual({ deleted: true });
   });
@@ -224,8 +242,8 @@ export function defineAccountTests(getDb: () => Db) {
     // D1 allows 100 bound parameters a query: 8 columns, so 12 rows an insert.
     for (let start = 0; start < rows.length; start += 12) await db.insert(pointEvents).values(rows.slice(start, start + 12));
     const started = performance.now();
-    await deleteAccount({ db, actor: deleter(userId), requestId: null, now: NOW, afterCommit: () => {} });
+    await deleteAccount({ db, actor: deleter({ userId }), requestId: null, now: NOW, afterCommit: () => {} });
     expect(performance.now() - started).toBeLessThan(5000);
-    expect(await rowsHolding(db, userId)).toEqual([]);
+    expect(await rowsHolding({ db, text: userId })).toEqual([]);
   });
 }

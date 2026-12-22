@@ -38,7 +38,13 @@ function edited(change: (manifest: Manifest) => void) {
   return manifest;
 }
 
-async function idsByTitle(courseId: string, table: typeof lessons | typeof updateLessons) {
+interface IdsByTitleOptions {
+  courseId: string;
+  table: typeof lessons | typeof updateLessons;
+}
+
+async function idsByTitle(options: IdsByTitleOptions) {
+  const { courseId, table } = options;
   const rows = await db.select({ id: table.id, title: table.title }).from(table).where(eq(table.courseId, courseId)).all();
   return new Map(rows.map((row) => [row.title, row.id]));
 }
@@ -61,7 +67,7 @@ describe("replacing a published course from a course file", () => {
   it("writes the update with matched rows keeping their ids; a renamed lesson is removed plus added in Review", async () => {
     const courseId = await publishedSample();
     const before = await liveRows(courseId);
-    const liveLessons = await idsByTitle(courseId, lessons);
+    const liveLessons = await idsByTitle({ courseId, table: lessons });
     const manifest = edited((file) => {
       file.title = "Intro to SQL, revised";
       file.sections[0]!.lessons[1] = { ...file.sections[0]!.lessons[1]!, title: "Your first SELECT" } as never;
@@ -74,7 +80,7 @@ describe("replacing a published course from a course file", () => {
     expect(update).toMatchObject({ title: "Intro to SQL, revised", baseVersion: 1, version: result.version });
 
     // Sections, documents, the quiz and its questions, and the exam questions matched: same ids.
-    const updateLessonIds = await idsByTitle(courseId, updateLessons);
+    const updateLessonIds = await idsByTitle({ courseId, table: updateLessons });
     for (const title of ["What is SQL?", "Check yourself"].filter((name) => liveLessons.has(name))) expect(updateLessonIds.get(title)).toBe(liveLessons.get(title));
     expect([...updateLessonIds.values()].filter((id) => [...liveLessons.values()].includes(id))).toHaveLength(liveLessons.size - 1);
     expect((await db.select({ id: updateSections.id }).from(updateSections).all()).map((row) => row.id).sort())
@@ -107,16 +113,16 @@ describe("replacing a published course from a course file", () => {
   it("a second replace sends the update's version and matches the update's rows, so the ids stay; a stale one is 409", async () => {
     const courseId = await publishedSample();
     const first = await replace({ courseId, expectedVersion: 1 });
-    const ids = await idsByTitle(courseId, updateLessons);
+    const ids = await idsByTitle({ courseId, table: updateLessons });
     expect(await errorOf(replace({ courseId, expectedVersion: 1 }))).toMatchObject({ code: "VERSION_CONFLICT", data: { currentVersion: first.version } });
     const second = await replace({ courseId, expectedVersion: first.version });
-    expect(await idsByTitle(courseId, updateLessons)).toEqual(ids);
+    expect(await idsByTitle({ courseId, table: updateLessons })).toEqual(ids);
     expect((await getCourseView({ db, actorId: "author-1", id: courseId })).version).toBe(second.version);
   });
 
   it("publishing the replaced update keeps the matched ids live and soft-removes the renamed lesson", async () => {
     const courseId = await publishedSample();
-    const live = await idsByTitle(courseId, lessons);
+    const live = await idsByTitle({ courseId, table: lessons });
     const manifest = edited((file) => {
       file.sections[0]!.lessons[1] = { ...file.sections[0]!.lessons[1]!, title: "Your first SELECT" } as never;
       // A pool big enough for publish's readiness check (the file turns the exam on, M19).
@@ -149,7 +155,7 @@ describe("replacing a published course from a course file", () => {
 
   it("a matched document lesson keeps its PDF; a renamed or new one has none; publishing keeps the file and queues no delete", async () => {
     const courseId = await publishedSample();
-    const live = await idsByTitle(courseId, lessons);
+    const live = await idsByTitle({ courseId, table: lessons });
     const keptKey = `lesson-pdfs/${live.get("What is SQL?")}/old.pdf`;
     await db.update(lessons).set({ pdfKey: keptKey }).where(eq(lessons.id, live.get("What is SQL?")!));
     await db.update(lessons).set({ pdfKey: `lesson-pdfs/${live.get("WHERE")}/where.pdf` }).where(eq(lessons.id, live.get("WHERE")!));

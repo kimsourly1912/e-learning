@@ -14,11 +14,17 @@ export function missingImageSrcs(error: unknown) {
 /** `![alt](src)` and `![alt](src "title")`: the address is the first word inside the parentheses. */
 const MARKDOWN_IMAGE = /!\[[^\]]*\]\(([^)\s]+)/g;
 
+interface MissingImageNumbersOptions {
+  markdown: string;
+  srcs: string[];
+}
+
 /**
  * The 1-based places, from the top of the Markdown, of the images whose address is in `srcs`. Recomputed as the
  * author edits, so a deleted image drops off the list.
  */
-export function missingImageNumbers(markdown: string, srcs: string[]) {
+export function missingImageNumbers(options: MissingImageNumbersOptions) {
+  const { markdown, srcs } = options;
   const missing = new Set(srcs);
   const numbers: number[] = [];
   [...markdown.matchAll(MARKDOWN_IMAGE)].forEach((match, index) => {

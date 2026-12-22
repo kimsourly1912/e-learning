@@ -24,8 +24,8 @@ describe("newCertificateId", () => {
   });
 
   it("encodes the full 128-bit range in 22 characters", () => {
-    expect(toBase62(new Uint8Array(16), 22)).toBe("0".repeat(22));
-    expect(toBase62(new Uint8Array(16).fill(255), 22)).toBe("7n42DGM5Tflk9n8mt7Fhc7");
-    expect(toBase62(new Uint8Array(16).fill(255), 22)).toHaveLength(22);
+    expect(toBase62({ bytes: new Uint8Array(16), length: 22 })).toBe("0".repeat(22));
+    expect(toBase62({ bytes: new Uint8Array(16).fill(255), length: 22 })).toBe("7n42DGM5Tflk9n8mt7Fhc7");
+    expect(toBase62({ bytes: new Uint8Array(16).fill(255), length: 22 })).toHaveLength(22);
   });
 });

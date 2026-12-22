@@ -75,7 +75,7 @@ export async function findMyCertificate(options: { db: Db; userId: string; cours
 
 /** True when a batch failed because this learner already has the certificate (a double submit or a racing read). */
 export function isCertificateAlreadyIssued(error: unknown) {
-  return isUniqueViolation(error, "certificates.");
+  return isUniqueViolation({ error, indexName: "certificates." });
 }
 
 /**
@@ -155,7 +155,7 @@ export interface FixCertificateNameOptions {
 }
 
 function versionConflict(currentVersion: number) {
-  return sharedError("VERSION_CONFLICT", { data: { currentVersion } });
+  return sharedError({ code: "VERSION_CONFLICT", data: { currentVersion } });
 }
 
 /** The certificate, only when its course is the actor's (M27). Someone else's answers the same 404 as a missing one. */

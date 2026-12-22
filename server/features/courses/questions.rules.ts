@@ -32,12 +32,24 @@ export interface EncodeQuestionOptions {
   choiceId: () => string;
 }
 
-function labelled(prefix: string, texts: readonly string[]) {
+interface LabelledOptions {
+  prefix: string;
+  texts: readonly string[];
+}
+
+function labelled(options: LabelledOptions) {
+  const { prefix, texts } = options;
   return texts.map((text, index) => ({ id: `${prefix}${index + 1}`, text }));
 }
 
+interface WithRandomIdsOptions {
+  texts: readonly string[];
+  makeId: () => string;
+}
+
 /** Gives each text a fresh id from `makeId`, drawing again on the (very unlikely) repeat of an id. */
-function withRandomIds(texts: readonly string[], makeId: () => string) {
+function withRandomIds(options: WithRandomIdsOptions) {
+  const { texts, makeId } = options;
   const used = new Set<string>();
   return texts.map((text) => {
     let id = makeId();
@@ -64,7 +76,7 @@ export function encodeQuestion(options: EncodeQuestionOptions): EncodedQuestion 
   switch (input.type) {
     case "single":
     case "multi": {
-      const choices = withRandomIds(input.choices.map((choice) => choice.text), choiceId);
+      const choices = withRandomIds({ texts: input.choices.map((choice) => choice.text), makeId: choiceId });
       content = { choices };
       key = { correct: choices.filter((_, index) => input.choices[index]?.correct).map((choice) => choice.id) };
       break;
@@ -78,10 +90,10 @@ export function encodeQuestion(options: EncodeQuestionOptions): EncodedQuestion 
       key = { accepted: input.acceptedAnswers };
       break;
     case "matching": {
-      const left = labelled("l", input.pairs.map((pair) => pair.left));
+      const left = labelled({ prefix: "l", texts: input.pairs.map((pair) => pair.left) });
       // Each right item remembers its pair, then the column is shuffled and labelled by its stored position.
       const stored = shuffle(input.pairs.map((pair, pairIndex) => ({ pairIndex, text: pair.right })));
-      const right = labelled("r", stored.map((item) => item.text));
+      const right = labelled({ prefix: "r", texts: stored.map((item) => item.text) });
       const pairs = input.pairs.map((_, pairIndex) => [
         `l${pairIndex + 1}`,
         `r${stored.findIndex((item) => item.pairIndex === pairIndex) + 1}`,
@@ -93,7 +105,7 @@ export function encodeQuestion(options: EncodeQuestionOptions): EncodedQuestion 
     case "ordering": {
       // Each item remembers its correct step, then the list is shuffled and labelled by its stored position.
       const stored = shuffle(input.items.map((text, step) => ({ step, text })));
-      const items = labelled("i", stored.map((item) => item.text));
+      const items = labelled({ prefix: "i", texts: stored.map((item) => item.text) });
       const order = input.items.map((_, step) => `i${stored.findIndex((item) => item.step === step) + 1}`);
       content = { items };
       key = { order };
@@ -121,8 +133,14 @@ export type QuestionContent =
   | { type: "matching"; left: { id: string; text: string }[]; right: { id: string; text: string }[] }
   | { type: "ordering"; items: { id: string; text: string }[] };
 
+interface ParseQuestionContentOptions {
+  type: QuestionType;
+  contentJson: string;
+}
+
 /** Reads content_json. A row that doesn't match its type is a server bug: it throws (500). */
-export function parseQuestionContent(type: QuestionType, contentJson: string): QuestionContent {
+export function parseQuestionContent(options: ParseQuestionContentOptions): QuestionContent {
+  const { type, contentJson } = options;
   const content: unknown = JSON.parse(contentJson);
   switch (type) {
     case "single":
@@ -148,8 +166,14 @@ export type AnswerKey =
   | { type: "matching"; pairs: [string, string][] }
   | { type: "ordering"; order: string[] };
 
+interface ParseAnswerKeyOptions {
+  type: QuestionType;
+  answerKeyJson: string;
+}
+
 /** Reads answer_key_json. A row that doesn't match its type is a server bug: it throws (500). */
-export function parseAnswerKey(type: QuestionType, answerKeyJson: string): AnswerKey {
+export function parseAnswerKey(options: ParseAnswerKeyOptions): AnswerKey {
+  const { type, answerKeyJson } = options;
   const key: unknown = JSON.parse(answerKeyJson);
   switch (type) {
     case "single":
@@ -174,7 +198,13 @@ export interface StoredQuestion {
   answerKeyJson: string;
 }
 
-function textOf(list: readonly { id: string; text: string }[], id: string) {
+interface TextOfOptions {
+  list: readonly { id: string; text: string }[];
+  id: string;
+}
+
+function textOf(options: TextOfOptions) {
+  const { list, id } = options;
   const found = list.find((item) => item.id === id);
   if (!found) throw new Error(`stored question refers to a missing item ${id}`);
   return found.text;
@@ -193,7 +223,7 @@ export function decodeQuestion(row: StoredQuestion): QuestionInput {
       const correctIds = v.parse(choiceKey, key).correct;
       // Every key id must name a stored choice, without repeats, and a single choice has exactly one: anything else
       // is a server bug, so it throws (500) instead of showing the author a question with no right answer.
-      for (const id of correctIds) textOf(choices, id);
+      for (const id of correctIds) textOf({ list: choices, id });
       const correct = new Set(correctIds);
       if (correct.size !== correctIds.length) throw new Error("stored question repeats a correct choice");
       if (row.type === "single" ? correct.size !== 1 : correct.size < 1) {
@@ -217,12 +247,15 @@ export function decodeQuestion(row: StoredQuestion): QuestionInput {
         type: "matching",
         prompt,
         explanation,
-        pairs: pairs.map(([leftId, rightId]) => ({ left: textOf(left, leftId), right: textOf(right, rightId) })),
+        pairs: pairs.map(([leftId, rightId]) => ({ left: textOf({ list: left, id: leftId }), right: textOf({ list: right, id: rightId }) })),
       };
     }
     case "ordering": {
       const { items } = v.parse(orderingContent, content);
-      return { type: "ordering", prompt, explanation, items: v.parse(orderingKey, key).order.map((id) => textOf(items, id)) };
+      return { type: "ordering", prompt, explanation, items: v.parse(orderingKey, key).order.map((id) => textOf({
+        list: items,
+        id,
+      })) };
     }
   }
 }

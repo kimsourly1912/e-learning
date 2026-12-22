@@ -109,7 +109,7 @@ export const MARKDOWN_BLOCKS: readonly DocumentBlock[] = [
         tag: "img",
         required: ["src", "alt"],
         noChildren: true,
-        props: { src: imageSrcProp, alt: imageAltProp, title: textProp("Title", 300), width: imageWidthProp },
+        props: { src: imageSrcProp, alt: imageAltProp, title: textProp({ label: "Title", max: 300 }), width: imageWidthProp },
       },
     ],
     // No snippet: an image needs an upload first.
@@ -124,7 +124,7 @@ export const MARKDOWN_BLOCKS: readonly DocumentBlock[] = [
       {
         tag: "pre",
         children: ["code"],
-        props: { language: codeLanguageProp, filename: textProp("File name", 100), highlights: highlightsProp },
+        props: { language: codeLanguageProp, filename: textProp({ label: "File name", max: 100 }), highlights: highlightsProp },
       },
     ],
     insert: { group: "code", icon: "i-lucide-code-xml", keywords: ["code", "snippet", "fence", "```"], snippet: "```ts\nconst answer = 42;\n```\n" },

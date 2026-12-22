@@ -75,8 +75,14 @@ beforeEach(() => {
   rpc.category.list.mockResolvedValue([]);
 });
 
+interface PressMoreOptions {
+  wrapper: Awaited<ReturnType<typeof mountSuspended>>;
+  testId: string;
+}
+
 /** Opens the header's More actions menu and presses one item (the menu is drawn in the body). */
-async function pressMore(wrapper: Awaited<ReturnType<typeof mountSuspended>>, testId: string) {
+async function pressMore(options: PressMoreOptions) {
+  const { wrapper, testId } = options;
   await wrapper.get("[data-testid=course-more-actions]").trigger("click");
   await flushPromises();
   document.querySelector<HTMLElement>(`[data-testid=${testId}]`)!.click();
@@ -143,7 +149,7 @@ describe("a course with an open update", () => {
     const wrapper = await openCourse(UPDATE);
     confirm.mockResolvedValueOnce(true);
     rpc.course.unpublish.mockResolvedValue({ ...courseView(UPDATE), status: "unpublished" });
-    await pressMore(wrapper, "unpublish");
+    await pressMore({ wrapper, testId: "unpublish" });
     expect(rpc.course.unpublish).toHaveBeenCalledWith({ id: COURSE_ID, expectedVersion: 2 });
   });
 
@@ -189,7 +195,7 @@ describe("a course with an open update", () => {
     const wrapper = await mountSuspended(CoursePage, { route: `/author/courses/${COURSE_ID}` });
     await flushPromises();
     rpc.course.publish.mockResolvedValue({ ...courseView(UPDATE), status: "published" });
-    await pressMore(wrapper, "publish-again");
+    await pressMore({ wrapper, testId: "publish-again" });
     expect(rpc.course.publish).toHaveBeenCalledWith({ id: COURSE_ID, expectedVersion: 2 });
   });
 

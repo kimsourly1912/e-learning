@@ -39,7 +39,13 @@ export function hiddenSlugFromTitle(options: { title: string; fallback: "course"
   return slugFromTitle(title) || fallback;
 }
 
-function textSchema(label: string, max: number) {
+interface TextSchemaOptions {
+  label: string;
+  max: number;
+}
+
+function textSchema(options: TextSchemaOptions) {
+  const { label, max } = options;
   return v.pipe(
     v.string(),
     v.trim(),
@@ -48,12 +54,12 @@ function textSchema(label: string, max: number) {
   );
 }
 
-export const categoryNameSchema = textSchema("name", 60);
+export const categoryNameSchema = textSchema({ label: "name", max: 60 });
 export const sortOrderSchema = v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(10_000));
 
 export const COURSE_SUMMARY_MAX = 200;
 export const COURSE_DESCRIPTION_MAX = 5000;
-export const courseTitleSchema = textSchema("title", 120);
+export const courseTitleSchema = textSchema({ label: "title", max: 120 });
 export const courseSummarySchema = v.pipe(
   v.string(),
   v.trim(),
@@ -65,8 +71,8 @@ export const courseDescriptionSchema = v.pipe(
   v.maxLength(COURSE_DESCRIPTION_MAX, `A description has at most ${COURSE_DESCRIPTION_MAX} characters`),
 );
 
-export const sectionTitleSchema = textSchema("title", 120);
-export const lessonTitleSchema = textSchema("title", 120);
+export const sectionTitleSchema = textSchema({ label: "title", max: 120 });
+export const lessonTitleSchema = textSchema({ label: "title", max: 120 });
 
 /** Lesson length in seconds: a video's real length, otherwise an estimate. At most 24 hours. */
 export const durationSecondsSchema = v.pipe(

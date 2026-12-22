@@ -92,7 +92,7 @@ export async function runContentBatch(options: RunContentBatchOptions) {
   try {
     await runBatch({ db, steps: [...guard, ...steps] });
   } catch (error) {
-    if (isTriggerAbort(error, "COURSE_UPDATE_OPEN")) throw courseChangedError();
+    if (isTriggerAbort({ error, message: "COURSE_UPDATE_OPEN" })) throw courseChangedError();
     if (target.update && isBatchGuardError(error) && !(await findCourseUpdate({ db, courseId }))) throw updateNotStartedError();
     throw error;
   }

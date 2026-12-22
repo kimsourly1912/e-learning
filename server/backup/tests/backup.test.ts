@@ -96,7 +96,10 @@ describe("runBackup", () => {
     expect([...stored.keys()]).toEqual([backupKey(NOW)]);
     const entry = stored.get(backupKey(NOW))!;
     expect(entry.customMetadata).toEqual({ format: "1", tables: "1", rows: "1" });
-    const sql = new TextDecoder().decode(await decryptBackup(entry.value, await importPrivateKey(keys.privateKeyPem)));
+    const sql = new TextDecoder().decode(await decryptBackup({
+      input: entry.value,
+      privateKey: await importPrivateKey(keys.privateKeyPem),
+    }));
     expect(sql).toContain(`INSERT INTO "notes" ("id", "body") VALUES (1, 'Sokha''s note');`);
     expect(logs.map((fields) => fields.event)).toEqual(["backup.stored", "backup.pruned"]);
   });

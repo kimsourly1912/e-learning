@@ -8,7 +8,13 @@ import {
   writeLessonFile,
 } from "#shared/documents/lesson-file";
 
-function file(frontMatter: string, body = "## Intro\n\nText.\n") {
+interface FileOptions {
+  frontMatter: string;
+  body?: string;
+}
+
+function file(options: FileOptions) {
+  const { frontMatter, body = "## Intro\n\nText.\n" } = options;
   return `---\n${frontMatter}\n---\n\n${body}`;
 }
 
@@ -19,7 +25,9 @@ async function codes(text: string) {
 describe("parseLessonFile", () => {
   it("reads a valid file: front matter fields and the body exactly as written", async () => {
     const parsed = await parseLessonFile({
-      text: file('format: lesson/v1\ntitle: "Intro: SQL"\nslug: intro-sql\ndescription: Learn SELECT.\nminutes: 12\nversion: 3'),
+      text: file({
+        frontMatter: 'format: lesson/v1\ntitle: "Intro: SQL"\nslug: intro-sql\ndescription: Learn SELECT.\nminutes: 12\nversion: 3',
+      }),
     });
     expect(parsed.problems).toEqual([]);
     expect(parsed.frontMatter).toEqual({
@@ -48,22 +56,22 @@ describe("parseLessonFile", () => {
 
   it("FORMAT_MISSING: no front matter, or no format field", async () => {
     expect(await codes("## Just a body\n")).toEqual([["FORMAT_MISSING", undefined, 1]]);
-    expect(await codes(file("title: A"))).toEqual([["FORMAT_MISSING", undefined, 1]]);
+    expect(await codes(file({ frontMatter: "title: A" }))).toEqual([["FORMAT_MISSING", undefined, 1]]);
   });
 
   it("FORMAT_UNSUPPORTED: another format", async () => {
-    expect(await codes(file("format: lesson/v2\ntitle: A"))).toEqual([["FORMAT_UNSUPPORTED", "lesson/v2", 2]]);
+    expect(await codes(file({ frontMatter: "format: lesson/v2\ntitle: A" }))).toEqual([["FORMAT_UNSUPPORTED", "lesson/v2", 2]]);
   });
 
   it("FIELD_NOT_ALLOWED: unknown keys and typos, each with its line", async () => {
-    expect(await codes(file("format: lesson/v1\ntitle: A\nauthor: Sam\ntitel: B"))).toEqual([
+    expect(await codes(file({ frontMatter: "format: lesson/v1\ntitle: A\nauthor: Sam\ntitel: B" }))).toEqual([
       ["FIELD_NOT_ALLOWED", "author", 4],
       ["FIELD_NOT_ALLOWED", "titel", 5],
     ]);
   });
 
   it("FIELD_MISSING: no title", async () => {
-    expect(await codes(file("format: lesson/v1"))).toEqual([["FIELD_MISSING", "title", 1]]);
+    expect(await codes(file({ frontMatter: "format: lesson/v1" }))).toEqual([["FIELD_MISSING", "title", 1]]);
   });
 
   it("FIELD_INVALID: each field's limits", async () => {
@@ -81,8 +89,8 @@ describe("parseLessonFile", () => {
     ];
     for (const [line, field] of cases) {
       const text = line.startsWith("title")
-        ? file(`format: lesson/v1\n${line}`)
-        : file(`format: lesson/v1\ntitle: A\n${line}`);
+        ? file({ frontMatter: `format: lesson/v1\n${line}` })
+        : file({ frontMatter: `format: lesson/v1\ntitle: A\n${line}` });
       const problems = (await parseLessonFile({ text })).problems;
       expect(problems.map((problem) => [problem.code, problem.detail]), line).toEqual([["FIELD_INVALID", field]]);
     }
@@ -90,7 +98,7 @@ describe("parseLessonFile", () => {
 
   it("accepts any one-line slug and adds no problem for it: the field is deprecated and ignored (decision 0054)", async () => {
     for (const line of ["slug: intro-sql", "slug: Intro_SQL", `slug: ${"a".repeat(200)}`, 'slug: "មេរៀន"', "slug: ''"]) {
-      expect(await codes(file(`format: lesson/v1\ntitle: A\n${line}`)), line).toEqual([]);
+      expect(await codes(file({ frontMatter: `format: lesson/v1\ntitle: A\n${line}` })), line).toEqual([]);
     }
   });
 
@@ -107,11 +115,11 @@ describe("parseLessonFile", () => {
       "- format\n- title",
     ];
     for (const yaml of cases) {
-      const parsed = await parseLessonFile({ text: file(yaml) });
+      const parsed = await parseLessonFile({ text: file({ frontMatter: yaml }) });
       expect(parsed.frontMatter, yaml).toBeNull();
       expect(parsed.problems.map((problem) => problem.code), yaml).toContain("FRONT_MATTER_INVALID");
     }
-    expect(await codes(file("format: lesson/v1\ntitle: Intro: SQL"))).toEqual([["FRONT_MATTER_INVALID", "a value with \": \" in it needs quotes", 3]]);
+    expect(await codes(file({ frontMatter: "format: lesson/v1\ntitle: Intro: SQL" }))).toEqual([["FRONT_MATTER_INVALID", "a value with \": \" in it needs quotes", 3]]);
     expect(await codes("---\nformat: lesson/v1\ntitle: A\n\nText.\n")).toEqual([["FRONT_MATTER_INVALID", "no closing --- line", 1]]);
   });
 
@@ -123,19 +131,19 @@ describe("parseLessonFile", () => {
       `format: lesson/v1\ntitle: "${"a".repeat(4000)}"`,
     ];
     for (const yaml of tooLong) {
-      expect(await codes(file(yaml)), yaml.slice(0, 40)).toEqual([["FRONT_MATTER_INVALID", "too long: at most 30 lines and 4,000 characters", 1]]);
+      expect(await codes(file({ frontMatter: yaml })), yaml.slice(0, 40)).toEqual([["FRONT_MATTER_INVALID", "too long: at most 30 lines and 4,000 characters", 1]]);
     }
     const atLimit = ["format: lesson/v1", "title: A", ...Array.from({ length: 28 }, () => "# note")].join("\n");
-    expect((await parseLessonFile({ text: file(atLimit) })).problems).toEqual([]);
+    expect((await parseLessonFile({ text: file({ frontMatter: atLimit }) })).problems).toEqual([]);
   });
 
   it("an empty value is an empty string: clears a description, fails a title", async () => {
-    expect((await parseLessonFile({ text: file("format: lesson/v1\ntitle: A\ndescription:") })).frontMatter?.description).toBe("");
-    expect(await codes(file("format: lesson/v1\ntitle:"))).toEqual([["FIELD_INVALID", "title", 3]]);
+    expect((await parseLessonFile({ text: file({ frontMatter: "format: lesson/v1\ntitle: A\ndescription:" }) })).frontMatter?.description).toBe("");
+    expect(await codes(file({ frontMatter: "format: lesson/v1\ntitle:" }))).toEqual([["FIELD_INVALID", "title", 3]]);
   });
 
   it("reads values as text: no YAML type guessing", async () => {
-    const parsed = await parseLessonFile({ text: file("format: lesson/v1\ntitle: yes\ndescription: 1.0") });
+    const parsed = await parseLessonFile({ text: file({ frontMatter: "format: lesson/v1\ntitle: yes\ndescription: 1.0" }) });
     expect(parsed.frontMatter).toMatchObject({ title: "yes", description: "1.0" });
   });
 });

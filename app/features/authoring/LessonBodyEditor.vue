@@ -93,7 +93,7 @@ const WRONG_PICTURE = new Set(["PAYLOAD_TOO_LARGE", "VALIDATION_FAILED", "IMAGE_
 async function readyFile(file: File) {
   const small = IMAGE_MIME_TYPES.some((type) => type === file.type) ? await shrinkImage({ file, maxBytes: LESSON_IMAGE_MAX_BYTES }) : file;
   if (!small) return { problem: "This picture can't be opened. It may be damaged: choose another one." };
-  const problem = uploadProblem(lessonImageFileSchema, small);
+  const problem = uploadProblem({ schema: lessonImageFileSchema, file: small });
   return problem ? { problem } : { file: small };
 }
 

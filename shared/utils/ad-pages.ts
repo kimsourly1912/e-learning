@@ -15,8 +15,14 @@ export function isAdPage(path: string) {
   return /^\/courses\/[^/]+$/.test(pathname) || isPublicLessonPage(pathname);
 }
 
+interface CrossesAdBoundaryOptions {
+  from: string;
+  to: string;
+}
+
 /** True if going from `from` to `to` crosses between an ad page and a page without ads, so it must load fully. */
-export function crossesAdBoundary(from: string, to: string) {
+export function crossesAdBoundary(options: CrossesAdBoundaryOptions) {
+  const { from, to } = options;
   return isAdPage(from) !== isAdPage(to);
 }
 
@@ -59,5 +65,5 @@ export interface FullLoadCheck {
 export function needsFullLoad(options: FullLoadCheck) {
   const { from, to, firstLoad } = options;
   if (firstLoad || !adsenseClient(options.adsenseClient)) return false;
-  return crossesAdBoundary(from, to);
+  return crossesAdBoundary({ from, to });
 }

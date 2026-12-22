@@ -19,8 +19,14 @@ const map = computed(() => TableMap.get(props.node));
 /** The header cell's alignment is the column's (table-commands.ts). */
 const columnAlign = (column: number) => (props.node.firstChild?.maybeChild(column)?.attrs.align ?? null) as ColumnAlign;
 
+interface CellAtOptions {
+  row: number;
+  column: number;
+}
+
 /** Where the cell at a row and column starts in the document. */
-function cellAt(row: number, column: number) {
+function cellAt(options: CellAtOptions) {
+  const { row, column } = options;
   const pos = props.getPos()!;
   return pos + 1 + map.value.map[row * map.value.width + column]!;
 }
@@ -101,12 +107,12 @@ const deleteColumnItem = () => command({ label: "Delete column", icon: "i-lucide
 const deleteTableItem = () => command({ label: "Delete table", icon: "i-lucide-trash", name: "deleteTable", color: "error" });
 
 function openColumn(column: number) {
-  props.editor.commands.setCellSelection({ anchorCell: cellAt(0, column), headCell: cellAt(map.value.height - 1, column) });
+  props.editor.commands.setCellSelection({ anchorCell: cellAt({ row: 0, column }), headCell: cellAt({ row: map.value.height - 1, column }) });
   items.value = [insertColumnItems(), alignItems(columnAlign(column)), [deleteColumnItem(), deleteTableItem()]];
 }
 
 function openRow(row: number) {
-  props.editor.commands.setCellSelection({ anchorCell: cellAt(row, 0), headCell: cellAt(row, map.value.width - 1) });
+  props.editor.commands.setCellSelection({ anchorCell: cellAt({ row, column: 0 }), headCell: cellAt({ row, column: map.value.width - 1 }) });
   items.value = [rowItems(), [deleteRowItem(), deleteTableItem()]];
 }
 
@@ -152,7 +158,7 @@ function add(name: "addRowAfter" | "addColumnAfter") {
   const pos = props.getPos()!;
   const last = { row: map.value.height - 1, column: map.value.width - 1 };
   const row = name === "addRowAfter" ? last.row : 0;
-  const chain = props.editor.chain().focus().setTextSelection(cellAt(row, last.column) + 2);
+  const chain = props.editor.chain().focus().setTextSelection(cellAt({ row, column: last.column }) + 2);
   chain[name]()
     .command(({ tr }) => {
       const table = TableMap.get(tr.doc.nodeAt(pos)!);

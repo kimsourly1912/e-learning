@@ -34,9 +34,15 @@ export function useAuthorErrors() {
     return code;
   }
 
+  interface CheckUploadOptions {
+    schema: v.GenericSchema<File>;
+    file: File;
+  }
+
   /** Checks a picked file before it is sent; shows why it can't be uploaded and returns false. */
-  function checkUpload(schema: v.GenericSchema<File>, file: File) {
-    const problem = uploadProblem(schema, file);
+  function checkUpload(options: CheckUploadOptions) {
+    const { schema, file } = options;
+    const problem = uploadProblem({ schema, file });
     if (problem) toast.add({ title: problem, color: "error" });
     return !problem;
   }

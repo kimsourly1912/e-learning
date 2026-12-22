@@ -24,40 +24,46 @@ function decodeQr(pdfPath: string) {
   return code?.data ?? null;
 }
 
-async function finishLessons(page: Page, lessonIds: string[]) {
-  const rpc = rpcAs(page, HOST);
+interface FinishLessonsOptions {
+  page: Page;
+  lessonIds: string[];
+}
+
+async function finishLessons(options: FinishLessonsOptions) {
+  const { page, lessonIds } = options;
+  const rpc = rpcAs({ page, origin: HOST });
   for (const lessonId of lessonIds) await rpc.progress.completeDocument({ lessonId });
 }
 
 test("done when: pass the exam, download the PDF, scan its QR and land on a valid verify page; then the lock, the 404 and the author's fix", async ({ page, goto, browser }) => {
   test.setTimeout(240_000);
   const suffix = `c${Date.now().toString(36)}`;
-  const first = await publishExamCourse(page, goto, suffix);
+  const first = await publishExamCourse({ page, goto, suffix });
   // Another author publishes the second course: /sign-in opens for a visitor only (decision 0060).
   await page.context().clearCookies();
-  const second = await publishExamCourse(page, goto, `${suffix}b`);
+  const second = await publishExamCourse({ page, goto, suffix: `${suffix}b` });
   const password = "learner password long enough";
   const email = `cert-learner-${suffix}@example.com`;
   const otherEmail = `cert-other-${suffix}@example.com`;
-  await seedLearner(email, password);
-  await seedLearner(otherEmail, password);
+  await seedLearner({ email, password });
+  await seedLearner({ email: otherEmail, password });
 
   const learnerContext = await browser.newContext({ acceptDownloads: true });
   const learner = await learnerContext.newPage();
   const problems = collectProblems(learner);
   const examPath = examPathOf(first.courseId);
   await learner.goto(`${HOST}/sign-in?returnTo=${encodeURIComponent(examPath)}`);
-  await signIn(learner, email, password);
+  await signIn({ page: learner, email, password });
   await learner.waitForURL((url) => url.pathname === examPath);
 
   // A typo in the name: "Sok Dra". Pass the exam.
-  await finishLessons(learner, first.lessonIds);
+  await finishLessons({ page: learner, lessonIds: first.lessonIds });
   await learner.reload();
   await learner.getByTestId("certificate-name").fill("Sok Dra");
   await learner.getByTestId("certificate-name-save").click();
   await expect(learner.getByTestId("exam-certificate-name")).toContainText("Sok Dra");
   await learner.getByTestId("exam-start").click();
-  await answerAll(learner, () => true);
+  await answerAll({ page: learner, right: () => true });
   await learner.getByTestId("exam-submit").click();
   await expect(learner.getByTestId("exam-certificate")).toContainText("Sok Dra");
   const certificateId = (await learner.getByTestId("exam-certificate").locator(".font-mono").innerText()).trim();
@@ -106,25 +112,25 @@ test("done when: pass the exam, download the PDF, scan its QR and land on a vali
   const otherContext = await browser.newContext();
   const other = await otherContext.newPage();
   await other.goto(`${HOST}/sign-in`);
-  await signIn(other, otherEmail, password);
+  await signIn({ page: other, email: otherEmail, password });
   await other.waitForURL((url) => url.pathname !== "/sign-in");
-  await expect(rpcAs(other, HOST).certificate.download({ certificateId })).rejects.toMatchObject({ code: "CERTIFICATE_NOT_FOUND" });
-  await expect(rpcAs(other, HOST).certificate.listMine()).resolves.toEqual({ certificates: [] });
+  await expect(rpcAs({ page: other, origin: HOST }).certificate.download({ certificateId })).rejects.toMatchObject({ code: "CERTIFICATE_NOT_FOUND" });
+  await expect(rpcAs({ page: other, origin: HOST }).certificate.listMine()).resolves.toEqual({ certificates: [] });
 
   // The name is locked: on another course's exam page the learner can't change it.
-  await finishLessons(learner, second.lessonIds);
+  await finishLessons({ page: learner, lessonIds: second.lessonIds });
   await learner.goto(`${HOST}${examPathOf(second.courseId)}`);
   await expect(learner.getByTestId("exam-certificate-name")).toContainText("Sok Dra");
   await expect(learner.getByTestId("exam-name-locked")).toContainText("Ask the course's author to fix a typo");
   await expect(learner.getByRole("button", { name: "Change" })).toHaveCount(0);
-  const profile = await rpcAs(learner, HOST).profile.get();
-  await expect(rpcAs(learner, HOST).profile.update({ expectedVersion: profile.version, certificateName: "Sok Dara" })).rejects.toMatchObject({ code: "CERTIFICATE_NAME_LOCKED" });
+  const profile = await rpcAs({ page: learner, origin: HOST }).profile.get();
+  await expect(rpcAs({ page: learner, origin: HOST }).profile.update({ expectedVersion: profile.version, certificateName: "Sok Dara" })).rejects.toMatchObject({ code: "CERTIFICATE_NAME_LOCKED" });
 
   // The author fixes the typo from the learner's verify link.
   const author = await browser.newContext();
   const authorPage = await author.newPage();
   await authorPage.goto(`${HOST}/sign-in?returnTo=/author`);
-  await signIn(authorPage, `exam-author-${suffix}@example.com`, "author password long enough");
+  await signIn({ page: authorPage, email: `exam-author-${suffix}@example.com`, password: "author password long enough" });
   await authorPage.waitForURL((url) => url.pathname === "/author");
   await authorPage.getByTestId("fix-link").fill(`${HOST}/verify/${certificateId}`);
   await expect(authorPage.getByTestId("fix-current-name")).toHaveText("Sok Dra");

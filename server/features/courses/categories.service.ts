@@ -28,12 +28,18 @@ export async function listCategories(options: { db: Db }) {
 
 /** Duplicate names and slugs are refused by the unique indexes; this turns them into clear 409s. */
 function uniqueError(error: unknown) {
-  if (isUniqueViolation(error, "categories.slug")) return slugTakenError();
-  if (isUniqueViolation(error, "categories_name_unique")) return categoryNameTakenError();
+  if (isUniqueViolation({ error, indexName: "categories.slug" })) return slugTakenError();
+  if (isUniqueViolation({ error, indexName: "categories_name_unique" })) return categoryNameTakenError();
   return undefined;
 }
 
-async function conflictOrMissing(db: Db, id: string) {
+interface ConflictOrMissingOptions {
+  db: Db;
+  id: string;
+}
+
+async function conflictOrMissing(options: ConflictOrMissingOptions) {
+  const { db, id } = options;
   const row = await findCategory({ db, id });
   return row ? versionConflictError(row.version) : categoryNotFoundError();
 }
@@ -77,7 +83,7 @@ export async function updateCategory(options: UpdateCategoryOptions) {
       ],
     });
   } catch (error) {
-    if (isBatchGuardError(error)) throw await conflictOrMissing(db, id);
+    if (isBatchGuardError(error)) throw await conflictOrMissing({ db, id });
     throw uniqueError(error) ?? error;
   }
   const row = await findCategory({ db, id });
@@ -102,7 +108,7 @@ export async function deleteCategory(options: DeleteCategoryOptions) {
       ],
     });
   } catch (error) {
-    if (isBatchGuardError(error)) throw await conflictOrMissing(db, id);
+    if (isBatchGuardError(error)) throw await conflictOrMissing({ db, id });
     if (isForeignKeyViolation(error)) throw categoryInUseError();
     throw error;
   }

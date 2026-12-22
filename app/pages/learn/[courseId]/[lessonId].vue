@@ -109,7 +109,7 @@ function hrefOf(lessonId: string) {
 }
 
 function isFullLoad(href: string) {
-  return crossesPlayerBoundary(route.path, href);
+  return crossesPlayerBoundary({ from: route.path, to: href });
 }
 
 async function onCompleted() {

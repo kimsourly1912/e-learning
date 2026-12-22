@@ -4,7 +4,7 @@ import { clockOffset, formatClock, secondsLeft } from "~/features/learn/exam-clo
 describe("exam countdown", () => {
   it("counts down on the server's clock, whatever the device clock says", () => {
     // The device is 5 minutes behind the server.
-    const offset = clockOffset(1_000_000 + 300_000, 1_000_000);
+    const offset = clockOffset({ serverNow: 1_000_000 + 300_000, deviceNow: 1_000_000 });
     expect(offset).toBe(300_000);
     const deadlineAt = 1_000_000 + 300_000 + 60_000;
     expect(secondsLeft({ deadlineAt, offset, deviceNow: 1_000_000 })).toBe(60);

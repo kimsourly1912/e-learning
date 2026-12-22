@@ -58,7 +58,7 @@ export interface CreateApiKeyOptions extends ApiKeyContext {
 export async function createApiKey(options: CreateApiKeyOptions): Promise<ApiKeyCreated> {
   const { db, actor, requestId, now, auth, input } = options;
   const userId = requireUserId(actor);
-  if (actor.kind !== "user" || !isRecentSignIn(actor.signedInAt, now)) throw reauthRequiredError();
+  if (actor.kind !== "user" || !isRecentSignIn({ signedInAt: actor.signedInAt, now })) throw reauthRequiredError();
   if ((await countActiveApiKeys({ db, userId, now })) >= API_KEY_MAX_ACTIVE) throw apiKeyLimitError(API_KEY_MAX_ACTIVE);
 
   const scopes = keyScopes(input.scopes);
@@ -97,7 +97,11 @@ export async function createApiKey(options: CreateApiKeyOptions): Promise<ApiKey
     });
   } catch (error) {
     await runBatch({ db, steps: [{ statement: deleteOwnApiKeyStatement({ db, userId, keyId: created.id }) }] }).catch((cleanupError: unknown) => {
-      logError("could not delete an API key after its audit row failed", cleanupError, { requestId, keyId: created.id });
+      logError({
+        message: "could not delete an API key after its audit row failed",
+        error: cleanupError,
+        fields: { requestId, keyId: created.id },
+      });
     });
     throw error;
   }

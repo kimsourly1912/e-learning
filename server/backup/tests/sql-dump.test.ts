@@ -26,14 +26,14 @@ describe("sqlLiteral", () => {
 describe("splitText", () => {
   it("keeps every piece under the limit, counts quotes twice and never splits a character", () => {
     const text = "ab'☺😀".repeat(1000);
-    const pieces = splitText(text, 100);
+    const pieces = splitText({ text, maxBytes: 100 });
     expect(pieces.join("")).toBe(text);
     for (const piece of pieces) expect(bytes(sqlLiteral(piece)) - 2).toBeLessThanOrEqual(100);
     expect(pieces.every((piece) => !/[\uD800-\uDBFF]$/.test(piece))).toBe(true);
   });
 
   it("returns one empty piece for empty text", () => {
-    expect(splitText("", 10)).toEqual([""]);
+    expect(splitText({ text: "", maxBytes: 10 })).toEqual([""]);
   });
 });
 

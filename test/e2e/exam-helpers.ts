@@ -24,24 +24,38 @@ export function withoutHandledConflicts(problems: string[]) {
   return problems.filter((problem) => !/^Failed to load resource: the server responded with a status of 409\b/.test(problem));
 }
 
-export async function signIn(page: Page, email: string, password: string) {
+interface SignInOptions {
+  page: Page;
+  email: string;
+  password: string;
+}
+
+export async function signIn(options: SignInOptions) {
+  const { page, email, password } = options;
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
+}
+
+interface PublishExamCourseOptions {
+  page: Page;
+  goto: (url: string, options: { waitUntil: "hydration" }) => Promise<unknown>;
+  suffix: string;
 }
 
 /**
  * A published course with two sections, one reading each, and 10 true/false exam questions per section at 10 per try:
  * "Claim n" is true when n is even, so the test can answer right or wrong on purpose.
  */
-export async function publishExamCourse(page: Page, goto: (url: string, options: { waitUntil: "hydration" }) => Promise<unknown>, suffix: string) {
+export async function publishExamCourse(options: PublishExamCourseOptions) {
+  const { page, goto, suffix } = options;
   const email = `exam-author-${suffix}@example.com`;
   const password = "author password long enough";
-  await seedAuthor(email, password);
+  await seedAuthor({ email, password });
   await goto("/sign-in?returnTo=/author", { waitUntil: "hydration" });
-  await signIn(page, email, password);
+  await signIn({ page, email, password });
   await page.waitForURL((url) => url.pathname === "/author");
-  const rpc = rpcAs(page, HOST);
+  const rpc = rpcAs({ page, origin: HOST });
 
   const category = await rpc.category.create({ name: `Exams ${suffix}`, slug: `exams-${suffix}` });
   const title = `Exam course ${suffix}`;
@@ -69,23 +83,26 @@ export async function publishExamCourse(page: Page, goto: (url: string, options:
   return { courseId: course.id, lessonIds };
 }
 
+interface PublishLessonsOnlyCourseOptions {
+  page: Page;
+  goto: (url: string, options: { waitUntil: "hydration" }) => Promise<unknown>;
+  suffix: string;
+  poolQuestions?: number;
+}
+
 /**
  * A published course with the exam off (the default for a new course): two sections with one reading each and, when
  * `poolQuestions` is more than 0, that many exam questions kept in the pool (too few to turn the exam on at 20 per try).
  */
-export async function publishLessonsOnlyCourse(
-  page: Page,
-  goto: (url: string, options: { waitUntil: "hydration" }) => Promise<unknown>,
-  options: { suffix: string; poolQuestions?: number },
-) {
-  const { suffix, poolQuestions = 0 } = options;
+export async function publishLessonsOnlyCourse(options: PublishLessonsOnlyCourseOptions) {
+  const { page, goto, suffix, poolQuestions = 0 } = options;
   const email = `lessons-author-${suffix}@example.com`;
   const password = "author password long enough";
-  await seedAuthor(email, password);
+  await seedAuthor({ email, password });
   await goto("/sign-in?returnTo=/author", { waitUntil: "hydration" });
-  await signIn(page, email, password);
+  await signIn({ page, email, password });
   await page.waitForURL((url) => url.pathname === "/author");
-  const rpc = rpcAs(page, HOST);
+  const rpc = rpcAs({ page, origin: HOST });
 
   const category = await rpc.category.create({ name: `Lessons ${suffix}`, slug: `lessons-${suffix}` });
   const title = `Lessons course ${suffix}`;
@@ -109,8 +126,14 @@ export async function publishLessonsOnlyCourse(
   return { courseId: course.id, lessonIds, title };
 }
 
+interface AnswerAllOptions {
+  page: Page;
+  right: (position: number) => boolean;
+}
+
 /** Answers every question of the open try: right when `right` says so for that question, else wrong. */
-export async function answerAll(page: Page, right: (position: number) => boolean) {
+export async function answerAll(options: AnswerAllOptions) {
+  const { page, right } = options;
   for (let position = 1; position <= 10; position += 1) {
     const question = page.getByTestId(`exam-question-${position}`);
     const prompt = await question.locator("p").first().innerText();

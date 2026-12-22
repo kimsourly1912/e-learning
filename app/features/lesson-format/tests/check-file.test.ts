@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { checkFailureMessage, checkLessonFile, fileBytes } from "../check-file";
+import { checkFailureMessage, checkLessonFile, fileBytes } from "~/features/lesson-format/check-file";
 
 afterEach(() => vi.unstubAllGlobals());
 

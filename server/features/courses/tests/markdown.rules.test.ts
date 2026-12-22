@@ -20,7 +20,13 @@ async function problems(markdown: string) {
   return (await check(markdown)).problems;
 }
 
-function has(list: DocumentProblem[], problem: Partial<DocumentProblem>) {
+interface HasOptions {
+  list: DocumentProblem[];
+  problem: Partial<DocumentProblem>;
+}
+
+function has(options: HasOptions) {
+  const { list, problem } = options;
   expect(list).toContainEqual(expect.objectContaining(problem));
 }
 
@@ -115,7 +121,7 @@ describe("checkMarkdown: raw HTML stays text", () => {
 
 describe("checkMarkdown: refusals list every problem", () => {
   it("refuses an HTML comment (a hidden note would reach the stored text)", async () => {
-    has(await problems("<!-- a comment -->"), { code: "ELEMENT_NOT_ALLOWED", element: "comment" });
+    has({ list: await problems("<!-- a comment -->"), problem: { code: "ELEMENT_NOT_ALLOWED", element: "comment" } });
   });
 
   it("refuses javascript:, data:, protocol-relative and other site links", async () => {
@@ -123,7 +129,7 @@ describe("checkMarkdown: refusals list every problem", () => {
     expect(await problems("[x](javascript:alert(1)) [y](data:text/html,hi)")).toEqual([]);
     const list = await problems("[a](//evil.example) [b](/admin) [c](/courses/../admin) [d](ftp://x.example) [e](#Top) [f](#a_b)");
     for (const href of ["//evil.example", "/admin", "/courses/../admin", "ftp://x.example", "#Top", "#a_b"]) {
-      has(list, { code: "LINK_NOT_ALLOWED", element: "a", detail: href });
+      has({ list, problem: { code: "LINK_NOT_ALLOWED", element: "a", detail: href } });
     }
     expect(list).toHaveLength(6);
   });
@@ -136,25 +142,31 @@ describe("checkMarkdown: refusals list every problem", () => {
   });
 
   it("refuses a link title, which Markdown can only write back as an attribute", async () => {
-    has(await problems('[a](https://example.com "title")'), { code: "ATTRIBUTE_NOT_ALLOWED", element: "a", detail: "title" });
+    has({
+      list: await problems('[a](https://example.com "title")'),
+      problem: { code: "ATTRIBUTE_NOT_ALLOWED", element: "a", detail: "title" },
+    });
   });
 
   it("refuses unknown components, with their content left out of the tree", async () => {
     const { nodes, problems: list } = await check("::chart\n::note\ninside\n::\n::\n\n::note\n::script\nx\n::\n::\n");
-    has(list, { code: "ELEMENT_NOT_ALLOWED", element: "chart" });
-    has(list, { code: "ELEMENT_NOT_ALLOWED", element: "script" });
+    has({ list, problem: { code: "ELEMENT_NOT_ALLOWED", element: "chart" } });
+    has({ list, problem: { code: "ELEMENT_NOT_ALLOWED", element: "script" } });
     expect(nodes).toEqual([["note", {}]]);
   });
 
   it("refuses class, style, id, ui, on* and :binding props on components", async () => {
     const list = await problems('::note{class="x" style="color:red" #anchor ui="y" onclick="alert(1)" :title="secret"}\nhi\n::');
     for (const detail of ["class", "style", "id", "ui", "onclick", ":title"]) {
-      has(list, { code: "ATTRIBUTE_NOT_ALLOWED", element: "note", detail });
+      has({ list, problem: { code: "ATTRIBUTE_NOT_ALLOWED", element: "note", detail } });
     }
   });
 
   it("refuses a YAML props block on a component", async () => {
-    has(await problems("::note\n---\ntitle: x\n---\nbody\n::"), { code: "ATTRIBUTE_NOT_ALLOWED", element: "note", detail: "title" });
+    has({
+      list: await problems("::note\n---\ntitle: x\n---\nbody\n::"),
+      problem: { code: "ATTRIBUTE_NOT_ALLOWED", element: "note", detail: "title" },
+    });
   });
 
   it("keeps YAML frontmatter as plain Markdown (a divider and text), never as data", async () => {
@@ -164,16 +176,16 @@ describe("checkMarkdown: refusals list every problem", () => {
   });
 
   it("refuses slots (#name templates) inside components", async () => {
-    has(await problems("::prompt\n#title\nx\n::"), { code: "ELEMENT_NOT_ALLOWED", element: "template" });
+    has({ list: await problems("::prompt\n#title\nx\n::"), problem: { code: "ELEMENT_NOT_ALLOWED", element: "template" } });
   });
 
   it("refuses another lesson's image, an outside image and an image without alt text", async () => {
     const other = `/files/lesson-images/${OTHER_LESSON}/0190a3b2-1c2d-7e3f-8a4b-5c6d7e8f9a0c.webp`;
     const { nodes, problems: list } = await check(`![a](${other})\n\n![b](https://evil.example/x.png)\n\n![](${IMAGE})\n\n![c](${IMAGE}.svg)\n`);
-    has(list, { code: "IMAGE_NOT_ALLOWED", element: "img", detail: other });
-    has(list, { code: "IMAGE_NOT_ALLOWED", element: "img", detail: "https://evil.example/x.png" });
-    has(list, { code: "IMAGE_ALT_MISSING", element: "img" });
-    has(list, { code: "IMAGE_NOT_ALLOWED", element: "img", detail: `${IMAGE}.svg` });
+    has({ list, problem: { code: "IMAGE_NOT_ALLOWED", element: "img", detail: other } });
+    has({ list, problem: { code: "IMAGE_NOT_ALLOWED", element: "img", detail: "https://evil.example/x.png" } });
+    has({ list, problem: { code: "IMAGE_ALT_MISSING", element: "img" } });
+    has({ list, problem: { code: "IMAGE_NOT_ALLOWED", element: "img", detail: `${IMAGE}.svg` } });
     expect(allTagsAndKeys(nodes)).not.toContain("img");
   });
 
@@ -194,8 +206,8 @@ describe("checkMarkdown: refusals list every problem", () => {
 
   it("refuses headings below ####", async () => {
     const list = await problems("##### five\n\n###### six\n");
-    has(list, { code: "HEADING_LEVEL_NOT_ALLOWED", element: "h5" });
-    has(list, { code: "HEADING_LEVEL_NOT_ALLOWED", element: "h6" });
+    has({ list, problem: { code: "HEADING_LEVEL_NOT_ALLOWED", element: "h5" } });
+    has({ list, problem: { code: "HEADING_LEVEL_NOT_ALLOWED", element: "h6" } });
   });
 
   it("checks each component's own props", async () => {
@@ -211,18 +223,18 @@ describe("checkMarkdown: refusals list every problem", () => {
       "::code-group\nnot code\n::",
       ":::tabs-item{label=\"A\"}\noutside tabs\n:::",
     ].join("\n\n"));
-    has(list, { code: "ELEMENT_NOT_ALLOWED", element: "p", detail: "in tabs" });
-    has(list, { code: "ATTRIBUTE_MISSING", element: "tabs-item", detail: "label" });
-    has(list, { code: "ATTRIBUTE_INVALID", element: "tabs-item" });
-    has(list, { code: "ATTRIBUTE_INVALID", element: "steps", detail: "level: 5" });
-    has(list, { code: "ATTRIBUTE_INVALID", element: "prompt" });
-    has(list, { code: "ATTRIBUTE_INVALID", element: "collapsible" });
-    has(list, { code: "ATTRIBUTE_INVALID", element: "video-embed", detail: "provider: dailymotion" });
-    has(list, { code: "ATTRIBUTE_INVALID", element: "video-embed", detail: "id: short" });
-    has(list, { code: "ATTRIBUTE_MISSING", element: "video-embed", detail: "id" });
-    has(list, { code: "ELEMENT_NOT_ALLOWED", element: "video-embed", detail: "content" });
-    has(list, { code: "ELEMENT_NOT_ALLOWED", element: "code-group", detail: "content" });
-    has(list, { code: "ELEMENT_NOT_ALLOWED", element: "tabs-item", detail: "in root" });
+    has({ list, problem: { code: "ELEMENT_NOT_ALLOWED", element: "p", detail: "in tabs" } });
+    has({ list, problem: { code: "ATTRIBUTE_MISSING", element: "tabs-item", detail: "label" } });
+    has({ list, problem: { code: "ATTRIBUTE_INVALID", element: "tabs-item" } });
+    has({ list, problem: { code: "ATTRIBUTE_INVALID", element: "steps", detail: "level: 5" } });
+    has({ list, problem: { code: "ATTRIBUTE_INVALID", element: "prompt" } });
+    has({ list, problem: { code: "ATTRIBUTE_INVALID", element: "collapsible" } });
+    has({ list, problem: { code: "ATTRIBUTE_INVALID", element: "video-embed", detail: "provider: dailymotion" } });
+    has({ list, problem: { code: "ATTRIBUTE_INVALID", element: "video-embed", detail: "id: short" } });
+    has({ list, problem: { code: "ATTRIBUTE_MISSING", element: "video-embed", detail: "id" } });
+    has({ list, problem: { code: "ELEMENT_NOT_ALLOWED", element: "video-embed", detail: "content" } });
+    has({ list, problem: { code: "ELEMENT_NOT_ALLOWED", element: "code-group", detail: "content" } });
+    has({ list, problem: { code: "ELEMENT_NOT_ALLOWED", element: "tabs-item", detail: "in root" } });
   });
 
   it("lists each problem once, however often it appears", async () => {

@@ -16,7 +16,13 @@ export function shortText(max: number) {
   );
 }
 
-export function textProp(label: string, max: number): BlockProp {
+interface TextPropOptions {
+  label: string;
+  max: number;
+}
+
+export function textProp(options: TextPropOptions): BlockProp {
+  const { label, max } = options;
   return { label, schema: shortText(max) };
 }
 

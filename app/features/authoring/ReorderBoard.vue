@@ -56,23 +56,36 @@ async function focusHandle(id: string) {
   boardRoot.value?.querySelector<HTMLElement>(`[data-handle="${id}"]`)?.focus();
 }
 
-function onSectionKey(event: KeyboardEvent, index: number) {
+interface OnSectionKeyOptions {
+  event: KeyboardEvent;
+  index: number;
+}
+
+function onSectionKey(options: OnSectionKeyOptions) {
+  const { event, index } = options;
   const offset = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
   if (!offset) return;
   event.preventDefault();
   const section = board.value[index];
-  const to = stepSection(board.value, index, offset);
+  const to = stepSection({ board: board.value, index, offset });
   if (!section || to === null) return;
   announcement.value = `Section “${section.title}” moved to position ${to + 1} of ${board.value.length}.`;
   void focusHandle(section.id);
 }
 
-function onLessonKey(event: KeyboardEvent, sectionIndex: number, lessonIndex: number) {
+interface OnLessonKeyOptions {
+  event: KeyboardEvent;
+  sectionIndex: number;
+  lessonIndex: number;
+}
+
+function onLessonKey(options: OnLessonKeyOptions) {
+  const { event, sectionIndex, lessonIndex } = options;
   const offset = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
   if (!offset) return;
   event.preventDefault();
   const lesson = board.value[sectionIndex]?.lessons[lessonIndex];
-  const to = stepLesson(board.value, sectionIndex, lessonIndex, offset);
+  const to = stepLesson({ board: board.value, sectionIndex, lessonIndex, offset });
   if (!lesson || !to) return;
   const section = board.value[to.sectionIndex]!;
   announcement.value = `“${lesson.title}” moved to position ${to.lessonIndex + 1} of ${section.lessons.length} in “${section.title}”.`;
@@ -166,7 +179,7 @@ async function save() {
                 class="cursor-grab touch-none active:cursor-grabbing"
                 :aria-label="`Move section ${section.title}`"
                 aria-describedby="reorder-board-help"
-                @keydown="onSectionKey($event, sectionIndex)"
+                @keydown="onSectionKey({ event: $event, index: sectionIndex })"
               />
               <span class="min-w-0 flex-1 truncate font-medium">{{ sectionIndex + 1 }}. {{ section.title }}</span>
               <span class="shrink-0 text-xs text-muted tabular-nums">
@@ -209,7 +222,7 @@ async function save() {
                     class="cursor-grab touch-none active:cursor-grabbing"
                     :aria-label="`Move lesson ${lesson.title}`"
                     aria-describedby="reorder-board-help"
-                    @keydown="onLessonKey($event, sectionIndex, lessonIndex)"
+                    @keydown="onLessonKey({ event: $event, sectionIndex, lessonIndex })"
                   />
                   <UIcon
                     :name="LESSON_TYPE_ICONS[lesson.type]"

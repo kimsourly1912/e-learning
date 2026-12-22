@@ -74,7 +74,7 @@ async function checkVisitorProgress() {
 function markVisitorWatched() {
   if (visitorWatched) return;
   visitorWatched = true;
-  rememberWatchedVideo(props.lesson.id, props.courseId);
+  rememberWatchedVideo({ lessonId: props.lesson.id, courseId: props.courseId });
   emit("watched");
 }
 

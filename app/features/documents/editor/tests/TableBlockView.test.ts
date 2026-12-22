@@ -1,6 +1,6 @@
 import { flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { documentToMarkdown } from "../open-document";
+import { documentToMarkdown } from "~/features/documents/editor/open-document";
 import { mountEditor, textAt } from "./mount-editor";
 
 // The table's grips, + buttons and menus (M24, decision 0064). The commands' own rules are in
@@ -77,10 +77,10 @@ describe("the table", () => {
     page = await mountEditor(TABLE);
     const shiftF10 = () => page!.editor.view.dom.dispatchEvent(new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true }));
     // Outside a table the key is left alone.
-    page.editor.commands.setTextSelection(textAt(page.editor, "After"));
+    page.editor.commands.setTextSelection(textAt({ editor: page.editor, words: "After" }));
     await flushPromises();
     expect(shiftF10()).toBe(true);
-    page.editor.commands.setTextSelection(textAt(page.editor, "2"));
+    page.editor.commands.setTextSelection(textAt({ editor: page.editor, words: "2" }));
     await flushPromises();
     expect(shiftF10()).toBe(false);
     await vi.waitFor(() => expect(menuItems().length).toBeGreaterThan(0));

@@ -1,8 +1,8 @@
 import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { flushPromises } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
-import ApiKeyGuide from "../ApiKeyGuide.vue";
-import { GUIDE_ANSWERS, guideCommands } from "../guide";
+import ApiKeyGuide from "~/features/api-keys/ApiKeyGuide.vue";
+import { GUIDE_ANSWERS, guideCommands } from "~/features/api-keys/guide";
 
 // The "Use an API key" guide on /course-format: every heading the owner asked for, the PowerShell and macOS/Linux
 // commands with the site's own address, a Copy button on each command and the plain-words answers table.

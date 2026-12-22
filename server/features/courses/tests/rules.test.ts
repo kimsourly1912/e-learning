@@ -62,18 +62,27 @@ describe("files", () => {
 
 describe("sameIds", () => {
   it("is true only for the same ids, each once", () => {
-    expect(sameIds(["a", "b"], ["b", "a"])).toBe(true);
-    expect(sameIds(["a", "b"], ["a"])).toBe(false);
-    expect(sameIds(["a", "b"], ["a", "a"])).toBe(false);
-    expect(sameIds(["a", "b"], ["a", "c"])).toBe(false);
+    expect(sameIds({ current: ["a", "b"], proposed: ["b", "a"] })).toBe(true);
+    expect(sameIds({ current: ["a", "b"], proposed: ["a"] })).toBe(false);
+    expect(sameIds({ current: ["a", "b"], proposed: ["a", "a"] })).toBe(false);
+    expect(sameIds({ current: ["a", "b"], proposed: ["a", "c"] })).toBe(false);
   });
 });
 
 describe("sectionsWithNewLessons", () => {
   it("names the sections whose lessons or lesson order changed", () => {
     const current = [{ id: "s1", lessonIds: ["a", "b"] }, { id: "s2", lessonIds: ["c"] }, { id: "s3", lessonIds: [] }];
-    expect(sectionsWithNewLessons(current, [{ id: "s2", lessonIds: ["c"] }, { id: "s1", lessonIds: ["a", "b"] }, { id: "s3", lessonIds: [] }])).toEqual([]);
-    expect(sectionsWithNewLessons(current, [{ id: "s1", lessonIds: ["b", "a"] }, { id: "s2", lessonIds: ["c"] }, { id: "s3", lessonIds: [] }])).toEqual(["s1"]);
-    expect(sectionsWithNewLessons(current, [{ id: "s1", lessonIds: ["a"] }, { id: "s2", lessonIds: ["c"] }, { id: "s3", lessonIds: ["b"] }])).toEqual(["s1", "s3"]);
+    expect(sectionsWithNewLessons({
+      current,
+      proposed: [{ id: "s2", lessonIds: ["c"] }, { id: "s1", lessonIds: ["a", "b"] }, { id: "s3", lessonIds: [] }],
+    })).toEqual([]);
+    expect(sectionsWithNewLessons({
+      current,
+      proposed: [{ id: "s1", lessonIds: ["b", "a"] }, { id: "s2", lessonIds: ["c"] }, { id: "s3", lessonIds: [] }],
+    })).toEqual(["s1"]);
+    expect(sectionsWithNewLessons({
+      current,
+      proposed: [{ id: "s1", lessonIds: ["a"] }, { id: "s2", lessonIds: ["c"] }, { id: "s3", lessonIds: ["b"] }],
+    })).toEqual(["s1", "s3"]);
   });
 });

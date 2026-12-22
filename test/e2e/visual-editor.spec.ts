@@ -106,7 +106,14 @@ const EVERY_BLOCK = [
   "",
 ].join("\n");
 
-async function signIn(page: Page, email: string, password: string) {
+interface SignInOptions {
+  page: Page;
+  email: string;
+  password: string;
+}
+
+async function signIn(options: SignInOptions) {
+  const { page, email, password } = options;
   await page.goto(`${HOST}/sign-in?returnTo=${encodeURIComponent("/author")}`);
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
@@ -114,13 +121,20 @@ async function signIn(page: Page, email: string, password: string) {
   await page.waitForURL((url) => url.pathname === "/author");
 }
 
+interface DraftLessonOptions {
+  page: Page;
+  suffix: string;
+  body?: string;
+}
+
 /** A draft course with one document lesson, built through the author API, for the author's browser tab. */
-async function draftLesson(page: Page, suffix: string, body = "") {
+async function draftLesson(options: DraftLessonOptions) {
+  const { page, suffix, body = "" } = options;
   const email = `ve-author-${suffix}@example.com`;
   const password = "author password long enough";
-  await seedAuthor(email, password);
-  await signIn(page, email, password);
-  const rpc = rpcAs(page, HOST);
+  await seedAuthor({ email, password });
+  await signIn({ page, email, password });
+  const rpc = rpcAs({ page, origin: HOST });
   let course = await rpc.course.create({ title: `Visual course ${suffix}` });
   course = await rpc.section.create({ courseId: course.id, title: "Start here" });
   const sectionId = course.sections[0]?.id ?? "";
@@ -129,7 +143,13 @@ async function draftLesson(page: Page, suffix: string, body = "") {
   return { rpc, courseId: course.id, sectionId, lesson, url: `/author/courses/${course.id}/lessons/${lesson.id}` };
 }
 
-async function openLesson(page: Page, url: string) {
+interface OpenLessonOptions {
+  page: Page;
+  url: string;
+}
+
+async function openLesson(options: OpenLessonOptions) {
+  const { page, url } = options;
   await page.goto(`${HOST}${url}`);
   await expect(page.getByTestId("visual-editor")).toBeVisible();
 }
@@ -156,11 +176,11 @@ async function lastLine(page: Page): Promise<Locator> {
 
 test("an author opens a lesson with every block, edits it, saves, reloads and sees the same Markdown", async ({ page }) => {
   test.setTimeout(120_000);
-  const { rpc, lesson, url } = await draftLesson(page, `a${Date.now().toString(36)}`, EVERY_BLOCK);
+  const { rpc, lesson, url } = await draftLesson({ page, suffix: `a${Date.now().toString(36)}`, body: EVERY_BLOCK });
   const stored = (await rpc.lesson.get({ id: lesson.id })).documentBody ?? "";
   expect(stored).toContain("::video-embed");
 
-  await openLesson(page, url);
+  await openLesson({ page, url });
   // It opened visually (no reason shown), and each kind of block is drawn.
   await expect(page.getByTestId("locked-block")).toHaveCount(0);
   const editor = editorOf(page);
@@ -208,8 +228,12 @@ test("an author opens a lesson with every block, edits it, saves, reloads and se
 test("a part the editor can't hold opens locked and is saved exactly as written, while the rest stays editable", async ({ page }) => {
   test.setTimeout(90_000);
   // Two marks over the same text, in the order the editor can't write (decision 0053).
-  const { rpc, lesson, url } = await draftLesson(page, `r${Date.now().toString(36)}`, "Plain start.\n\n~~**struck bold**~~\n");
-  await openLesson(page, url);
+  const { rpc, lesson, url } = await draftLesson({
+    page,
+    suffix: `r${Date.now().toString(36)}`,
+    body: "Plain start.\n\n~~**struck bold**~~\n",
+  });
+  await openLesson({ page, url });
 
   const locked = page.getByTestId("locked-block");
   await expect(locked).toContainText("struck bold");
@@ -227,10 +251,10 @@ test("a part the editor can't hold opens locked and is saved exactly as written,
 
 test("a save from an older tab gets the conflict, keeps what was typed, and loads the latest on request", async ({ page, context }) => {
   test.setTimeout(90_000);
-  const { url } = await draftLesson(page, `c${Date.now().toString(36)}`, "Shared start.\n");
-  await openLesson(page, url);
+  const { url } = await draftLesson({ page, suffix: `c${Date.now().toString(36)}`, body: "Shared start.\n" });
+  await openLesson({ page, url });
   const older = await context.newPage();
-  await openLesson(older, url);
+  await openLesson({ page: older, url });
 
   await editorOf(page).getByText("Shared start.").click();
   await page.keyboard.press("End");
@@ -252,8 +276,8 @@ test("a save from an older tab gets the conflict, keeps what was typed, and load
 
 test("every slash item inserts a blank block with the cursor in it (a starter diagram whole), and the lesson saves with no problems", async ({ page }) => {
   test.setTimeout(240_000);
-  const { rpc, lesson, url } = await draftLesson(page, `s${Date.now().toString(36)}`);
-  await openLesson(page, url);
+  const { rpc, lesson, url } = await draftLesson({ page, suffix: `s${Date.now().toString(36)}` });
+  await openLesson({ page, url });
 
   const { INSERTABLE_BLOCKS } = await import("#shared/documents/blocks");
   const items = INSERTABLE_BLOCKS.filter((block) => block.insert?.snippet !== undefined);
@@ -300,8 +324,12 @@ test("every slash item inserts a blank block with the cursor in it (a starter di
 
 test("a server problem shows on its block, in a polite live region, and a fix saves", async ({ page }) => {
   test.setTimeout(90_000);
-  const { rpc, lesson, url } = await draftLesson(page, `v${Date.now().toString(36)}`, '::video-embed{provider="youtube" #dQw4w9WgXcQ title="Demo"}\n::\n');
-  await openLesson(page, url);
+  const { rpc, lesson, url } = await draftLesson({
+    page,
+    suffix: `v${Date.now().toString(36)}`,
+    body: '::video-embed{provider="youtube" #dQw4w9WgXcQ title="Demo"}\n::\n',
+  });
+  await openLesson({ page, url });
   const box = page.getByTestId("visual-editor-box");
 
   // The catalog accepts this id for either provider; the server checks it against the provider, so Vimeo refuses it.
@@ -333,8 +361,8 @@ test("a server problem shows on its block, in a polite live region, and a fix sa
 
 test("a save the editor can't write cleanly is refused on its block and sends nothing", async ({ page }) => {
   test.setTimeout(90_000);
-  const { rpc, lesson, url } = await draftLesson(page, `w${Date.now().toString(36)}`);
-  await openLesson(page, url);
+  const { rpc, lesson, url } = await draftLesson({ page, suffix: `w${Date.now().toString(36)}` });
+  await openLesson({ page, url });
   // Italic inside a word: Markdown would write underscores, which read back as plain text.
   await lastLine(page);
   await page.keyboard.type("snake");
@@ -352,8 +380,8 @@ test("a save the editor can't write cleanly is refused on its block and sends no
 
 test("an image is uploaded from the slash menu and saves with its file's name as the description", async ({ page }) => {
   test.setTimeout(90_000);
-  const { rpc, lesson, url } = await draftLesson(page, `i${Date.now().toString(36)}`);
-  await openLesson(page, url);
+  const { rpc, lesson, url } = await draftLesson({ page, suffix: `i${Date.now().toString(36)}` });
+  await openLesson({ page, url });
 
   await lastLine(page);
   await page.keyboard.type("/image");
@@ -402,8 +430,8 @@ function noisePng(options: { width: number; height: number }) {
 
 test("a big picture is made smaller, then sized with its handles, and the learner's page has that size", async ({ page }) => {
   test.setTimeout(90_000);
-  const { rpc, lesson, url } = await draftLesson(page, `w${Date.now().toString(36)}`);
-  await openLesson(page, url);
+  const { rpc, lesson, url } = await draftLesson({ page, suffix: `w${Date.now().toString(36)}` });
+  await openLesson({ page, url });
   await lastLine(page);
   await page.keyboard.type("/image");
   await page.getByRole("option", { name: "Image", exact: true }).click();
@@ -449,14 +477,21 @@ test("a big picture is made smaller, then sized with its handles, and the learne
   expect(documentBody).toMatch(/^!\[big photo\]\(\S+\)\{width="60"\}\n$/);
 
   // It opens at that size, and the preview (the learner's own component) has it.
-  await openLesson(page, url);
+  await openLesson({ page, url });
   await expect(page.getByTestId("image-view").getByRole("slider")).toHaveAttribute("aria-valuetext", "60%");
   await page.getByTestId("preview-toggle").click();
   await expect(page.getByTestId("lesson-preview").getByRole("img", { name: "big photo" })).toHaveAttribute("style", /width: ?60%/);
 });
 
+interface GiveFilesOptions {
+  target: Locator;
+  type: "paste" | "drop";
+  names: string[];
+}
+
 /** Pastes or drops files on an element, as the browser hands them over. */
-async function giveFiles(target: Locator, options: { type: "paste" | "drop"; names: string[] }) {
+async function giveFiles(input: GiveFilesOptions) {
+  const { target, ...options } = input;
   await target.evaluate((element, { type, names, base64 }) => {
     const data = new DataTransfer();
     const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
@@ -471,16 +506,16 @@ async function giveFiles(target: Locator, options: { type: "paste" | "drop"; nam
 
 test("pictures come in by paste, by drop and from a link, and one can be replaced or deleted", async ({ page }) => {
   test.setTimeout(90_000);
-  const { url } = await draftLesson(page, `j${Date.now().toString(36)}`, "First line.\n");
-  await openLesson(page, url);
+  const { url } = await draftLesson({ page, suffix: `j${Date.now().toString(36)}`, body: "First line.\n" });
+  await openLesson({ page, url });
   const views = page.getByTestId("image-view");
 
   await lastLine(page);
-  await giveFiles(editorOf(page), { type: "paste", names: ["screenshot.png"] });
+  await giveFiles({ target: editorOf(page), type: "paste", names: ["screenshot.png"] });
   await expect(views).toHaveCount(1);
 
   // Two files dropped on the first line go under it, in order.
-  await giveFiles(editorOf(page).getByText("First line."), { type: "drop", names: ["one.png", "two.png"] });
+  await giveFiles({ target: editorOf(page).getByText("First line."), type: "drop", names: ["one.png", "two.png"] });
   await expect(views).toHaveCount(3);
   await expect(editorOf(page)).toContainText("First line.");
 
@@ -521,8 +556,8 @@ test("pictures come in by paste, by drop and from a link, and one can be replace
 
 test("a free photo is found, added with its credit, and a site without a key says so", async ({ page }) => {
   test.setTimeout(90_000);
-  const { rpc, lesson, url } = await draftLesson(page, `k${Date.now().toString(36)}`);
-  await openLesson(page, url);
+  const { rpc, lesson, url } = await draftLesson({ page, suffix: `k${Date.now().toString(36)}` });
+  await openLesson({ page, url });
   await lastLine(page);
   await page.keyboard.type("/image");
   await page.getByRole("option", { name: "Image", exact: true }).click();
@@ -551,7 +586,13 @@ test("a free photo is found, added with its credit, and a site without a key say
   expect((await rpc.lesson.get({ id: lesson.id })).documentBody).toBe(`![Brown rocks](${src} "Photo by Ana Lee on Pexels")\n`);
 });
 
-async function paste(page: Page, text: string) {
+interface PasteOptions {
+  page: Page;
+  text: string;
+}
+
+async function paste(options: PasteOptions) {
+  const { page, text } = options;
   await lastLine(page);
   await editorOf(page).evaluate((element, value) => {
     const data = new DataTransfer();
@@ -562,16 +603,16 @@ async function paste(page: Page, text: string) {
 
 test("pasted Markdown becomes blocks through the same parser, and pasted Markdown the lesson can't hold stays text with a notice", async ({ page }) => {
   test.setTimeout(90_000);
-  const { rpc, lesson, url } = await draftLesson(page, `p${Date.now().toString(36)}`);
-  await openLesson(page, url);
+  const { rpc, lesson, url } = await draftLesson({ page, suffix: `p${Date.now().toString(36)}` });
+  await openLesson({ page, url });
 
-  await paste(page, "## Pasted heading\n\n- one\n- two\n\n::tip\nA pasted tip.\n::\n");
+  await paste({ page, text: "## Pasted heading\n\n- one\n- two\n\n::tip\nA pasted tip.\n::\n" });
   await expect(editorOf(page).getByRole("heading", { name: "Pasted heading" })).toBeVisible();
   await expect(editorOf(page).getByRole("listitem")).toHaveCount(2);
   await expect(editorOf(page).getByTestId("block-frame").filter({ hasText: "A pasted tip." })).toBeVisible();
   await expect(page.getByTestId("visual-notice")).toHaveCount(0);
 
-  await paste(page, "::chart\nnot allowed\n::\n");
+  await paste({ page, text: "::chart\nnot allowed\n::\n" });
   await expect(page.getByTestId("visual-notice")).toContainText("chart");
   await expect(editorOf(page)).toContainText("not allowed");
 
@@ -582,8 +623,8 @@ test("pasted Markdown becomes blocks through the same parser, and pasted Markdow
 
 test("Markdown shortcuts: ## , - , a code fence and ::tip turn into blocks as the author types", async ({ page }) => {
   test.setTimeout(90_000);
-  const { url } = await draftLesson(page, `k${Date.now().toString(36)}`);
-  await openLesson(page, url);
+  const { url } = await draftLesson({ page, suffix: `k${Date.now().toString(36)}` });
+  await openLesson({ page, url });
   const editor = editorOf(page);
 
   await lastLine(page);
@@ -608,8 +649,12 @@ test("Markdown shortcuts: ## , - , a code fence and ::tip turn into blocks as th
 
 test("the bubble toolbar has bold, italic, strike, code, link and headings 2 to 4 and no underline, and the link box checks the address", async ({ page }) => {
   test.setTimeout(90_000);
-  const { rpc, lesson, url } = await draftLesson(page, `b${Date.now().toString(36)}`, "Select this word please\n");
-  await openLesson(page, url);
+  const { rpc, lesson, url } = await draftLesson({
+    page,
+    suffix: `b${Date.now().toString(36)}`,
+    body: "Select this word please\n",
+  });
+  await openLesson({ page, url });
   await editorOf(page).getByText("Select this word please").click();
   await page.keyboard.press("End");
   await page.keyboard.press("Control+Shift+ArrowLeft");
@@ -640,8 +685,12 @@ test("the bubble toolbar has bold, italic, strike, code, link and headings 2 to 
 
 test("the drag handle's menu duplicates, moves and deletes a block", async ({ page }) => {
   test.setTimeout(90_000);
-  const { rpc, lesson, url } = await draftLesson(page, `d${Date.now().toString(36)}`, "First block.\n\nSecond block.\n");
-  await openLesson(page, url);
+  const { rpc, lesson, url } = await draftLesson({
+    page,
+    suffix: `d${Date.now().toString(36)}`,
+    body: "First block.\n\nSecond block.\n",
+  });
+  await openLesson({ page, url });
   const editor = editorOf(page);
   const handle = page.getByTestId("block-handle");
 
@@ -665,8 +714,12 @@ test("the drag handle's menu duplicates, moves and deletes a block", async ({ pa
 
 test("a task is a checkbox in the editor, and Preview as learner shows the unsaved text with no bullet beside the box", async ({ page }) => {
   test.setTimeout(90_000);
-  const { rpc, lesson, url } = await draftLesson(page, `t${Date.now().toString(36)}`, "## Title\n\n- [ ] Read the brief\n");
-  await openLesson(page, url);
+  const { rpc, lesson, url } = await draftLesson({
+    page,
+    suffix: `t${Date.now().toString(36)}`,
+    body: "## Title\n\n- [ ] Read the brief\n",
+  });
+  await openLesson({ page, url });
 
   const box = editorOf(page).getByTestId("task-checkbox");
   await expect(box).toHaveAttribute("aria-label", "Not done");
@@ -714,7 +767,7 @@ function watchScripts(page: Page) {
 test("no learner page loads the editor; the author lesson page loads it only for a document lesson", async ({ page, browser }) => {
   test.setTimeout(240_000);
   const suffix = `l${Date.now().toString(36)}`;
-  const { rpc, courseId, sectionId, lesson, url } = await draftLesson(page, suffix, "A public reading.\n");
+  const { rpc, courseId, sectionId, lesson, url } = await draftLesson({ page, suffix, body: "A public reading.\n" });
   const video = await rpc.lesson.create({ type: "video", sectionId, title: "A video", durationSeconds: 60, video: { source: "youtube", ref: "dQw4w9WgXcQ" } });
 
   // The author's own pages: the outline and a video lesson have no editor; the document lesson loads it on demand.
@@ -752,8 +805,8 @@ test("no learner page loads the editor; the author lesson page loads it only for
 test("the lesson page opens with the cursor in the text, keeps Save in view in a long lesson, and saves on Ctrl+S", async ({ page }) => {
   test.setTimeout(90_000);
   const long = Array.from({ length: 60 }, (_, n) => `Paragraph ${n + 1} of a long lesson.`).join("\n\n") + "\n";
-  const { rpc, lesson, url } = await draftLesson(page, `f${Date.now().toString(36)}`, long);
-  await openLesson(page, url);
+  const { rpc, lesson, url } = await draftLesson({ page, suffix: `f${Date.now().toString(36)}`, body: long });
+  await openLesson({ page, url });
   await expect(editorOf(page)).toBeFocused();
 
   await page.keyboard.type("Typed first. ");
@@ -766,8 +819,8 @@ test("the lesson page opens with the cursor in the text, keeps Save in view in a
 });
 
 test("a click in the empty part of the editor box, beside or under the text, puts the cursor in the text", async ({ page }) => {
-  const { url } = await draftLesson(page, `c${Date.now().toString(36)}`, "## Hello world\n");
-  await openLesson(page, url);
+  const { url } = await draftLesson({ page, suffix: `c${Date.now().toString(36)}`, body: "## Hello world\n" });
+  await openLesson({ page, url });
   const editor = editorOf(page);
   // The bordered box around the toolbar and the text (the editable element itself may be smaller).
   const box = await page.getByTestId("visual-editor-box").locator(":scope > div").first().boundingBox();
@@ -784,8 +837,12 @@ test("a click in the empty part of the editor box, beside or under the text, put
 
 test("an author adds a row and a column to a table with the mouse and saves", async ({ page }) => {
   test.setTimeout(90_000);
-  const { rpc, lesson, url } = await draftLesson(page, `t${Date.now().toString(36)}`, "| A | B |\n| :-- | --: |\n| 1 | 2 |\n\nAfter.\n");
-  await openLesson(page, url);
+  const { rpc, lesson, url } = await draftLesson({
+    page,
+    suffix: `t${Date.now().toString(36)}`,
+    body: "| A | B |\n| :-- | --: |\n| 1 | 2 |\n\nAfter.\n",
+  });
+  await openLesson({ page, url });
   const table = editorOf(page).getByTestId("table-block");
 
   await table.hover();
@@ -814,8 +871,12 @@ test("an author adds a row and a column to a table with the mouse and saves", as
 
 test("an author changes a code block's language from its corner and sees its colours", async ({ page }) => {
   test.setTimeout(90_000);
-  const { rpc, lesson, url } = await draftLesson(page, `k${Date.now().toString(36)}`, "```text\nconst answer = 42;\n```\n");
-  await openLesson(page, url);
+  const { rpc, lesson, url } = await draftLesson({
+    page,
+    suffix: `k${Date.now().toString(36)}`,
+    body: "```text\nconst answer = 42;\n```\n",
+  });
+  await openLesson({ page, url });
   const block = editorOf(page).getByTestId("code-block");
   // Plain text has no coloured pieces.
   await expect(block.locator("pre span[style]")).toHaveCount(0);
@@ -832,8 +893,12 @@ test("an author changes a code block's language from its corner and sees its col
 
 test("an author edits a diagram, sees which line is wrong, fixes it and sees it redraw", async ({ page }) => {
   test.setTimeout(120_000);
-  const { rpc, lesson, url } = await draftLesson(page, `d${Date.now().toString(36)}`, "```mermaid\nflowchart LR\n  A[Draft] --> B[Review]\n```\n\nAfter.\n");
-  await openLesson(page, url);
+  const { rpc, lesson, url } = await draftLesson({
+    page,
+    suffix: `d${Date.now().toString(36)}`,
+    body: "```mermaid\nflowchart LR\n  A[Draft] --> B[Review]\n```\n\nAfter.\n",
+  });
+  await openLesson({ page, url });
   const block = editorOf(page).getByTestId("diagram-block");
   const drawing = block.getByTestId("mermaid-preview").locator("svg");
   // Drawn first; its text is closed.

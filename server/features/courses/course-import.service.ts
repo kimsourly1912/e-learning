@@ -127,7 +127,13 @@ function questionInput(question: QuizQuestion | ExamQuestion): QuestionInput {
   return { ...question, explanation: "explanation" in question ? (question.explanation ?? null) : null } as QuestionInput;
 }
 
-function encode(question: QuizQuestion | ExamQuestion, id: string): PreparedQuestion {
+interface EncodeOptions {
+  question: QuizQuestion | ExamQuestion;
+  id: string;
+}
+
+function encode(options: EncodeOptions): PreparedQuestion {
+  const { question, id } = options;
   const encoded = encodeQuestion({ input: questionInput(question), shuffle: shuffled, choiceId: () => `c${randomToken(10)}` });
   return { id, fields: encoded };
 }
@@ -375,7 +381,10 @@ async function prepareCourse(options: { bytes: Uint8Array; courseId?: string; id
   const sections: PreparedSection[] = manifest.sections.map((section, sectionIndex) => ({
     id: ids.section(section.title),
     title: section.title,
-    examQuestions: (section.examQuestions ?? []).map((question) => encode(question, ids.examQuestion(question.prompt))),
+    examQuestions: (section.examQuestions ?? []).map((question) => encode({
+      question,
+      id: ids.examQuestion(question.prompt),
+    })),
     lessons: section.lessons.map((lesson, lessonIndex): PreparedLesson => {
       if (lesson.type === "document") {
         const { lessonId, lesson: checked } = checkedFiles.get(`${sectionIndex}/${lessonIndex}`)!;
@@ -397,7 +406,10 @@ async function prepareCourse(options: { bytes: Uint8Array; courseId?: string; id
         return { id: ids.lesson({ title: lesson.title, type: "video" }), type: "video", title: lesson.title, durationSeconds: lesson.minutes * 60, videoSource: video.source, videoRef: video.ref, documentBody: null, questions: [] };
       }
       const lessonId = ids.lesson({ title: lesson.title, type: "quiz" });
-      const questions = lesson.questions.map((question) => encode(question, ids.quizQuestion({ lessonId, prompt: question.prompt })));
+      const questions = lesson.questions.map((question) => encode({
+        question,
+        id: ids.quizQuestion({ lessonId, prompt: question.prompt }),
+      }));
       return { id: lessonId, type: "quiz", title: lesson.title, durationSeconds: lesson.minutes * 60, videoSource: null, videoRef: null, documentBody: null, questions };
     }),
   }));
@@ -541,7 +553,7 @@ async function putUploads(options: { files: FileStore; uploads: PackageUpload[];
 async function deleteUploads(options: { files: FileStore; keys: string[]; requestId: string }) {
   const { files, keys, requestId } = options;
   await Promise.all(keys.map((key) => files.delete(key).catch((error: unknown) => {
-    logError("could not delete an import upload after the import failed", error, { requestId, key });
+    logError({ message: "could not delete an import upload after the import failed", error, fields: { requestId, key } });
   })));
 }
 
@@ -702,7 +714,7 @@ async function replaceDraft(options: ReplaceCourseOptions) {
       if (latest.status !== "draft") throw courseNotDraftForReplaceError();
       throw versionConflictError(latest.version);
     }
-    if (isTriggerAbort(error, "COURSE_UPDATE_OPEN")) throw courseChangedError();
+    if (isTriggerAbort({ error, message: "COURSE_UPDATE_OPEN" })) throw courseChangedError();
     if (isForeignKeyViolation(error)) {
       // The matched category was deleted meanwhile, or learner rows point at the old lessons (restrict keys).
       const categories = await listCategoryRows(db);

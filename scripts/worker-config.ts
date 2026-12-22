@@ -51,8 +51,14 @@ function databaseId(config: WorkerConfig) {
   return config.d1_databases?.find((entry) => entry.binding === "DB")?.database_id;
 }
 
+interface CheckWorkerConfigOptions {
+  built: WorkerConfig;
+  source: WorkerConfig;
+}
+
 /** The build (.output/server/wrangler.json) kept every binding, cron and var of the environment's source config. */
-export function checkWorkerConfig(built: WorkerConfig, source: WorkerConfig) {
+export function checkWorkerConfig(options: CheckWorkerConfigOptions) {
+  const { built, source } = options;
   const problems: string[] = [];
   if (built.name !== source.name) problems.push(`name is ${built.name}, expected ${source.name}`);
 
@@ -78,11 +84,17 @@ export function checkWorkerConfig(built: WorkerConfig, source: WorkerConfig) {
   return problems;
 }
 
+interface CheckDeployValuesOptions {
+  environment: string;
+  source: WorkerConfig;
+}
+
 /**
  * The environment's source config is ready to deploy: no placeholder left, and only production is open to search
  * engines. Production gets its real values from the owner before launch (docs/launch.md).
  */
-export function checkDeployValues(environment: string, source: WorkerConfig) {
+export function checkDeployValues(options: CheckDeployValuesOptions) {
+  const { environment, source } = options;
   const problems: string[] = [];
   const db = databaseId(source);
   if (!db || db === PLACEHOLDER_DATABASE_ID) problems.push("D1 database_id is still the placeholder");
@@ -106,8 +118,14 @@ export function checkDeployValues(environment: string, source: WorkerConfig) {
   return problems;
 }
 
+interface CheckBackupConfigOptions {
+  backup: WorkerConfig | undefined;
+  app: WorkerConfig;
+}
+
 /** The backup Worker's environment reads the app's database and writes to its own bucket, on a cron, with a real key. */
-export function checkBackupConfig(backup: WorkerConfig | undefined, app: WorkerConfig) {
+export function checkBackupConfig(options: CheckBackupConfigOptions) {
+  const { backup, app } = options;
   if (!backup) return ["wrangler.backup.jsonc has no such environment"];
   const problems: string[] = [];
   if (databaseId(backup) !== databaseId(app)) problems.push("backup D1 is not the app's database");

@@ -73,7 +73,7 @@ export async function submitApplication(options: SubmitApplicationOptions): Prom
   if (!(await verifyTurnstile(input.turnstileToken))) throw turnstileFailedError();
 
   const [email, adminEmails] = await Promise.all([findUserEmail({ db, userId }), listAdminEmails(db)]);
-  if (email === null) throw sharedError("UNAUTHENTICATED");
+  if (email === null) throw sharedError({ code: "UNAUTHENTICATED" });
   const id = newId();
   const { publicName, teaches, sampleUrl = null } = input;
   const messages = [
@@ -95,7 +95,7 @@ export async function submitApplication(options: SubmitApplicationOptions): Prom
       ],
     });
   } catch (error) {
-    if (isUniqueViolation(error, "author_applications.")) throw applicationPendingError();
+    if (isUniqueViolation({ error, indexName: "author_applications." })) throw applicationPendingError();
     if (isBatchGuardError(error)) throw alreadyAuthorError();
     throw error;
   }

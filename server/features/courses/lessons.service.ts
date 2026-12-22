@@ -67,7 +67,14 @@ async function requireLessonTarget(options: { db: Db; actorId: string; id: strin
   return { target, lesson };
 }
 
-async function requireLiveSection(db: Db, target: CourseTarget, id: string) {
+interface RequireLiveSectionOptions {
+  db: Db;
+  target: CourseTarget;
+  id: string;
+}
+
+async function requireLiveSection(options: RequireLiveSectionOptions) {
+  const { db, target, id } = options;
   const section = await findSection({ db, target: target.content, id });
   if (!section || section.removedAt !== null || section.courseId !== target.course.id) throw sectionNotFoundError();
   return section;
@@ -78,12 +85,18 @@ function treeOwner(target: CourseTarget) {
   return target.update ? { updateId: target.update.id } : {};
 }
 
+interface OldTreeKeysOptions {
+  target: CourseTarget;
+  lesson: LessonRow;
+}
+
 /**
  * The old render tree of a live document lesson whose version a write bumps: deleted once the write commits (the tree
  * is keyed by version, so it would never be read again). Inside an update nothing is deleted: the daily job deletes a
  * gone update's trees by prefix.
  */
-function oldTreeKeys(target: CourseTarget, lesson: LessonRow) {
+function oldTreeKeys(options: OldTreeKeysOptions) {
+  const { target, lesson } = options;
   if (target.update) return [];
   return lesson.type === "document" ? [documentTreeKey({ lessonId: lesson.id, version: lesson.version })] : [];
 }
@@ -102,7 +115,7 @@ async function treeBeforeWrite(options: { files: FileStore; target: CourseTarget
       files, lessonId: lesson.id, version: lesson.version, ...treeOwner(target), markdown: lesson.documentBody ?? "", persist: false, requestId,
     });
   } catch (error) {
-    logError("document tree carry-over failed", error, { requestId, lessonId: lesson.id });
+    logError({ message: "document tree carry-over failed", error, fields: { requestId, lessonId: lesson.id } });
     return undefined;
   }
 }
@@ -112,13 +125,29 @@ async function keepTree(options: { files: FileStore; target: CourseTarget; lesso
   if (tree) await storeDocumentTree({ files, lessonId: lesson.id, version: lesson.version + 1, ...treeOwner(target), tree, requestId });
 }
 
-async function lessonConflictOrMissing(db: Db, target: CourseTarget, id: string) {
+interface LessonConflictOrMissingOptions {
+  db: Db;
+  target: CourseTarget;
+  id: string;
+}
+
+async function lessonConflictOrMissing(options: LessonConflictOrMissingOptions) {
+  const { db, target, id } = options;
   const lesson = await findLesson({ db, target: target.content, id });
   if (!lesson || lesson.removedAt !== null) return lessonNotFoundError();
   return versionConflictError(lesson.version);
 }
 
-function auditLesson(context: AuthorContext, options: { action: string; lessonId: string; target: CourseTarget; metadata?: AuditMetadata }) {
+interface AuditLessonOptions {
+  context: AuthorContext;
+  action: string;
+  lessonId: string;
+  target: CourseTarget;
+  metadata?: AuditMetadata;
+}
+
+function auditLesson(input: AuditLessonOptions) {
+  const { context, ...options } = input;
   const { db, actorId, requestId, now } = context;
   const { action, lessonId, target, metadata } = options;
   const withUpdate = target.update ? { ...metadata, update: true } : metadata;
@@ -145,7 +174,7 @@ export async function createLesson(options: CreateLessonOptions) {
   const courseId = await courseIdOf({ db, actorId, kind: "section", id: input.sectionId });
   if (!courseId) throw sectionNotFoundError();
   const target = await editTargetOf({ db, actorId, courseId });
-  const section = await requireLiveSection(db, target, input.sectionId);
+  const section = await requireLiveSection({ db, target, id: input.sectionId });
   const content = target.content;
   const id = newId();
 
@@ -172,7 +201,7 @@ export async function createLesson(options: CreateLessonOptions) {
             now,
           }),
         },
-        { statement: auditLesson(context, { action: "lesson.create", lessonId: id, target, metadata: { sectionId: section.id, type: input.type } }) },
+        { statement: auditLesson({ context, action: "lesson.create", lessonId: id, target, metadata: { sectionId: section.id, type: input.type } }) },
       ],
     });
   } catch (error) {
@@ -203,12 +232,12 @@ async function saveLessonChanges(options: SaveLessonOptions) {
       now,
       steps: [
         { statement: updateLessonStatement({ db, target: target.content, id: lesson.id, expectedVersion, changes, now }), expectRows: 1 },
-        { statement: auditLesson(context, { action, lessonId: lesson.id, target, metadata }) },
+        { statement: auditLesson({ context, action, lessonId: lesson.id, target, metadata }) },
         ...extraSteps,
       ],
     });
   } catch (error) {
-    if (isBatchGuardError(error)) throw await lessonConflictOrMissing(db, target, lesson.id);
+    if (isBatchGuardError(error)) throw await lessonConflictOrMissing({ db, target, id: lesson.id });
     throw error;
   }
 }
@@ -258,7 +287,7 @@ export async function updateLesson(options: UpdateLessonOptions) {
   }
 
   const carried = document ? undefined : await treeBeforeWrite({ files, target, lesson, requestId });
-  const r2 = r2DeleteSteps({ db, keys: [...removedImages, ...oldTreeKeys(target, lesson)], now });
+  const r2 = r2DeleteSteps({ db, keys: [...removedImages, ...oldTreeKeys({ target, lesson })], now });
   await saveLessonChanges({
     ...context,
     target,
@@ -314,12 +343,12 @@ export async function moveLesson(options: MoveLessonOptions) {
   const { db, actorId, now, requestId } = context;
   const { target, lesson } = await requireLessonTarget({ db, actorId, id: input.id });
   if (lesson.version !== input.expectedVersion) throw versionConflictError(lesson.version);
-  const destination = await requireLiveSection(db, target, input.sectionId);
+  const destination = await requireLiveSection({ db, target, id: input.sectionId });
   if (destination.id === lesson.sectionId) return getCourseView({ db, actorId, id: lesson.courseId });
   const content = target.content;
 
   const carried = await treeBeforeWrite({ files, target, lesson, requestId });
-  const r2 = r2DeleteSteps({ db, keys: oldTreeKeys(target, lesson), now });
+  const r2 = r2DeleteSteps({ db, keys: oldTreeKeys({ target, lesson }), now });
   try {
     await runContentBatch({
       db,
@@ -331,14 +360,14 @@ export async function moveLesson(options: MoveLessonOptions) {
           statement: updateLessonStatement({ db, target: content, id: lesson.id, expectedVersion: input.expectedVersion, changes: { moveToSectionId: destination.id }, now }),
           expectRows: 1,
         },
-        { statement: auditLesson(context, { action: "lesson.move", lessonId: lesson.id, target, metadata: { from: lesson.sectionId, to: destination.id } }) },
+        { statement: auditLesson({ context, action: "lesson.move", lessonId: lesson.id, target, metadata: { from: lesson.sectionId, to: destination.id } }) },
         ...r2.steps,
       ],
     });
   } catch (error) {
     if (!isBatchGuardError(error)) throw error;
-    await requireLiveSection(db, target, destination.id);
-    throw await lessonConflictOrMissing(db, target, lesson.id);
+    await requireLiveSection({ db, target, id: destination.id });
+    throw await lessonConflictOrMissing({ db, target, id: lesson.id });
   }
   context.afterCommit(r2.ids);
   await keepTree({ files, target, lesson, tree: carried, requestId });
@@ -360,11 +389,11 @@ export async function reorderLessons(options: ReorderLessonsOptions) {
   const courseId = await courseIdOf({ db, actorId, kind: "section", id: sectionId });
   if (!courseId) throw sectionNotFoundError();
   const target = await editTargetOf({ db, actorId, courseId });
-  const section = await requireLiveSection(db, target, sectionId);
+  const section = await requireLiveSection({ db, target, id: sectionId });
   if (section.version !== expectedVersion) throw versionConflictError(section.version);
   const content = target.content;
   const live = await listLiveLessonIdsOfSection({ db, target: content, sectionId });
-  if (!sameIds(live.map((lesson) => lesson.id), lessonIds)) throw staleOrderError();
+  if (!sameIds({ current: live.map((lesson) => lesson.id), proposed: lessonIds })) throw staleOrderError();
 
   try {
     await runContentBatch({
@@ -422,17 +451,17 @@ export async function removeLesson(options: RemoveLessonOptions) {
       now,
       steps: [
         { statement: deleteLessonStatement({ db, target: content, id, expectedVersion }), expectRows: 1 },
-        { statement: auditLesson(context, { action: "lesson.remove", lessonId: id, target, metadata: { mode: "deleted" } }) },
+        { statement: auditLesson({ context, action: "lesson.remove", lessonId: id, target, metadata: { mode: "deleted" } }) },
         ...r2.steps,
       ],
     });
     afterCommit(r2.ids);
   } catch (error) {
-    if (isBatchGuardError(error)) throw await lessonConflictOrMissing(db, target, id);
+    if (isBatchGuardError(error)) throw await lessonConflictOrMissing({ db, target, id });
     if (!isForeignKeyViolation(error) || target.update) throw error;
     // Removed lessons keep their files (learners' history may point at them), but not the render tree of a version
     // that will never be read again.
-    const trees = r2DeleteSteps({ db, keys: oldTreeKeys(target, lesson), now });
+    const trees = r2DeleteSteps({ db, keys: oldTreeKeys({ target, lesson }), now });
     try {
       await runContentBatch({
         db,
@@ -441,13 +470,13 @@ export async function removeLesson(options: RemoveLessonOptions) {
         steps: [
           { statement: softRemoveLessonStatement({ db, id, expectedVersion, now }), expectRows: 1 },
           { statement: softRemoveQuestionsOfLessonStatement({ db, lessonId: id, now }) },
-          { statement: auditLesson(context, { action: "lesson.remove", lessonId: id, target, metadata: { mode: "removed" } }) },
+          { statement: auditLesson({ context, action: "lesson.remove", lessonId: id, target, metadata: { mode: "removed" } }) },
           ...trees.steps,
         ],
       });
       afterCommit(trees.ids);
     } catch (softError) {
-      if (isBatchGuardError(softError)) throw await lessonConflictOrMissing(db, target, id);
+      if (isBatchGuardError(softError)) throw await lessonConflictOrMissing({ db, target, id });
       throw softError;
     }
   }
@@ -471,7 +500,7 @@ export async function uploadLessonPdf(options: UploadLessonPdfOptions) {
   const key = fileKey({ folder: "lessonPdf", ownerId: lesson.id, fileId: newId(), kind });
   const carried = await treeBeforeWrite({ files, target, lesson, requestId });
   // Inside an update the old PDF may still be the live lesson's: publish or discard deletes what nothing uses.
-  const r2 = r2DeleteSteps({ db, keys: [target.update ? null : lesson.pdfKey, ...oldTreeKeys(target, lesson)], now });
+  const r2 = r2DeleteSteps({ db, keys: [target.update ? null : lesson.pdfKey, ...oldTreeKeys({ target, lesson })], now });
   await withStoredFile({
     files,
     key,
@@ -507,7 +536,7 @@ export async function removeLessonPdf(options: RemoveLessonPdfOptions) {
   if (lesson.pdfKey === null) return toLessonView(lesson);
 
   const carried = await treeBeforeWrite({ files, target, lesson, requestId });
-  const r2 = r2DeleteSteps({ db, keys: [target.update ? null : lesson.pdfKey, ...oldTreeKeys(target, lesson)], now });
+  const r2 = r2DeleteSteps({ db, keys: [target.update ? null : lesson.pdfKey, ...oldTreeKeys({ target, lesson })], now });
   await saveLessonChanges({
     ...context,
     target,
@@ -557,7 +586,7 @@ async function storeLessonImage(options: StoreLessonImageOptions) {
       db,
       target,
       now,
-      steps: [{ statement: auditLesson(context, { action: "lesson.image.upload", lessonId: lesson.id, target, metadata }) }],
+      steps: [{ statement: auditLesson({ context, action: "lesson.image.upload", lessonId: lesson.id, target, metadata }) }],
     }),
   });
   return { src: fileUrl(key) };

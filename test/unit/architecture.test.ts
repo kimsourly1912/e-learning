@@ -27,7 +27,13 @@ function schemaTarget(specifier: string) {
   return match[1] ?? "index";
 }
 
-export function findSchemaViolations(file: string, source: string) {
+interface FindSchemaViolationsOptions {
+  file: string;
+  source: string;
+}
+
+export function findSchemaViolations(options: FindSchemaViolationsOptions) {
+  const { file, source } = options;
   const feature = relative(FEATURES_DIR, file).split(/[\\/]/)[0];
   return importSpecifiers(source).filter((specifier) => {
     const target = schemaTarget(specifier);
@@ -41,7 +47,7 @@ describe("repository schema imports", () => {
   it.each(files.map((file) => [relative(ROOT, file), file] as const))(
     "%s imports only its own feature's schema",
     (_name, file) => {
-      expect(findSchemaViolations(file, readFileSync(file, "utf8"))).toEqual([]);
+      expect(findSchemaViolations({ file, source: readFileSync(file, "utf8") })).toEqual([]);
     },
   );
 
@@ -54,7 +60,7 @@ describe("repository schema imports", () => {
       'import { lessons } from "../../db/schema/lessons";',
       'import type { Db } from "#server/utils/db";',
     ].join("\n");
-    expect(findSchemaViolations(file, source)).toEqual([
+    expect(findSchemaViolations({ file, source })).toEqual([
       "#server/db/schema/courses",
       "#server/db/schema",
       "../../db/schema/lessons",

@@ -265,8 +265,14 @@ export function limitIgnoredFiles(files: readonly string[]) {
   return more > 0 ? { ignoredFiles: shown, moreIgnoredFiles: more } : { ignoredFiles: shown };
 }
 
+interface DistanceOptions {
+  a: string;
+  b: string;
+}
+
 /** Edit distance, for "Did you mean". Short names only, so the simple table is fine. */
-function distance(a: string, b: string) {
+function distance(options: DistanceOptions) {
+  const { a, b } = options;
   const row = Array.from({ length: b.length + 1 }, (_, index) => index);
   for (let i = 1; i <= a.length; i += 1) {
     let previous = row[0]!;
@@ -280,8 +286,14 @@ function distance(a: string, b: string) {
   return row[b.length]!;
 }
 
+interface ClosestNameOptions {
+  name: string;
+  candidates: readonly string[];
+}
+
 /** The allowed name closest to a refused one: same letters in another case, a prefix, or at most 2 edits away. */
-export function closestName(name: string, candidates: readonly string[]) {
+export function closestName(options: ClosestNameOptions) {
+  const { name, candidates } = options;
   const wanted = name.trim().toLowerCase();
   if (wanted.length === 0) return null;
   const sameCase = candidates.find((candidate) => candidate.toLowerCase() === wanted);
@@ -290,21 +302,27 @@ export function closestName(name: string, candidates: readonly string[]) {
   if (prefix) return prefix;
   let best: { name: string; score: number } | null = null;
   for (const candidate of candidates) {
-    const score = distance(wanted, candidate.toLowerCase());
+    const score = distance({ a: wanted, b: candidate.toLowerCase() });
     if (score <= 2 && (!best || score < best.score)) best = { name: candidate, score };
   }
   return best?.name ?? null;
 }
 
+interface ShownOptions {
+  value: unknown;
+  max?: number;
+}
+
 /** Shortens a value shown back in a message. */
-function shown(value: unknown, max = 60) {
+function shown(options: ShownOptions) {
+  const { value, max = 60 } = options;
   const text = typeof value === "string" ? value : JSON.stringify(value) ?? String(value);
   return text.length > max ? `${text.slice(0, max - 3)}...` : text;
 }
 
 type Raw = Record<string, unknown>;
 const isObject = (value: unknown): value is Raw => typeof value === "object" && value !== null && !Array.isArray(value);
-const titled = (label: string, title: unknown) => (typeof title === "string" && title.trim() !== "" ? `${label} “${shown(title.trim())}”` : label);
+const titled = (label: string, title: unknown) => (typeof title === "string" && title.trim() !== "" ? `${label} “${shown({ value: title.trim() })}”` : label);
 
 /** Where a course.json path points, by number and title: "Section 2 “Basics”, lesson 3 “Select”, question 2". */
 export function placeOf(options: { path: readonly (string | number)[]; manifest: unknown }) {
@@ -370,8 +388,8 @@ const TYPE_WORDS: Record<string, string> = {
 function notAllowed(options: { path: readonly (string | number)[]; name: string; manifest: unknown }): CourseFileProblem {
   const { path, name, manifest } = options;
   const where = placeOf({ path, manifest });
-  const suggestion = closestName(name, fieldsAt({ path, manifest }));
-  const message = `${where}: "${shown(name)}" isn't a field.${suggestion ? ` Did you mean "${suggestion}"?` : ""}`;
+  const suggestion = closestName({ name, candidates: fieldsAt({ path, manifest }) });
+  const message = `${where}: "${shown({ value: name })}" isn't a field.${suggestion ? ` Did you mean "${suggestion}"?` : ""}`;
   return { code: "FIELD_NOT_ALLOWED", file: COURSE_MANIFEST_NAME, where, detail: name, message };
 }
 
@@ -384,15 +402,24 @@ const NESTED_LISTS = ["sections", "lessons", "questions", "examQuestions", "choi
  */
 function unknownFields(manifest: unknown) {
   const problems: CourseFileProblem[] = [];
-  function visit(node: unknown, path: (string | number)[]) {
+  interface VisitOptions {
+    node: unknown;
+    path: (string | number)[];
+  }
+
+  function visit(options: VisitOptions) {
+    const { node, path } = options;
     if (!isObject(node)) return;
     const allowed = fieldsAt({ path, manifest });
     for (const [key, value] of Object.entries(node)) {
       if (!allowed.includes(key)) problems.push(notAllowed({ path, name: key, manifest }));
-      else if (NESTED_LISTS.includes(key) && Array.isArray(value)) value.forEach((item, index) => visit(item, [...path, key, index]));
+      else if (NESTED_LISTS.includes(key) && Array.isArray(value)) value.forEach((item, index) => visit({
+        node: item,
+        path: [...path, key, index],
+      }));
     }
   }
-  visit(manifest, []);
+  visit({ node: manifest, path: [] });
   return problems;
 }
 
@@ -413,7 +440,9 @@ function problemFromIssue(options: { issue: v.BaseIssue<unknown>; manifest: unkn
     return { ...base, code: "FIELD_MISSING", detail: name, message: `${where}: "${name}" is missing.` };
   }
   if (name === "format" && path.length === 1) {
-    return { ...base, code: "FORMAT_UNSUPPORTED", detail: shown(issue.input), message: `course.json says format ${shown(issue.input)}. This site reads ${COURSE_FORMAT}.` };
+    return { ...base, code: "FORMAT_UNSUPPORTED", detail: shown({ value: issue.input }), message: `course.json says format ${shown({
+      value: issue.input,
+    })}. This site reads ${COURSE_FORMAT}.` };
   }
   if (issue.type === "variant" && name === "type") {
     const allowed = String(issue.expected ?? "").replace(/[()"]/g, "").split(" | ").join(", ");
@@ -434,8 +463,14 @@ export interface ReadCourseManifestResult {
   problems: CourseFileProblem[];
 }
 
+interface JsonErrorLineOptions {
+  text: string;
+  error: unknown;
+}
+
 /** The 1-based line of a JSON.parse error, when the engine says where it is. */
-function jsonErrorLine(text: string, error: unknown) {
+function jsonErrorLine(options: JsonErrorLineOptions) {
+  const { text, error } = options;
   const message = error instanceof Error ? error.message : "";
   const line = /line (\d+)/.exec(message);
   if (line) return Number(line[1]);
@@ -491,7 +526,7 @@ export function readCourseManifest(options: { text: string }): ReadCourseManifes
   try {
     raw = JSON.parse(text);
   } catch (error) {
-    const line = jsonErrorLine(text, error);
+    const line = jsonErrorLine({ text, error });
     const message = `course.json is not valid JSON${line ? ` (line ${line})` : ""}.`;
     return { manifest: null, raw: null, problems: [{ code: "MANIFEST_INVALID", file: COURSE_MANIFEST_NAME, ...(line ? { line } : {}), message }] };
   }
@@ -499,7 +534,7 @@ export function readCourseManifest(options: { text: string }): ReadCourseManifes
     return { manifest: null, raw: null, problems: [{ code: "MANIFEST_INVALID", file: COURSE_MANIFEST_NAME, message: "course.json must be one JSON object { ... }." }] };
   }
   if (raw.format !== undefined && raw.format !== COURSE_FORMAT) {
-    const detail = shown(raw.format);
+    const detail = shown({ value: raw.format });
     return { manifest: null, raw, problems: [{ code: "FORMAT_UNSUPPORTED", file: COURSE_MANIFEST_NAME, detail, message: `course.json says format ${detail}. This site reads ${COURSE_FORMAT}.` }] };
   }
   const limits = countLimits(raw);

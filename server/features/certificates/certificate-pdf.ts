@@ -31,7 +31,13 @@ const INK = rgb(0.12, 0.14, 0.2);
 const MUTED = rgb(0.4, 0.42, 0.48);
 const ACCENT = rgb(0.13, 0.36, 0.62);
 
-export function verifyUrl(siteOrigin: string, certificateId: string) {
+interface VerifyUrlOptions {
+  siteOrigin: string;
+  certificateId: string;
+}
+
+export function verifyUrl(options: VerifyUrlOptions) {
+  const { siteOrigin, certificateId } = options;
   return `${siteOrigin}/verify/${encodeURIComponent(certificateId)}`;
 }
 
@@ -82,7 +88,7 @@ export async function buildCertificatePdf(options: BuildCertificatePdfOptions) {
   drawCentered({ page, text: "has successfully completed the course", font: regular, size: 14, y: 305, color: MUTED, maxWidth: textMaxWidth });
   drawCentered({ page, text: data.courseTitle, font: bold, size: 22, y: 265, color: INK, maxWidth: textMaxWidth });
 
-  const url = verifyUrl(siteOrigin, data.certificateId);
+  const url = verifyUrl({ siteOrigin, certificateId: data.certificateId });
   const footerX = MARGIN + 40;
   page.drawText(`Issued on ${data.issuedOn}`, { x: footerX, y: 150, size: 12, font: regular, color: INK });
   page.drawText(`Certificate ID: ${data.certificateId}`, { x: footerX, y: 130, size: 10, font: regular, color: MUTED });

@@ -23,18 +23,22 @@ export async function payOnEmailVerified(options: PayOnEmailVerifiedOptions) {
   // Fail closed: a row without the flags is not one we know how to read, so nothing is paid from it. Nothing is lost:
   // the learner's next visit to My learning or a lesson pays (decision 0034).
   if (typeof user.isAdmin !== "boolean" || typeof user.authorStatus !== "string") {
-    logError("points before verification not paid", new Error("the user row has no author flags"), { userId: user.id });
+    logError({
+      message: "points before verification not paid",
+      error: new Error("the user row has no author flags"),
+      fields: { userId: user.id },
+    });
     return;
   }
   const actor: Actor = { kind: "user", userId: user.id, emailVerified: true, ...authorFlags(user) };
   try {
     await payLearningBeforeVerification({ db, actor, now });
   } catch (error) {
-    logError("points before verification not paid", error, { userId: user.id });
+    logError({ message: "points before verification not paid", error, fields: { userId: user.id } });
   }
   try {
     await issueWaitingCertificates({ db, actor, now });
   } catch (error) {
-    logError("waiting certificates not issued at verification", error, { userId: user.id });
+    logError({ message: "waiting certificates not issued at verification", error, fields: { userId: user.id } });
   }
 }

@@ -27,7 +27,7 @@ export async function getQuizQuestions(options: QuizQuestionsOptions): Promise<Q
   const rows = await listLearnerQuizQuestions({ db, lessonId });
   return rows.map((row) => {
     const base = { id: row.id, version: row.version, prompt: row.prompt };
-    const content = parseQuestionContent(row.type, row.contentJson);
+    const content = parseQuestionContent({ type: row.type, contentJson: row.contentJson });
     const items = (list: readonly { id: string; text: string }[]) => shuffle(list.map((item) => ({ id: item.id, text: item.text })));
     switch (content.type) {
       case "single":
@@ -76,7 +76,7 @@ export async function gradeQuizAnswers(options: { db: Db; lessonId: string; answ
 
   const results = keys.map((row) => ({
     questionId: row.id,
-    correct: isAnswerCorrect({ key: parseAnswerKey(row.type, row.answerKeyJson), answer: byId.get(row.id)?.answer ?? null }),
+    correct: isAnswerCorrect({ key: parseAnswerKey({ type: row.type, answerKeyJson: row.answerKeyJson }), answer: byId.get(row.id)?.answer ?? null }),
     explanation: row.explanation,
   }));
   return { changed: false, correctCount: results.filter((result) => result.correct).length, questionCount: results.length, results };

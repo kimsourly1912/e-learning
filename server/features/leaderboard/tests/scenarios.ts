@@ -21,7 +21,14 @@ const WEEK_MS = 7 * DAY_MS;
 const WEDNESDAY = Date.parse("2026-12-09T03:00:00Z");
 const VISITOR: Actor = { kind: "visitor" };
 
-function actorOf(userId: string, emailVerified = true, isAuthor = false): Actor {
+interface ActorOfOptions {
+  userId: string;
+  emailVerified?: boolean;
+  isAuthor?: boolean;
+}
+
+function actorOf(options: ActorOfOptions): Actor {
+  const { userId, emailVerified = true, isAuthor = false } = options;
   return { kind: "user", userId, emailVerified, isAdmin: false, isAuthor };
 }
 
@@ -34,7 +41,14 @@ export function defineLeaderboardTests(getDb: () => Db) {
     return WEDNESDAY + counter * 10 * WEEK_MS;
   }
 
-  async function learner(db: Db, nickname: string, emailVerified = true) {
+  interface LearnerOptions {
+    db: Db;
+    nickname: string;
+    emailVerified?: boolean;
+  }
+
+  async function learner(options: LearnerOptions) {
+    const { db, nickname, emailVerified = true } = options;
     const userId = `board-${nickname}`;
     await insertTestUser({ db, id: userId, emailVerified });
     await ensureProfile({ db, userId, now: WEDNESDAY });
@@ -42,28 +56,43 @@ export function defineLeaderboardTests(getDb: () => Db) {
     return userId;
   }
 
-  async function earn(db: Db, options: { userId: string; itemKey: string; now: number; reason?: LearningReason }) {
-    const { userId, itemKey, now, reason = "quiz_first_pass" } = options;
-    await runBatch({ db, steps: pointAwardSteps({ db, actor: actorOf(userId), courseOwnerId: "course-owner", reason, itemKey, now }) });
+  interface EarnOptions {
+    db: Db;
+    userId: string;
+    itemKey: string;
+    now: number;
+    reason?: LearningReason;
   }
 
-  async function hide(db: Db, userId: string, hidden = true) {
+  async function earn(options: EarnOptions) {
+    const { db, userId, itemKey, now, reason = "quiz_first_pass" } = options;
+    await runBatch({ db, steps: pointAwardSteps({ db, actor: actorOf({ userId }), courseOwnerId: "course-owner", reason, itemKey, now }) });
+  }
+
+  interface HideOptions {
+    db: Db;
+    userId: string;
+    hidden?: boolean;
+  }
+
+  async function hide(options: HideOptions) {
+    const { db, userId, hidden = true } = options;
     await db.update(profiles).set({ hideFromLeaderboard: hidden }).where(eq(profiles.userId, userId));
   }
 
   it("orders by points, then by who reached the score first, on both boards; rows show no user id", async () => {
     const db = getDb();
     const week = weekOf();
-    const early = await learner(db, `Early${counter}`);
-    const late = await learner(db, `Late${counter}`);
-    const top = await learner(db, `Top${counter}`);
+    const early = await learner({ db, nickname: `Early${counter}` });
+    const late = await learner({ db, nickname: `Late${counter}` });
+    const top = await learner({ db, nickname: `Top${counter}` });
     // Early and Late both reach 25 (20 + a 5 streak day); Early first. Top has 50.
-    await earn(db, { userId: early, itemKey: "q1", now: week });
-    await earn(db, { userId: late, itemKey: "q1", now: week + 60_000 });
-    await earn(db, { userId: top, itemKey: "q1", now: week + 120_000 });
-    await earn(db, { userId: top, itemKey: "q2", now: week + 180_000 });
+    await earn({ db, userId: early, itemKey: "q1", now: week });
+    await earn({ db, userId: late, itemKey: "q1", now: week + 60_000 });
+    await earn({ db, userId: top, itemKey: "q1", now: week + 120_000 });
+    await earn({ db, userId: top, itemKey: "q2", now: week + 180_000 });
 
-    const weekly = await getWeeklyBoard({ db, actor: actorOf(late), now: week + DAY_MS });
+    const weekly = await getWeeklyBoard({ db, actor: actorOf({ userId: late }), now: week + DAY_MS });
     expect(weekly.entries.map((entry) => [entry.rank, entry.nickname, entry.points, entry.isMe])).toEqual([
       [1, `Top${counter}`, 45, false],
       [2, `Early${counter}`, 25, false],
@@ -72,7 +101,7 @@ export function defineLeaderboardTests(getDb: () => Db) {
     expect(weekly.me).toEqual({ emailVerified: true, hidden: false, points: 25, rank: 3 });
     expect(JSON.stringify(weekly)).not.toContain("board-");
 
-    const allTime = await getAllTimeBoard({ db, actor: actorOf(early) });
+    const allTime = await getAllTimeBoard({ db, actor: actorOf({ userId: early }) });
     const mine = allTime.entries.filter((entry) => entry.nickname.endsWith(String(counter)));
     expect(mine.map((entry) => entry.nickname)).toEqual([`Top${counter}`, `Early${counter}`, `Late${counter}`]);
     expect(allTime.me).toMatchObject({ points: 25, rank: mine[1]!.rank });
@@ -81,27 +110,27 @@ export function defineLeaderboardTests(getDb: () => Db) {
   it("hiding removes a learner from both boards and last week's top 3 at once; their points still count", async () => {
     const db = getDb();
     const week = weekOf();
-    const first = await learner(db, `Shy${counter}`);
-    const second = await learner(db, `Open${counter}`);
-    await earn(db, { userId: first, itemKey: "q1", now: week - WEEK_MS });
-    await earn(db, { userId: first, itemKey: "q2", now: week });
-    await earn(db, { userId: first, itemKey: "q3", now: week + 1 });
-    await earn(db, { userId: second, itemKey: "q1", now: week + 2 });
+    const first = await learner({ db, nickname: `Shy${counter}` });
+    const second = await learner({ db, nickname: `Open${counter}` });
+    await earn({ db, userId: first, itemKey: "q1", now: week - WEEK_MS });
+    await earn({ db, userId: first, itemKey: "q2", now: week });
+    await earn({ db, userId: first, itemKey: "q3", now: week + 1 });
+    await earn({ db, userId: second, itemKey: "q1", now: week + 2 });
 
-    const before = await getWeeklyBoard({ db, actor: actorOf(second), now: week + DAY_MS });
+    const before = await getWeeklyBoard({ db, actor: actorOf({ userId: second }), now: week + DAY_MS });
     expect(before.entries.map((entry) => entry.nickname)).toEqual([`Shy${counter}`, `Open${counter}`]);
     expect(before.lastWeek.entries.map((entry) => entry.nickname)).toEqual([`Shy${counter}`]);
     expect(before.me?.rank).toBe(2);
 
-    await hide(db, first);
-    const after = await getWeeklyBoard({ db, actor: actorOf(first), now: week + DAY_MS });
+    await hide({ db, userId: first });
+    const after = await getWeeklyBoard({ db, actor: actorOf({ userId: first }), now: week + DAY_MS });
     expect(after.entries.map((entry) => [entry.rank, entry.nickname])).toEqual([[1, `Open${counter}`]]);
     expect(after.lastWeek.entries).toEqual([]);
     expect(after.me).toEqual({ emailVerified: true, hidden: true, points: 45, rank: null });
-    expect((await getWeeklyBoard({ db, actor: actorOf(second), now: week + DAY_MS })).me?.rank).toBe(1);
+    expect((await getWeeklyBoard({ db, actor: actorOf({ userId: second }), now: week + DAY_MS })).me?.rank).toBe(1);
     expect((await getAllTimeBoard({ db, actor: VISITOR })).entries.map((entry) => entry.nickname)).not.toContain(`Shy${counter}`);
 
-    await hide(db, first, false);
+    await hide({ db, userId: first, hidden: false });
     expect((await getWeeklyBoard({ db, actor: VISITOR, now: week + DAY_MS })).entries.map((entry) => entry.nickname)).toEqual([`Shy${counter}`, `Open${counter}`]);
   });
 
@@ -110,34 +139,40 @@ export function defineLeaderboardTests(getDb: () => Db) {
     const week = weekOf();
     const ids: string[] = [];
     for (let index = 0; index < 51; index += 1) {
-      const userId = await learner(db, `Many${counter}x${index}`);
+      const userId = await learner({ db, nickname: `Many${counter}x${index}` });
       ids.push(userId);
       // Earlier learners earn more, so the order is the index order.
-      await earn(db, { userId, itemKey: "q", now: week + index * 1000, reason: index < 25 ? "course_done" : "quiz_first_pass" });
-      if (index < 10) await earn(db, { userId, itemKey: "q-extra", now: week + index * 1000 + 1 });
+      await earn({
+        db,
+        userId,
+        itemKey: "q",
+        now: week + index * 1000,
+        reason: index < 25 ? "course_done" : "quiz_first_pass",
+      });
+      if (index < 10) await earn({ db, userId, itemKey: "q-extra", now: week + index * 1000 + 1 });
     }
-    const last = await learner(db, `Last${counter}`);
-    await earn(db, { userId: last, itemKey: "doc", now: week + 100_000, reason: "lesson_done" });
+    const last = await learner({ db, nickname: `Last${counter}` });
+    await earn({ db, userId: last, itemKey: "doc", now: week + 100_000, reason: "lesson_done" });
 
-    const board = await getWeeklyBoard({ db, actor: actorOf(last), now: week + DAY_MS });
+    const board = await getWeeklyBoard({ db, actor: actorOf({ userId: last }), now: week + DAY_MS });
     expect(board.entries).toHaveLength(50);
     expect(board.entries.at(-1)?.nickname).toBe(`Many${counter}x49`);
     expect(board.me).toEqual({ emailVerified: true, hidden: false, points: 10, rank: 52 });
     expect((await getWeeklyBoard({ db, actor: VISITOR, now: week + DAY_MS })).me).toBeNull();
-    expect((await getWeeklyBoard({ db, actor: actorOf(last, true, true), now: week + DAY_MS })).me).toEqual(board.me);
+    expect((await getWeeklyBoard({ db, actor: actorOf({ userId: last, emailVerified: true, isAuthor: true }), now: week + DAY_MS })).me).toEqual(board.me);
     // 52 learners: slow on local D1.
   }, 30_000);
 
   it("an unverified learner has no points and no rank yet; a learner with no profile row is not shown", async () => {
     const db = getDb();
     const week = weekOf();
-    const unverified = await learner(db, `New${counter}`, false);
-    expect((await getWeeklyBoard({ db, actor: actorOf(unverified, false), now: week })).me).toEqual({ emailVerified: false, hidden: false, points: 0, rank: null });
+    const unverified = await learner({ db, nickname: `New${counter}`, emailVerified: false });
+    expect((await getWeeklyBoard({ db, actor: actorOf({ userId: unverified, emailVerified: false }), now: week })).me).toEqual({ emailVerified: false, hidden: false, points: 0, rank: null });
 
     const noProfile = `board-noprofile-${counter}`;
     await insertTestUser({ db, id: noProfile, emailVerified: true });
-    await earn(db, { userId: noProfile, itemKey: "q", now: week });
-    const board = await getWeeklyBoard({ db, actor: actorOf(noProfile), now: week + 1 });
+    await earn({ db, userId: noProfile, itemKey: "q", now: week });
+    const board = await getWeeklyBoard({ db, actor: actorOf({ userId: noProfile }), now: week + 1 });
     expect(board.entries).toEqual([]);
     expect(board.me).toEqual({ emailVerified: true, hidden: false, points: 25, rank: null });
   });
@@ -145,9 +180,9 @@ export function defineLeaderboardTests(getDb: () => Db) {
   it("the week resets on Monday 00:00 Cambodia time: last week's points move to last week's top 3", async () => {
     const db = getDb();
     const week = weekOf();
-    const userId = await learner(db, `Reset${counter}`);
+    const userId = await learner({ db, nickname: `Reset${counter}` });
     const board = await getWeeklyBoard({ db, actor: VISITOR, now: week });
-    await earn(db, { userId, itemKey: "q", now: week });
+    await earn({ db, userId, itemKey: "q", now: week });
     // The Sunday 23:59:59 and Monday 00:00 of the week after `week`, in Cambodia (UTC+7).
     const nextMonday = Date.parse(`${board.weekStart}T17:00:00Z`) + 6 * DAY_MS;
     const sundayView = await getWeeklyBoard({ db, actor: VISITOR, now: nextMonday - 1000 });
@@ -163,11 +198,11 @@ export function defineLeaderboardTests(getDb: () => Db) {
     const week = weekOf();
     const ids: string[] = [];
     for (let index = 0; index < 12; index += 1) {
-      const userId = await learner(db, `Job${counter}x${index}`);
+      const userId = await learner({ db, nickname: `Job${counter}x${index}` });
       ids.push(userId);
-      await earn(db, { userId, itemKey: "q", now: week + index * 1000 });
+      await earn({ db, userId, itemKey: "q", now: week + index * 1000 });
     }
-    await hide(db, ids[0]!);
+    await hide({ db, userId: ids[0]! });
     const monday = week + WEEK_MS;
     const lastWeek = (await getWeeklyBoard({ db, actor: VISITOR, now: week })).weekStart;
 
@@ -185,7 +220,7 @@ export function defineLeaderboardTests(getDb: () => Db) {
     expect(await badgesOf()).toEqual(first);
 
     // A later week's top 10 keeps the week the badge was first earned (decision 0007).
-    await earn(db, { userId: ids[1]!, itemKey: "q-later", now: monday });
+    await earn({ db, userId: ids[1]!, itemKey: "q-later", now: monday });
     await awardWeeklyTopBadges({ db, now: monday + WEEK_MS });
     const kept = await db.select().from(userBadges).where(and(eq(userBadges.userId, ids[1]!), eq(userBadges.badge, "weekly_top_10"))).get();
     expect(kept?.weekStart).toBe(lastWeek);

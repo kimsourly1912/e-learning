@@ -10,7 +10,7 @@ export default defineEventHandler(async (event) => {
   try {
     await getActor(event);
   } catch (error) {
-    logError("session read failed", error, { requestId: event.context.requestId });
-    return sendApiError(event, { status: 500, code: "INTERNAL", message: "Internal error" });
+    logError({ message: "session read failed", error, fields: { requestId: event.context.requestId } });
+    return sendApiError({ event, status: 500, code: "INTERNAL", message: "Internal error" });
   }
 });

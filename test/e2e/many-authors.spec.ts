@@ -10,17 +10,29 @@ import { HOST, signIn } from "./exam-helpers";
 
 const PASSWORD = "many authors password";
 
-async function sessionFor(browser: Browser, email: string) {
+interface SessionForOptions {
+  browser: Browser;
+  email: string;
+}
+
+async function sessionFor(options: SessionForOptions) {
+  const { browser, email } = options;
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.goto(`${HOST}/sign-in`);
-  await signIn(page, email, PASSWORD);
+  await signIn({ page, email, password: PASSWORD });
   await page.waitForURL((url) => url.pathname !== "/sign-in");
   return page;
 }
 
+interface ApplyOptions {
+  page: Page;
+  publicName: string;
+}
+
 /** Sends a request from the header link. Cloudflare's test widget passes on its own after a moment. */
-async function apply(page: Page, publicName: string) {
+async function apply(options: ApplyOptions) {
+  const { page, publicName } = options;
   await page.goto(`${HOST}/courses`);
   await page.getByTestId("header-apply-link").click();
   await page.getByLabel("Public name").fill(publicName);
@@ -31,7 +43,13 @@ async function apply(page: Page, publicName: string) {
   }).toPass({ timeout: 30_000 });
 }
 
-async function openRequest(admin: Page, publicName: string) {
+interface OpenRequestOptions {
+  admin: Page;
+  publicName: string;
+}
+
+async function openRequest(options: OpenRequestOptions) {
+  const { admin, publicName } = options;
   await admin.goto(`${HOST}/admin`);
   // Waiting requests come first, so a new one is on the first page.
   await admin.getByTestId("application-list").getByRole("link", { name: publicName }).click();
@@ -42,18 +60,18 @@ test("a learner applies, the admin approves one and rejects another, and the new
   test.skip(!process.env.E2E_NETWORK, "needs internet for Turnstile siteverify (CI sets E2E_NETWORK=1)");
   test.setTimeout(180_000);
   const suffix = Date.now().toString(36);
-  await seedAuthor(`many-admin-${suffix}@example.com`, PASSWORD);
-  await seedLearner(`many-yes-${suffix}@example.com`, PASSWORD);
-  await seedLearner(`many-no-${suffix}@example.com`, PASSWORD);
-  const admin = await sessionFor(browser, `many-admin-${suffix}@example.com`);
-  const accepted = await sessionFor(browser, `many-yes-${suffix}@example.com`);
-  const refused = await sessionFor(browser, `many-no-${suffix}@example.com`);
+  await seedAuthor({ email: `many-admin-${suffix}@example.com`, password: PASSWORD });
+  await seedLearner({ email: `many-yes-${suffix}@example.com`, password: PASSWORD });
+  await seedLearner({ email: `many-no-${suffix}@example.com`, password: PASSWORD });
+  const admin = await sessionFor({ browser, email: `many-admin-${suffix}@example.com` });
+  const accepted = await sessionFor({ browser, email: `many-yes-${suffix}@example.com` });
+  const refused = await sessionFor({ browser, email: `many-no-${suffix}@example.com` });
 
-  await apply(accepted, `Yes ${suffix}`);
-  await apply(refused, `No ${suffix}`);
+  await apply({ page: accepted, publicName: `Yes ${suffix}` });
+  await apply({ page: refused, publicName: `No ${suffix}` });
 
   await test.step("the admin approves, and the new author makes a draft", async () => {
-    await openRequest(admin, `Yes ${suffix}`);
+    await openRequest({ admin, publicName: `Yes ${suffix}` });
     await admin.getByTestId("approve").click();
     await admin.getByRole("dialog", { name: "Approve this request?" }).getByRole("button", { name: "Approve" }).click();
     await expect(admin.getByTestId("request-status")).toHaveText("Approved");
@@ -68,7 +86,7 @@ test("a learner applies, the admin approves one and rejects another, and the new
   });
 
   await test.step("the admin rejects, and the applicant sees the reason and the date", async () => {
-    await openRequest(admin, `No ${suffix}`);
+    await openRequest({ admin, publicName: `No ${suffix}` });
     await admin.getByTestId("reject").click();
     const dialog = admin.getByRole("dialog", { name: "Reject this request?" });
     await dialog.getByLabel("Reason").fill("Please add a sample lesson first.");
@@ -83,23 +101,23 @@ test("a learner applies, the admin approves one and rejects another, and the new
 
 test("one author can't open another's course, and a learner sees no admin data", async ({ browser }) => {
   const suffix = Date.now().toString(36);
-  await seedPlainAuthor(`many-first-${suffix}@example.com`, PASSWORD);
-  await seedPlainAuthor(`many-second-${suffix}@example.com`, PASSWORD);
-  await seedLearner(`many-learner-${suffix}@example.com`, PASSWORD);
+  await seedPlainAuthor({ email: `many-first-${suffix}@example.com`, password: PASSWORD });
+  await seedPlainAuthor({ email: `many-second-${suffix}@example.com`, password: PASSWORD });
+  await seedLearner({ email: `many-learner-${suffix}@example.com`, password: PASSWORD });
 
   await test.step("a second author gets not found on the first author's course", async () => {
-    const first = await sessionFor(browser, `many-first-${suffix}@example.com`);
-    const course = await rpcAs(first, HOST).course.create({ title: `Private ${suffix}` });
-    const second = await sessionFor(browser, `many-second-${suffix}@example.com`);
-    await expect(rpcAs(second, HOST).course.get({ id: course.id })).rejects.toMatchObject({ status: 404 });
+    const first = await sessionFor({ browser, email: `many-first-${suffix}@example.com` });
+    const course = await rpcAs({ page: first, origin: HOST }).course.create({ title: `Private ${suffix}` });
+    const second = await sessionFor({ browser, email: `many-second-${suffix}@example.com` });
+    await expect(rpcAs({ page: second, origin: HOST }).course.get({ id: course.id })).rejects.toMatchObject({ status: 404 });
     await second.goto(`${HOST}/author/courses/${course.id}`);
     await expect(second.getByText("This course no longer exists.")).toBeVisible();
     await expect(second.getByText(`Private ${suffix}`)).toHaveCount(0);
   });
 
   await test.step("a learner on the admin pages sees the message and no data", async () => {
-    const learner = await sessionFor(browser, `many-learner-${suffix}@example.com`);
-    await expect(rpcAs(learner, HOST).admin.application.list({ page: 1 })).rejects.toMatchObject({ status: 403 });
+    const learner = await sessionFor({ browser, email: `many-learner-${suffix}@example.com` });
+    await expect(rpcAs({ page: learner, origin: HOST }).admin.application.list({ page: 1 })).rejects.toMatchObject({ status: 403 });
     for (const path of ["/admin", "/admin/categories"]) {
       await learner.goto(`${HOST}${path}`);
       await expect(learner.getByTestId("admin-only")).toHaveText("This page is for admins only.");

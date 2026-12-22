@@ -45,7 +45,14 @@ export function outboxMessageStatement(options: OutboxStatementOptions) {
   return { id, statement };
 }
 
-async function send(senders: OutboxSenders, kind: string, payloadJson: string) {
+interface SendOptions {
+  senders: OutboxSenders;
+  kind: string;
+  payloadJson: string;
+}
+
+async function send(options: SendOptions) {
+  const { senders, kind, payloadJson } = options;
   const payload: unknown = JSON.parse(payloadJson);
   if (kind === "email") return senders.email(v.parse(emailPayloadSchema, payload));
   if (kind === "r2_delete") return senders.r2Delete(v.parse(r2DeletePayloadSchema, payload));
@@ -109,7 +116,7 @@ export async function deliverOutbox(options: DeliverOutboxOptions): Promise<Deli
     }
 
     try {
-      await withTimeout({ work: send(senders, message.kind, message.payloadJson), timeoutMs: sendTimeoutMs });
+      await withTimeout({ work: send({ senders, kind: message.kind, payloadJson: message.payloadJson }), timeoutMs: sendTimeoutMs });
       await runBatch({ db, steps: [{ statement: markSentStatement({ db, id: message.id, now: Date.now() }) }] });
       result.sent += 1;
     } catch (error) {
@@ -130,7 +137,11 @@ export async function deliverOutbox(options: DeliverOutboxOptions): Promise<Deli
           }),
         }],
       });
-      logError("outbox delivery failed", error, { outboxId: message.id, kind: message.kind, attempts, dead });
+      logError({
+        message: "outbox delivery failed",
+        error,
+        fields: { outboxId: message.id, kind: message.kind, attempts, dead },
+      });
       result.failed += 1;
     }
   }

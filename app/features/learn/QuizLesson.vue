@@ -47,7 +47,7 @@ async function load() {
 
 onMounted(load);
 
-const unanswered = computed(() => (quiz.value ? unansweredCount(quiz.value.questions, draft.value) : 0));
+const unanswered = computed(() => (quiz.value ? unansweredCount({ questions: quiz.value.questions, draft: draft.value }) : 0));
 
 function requestSubmit() {
   if (unanswered.value > 0) confirmOpen.value = true;
@@ -59,7 +59,7 @@ async function submit() {
   confirmOpen.value = false;
   submitting.value = true;
   try {
-    const answers = toSubmitAnswers(quiz.value.questions, draft.value);
+    const answers = toSubmitAnswers({ questions: quiz.value.questions, draft: draft.value });
     result.value = await rpc.quiz.submit({ lessonId: props.lessonId, answers });
     window.scrollTo({ top: 0, behavior: "smooth" });
     if (result.value.passed && result.value.saved) emit("completed");

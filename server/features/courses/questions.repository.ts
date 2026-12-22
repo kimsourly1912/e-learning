@@ -16,7 +16,13 @@ import type { ContentTarget } from "./content-target";
 /** A question row; an update row reads with removedAt null. */
 export type QuestionRow = typeof questions.$inferSelect;
 
-function fromAs(table: Table, name: string) {
+interface FromAsOptions {
+  table: Table;
+  name: string;
+}
+
+function fromAs(options: FromAsOptions) {
+  const { table, name } = options;
   return sql`${sql.identifier(getTableName(table))} ${sql.identifier(name)}`;
 }
 
@@ -55,7 +61,10 @@ function poolCountSql(options: PoolCountOptions): SQL {
     excludeSectionId ? ne(poolQuestion.sectionId, excludeSectionId) : undefined,
     excludeQuestionId ? ne(poolQuestion.id, excludeQuestionId) : undefined,
   ];
-  return sql`(select count(*) from ${fromAs(target.questions, "pool_question")} inner join ${fromAs(target.sections, "pool_section")} on ${poolSection.id} = ${poolQuestion.sectionId} where ${and(...conditions)})`;
+  return sql`(select count(*) from ${fromAs({ table: target.questions, name: "pool_question" })} inner join ${fromAs({
+    table: target.sections,
+    name: "pool_section",
+  })} on ${poolSection.id} = ${poolQuestion.sectionId} where ${and(...conditions)})`;
 }
 
 /**
@@ -78,7 +87,7 @@ function contentPublishableSql(options: { target: ContentTarget; courseId: AnyCo
   return sql`exists (select 1 from ${lesson} where ${lesson.courseId} = ${courseId}${lessonIsLive(target) ? sql` and ${lessonIsLive(target)}` : sql``})
     and not exists (
       select 1 from ${lesson} where ${lesson.courseId} = ${courseId} and ${lesson.type} = 'quiz'${lessonIsLive(target) ? sql` and ${lessonIsLive(target)}` : sql``}
-      and not exists (select 1 from ${fromAs(target.questions, "quiz_question")} where ${quizQuestion.lessonId} = ${lesson.id}${liveQuiz})
+      and not exists (select 1 from ${fromAs({ table: target.questions, name: "quiz_question" })} where ${quizQuestion.lessonId} = ${lesson.id}${liveQuiz})
     )`;
 }
 
@@ -206,7 +215,13 @@ export async function countLiveExamPool(options: { db: Db; target: ContentTarget
   return row?.count ?? 0;
 }
 
-function nextSortOrder(target: ContentTarget, parent: { lessonId: string } | { sectionId: string }) {
+interface NextSortOrderOptions {
+  target: ContentTarget;
+  parent: { lessonId: string } | { sectionId: string };
+}
+
+function nextSortOrder(options: NextSortOrderOptions) {
+  const { target, parent } = options;
   const table = target.questions;
   const where = "lessonId" in parent ? sql`${table.lessonId} = ${parent.lessonId}` : sql`${table.sectionId} = ${parent.sectionId}`;
   return sql<number>`(select coalesce(max(${table.sortOrder}) + 1, 0) from ${table} where ${where})`;
@@ -242,7 +257,7 @@ export function insertQuestionStatement(options: InsertQuestionOptions) {
     courseId,
     ...owner,
     ...fields,
-    sortOrder: nextSortOrder(target, parent),
+    sortOrder: nextSortOrder({ target, parent }),
     createdAt: now,
     updatedAt: now,
   });

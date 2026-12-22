@@ -64,14 +64,28 @@ async function lessonTarget(options: { db: Db; actorId: string; lessonId: string
   return read ? readTargetOf({ db, actorId, courseId }) : editTargetOf({ db, actorId, courseId });
 }
 
-async function requireLiveQuizLesson(db: Db, target: CourseTarget, id: string): Promise<LessonRow> {
+interface RequireLiveQuizLessonOptions {
+  db: Db;
+  target: CourseTarget;
+  id: string;
+}
+
+async function requireLiveQuizLesson(options: RequireLiveQuizLessonOptions): Promise<LessonRow> {
+  const { db, target, id } = options;
   const lesson = await findLesson({ db, target: target.content, id });
   if (!lesson || lesson.removedAt !== null) throw lessonNotFoundError();
   if (lesson.type !== "quiz") throw lessonNotQuizError();
   return lesson;
 }
 
-async function requireLiveSection(db: Db, target: CourseTarget, id: string) {
+interface RequireLiveSectionOptions {
+  db: Db;
+  target: CourseTarget;
+  id: string;
+}
+
+async function requireLiveSection(options: RequireLiveSectionOptions) {
+  const { db, target, id } = options;
   const section = await findSection({ db, target: target.content, id });
   if (!section || section.removedAt !== null || section.courseId !== target.course.id) throw sectionNotFoundError();
   return section;
@@ -95,14 +109,27 @@ async function requireQuestionTarget(options: { db: Db; actorId: string; id: str
   return { target, question };
 }
 
-async function questionConflictOrMissing(db: Db, target: CourseTarget, id: string) {
+interface QuestionConflictOrMissingOptions {
+  db: Db;
+  target: CourseTarget;
+  id: string;
+}
+
+async function questionConflictOrMissing(options: QuestionConflictOrMissingOptions) {
+  const { db, target, id } = options;
   const question = await findQuestion({ db, target: target.content, id });
   if (!question || question.removedAt !== null) return questionNotFoundError();
   return versionConflictError(question.version);
 }
 
+interface CheckFitsPoolOptions {
+  pool: QuestionRow["pool"];
+  question: QuestionInput;
+}
+
 /** Exam questions are never explained to the learner (spec), so they carry no explanation. */
-function checkFitsPool(pool: QuestionRow["pool"], question: QuestionInput) {
+function checkFitsPool(options: CheckFitsPoolOptions) {
+  const { pool, question } = options;
   if (pool === "exam" && question.explanation !== null && question.explanation !== "") {
     throw questionFieldsDontFitError("Exam questions have no explanation");
   }
@@ -117,7 +144,16 @@ function encode(question: QuestionInput) {
   return encodeQuestion({ input: question, shuffle: shuffled, choiceId: newChoiceId });
 }
 
-function auditQuestion(context: AuthorContext, options: { action: string; questionId: string; target: CourseTarget; metadata?: AuditMetadata }) {
+interface AuditQuestionOptions {
+  context: AuthorContext;
+  action: string;
+  questionId: string;
+  target: CourseTarget;
+  metadata?: AuditMetadata;
+}
+
+function auditQuestion(input: AuditQuestionOptions) {
+  const { context, ...options } = input;
   const { db, actorId, requestId, now } = context;
   const { action, questionId, target, metadata } = options;
   const withUpdate = target.update ? { ...metadata, update: true } : metadata;
@@ -134,7 +170,7 @@ export async function getQuestion(options: { db: Db; actorId: string; id: string
 export async function getLessonQuiz(options: { db: Db; actorId: string; lessonId: string }): Promise<LessonQuizView> {
   const { db, actorId, lessonId } = options;
   const target = await lessonTarget({ db, actorId, lessonId, read: true });
-  const lesson = await requireLiveQuizLesson(db, target, lessonId);
+  const lesson = await requireLiveQuizLesson({ db, target, id: lessonId });
   const rows = await listLiveQuestionsOfLesson({ db, target: target.content, lessonId });
   return { lessonId, lessonVersion: lesson.version, questions: rows.map(toQuestionView) };
 }
@@ -180,7 +216,7 @@ export async function createQuestion(options: CreateQuestionOptions) {
   const { input, ...context } = options;
   const { db, actorId, now } = context;
   const id = newId();
-  checkFitsPool(input.pool, input.question);
+  checkFitsPool({ pool: input.pool, question: input.question });
   const fields = encode(input.question);
 
   let parentStep: BatchStep;
@@ -189,7 +225,7 @@ export async function createQuestion(options: CreateQuestionOptions) {
   let target: CourseTarget;
   if (input.pool === "lesson") {
     target = await lessonTarget({ db, actorId, lessonId: input.lessonId });
-    const lesson = await requireLiveQuizLesson(db, target, input.lessonId);
+    const lesson = await requireLiveQuizLesson({ db, target, id: input.lessonId });
     // A learner sends one answer per question in one request (M9), so a quiz has a ceiling. Checked here only: the
     // single author would need two tabs racing at the limit to pass it, and a quiz over it is refused at submit.
     if ((await listLiveQuestionsOfLesson({ db, target: target.content, lessonId: lesson.id })).length >= QUIZ_QUESTIONS_MAX) {
@@ -202,7 +238,7 @@ export async function createQuestion(options: CreateQuestionOptions) {
     const sectionCourseId = await courseIdOf({ db, actorId, kind: "section", id: input.sectionId });
     if (!sectionCourseId) throw sectionNotFoundError();
     target = await editTargetOf({ db, actorId, courseId: sectionCourseId });
-    const section = await requireLiveSection(db, target, input.sectionId);
+    const section = await requireLiveSection({ db, target, id: input.sectionId });
     courseId = section.courseId;
     parent = { sectionId: section.id };
     parentStep = { statement: touchLiveSectionStatement({ db, target: target.content, id: section.id, courseId, now }), expectRows: 1 };
@@ -216,7 +252,7 @@ export async function createQuestion(options: CreateQuestionOptions) {
       steps: [
         parentStep,
         { statement: insertQuestionStatement({ db, target: target.content, id, courseId, parent, fields, now }) },
-        { statement: auditQuestion(context, { action: "question.create", questionId: id, target, metadata: { ...parent, pool: input.pool, type: fields.type } }) },
+        { statement: auditQuestion({ context, action: "question.create", questionId: id, target, metadata: { ...parent, pool: input.pool, type: fields.type } }) },
       ],
     });
   } catch (error) {
@@ -240,7 +276,7 @@ export async function updateQuestion(options: UpdateQuestionOptions) {
   const { db, actorId, now } = context;
   const { target, question } = await requireQuestionTarget({ db, actorId, id: input.id });
   if (question.version !== input.expectedVersion) throw versionConflictError(question.version);
-  checkFitsPool(question.pool, input.question);
+  checkFitsPool({ pool: question.pool, question: input.question });
   if (question.pool === "lesson" && input.sectionId !== undefined) {
     throw questionFieldsDontFitError("Lesson quiz questions have no section");
   }
@@ -250,22 +286,22 @@ export async function updateQuestion(options: UpdateQuestionOptions) {
   let sectionId: string | undefined;
   if (question.pool === "exam") {
     sectionId = input.sectionId ?? question.sectionId ?? undefined;
-    const section = await requireLiveSection(db, target, sectionId ?? "");
+    const section = await requireLiveSection({ db, target, id: sectionId ?? "" });
     // Proves inside the batch that the target section is still live.
     steps.push({ statement: touchLiveSectionStatement({ db, target: content, id: section.id, courseId: question.courseId, now }), expectRows: 1 });
   }
   const fields = encode(input.question);
   steps.push(
     { statement: updateQuestionStatement({ db, target: content, id: question.id, expectedVersion: input.expectedVersion, fields, sectionId, now }), expectRows: 1 },
-    { statement: auditQuestion(context, { action: "question.update", questionId: question.id, target, metadata: { type: fields.type } }) },
+    { statement: auditQuestion({ context, action: "question.update", questionId: question.id, target, metadata: { type: fields.type } }) },
   );
 
   try {
     await runContentBatch({ db, target, now, steps });
   } catch (error) {
     if (!isBatchGuardError(error)) throw error;
-    if (sectionId !== undefined) await requireLiveSection(db, target, sectionId);
-    throw await questionConflictOrMissing(db, target, question.id);
+    if (sectionId !== undefined) await requireLiveSection({ db, target, id: sectionId });
+    throw await questionConflictOrMissing({ db, target, id: question.id });
   }
   return getQuestion({ db, actorId, id: question.id });
 }
@@ -274,12 +310,19 @@ export interface RemoveQuestionOptions extends AuthorContext {
   input: QuestionVersionInput;
 }
 
+interface CheckPoolAfterRemoveOptions {
+  db: Db;
+  target: CourseTarget;
+  question: QuestionRow;
+}
+
 /**
  * 409 EXAM_POOL_TOO_SMALL if removing one live exam question would take a non-draft course with the exam on below its
  * minimum. Never inside an update (M23): publish checks the pool. Since M23 a course that has left draft is edited only
  * through its update, so this no longer runs on live rows; it stays as the last guard.
  */
-async function checkPoolAfterRemove(db: Db, target: CourseTarget, question: QuestionRow) {
+async function checkPoolAfterRemove(options: CheckPoolAfterRemoveOptions) {
+  const { db, target, question } = options;
   if (question.pool !== "exam" || target.update) return;
   const course = target.course;
   if (course.status === "draft" || !course.examEnabled) return;
@@ -300,13 +343,17 @@ export async function removeQuestion(options: RemoveQuestionOptions) {
   const { id, expectedVersion } = input;
   const { target, question } = await requireQuestionTarget({ db, actorId, id });
   if (question.version !== expectedVersion) throw versionConflictError(question.version);
-  await checkPoolAfterRemove(db, target, question);
+  await checkPoolAfterRemove({ db, target, question });
 
   /** After a guard failed: missing, stale, or the pool shrank in between. */
   async function explain() {
     const latest = await findQuestion({ db, target: target.content, id });
-    if (latest && latest.removedAt === null && latest.version === expectedVersion) await checkPoolAfterRemove(db, target, latest);
-    return questionConflictOrMissing(db, target, id);
+    if (latest && latest.removedAt === null && latest.version === expectedVersion) await checkPoolAfterRemove({
+      db,
+      target,
+      question: latest,
+    });
+    return questionConflictOrMissing({ db, target, id });
   }
 
   try {
@@ -316,7 +363,7 @@ export async function removeQuestion(options: RemoveQuestionOptions) {
       now,
       steps: [
         { statement: deleteQuestionStatement({ db, target: target.content, id, expectedVersion }), expectRows: 1 },
-        { statement: auditQuestion(context, { action: "question.remove", questionId: id, target, metadata: { mode: "deleted", pool: question.pool } }) },
+        { statement: auditQuestion({ context, action: "question.remove", questionId: id, target, metadata: { mode: "deleted", pool: question.pool } }) },
       ],
     });
   } catch (error) {
@@ -329,7 +376,7 @@ export async function removeQuestion(options: RemoveQuestionOptions) {
         now,
         steps: [
           { statement: softRemoveQuestionStatement({ db, id, expectedVersion, now }), expectRows: 1 },
-          { statement: auditQuestion(context, { action: "question.remove", questionId: id, target, metadata: { mode: "removed", pool: question.pool } }) },
+          { statement: auditQuestion({ context, action: "question.remove", questionId: id, target, metadata: { mode: "removed", pool: question.pool } }) },
         ],
       });
     } catch (softError) {
@@ -353,11 +400,11 @@ export async function reorderQuestions(options: ReorderQuestionsOptions) {
   const { db, actorId, now } = context;
   const { lessonId, expectedVersion, questionIds } = input;
   const target = await lessonTarget({ db, actorId, lessonId });
-  const lesson = await requireLiveQuizLesson(db, target, lessonId);
+  const lesson = await requireLiveQuizLesson({ db, target, id: lessonId });
   if (lesson.version !== expectedVersion) throw versionConflictError(lesson.version);
   const content = target.content;
   const live = await listLiveQuestionsOfLesson({ db, target: content, lessonId });
-  if (!sameIds(live.map((question) => question.id), questionIds)) throw staleOrderError();
+  if (!sameIds({ current: live.map((question) => question.id), proposed: questionIds })) throw staleOrderError();
 
   try {
     await runContentBatch({

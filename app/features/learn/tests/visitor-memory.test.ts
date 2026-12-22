@@ -26,8 +26,8 @@ beforeEach(() => {
 
 describe("visitor memory", () => {
   it("remembers watched videos with their course, and forgets some or all", () => {
-    rememberWatchedVideo(LESSON_A, "sql-basics");
-    rememberWatchedVideo(LESSON_B, "sql-basics");
+    rememberWatchedVideo({ lessonId: LESSON_A, courseId: "sql-basics" });
+    rememberWatchedVideo({ lessonId: LESSON_B, courseId: "sql-basics" });
     expect(readWatchedVideos()).toEqual({ [LESSON_A]: "sql-basics", [LESSON_B]: "sql-basics" });
     forgetWatchedVideos([LESSON_A]);
     expect(readWatchedVideos()).toEqual({ [LESSON_B]: "sql-basics" });
@@ -36,7 +36,7 @@ describe("visitor memory", () => {
   });
 
   it("drops the key once the last lesson is forgotten", () => {
-    rememberWatchedVideo(LESSON_A, "sql-basics");
+    rememberWatchedVideo({ lessonId: LESSON_A, courseId: "sql-basics" });
     forgetWatchedVideos([LESSON_A]);
     expect(localStorage.getItem("elearning:watched-videos:v1")).toBeNull();
   });
@@ -62,7 +62,7 @@ describe("carryOverWatchedVideos", () => {
   });
 
   it("sends the list once and clears it", async () => {
-    rememberWatchedVideo(LESSON_A, "sql-basics");
+    rememberWatchedVideo({ lessonId: LESSON_A, courseId: "sql-basics" });
     carryover.mockResolvedValue({ carriedOver: 1 });
     expect(await carryOverWatchedVideos()).toBe(1);
     expect(carryover).toHaveBeenCalledWith({ lessonIds: [LESSON_A] });
@@ -70,14 +70,14 @@ describe("carryOverWatchedVideos", () => {
   });
 
   it("keeps the list after a network or sign-in error, so the next page tries again", async () => {
-    rememberWatchedVideo(LESSON_A, "sql-basics");
+    rememberWatchedVideo({ lessonId: LESSON_A, courseId: "sql-basics" });
     carryover.mockRejectedValue(new ORPCError("UNAUTHENTICATED", { status: 401 }));
     expect(await carryOverWatchedVideos()).toBe(0);
     expect(readWatchedVideos()).toEqual({ [LESSON_A]: "sql-basics" });
   });
 
   it("drops a list the server refuses as invalid, so it isn't sent forever", async () => {
-    rememberWatchedVideo(LESSON_A, "sql-basics");
+    rememberWatchedVideo({ lessonId: LESSON_A, courseId: "sql-basics" });
     carryover.mockRejectedValue(new ORPCError("VALIDATION_FAILED", { status: 400 }));
     expect(await carryOverWatchedVideos()).toBe(0);
     expect(readWatchedVideos()).toEqual({});

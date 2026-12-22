@@ -4,8 +4,8 @@ import { flushPromises } from "@vue/test-utils";
 import { vi } from "vitest";
 import { defineComponent, h } from "vue";
 import { UApp } from "#components";
-import VisualEditor from "../VisualEditor.vue";
-import { openDocument } from "../open-document";
+import VisualEditor from "~/features/documents/editor/VisualEditor.vue";
+import { openDocument } from "~/features/documents/editor/open-document";
 
 /** The real visual editor with a lesson's Markdown, on the page, its own views drawn. */
 export async function mountEditor(markdown: string) {
@@ -23,8 +23,14 @@ export async function mountEditor(markdown: string) {
   return { wrapper, editor: editor() };
 }
 
+interface TextAtOptions {
+  editor: Editor;
+  words: string;
+}
+
 /** Where the first text with these words starts. */
-export function textAt(editor: Editor, words: string) {
+export function textAt(options: TextAtOptions) {
+  const { editor, words } = options;
   let found = -1;
   editor.state.doc.descendants((node, pos) => {
     if (found === -1 && node.isText && node.text!.includes(words)) found = pos;

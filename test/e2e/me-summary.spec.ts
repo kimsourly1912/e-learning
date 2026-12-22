@@ -8,7 +8,7 @@ import { HOST, publishExamCourse, signIn } from "./exam-helpers";
 test("me.summary: a visitor is signed out; a learner sees their progress, streak and points, never cached", async ({ page, goto, browser, request }) => {
   test.setTimeout(120_000);
   const suffix = `m${Date.now().toString(36)}`;
-  const course = await publishExamCourse(page, goto, suffix);
+  const course = await publishExamCourse({ page, goto, suffix });
 
   // A visitor: 200 and signed out, not an error.
   const visitor = await request.post(`${HOST}/rpc/me/summary`, {
@@ -21,12 +21,12 @@ test("me.summary: a visitor is signed out; a learner sees their progress, streak
 
   const email = `me-learner-${suffix}@example.com`;
   const password = "learner password long enough";
-  await seedLearner(email, password);
+  await seedLearner({ email, password });
   verifyEmailLocally(email);
   const context = await browser.newContext();
   const learner = await context.newPage();
   await learner.goto(`${HOST}/sign-in?returnTo=/my-learning`);
-  await signIn(learner, email, password);
+  await signIn({ page: learner, email, password });
   await learner.waitForURL((url) => url.pathname === "/my-learning");
   const emptyLearning = learner.getByTestId("my-learning-empty");
   await expect(emptyLearning.getByRole("heading", { name: "Start your first course" })).toBeVisible();
@@ -35,7 +35,7 @@ test("me.summary: a visitor is signed out; a learner sees their progress, streak
 
   // Start the course and finish one of its two readings. A seeded account has no profile row (no sign-up hook), and
   // the summary never makes one, so open it the way the settings page does.
-  const rpc = rpcAs(learner, HOST);
+  const rpc = rpcAs({ page: learner, origin: HOST });
   expect(await rpc.me.summary({ courseIds: [] })).toMatchObject({ signedIn: true, profile: null });
   const profile = await rpc.profile.get();
   const [first] = course.lessonIds;

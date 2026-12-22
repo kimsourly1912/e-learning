@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { checkCourseFile, courseCheckFailureMessage } from "../check-file";
+import { checkCourseFile, courseCheckFailureMessage } from "~/features/course-format/check-file";
 
 const post = vi.hoisted(() => vi.fn());
 beforeEach(() => {

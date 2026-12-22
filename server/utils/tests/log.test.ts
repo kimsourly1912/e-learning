@@ -24,7 +24,7 @@ describe("safeErrorMessage", () => {
 describe("logError", () => {
   it("logs a Valibot error without the value or its stack", () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
-    try { v.parse(schema, secretInput); } catch (error) { logError("bad payload", error); }
+    try { v.parse(schema, secretInput); } catch (error) { logError({ message: "bad payload", error }); }
     const line = String(spy.mock.calls[0]?.[0]);
     expect(line).toContain("VALIDATION_FAILED at to, link");
     expect(line).not.toContain("dara@example");

@@ -36,8 +36,14 @@ async function startOtherSite() {
 
 type OtherSite = Awaited<ReturnType<typeof startOtherSite>>;
 
+interface VisitBothOptions {
+  page: Page;
+  other: OtherSite;
+}
+
 /** What the browser sent the Worker for a page load, and what a page on the other site could fetch cross-origin. */
-async function visitBoth(page: Page, other: OtherSite) {
+async function visitBoth(options: VisitBothOptions) {
+  const { page, other } = options;
   const document = page.waitForRequest((request) => request.url() === `${HOST}/privacy`);
   await page.goto(`${HOST}/privacy`);
   const sentToWorker = await (await document).allHeaders();
@@ -56,7 +62,7 @@ test("the test's client IP goes to the Worker only, from the page fixture and fr
     const ip = testClientIp(testInfo);
     for (const [label, tab] of [["page fixture", page], ["browser.newContext()", await newContextPage(browser)]] as const) {
       other.seen.length = 0;
-      const { sentToWorker, fetched } = await visitBoth(tab, other);
+      const { sentToWorker, fetched } = await visitBoth({ page: tab, other });
       expect(sentToWorker["cf-connecting-ip"], label).toBe(ip);
       // The other site never gets the header: not on the page load, and the fetch went without a preflight.
       expect(fetched, label).toBe("ok");

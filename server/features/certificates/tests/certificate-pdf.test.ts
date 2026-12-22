@@ -35,6 +35,6 @@ describe("buildCertificatePdf", () => {
 
 describe("verifyUrl", () => {
   it("links to the verify page for the id", () => {
-    expect(verifyUrl("https://example.com", "abc123")).toBe("https://example.com/verify/abc123");
+    expect(verifyUrl({ siteOrigin: "https://example.com", certificateId: "abc123" })).toBe("https://example.com/verify/abc123");
   });
 });

@@ -9,22 +9,22 @@ const ordering: QuestionInput = { type: "ordering", prompt: "Order", explanation
 
 describe("question drafts", () => {
   it("round-trip every field of the chosen type", () => {
-    expect(toQuestionInput(draftFrom(ordering), { withExplanation: true })).toEqual(ordering);
+    expect(toQuestionInput({ draft: draftFrom(ordering), withExplanation: true })).toEqual(ordering);
   });
 
   it("send no explanation for exam questions, or when it is blank", () => {
-    expect(toQuestionInput(draftFrom(ordering), { withExplanation: false }).explanation).toBeNull();
-    expect(toQuestionInput({ ...draftFrom(ordering), explanation: "  " }, { withExplanation: true }).explanation).toBeNull();
+    expect(toQuestionInput({ draft: draftFrom(ordering), withExplanation: false }).explanation).toBeNull();
+    expect(toQuestionInput({ draft: { ...draftFrom(ordering), explanation: "  " }, withExplanation: true }).explanation).toBeNull();
   });
 
   it("keep other types' fields when the type changes", () => {
     const draft = { ...draftFrom(ordering), type: "true_false" as const };
-    expect(toQuestionInput(draft, { withExplanation: true })).toEqual({ type: "true_false", prompt: "Order", explanation: "Because", correct: true });
+    expect(toQuestionInput({ draft, withExplanation: true })).toEqual({ type: "true_false", prompt: "Order", explanation: "Because", correct: true });
     expect(draft.items.map(({ text }) => text)).toEqual(["a", "b", "c"]);
   });
 
   it("name the first problem with the shared schema's message", () => {
-    expect(firstProblem(toQuestionInput(emptyDraft(), { withExplanation: true }))).toBe("Enter the question");
+    expect(firstProblem(toQuestionInput({ draft: emptyDraft(), withExplanation: true }))).toBe("Enter the question");
     expect(firstProblem(ordering)).toBeNull();
   });
 });

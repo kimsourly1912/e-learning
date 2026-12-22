@@ -43,7 +43,7 @@ export async function deleteAccount(options: DeleteAccountOptions) {
   const { db, actor, requestId, now, afterCommit } = options;
   const userId = requireUserId(actor);
   if (actor.kind === "user" && actor.isAdmin) throw adminAccountError();
-  if (actor.kind !== "user" || !isRecentSignIn(actor.signedInAt, now)) throw reauthRequiredError();
+  if (actor.kind !== "user" || !isRecentSignIn({ signedInAt: actor.signedInAt, now })) throw reauthRequiredError();
 
   const [email, pdfKeys, courses] = await Promise.all([
     findUserEmail({ db, userId }),
@@ -86,7 +86,7 @@ export async function deleteAccount(options: DeleteAccountOptions) {
     if ((await findUserEmail({ db, userId })) === null) return { deleted: true as const };
     if (await isAdminUser({ db, userId })) throw adminAccountError();
     if ((await accountCourseDeletion({ db, actorId: userId, requestId, now })).blocked) throw authorHasCoursesError();
-    throw sharedError("INVALID_STATE");
+    throw sharedError({ code: "INVALID_STATE" });
   }
   afterCommit([...courses.ids, ...pdfDeletes.map((message) => message.id)]);
   return { deleted: true as const };

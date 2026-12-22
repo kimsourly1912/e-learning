@@ -31,8 +31,14 @@ export async function errorOf(promise: Promise<unknown>) {
   throw new Error("expected an error");
 }
 
+interface BuildCourseOptions {
+  db: Db;
+  title?: string;
+}
+
 /** A draft course with one section holding a video lesson and a document lesson. */
-export async function buildCourse(db: Db, title = "Intro to SQL") {
+export async function buildCourse(options: BuildCourseOptions) {
+  const { db, title = "Intro to SQL" } = options;
   const context = authorContext(db);
   const course = await createCourse({ ...context, input: { title } });
   const withSection = await createSection({ ...context, input: { courseId: course.id, title: "Basics" } });
@@ -52,12 +58,25 @@ export async function buildCourse(db: Db, title = "Intro to SQL") {
 export const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3]);
 export const PDF_BYTES = new TextEncoder().encode("%PDF-1.7\n%test\n");
 
-export function fileOf(bytes: Uint8Array, name: string, type: string) {
+interface FileOfOptions {
+  bytes: Uint8Array;
+  name: string;
+  type: string;
+}
+
+export function fileOf(options: FileOfOptions) {
+  const { bytes, name, type } = options;
   return new File([new Uint8Array(bytes)], name, { type });
 }
 
+interface SingleChoiceOptions {
+  n?: number;
+  explanation?: string | null;
+}
+
 /** A single-choice question; `n` makes each prompt different. */
-export function singleChoice(n = 1, explanation: string | null = null): QuestionInput {
+export function singleChoice(options: SingleChoiceOptions = {}): QuestionInput {
+  const { n = 1, explanation = null } = options;
   return {
     type: "single",
     prompt: `Question ${n}?`,
@@ -77,14 +96,19 @@ export interface PublishableCourseOptions {
   examEnabled?: boolean;
 }
 
+interface BuildPublishableCourseOptions extends PublishableCourseOptions {
+  db: Db;
+}
+
 /**
  * A draft course that can be published: a category, one section with a video lesson, the exam on (unless
  * `examEnabled: false`) at 10 questions per try, and a pool of `poolSize` exam questions in that section.
  */
-export async function buildPublishableCourse(db: Db, options: PublishableCourseOptions = {}) {
+export async function buildPublishableCourse(input: BuildPublishableCourseOptions) {
+  const { db, ...options } = input;
   const { key = "ready-course", title = "Intro to SQL", poolSize = 20, examEnabled = true } = options;
   const context = authorContext(db);
-  const ids = await buildCourse(db, title);
+  const ids = await buildCourse({ db, title });
   const category = await createCategory({ ...context, input: { name: `Category ${key}`, slug: `category-${key}` } });
   const course = await getCourseView({ db, actorId: "author-1", id: ids.courseId });
   await updateCourse({
@@ -93,11 +117,17 @@ export async function buildPublishableCourse(db: Db, options: PublishableCourseO
   });
   const questionIds: string[] = [];
   for (let n = 1; n <= poolSize; n += 1) {
-    const question = await createQuestion({ ...context, input: { pool: "exam", sectionId: ids.sectionId, question: singleChoice(n) } });
+    const question = await createQuestion({ ...context, input: { pool: "exam", sectionId: ids.sectionId, question: singleChoice({ n }) } });
     questionIds.push(question.id);
   }
   const view = await getCourseView({ db, actorId: "author-1", id: ids.courseId });
   return { ...ids, categoryId: category.id, questionIds, version: view.version };
+}
+
+interface ChangeLiveCourseOptions {
+  db: Db;
+  courseId: string;
+  change: () => Promise<unknown>;
 }
 
 /**
@@ -105,7 +135,8 @@ export async function buildPublishableCourse(db: Db, options: PublishableCourseO
  * open), make the change through the usual services (they write the update), then publish it. A draft is changed
  * directly. The change reads versions with getCourseView or getLesson, which show the update.
  */
-export async function changeLiveCourse(db: Db, courseId: string, change: () => Promise<unknown>) {
+export async function changeLiveCourse(options: ChangeLiveCourseOptions) {
+  const { db, courseId, change } = options;
   const context = authorContext(db);
   const before = await getCourseView({ db, actorId: "author-1", id: courseId });
   if (before.status === "draft") {
@@ -118,12 +149,19 @@ export async function changeLiveCourse(db: Db, courseId: string, change: () => P
   await publishCourseUpdate({ ...context, input: { courseId, expectedVersion: view.version } });
 }
 
+interface InsertEmptyLiveQuizOptions {
+  db: Db;
+  courseId: string;
+  sectionId: string;
+  title?: string;
+}
+
 /**
  * Adds a live quiz lesson with no questions straight to a course that has left draft: the state a course published
  * before M23 can still be in (publish now refuses an empty quiz, also in an update). Returns its id.
  */
-export async function insertEmptyLiveQuiz(db: Db, options: { courseId: string; sectionId: string; title?: string }) {
-  const { courseId, sectionId, title = "Empty" } = options;
+export async function insertEmptyLiveQuiz(options: InsertEmptyLiveQuizOptions) {
+  const { db, courseId, sectionId, title = "Empty" } = options;
   const id = newId();
   const statement = insertLessonStatement({
     db, target: LIVE_CONTENT, id, courseId, sectionId, type: "quiz", title, durationSeconds: 60, videoSource: null, videoRef: null, documentBody: null, now: NOW,

@@ -29,19 +29,19 @@ describe("missingImageSrcs", () => {
 
 describe("missingImageNumbers", () => {
   it("counts images from the top, nested ones and ones with a title included", () => {
-    expect(missingImageNumbers(body, ["/files/b.png", "/files/c.png"])).toEqual([2, 3]);
-    expect(missingImageNumbers(body, ["/files/a.png"])).toEqual([1]);
+    expect(missingImageNumbers({ markdown: body, srcs: ["/files/b.png", "/files/c.png"] })).toEqual([2, 3]);
+    expect(missingImageNumbers({ markdown: body, srcs: ["/files/a.png"] })).toEqual([1]);
   });
 
   it("drops an image the author already deleted, and handles empty text", () => {
     const withoutB = body.replace("- ![Second](/files/b.png)", "");
-    expect(missingImageNumbers(withoutB, ["/files/b.png"])).toEqual([]);
-    expect(missingImageNumbers(withoutB, ["/files/c.png"])).toEqual([2]);
-    expect(missingImageNumbers("", ["/files/b.png"])).toEqual([]);
-    expect(missingImageNumbers(body, [])).toEqual([]);
+    expect(missingImageNumbers({ markdown: withoutB, srcs: ["/files/b.png"] })).toEqual([]);
+    expect(missingImageNumbers({ markdown: withoutB, srcs: ["/files/c.png"] })).toEqual([2]);
+    expect(missingImageNumbers({ markdown: "", srcs: ["/files/b.png"] })).toEqual([]);
+    expect(missingImageNumbers({ markdown: body, srcs: [] })).toEqual([]);
   });
 
   it("ignores a link that isn't an image", () => {
-    expect(missingImageNumbers("[a](/files/a.png)", ["/files/a.png"])).toEqual([]);
+    expect(missingImageNumbers({ markdown: "[a](/files/a.png)", srcs: ["/files/a.png"] })).toEqual([]);
   });
 });

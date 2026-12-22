@@ -4,41 +4,47 @@ import { guestPageRedirect, verifyEmailCallback } from "~/features/auth";
 const verified = { emailVerified: true };
 const unverified = { emailVerified: false };
 
-function redirect(address: string, user: { emailVerified: boolean } | null) {
+interface RedirectOptions {
+  address: string;
+  user: { emailVerified: boolean } | null;
+}
+
+function redirect(options: RedirectOptions) {
+  const { address, user } = options;
   const { path, query } = useRouter().resolve(address);
   return guestPageRedirect({ path, query, user });
 }
 
 describe("guestPageRedirect", () => {
   it.each(["/sign-in", "/sign-up", "/reset-password"])("%s opens for a visitor and sends a signed-in user on", (path) => {
-    expect(redirect(path, null)).toBeNull();
-    expect(redirect(path, unverified)).toBe("/");
-    expect(redirect(`${path}?returnTo=/settings`, verified)).toBe("/settings");
-    expect(redirect(`${path}?returnTo=//evil.example`, verified)).toBe("/");
+    expect(redirect({ address: path, user: null })).toBeNull();
+    expect(redirect({ address: path, user: unverified })).toBe("/");
+    expect(redirect({ address: `${path}?returnTo=/settings`, user: verified })).toBe("/settings");
+    expect(redirect({ address: `${path}?returnTo=//evil.example`, user: verified })).toBe("/");
   });
 
   it("lets a signed-in user sign in again, or reset the password they forgot, but not sign up", () => {
-    expect(redirect("/sign-in?returnTo=/settings&reauth=1", verified)).toBeNull();
-    expect(redirect("/reset-password?reauth=1", verified)).toBeNull();
-    expect(redirect("/sign-up?reauth=1", verified)).toBe("/");
+    expect(redirect({ address: "/sign-in?returnTo=/settings&reauth=1", user: verified })).toBeNull();
+    expect(redirect({ address: "/reset-password?reauth=1", user: verified })).toBeNull();
+    expect(redirect({ address: "/sign-up?reauth=1", user: verified })).toBe("/");
   });
 
   it("opens the emailed reset link whoever is signed in", () => {
-    expect(redirect("/reset-password?token=abc", verified)).toBeNull();
-    expect(redirect("/reset-password?error=INVALID_TOKEN", verified)).toBeNull();
+    expect(redirect({ address: "/reset-password?token=abc", user: verified })).toBeNull();
+    expect(redirect({ address: "/reset-password?error=INVALID_TOKEN", user: verified })).toBeNull();
   });
 
   it("keeps /verify-email for an unverified user and the emailed link's answer", () => {
-    expect(redirect("/verify-email?returnTo=/settings", unverified)).toBeNull();
-    expect(redirect("/verify-email?returnTo=/settings", verified)).toBe("/settings");
+    expect(redirect({ address: "/verify-email?returnTo=/settings", user: unverified })).toBeNull();
+    expect(redirect({ address: "/verify-email?returnTo=/settings", user: verified })).toBe("/settings");
     for (const user of [null, unverified, verified]) {
-      expect(redirect(verifyEmailCallback("/settings"), user)).toBeNull();
-      expect(redirect("/verify-email?returnTo=/&error=TOKEN_EXPIRED", user)).toBeNull();
+      expect(redirect({ address: verifyEmailCallback("/settings"), user })).toBeNull();
+      expect(redirect({ address: "/verify-email?returnTo=/&error=TOKEN_EXPIRED", user })).toBeNull();
     }
   });
 
   it("sends a visitor on /verify-email to sign in, then back", () => {
-    const target = redirect("/verify-email?returnTo=/settings", null);
+    const target = redirect({ address: "/verify-email?returnTo=/settings", user: null });
     const { path, query } = useRouter().resolve(target!);
     expect(path).toBe("/sign-in");
     expect(query.returnTo).toBe("/verify-email?returnTo=%2Fsettings");

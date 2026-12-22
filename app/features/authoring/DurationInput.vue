@@ -26,8 +26,14 @@ function partOf(part: Part) {
   return part.key === "hours" ? whole : whole % 60;
 }
 
+interface SetPartOptions {
+  part: Part;
+  value: number | null | undefined;
+}
+
 /** A cleared box counts as 0, so the total stays a number. */
-function setPart(part: Part, value: number | null | undefined) {
+function setPart(options: SetPartOptions) {
+  const { part, value } = options;
   model.value += ((value ?? 0) - partOf(part)) * part.size;
 }
 </script>
@@ -61,7 +67,7 @@ function setPart(part: Part, value: number | null | undefined) {
             orientation="vertical"
             class="w-full"
             :class="compact ? undefined : 'sm:w-28'"
-            @update:model-value="setPart(part, $event)"
+            @update:model-value="setPart({ part, value: $event })"
           />
         </div>
       </div>

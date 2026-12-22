@@ -30,8 +30,14 @@ const answerSchema = v.object({
 });
 type Answer = v.InferOutput<typeof answerSchema>;
 
+interface PlainLineOptions {
+  text: string;
+  max: number;
+}
+
 /** Text from Pexels as one plain line: what could mean something in Markdown or in an image's title is left out. */
-export function plainLine(text: string, max: number) {
+export function plainLine(options: PlainLineOptions) {
+  const { text, max } = options;
   return text.replace(/[^\p{L}\p{M}\p{N} .,;:'’&()/-]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, max).trim();
 }
 
@@ -58,12 +64,12 @@ async function askPexels(options: Required<SearchPhotosOptions>): Promise<Answer
       if (bytes !== "too_large") return v.parse(answerSchema, JSON.parse(new TextDecoder().decode(bytes)));
     } else await response.body?.cancel().catch(() => {});
   } catch (error) {
-    logError("photo search failed", error, { requestId });
+    logError({ message: "photo search failed", error, fields: { requestId } });
     throw photoSearchFailedError();
   }
   if (status === 429) throw photoSearchBusyError();
   // A refused key is the owner's to fix, so the status goes in the log (never the key).
-  logError("photo search refused", new Error(`Pexels answered ${status}`), { requestId });
+  logError({ message: "photo search refused", error: new Error(`Pexels answered ${status}`), fields: { requestId } });
   throw photoSearchFailedError();
 }
 
@@ -82,8 +88,8 @@ export async function searchPhotos(options: SearchPhotosOptions): Promise<PhotoS
   const photos = await Promise.all(answer.photos.map(async (photo) => {
     const preview = await readPreview({ url: photo.src.tiny, fetchLink }).catch(() => null);
     if (preview === null) return [];
-    const photographer = plainLine(photo.photographer, 100) || "Unknown";
-    return [{ id: photo.id, preview, src: photo.src.large2x, pageUrl: photo.url, photographer, alt: plainLine(photo.alt, 300) }];
+    const photographer = plainLine({ text: photo.photographer, max: 100 }) || "Unknown";
+    return [{ id: photo.id, preview, src: photo.src.large2x, pageUrl: photo.url, photographer, alt: plainLine({ text: photo.alt, max: 300 }) }];
   }));
   return { photos: photos.flat(), nextPage: answer.next_page ? input.page + 1 : null };
 }

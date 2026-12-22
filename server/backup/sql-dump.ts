@@ -87,8 +87,14 @@ export function sqlLiteral(value: unknown) {
   throw new Error(`Can't back up a value of type ${typeof value}`);
 }
 
+interface SplitTextOptions {
+  text: string;
+  maxBytes: number;
+}
+
 /** Splits text into pieces whose SQL literals each stay under maxBytes. Never splits a character. */
-export function splitText(text: string, maxBytes: number) {
+export function splitText(options: SplitTextOptions) {
+  const { text, maxBytes } = options;
   const hexWritten = text.includes("\u0000");
   const pieces: string[] = [];
   let current = "";
@@ -128,7 +134,7 @@ export function rowStatements(options: RowStatementsOptions) {
     .filter((entry): entry is { index: number; value: string } => typeof entry.value === "string")
     .sort((a, b) => byteLength(sqlLiteral(b.value)) - byteLength(sqlLiteral(a.value)));
   for (const [id, entry] of longest.entries()) {
-    const [first = "", ...rest] = splitText(entry.value, CHUNK_BYTES);
+    const [first = "", ...rest] = splitText({ text: entry.value, maxBytes: CHUNK_BYTES });
     statements.push(`INSERT INTO ${longValues} ("id", "value") VALUES (${id}, ${textLiteral(first)});`);
     for (const piece of rest) {
       statements.push(`UPDATE ${longValues} SET "value" = "value" || ${textLiteral(piece)} WHERE "id" = ${id};`);
@@ -160,7 +166,13 @@ export function parentsFirst(tables: TableInfo[]) {
   return ordered;
 }
 
-async function tableInfo(db: BackupDb, name: string): Promise<TableInfo> {
+interface TableInfoOptions {
+  db: BackupDb;
+  name: string;
+}
+
+async function tableInfo(options: TableInfoOptions): Promise<TableInfo> {
+  const { db, name } = options;
   const [columns, foreignKeys] = await Promise.all([
     db.prepare(`PRAGMA table_info(${quoteIdentifier(name)})`).all<{ name: string }>(),
     db.prepare(`PRAGMA foreign_key_list(${quoteIdentifier(name)})`).all<{ table: string }>(),
@@ -176,7 +188,7 @@ async function tableInfo(db: BackupDb, name: string): Promise<TableInfo> {
 export async function dumpDatabase(db: BackupDb): Promise<DatabaseDump> {
   const schema = (await db.prepare(SCHEMA_SQL).all<SchemaRow>()).results;
   const tableRows = schema.filter((entry) => entry.type === "table");
-  const tables = await Promise.all(tableRows.map((entry) => tableInfo(db, entry.name)));
+  const tables = await Promise.all(tableRows.map((entry) => tableInfo({ db, name: entry.name })));
 
   const selects = tables.map((table) =>
     db.prepare(`SELECT ${table.columns.map(quoteIdentifier).join(", ")} FROM ${quoteIdentifier(table.name)}`),

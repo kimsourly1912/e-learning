@@ -19,6 +19,7 @@ export const SHARED_ERROR_STATUS = {
 export type SharedErrorCode = keyof typeof SHARED_ERROR_STATUS;
 
 export interface AppErrorOptions {
+  code: string;
   /** HTTP status. Shared codes have a fixed one; feature codes must give theirs. */
   status: number;
   message?: string;
@@ -35,21 +36,23 @@ export type AppError = Error & {
 };
 
 /** Makes an error with a code and status. Feature error files call this. */
-export function appError(code: string, options: AppErrorOptions): AppError {
-  const { status, message, data, cause } = options;
+export function appError(options: AppErrorOptions): AppError {
+  const { code, status, message, data, cause } = options;
   const error = new Error(message ?? code, { cause });
   return Object.assign(error, { isAppError: true as const, code, status, data });
 }
 
 export interface SharedErrorOptions {
+  code: SharedErrorCode;
   message?: string;
   data?: Record<string, unknown>;
   cause?: unknown;
 }
 
-/** Makes one of the shared errors, for example `sharedError("VERSION_CONFLICT")`. */
-export function sharedError(code: SharedErrorCode, options: SharedErrorOptions = {}) {
-  return appError(code, { ...options, status: SHARED_ERROR_STATUS[code] });
+/** Makes one of the shared errors, for example `sharedError({ code: "VERSION_CONFLICT" })`. */
+export function sharedError(input: SharedErrorOptions) {
+  const { code, ...options } = input;
+  return appError({ code, ...options, status: SHARED_ERROR_STATUS[code] });
 }
 
 export function isAppError(value: unknown): value is AppError {

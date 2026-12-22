@@ -38,11 +38,17 @@ export function compareRows<T extends { id: string }>(options: ComparedRows<T>):
   return { added, changed, removed: live.filter((row) => !updateIds.has(row.id)) };
 }
 
+interface ChangesContentOptions {
+  changedFields: string[];
+  contentFields: readonly string[];
+}
+
 /**
  * Whether a changed row's version moves on at publish: only a change to a content field does, not a move or a reorder
  * (the same split as applyUpdateContentStatements in SQL).
  */
-export function changesContent(changedFields: string[], contentFields: readonly string[]) {
+export function changesContent(options: ChangesContentOptions) {
+  const { changedFields, contentFields } = options;
   return changedFields.some((field) => contentFields.includes(field));
 }
 

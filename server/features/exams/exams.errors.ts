@@ -5,42 +5,56 @@ import { appError, sharedError } from "#server/utils/errors";
 
 /** Visible lessons are left (or the course has none yet): the exam opens after all of them (spec "Final exam"). */
 export function examLockedError(lessonsLeft: number) {
-  return appError("EXAM_LOCKED", { status: 409, message: "Finish every lesson to open the final exam", data: { lessonsLeft } });
+  return appError({
+    code: "EXAM_LOCKED",
+    status: 409,
+    message: "Finish every lesson to open the final exam",
+    data: { lessonsLeft },
+  });
 }
 
 /** The learner has no certificate name yet; the exam page asks for it before the first try (plan M10). */
 export function certificateNameRequiredError() {
-  return appError("CERTIFICATE_NAME_REQUIRED", { status: 409, message: "Enter your full name for the certificate first" });
+  return appError({
+    code: "CERTIFICATE_NAME_REQUIRED",
+    status: 409,
+    message: "Enter your full name for the certificate first",
+  });
 }
 
 /** Three failed tries: the next one may start at `retryAt` (agreed: 3 tries, then a 24-hour wait). */
 export function examWaitError(retryAt: number) {
-  return appError("EXAM_WAIT", { status: 409, message: "You can try the exam again after the wait", data: { retryAt } });
+  return appError({
+    code: "EXAM_WAIT",
+    status: 409,
+    message: "You can try the exam again after the wait",
+    data: { retryAt },
+  });
 }
 
 /** No retake after a pass (agreed). */
 export function examAlreadyPassedError() {
-  return appError("EXAM_ALREADY_PASSED", { status: 409, message: "You already passed this exam" });
+  return appError({ code: "EXAM_ALREADY_PASSED", status: 409, message: "You already passed this exam" });
 }
 
 /** The pool holds fewer questions than a try needs. Publishing and the pool guards keep this from a live course. */
 export function examNotReadyError() {
-  return appError("EXAM_NOT_READY", { status: 409, message: "This exam isn't ready yet" });
+  return appError({ code: "EXAM_NOT_READY", status: 409, message: "This exam isn't ready yet" });
 }
 
 /** The try is closed, or its time and the 30-second grace ran out: the answer was not saved. */
 export function examTryClosedError() {
-  return appError("EXAM_TRY_CLOSED", { status: 409, message: "This exam try is closed" });
+  return appError({ code: "EXAM_TRY_CLOSED", status: 409, message: "This exam try is closed" });
 }
 
 /** No such try for this learner and course (another learner's try reads the same). */
 export function examTryNotFoundError() {
-  return appError("EXAM_TRY_NOT_FOUND", { status: 404, message: "Exam try not found" });
+  return appError({ code: "EXAM_TRY_NOT_FOUND", status: 404, message: "Exam try not found" });
 }
 
 /** The author's preview shows the exam page but takes no tries (nothing is saved in the preview, owner's rule). */
 export function examPreviewError() {
-  return appError("EXAM_PREVIEW", { status: 403, message: "The author's preview can't take the exam" });
+  return appError({ code: "EXAM_PREVIEW", status: 403, message: "The author's preview can't take the exam" });
 }
 
 /**
@@ -48,20 +62,25 @@ export function examPreviewError() {
  * missing page: the exam page, start, save and submit all answer it.
  */
 export function courseHasNoExamError() {
-  return appError("COURSE_HAS_NO_EXAM", { status: 404, message: "This course has no final exam" });
+  return appError({ code: "COURSE_HAS_NO_EXAM", status: 404, message: "This course has no final exam" });
 }
 
 /** certificate.claim on a course with the exam on: its certificate needs the pass (owner, Dec 19). */
 export function certificateNeedsExamError() {
-  return appError("CERTIFICATE_NEEDS_EXAM", { status: 409, message: "Pass the final exam to get this certificate" });
+  return appError({ code: "CERTIFICATE_NEEDS_EXAM", status: 409, message: "Pass the final exam to get this certificate" });
 }
 
 /** certificate.claim with visible lessons left. */
 export function certificateLessonsLeftError(lessonsLeft: number) {
-  return appError("CERTIFICATE_LESSONS_LEFT", { status: 409, message: "Finish every lesson to get the certificate", data: { lessonsLeft } });
+  return appError({
+    code: "CERTIFICATE_LESSONS_LEFT",
+    status: 409,
+    message: "Finish every lesson to get the certificate",
+    data: { lessonsLeft },
+  });
 }
 
 /** certificate.claim before the email is verified (spec "Certificates": a verified email). */
 export function certificateEmailNotVerifiedError() {
-  return sharedError("EMAIL_NOT_VERIFIED", { message: "Verify your email to get the certificate" });
+  return sharedError({ code: "EMAIL_NOT_VERIFIED", message: "Verify your email to get the certificate" });
 }

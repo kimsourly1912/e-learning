@@ -494,6 +494,10 @@ async function payOwedReplay(options: PayLearningBeforeVerificationOptions) {
   try {
     if (await isReplayOwed({ db, actor })) await payLearningBeforeVerification({ db, actor, now });
   } catch (error) {
-    logError("points before verification not paid on a later visit", error, { userId: actor.kind === "user" ? actor.userId : null });
+    logError({
+      message: "points before verification not paid on a later visit",
+      error,
+      fields: { userId: actor.kind === "user" ? actor.userId : null },
+    });
   }
 }

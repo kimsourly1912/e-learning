@@ -4,7 +4,7 @@ import { UApp, UFileUpload } from "#components";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h } from "vue";
 import CourseFormatPage from "~/pages/course-format.vue";
-import { manifest } from "../manifest";
+import { manifest } from "~/features/course-format/manifest";
 
 // The public course format page is built from the manifest the site serves, so it lists every problem code and limit,
 // and its "Check a file" box shows what the public check answers.
@@ -20,7 +20,13 @@ async function open() {
   return mountSuspended(Host);
 }
 
-async function check(wrapper: Awaited<ReturnType<typeof open>>, name = "course.zip") {
+interface CheckOptions {
+  wrapper: Awaited<ReturnType<typeof open>>;
+  name?: string;
+}
+
+async function check(options: CheckOptions) {
+  const { wrapper, name = "course.zip" } = options;
   wrapper.findComponent(UFileUpload).vm.$emit("update:modelValue", new File([new Uint8Array(20)], name, { type: "application/zip" }));
   await flushPromises();
   await wrapper.get("[data-testid=course-check-submit]").trigger("click");
@@ -61,7 +67,7 @@ describe("/course-format", () => {
     const wrapper = await open();
     expect(wrapper.get("[data-testid=course-check-submit]").attributes("disabled")).toBeDefined();
     expect(post).not.toHaveBeenCalled();
-    const result = await check(wrapper);
+    const result = await check({ wrapper });
     expect(post).toHaveBeenCalledTimes(1);
     expect(result.attributes("aria-live")).toBe("polite");
     expect(result.text()).toContain("No problems. This file can be imported.");
@@ -83,7 +89,7 @@ describe("/course-format", () => {
         ignoredFiles: ["notes.txt"],
       }),
     );
-    const result = await check(await open());
+    const result = await check({ wrapper: await open() });
     expect(result.text()).toContain("5 problems to fix");
     expect(result.findAll("[data-testid=course-problem-group]")).toHaveLength(2);
     expect(result.text()).toContain("course.json");
@@ -97,18 +103,18 @@ describe("/course-format", () => {
 
   it("lists the unused files of a file that passes", async () => {
     post.mockResolvedValue(Response.json({ ok: true, format: "course/v1", course: { title: "Intro", sections: 1, lessons: 1, questions: 0, images: 0 }, problems: [], ignoredFiles: ["notes.txt"], moreIgnoredFiles: 2 }));
-    const result = await check(await open());
+    const result = await check({ wrapper: await open() });
     expect(result.get("[data-testid=course-check-ignored]").text()).toContain("3 files are in the zip but not used by the course: notes.txt, and 2 more");
   });
 
   it("says why when the check refuses", async () => {
     post.mockResolvedValue(new Response("{}", { status: 429 }));
-    const result = await check(await open());
+    const result = await check({ wrapper: await open() });
     expect(result.text()).toContain("Too many checks from this connection");
   });
 
   it("doesn't call the check for a file that isn't a .zip", async () => {
-    const result = await check(await open(), "course.md");
+    const result = await check({ wrapper: await open(), name: "course.md" });
     expect(post).not.toHaveBeenCalled();
     expect(result.text()).toContain("not a .zip file");
   });

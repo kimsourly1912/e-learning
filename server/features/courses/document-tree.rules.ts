@@ -42,8 +42,14 @@ function tokenStyle(token: ThemedToken) {
   return Object.entries(style).map(([key, value]) => `${key}:${value}`).join(";");
 }
 
+interface CodeLinesOptions {
+  code: string;
+  language: unknown;
+}
+
 /** The lines of a code block: highlighted token spans, or plain text when the language has no grammar. */
-function codeLines(code: string, language: unknown): DocumentTreeNode[][] {
+function codeLines(options: CodeLinesOptions): DocumentTreeNode[][] {
+  const { code, language } = options;
   const grammar = codeGrammar(language);
   if (!grammar) return code.split("\n").map((line) => (line ? [line] : []));
   const { tokens } = getHighlighter().codeToTokens(code, {
@@ -62,7 +68,7 @@ function codeBlockNode(node: ElementNode): DocumentTreeElement {
   const code = Array.isArray(codeElement) ? codeElement.slice(2).filter((child): child is string => typeof child === "string").join("") : "";
   const highlights = new Set(Array.isArray(props.highlights) ? (props.highlights as number[]) : []);
   const out: DocumentTreeNode[] = [];
-  codeLines(code, props.language).forEach((tokens, index) => {
+  codeLines({ code, language: props.language }).forEach((tokens, index) => {
     if (index > 0) out.push("\n");
     out.push(["span", { class: highlights.has(index + 1) ? "line highlight" : "line" }, ...tokens]);
   });
@@ -108,7 +114,13 @@ interface TreeContext {
   headingIds: Set<string>;
 }
 
-function headingId(node: ElementNode, context: TreeContext) {
+interface HeadingIdOptions {
+  node: ElementNode;
+  context: TreeContext;
+}
+
+function headingId(options: HeadingIdOptions) {
+  const { node, context } = options;
   const slug = headingSlug(textOf(node));
   if (!slug) return undefined;
   const base = `${HEADING_ID_PREFIX}${slug}`;
@@ -128,7 +140,13 @@ function linkHref(href: unknown) {
   return isAllowedLinkHref(rewritten) ? rewritten : href;
 }
 
-function toTreeNode(node: ComarkNode, context: TreeContext): DocumentTreeNode | null {
+interface ToTreeNodeOptions {
+  node: ComarkNode;
+  context: TreeContext;
+}
+
+function toTreeNode(options: ToTreeNodeOptions): DocumentTreeNode | null {
+  const { node, context } = options;
   if (typeof node === "string") return node;
   const [tag, props, ...children] = node;
   if (tag === null) return null;
@@ -139,11 +157,11 @@ function toTreeNode(node: ComarkNode, context: TreeContext): DocumentTreeNode | 
   if (HEADING_TAGS.has(tag)) {
     // The server names headings, never the author (markdown.rules.ts drops Comark's own ids).
     delete treeProps.id;
-    const id = headingId(node, context);
+    const id = headingId({ node, context });
     if (id) treeProps.id = id;
   }
   if (tag === "a" && "href" in treeProps) treeProps.href = linkHref(treeProps.href);
-  const treeChildren = children.map((child) => toTreeNode(child, context)).filter((child): child is DocumentTreeNode => child !== null);
+  const treeChildren = children.map((child) => toTreeNode({ node: child, context })).filter((child): child is DocumentTreeNode => child !== null);
   return [tag, treeProps, ...treeChildren];
 }
 
@@ -152,6 +170,6 @@ export function buildDocumentTree(nodes: readonly ComarkNode[]): DocumentTree {
   const context: TreeContext = { headingIds: new Set() };
   return {
     format: DOCUMENT_TREE_FORMAT,
-    nodes: nodes.map((node) => toTreeNode(node, context)).filter((node): node is DocumentTreeNode => node !== null),
+    nodes: nodes.map((node) => toTreeNode({ node, context })).filter((node): node is DocumentTreeNode => node !== null),
   };
 }

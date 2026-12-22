@@ -17,21 +17,35 @@ function collectProblems(page: Page) {
   return problems;
 }
 
-async function signIn(page: Page, email: string, password: string) {
+interface SignInOptions {
+  page: Page;
+  email: string;
+  password: string;
+}
+
+async function signIn(options: SignInOptions) {
+  const { page, email, password } = options;
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
 }
 
+interface PublishQuizCourseOptions {
+  page: Page;
+  goto: (url: string, options: { waitUntil: "hydration" }) => Promise<unknown>;
+  suffix: string;
+}
+
 /** A published course whose only lesson is a quiz with one question of each type, built through the author API. */
-async function publishQuizCourse(page: Page, goto: (url: string, options: { waitUntil: "hydration" }) => Promise<unknown>, suffix: string) {
+async function publishQuizCourse(options: PublishQuizCourseOptions) {
+  const { page, goto, suffix } = options;
   const email = `quiz-author-${suffix}@example.com`;
   const password = "author password long enough";
-  await seedAuthor(email, password);
+  await seedAuthor({ email, password });
   await goto("/sign-in?returnTo=/author", { waitUntil: "hydration" });
-  await signIn(page, email, password);
+  await signIn({ page, email, password });
   await page.waitForURL((url) => url.pathname === "/author");
-  const rpc = rpcAs(page, HOST);
+  const rpc = rpcAs({ page, origin: HOST });
 
   const category = await rpc.category.create({ name: `Quizzes ${suffix}`, slug: `quizzes-${suffix}` });
   const title = `Quiz course ${suffix}`;
@@ -58,8 +72,14 @@ async function publishQuizCourse(page: Page, goto: (url: string, options: { wait
   return { courseId: course.id, quizId: quiz.id };
 }
 
+interface PutInOrderOptions {
+  question: Locator;
+  target: string[];
+}
+
 /** Moves the ordering items, with the up buttons, into `target` order. */
-async function putInOrder(question: Locator, target: string[]) {
+async function putInOrder(options: PutInOrderOptions) {
+  const { question, target } = options;
   for (let position = 0; position < target.length; position += 1) {
     const texts = await question.getByTestId("ordering-item").allInnerTexts();
     const current = texts.findIndex((text) => text.includes(target[position]!));
@@ -71,7 +91,15 @@ async function putInOrder(question: Locator, target: string[]) {
   expect(after.map((text) => target.find((item) => text.includes(item)))).toEqual(target);
 }
 
-async function chooseMatch(page: Page, question: Locator, left: string, right: string) {
+interface ChooseMatchOptions {
+  page: Page;
+  question: Locator;
+  left: string;
+  right: string;
+}
+
+async function chooseMatch(options: ChooseMatchOptions) {
+  const { page, question, left, right } = options;
   await question.getByRole("combobox", { name: `Match for ${left}` }).click();
   await page.getByRole("option", { name: right, exact: true }).click();
 }
@@ -79,10 +107,10 @@ async function chooseMatch(page: Page, question: Locator, left: string, right: s
 test("done when: a learner fails, then passes a quiz with all six question types, and the lesson ticks", async ({ page, goto, browser }) => {
   test.setTimeout(150_000);
   const suffix = `q${Date.now().toString(36)}`;
-  const course = await publishQuizCourse(page, goto, suffix);
+  const course = await publishQuizCourse({ page, goto, suffix });
   const email = `quiz-learner-${suffix}@example.com`;
   const password = "learner password long enough";
-  await seedLearner(email, password);
+  await seedLearner({ email, password });
 
   const context = await browser.newContext();
   const learner = await context.newPage();
@@ -94,7 +122,7 @@ test("done when: a learner fails, then passes a quiz with all six question types
 
   const lessonPath = playerLessonPath({ courseId: course.courseId, lessonId: course.quizId });
   await learner.goto(`${HOST}/sign-in?returnTo=${encodeURIComponent(lessonPath)}`);
-  await signIn(learner, email, password);
+  await signIn({ page: learner, email, password });
   await learner.waitForURL((url) => url.pathname === lessonPath);
   await expect(learner.getByTestId("course-percent")).toContainText("0 of 1 done");
   const question = (n: number) => learner.getByTestId(`quiz-question-${n}`);
@@ -111,7 +139,7 @@ test("done when: a learner fails, then passes a quiz with all six question types
   await question(1).getByRole("radio", { name: "SELECT" }).click();
   await question(2).getByRole("checkbox", { name: "WHERE" }).click();
   await question(3).getByRole("radio", { name: "False" }).click();
-  await putInOrder(question(6), ["WHERE", "FROM", "SELECT"]);
+  await putInOrder({ question: question(6), target: ["WHERE", "FROM", "SELECT"] });
   await learner.getByTestId("quiz-submit").click();
   await expect(learner.getByTestId("quiz-unanswered")).toContainText("2 questions are unanswered. Submit anyway?");
   await learner.getByTestId("quiz-submit-anyway").click();
@@ -133,10 +161,10 @@ test("done when: a learner fails, then passes a quiz with all six question types
   await question(2).getByRole("checkbox", { name: "ORDER BY" }).click();
   await question(3).getByRole("radio", { name: "False" }).click();
   await question(4).getByRole("textbox", { name: "Your answer" }).fill("  Primary ");
-  await chooseMatch(learner, question(5), "INSERT", "adds rows");
-  await chooseMatch(learner, question(5), "DELETE", "removes rows");
-  await chooseMatch(learner, question(5), "UPDATE", "changes rows");
-  await putInOrder(question(6), ["SELECT", "FROM", "WHERE"]);
+  await chooseMatch({ page: learner, question: question(5), left: "INSERT", right: "adds rows" });
+  await chooseMatch({ page: learner, question: question(5), left: "DELETE", right: "removes rows" });
+  await chooseMatch({ page: learner, question: question(5), left: "UPDATE", right: "changes rows" });
+  await putInOrder({ question: question(6), target: ["SELECT", "FROM", "WHERE"] });
   await learner.getByTestId("quiz-submit").click();
   await expect(learner.getByTestId("quiz-score")).toContainText("Passed: 100%");
 
@@ -152,7 +180,7 @@ test("done when: a learner fails, then passes a quiz with all six question types
 test("a visitor sees the quiz locked, with no questions sent", async ({ page, goto, browser }) => {
   test.setTimeout(90_000);
   const suffix = `qv${Date.now().toString(36)}`;
-  const course = await publishQuizCourse(page, goto, suffix);
+  const course = await publishQuizCourse({ page, goto, suffix });
   const context = await browser.newContext();
   const visitor = await context.newPage();
   await visitor.goto(`${HOST}${playerLessonPath({ courseId: course.courseId, lessonId: course.quizId })}`);
@@ -165,9 +193,9 @@ test("a visitor sees the quiz locked, with no questions sent", async ({ page, go
 test("quiz submits are limited per user: after 10 tries in a minute, 429 RATE_LIMITED", async ({ page, goto }) => {
   test.setTimeout(90_000);
   const suffix = `qr${Date.now().toString(36)}`;
-  const course = await publishQuizCourse(page, goto, suffix);
+  const course = await publishQuizCourse({ page, goto, suffix });
   // The author's preview: graded and never saved, but counted like any signed-in user's tries.
-  const rpc = rpcAs(page, HOST);
+  const rpc = rpcAs({ page, origin: HOST });
   const quiz = await rpc.quiz.get({ lessonId: course.quizId });
   const answers = quiz.questions.map((question) => ({ questionId: question.id, version: question.version, answer: null }));
   let limitedAt = 0;

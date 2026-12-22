@@ -34,12 +34,18 @@ export function isBatchGuardError(value: unknown): value is BatchGuardError {
   return value instanceof Error && (value as Partial<BatchGuardError>).isBatchGuardError === true;
 }
 
+interface GuardStatementOptions {
+  db: Db;
+  expectRows: number;
+}
+
 /**
  * The guard written with no bound parameters, the count inlined as a checked integer literal.
  * drizzle-orm 0.45's D1 batch crashes on a raw statement that has parameters (it calls `.bind` on a
  * statement it never prepared), so a parameter here would break every guarded batch on D1.
  */
-export function guardStatement(db: Db, expectRows: number) {
+export function guardStatement(options: GuardStatementOptions) {
+  const { db, expectRows } = options;
   if (!Number.isSafeInteger(expectRows) || expectRows < 0) {
     throw new Error(`expectRows must be a whole number >= 0, got ${expectRows}`);
   }
@@ -62,7 +68,7 @@ export async function runBatch(options: RunBatchOptions) {
   const statements: Statement[] = [];
   for (const step of steps) {
     statements.push(step.statement);
-    if (step.expectRows !== undefined) statements.push(guardStatement(db, step.expectRows));
+    if (step.expectRows !== undefined) statements.push(guardStatement({ db, expectRows: step.expectRows }));
   }
   const [first, ...rest] = statements;
   if (!first) return;

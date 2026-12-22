@@ -91,7 +91,13 @@ async function remove(question: QuestionView) {
   }
 }
 
-async function move(index: number, offset: number) {
+interface MoveOptions {
+  index: number;
+  offset: number;
+}
+
+async function move(options: MoveOptions) {
+  const { index, offset } = options;
   const current = quiz.value;
   if (!current) return;
   const ids = current.questions.map((question) => question.id);
@@ -197,7 +203,7 @@ onMounted(load);
               icon="i-lucide-arrow-up"
               aria-label="Move question up"
               :disabled="busy || index === 0"
-              @click="move(index, -1)"
+              @click="move({ index, offset: -1 })"
             />
             <UButton
               size="xs"
@@ -206,7 +212,7 @@ onMounted(load);
               icon="i-lucide-arrow-down"
               aria-label="Move question down"
               :disabled="busy || index === quiz.questions.length - 1"
-              @click="move(index, 1)"
+              @click="move({ index, offset: 1 })"
             />
             <UButton
               size="xs"

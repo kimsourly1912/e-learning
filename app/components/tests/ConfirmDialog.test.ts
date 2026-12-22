@@ -46,7 +46,13 @@ async function mountOutline() {
   return { dialog, nativeConfirm };
 }
 
-function button(dialog: Element | null, label: string) {
+interface ButtonOptions {
+  dialog: Element | null;
+  label: string;
+}
+
+function button(options: ButtonOptions) {
+  const { dialog, label } = options;
   return [...(dialog?.querySelectorAll("button") ?? [])].find((element) => element.textContent?.trim() === label);
 }
 
@@ -60,7 +66,7 @@ describe("confirm before remove", () => {
 
   it("sends nothing on Cancel", async () => {
     const { dialog } = await mountOutline();
-    button(dialog, "Cancel")?.click();
+    button({ dialog, label: "Cancel" })?.click();
     await flushPromises();
     expect(rpc.lesson.remove).not.toHaveBeenCalled();
   });
@@ -69,7 +75,7 @@ describe("confirm before remove", () => {
     rpc.lesson.remove.mockResolvedValue({ ...course, sections: [{ ...course.sections[0]!, lessons: [] }] });
     const { dialog } = await mountOutline();
     expect(rpc.lesson.remove).not.toHaveBeenCalled();
-    button(dialog, "Remove lesson")?.click();
+    button({ dialog, label: "Remove lesson" })?.click();
     await flushPromises();
     expect(rpc.lesson.remove).toHaveBeenCalledWith({ id: "lesson-1", expectedVersion: 4 });
   });

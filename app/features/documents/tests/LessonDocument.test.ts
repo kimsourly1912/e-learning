@@ -26,7 +26,13 @@ function codeBlock(options: { code: string; language?: string; filename?: string
   return ["pre", { code, ...(language ? { language } : {}), ...(filename ? { filename } : {}) }, ["code", language ? { class: `language-${language}` } : {}, ...children]];
 }
 
-async function render(document: DocumentTree, props: { embeds?: boolean; authorView?: boolean } = {}) {
+interface RenderOptions {
+  document: DocumentTree;
+  props?: { embeds?: boolean; authorView?: boolean };
+}
+
+async function render(options: RenderOptions) {
+  const { document, props = {} } = options;
   const wrapper = await mountSuspended(LessonDocument, { props: { tree: document, ...props } });
   await flushPromises();
   return wrapper;
@@ -34,7 +40,7 @@ async function render(document: DocumentTree, props: { embeds?: boolean; authorV
 
 describe("LessonDocument: Markdown", () => {
   it("draws headings, text, marks, lists, a quote, a divider, a table and a link", async () => {
-    const wrapper = await render(tree(
+    const wrapper = await render({ document: tree(
       ["h2", {}, "Heading"],
       ["p", {}, "Text with ", ["strong", {}, "bold"], ", ", ["em", {}, "italic"], ", ", ["del", {}, "gone"], ", ", ["code", {}, "code()"], " and ", ["a", { href: "https://example.com/page" }, "a link"], "."],
       ["ul", {}, ["li", {}, "one"], ["li", {}, "two"]],
@@ -42,7 +48,7 @@ describe("LessonDocument: Markdown", () => {
       ["blockquote", {}, ["p", {}, "A quote"]],
       ["hr", {}],
       ["table", {}, ["thead", {}, ["tr", {}, ["th", { style: "text-align:right" }, "Head"]]], ["tbody", {}, ["tr", {}, ["td", { style: "text-align:right" }, "Cell"]]]],
-    ));
+    ) });
     expect(wrapper.get("h2").text()).toBe("Heading");
     expect(wrapper.get("strong").text()).toBe("bold");
     expect(wrapper.get("em").text()).toBe("italic");
@@ -56,7 +62,7 @@ describe("LessonDocument: Markdown", () => {
   });
 
   it("draws an uploaded image with its alt text, loading late", async () => {
-    const wrapper = await render(tree(["img", { src: "/files/lesson-images/a/b.webp", alt: "A diagram" }]));
+    const wrapper = await render({ document: tree(["img", { src: "/files/lesson-images/a/b.webp", alt: "A diagram" }]) });
     const image = wrapper.get("img");
     expect(image.attributes("src")).toBe("/files/lesson-images/a/b.webp");
     expect(image.attributes("alt")).toBe("A diagram");
@@ -64,16 +70,18 @@ describe("LessonDocument: Markdown", () => {
   });
 
   it("draws an image at its width, and ignores a width the server never writes", async () => {
-    const width = async (value: string) => (await render(tree(["img", { src: "/files/lesson-images/a/b.webp", alt: "A", width: value }]))).get("img").attributes("style");
+    const width = async (value: string) => (await render({
+      document: tree(["img", { src: "/files/lesson-images/a/b.webp", alt: "A", width: value }]),
+    })).get("img").attributes("style");
     expect(await width("60")).toBe("width: 60%;");
     expect(await width("60%;position:fixed")).toBeUndefined();
     expect(await width("500")).toBeUndefined();
   });
 
   it("draws task list boxes read only", async () => {
-    const wrapper = await render(tree(
+    const wrapper = await render({ document: tree(
       ["ul", { class: "contains-task-list" }, ["li", { class: "task-list-item" }, ["input", { type: "checkbox", disabled: true, checked: true }], " done"], ["li", { class: "task-list-item" }, ["input", { type: "checkbox", disabled: true, checked: false }], " open"]],
-    ));
+    ) });
     const boxes = wrapper.findAll("[role=checkbox], input[type=checkbox], button[role=checkbox]");
     expect(boxes.length).toBeGreaterThanOrEqual(2);
     expect(wrapper.findAll("[aria-label=Done]").length).toBe(1);
@@ -84,19 +92,19 @@ describe("LessonDocument: Markdown", () => {
 
 describe("LessonDocument: components", () => {
   it("draws each note style with its own text", async () => {
-    const wrapper = await render(tree(
+    const wrapper = await render({ document: tree(
       ["note", {}, ["p", {}, "A note"]],
       ["tip", {}, ["p", {}, "A tip"]],
       ["warning", {}, ["p", {}, "A warning"]],
       ["caution", {}, ["p", {}, "A caution"]],
-    ));
+    ) });
     for (const text of ["A note", "A tip", "A warning", "A caution"]) expect(wrapper.text()).toContain(text);
   });
 
   it("draws tabs with their labels, and switches", async () => {
-    const wrapper = await render(tree(
+    const wrapper = await render({ document: tree(
       ["tabs", {}, ["tabs-item", { label: "npm" }, ["p", {}, "npm install"]], ["tabs-item", { label: "pnpm" }, ["p", {}, "pnpm install"]]],
-    ));
+    ) });
     const triggers = wrapper.findAll("[role=tab]");
     expect(triggers.map((trigger) => trigger.text())).toEqual(["npm", "pnpm"]);
     expect(wrapper.text()).toContain("npm install");
@@ -106,11 +114,11 @@ describe("LessonDocument: components", () => {
   });
 
   it("draws steps, a collapsible and a prompt with its text and one copy button", async () => {
-    const wrapper = await render(tree(
+    const wrapper = await render({ document: tree(
       ["steps", { level: "3" }, ["h3", {}, "Install"], ["p", {}, "Run it."]],
       ["collapsible", { name: "More detail" }, ["p", {}, "Hidden text"]],
       ["prompt", { description: "Ask the AI" }, ["p", {}, "Write a spec."]],
-    ));
+    ) });
     expect(wrapper.get("h3").text()).toContain("Install");
     expect(wrapper.text()).toContain("More detail");
     // The card shows its description and a Copy button; the prompt text is shown on the page too (owner decision).
@@ -122,9 +130,9 @@ describe("LessonDocument: components", () => {
   });
 
   it("draws a code group with the file names as tabs", async () => {
-    const wrapper = await render(tree(
+    const wrapper = await render({ document: tree(
       ["code-group", {}, codeBlock({ code: "npm run dev", language: "bash", filename: "npm" }), codeBlock({ code: "pnpm dev", language: "bash", filename: "pnpm" })],
-    ));
+    ) });
     expect(wrapper.findAll("[role=tab]").map((tab) => tab.text())).toEqual(["npm", "pnpm"]);
   });
 });
@@ -133,7 +141,9 @@ describe("LessonDocument: code blocks", () => {
   it("shows the filename, the tree's own token styles and a highlighted line, and copies the plain code", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    const wrapper = await render(tree(codeBlock({ code: "const a = 1;\nconst b = 2;", language: "ts", filename: "app.ts", highlighted: true })));
+    const wrapper = await render({
+      document: tree(codeBlock({ code: "const a = 1;\nconst b = 2;", language: "ts", filename: "app.ts", highlighted: true })),
+    });
     expect(wrapper.get("[data-testid=code-filename]").text()).toBe("app.ts");
     const token = wrapper.get(".shiki-code span span");
     expect(token.attributes("style")).toMatch(/--shiki-light:\s*#d73a49/);
@@ -148,7 +158,7 @@ describe("LessonDocument: code blocks", () => {
   });
 
   it("draws a block with no filename without a header", async () => {
-    const wrapper = await render(tree(codeBlock({ code: "plain", language: "text" })));
+    const wrapper = await render({ document: tree(codeBlock({ code: "plain", language: "text" })) });
     expect(wrapper.find("[data-testid=code-filename]").exists()).toBe(false);
   });
 });
@@ -156,7 +166,7 @@ describe("LessonDocument: code blocks", () => {
 describe("LessonDocument: text is only text", () => {
   it("draws HTML-looking text as text, in paragraphs, code and diagrams", async () => {
     const attack = "<script>window.hacked = 1</script><img src=x onerror=alert(1)>";
-    const wrapper = await render(tree(["p", {}, attack], codeBlock({ code: attack, language: "text" })));
+    const wrapper = await render({ document: tree(["p", {}, attack], codeBlock({ code: attack, language: "text" })) });
     expect(wrapper.find("script").exists()).toBe(false);
     expect(wrapper.find("img").exists()).toBe(false);
     expect(wrapper.text()).toContain(attack);
@@ -164,13 +174,13 @@ describe("LessonDocument: text is only text", () => {
   });
 
   it("leaves out an element the page doesn't draw, with its children, and event handler props", async () => {
-    const wrapper = await render(tree(
+    const wrapper = await render({ document: tree(
       ["script", {}, "window.hacked = 2"],
       ["iframe", { src: "https://evil.example" }],
       ["style", {}, "body{display:none}"],
       ["chart", {}, "unknown component"],
       ["p", { onclick: "window.hacked = 3", class: "kept" }, "Still here"],
-    ));
+    ) });
     expect(wrapper.find("script, iframe, style").exists()).toBe(false);
     expect(wrapper.text()).not.toContain("unknown component");
     expect(wrapper.text()).toContain("Still here");
@@ -182,7 +192,7 @@ describe("LessonDocument: video", () => {
   const video = (): DocumentTreeNode => ["video-embed", { provider: "youtube", id: "dQw4w9WgXcQ", title: "Writing a spec" }];
 
   it("shows a play button first and loads the player only after a click", async () => {
-    const wrapper = await render(tree(video()));
+    const wrapper = await render({ document: tree(video()) });
     expect(wrapper.find("iframe").exists()).toBe(false);
     expect(wrapper.get("[data-testid=video-embed-play]").text()).toContain("Writing a spec");
     await wrapper.get("[data-testid=video-embed-play]").trigger("click");
@@ -196,7 +206,7 @@ describe("LessonDocument: video", () => {
   });
 
   it("uses Vimeo's player for a Vimeo video, and the id is never an HTML id", async () => {
-    const wrapper = await render(tree(["video-embed", { provider: "vimeo", id: "123456789" }]));
+    const wrapper = await render({ document: tree(["video-embed", { provider: "vimeo", id: "123456789" }]) });
     await wrapper.get("[data-testid=video-embed-play]").trigger("click");
     expect(wrapper.get("iframe").attributes("src")).toBe("https://player.vimeo.com/video/123456789?dnt=1&autoplay=1");
     expect(wrapper.find("[id='123456789']").exists()).toBe(false);
@@ -204,7 +214,7 @@ describe("LessonDocument: video", () => {
   });
 
   it("in the author's page (embeds off) shows a label and never a player", async () => {
-    const wrapper = await render(tree(video()), { embeds: false });
+    const wrapper = await render({ document: tree(video()), props: { embeds: false } });
     expect(wrapper.find("[data-testid=video-embed-play]").exists()).toBe(false);
     expect(wrapper.get("[data-testid=video-embed-preview]").text()).toContain("Writing a spec");
     expect(wrapper.find("iframe").exists()).toBe(false);
@@ -219,7 +229,7 @@ describe("LessonDocument: diagrams", () => {
       given = nodes[0]?.textContent;
       return Promise.resolve();
     });
-    const wrapper = await render(tree(codeBlock({ code: "graph TD\n  A --> B", language: "mermaid" })));
+    const wrapper = await render({ document: tree(codeBlock({ code: "graph TD\n  A --> B", language: "mermaid" })) });
     await vi.waitFor(() => expect(mermaid.run).toHaveBeenCalledTimes(1));
     expect(mermaid.initialize).toHaveBeenCalledWith(expect.objectContaining({ securityLevel: "strict", startOnLoad: false }));
     expect(given).toBe("graph TD\n  A --> B");
@@ -228,19 +238,22 @@ describe("LessonDocument: diagrams", () => {
 
   it("keeps the text when a diagram can't be drawn, and tells only the author", async () => {
     mermaid.run.mockRejectedValue(new Error("Parse error"));
-    const learner = await render(tree(codeBlock({ code: "not a diagram", language: "mermaid" })));
+    const learner = await render({ document: tree(codeBlock({ code: "not a diagram", language: "mermaid" })) });
     await vi.waitFor(() => expect(mermaid.run).toHaveBeenCalledTimes(1));
     await flushPromises();
     expect(learner.get("[data-testid=mermaid]").text()).toContain("not a diagram");
     expect(learner.find("[data-testid=mermaid-failed]").exists()).toBe(false);
 
-    const author = await render(tree(codeBlock({ code: "not a diagram", language: "mermaid" })), { embeds: false, authorView: true });
+    const author = await render({
+      document: tree(codeBlock({ code: "not a diagram", language: "mermaid" })),
+      props: { embeds: false, authorView: true },
+    });
     await vi.waitFor(() => expect(author.find("[data-testid=mermaid-failed]").exists()).toBe(true));
     expect(author.find("[role=alert]").exists()).toBe(false);
   });
 
   it("gives screen readers the diagram's text as its label, not the drawing", async () => {
-    const wrapper = await render(tree(codeBlock({ code: "graph TD\n  A --> B", language: "mermaid" })));
+    const wrapper = await render({ document: tree(codeBlock({ code: "graph TD\n  A --> B", language: "mermaid" })) });
     expect(wrapper.get("[data-testid=mermaid-label]").text()).toBe("Diagram: graph TD\n  A --> B");
     expect(wrapper.get("[data-testid=mermaid] pre").attributes("aria-hidden")).toBe("true");
   });
@@ -284,7 +297,7 @@ describe("LessonDocument: diagrams", () => {
   });
 
   it("never loads Mermaid for a page without a diagram", async () => {
-    await render(tree(["p", {}, "No diagram"], codeBlock({ code: "x", language: "ts" })));
+    await render({ document: tree(["p", {}, "No diagram"], codeBlock({ code: "x", language: "ts" })) });
     expect(mermaid.run).not.toHaveBeenCalled();
     expect(mermaid.initialize).not.toHaveBeenCalled();
   });

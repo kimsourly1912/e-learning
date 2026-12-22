@@ -29,10 +29,23 @@ function errorFields(error: unknown) {
   return { error: String(error) };
 }
 
-export function logInfo(message: string, fields: LogFields = {}) {
+interface LogInfoOptions {
+  message: string;
+  fields?: LogFields;
+}
+
+export function logInfo(options: LogInfoOptions) {
+  const { message, fields = {} } = options;
   console.log(JSON.stringify({ level: "info", message, ...fields }));
 }
 
-export function logError(message: string, error: unknown, fields: LogFields = {}) {
+interface LogErrorOptions {
+  message: string;
+  error: unknown;
+  fields?: LogFields;
+}
+
+export function logError(options: LogErrorOptions) {
+  const { message, error, fields = {} } = options;
   console.error(JSON.stringify({ level: "error", message, ...fields, ...errorFields(error) }));
 }

@@ -60,7 +60,7 @@ export async function storeDocumentTree(options: StoreDocumentTreeOptions) {
   try {
     await files.put(key, new TextEncoder().encode(JSON.stringify(tree)), "application/json");
   } catch (error) {
-    logError("document tree put failed", error, { requestId, key });
+    logError({ message: "document tree put failed", error, fields: { requestId, key } });
   }
 }
 
@@ -97,7 +97,7 @@ export async function loadDocumentTree(options: LoadDocumentTreeOptions): Promis
       if (isTree(stored)) return stored;
     }
   } catch (error) {
-    logError("document tree read failed", error, { requestId, key });
+    logError({ message: "document tree read failed", error, fields: { requestId, key } });
   }
   const { tree } = await prepareDocument({ markdown, lessonId });
   if (persist) await storeDocumentTree({ files, lessonId, version, updateId, tree, requestId });

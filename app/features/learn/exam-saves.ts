@@ -57,7 +57,13 @@ export function createExamSaver(options: ExamSaverOptions) {
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let retryAt = 0;
 
-  function setFailed(position: number, isFailed: boolean) {
+  interface SetFailedOptions {
+    position: number;
+    isFailed: boolean;
+  }
+
+  function setFailed(options: SetFailedOptions) {
+    const { position, isFailed } = options;
     const others = failed.value.filter((item) => item !== position);
     failed.value = isFailed ? [...others, position] : others;
   }
@@ -88,7 +94,7 @@ export function createExamSaver(options: ExamSaverOptions) {
 
   async function sendLatest(position: number) {
     if (closed || !isUnsaved(position)) {
-      setFailed(position, false);
+      setFailed({ position, isFailed: false });
       return;
     }
     const json = latestJson.get(position) as string;
@@ -97,7 +103,7 @@ export function createExamSaver(options: ExamSaverOptions) {
     try {
       await send({ position, answer });
       savedJson.set(position, json);
-      setFailed(position, false);
+      setFailed({ position, isFailed: false });
     } catch (error) {
       if (isClosedError(error)) {
         if (!closed) {
@@ -106,7 +112,7 @@ export function createExamSaver(options: ExamSaverOptions) {
         }
         return;
       }
-      setFailed(position, true);
+      setFailed({ position, isFailed: true });
       scheduleRetry(isRateLimitError?.(error) ? rateLimitPauseMs : retryEveryMs);
     } finally {
       savingCount.value -= 1;

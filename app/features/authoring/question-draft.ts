@@ -53,8 +53,14 @@ export function draftFrom(question: QuestionInput): QuestionDraft {
   return draft;
 }
 
+interface ToQuestionInputOptions {
+  draft: QuestionDraft;
+  withExplanation: boolean;
+}
+
 /** The chosen type's fields only. Exam questions have no explanation, so it is sent as null. */
-export function toQuestionInput(draft: QuestionDraft, options: { withExplanation: boolean }): QuestionInput {
+export function toQuestionInput(input: ToQuestionInputOptions): QuestionInput {
+  const { draft, ...options } = input;
   const prompt = draft.prompt;
   const explanation = options.withExplanation && draft.explanation.trim() !== "" ? draft.explanation : null;
   switch (draft.type) {

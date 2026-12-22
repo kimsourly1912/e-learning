@@ -22,15 +22,21 @@ export type QuizDraft = Record<string, QuizDraftEntry | undefined>;
 /** A fresh form: nothing picked, and ordering items in the order the server sent them. */
 export function emptyQuizDraft(questions: readonly QuizQuestion[]): QuizDraft {
   const draft: QuizDraft = {};
-  for (const question of questions) draft[question.id] = draftFromAnswer(question, null);
+  for (const question of questions) draft[question.id] = draftFromAnswer({ question, answer: null });
   return draft;
+}
+
+interface DraftFromAnswerOptions {
+  question: LearnerQuestion;
+  answer: QuizAnswer | null;
 }
 
 /**
  * The form entry for an answer the server holds (an exam try's saved answer), or the fresh entry for none: nothing
  * picked, and an ordering list in the order the server sent it.
  */
-export function draftFromAnswer(question: LearnerQuestion, answer: QuizAnswer | null): QuizDraftEntry | undefined {
+export function draftFromAnswer(options: DraftFromAnswerOptions): QuizDraftEntry | undefined {
+  const { question, answer } = options;
   if (!answer || answer.type !== question.type) {
     return question.type === "ordering" ? { type: "ordering", itemIds: question.items.map((item) => item.id) } : undefined;
   }
@@ -49,8 +55,14 @@ export function draftFromAnswer(question: LearnerQuestion, answer: QuizAnswer | 
   }
 }
 
+interface ToAnswerOptions {
+  question: Pick<LearnerQuestion, "type">;
+  entry: QuizDraftEntry | undefined;
+}
+
 /** The answer to send for one question, or null for a blank. */
-export function toAnswer(question: Pick<LearnerQuestion, "type">, entry: QuizDraftEntry | undefined): QuizAnswer | null {
+export function toAnswer(options: ToAnswerOptions): QuizAnswer | null {
+  const { question, entry } = options;
   if (!entry || entry.type !== question.type) return null;
   switch (entry.type) {
     case "single":
@@ -71,12 +83,24 @@ export function toAnswer(question: Pick<LearnerQuestion, "type">, entry: QuizDra
   }
 }
 
+interface ToSubmitAnswersOptions {
+  questions: readonly QuizQuestion[];
+  draft: QuizDraft;
+}
+
 /** One entry per question, with the version it was read at, in quiz order. */
-export function toSubmitAnswers(questions: readonly QuizQuestion[], draft: QuizDraft): QuizSubmitInput["answers"] {
-  return questions.map((question) => ({ questionId: question.id, version: question.version, answer: toAnswer(question, draft[question.id]) }));
+export function toSubmitAnswers(options: ToSubmitAnswersOptions): QuizSubmitInput["answers"] {
+  const { questions, draft } = options;
+  return questions.map((question) => ({ questionId: question.id, version: question.version, answer: toAnswer({ question, entry: draft[question.id] }) }));
+}
+
+interface UnansweredCountOptions {
+  questions: readonly QuizQuestion[];
+  draft: QuizDraft;
 }
 
 /** Questions that would be sent blank. */
-export function unansweredCount(questions: readonly QuizQuestion[], draft: QuizDraft) {
-  return questions.filter((question) => toAnswer(question, draft[question.id]) === null).length;
+export function unansweredCount(options: UnansweredCountOptions) {
+  const { questions, draft } = options;
+  return questions.filter((question) => toAnswer({ question, entry: draft[question.id] }) === null).length;
 }

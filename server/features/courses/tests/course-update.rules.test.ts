@@ -50,8 +50,8 @@ describe("compareRows", () => {
   });
 
   it("a move or reorder isn't a content change", () => {
-    expect(changesContent(["sortOrder", "sectionId"], ["title", "documentBody"])).toBe(false);
-    expect(changesContent(["sortOrder", "title"], ["title", "documentBody"])).toBe(true);
+    expect(changesContent({ changedFields: ["sortOrder", "sectionId"], contentFields: ["title", "documentBody"] })).toBe(false);
+    expect(changesContent({ changedFields: ["sortOrder", "title"], contentFields: ["title", "documentBody"] })).toBe(true);
   });
 
   it("names the changed course details", () => {

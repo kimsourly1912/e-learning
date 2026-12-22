@@ -80,8 +80,8 @@ const CALLS: Record<string, (ids: Ids) => unknown> = {
   "lesson.exportDocument": (ids) => ({ id: ids.documentId }),
   "question.listForLesson": (ids) => ({ lessonId: ids.quizId }),
   "question.examPool": (ids) => ({ courseId: ids.courseId }),
-  "question.create": (ids) => ({ pool: "lesson", lessonId: ids.quizId, question: singleChoice(99) }),
-  "question.update": (ids) => ({ id: ids.questionId, expectedVersion: 1, question: singleChoice(98) }),
+  "question.create": (ids) => ({ pool: "lesson", lessonId: ids.quizId, question: singleChoice({ n: 99 }) }),
+  "question.update": (ids) => ({ id: ids.questionId, expectedVersion: 1, question: singleChoice({ n: 98 }) }),
   "question.remove": (ids) => ({ id: ids.questionId, expectedVersion: 1 }),
   "question.reorder": (ids) => ({ lessonId: ids.quizId, expectedVersion: 1, questionIds: [ids.questionId] }),
 };
@@ -108,7 +108,7 @@ beforeEach(async () => {
 /** The first author's course: a draft, or published with an open update. */
 async function victimCourse(state: "draft" | "live"): Promise<Ids> {
   const context = authorContext(db);
-  const course = await buildPublishableCourse(db);
+  const course = await buildPublishableCourse({ db });
   const { courseId, sectionId } = course;
   const withSection = await createSection({ ...context, input: { courseId, title: "Second" } });
   const quiz = await createLesson({ ...context, input: { type: "quiz", sectionId, title: "Quiz", durationSeconds: 60 } });
@@ -125,9 +125,16 @@ async function victimCourse(state: "draft" | "live"): Promise<Ids> {
   };
 }
 
+interface CallOptions {
+  name: string;
+  actor: Actor;
+  input: unknown;
+  files?: ReturnType<typeof createMemoryFileStore>;
+}
+
 /** Calls a procedure as the app does, files included. Returns the error's status and code, or 200. */
-async function call(name: string, options: { actor: Actor; input: unknown; files?: ReturnType<typeof createMemoryFileStore> }) {
-  const { actor, input, files = createMemoryFileStore() } = options;
+async function call(options: CallOptions) {
+  const { name, actor, input, files = createMemoryFileStore() } = options;
   const handler = createRpcHandler({ router, policies: POLICIES });
   const link = new RPCLink({
     url: "http://localhost/rpc",
@@ -164,7 +171,7 @@ describe("another author's course", () => {
     const before = await everything();
     const files = createMemoryFileStore();
     for (const [name, input] of Object.entries(CALLS)) {
-      const result = await call(name, { actor: OTHER, input: input(ids), files });
+      const result = await call({ name, actor: OTHER, input: input(ids), files });
       expect([name, result.status]).toEqual([name, 404]);
       expect(result.code, name).toMatch(/^(COURSE|SECTION|LESSON|QUESTION)_NOT_FOUND$/);
     }
@@ -177,20 +184,24 @@ describe("another author's course", () => {
     const missing = Object.fromEntries(Object.keys(ids).map((key) => [key, crypto.randomUUID()]));
     const unknown = { ...missing, version: ids.version, liveVersion: ids.liveVersion } as unknown as Ids;
     for (const [name, input] of Object.entries(CALLS)) {
-      expect([name, await call(name, { actor: OTHER, input: input(ids) })]).toEqual([name, await call(name, { actor: OTHER, input: input(unknown) })]);
+      expect([name, await call({ name, actor: OTHER, input: input(ids) })]).toEqual([name, await call({
+        name,
+        actor: OTHER,
+        input: input(unknown),
+      })]);
     }
   });
 
   it("never answers the owner 404 to the same calls", async () => {
     const reads = ["course.get", "courseUpdate.get", "courseUpdate.review", "lesson.get", "question.listForLesson", "question.examPool", "lesson.exportDocument", "lesson.previewDocument"];
     const ids = await victimCourse("live");
-    for (const name of reads) expect([name, (await call(name, { actor: OWNER, input: CALLS[name]!(ids) })).status]).toEqual([name, 200]);
+    for (const name of reads) expect([name, (await call({ name, actor: OWNER, input: CALLS[name]!(ids) })).status]).toEqual([name, 200]);
     // Writes change versions and remove things, so they run on the open update from the least to the most destructive;
     // a stale version or a wrong state (409) still proves that the owner's id was found.
     const writes = Object.keys(CALLS).filter((name) => !reads.includes(name) && !/remove|delete|discard|publish|replace/i.test(name));
     const last = Object.keys(CALLS).filter((name) => !reads.includes(name) && !writes.includes(name));
     for (const name of [...writes, ...last.filter((item) => !/\.(remove|delete|discard)$|replace|courseUpdate/.test(item))]) {
-      expect([name, (await call(name, { actor: OWNER, input: CALLS[name]!(ids) })).status]).not.toEqual([name, 404]);
+      expect([name, (await call({ name, actor: OWNER, input: CALLS[name]!(ids) })).status]).not.toEqual([name, 404]);
     }
   });
 
@@ -199,12 +210,20 @@ describe("another author's course", () => {
     const mine = { ...authorContext(db), actorId: "author-2" };
     const course = await buildOwn(mine);
     const before = await everything();
-    expect(await call("lesson.move", { actor: OTHER, input: { id: course.quizId, expectedVersion: 1, sectionId: ids.sectionId } })).toMatchObject({ status: 404 });
-    expect((await call("question.update", {
-      actor: OTHER, input: { id: course.examQuestionId, expectedVersion: 1, question: singleChoice(5), sectionId: ids.sectionId },
+    expect(await call({
+      name: "lesson.move",
+      actor: OTHER,
+      input: { id: course.quizId, expectedVersion: 1, sectionId: ids.sectionId },
+    })).toMatchObject({ status: 404 });
+    expect((await call({
+      name: "question.update",
+      actor: OTHER,
+      input: { id: course.examQuestionId, expectedVersion: 1, question: singleChoice({ n: 5 }), sectionId: ids.sectionId },
     })).status).toBe(404);
-    expect((await call("section.arrange", {
-      actor: OTHER, input: { courseId: course.courseId, expectedVersion: course.version, sections: [{ id: course.sectionId, lessonIds: [ids.documentId, course.quizId] }] },
+    expect((await call({
+      name: "section.arrange",
+      actor: OTHER,
+      input: { courseId: course.courseId, expectedVersion: course.version, sections: [{ id: course.sectionId, lessonIds: [ids.documentId, course.quizId] }] },
     })).status).toBeGreaterThanOrEqual(400);
     expect(await everything()).toEqual(before);
   });
@@ -221,7 +240,7 @@ async function buildOwn(context: ReturnType<typeof authorContext>) {
   const { sections } = await createSection({ ...context, input: { courseId: course.id, title: "Mine" } });
   const sectionId = sections[0]!.id;
   const quiz = await createLesson({ ...context, input: { type: "quiz", sectionId, title: "Quiz", durationSeconds: 60 } });
-  const examQuestion = await createQuestion({ ...context, input: { pool: "exam", sectionId, question: singleChoice(4) } });
+  const examQuestion = await createQuestion({ ...context, input: { pool: "exam", sectionId, question: singleChoice({ n: 4 }) } });
   const { version } = await getCourseView({ ...context, id: course.id });
   return { courseId: course.id, sectionId, quizId: quiz.id, examQuestionId: examQuestion.id, version };
 }

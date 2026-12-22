@@ -35,7 +35,7 @@ export function createOutboxSenders(options: CreateSendersOptions): OutboxSender
   async function email(payload: EmailPayload) {
     if (dev) {
       // Dev only: print the mail so links can be clicked locally. Never in staging or production.
-      logInfo("dev email", { to: payload.to, subject: payload.subject, text: payload.text });
+      logInfo({ message: "dev email", fields: { to: payload.to, subject: payload.subject, text: payload.text } });
       return;
     }
     const binding = getBinding<SendEmailBinding>("EMAIL");

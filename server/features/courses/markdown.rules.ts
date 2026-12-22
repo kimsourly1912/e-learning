@@ -34,7 +34,13 @@ interface WalkState {
   problems: Map<string, DocumentProblem>;
 }
 
-function report(state: WalkState, problem: DocumentProblem) {
+interface ReportOptions {
+  state: WalkState;
+  problem: DocumentProblem;
+}
+
+function report(options: ReportOptions) {
+  const { state, problem } = options;
   state.problems.set(`${problem.code}|${problem.element}|${problem.detail ?? ""}`, problem);
 }
 
@@ -97,17 +103,17 @@ const SERVER_RULES: Record<string, ServerRule> = {
         if (isRelativeImagePath(value)) {
           const uploaded = packageImage?.(value as string);
           // The address must still be one of this lesson's own uploads, like any saved image.
-          return uploaded && lessonId !== null && isOwnLessonImage(uploaded, lessonId) ? { keep: uploaded } : "IMAGE_NOT_UPLOADED";
+          return uploaded && lessonId !== null && isOwnLessonImage({ src: uploaded, lessonId }) ? { keep: uploaded } : "IMAGE_NOT_UPLOADED";
         }
         // No lesson (the public format check): any lesson upload's shape passes; the save checks the lesson again.
-        if (lessonId === null) return catalogCheck(context.tag, "src")(value, context);
-        return isOwnLessonImage(value, lessonId) ? { keep: value } : "IMAGE_NOT_ALLOWED";
+        if (lessonId === null) return catalogCheck({ tag: context.tag, key: "src" })(value, context);
+        return isOwnLessonImage({ src: value, lessonId }) ? { keep: value } : "IMAGE_NOT_ALLOWED";
       },
       alt: (value, context) => {
         if (typeof value === "string" && value.trim() === "") return "IMAGE_ALT_MISSING";
         // The editor's Insert image fills this in and selects it: saved unchanged, a screen reader would read it out.
         if (value === IMAGE_ALT_PLACEHOLDER) return "IMAGE_ALT_PLACEHOLDER";
-        return catalogCheck(context.tag, "alt")(value, context);
+        return catalogCheck({ tag: context.tag, key: "alt" })(value, context);
       },
     },
   },
@@ -145,8 +151,14 @@ function isRelativeImagePath(value: unknown) {
 /** The tags the server has a rule for (a test compares them with the catalog). */
 export const SERVER_RULE_TAGS: readonly string[] = Object.keys(SERVER_RULES);
 
+interface CatalogCheckOptions {
+  tag: string;
+  key: string;
+}
+
 /** The catalog's check for one prop: its Valibot rule, and the problem a failing value gives. */
-function catalogCheck(tag: string, key: string): PropRule {
+function catalogCheck(options: CatalogCheckOptions): PropRule {
+  const { tag, key } = options;
   const prop = DOCUMENT_ELEMENTS.get(tag)?.props?.[key];
   if (!prop) throw new Error(`No catalog prop ${tag}.${key}`);
   const invalid = prop.invalid ?? "ATTRIBUTE_INVALID";
@@ -168,7 +180,7 @@ const RULES: Record<string, ElementRule> = Object.fromEntries(
   [...DOCUMENT_ELEMENTS].map(([tag, element]) => {
     const server = SERVER_RULES[tag] ?? {};
     const props: Record<string, PropRule> = {};
-    for (const key of Object.keys(element.props ?? {})) props[key] = server.props?.[key] ?? catalogCheck(tag, key);
+    for (const key of Object.keys(element.props ?? {})) props[key] = server.props?.[key] ?? catalogCheck({ tag, key });
     const rule: ElementRule = {
       element,
       props,
@@ -195,7 +207,15 @@ function checkbox(raw: Props): ElementNode {
   return ["input", props];
 }
 
-function cleanProps(tag: string, rule: ElementRule, raw: Props, state: WalkState) {
+interface CleanPropsOptions {
+  tag: string;
+  rule: ElementRule;
+  raw: Props;
+  state: WalkState;
+}
+
+function cleanProps(options: CleanPropsOptions) {
+  const { tag, rule, raw, state } = options;
   const props: Props = {};
   const context: PropContext = { tag, raw, state };
   for (const [key, value] of Object.entries(raw)) {
@@ -204,28 +224,42 @@ function cleanProps(tag: string, rule: ElementRule, raw: Props, state: WalkState
     if (generated?.(value, context)) continue;
     const check = Object.hasOwn(rule.props, key) ? rule.props[key] : undefined;
     if (!check) {
-      report(state, { code: "ATTRIBUTE_NOT_ALLOWED", element: tag, detail: key });
+      report({ state, problem: { code: "ATTRIBUTE_NOT_ALLOWED", element: tag, detail: key } });
       continue;
     }
     const result = check(value, context);
     if (result === "skip") continue;
     if (typeof result === "string") {
-      report(state, { code: result, element: tag, detail: result === "ATTRIBUTE_INVALID" ? `${key}: ${shown(value)}` : shown(value) });
+      report({
+        state,
+        problem: { code: result, element: tag, detail: result === "ATTRIBUTE_INVALID" ? `${key}: ${shown(value)}` : shown(value) },
+      });
       continue;
     }
     props[key] = result.keep;
   }
   for (const key of rule.element.required ?? []) {
-    if (raw[key] === undefined) report(state, { code: key === "alt" ? "IMAGE_ALT_MISSING" : "ATTRIBUTE_MISSING", element: tag, detail: key });
+    if (raw[key] === undefined) report({
+      state,
+      problem: { code: key === "alt" ? "IMAGE_ALT_MISSING" : "ATTRIBUTE_MISSING", element: tag, detail: key },
+    });
   }
   return props;
+}
+
+interface CodeBlockOptions {
+  props: Props;
+  raw: Props;
+  children: readonly ComarkNode[];
+  state: WalkState;
 }
 
 /**
  * A fenced code block: `pre` holding one `code` element with the code as text. Comark puts `class="language-x"` on
  * that `code` for the block's language; nothing else is allowed on it. The rebuilt block keeps the code text only.
  */
-function codeBlock(props: Props, raw: Props, children: readonly ComarkNode[], state: WalkState): ElementNode {
+function codeBlock(options: CodeBlockOptions): ElementNode {
+  const { props, raw, children, state } = options;
   const [code, ...rest] = children;
   const text: string[] = [];
   if (Array.isArray(code) && code[0] === "code" && rest.length === 0) {
@@ -233,61 +267,72 @@ function codeBlock(props: Props, raw: Props, children: readonly ComarkNode[], st
     const language = typeof raw.language === "string" ? raw.language : undefined;
     for (const [key, value] of Object.entries(codeProps)) {
       if (key === "$" || (key === "class" && language !== undefined && value === `language-${language}`)) continue;
-      report(state, { code: "ATTRIBUTE_NOT_ALLOWED", element: "code", detail: key });
+      report({ state, problem: { code: "ATTRIBUTE_NOT_ALLOWED", element: "code", detail: key } });
     }
     for (const child of codeChildren) {
       count(state);
       if (typeof child === "string") text.push(child);
-      else report(state, { code: "ELEMENT_NOT_ALLOWED", element: String(child[0]), detail: "in pre" });
+      else report({ state, problem: { code: "ELEMENT_NOT_ALLOWED", element: String(child[0]), detail: "in pre" } });
     }
   } else {
-    report(state, { code: "ELEMENT_NOT_ALLOWED", element: "pre", detail: "content" });
+    report({ state, problem: { code: "ELEMENT_NOT_ALLOWED", element: "pre", detail: "content" } });
   }
   const codeProps: Props = typeof props.language === "string" ? { class: `language-${props.language}` } : {};
   return ["pre", props, ["code", codeProps, text.join("")]];
 }
 
-function walk(nodes: readonly ComarkNode[], parent: string, depth: number, state: WalkState): ComarkNode[] {
+interface WalkOptions {
+  nodes: readonly ComarkNode[];
+  parent: string;
+  depth: number;
+  state: WalkState;
+}
+
+function walk(options: WalkOptions): ComarkNode[] {
+  const { nodes, parent, depth, state } = options;
   if (depth > DOCUMENT_LIMITS.maxDepth) throw documentTooLargeError();
   const parentRule = RULES[parent];
   const out: ComarkNode[] = [];
   for (const node of nodes) {
     count(state);
     if (typeof node === "string") {
-      if (parentRule?.element.noChildren || (parentRule?.element.noText && node.trim() !== "")) report(state, { code: "ELEMENT_NOT_ALLOWED", element: parent, detail: "content" });
+      if (parentRule?.element.noChildren || (parentRule?.element.noText && node.trim() !== "")) report({
+        state,
+        problem: { code: "ELEMENT_NOT_ALLOWED", element: parent, detail: "content" },
+      });
       else out.push(node);
       continue;
     }
     const [tag, raw, ...children] = node;
     if (tag === null) {
-      report(state, { code: "ELEMENT_NOT_ALLOWED", element: "comment" });
+      report({ state, problem: { code: "ELEMENT_NOT_ALLOWED", element: "comment" } });
       continue;
     }
     if (HEADING_LEVELS_REFUSED.has(tag)) {
-      report(state, { code: "HEADING_LEVEL_NOT_ALLOWED", element: tag });
+      report({ state, problem: { code: "HEADING_LEVEL_NOT_ALLOWED", element: tag } });
       continue;
     }
     const rule = Object.hasOwn(RULES, tag) ? RULES[tag] : undefined;
     const placed = (!parentRule?.children || parentRule.children.has(tag)) && !parentRule?.element.noChildren && (!rule?.parents || rule.parents.has(parent));
     if (!rule || !placed) {
-      report(state, { code: "ELEMENT_NOT_ALLOWED", element: tag, detail: rule ? `in ${parent}` : undefined });
+      report({ state, problem: { code: "ELEMENT_NOT_ALLOWED", element: tag, detail: rule ? `in ${parent}` : undefined } });
       continue;
     }
     if (tag === "input") {
       out.push(checkbox(raw));
       continue;
     }
-    const props = cleanProps(tag, rule, raw, state);
+    const props = cleanProps({ tag, rule, raw, state });
     if (tag === "img" && (props.src === undefined || props.alt === undefined)) continue;
     if (tag === "a" && props.href === undefined) {
-      out.push(...walk(children, parent, depth + 1, state));
+      out.push(...walk({ nodes: children, parent, depth: depth + 1, state }));
       continue;
     }
     if (tag === "pre") {
-      out.push(codeBlock(props, raw, children, state));
+      out.push(codeBlock({ props, raw, children, state }));
       continue;
     }
-    const cleanChildren = walk(children, tag, depth + 1, state);
+    const cleanChildren = walk({ nodes: children, parent: tag, depth: depth + 1, state });
     out.push([rule.rename ?? tag, props, ...cleanChildren]);
   }
   return out;
@@ -320,8 +365,11 @@ async function check(options: { markdown: string; lessonId: string | null; packa
   const tree = await parseDocumentMarkdown(markdown);
   const state: WalkState = { lessonId, packageImage, nodes: 0, problems: new Map() };
   // A lesson file pasted or sent whole: its front matter would be stored as a divider and a heading (M18).
-  if (startsWithLessonFrontMatter(markdown)) report(state, { code: "FRONT_MATTER_IN_BODY", element: "front-matter" });
-  const nodes = walk(tree.nodes, "root", 1, state);
+  if (startsWithLessonFrontMatter(markdown)) report({
+    state,
+    problem: { code: "FRONT_MATTER_IN_BODY", element: "front-matter" },
+  });
+  const nodes = walk({ nodes: tree.nodes, parent: "root", depth: 1, state });
   const canonical = await writeDocumentMarkdown(nodes);
   // The stored form is what the table CHECK measures: escaping (`[` to `\[`) can push a body under the limit over it.
   if (canonical.length > DOCUMENT_LIMITS.maxLength) throw documentTooLargeError();

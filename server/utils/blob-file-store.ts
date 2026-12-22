@@ -5,9 +5,10 @@ import type { FileListOptions, FileStore } from "./file-store";
 // Only Worker entry points import this file; tests use createMemoryFileStore.
 
 export function createBlobFileStore(): FileStore {
-  async function put(key: string, body: Uint8Array, contentType: string) {
+  // An arrow: its shape comes from the FileStore interface, not from this function.
+  const put: FileStore["put"] = async (key, body, contentType) => {
     await blob.put(key, body, { contentType });
-  }
+  };
 
   async function get(key: string) {
     return blob.get(key);

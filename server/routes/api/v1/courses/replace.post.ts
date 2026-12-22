@@ -27,5 +27,5 @@ export default defineEventHandler(async (event) => {
     headers: request.headers,
     body: request.body,
   });
-  return sendCourseApiResponse(event, response);
+  return sendCourseApiResponse({ event, response });
 });

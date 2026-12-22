@@ -13,7 +13,14 @@ const PDF: FileKind = { extension: "pdf", contentType: "application/pdf" };
 
 const KINDS_BY_EXTENSION: Record<string, FileKind> = { png: PNG, jpg: JPEG, webp: WEBP, pdf: PDF };
 
-function startsWith(bytes: Uint8Array, prefix: readonly number[], offset = 0) {
+interface StartsWithOptions {
+  bytes: Uint8Array;
+  prefix: readonly number[];
+  offset?: number;
+}
+
+function startsWith(options: StartsWithOptions) {
+  const { bytes, prefix, offset = 0 } = options;
   return prefix.every((byte, index) => bytes[offset + index] === byte);
 }
 
@@ -21,15 +28,15 @@ const ascii = (text: string) => [...text].map((char) => char.charCodeAt(0));
 
 /** PNG, JPEG or WebP by signature; null for anything else (SVG is never allowed: it can carry scripts). */
 export function sniffImage(bytes: Uint8Array): FileKind | null {
-  if (startsWith(bytes, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])) return PNG;
-  if (startsWith(bytes, [0xFF, 0xD8, 0xFF])) return JPEG;
-  if (startsWith(bytes, ascii("RIFF")) && startsWith(bytes, ascii("WEBP"), 8)) return WEBP;
+  if (startsWith({ bytes, prefix: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] })) return PNG;
+  if (startsWith({ bytes, prefix: [0xFF, 0xD8, 0xFF] })) return JPEG;
+  if (startsWith({ bytes, prefix: ascii("RIFF") }) && startsWith({ bytes, prefix: ascii("WEBP"), offset: 8 })) return WEBP;
   return null;
 }
 
 /** A PDF starts with "%PDF-". */
 export function sniffPdf(bytes: Uint8Array): FileKind | null {
-  return startsWith(bytes, ascii("%PDF-")) ? PDF : null;
+  return startsWith({ bytes, prefix: ascii("%PDF-") }) ? PDF : null;
 }
 
 // Keys: <folder>/<owner id>/<file id>.<ext>. The owner id lets a read check the file belongs to that row.
@@ -99,11 +106,18 @@ export interface FileOwnerRows {
   lessons: Map<string, { pdfKeys: string[]; imageKeys: string[] }>;
 }
 
+interface IsFileKeySavedOptions {
+  key: string;
+  parsed: ParsedFileKey;
+  owners: FileOwnerRows;
+}
+
 /**
  * True when a saved row points at the key: a cover of the course, a PDF of the lesson or an image in its saved text,
  * live or in an open update (M23: an update's files are kept until it is published or discarded).
  */
-export function isFileKeySaved(key: string, parsed: ParsedFileKey, owners: FileOwnerRows) {
+export function isFileKeySaved(options: IsFileKeySavedOptions) {
+  const { key, parsed, owners } = options;
   if (parsed.folder === "cover") return owners.covers.get(parsed.ownerId)?.includes(key) ?? false;
   const lesson = owners.lessons.get(parsed.ownerId);
   if (!lesson) return false;

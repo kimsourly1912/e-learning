@@ -124,11 +124,25 @@ function run(work: (current: CourseView) => Promise<CourseView>) {
   return task;
 }
 
-function sectionVersion(current: CourseView, id: string, fallback: number) {
+interface SectionVersionOptions {
+  current: CourseView;
+  id: string;
+  fallback: number;
+}
+
+function sectionVersion(options: SectionVersionOptions) {
+  const { current, id, fallback } = options;
   return current.sections.find((section) => section.id === id)?.version ?? fallback;
 }
 
-function lessonVersion(current: CourseView, id: string, fallback: number) {
+interface LessonVersionOptions {
+  current: CourseView;
+  id: string;
+  fallback: number;
+}
+
+function lessonVersion(options: LessonVersionOptions) {
+  const { current, id, fallback } = options;
   return current.sections.flatMap((section) => section.lessons).find((lesson) => lesson.id === id)?.version ?? fallback;
 }
 
@@ -143,7 +157,11 @@ async function saveRename(event: FormSubmitEvent<SectionFormData>) {
   if (!renaming.value) return;
   const { id, version } = renaming.value;
   const title = event.data.title;
-  if (await run((current) => useRpc().section.update({ id, expectedVersion: sectionVersion(current, id, version), title }))) {
+  if (await run((current) => useRpc().section.update({ id, expectedVersion: sectionVersion({
+    current,
+    id,
+    fallback: version,
+  }), title }))) {
     renaming.value = null;
   }
 }
@@ -158,7 +176,7 @@ async function removeSection(section: SectionView) {
   });
   if (!confirmedRemove) return;
   const { id, version } = section;
-  await run((current) => useRpc().section.remove({ id, expectedVersion: sectionVersion(current, id, version) }));
+  await run((current) => useRpc().section.remove({ id, expectedVersion: sectionVersion({ current, id, fallback: version }) }));
 }
 
 async function removeLesson(lesson: { id: string; title: string; version: number }) {
@@ -169,7 +187,7 @@ async function removeLesson(lesson: { id: string; title: string; version: number
   });
   if (!confirmedRemove) return;
   const { id, version } = lesson;
-  await run((current) => useRpc().lesson.remove({ id, expectedVersion: lessonVersion(current, id, version) }));
+  await run((current) => useRpc().lesson.remove({ id, expectedVersion: lessonVersion({ current, id, fallback: version }) }));
 }
 
 async function startAdding(sectionId: string) {

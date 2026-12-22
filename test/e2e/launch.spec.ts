@@ -37,21 +37,34 @@ function stubGoogleConsent() {
   };
 }
 
-async function expectNoAds(page: Page, label: string) {
+interface ExpectNoAdsOptions {
+  page: Page;
+  label: string;
+}
+
+async function expectNoAds(options: ExpectNoAdsOptions) {
+  const { page, label } = options;
   await expect(page.locator("script[src*=googlesyndication], ins.adsbygoogle, [data-testid=ad-unit]"), label).toHaveCount(0);
   await expect(page.getByTestId("consent-settings"), label).toHaveCount(0);
   expect(await page.evaluate(() => "adsbygoogle" in window), label).toBe(false);
 }
 
+interface PublishLaunchCourseOptions {
+  page: Page;
+  goto: (url: string, options: { waitUntil: "hydration" }) => Promise<unknown>;
+  suffix: string;
+}
+
 /** A published course: one document, one one-question quiz, and 20 exam questions at 10 per try. */
-async function publishLaunchCourse(page: Page, goto: (url: string, options: { waitUntil: "hydration" }) => Promise<unknown>, suffix: string) {
+async function publishLaunchCourse(options: PublishLaunchCourseOptions) {
+  const { page, goto, suffix } = options;
   const email = `launch-author-${suffix}@example.com`;
   const password = "author password long enough";
-  await seedAuthor(email, password);
+  await seedAuthor({ email, password });
   await goto("/sign-in?returnTo=/author", { waitUntil: "hydration" });
-  await signIn(page, email, password);
+  await signIn({ page, email, password });
   await page.waitForURL((url) => url.pathname === "/author");
-  const rpc = rpcAs(page, HOST);
+  const rpc = rpcAs({ page, origin: HOST });
 
   const category = await rpc.category.create({ name: `Launch ${suffix}`, slug: `launch-${suffix}` });
   const title = `Launch course ${suffix}`;
@@ -81,7 +94,7 @@ async function publishLaunchCourse(page: Page, goto: (url: string, options: { wa
 test("ad pages load AdSense with the response's nonce, and a move to a lesson or another page leaves no ad script behind", async ({ page, goto, browser }) => {
   test.setTimeout(120_000);
   const suffix = `a${Date.now().toString(36)}`;
-  const course = await publishLaunchCourse(page, goto, suffix);
+  const course = await publishLaunchCourse({ page, goto, suffix });
 
   const visitorContext = await browser.newContext();
   const visitor = await visitorContext.newPage();
@@ -151,7 +164,7 @@ test("ad pages load AdSense with the response's nonce, and a move to a lesson or
   expect(lessonCsp).not.toContain("nonce-");
   await expect(visitor.getByTestId(`outline-lesson-${course.readingId}`)).toBeVisible();
   expect(await visitor.evaluate(() => "marker" in window)).toBe(false);
-  await expectNoAds(visitor, "quiz after a reading");
+  await expectNoAds({ page: visitor, label: "quiz after a reading" });
 
   // Back to the catalog, then the header link to the leaderboard (not an ad page): each a full page load with its own
   // CSP, so no ad script follows the visitor out. The legal pages keep the strict CSP too (the test below).
@@ -163,7 +176,7 @@ test("ad pages load AdSense with the response's nonce, and a move to a lesson or
   await visitor.getByRole("link", { name: "Leaderboard", exact: true }).first().click();
   expect((await leaderboardDocument).headers()["content-security-policy"]).not.toContain("nonce-");
   await expect(visitor.getByRole("heading", { name: "Leaderboard", level: 1 })).toBeVisible();
-  await expectNoAds(visitor, "leaderboard after the catalog");
+  await expectNoAds({ page: visitor, label: "leaderboard after the catalog" });
 
   expect(withoutBlockedRequests(problems)).toEqual([]);
   await visitorContext.close();
@@ -219,7 +232,7 @@ test("the privacy policy and the terms render with the strict CSP, no errors", a
     // Until the owner has written the text, the page says so; once written, it shows that text and no notes.
     await expect(page.getByTestId("legal-placeholder").or(page.getByTestId("legal-text")), path).toBeVisible();
     await expect(page.getByText("PLACEHOLDER"), path).toHaveCount(0);
-    await expectNoAds(page, path);
+    await expectNoAds({ page, label: path });
   }
   expect(googleRequests).toEqual([]);
   expect(problems).toEqual([]);
@@ -228,7 +241,7 @@ test("the privacy policy and the terms render with the strict CSP, no errors", a
 test("done when: sign up, study, pass a quiz, pass the exam and open the verify link; no ad on a quiz, the exam, verify, legal or settings page", async ({ page, goto, browser }) => {
   test.setTimeout(240_000);
   const suffix = `f${Date.now().toString(36)}`;
-  const course = await publishLaunchCourse(page, goto, suffix);
+  const course = await publishLaunchCourse({ page, goto, suffix });
 
   const learnerContext = await browser.newContext();
   const learner = await learnerContext.newPage();
@@ -250,14 +263,14 @@ test("done when: sign up, study, pass a quiz, pass the exam and open the verify 
     // Signing up also signs in, and /sign-in opens for a visitor only (decision 0060).
     await learnerContext.clearCookies();
   } else {
-    await seedLearner(email, password);
+    await seedLearner({ email, password });
   }
 
   // The visitor signs in from the reading and comes back to it. The reading is a public page with an ad box (M16); the
   // quiz, exam and the rest below carry none.
   const lessonPath = publicLessonPath({ courseId: course.courseId, lessonId: course.readingId });
   await learner.goto(`${HOST}/sign-in?returnTo=${encodeURIComponent(lessonPath)}`);
-  await signIn(learner, email, password);
+  await signIn({ page: learner, email, password });
   await learner.waitForURL((url) => url.pathname === lessonPath);
 
   // Study: the reading, then the quiz.
@@ -271,7 +284,7 @@ test("done when: sign up, study, pass a quiz, pass the exam and open the verify 
   await learner.getByTestId("quiz-question-1").getByRole("radio", { name: "False" }).click();
   await learner.getByTestId("quiz-submit").click();
   await expect(learner.getByTestId("quiz-score")).toContainText("Passed: 100%");
-  await expectNoAds(learner, "quiz lesson");
+  await expectNoAds({ page: learner, label: "quiz lesson" });
   await expect(learner.getByTestId("course-percent")).toContainText("2 of 2 done · 100%");
 
   // The exam: name, start, answer every question right, submit.
@@ -281,8 +294,8 @@ test("done when: sign up, study, pass a quiz, pass the exam and open the verify 
   await learner.getByTestId("certificate-name-save").click();
   await expect(learner.getByTestId("exam-certificate-name")).toContainText("Launch Learner");
   await learner.getByTestId("exam-start").click();
-  await answerAll(learner, () => true);
-  await expectNoAds(learner, "exam");
+  await answerAll({ page: learner, right: () => true });
+  await expectNoAds({ page: learner, label: "exam" });
   await learner.getByTestId("exam-submit").click();
   await expect(learner.getByTestId("exam-certificate")).toContainText("Launch Learner");
   const certificateId = (await learner.getByTestId("exam-certificate").locator(".font-mono").innerText()).trim();
@@ -291,13 +304,13 @@ test("done when: sign up, study, pass a quiz, pass the exam and open the verify 
   await learner.goto(`${HOST}/verify/${certificateId}`);
   await expect(learner.getByTestId("verify-status")).toHaveText("Valid");
   await expect(learner.getByTestId("verify-name")).toHaveText("Launch Learner");
-  await expectNoAds(learner, "verify");
+  await expectNoAds({ page: learner, label: "verify" });
 
   // Settings (signed in), and the legal pages while signed in.
   for (const path of ["/settings", "/privacy", "/terms", "/my-learning"]) {
     await learner.goto(`${HOST}${path}`);
     await expect(learner.locator("main, body").first(), path).toBeVisible();
-    await expectNoAds(learner, path);
+    await expectNoAds({ page: learner, label: path });
   }
 
   // No page but the reading asked for an ad: not the quiz, exam, verify, settings, legal or My learning page.

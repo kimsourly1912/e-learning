@@ -35,8 +35,15 @@ export function arrangeSections(board: readonly BoardSection[]) {
   return board.map((section) => ({ id: section.id, lessonIds: section.lessons.map((lesson) => lesson.id) }));
 }
 
+interface StepSectionOptions {
+  board: BoardSection[];
+  index: number;
+  offset: -1 | 1;
+}
+
 /** Moves a section one place up (-1) or down (1). Returns its new index, or null at the end of the list. */
-export function stepSection(board: BoardSection[], index: number, offset: -1 | 1) {
+export function stepSection(options: StepSectionOptions) {
+  const { board, index, offset } = options;
   const to = index + offset;
   const [section] = board.splice(index, 1);
   if (!section) return null;
@@ -48,11 +55,19 @@ export function stepSection(board: BoardSection[], index: number, offset: -1 | 1
   return to;
 }
 
+interface StepLessonOptions {
+  board: BoardSection[];
+  sectionIndex: number;
+  lessonIndex: number;
+  offset: -1 | 1;
+}
+
 /**
  * Moves a lesson one place up (-1) or down (1). Past the top or bottom of its section it goes to the end of the
  * section above or the start of the section below. Returns where it went, or null at the very start or end.
  */
-export function stepLesson(board: BoardSection[], sectionIndex: number, lessonIndex: number, offset: -1 | 1) {
+export function stepLesson(options: StepLessonOptions) {
+  const { board, sectionIndex, lessonIndex, offset } = options;
   const from = board[sectionIndex];
   const lesson = from?.lessons[lessonIndex];
   if (!from || !lesson) return null;

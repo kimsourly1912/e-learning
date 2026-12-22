@@ -73,7 +73,7 @@ describe("lesson.searchPhotos", () => {
 
 describe("plainLine", () => {
   it("keeps names and drops what Markdown reads", () => {
-    expect(plainLine("  José O'Neil *b* `c` <d> \\ \"e\"  ", 100)).toBe("José O'Neil b c d e");
-    expect(plainLine("ab cd", 3)).toBe("ab");
+    expect(plainLine({ text: "  José O'Neil *b* `c` <d> \\ \"e\"  ", max: 100 })).toBe("José O'Neil b c d e");
+    expect(plainLine({ text: "ab cd", max: 3 })).toBe("ab");
   });
 });

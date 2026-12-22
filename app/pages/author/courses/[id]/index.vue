@@ -203,12 +203,18 @@ function fillForm(view: CourseView) {
   formSnapshot.value = JSON.stringify(form);
 }
 
+interface ApplyCourseOptions {
+  next: CourseView;
+  ownVersionBump: boolean;
+}
+
 /**
  * Takes a fresh course from any change. If the change was guarded by the version this tab held (a reorder or a
  * cover), the new version came from this tab, so the details form may adopt it. Otherwise an untouched form is
  * refilled, and an edited one keeps its version so a stale save still gets 409.
  */
-function applyCourse(next: CourseView, ownVersionBump: boolean) {
+function applyCourse(options: ApplyCourseOptions) {
+  const { next, ownVersionBump } = options;
   const previous = course.value;
   if (ownVersionBump && previous && formVersion.value === previous.version) formVersion.value = next.version;
   else if (!dirty.value) fillForm(next);
@@ -248,7 +254,7 @@ async function startUpdate() {
 /** After a 409: show the latest course, and keep unsaved edits in the form (they are only dropped on request). */
 async function showLatestAfterConflict() {
   try {
-    applyCourse(await useRpc().course.get({ id: courseId }), false);
+    applyCourse({ next: await useRpc().course.get({ id: courseId }), ownVersionBump: false });
     conflict.value = dirty.value;
   } catch (error) {
     await report(error);
@@ -331,7 +337,7 @@ async function setExamEnabled(enabled: boolean) {
       categoryId: current.categoryId,
       examEnabled: enabled,
     });
-    applyCourse(view, true);
+    applyCourse({ next: view, ownVersionBump: true });
     toast.add({ title: enabled ? "Final exam turned on" : "Final exam turned off" });
   } catch (error) {
     if (rpcErrorCode(error) === "EXAM_POOL_TOO_SMALL") {
@@ -349,7 +355,10 @@ async function uploadCover(file: File) {
   if (!course.value || uploading.value) return;
   savingCover.value = "upload";
   try {
-    applyCourse(await useRpc().course.uploadCover({ id: courseId, expectedVersion: course.value.version, file }), true);
+    applyCourse({
+      next: await useRpc().course.uploadCover({ id: courseId, expectedVersion: course.value.version, file }),
+      ownVersionBump: true,
+    });
     toast.add({ title: "Cover image saved" });
   } catch (error) {
     const code = await report(error);
@@ -372,7 +381,10 @@ async function removeCover() {
   if (!confirmed || !course.value || uploading.value) return;
   savingCover.value = "remove";
   try {
-    applyCourse(await useRpc().course.removeCover({ id: courseId, expectedVersion: course.value.version }), true);
+    applyCourse({
+      next: await useRpc().course.removeCover({ id: courseId, expectedVersion: course.value.version }),
+      ownVersionBump: true,
+    });
     toast.add({ title: "Cover image removed" });
   } catch (error) {
     const code = await report(error);
@@ -400,7 +412,7 @@ async function changeStatus(to: "published" | "unpublished") {
     // The published course's own version, not the update's.
     const input = { id: courseId, expectedVersion: course.value.liveVersion };
     const view = to === "published" ? await useRpc().course.publish(input) : await useRpc().course.unpublish(input);
-    applyCourse(view, true);
+    applyCourse({ next: view, ownVersionBump: true });
     reviewing.value = false;
     toast.add({ title: to === "published" ? "Course published" : "Course unpublished" });
   } catch (error) {
@@ -482,7 +494,7 @@ async function askReplace() {
 async function onReplaced(result: CourseReplaceFromFileOutput) {
   try {
     const view = await useRpc().course.get({ id: courseId });
-    applyCourse(view, false);
+    applyCourse({ next: view, ownVersionBump: false });
     pendingNotes.value = { courseId, notes: result.notes, replaced: true };
     toast.add({ title: view.status === "draft" ? "Draft replaced from the course file" : "Update replaced from the course file" });
   } catch (error) {
@@ -907,7 +919,7 @@ onMounted(load);
             <CourseOutline
               :course="course"
               :read-only="readOnly"
-              @update="applyCourse"
+              @update="(next, ownVersionBump) => applyCourse({ next, ownVersionBump })"
             />
           </div>
 

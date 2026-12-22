@@ -144,7 +144,7 @@ export function createAuth(options: CreateAuthOptions) {
     try {
       await ensureProfile({ db, userId: created.id, now: Date.now() });
     } catch (error) {
-      logError("profile not made at sign-up", error, { userId: created.id });
+      logError({ message: "profile not made at sign-up", error, fields: { userId: created.id } });
     }
   }
 

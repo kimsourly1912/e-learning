@@ -4,7 +4,7 @@ import { ORPCError } from "@orpc/client";
 import { UApp, UFileUpload } from "#components";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h, ref } from "vue";
-import ReplaceFromFileDialog from "../ReplaceFromFileDialog.vue";
+import ReplaceFromFileDialog from "~/features/authoring/ReplaceFromFileDialog.vue";
 
 // "Replace from course file": the draft's id and the version this page holds go with the file, a refused file lists its
 // problems like the import dialog and changes nothing, and each 409 says what to do next.
@@ -52,7 +52,13 @@ async function mountDialog() {
 const byId = (id: string) => document.body.querySelector<HTMLElement>(`[data-testid=${id}]`);
 const submit = () => byId("course-replace-submit") as HTMLButtonElement;
 
-async function pick(wrapper: Awaited<ReturnType<typeof mountDialog>>, name = "course.zip") {
+interface PickOptions {
+  wrapper: Awaited<ReturnType<typeof mountDialog>>;
+  name?: string;
+}
+
+async function pick(options: PickOptions) {
+  const { wrapper, name = "course.zip" } = options;
   wrapper.findComponent(UFileUpload).vm.$emit("update:modelValue", new File([new Uint8Array(20)], name, { type: "application/zip" }));
   await flushPromises();
 }
@@ -68,7 +74,7 @@ describe("ReplaceFromFileDialog", () => {
     let finish: (value: unknown) => void = () => undefined;
     rpc.course.replaceFromFile.mockReturnValue(new Promise((resolve) => (finish = resolve)));
     const wrapper = await mountDialog();
-    await pick(wrapper);
+    await pick({ wrapper });
     submit().click();
     submit().click();
     await flushPromises();
@@ -90,7 +96,7 @@ describe("ReplaceFromFileDialog", () => {
       }),
     );
     const wrapper = await mountDialog();
-    await pick(wrapper);
+    await pick({ wrapper });
     submit().click();
     await flushPromises();
     expect(byId("course-replace-problems-title")?.textContent).toContain("3 problems in this file. Nothing was replaced.");
@@ -103,7 +109,7 @@ describe("ReplaceFromFileDialog", () => {
   it("on VERSION_CONFLICT says nothing was replaced and offers 'Load the latest version', which asks the page to reload", async () => {
     rpc.course.replaceFromFile.mockRejectedValue(new ORPCError("VERSION_CONFLICT", { status: 409, data: { currentVersion: 9 } }));
     const wrapper = await mountDialog();
-    await pick(wrapper);
+    await pick({ wrapper });
     submit().click();
     await flushPromises();
     expect(byId("course-replace-failure")?.textContent).toContain("changed in another tab or window");
@@ -118,7 +124,7 @@ describe("ReplaceFromFileDialog", () => {
   it("on COURSE_NOT_DRAFT (a race: the draft was published meanwhile) says so and asks the page to reload", async () => {
     rpc.course.replaceFromFile.mockRejectedValue(new ORPCError("COURSE_NOT_DRAFT", { status: 409 }));
     const wrapper = await mountDialog();
-    await pick(wrapper);
+    await pick({ wrapper });
     submit().click();
     await flushPromises();
     expect(byId("course-replace-failure")?.textContent).toContain("published in another tab");
@@ -128,7 +134,7 @@ describe("ReplaceFromFileDialog", () => {
   it("on UPDATE_ALREADY_OPEN says an update is open and asks the page to reload", async () => {
     rpc.course.replaceFromFile.mockRejectedValue(new ORPCError("UPDATE_ALREADY_OPEN", { status: 409 }));
     const wrapper = await mountDialog();
-    await pick(wrapper);
+    await pick({ wrapper });
     submit().click();
     await flushPromises();
     expect(byId("course-replace-failure")?.textContent).toContain("already has an update");
@@ -142,7 +148,7 @@ describe("ReplaceFromFileDialog", () => {
     expect(document.body.textContent).toContain("private update");
     expect(document.body.textContent).toContain("learners see nothing until you publish");
     expect(document.body.textContent).not.toContain("replaces this draft");
-    await pick(wrapper);
+    await pick({ wrapper });
     expect(submit().disabled).toBe(false);
     expect(submit().textContent).toContain("Replace in update");
     submit().click();

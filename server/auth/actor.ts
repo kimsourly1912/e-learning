@@ -81,6 +81,6 @@ export function ownsCourse(options: { actor: Actor; ownerId: string }) {
 
 /** The signed-in user's id. Procedures behind a signed-in policy call this; a visitor never gets this far. */
 export function requireUserId(actor: Actor) {
-  if (actor.kind !== "user") throw sharedError("UNAUTHENTICATED");
+  if (actor.kind !== "user") throw sharedError({ code: "UNAUTHENTICATED" });
   return actor.userId;
 }

@@ -12,5 +12,5 @@ export default defineEventHandler((event) => {
     host: getRequestHost(event),
     path: event.path,
   });
-  if (!allowed) return sendApiError(event, { status: 403, code: "FORBIDDEN", message: "Request origin not allowed" });
+  if (!allowed) return sendApiError({ event, status: 403, code: "FORBIDDEN", message: "Request origin not allowed" });
 });

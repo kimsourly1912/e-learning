@@ -158,7 +158,7 @@ describe("addNonce", () => {
       '<script type="module" src="/_nuxt/entry.js" crossorigin></script>',
       '<SCRIPT async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"></SCRIPT>',
     ].join("");
-    expect(addNonce(head, "n1")).toBe(
+    expect(addNonce({ fragment: head, nonce: "n1" })).toBe(
       [
         '<script nonce="n1" type="importmap">{"imports":{}}</script>',
         '<link nonce="n1" rel="modulepreload" crossorigin href="/_nuxt/a.js">',
@@ -170,6 +170,6 @@ describe("addNonce", () => {
   });
 
   it("leaves a tag that already has a nonce alone", () => {
-    expect(addNonce('<script nonce="old">x()</script>', "n1")).toBe('<script nonce="old">x()</script>');
+    expect(addNonce({ fragment: '<script nonce="old">x()</script>', nonce: "n1" })).toBe('<script nonce="old">x()</script>');
   });
 });

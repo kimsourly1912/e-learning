@@ -26,7 +26,7 @@ export function toClientError(options: ToClientErrorOptions) {
 
   if (isAppError(error)) {
     if (error.status >= 500) {
-      logError("app error", error, where);
+      logError({ message: "app error", error, fields: where });
       return internalError(requestId);
     }
     return new ORPCError(error.code, { status: error.status, message: error.message, data: { ...error.data, requestId } });
@@ -45,6 +45,6 @@ export function toClientError(options: ToClientErrorOptions) {
     return new ORPCError(error.code, { status: error.status, message: error.message, data: { ...data, requestId } });
   }
 
-  logError("unhandled error", error, where);
+  logError({ message: "unhandled error", error, fields: where });
   return internalError(requestId);
 }

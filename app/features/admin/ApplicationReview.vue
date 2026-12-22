@@ -63,7 +63,13 @@ const DECIDED = {
   withdrawn: "The applicant withdrew this request.",
 } as const;
 
-async function decide(action: () => Promise<AdminApplicationView>, done: string) {
+interface DecideOptions {
+  action: () => Promise<AdminApplicationView>;
+  done: string;
+}
+
+async function decide(options: DecideOptions) {
+  const { action, done } = options;
   if (busy.value) return false;
   busy.value = true;
   problem.value = null;
@@ -95,16 +101,19 @@ async function approve() {
     danger: false,
   });
   if (!confirmed) return;
-  await decide(() => rpc.admin.application.approve({ id: current.id, expectedVersion: current.version }), "Approved");
+  await decide({
+    action: () => rpc.admin.application.approve({ id: current.id, expectedVersion: current.version }),
+    done: "Approved",
+  });
 }
 
 async function sendRejection(event: FormSubmitEvent<v.InferOutput<typeof rejectSchema>>) {
   const current = request.value;
   if (!current) return;
-  const ok = await decide(
-    () => rpc.admin.application.reject({ id: current.id, expectedVersion: current.version, reason: event.data.reason }),
-    "Rejected",
-  );
+  const ok = await decide({
+    action: () => rpc.admin.application.reject({ id: current.id, expectedVersion: current.version, reason: event.data.reason }),
+    done: "Rejected",
+  });
   // The typed reason stays when the request changed, for a second try; the dialog shows nothing about the new state.
   rejecting.value = false;
   if (ok) reject.reason = "";

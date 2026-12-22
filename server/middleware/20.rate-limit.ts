@@ -42,19 +42,28 @@ export default defineEventHandler(async (event) => {
         // A missing binding is logged once per isolate; a failing limit() every time.
         if (problem === "missing" && warned.has(rule.binding)) return;
         if (problem === "missing") warned.add(rule.binding);
-        logError(`rate limiter ${problem}`, error ?? new Error(`${rule.binding} not bound`), {
+        logError({
+          message: `rate limiter ${problem}`,
+          error: error ?? new Error(`${rule.binding} not bound`),
+          fields: {
           requestId: event.context.requestId,
           binding: rule.binding,
+        },
         });
       },
     });
 
     if (outcome === "limited") {
       setResponseHeader(event, "retry-after", 60);
-      return sendApiError(event, { status: 429, code: "RATE_LIMITED", message: "Too many requests, try again in a minute" });
+      return sendApiError({
+        event,
+        status: 429,
+        code: "RATE_LIMITED",
+        message: "Too many requests, try again in a minute",
+      });
     }
     if (outcome === "unavailable") {
-      return sendApiError(event, { status: 503, code: "UNAVAILABLE", message: "Try again later" });
+      return sendApiError({ event, status: 503, code: "UNAVAILABLE", message: "Try again later" });
     }
   }
 });

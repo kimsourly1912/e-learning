@@ -76,8 +76,14 @@ function splitEdgeSpaces(item: InlineItem): InlineItem[] {
   return out;
 }
 
+interface BuildInlineOptions {
+  items: readonly InlineItem[];
+  level: number;
+}
+
 /** Groups neighbours that share the next mark, so `**a** **b**` across two text nodes stays one bold run. */
-function buildInline(items: readonly InlineItem[], level: number): ComarkNode[] {
+function buildInline(options: BuildInlineOptions): ComarkNode[] {
+  const { items, level } = options;
   if (level === MARK_ORDER.length) {
     return items.map((item): ComarkNode => (item.text === null ? ["br", {}] : item.text));
   }
@@ -88,7 +94,7 @@ function buildInline(items: readonly InlineItem[], level: number): ComarkNode[] 
     const value = items[index]!.marks.get(mark);
     let end = index + 1;
     while (end < items.length && items[end]!.marks.get(mark) === value) end += 1;
-    const inner = buildInline(items.slice(index, end), level + 1);
+    const inner = buildInline({ items: items.slice(index, end), level: level + 1 });
     if (value === undefined) out.push(...inner);
     else out.push([MARK_TAGS[mark], mark === "link" ? { href: value } : {}, ...inner] as ElementNode);
     index = end;
@@ -122,12 +128,12 @@ function convertBlock(node: TiptapNode): ComarkNode[] {
   const content = node.content ?? [];
   switch (node.type) {
     case "paragraph": {
-      const inline = buildInline(inlineItems(content), 0);
+      const inline = buildInline({ items: inlineItems(content), level: 0 });
       return inline.length > 0 ? [["p", {}, ...inline]] : [];
     }
     case "heading": {
       const level = Math.min(Math.max(Number(node.attrs?.level) || 2, 1), 4);
-      const inline = buildInline(inlineItems(content), 0);
+      const inline = buildInline({ items: inlineItems(content), level: 0 });
       return inline.length > 0 ? [[`h${level}`, {}, ...inline]] : [];
     }
     case "bulletList":
@@ -162,7 +168,14 @@ const KNOWN_NODES: ReadonlySet<string> = new Set([
 const INLINE_NODES: ReadonlySet<string> = new Set(["text", "hardBreak"]);
 const INLINE_PARENTS: ReadonlySet<string> = new Set(["paragraph", "heading", "codeBlock"]);
 
-function collectProblems(node: TiptapNode, parent: string, problems: Set<string>) {
+interface CollectProblemsOptions {
+  node: TiptapNode;
+  parent: string;
+  problems: Set<string>;
+}
+
+function collectProblems(options: CollectProblemsOptions) {
+  const { node, parent, problems } = options;
   if (!KNOWN_NODES.has(node.type)) problems.add(`node "${node.type}" has no Markdown form`);
   else if (INLINE_NODES.has(node.type) !== INLINE_PARENTS.has(parent)) problems.add(`node "${node.type}" inside "${parent}" is skipped`);
   for (const mark of node.marks ?? []) {
@@ -170,7 +183,7 @@ function collectProblems(node: TiptapNode, parent: string, problems: Set<string>
     if (!isMarkName(mark.type)) problems.add(`mark "${mark.type}" has no Markdown form`);
     else if (mark.type === "link" && !isAllowedLinkHref(String(mark.attrs?.href ?? ""))) problems.add(`link "${String(mark.attrs?.href ?? "")}" is not allowed`);
   }
-  for (const child of node.content ?? []) collectProblems(child, node.type, problems);
+  for (const child of node.content ?? []) collectProblems({ node: child, parent: node.type, problems });
 }
 
 /**
@@ -181,7 +194,7 @@ export function documentJsonProblems(document: unknown) {
   const root = document as TiptapNode | null;
   if (!root || root.type !== "doc") return root === null ? [] : ["the body is not an editor document"];
   const problems = new Set<string>();
-  for (const child of root.content ?? []) collectProblems(child, "doc", problems);
+  for (const child of root.content ?? []) collectProblems({ node: child, parent: "doc", problems });
   return [...problems];
 }
 

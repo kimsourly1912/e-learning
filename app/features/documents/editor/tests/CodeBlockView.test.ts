@@ -1,15 +1,15 @@
 import { flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import VisualEditor from "../VisualEditor.vue";
-import { checkDiagram } from "../check-diagram";
-import type { DiagramCheck } from "../check-diagram";
+import VisualEditor from "~/features/documents/editor/VisualEditor.vue";
+import { checkDiagram } from "~/features/documents/editor/check-diagram";
+import type { DiagramCheck } from "~/features/documents/editor/check-diagram";
 import { mountEditor, textAt } from "./mount-editor";
 
 // The code block and the diagram as the editor draws them (M24, decision 0064). The drawing itself needs a real
 // browser, so Mermaid is replaced; the check is replaced to say when it answers.
 
 vi.mock("~/features/documents/load-mermaid", () => ({ loadMermaid: async () => ({ initialize: () => {}, run: async () => {} }) }));
-vi.mock("../check-diagram", () => ({ checkDiagram: vi.fn(async () => ({ ok: true })) }));
+vi.mock("~/features/documents/editor/check-diagram", () => ({ checkDiagram: vi.fn(async () => ({ ok: true })) }));
 
 const CODE = "```ts [app.ts] {2}\nconst a = 1;\nconst b = 2;\n```\n\nAfter.\n";
 const DIAGRAM = "Before.\n\n```mermaid\nflowchart LR\n  A --> B\n```\n\nAfter.\n";
@@ -54,10 +54,10 @@ describe("the code block", () => {
   it("shows its controls when the cursor is inside, not otherwise", async () => {
     page = await mountEditor(CODE);
     const controls = () => find("block-settings")!.parentElement!.className;
-    page.editor.commands.setTextSelection(textAt(page.editor, "After"));
+    page.editor.commands.setTextSelection(textAt({ editor: page.editor, words: "After" }));
     await flushPromises();
     expect(controls()).toContain("opacity-0");
-    page.editor.commands.setTextSelection(textAt(page.editor, "const a") + 2);
+    page.editor.commands.setTextSelection(textAt({ editor: page.editor, words: "const a" }) + 2);
     await flushPromises();
     expect(controls()).not.toContain("opacity-0 ");
     expect(controls()).toContain("opacity-100");
@@ -74,7 +74,7 @@ describe("the diagram", () => {
     find("diagram-edit")!.click();
     await flushPromises();
     expect(shown(source() as HTMLElement)).toBe(true);
-    page.editor.commands.setTextSelection(textAt(page.editor, "flowchart") + 3);
+    page.editor.commands.setTextSelection(textAt({ editor: page.editor, words: "flowchart" }) + 3);
     find("diagram-done")!.click();
     await flushPromises();
     expect(shown(source() as HTMLElement)).toBe(false);
@@ -111,7 +111,7 @@ describe("the diagram", () => {
 
   it("opens its text when the cursor comes into it", async () => {
     page = await mountEditor(DIAGRAM);
-    page.editor.commands.setTextSelection(textAt(page.editor, "flowchart") + 3);
+    page.editor.commands.setTextSelection(textAt({ editor: page.editor, words: "flowchart" }) + 3);
     await flushPromises();
     expect(shown(source() as HTMLElement)).toBe(true);
   });
@@ -129,7 +129,7 @@ describe("the diagram", () => {
     const drawn = () => find("mermaid-label")!.textContent!;
     find("diagram-edit")!.click();
     await flushPromises();
-    page.editor.commands.insertContentAt(textAt(page.editor, "flowchart"), "x");
+    page.editor.commands.insertContentAt(textAt({ editor: page.editor, words: "flowchart" }), "x");
     await vi.waitFor(() => expect(find("diagram-error")).not.toBeNull(), { timeout: 2000 });
     expect(drawn()).not.toContain("xflowchart");
     find("diagram-done")!.click();
@@ -142,7 +142,7 @@ describe("the diagram", () => {
     vi.mocked(checkDiagram).mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
     page = await mountEditor(DIAGRAM);
     await vi.waitFor(() => expect(answers).toHaveLength(1));
-    page.editor.commands.insertContentAt(textAt(page.editor, "flowchart"), "x");
+    page.editor.commands.insertContentAt(textAt({ editor: page.editor, words: "flowchart" }), "x");
     // The first answer comes back after the author typed on: it is about text that is gone.
     answers[0]!({ ok: false, message: "Old news." });
     await flushPromises();

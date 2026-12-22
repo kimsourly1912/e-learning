@@ -1,14 +1,27 @@
 // The dev server's mock courses (server/dev/seed.ts). The videos are Blender's open films, as placeholders.
 import type { QuestionInput } from "#shared/questions";
 
+interface SingleOptions {
+  prompt: string;
+  right: string;
+  wrong: string[];
+}
+
 /** A single-choice question; the first text is the right one. Choices are rotated so it is not always first. */
-function single(prompt: string, right: string, ...wrong: string[]): QuestionInput {
+function single(options: SingleOptions): QuestionInput {
+  const { prompt, right, wrong } = options;
   const choices = [right, ...wrong].map((text, index) => ({ text, correct: index === 0 }));
   const shift = prompt.length % choices.length;
   return { type: "single", prompt, explanation: null, choices: [...choices.slice(shift), ...choices.slice(0, shift)] };
 }
 
-function truth(prompt: string, correct: boolean): QuestionInput {
+interface TruthOptions {
+  prompt: string;
+  correct: boolean;
+}
+
+function truth(options: TruthOptions): QuestionInput {
+  const { prompt, correct } = options;
   return { type: "true_false", prompt, explanation: null, correct };
 }
 
@@ -64,20 +77,28 @@ export const MOCK_COURSES: MockCourse[] = [
             title: "Check: HTML",
             seconds: 180,
             questions: [
-              single("Which tag makes a link?", "a", "link", "href", "url"),
-              truth("The h1 tag is the highest level heading.", true),
+              single({ prompt: "Which tag makes a link?", right: "a", wrong: ["link", "href", "url"] }),
+              truth({ prompt: "The h1 tag is the highest level heading.", correct: true }),
               { type: "fill_blank", prompt: "The tag for a paragraph is ____.", explanation: "Paragraphs use the p tag.", acceptedAnswers: ["p", "<p>"] },
             ],
           },
         ],
         exam: [
-          single("What does HTML describe?", "The structure and content of a page", "The server's database", "The network speed", "The screen size"),
-          single("Which tag shows an image?", "img", "pic", "image", "src"),
-          single("Which attribute holds a link's address?", "href", "src", "alt", "url"),
-          single("Which list is numbered?", "ol", "ul", "li", "dl"),
-          truth("An img tag should have alt text for people who can't see it.", true),
-          truth("Browsers refuse to show a page that has a paragraph.", false),
-          single("Which tag holds the visible part of a page?", "body", "head", "title", "meta"),
+          single({
+            prompt: "What does HTML describe?",
+            right: "The structure and content of a page",
+            wrong: ["The server's database", "The network speed", "The screen size"],
+          }),
+          single({ prompt: "Which tag shows an image?", right: "img", wrong: ["pic", "image", "src"] }),
+          single({ prompt: "Which attribute holds a link's address?", right: "href", wrong: ["src", "alt", "url"] }),
+          single({ prompt: "Which list is numbered?", right: "ol", wrong: ["ul", "li", "dl"] }),
+          truth({ prompt: "An img tag should have alt text for people who can't see it.", correct: true }),
+          truth({ prompt: "Browsers refuse to show a page that has a paragraph.", correct: false }),
+          single({
+            prompt: "Which tag holds the visible part of a page?",
+            right: "body",
+            wrong: ["head", "title", "meta"],
+          }),
         ],
       },
       {
@@ -101,7 +122,11 @@ export const MOCK_COURSES: MockCourse[] = [
             title: "Check: CSS",
             seconds: 180,
             questions: [
-              single("Which selector picks every element with class card?", ".card", "#card", "card", "*card"),
+              single({
+                prompt: "Which selector picks every element with class card?",
+                right: ".card",
+                wrong: ["#card", "card", "*card"],
+              }),
               {
                 type: "matching",
                 prompt: "Match each property to what it does.",
@@ -116,13 +141,33 @@ export const MOCK_COURSES: MockCourse[] = [
           },
         ],
         exam: [
-          single("What does CSS control?", "How a page looks", "Where data is stored", "Which server runs", "The domain name"),
-          single("Which selector picks the element with id nav?", "#nav", ".nav", "nav()", "@nav"),
-          single("Which property changes text size?", "font-size", "text-style", "size", "font-weight"),
-          single("Which value of display makes a flexible row by default?", "flex", "block", "inline", "none"),
-          truth("Padding is inside the border.", true),
-          truth("Margin is inside the border.", false),
-          single("Which property sets the background color?", "background-color", "color", "fill-color", "bg"),
+          single({
+            prompt: "What does CSS control?",
+            right: "How a page looks",
+            wrong: ["Where data is stored", "Which server runs", "The domain name"],
+          }),
+          single({
+            prompt: "Which selector picks the element with id nav?",
+            right: "#nav",
+            wrong: [".nav", "nav()", "@nav"],
+          }),
+          single({
+            prompt: "Which property changes text size?",
+            right: "font-size",
+            wrong: ["text-style", "size", "font-weight"],
+          }),
+          single({
+            prompt: "Which value of display makes a flexible row by default?",
+            right: "flex",
+            wrong: ["block", "inline", "none"],
+          }),
+          truth({ prompt: "Padding is inside the border.", correct: true }),
+          truth({ prompt: "Margin is inside the border.", correct: false }),
+          single({
+            prompt: "Which property sets the background color?",
+            right: "background-color",
+            wrong: ["color", "fill-color", "bg"],
+          }),
         ],
       },
       {
@@ -145,7 +190,11 @@ export const MOCK_COURSES: MockCourse[] = [
             title: "Check: JavaScript",
             seconds: 180,
             questions: [
-              single("Which keyword declares a name you can't reassign?", "const", "let", "var", "def"),
+              single({
+                prompt: "Which keyword declares a name you can't reassign?",
+                right: "const",
+                wrong: ["let", "var", "def"],
+              }),
               {
                 type: "ordering",
                 prompt: "Put the steps of a click counter in order.",
@@ -156,12 +205,24 @@ export const MOCK_COURSES: MockCourse[] = [
           },
         ],
         exam: [
-          single("Which method runs code when a button is clicked?", "addEventListener", "onPageLoad", "querySelector", "setStyle"),
-          single("Which value is a boolean?", "true", "\"true\"", "1.5", "[]"),
-          single("How do you write a comment on one line?", "// comment", "<!-- comment -->", "# comment", "** comment"),
-          truth("A variable declared with let can be changed.", true),
-          truth("JavaScript and Java are the same language.", false),
-          single("What does querySelector return when nothing matches?", "null", "0", "An error page", "An empty string"),
+          single({
+            prompt: "Which method runs code when a button is clicked?",
+            right: "addEventListener",
+            wrong: ["onPageLoad", "querySelector", "setStyle"],
+          }),
+          single({ prompt: "Which value is a boolean?", right: "true", wrong: ["\"true\"", "1.5", "[]"] }),
+          single({
+            prompt: "How do you write a comment on one line?",
+            right: "// comment",
+            wrong: ["<!-- comment -->", "# comment", "** comment"],
+          }),
+          truth({ prompt: "A variable declared with let can be changed.", correct: true }),
+          truth({ prompt: "JavaScript and Java are the same language.", correct: false }),
+          single({
+            prompt: "What does querySelector return when nothing matches?",
+            right: "null",
+            wrong: ["0", "An error page", "An empty string"],
+          }),
         ],
       },
     ],

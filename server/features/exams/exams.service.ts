@@ -333,14 +333,20 @@ async function learnerView(options: { db: Db; actor: Actor; exam: LearnerExam; n
     openTry: open
       ? { id: open.id, tryNumber: open.tryNumber, startedAt: open.startedAt, deadlineAt: open.deadlineAt, questions: questionRows.map(toExamQuestion) }
       : null,
-    lastTry: lastClosed ? toExamTryResult(lastClosed, titles) : null,
+    lastTry: lastClosed ? toExamTryResult({ row: lastClosed, titles }) : null,
     certificate: certificate ? { id: certificate.id, fullName: certificate.fullName, issuedAt: certificate.issuedAt } : null,
     certificatePending: pending === "issue" ? null : pending,
     serverNow: now,
   };
 }
 
-function previewView(course: PlayerCourse, now: number): ExamView {
+interface PreviewViewOptions {
+  course: PlayerCourse;
+  now: number;
+}
+
+function previewView(options: PreviewViewOptions): ExamView {
+  const { course, now } = options;
   return {
     course: { id: course.id, title: course.title },
     status: "preview",
@@ -371,7 +377,7 @@ export interface ExamPageOptions {
 export async function getExam(options: ExamPageOptions): Promise<ExamView> {
   const { db, actor, courseId, now } = options;
   const access = await examAccess({ db, actor, courseId });
-  if (access.preview) return previewView(access.course, now);
+  if (access.preview) return previewView({ course: access.course, now });
   return learnerView({ db, actor, exam: access, now });
 }
 
@@ -423,7 +429,7 @@ export async function startExam(options: StartExamOptions): Promise<ExamView> {
     });
   } catch (error) {
     // Another start made the try first (one open try, one try per number): return that one.
-    if (!isUniqueViolation(error, "exam_tries.")) throw error;
+    if (!isUniqueViolation({ error, indexName: "exam_tries." })) throw error;
   }
   return learnerView({ db, actor, exam, now });
 }

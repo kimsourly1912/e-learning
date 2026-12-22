@@ -45,7 +45,7 @@ async function changesNothing(statement: Statement) {
 
 describe("guarded statements", () => {
   it("a stale version changes no row", async () => {
-    const { courseId, sectionId, videoId } = await buildCourse(db);
+    const { courseId, sectionId, videoId } = await buildCourse({ db });
     const category = await createCategory({ ...authorContext(db), input: { name: "Data", slug: "data" } });
     const stale = { db, expectedVersion: 9, now: NOW };
 
@@ -65,7 +65,7 @@ describe("guarded statements", () => {
   });
 
   it("only a draft course can be deleted", async () => {
-    const { courseId } = await buildCourse(db);
+    const { courseId } = await buildCourse({ db });
     const category = await createCategory({ ...authorContext(db), input: { name: "Data", slug: "data" } });
     await runBatch({ db, steps: [{ statement: updateCourseStatement({ db, id: courseId, expectedVersion: 1, changes: { categoryId: category.id }, now: NOW }) }] });
     await db.run(sql.raw(`update courses set status = 'published', published_at = ${NOW} where id = '${courseId}'`));
@@ -74,8 +74,8 @@ describe("guarded statements", () => {
 
   it("order and live checks refuse another parent or a removed section", async () => {
     const context = authorContext(db);
-    const { courseId, sectionId, videoId } = await buildCourse(db);
-    const other = await buildCourse(db, "other");
+    const { courseId, sectionId, videoId } = await buildCourse({ db });
+    const other = await buildCourse({ db, title: "other" });
     expect(await changesNothing(setLessonOrderStatement({ target: LIVE_CONTENT, db, id: videoId, sectionId: other.sectionId, sortOrder: 0 }))).toBe(true);
     expect(await changesNothing(setSectionOrderStatement({ target: LIVE_CONTENT, db, id: sectionId, courseId: other.courseId, sortOrder: 0 }))).toBe(true);
     expect(await changesNothing(touchLiveSectionStatement({ target: LIVE_CONTENT, db, id: sectionId, courseId: other.courseId, now: NOW }))).toBe(true);

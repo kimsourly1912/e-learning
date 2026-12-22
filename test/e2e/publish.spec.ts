@@ -13,7 +13,7 @@ test("an author writes questions, publishes a course and unpublishes it", async 
   const suffix = Date.now().toString(36);
   const email = `publisher-${suffix}@example.com`;
   const password = "author password long enough";
-  await seedAuthor(email, password);
+  await seedAuthor({ email, password });
 
   await goto("/sign-in?returnTo=/author", { waitUntil: "hydration" });
   await page.getByLabel("Email").fill(email);
@@ -56,7 +56,7 @@ test("an author writes questions, publishes a course and unpublishes it", async 
   await expect(quiz.getByTestId("question-0")).toContainText("SELECT reads rows from a table.");
 
   // A category, 10 questions per try and a pool of 19, through the API the pages use.
-  const rpc = rpcAs(page, HOST);
+  const rpc = rpcAs({ page, origin: HOST });
   const category = await rpc.category.create({ name: `Data ${suffix}`, slug: `data-${suffix}` });
   const course = await rpc.course.get({ id: courseId });
   await rpc.course.update({

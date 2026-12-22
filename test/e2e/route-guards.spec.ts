@@ -7,13 +7,13 @@ import { HOST, signIn } from "./exam-helpers";
 test("a visitor signs in before an account page, and a signed-in user can't open the sign-in pages", async ({ page }) => {
   const email = `guards-${Date.now().toString(36)}@example.com`;
   const password = "learner password long enough";
-  await seedLearner(email, password);
+  await seedLearner({ email, password });
 
   for (const path of ["/my-learning", "/author/api-keys", "/verify-email", "/settings"]) {
     await page.goto(`${HOST}${path}`);
     await page.waitForURL((url) => url.pathname === "/sign-in" && Boolean(url.searchParams.get("returnTo")?.startsWith(path)));
   }
-  await signIn(page, email, password);
+  await signIn({ page, email, password });
   await page.waitForURL((url) => url.pathname === "/settings");
 
   for (const path of ["/sign-in", "/sign-up", "/reset-password", "/verify-email"]) {

@@ -123,7 +123,10 @@ beforeAll(async () => {
     delete: async () => {},
   };
   await runBackup({ db: source.d1 as never, bucket, publicKeyPem: keys.publicKeyPem, now: NOW, log: () => {} });
-  dumpSql = new TextDecoder().decode(await decryptBackup(stored!, await importPrivateKey(keys.privateKeyPem)));
+  dumpSql = new TextDecoder().decode(await decryptBackup({
+    input: stored!,
+    privateKey: await importPrivateKey(keys.privateKeyPem),
+  }));
 
   const dumpFile = join(scratchDir, "restore.sql");
   writeFileSync(dumpFile, dumpSql);

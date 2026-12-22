@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { courseAddress, lessonAddress } from "../address";
+import { courseAddress, lessonAddress } from "~/features/authoring/address";
 
 const COURSE = "11111111-1111-4111-8111-111111111111";
 const LESSON = "22222222-2222-4222-8222-222222222222";

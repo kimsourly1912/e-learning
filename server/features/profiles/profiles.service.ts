@@ -77,7 +77,7 @@ export interface GetMyProfileOptions {
 export async function getMyProfile(options: GetMyProfileOptions) {
   const { db, userId, now } = options;
   const row = await ensureProfile({ db, userId, now });
-  return toProfileView(row, now);
+  return toProfileView({ row, now });
 }
 
 /**
@@ -97,7 +97,7 @@ export interface UpdateMyProfileOptions {
 }
 
 function versionConflict(currentVersion: number | undefined) {
-  return sharedError("VERSION_CONFLICT", { data: currentVersion === undefined ? {} : { currentVersion } });
+  return sharedError({ code: "VERSION_CONFLICT", data: currentVersion === undefined ? {} : { currentVersion } });
 }
 
 interface PlanChangesOptions {
@@ -142,7 +142,7 @@ export async function updateMyProfile(options: UpdateMyProfileOptions) {
   if (current.version !== input.expectedVersion) throw versionConflict(current.version);
 
   const changes = planChanges({ current, input, now });
-  if (Object.keys(changes).length === 0) return toProfileView(current, now);
+  if (Object.keys(changes).length === 0) return toProfileView({ row: current, now });
 
   try {
     await runBatch({
@@ -153,8 +153,8 @@ export async function updateMyProfile(options: UpdateMyProfileOptions) {
       }],
     });
   } catch (error) {
-    if (isUniqueViolation(error, NICKNAME_INDEX)) throw nicknameTakenError();
-    if (isTriggerAbort(error, NAME_LOCK_TRIGGER)) throw certificateNameLockedError();
+    if (isUniqueViolation({ error, indexName: NICKNAME_INDEX })) throw nicknameTakenError();
+    if (isTriggerAbort({ error, message: NAME_LOCK_TRIGGER })) throw certificateNameLockedError();
     if (isBatchGuardError(error)) {
       const latest = await findProfile({ db, userId });
       throw versionConflict(latest?.version);
@@ -164,7 +164,7 @@ export async function updateMyProfile(options: UpdateMyProfileOptions) {
 
   const saved = await findProfile({ db, userId });
   if (!saved) throw new Error("Profile missing right after update");
-  return toProfileView(saved, now);
+  return toProfileView({ row: saved, now });
 }
 
 /** The learner's certificate name, or null; read only, never makes the profile (the signed-in summary, M21). */
@@ -227,7 +227,7 @@ export const NICKNAME_RESET_TRIES = TRIES_PER_LENGTH * STARTING_DIGITS.length;
 
 /** True when a batch failed because the new starting nickname was taken (try another). */
 export function isNicknameTaken(error: unknown) {
-  return isUniqueViolation(error, NICKNAME_INDEX);
+  return isUniqueViolation({ error, indexName: NICKNAME_INDEX });
 }
 
 /**

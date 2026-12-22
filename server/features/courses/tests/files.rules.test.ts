@@ -29,7 +29,7 @@ describe("isFileKeySaved", () => {
     covers: new Map([[OWNER, [cover]]]),
     lessons: new Map([[OWNER, { pdfKeys: [pdf], imageKeys: [image] }]]),
   };
-  const saved = (key: string) => isFileKeySaved(key, parseFileKey(key)!, owners);
+  const saved = (key: string) => isFileKeySaved({ key, parsed: parseFileKey(key)!, owners });
 
   it("is true only for the exact key a row points at", () => {
     expect(saved(cover)).toBe(true);
@@ -41,7 +41,7 @@ describe("isFileKeySaved", () => {
 
   it("is false when the owner row is gone", () => {
     const empty: FileOwnerRows = { covers: new Map(), lessons: new Map() };
-    expect(isFileKeySaved(pdf, parseFileKey(pdf)!, empty)).toBe(false);
-    expect(isFileKeySaved(cover, parseFileKey(cover)!, empty)).toBe(false);
+    expect(isFileKeySaved({ key: pdf, parsed: parseFileKey(pdf)!, owners: empty })).toBe(false);
+    expect(isFileKeySaved({ key: cover, parsed: parseFileKey(cover)!, owners: empty })).toBe(false);
   });
 });

@@ -60,8 +60,12 @@ interface SendOptions {
   query?: string;
 }
 
-function apiOptions(path: string, options: SendOptions): CourseApiOptions {
-  const { key, headers = {}, bytes = sampleZip(), query = "" } = options;
+interface ApiOptionsOptions extends SendOptions {
+  path: string;
+}
+
+function apiOptions(options: ApiOptionsOptions): CourseApiOptions {
+  const { path, key, headers = {}, bytes = sampleZip(), query = "" } = options;
   const all = new Headers({ "content-type": "application/zip", "content-length": String(bytes.byteLength), ...headers });
   if (key !== undefined) all.set("authorization", `Bearer ${key}`);
   return {
@@ -78,10 +82,17 @@ function apiOptions(path: string, options: SendOptions): CourseApiOptions {
   };
 }
 
-const sendImport = (options: SendOptions = {}) => handleCourseImport(apiOptions(COURSE_IMPORT_API_PATH, options));
+const sendImport = (options: SendOptions = {}) => handleCourseImport(apiOptions({
+  path: COURSE_IMPORT_API_PATH,
+  ...options,
+}));
 function sendReplace(options: SendOptions & { courseId: string; version: number | string }) {
   const { courseId, version, ...rest } = options;
-  return handleCourseReplace(apiOptions(COURSE_REPLACE_API_PATH, { ...rest, query: `?courseId=${courseId}&expectedVersion=${version}` }));
+  return handleCourseReplace(apiOptions({
+    path: COURSE_REPLACE_API_PATH,
+    ...rest,
+    query: `?courseId=${courseId}&expectedVersion=${version}`,
+  }));
 }
 
 function bodyOf(response: CourseApiResponse) {

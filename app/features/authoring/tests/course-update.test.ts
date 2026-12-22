@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CourseUpdateReview } from "#shared/contracts/course-update";
-import { REVIEW_FILE_HINT, reviewFieldLabels, reviewGroups, reviewIsEmpty, reviewWarningMessage } from "../course-update";
+import { REVIEW_FILE_HINT, reviewFieldLabels, reviewGroups, reviewIsEmpty, reviewWarningMessage } from "~/features/authoring/course-update";
 
 const EMPTY: CourseUpdateReview = {
   version: 4,

@@ -34,7 +34,7 @@ const noCount = async () => 0;
 /** A published course: one section with a video, a document and 20 exam questions, the exam on at 10 per try. */
 async function publishedCourse(key = "live") {
   const context = authorContext(db);
-  const built = await buildPublishableCourse(db, { key });
+  const built = await buildPublishableCourse({ db, key });
   const live = await publishCourse({ ...context, input: { id: built.courseId, expectedVersion: built.version } });
   return { ...built, liveVersion: live.version };
 }
@@ -48,7 +48,13 @@ async function updateVersion(courseId: string) {
   return (await getCourseView({ db, actorId: "author-1", id: courseId })).version;
 }
 
-async function publish(courseId: string, context = authorContext(db)) {
+interface PublishOptions {
+  courseId: string;
+  context?: { afterCommit: import("vitest").Mock<(outboxIds: string[]) => void>; db: Db; actorId: string; requestId: string; now: number; };
+}
+
+async function publish(options: PublishOptions) {
+  const { courseId, context = authorContext(db) } = options;
   return publishCourseUpdate({ ...context, input: { courseId, expectedVersion: await updateVersion(courseId) } });
 }
 
@@ -106,7 +112,7 @@ describe("start", () => {
     await start(course.courseId);
     expect(await errorOf(start(course.courseId))).toMatchObject({ code: "UPDATE_ALREADY_OPEN", status: 409 });
 
-    const draft = await buildPublishableCourse(db, { key: "draft" });
+    const draft = await buildPublishableCourse({ db, key: "draft" });
     expect(await errorOf(startCourseUpdate({ ...context, input: { courseId: draft.courseId, expectedVersion: draft.version } })))
       .toMatchObject({ code: "INVALID_STATE", status: 409 });
     expect(await db.select().from(courseUpdates).where(eq(courseUpdates.courseId, draft.courseId)).get()).toBeUndefined();
@@ -139,17 +145,17 @@ describe("editing a course that has left draft", () => {
     const view = await getCourseView({ db, actorId: "author-1", id: course.courseId });
     const writes = [
       updateCourse({ ...context, input: { id: course.courseId, expectedVersion: view.version, title: "New", summary: "", description: "", categoryId: course.categoryId } }),
-      uploadCourseCover({ ...context, files, input: { id: course.courseId, expectedVersion: view.version, file: fileOf(PNG_BYTES, "c.png", "image/png") } }),
+      uploadCourseCover({ ...context, files, input: { id: course.courseId, expectedVersion: view.version, file: fileOf({ bytes: PNG_BYTES, name: "c.png", type: "image/png" }) } }),
       createSection({ ...context, input: { courseId: course.courseId, title: "More" } }),
       updateSection({ ...context, input: { id: course.sectionId, expectedVersion: 1, title: "Renamed" } }),
       reorderSections({ ...context, input: { courseId: course.courseId, expectedVersion: view.version, sectionIds: [course.sectionId] } }),
       createLesson({ ...context, input: { type: "quiz", sectionId: course.sectionId, title: "Q", durationSeconds: 60 } }),
       updateLesson({ ...context, files, input: { id: course.documentId, expectedVersion: 1, title: "R", durationSeconds: 60 } }),
       removeLesson({ ...context, input: { id: course.videoId, expectedVersion: 1 } }),
-      uploadLessonPdf({ ...context, files, input: { id: course.documentId, expectedVersion: 1, file: fileOf(PDF_BYTES, "a.pdf", "application/pdf") } }),
-      uploadLessonImage({ ...context, files, input: { id: course.documentId, file: fileOf(PNG_BYTES, "a.png", "image/png") } }),
-      createQuestion({ ...context, input: { pool: "exam", sectionId: course.sectionId, question: singleChoice(50) } }),
-      updateQuestion({ ...context, input: { id: course.questionIds[0]!, expectedVersion: 1, question: singleChoice(51) } }),
+      uploadLessonPdf({ ...context, files, input: { id: course.documentId, expectedVersion: 1, file: fileOf({ bytes: PDF_BYTES, name: "a.pdf", type: "application/pdf" }) } }),
+      uploadLessonImage({ ...context, files, input: { id: course.documentId, file: fileOf({ bytes: PNG_BYTES, name: "a.png", type: "image/png" }) } }),
+      createQuestion({ ...context, input: { pool: "exam", sectionId: course.sectionId, question: singleChoice({ n: 50 }) } }),
+      updateQuestion({ ...context, input: { id: course.questionIds[0]!, expectedVersion: 1, question: singleChoice({ n: 51 }) } }),
       removeQuestion({ ...context, input: { id: course.questionIds[0]!, expectedVersion: 1 } }),
     ];
     for (const write of writes) expect(await errorOf(write)).toMatchObject({ code: "UPDATE_NOT_STARTED", status: 409 });
@@ -166,7 +172,11 @@ describe("editing a course that has left draft", () => {
     // Details, cover, sections, arrange, lessons, PDFs, images, documents, questions, exam settings.
     let view = await updateCourse({ ...context, input: { id: course.courseId, expectedVersion: await updateVersion(course.courseId), title: "SQL, revised", summary: "New", description: "", categoryId: course.categoryId, examQuestionsPerTry: 11 } });
     expect(view).toMatchObject({ title: "SQL, revised", examQuestionsPerTry: 11, liveVersion: course.liveVersion });
-    await uploadCourseCover({ ...context, files, input: { id: course.courseId, expectedVersion: view.version, file: fileOf(PNG_BYTES, "c.png", "image/png") } });
+    await uploadCourseCover({ ...context, files, input: { id: course.courseId, expectedVersion: view.version, file: fileOf({
+      bytes: PNG_BYTES,
+      name: "c.png",
+      type: "image/png",
+    }) } });
     view = await createSection({ ...context, input: { courseId: course.courseId, title: "Joins" } });
     const joins = view.sections.find((section) => section.title === "Joins")!;
     await updateSection({ ...context, input: { id: joins.id, expectedVersion: joins.version, title: "Joins, explained" } });
@@ -174,16 +184,16 @@ describe("editing a course that has left draft", () => {
     const scratch = (await createSection({ ...context, input: { courseId: course.courseId, title: "Scratch" } })).sections.find((section) => section.title === "Scratch")!;
     await removeSection({ ...context, input: { id: scratch.id, expectedVersion: scratch.version } });
     const quiz = await createLesson({ ...context, input: { type: "quiz", sectionId: joins.id, title: "Join quiz", durationSeconds: 60 } });
-    await createQuestion({ ...context, input: { pool: "lesson", lessonId: quiz.id, question: singleChoice(1) } });
-    const { src } = await uploadLessonImage({ ...context, files, input: { id: course.documentId, file: fileOf(PNG_BYTES, "a.png", "image/png") } });
+    await createQuestion({ ...context, input: { pool: "lesson", lessonId: quiz.id, question: singleChoice({ n: 1 }) } });
+    const { src } = await uploadLessonImage({ ...context, files, input: { id: course.documentId, file: fileOf({ bytes: PNG_BYTES, name: "a.png", type: "image/png" }) } });
     let doc = await getLesson({ db, actorId: "author-1", id: course.documentId });
     doc = await updateLesson({ ...context, files, input: { id: doc.id, expectedVersion: doc.version, title: "Reading", durationSeconds: 600, documentBody: `## New text\n\n![A](${src})` } });
-    await uploadLessonPdf({ ...context, files, input: { id: doc.id, expectedVersion: doc.version, file: fileOf(PDF_BYTES, "a.pdf", "application/pdf") } });
+    await uploadLessonPdf({ ...context, files, input: { id: doc.id, expectedVersion: doc.version, file: fileOf({ bytes: PDF_BYTES, name: "a.pdf", type: "application/pdf" }) } });
     await moveLesson({ ...context, files, input: { id: course.videoId, expectedVersion: 1, sectionId: joins.id } });
     const pool = await getExamPool({ db, actorId: "author-1", courseId: course.courseId });
     expect(pool).toMatchObject({ minimumEnforced: false });
     await removeQuestion({ ...context, input: { id: course.questionIds[0]!, expectedVersion: 1 } });
-    const changed = await updateQuestion({ ...context, input: { id: course.questionIds[1]!, expectedVersion: 1, question: singleChoice(77) } });
+    const changed = await updateQuestion({ ...context, input: { id: course.questionIds[1]!, expectedVersion: 1, question: singleChoice({ n: 77 }) } });
     expect(changed.version).toBe(2);
     await arrangeOutline({
       ...context,
@@ -223,7 +233,7 @@ describe("editing a course that has left draft", () => {
       expect(String((await errorOf(runBatch({ db, steps: [{ statement }] }))).message)).toMatch(/COURSE_UPDATE_OPEN/);
     }
     expect((await db.select().from(lessons).where(eq(lessons.id, course.videoId)).get())?.title).toBe("Welcome");
-    await publish(course.courseId);
+    await publish({ courseId: course.courseId });
     // With the update gone, nothing blocks a live write (a draft's, or the next publish's).
     await runBatch({ db, steps: [{ statement: db.update(lessons).set({ title: "After" }).where(eq(lessons.id, course.videoId)) }] });
   });
@@ -232,7 +242,7 @@ describe("editing a course that has left draft", () => {
     const course = await publishedCourse();
     const context = authorContext(db);
     const started = await start(course.courseId);
-    await createQuestion({ ...context, input: { pool: "exam", sectionId: course.sectionId, question: singleChoice(40) } });
+    await createQuestion({ ...context, input: { pool: "exam", sectionId: course.sectionId, question: singleChoice({ n: 40 }) } });
     const after = await getCourseUpdate({ db, actorId: "author-1", courseId: course.courseId });
     expect(after.version).toBeGreaterThan(started.version);
     const stale = { id: course.courseId, expectedVersion: started.version, title: "Old page", summary: "", description: "", categoryId: course.categoryId };
@@ -244,7 +254,7 @@ describe("editing a course that has left draft", () => {
     await start(course.courseId);
     const down = await unpublishCourse({ ...authorContext(db), input: { id: course.courseId, expectedVersion: course.liveVersion } });
     expect(down).toMatchObject({ status: "unpublished", liveVersion: course.liveVersion + 1, update: { baseVersion: course.liveVersion + 1 } });
-    expect(await publish(course.courseId)).toMatchObject({ status: "unpublished", update: null, version: course.liveVersion + 2 });
+    expect(await publish({ courseId: course.courseId })).toMatchObject({ status: "unpublished", update: null, version: course.liveVersion + 2 });
   });
 });
 
@@ -260,10 +270,10 @@ describe("publish", () => {
     await updateLesson({ ...context, files: createMemoryFileStore().store, input: { id: doc.id, expectedVersion: doc.version, title: "Reading, revised", durationSeconds: 600 } });
     await removeLesson({ ...context, input: { id: course.videoId, expectedVersion: 1 } });
     const added = await createLesson({ ...context, input: { type: "video", sectionId: course.sectionId, title: "Intro", durationSeconds: 60, video: { source: "youtube", ref: "dQw4w9WgXcQ" } } });
-    const newQuestion = await createQuestion({ ...context, input: { pool: "exam", sectionId: course.sectionId, question: singleChoice(30) } });
+    const newQuestion = await createQuestion({ ...context, input: { pool: "exam", sectionId: course.sectionId, question: singleChoice({ n: 30 }) } });
     await removeQuestion({ ...context, input: { id: course.questionIds[0]!, expectedVersion: 1 } });
 
-    const live = await publish(course.courseId);
+    const live = await publish({ courseId: course.courseId });
     expect(live).toMatchObject({ id: course.courseId, status: "published", version: course.liveVersion + 1, liveVersion: course.liveVersion + 1, update: null });
     const after = await liveRows(course.courseId);
 
@@ -295,7 +305,7 @@ describe("publish", () => {
     const context = authorContext(db);
     await start(course.courseId);
     const reviewed = await reviewCourseUpdate({ db, actorId: "author-1", courseId: course.courseId, countLearnersInProgress: noCount });
-    await createQuestion({ ...context, input: { pool: "exam", sectionId: course.sectionId, question: singleChoice(31) } });
+    await createQuestion({ ...context, input: { pool: "exam", sectionId: course.sectionId, question: singleChoice({ n: 31 }) } });
     const before = await liveRows(course.courseId);
     expect(await errorOf(publishCourseUpdate({ ...context, input: { courseId: course.courseId, expectedVersion: reviewed.version } })))
       .toMatchObject({ code: "VERSION_CONFLICT", status: 409 });
@@ -303,7 +313,7 @@ describe("publish", () => {
 
     for (const id of course.questionIds.slice(0, 2)) await removeQuestion({ ...context, input: { id, expectedVersion: 1 } });
     await createLesson({ ...context, input: { type: "quiz", sectionId: course.sectionId, title: "Empty", durationSeconds: 60 } });
-    expect(await errorOf(publish(course.courseId))).toMatchObject({ code: "COURSE_NOT_READY", status: 409, data: { problems: ["QUIZ_WITHOUT_QUESTIONS", "EXAM_POOL_TOO_SMALL"] } });
+    expect(await errorOf(publish({ courseId: course.courseId }))).toMatchObject({ code: "COURSE_NOT_READY", status: 409, data: { problems: ["QUIZ_WITHOUT_QUESTIONS", "EXAM_POOL_TOO_SMALL"] } });
     expect(await liveRows(course.courseId)).toEqual(before);
     expect(await db.select().from(courseUpdates).where(eq(courseUpdates.applying, 1)).all()).toEqual([]);
     expect(await r2DeleteKeys()).toEqual([]);
@@ -381,7 +391,7 @@ describe("publish", () => {
     const course = await publishedCourse();
     await start(course.courseId);
     await db.update(courseUpdates).set({ baseVersion: course.liveVersion - 1 }).where(eq(courseUpdates.courseId, course.courseId));
-    expect(await errorOf(publish(course.courseId))).toMatchObject({ code: "VERSION_CONFLICT" });
+    expect(await errorOf(publish({ courseId: course.courseId }))).toMatchObject({ code: "VERSION_CONFLICT" });
   });
 
   it("a move or reorder is published without moving versions on; a content change moves its row's version once", async () => {
@@ -390,7 +400,7 @@ describe("publish", () => {
     await start(course.courseId);
     const view = await getCourseView({ db, actorId: "author-1", id: course.courseId });
     await reorderLessons({ ...context, input: { sectionId: course.sectionId, expectedVersion: view.sections[0]!.version, lessonIds: [course.documentId, course.videoId] } });
-    await publish(course.courseId);
+    await publish({ courseId: course.courseId });
     const rows = await db.select().from(lessons).where(eq(lessons.courseId, course.courseId)).all();
     expect(rows.sort((a, b) => a.sortOrder - b.sortOrder).map((row) => [row.id, row.version])).toEqual([[course.documentId, 1], [course.videoId, 1]]);
   });
@@ -442,7 +452,7 @@ describe("review", () => {
     const practice = view.sections.find((section) => section.title === "Practice")!;
     const quiz = await createLesson({ ...context, input: { type: "quiz", sectionId: practice.id, title: "Check", durationSeconds: 60 } });
     await removeQuestion({ ...context, input: { id: course.questionIds[0]!, expectedVersion: 1 } });
-    await updateQuestion({ ...context, input: { id: course.questionIds[1]!, expectedVersion: 1, question: singleChoice(88) } });
+    await updateQuestion({ ...context, input: { id: course.questionIds[1]!, expectedVersion: 1, question: singleChoice({ n: 88 }) } });
 
     const review = await reviewCourseUpdate({ db, actorId: "author-1", courseId: course.courseId, countLearnersInProgress: async ({ courseId }) => {
       const rows = await db.select().from(courseProgress).where(and(eq(courseProgress.courseId, courseId), sql`${courseProgress.completedAt} is null`)).all();
@@ -485,15 +495,23 @@ describe("files", () => {
     const { store: files } = createMemoryFileStore();
     // A live cover and a live PDF before the update.
     await db.update(courses).set({ status: "draft" }).where(eq(courses.id, course.courseId));
-    await uploadCourseCover({ ...context, files, input: { id: course.courseId, expectedVersion: (await getCourseView({ db, actorId: "author-1", id: course.courseId })).version, file: fileOf(PNG_BYTES, "c.png", "image/png") } });
+    await uploadCourseCover({ ...context, files, input: { id: course.courseId, expectedVersion: (await getCourseView({ db, actorId: "author-1", id: course.courseId })).version, file: fileOf({
+      bytes: PNG_BYTES,
+      name: "c.png",
+      type: "image/png",
+    }) } });
     const oldCover = (await db.select().from(courses).where(eq(courses.id, course.courseId)).get())!.coverKey!;
-    await uploadLessonPdf({ ...context, files, input: { id: course.documentId, expectedVersion: 1, file: fileOf(PDF_BYTES, "a.pdf", "application/pdf") } });
+    await uploadLessonPdf({ ...context, files, input: { id: course.documentId, expectedVersion: 1, file: fileOf({ bytes: PDF_BYTES, name: "a.pdf", type: "application/pdf" }) } });
     const oldPdf = (await db.select().from(lessons).where(eq(lessons.id, course.documentId)).get())!.pdfKey!;
     await db.update(courses).set({ status: "published" }).where(eq(courses.id, course.courseId));
     await db.delete(outboxMessages);
 
     await start(course.courseId);
-    const view = await uploadCourseCover({ ...context, files, input: { id: course.courseId, expectedVersion: await updateVersion(course.courseId), file: fileOf(PNG_BYTES, "d.png", "image/png") } });
+    const view = await uploadCourseCover({ ...context, files, input: { id: course.courseId, expectedVersion: await updateVersion(course.courseId), file: fileOf({
+      bytes: PNG_BYTES,
+      name: "d.png",
+      type: "image/png",
+    }) } });
     const newCover = (await db.select().from(courseUpdates).get())!.coverKey!;
     const doc = await getLesson({ db, actorId: "author-1", id: course.documentId });
     await removeLessonPdf({ ...context, files, input: { id: doc.id, expectedVersion: doc.version } });
@@ -507,7 +525,7 @@ describe("files", () => {
     expect(await findStoredFile({ db, ...part(newCover) })).toMatchObject({ isPublic: false, learnerCourse: null });
     expect(await findStoredFile({ db, ...part(oldCover) })).toMatchObject({ isPublic: true });
 
-    await publish(course.courseId);
+    await publish({ courseId: course.courseId });
     expect(view.coverUrl).toBeTruthy();
     // The old cover, the PDF the update dropped, and the render tree of the document's old version (it changed).
     const oldTree = documentTreeKey({ lessonId: course.documentId, version: doc.version });
@@ -521,14 +539,18 @@ describe("files", () => {
     const { store: files } = createMemoryFileStore();
     // A live cover, which the update keeps (same key): discard must not delete it.
     await db.update(courses).set({ status: "draft" }).where(eq(courses.id, course.courseId));
-    await uploadCourseCover({ ...context, files, input: { id: course.courseId, expectedVersion: (await getCourseView({ db, actorId: "author-1", id: course.courseId })).version, file: fileOf(PNG_BYTES, "c.png", "image/png") } });
+    await uploadCourseCover({ ...context, files, input: { id: course.courseId, expectedVersion: (await getCourseView({ db, actorId: "author-1", id: course.courseId })).version, file: fileOf({
+      bytes: PNG_BYTES,
+      name: "c.png",
+      type: "image/png",
+    }) } });
     await db.update(courses).set({ status: "published" }).where(eq(courses.id, course.courseId));
     await db.delete(outboxMessages);
     course.liveVersion = (await getCourseView({ db, actorId: "author-1", id: course.courseId })).liveVersion;
     const before = await liveRows(course.courseId);
     await start(course.courseId);
     const doc = await getLesson({ db, actorId: "author-1", id: course.documentId });
-    await uploadLessonPdf({ ...context, files, input: { id: doc.id, expectedVersion: doc.version, file: fileOf(PDF_BYTES, "a.pdf", "application/pdf") } });
+    await uploadLessonPdf({ ...context, files, input: { id: doc.id, expectedVersion: doc.version, file: fileOf({ bytes: PDF_BYTES, name: "a.pdf", type: "application/pdf" }) } });
     const update = (await db.select().from(courseUpdates).get())!;
     const updatePdf = (await db.select().from(updateLessons).where(eq(updateLessons.id, course.documentId)).get())!.pdfKey!;
 
@@ -547,8 +569,16 @@ describe("files", () => {
     const context = authorContext(db);
     const memory = createMemoryFileStore();
     await start(course.courseId);
-    await uploadCourseCover({ ...context, files: memory.store, input: { id: course.courseId, expectedVersion: await updateVersion(course.courseId), file: fileOf(PNG_BYTES, "c.png", "image/png") } });
-    const { src } = await uploadLessonImage({ ...context, files: memory.store, input: { id: course.documentId, file: fileOf(PNG_BYTES, "a.png", "image/png") } });
+    await uploadCourseCover({ ...context, files: memory.store, input: { id: course.courseId, expectedVersion: await updateVersion(course.courseId), file: fileOf({
+      bytes: PNG_BYTES,
+      name: "c.png",
+      type: "image/png",
+    }) } });
+    const { src } = await uploadLessonImage({ ...context, files: memory.store, input: { id: course.documentId, file: fileOf({
+      bytes: PNG_BYTES,
+      name: "a.png",
+      type: "image/png",
+    }) } });
     const doc = await getLesson({ db, actorId: "author-1", id: course.documentId });
     await updateLesson({ ...context, files: memory.store, input: { id: doc.id, expectedVersion: doc.version, title: "Reading", durationSeconds: 600, documentBody: `![A](${src})` } });
     const gone = "lesson-documents/updates/0190aaaa-0000-7000-8000-000000000000/x/1.f2.json";

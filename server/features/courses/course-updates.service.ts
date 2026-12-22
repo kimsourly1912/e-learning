@@ -60,7 +60,13 @@ async function requireCourse(options: { db: Db; actorId: string; courseId: strin
   return course;
 }
 
-async function requireUpdate(db: Db, courseId: string) {
+interface RequireUpdateOptions {
+  db: Db;
+  courseId: string;
+}
+
+async function requireUpdate(options: RequireUpdateOptions) {
+  const { db, courseId } = options;
   const update = await findCourseUpdate({ db, courseId });
   if (!update) throw updateNotFoundError();
   return update;
@@ -112,7 +118,7 @@ export async function startCourseUpdate(options: CourseUpdateOptions) {
 export async function getCourseUpdate(options: { db: Db; actorId: string; courseId: string }) {
   const { db, actorId, courseId } = options;
   await requireCourse({ db, actorId, courseId });
-  return toCourseUpdateInfo(await requireUpdate(db, courseId));
+  return toCourseUpdateInfo(await requireUpdate({ db, courseId }));
 }
 
 interface ContentRows {
@@ -122,7 +128,14 @@ interface ContentRows {
   examPool: number;
 }
 
-async function contentRows(db: Db, target: ContentTarget, courseId: string): Promise<ContentRows> {
+interface ContentRowsOptions {
+  db: Db;
+  target: ContentTarget;
+  courseId: string;
+}
+
+async function contentRows(options: ContentRowsOptions): Promise<ContentRows> {
+  const { db, target, courseId } = options;
   const [sections, lessons, questions, examPool] = await Promise.all([
     listLiveSections({ db, target, courseId }),
     listLiveLessonsOfCourse({ db, target, courseId }),
@@ -153,7 +166,13 @@ function lessonRef(row: LessonRow) {
   return { id: row.id, title: row.title, type: row.type };
 }
 
-function refsOf<T, R>(changes: { added: T[]; changed: { row: T; fields: string[] }[]; removed: T[] }, ref: (row: T) => R) {
+interface RefsOfOptions<T, R> {
+  changes: { added: T[]; changed: { row: T; fields: string[] }[]; removed: T[] };
+  ref: (row: T) => R;
+}
+
+function refsOf<T, R>(options: RefsOfOptions<T, R>) {
+  const { changes, ref } = options;
   return {
     added: changes.added.map(ref),
     changed: changes.changed.map((entry) => ({ item: ref(entry.row), fields: entry.fields })),
@@ -179,10 +198,10 @@ export interface ReviewCourseUpdateOptions {
 export async function reviewCourseUpdate(options: ReviewCourseUpdateOptions): Promise<CourseUpdateReview> {
   const { db, actorId, courseId, countLearnersInProgress } = options;
   const course = await requireCourse({ db, actorId, courseId });
-  const update = await requireUpdate(db, courseId);
+  const update = await requireUpdate({ db, courseId });
   const [live, next, view] = await Promise.all([
-    contentRows(db, LIVE_CONTENT, courseId),
-    contentRows(db, UPDATE_CONTENT, courseId),
+    contentRows({ db, target: LIVE_CONTENT, courseId }),
+    contentRows({ db, target: UPDATE_CONTENT, courseId }),
     getCourseView({ db, actorId, id: courseId }),
   ]);
   const compared = compareContent({ course, update, live, next });
@@ -206,9 +225,9 @@ export async function reviewCourseUpdate(options: ReviewCourseUpdateOptions): Pr
     version: update.version,
     liveVersion: course.version,
     courseFields: compared.courseFields,
-    sections: refsOf(compared.sections, sectionRef),
-    lessons: refsOf(compared.lessons, lessonRef),
-    questions: refsOf(compared.questions, questionRef),
+    sections: refsOf({ changes: compared.sections, ref: sectionRef }),
+    lessons: refsOf({ changes: compared.lessons, ref: lessonRef }),
+    questions: refsOf({ changes: compared.questions, ref: questionRef }),
     examPool: { before: live.examPool, after: next.examPool },
     problems: view.publishProblems,
     warnings,
@@ -229,7 +248,7 @@ function filesFreedByPublish(options: { course: CourseRow; update: CourseUpdateR
   for (const lesson of kept) {
     const changed = changedById.get(lesson.id);
     const row = changed?.row ?? lesson;
-    const version = changed && changesContent(changed.fields, CONTENT_FIELDS.lessons) ? lesson.version + 1 : lesson.version;
+    const version = changed && changesContent({ changedFields: changed.fields, contentFields: CONTENT_FIELDS.lessons }) ? lesson.version + 1 : lesson.version;
     nextKeys.push(...lessonFileKeys({ ...row, version }));
   }
   const freed = unusedKeys({ before: [course.coverKey, ...kept.flatMap(lessonFileKeys)], after: nextKeys });
@@ -261,12 +280,16 @@ export async function publishCourseUpdate(options: CourseUpdateOptions) {
   const { db, actorId, requestId, now, afterCommit } = context;
   const { courseId, expectedVersion } = input;
   const course = await requireCourse({ db, actorId, courseId });
-  const update = await requireUpdate(db, courseId);
+  const update = await requireUpdate({ db, courseId });
   if (update.version !== expectedVersion || update.baseVersion !== course.version) throw versionConflictError(update.version);
   const view = await getCourseView({ db, actorId, id: courseId });
   if (view.publishProblems.length > 0) throw courseNotReadyError(view.publishProblems);
 
-  const [live, next] = await Promise.all([contentRows(db, LIVE_CONTENT, courseId), contentRows(db, UPDATE_CONTENT, courseId)]);
+  const [live, next] = await Promise.all([contentRows({ db, target: LIVE_CONTENT, courseId }), contentRows({
+    db,
+    target: UPDATE_CONTENT,
+    courseId,
+  })]);
   const compared = compareContent({ course, update, live, next });
   const r2 = r2DeleteSteps({ db, keys: filesFreedByPublish({ course, update, live, compared }), now });
   try {
@@ -322,7 +345,7 @@ export async function discardCourseUpdate(options: CourseUpdateOptions) {
   const { db, actorId, requestId, now, afterCommit } = context;
   const { courseId, expectedVersion } = input;
   const course = await requireCourse({ db, actorId, courseId });
-  const update = await requireUpdate(db, courseId);
+  const update = await requireUpdate({ db, courseId });
   if (update.version !== expectedVersion) throw versionConflictError(update.version);
 
   const [liveFiles, updateFiles] = await Promise.all([

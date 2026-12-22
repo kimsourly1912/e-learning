@@ -73,10 +73,18 @@ describe("courses", () => {
 
   it("deleting a draft removes its sections and lessons and queues its files for deletion", async () => {
     const context = authorContext(db);
-    const { courseId, documentId } = await buildCourse(db);
+    const { courseId, documentId } = await buildCourse({ db });
     const { store, files } = createMemoryFileStore();
-    const withCover = await uploadCourseCover({ ...context, files: store, input: { id: courseId, expectedVersion: 1, file: fileOf(PNG_BYTES, "c.png", "image/png") } });
-    const lesson = await uploadLessonPdf({ ...context, files: store, input: { id: documentId, expectedVersion: 1, file: fileOf(PDF_BYTES, "a.pdf", "application/pdf") } });
+    const withCover = await uploadCourseCover({ ...context, files: store, input: { id: courseId, expectedVersion: 1, file: fileOf({
+      bytes: PNG_BYTES,
+      name: "c.png",
+      type: "image/png",
+    }) } });
+    const lesson = await uploadLessonPdf({ ...context, files: store, input: { id: documentId, expectedVersion: 1, file: fileOf({
+      bytes: PDF_BYTES,
+      name: "a.pdf",
+      type: "application/pdf",
+    }) } });
     // The cover, the PDF and the document's tree carried over to version 2 by the PDF upload.
     expect(files.size).toBe(3);
 
@@ -108,12 +116,20 @@ describe("course covers", () => {
     const context = authorContext(db);
     const course = await createCourse({ ...context, input: { title: "SQL" } });
     const { store, files } = createMemoryFileStore();
-    const first = await uploadCourseCover({ ...context, files: store, input: { id: course.id, expectedVersion: 1, file: fileOf(PNG_BYTES, "a.png", "image/png") } });
+    const first = await uploadCourseCover({ ...context, files: store, input: { id: course.id, expectedVersion: 1, file: fileOf({
+      bytes: PNG_BYTES,
+      name: "a.png",
+      type: "image/png",
+    }) } });
     expect(first.coverUrl).toMatch(new RegExp(`^/files/covers/${course.id}/[0-9a-f-]{36}\\.png$`));
     const firstKey = first.coverUrl!.slice("/files/".length);
     expect(files.get(firstKey)?.contentType).toBe("image/png");
 
-    const second = await uploadCourseCover({ ...context, files: store, input: { id: course.id, expectedVersion: 2, file: fileOf(PNG_BYTES, "b.png", "image/png") } });
+    const second = await uploadCourseCover({ ...context, files: store, input: { id: course.id, expectedVersion: 2, file: fileOf({
+      bytes: PNG_BYTES,
+      name: "b.png",
+      type: "image/png",
+    }) } });
     expect(await r2DeleteKeys()).toEqual([firstKey]);
     const [, , ownerId, fileName] = second.coverUrl!.split("/").slice(1);
     expect(await findStoredFile({ db, folder: "covers", ownerId: ownerId!, fileName: fileName! })).not.toBeNull();
@@ -127,7 +143,7 @@ describe("course covers", () => {
   it("refuses a file whose bytes aren't an allowed image, whatever its name and type say", async () => {
     const course = await createCourse({ ...authorContext(db), input: { title: "SQL" } });
     const { store, files } = createMemoryFileStore();
-    const svg = fileOf(new TextEncoder().encode("<svg onload=alert(1)>"), "x.png", "image/png");
+    const svg = fileOf({ bytes: new TextEncoder().encode("<svg onload=alert(1)>"), name: "x.png", type: "image/png" });
     const error = await errorOf(uploadCourseCover({ ...authorContext(db), files: store, input: { id: course.id, expectedVersion: 1, file: svg } }));
     expect(error).toMatchObject({ code: "FILE_TYPE_NOT_ALLOWED", status: 400 });
     expect(files.size).toBe(0);
@@ -137,7 +153,11 @@ describe("course covers", () => {
     const context = authorContext(db);
     const course = await createCourse({ ...context, input: { title: "SQL" } });
     const { store, files } = createMemoryFileStore();
-    const stale = await errorOf(uploadCourseCover({ ...context, files: store, input: { id: course.id, expectedVersion: 2, file: fileOf(PNG_BYTES, "a.png", "image/png") } }));
+    const stale = await errorOf(uploadCourseCover({ ...context, files: store, input: { id: course.id, expectedVersion: 2, file: fileOf({
+      bytes: PNG_BYTES,
+      name: "a.png",
+      type: "image/png",
+    }) } }));
     expect(stale).toMatchObject({ code: "VERSION_CONFLICT" });
     expect(files.size).toBe(0);
 
@@ -146,7 +166,11 @@ describe("course covers", () => {
       await store.put(key, body, type);
       await db.update(courses).set({ version: 5 }).where(eq(courses.id, course.id));
     } };
-    const raced = await errorOf(uploadCourseCover({ ...context, files: racing, input: { id: course.id, expectedVersion: 1, file: fileOf(PNG_BYTES, "a.png", "image/png") } }));
+    const raced = await errorOf(uploadCourseCover({ ...context, files: racing, input: { id: course.id, expectedVersion: 1, file: fileOf({
+      bytes: PNG_BYTES,
+      name: "a.png",
+      type: "image/png",
+    }) } }));
     expect(raced).toMatchObject({ code: "VERSION_CONFLICT", data: { currentVersion: 5 } });
     expect(files.size).toBe(0);
   });

@@ -17,11 +17,11 @@ const source = readJsonc("wrangler.jsonc").env[environment];
 if (!source) throw new Error(`No environment "${environment}" in wrangler.jsonc`);
 const built = JSON.parse(readFileSync(".output/server/wrangler.json", "utf8")) as WorkerConfig;
 
-const problems = checkWorkerConfig(built, source);
+const problems = checkWorkerConfig({ built, source });
 if (flag === "--deploy") {
-  problems.push(...checkDeployValues(environment, source));
+  problems.push(...checkDeployValues({ environment, source }));
   const backup = readJsonc("wrangler.backup.jsonc").env[environment];
-  problems.push(...checkBackupConfig(backup, source).map((p) => `backup: ${p}`));
+  problems.push(...checkBackupConfig({ backup, app: source }).map((p) => `backup: ${p}`));
   // Loads the key as the Worker will, so a wrong key stops the deploy instead of failing every night.
   problems.push(...(await checkBackupKey(backup)).map((p) => `backup: ${p}`));
 }

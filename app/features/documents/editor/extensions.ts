@@ -35,8 +35,15 @@ export interface DocumentExtensionsOptions {
   views?: NodeViews;
 }
 
+interface DrawnOptions<T extends AnyExtension> {
+  extension: T;
+  name: string;
+  views: NodeViews | undefined;
+}
+
 /** Adds the node's own view when the page has one; the node's schema doesn't change. */
-function drawn<T extends AnyExtension>(extension: T, name: string, views: NodeViews | undefined): T {
+function drawn<T extends AnyExtension>(options: DrawnOptions<T>): T {
+  const { extension, name, views } = options;
   const view = views?.[name];
   return (view ? (extension as unknown as { extend: (config: object) => T }).extend({ addNodeView: () => view }) : extension) as T;
 }
@@ -50,8 +57,14 @@ function catalogElement(tag: string): BlockElement {
   return element;
 }
 
+interface DataAttributeOptions {
+  name: string;
+  fallback?: unknown;
+}
+
 /** A plain attribute, kept in the JSON and shown as `data-<name>` in the editor's HTML. */
-function dataAttribute(name: string, fallback: unknown = null): Attributes[string] {
+function dataAttribute(options: DataAttributeOptions): Attributes[string] {
+  const { name, fallback = null } = options;
   return {
     default: fallback,
     parseHTML: (element) => element.getAttribute(`data-${name}`),
@@ -149,7 +162,7 @@ const DocumentImage = Image.extend({
       alt: { default: null },
       title: { default: null },
       width: {
-        ...dataAttribute("width"),
+        ...dataAttribute({ name: "width" }),
         parseHTML: (element: HTMLElement) => {
           const width = element.getAttribute("data-width") ?? "";
           return IMAGE_WIDTH_PATTERN.test(width) ? width : null;
@@ -164,7 +177,7 @@ function documentCell(base: typeof TableCell | typeof TableHeader) {
   return base.extend({
     content: "paragraph",
     addAttributes() {
-      return { ...this.parent?.(), align: dataAttribute("align") };
+      return { ...this.parent?.(), align: dataAttribute({ name: "align" }) };
     },
   });
 }
@@ -174,7 +187,7 @@ const DocumentCodeBlock = CodeBlock.extend({
   addAttributes() {
     return {
       ...this.parent?.(),
-      filename: dataAttribute("filename"),
+      filename: dataAttribute({ name: "filename" }),
       highlights: {
         default: null,
         parseHTML: (element: HTMLElement) => {
@@ -192,12 +205,19 @@ function nodeName(tag: string) {
   return catalogElement(tag).node ?? MARKDOWN_NODE_NAMES[tag] ?? tag;
 }
 
+interface ComponentNodeOptions {
+  element: BlockElement & { node: string };
+  views: NodeViews | undefined;
+}
+
 /** One node per catalog component (note, tabs, video-embed, ...): its props become attributes, its children content. */
-function componentNode(element: BlockElement & { node: string }, views: NodeViews | undefined) {
+function componentNode(options: ComponentNodeOptions) {
+  const { element, views } = options;
   const name = element.node;
   const leaf = element.noChildren === true;
   const content = leaf ? undefined : element.children ? `(${element.children.map(nodeName).join(" | ")})*` : "block+";
-  return drawn(Node.create({
+  return drawn({
+    extension: Node.create({
     name,
     group: element.parents ? undefined : "block",
     content,
@@ -206,7 +226,7 @@ function componentNode(element: BlockElement & { node: string }, views: NodeView
     isolating: true,
     draggable: !element.parents,
     addAttributes() {
-      return Object.fromEntries(Object.keys(element.props ?? {}).map((key) => [key, dataAttribute(key)]));
+      return Object.fromEntries(Object.keys(element.props ?? {}).map((key) => [key, dataAttribute({ name: key })]));
     },
     parseHTML() {
       return [{ tag: `div[data-type="${name}"]` }];
@@ -215,7 +235,10 @@ function componentNode(element: BlockElement & { node: string }, views: NodeView
       const attributes = mergeAttributes({ "data-type": name }, HTMLAttributes);
       return leaf ? ["div", attributes] : ["div", attributes, 0];
     },
-  }), name, views);
+  }),
+    name,
+    views,
+  });
 }
 
 /** The catalog elements drawn by a generated component node, in catalog order. */
@@ -250,17 +273,17 @@ export function documentExtensions(options: DocumentExtensionsOptions = {}): Any
         return { ...this.parent?.(), ...tightAttribute };
       },
     }),
-    drawn(DocumentListItem, "listItem", views),
-    drawn(DocumentCodeBlock, "codeBlock", views),
+    drawn({ extension: DocumentListItem, name: "listItem", views }),
+    drawn({ extension: DocumentCodeBlock, name: "codeBlock", views }),
     // Inline, as Markdown has it: an image sits in a paragraph, a list item or a table cell, with or without text.
-    drawn(DocumentImage, "image", views).configure({ inline: true, allowBase64: false }),
-    drawn(DocumentTable, "table", views).configure({ resizable: false }),
+    drawn({ extension: DocumentImage, name: "image", views }).configure({ inline: true, allowBase64: false }),
+    drawn({ extension: DocumentTable, name: "table", views }).configure({ resizable: false }),
     TableRow,
     documentCell(TableHeader),
     documentCell(TableCell),
-    ...componentElements().map((element) => componentNode(element, views)),
-    drawn(LockedBlock, "lockedBlock", views),
-    drawn(ImageUpload, "imageUpload", views),
+    ...componentElements().map((element) => componentNode({ element, views })),
+    drawn({ extension: LockedBlock, name: "lockedBlock", views }),
+    drawn({ extension: ImageUpload, name: "imageUpload", views }),
   ];
 }
 

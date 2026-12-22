@@ -46,7 +46,14 @@ async function requireSectionTarget(options: { db: Db; actorId: string; id: stri
   return { target, section };
 }
 
-async function sectionConflictOrMissing(db: Db, target: CourseTarget, id: string) {
+interface SectionConflictOrMissingOptions {
+  db: Db;
+  target: CourseTarget;
+  id: string;
+}
+
+async function sectionConflictOrMissing(options: SectionConflictOrMissingOptions) {
+  const { db, target, id } = options;
   const section = await findSection({ db, target: target.content, id });
   if (!section || section.removedAt !== null) return sectionNotFoundError();
   return versionConflictError(section.version);
@@ -119,7 +126,7 @@ export async function updateSection(options: UpdateSectionOptions) {
       ],
     });
   } catch (error) {
-    if (isBatchGuardError(error)) throw await sectionConflictOrMissing(db, target, id);
+    if (isBatchGuardError(error)) throw await sectionConflictOrMissing({ db, target, id });
     throw error;
   }
   return getCourseView({ db, actorId, id: section.courseId });
@@ -129,13 +136,20 @@ export interface RemoveSectionOptions extends AuthorContext {
   input: SectionRemoveInput;
 }
 
+interface CheckPoolWithoutSectionOptions {
+  db: Db;
+  target: CourseTarget;
+  section: SectionRow;
+}
+
 /**
  * 409 EXAM_POOL_TOO_SMALL if a live section's exam questions are needed: the course left draft, its exam is on, and its
  * pool without them would hold fewer than 2 x questions per try. Never inside an update (M23): publish checks the pool.
  * Since M23 a course that has left draft is edited only through its update, so this no longer runs on live rows; it
  * stays as the last guard.
  */
-async function checkPoolWithoutSection(db: Db, target: CourseTarget, section: SectionRow) {
+async function checkPoolWithoutSection(options: CheckPoolWithoutSectionOptions) {
+  const { db, target, section } = options;
   const course = target.course;
   if (target.update || course.status === "draft" || !course.examEnabled) return;
   const [size, inSection] = await Promise.all([
@@ -159,14 +173,18 @@ export async function removeSection(options: RemoveSectionOptions) {
   const { id, expectedVersion } = input;
   const { target, section } = await requireSectionTarget({ db, actorId, id });
   if (section.version !== expectedVersion) throw versionConflictError(section.version);
-  await checkPoolWithoutSection(db, target, section);
+  await checkPoolWithoutSection({ db, target, section });
   const content = target.content;
 
   /** After a guard failed: missing, stale, or the pool shrank in between. */
   async function explain() {
     const latest = await findSection({ db, target: content, id });
-    if (latest && latest.removedAt === null && latest.version === expectedVersion) await checkPoolWithoutSection(db, target, latest);
-    return sectionConflictOrMissing(db, target, id);
+    if (latest && latest.removedAt === null && latest.version === expectedVersion) await checkPoolWithoutSection({
+      db,
+      target,
+      section: latest,
+    });
+    return sectionConflictOrMissing({ db, target, id });
   }
 
   const audit = (mode: "deleted" | "removed") => auditEventStatement({
@@ -254,7 +272,7 @@ export async function reorderSections(options: ReorderSectionsOptions) {
   const content = target.content;
 
   const live = await listLiveSections({ db, target: content, courseId });
-  if (!sameIds(live.map((section) => section.id), sectionIds)) throw staleOrderError();
+  if (!sameIds({ current: live.map((section) => section.id), proposed: sectionIds })) throw staleOrderError();
 
   try {
     await runContentBatch({
@@ -303,7 +321,10 @@ export async function arrangeOutline(options: ArrangeOutlineOptions) {
   ]);
   const sectionIds = input.sections.map((section) => section.id);
   const lessonIds = input.sections.flatMap((section) => section.lessonIds);
-  if (!sameIds(liveSections.map((section) => section.id), sectionIds) || !sameIds(liveLessons.map((lesson) => lesson.id), lessonIds)) {
+  if (!sameIds({ current: liveSections.map((section) => section.id), proposed: sectionIds }) || !sameIds({
+    current: liveLessons.map((lesson) => lesson.id),
+    proposed: lessonIds,
+  })) {
     throw staleOrderError();
   }
 
@@ -311,7 +332,7 @@ export async function arrangeOutline(options: ArrangeOutlineOptions) {
     id: section.id,
     lessonIds: liveLessons.filter((lesson) => lesson.sectionId === section.id).map((lesson) => lesson.id),
   }));
-  const changed = new Set(sectionsWithNewLessons(currentOutline, input.sections));
+  const changed = new Set(sectionsWithNewLessons({ current: currentOutline, proposed: input.sections }));
   const sameSectionOrder = liveSections.every((section, index) => section.id === sectionIds[index]);
   if (sameSectionOrder && changed.size === 0) return getCourseView({ db, actorId, id: courseId });
 
