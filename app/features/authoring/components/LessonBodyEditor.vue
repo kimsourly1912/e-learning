@@ -97,16 +97,24 @@ async function searchPhotos(input: PhotoSearchInput) {
   }
 }
 
-/** The Markdown to save. An editor with no changes gives back the saved text itself, so a save never rewrites a lesson. */
-async function collect(): Promise<CollectResult> {
+/**
+ * The editor's text now, checked and turned into Markdown (the preview reads it here). An editor with no changes gives
+ * back the saved text itself, so a save never rewrites a lesson.
+ */
+async function read(): Promise<CollectResult> {
   const editor = visual.value;
   if (mode.value !== "ready" || !editor) return { ok: false };
-  // Problems from an earlier attempt are about text the author may have changed since: each save starts clean.
+  // Problems from an earlier attempt are about text the author may have changed since: each read starts clean.
   editor.clearProblems();
-  sent = editor.current();
   if (!editor.isDirty()) return { ok: true, markdown: model.value };
   const result = await editor.toMarkdown();
   return result.ok ? { ok: true, markdown: result.markdown } : { ok: false };
+}
+
+/** The Markdown to save. Only a save may call this: it remembers what was handed over, for `rebase`. */
+async function collect(): Promise<CollectResult> {
+  if (mode.value === "ready" && visual.value) sent = visual.value.current();
+  return read();
 }
 
 /**
@@ -164,6 +172,7 @@ async function importText(options: { text: string }) {
 }
 
 defineExpose({
+  read,
   collect,
   rebase,
   showProblems,

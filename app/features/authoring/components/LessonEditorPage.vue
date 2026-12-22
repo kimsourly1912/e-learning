@@ -70,8 +70,8 @@ const previewOpen = ref(false);
 /** The text the preview shows: the editor's current, unsaved Markdown (null when the editor refused a part). */
 async function previewText() {
   if (!bodyEditor.value) return documentBody.value;
-  const collected = await bodyEditor.value.collect();
-  return collected.ok ? collected.markdown : null;
+  const text = await bodyEditor.value.read();
+  return text.ok ? text.markdown : null;
 }
 
 /** At `lg` and up the settings are a column next to the text; below it, a dialog. */

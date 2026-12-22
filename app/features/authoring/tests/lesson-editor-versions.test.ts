@@ -423,4 +423,23 @@ describe("lesson page: typing while a save is on its way", () => {
     expect(await savedWith({ wrapper, count: 2 })).toMatchObject({ expectedVersion: 4, documentBody: "Sent and more\n" });
     await vi.waitFor(() => expect(wrapper.get("[data-testid=save-state]").text()).toBe("All changes saved"));
   });
+
+  it("keeps them when the author opens the preview before the answer comes", async () => {
+    const answer = Promise.withResolvers<object>();
+    rpc.lesson.update.mockReturnValueOnce(answer.promise);
+    rpc.lesson.previewDocument.mockResolvedValue({ tree: { format: 1, nodes: [] }, problems: [] });
+    const wrapper = await open();
+    const editor = await tiptapOf(wrapper);
+    editor.commands.setContent("<p>Sent</p>");
+    await flushPromises();
+    await savedWith({ wrapper, count: 1 });
+
+    editor.commands.insertContentAt(editor.state.doc.content.size - 1, " and more");
+    await wrapper.get("[data-testid=preview-toggle]").trigger("click");
+    await vi.waitFor(() => expect(rpc.lesson.previewDocument).toHaveBeenCalledWith({ id: LESSON_ID, documentBody: "Sent and more\n" }));
+    answer.resolve({ ...lesson, version: 4, documentBody: "Sent\n" });
+    await vi.waitFor(() => expect(toast.add).toHaveBeenCalledWith({ title: "Lesson saved" }));
+    expect(editor.getText()).toBe("Sent and more");
+    await vi.waitFor(() => expect(wrapper.get("[data-testid=save-state]").text()).toBe("Unsaved changes"));
+  });
 });
