@@ -12,6 +12,11 @@ the server code that part A already read.
 
 Use one session (the single prompt below) when a milestone has almost no UI or almost no server work.
 
+## Checks
+
+No session runs `pnpm check` or e2e: CI is the full check. Before each push a session checks by risk
+([verification.md](verification.md#while-working-and-before-the-pull-request)). The prompts below say so.
+
 ## Part A: server
 
 ```markdown
@@ -24,9 +29,12 @@ Build part A (server) of milestone M<N> from docs/plan.md: "<milestone title>".
 4. Work on branch m<N>-<short-name>. Open a draft pull request. Never merge, never push to main.
 5. If the spec or data model doesn't answer something, add it to docs/open-questions.md and ask me. Don't guess a
    product rule.
-6. Finish with `pnpm check` passing and CI green. Don't run e2e here; CI does. End the pull request description with a "Handoff to part B"
-   section of 40 lines or fewer: each procedure (name, policy, input, output, errors), what each page must show,
-   the e2e "Done when" checks still to build, and anything open. Don't update docs/current-state.md yet.
+6. While working, run only `pnpm test:related <changed files>`. Run `pnpm test:fast` once, just before pushing. No
+   `pnpm check`, no e2e. Prove a guard by removing it only for security, permission and data-integrity guards. On a CI
+   failure, rerun only the failing file.
+7. Finish with CI green. End the pull request description with a "Handoff to part B" section of 40 lines or fewer: each
+   procedure (name, policy, input, output, errors), what each page must show, the e2e "Done when" checks still to build,
+   and anything open. Don't update docs/current-state.md yet.
 ```
 
 ## Part B: UI
@@ -40,8 +48,11 @@ Build part B (UI) of milestone M<N> from docs/plan.md, on branch m<N>-<short-nam
    handoff and the contracts in shared/contracts/ don't answer a question.
 2. Build the pages and feature UI, their component tests, and the e2e "Done when" checks.
 3. Never merge, never push to main. Product questions go to docs/open-questions.md, then ask me.
-4. Finish with `pnpm check` passing and CI green (CI runs the full e2e in shards; don't run it in a cloud session),
-   docs/current-state.md updated in place, and the pull request's Before and After filled in.
+4. Before pushing, run `pnpm test:related <changed files> test/unit/ui-standard.test.ts` and eslint on the changed
+   files; if you also changed server or shared code, `pnpm test:fast` once. No `pnpm check`, no typecheck for UI alone,
+   no e2e. On a CI failure, rerun only the failing file.
+5. Finish with CI green (it runs the full e2e in shards), docs/current-state.md updated in place, and the pull
+   request's Before and After filled in.
 ```
 
 ## Single session
@@ -54,8 +65,11 @@ Build milestone M<N> from docs/plan.md: "<milestone title>".
 3. Work on branch m<N>-<short-name>. Open a draft pull request. Never merge, never push to main.
 4. If the spec or data model doesn't answer something, add it to docs/open-questions.md and ask me. Don't guess a
    product rule.
-5. Finish with `pnpm check` passing, CI green (it runs every "Done when" e2e check; don't run e2e in a cloud
-   session), and docs/current-state.md updated in place.
+5. While working, run only `pnpm test:related <changed files>` (plus `test/unit/ui-standard.test.ts` for UI) and
+   eslint on the changed files. Run `pnpm test:fast` once, just before pushing server, data, auth or shared code. No
+   `pnpm check`, no e2e. Prove a guard by removing it only for security, permission and data-integrity guards. On a CI
+   failure, rerun only the failing file.
+6. Finish with CI green (it runs every "Done when" e2e check) and docs/current-state.md updated in place.
 ```
 
 ## Which model

@@ -17,6 +17,7 @@
     "test": "vitest run",
     "test:fast": "vitest run --project unit --project server --project nuxt",
     "test:d1": "vitest run --project d1",
+    "test:related": "vitest related --run --passWithNoTests --project unit --project server --project nuxt",
     "check": "pnpm lint && pnpm typecheck && pnpm test",
     "test:unit": "vitest run --project unit",
     "db:generate": "nuxt db generate",

@@ -35,15 +35,20 @@ Shared rules for Claude Code and Codex. Folder rules in [app/AGENTS.md](app/AGEN
 
 ## Verify
 
-CI runs the slow parts in parallel (d1 tests, e2e in shards), so a session doesn't repeat them.
+CI is the full check (lint, typecheck, all tests, e2e), so no session runs `pnpm check`. Check by risk, when the change
+is done, not after every edit ([0064](docs/decisions/0064-session-checks-by-risk.md)):
 
-- Every change: run the files you touched and `pnpm test:fast` (everything but the slow D1 files), push, and let CI
-  run d1 and e2e.
-- Milestone finish: `pnpm check` once, then CI green.
+- UI, copy or docs: `pnpm test:related <changed files>` and `pnpm eslint <changed code files>`. Add
+  `test/unit/ui-standard.test.ts` (UI) or `test/unit/docs.test.ts` (docs) to the first command: they read files from
+  disk, so no import leads to them. No typecheck, no `test:fast`.
+- Server, data, auth, shared code (`shared/`, composables and utils used across features) or config and dependencies:
+  the same, then `pnpm test:fast` once, just before pushing.
+- Then push; CI runs the rest. A milestone is finished when CI is green.
 - Never run e2e in a cloud session unless asked: the host Turnstile needs is blocked there, and CI runs it in shards.
-- On a failure, rerun only the failing file. Details: [docs/verification.md](docs/verification.md).
+- On a failure, here or in CI, rerun only the failing file. Details: [docs/verification.md](docs/verification.md).
 
-A guard is proven only when removing it makes a test fail.
+A security, permission or data-integrity guard is proven only when removing it makes a test fail. Other guards need a
+test, not the removal run.
 
 ## Keep the session lean
 
