@@ -11,8 +11,8 @@ import { describe, expect, it } from "vitest";
 const ROOT = resolve(import.meta.dirname, "../../..");
 const HEAVY = [/^@tiptap\//, /^prosemirror-/, /features\/documents\/editor/, /^#shared\/documents\/markdown$/, /^comark$/];
 const EDITOR_FOLDER = /^app\/features\/documents\/editor\//;
-/** The two files that may name the editor: the author lesson page and the component that loads it. */
-const ALLOWED = [EDITOR_FOLDER, /^app\/pages\/author\/courses\/\[id\]\/lessons\//, /^app\/features\/authoring\/components\/LessonBodyEditor\.vue$/];
+/** The one file outside the editor's folder that may name the editor: the component that loads it. */
+const ALLOWED = [EDITOR_FOLDER, /^app\/features\/authoring\/components\/LessonBodyEditor\.vue$/];
 
 function files(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true, recursive: true })
@@ -46,10 +46,9 @@ describe("the visual editor loads only on the author lesson page", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("the author lesson page and its editor component load the editor on demand, never with a static import", () => {
+  it("the lesson page's editor component loads the editor on demand, never with a static import", () => {
     const loaders = files(join(ROOT, "app")).filter((file) => ALLOWED.slice(1).some((allowed) => allowed.test(file)));
-    expect(loaders).toContain("app/features/authoring/components/LessonBodyEditor.vue");
-    expect(loaders.some((file) => file.includes("[lessonId].vue"))).toBe(true);
+    expect(loaders).toEqual(["app/features/authoring/components/LessonBodyEditor.vue"]);
     const statics = loaders.flatMap((file) =>
       heavyImportsOf(readFileSync(join(ROOT, file), "utf8"))
         .filter(({ dynamic }) => !dynamic)
@@ -65,7 +64,7 @@ describe("the visual editor loads only on the author lesson page", () => {
   });
 
   it("no learner page, layout or plugin names the editor even indirectly through the authoring door", () => {
-    // The authoring door (features/authoring/index.ts) exports LessonBodyEditor, so what it imports must stay light.
+    // Other features import the authoring door (features/authoring/index.ts), so it must never load the editor.
     const door = readFileSync(join(ROOT, "app/features/authoring/index.ts"), "utf8");
     expect(heavyImports(door)).toEqual([]);
   });

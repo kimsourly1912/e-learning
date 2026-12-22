@@ -1,20 +1,2 @@
-// Public door of the app's authoring feature (the author area).
-export { default as AuthorAddress } from "./components/AuthorAddress.vue";
-export { default as DurationInput } from "./components/DurationInput.vue";
-export { default as FilePickButton } from "./components/FilePickButton.vue";
-export { default as LessonBodyEditor } from "./components/LessonBodyEditor.vue";
-export { default as LessonPageSkeleton } from "./components/LessonPageSkeleton.vue";
-export { default as LessonPreview } from "./components/LessonPreview.vue";
-export { default as LessonReadOnlyView } from "./components/LessonReadOnlyView.vue";
-export { default as LessonFileTools } from "./components/LessonFileTools.vue";
-export { default as LessonQuizEditor } from "./components/LessonQuizEditor.vue";
-export { lessonAddress } from "./utils/address";
-export { lessonEditFormSchema } from "./schemas/form-schemas";
-export { readLessonLink } from "./utils/lesson-link";
-export { importVersion, importedFields } from "./utils/lesson-import";
-export { LESSON_TYPE_ICONS } from "./utils/lesson-types";
-export type { LessonEditFormData } from "./schemas/form-schemas";
-export { missingImageNumbers, missingImageSrcs } from "./utils/missing-images";
-export { authoringErrorMessage } from "./utils/messages";
+// Public door of the app's authoring feature (the author area): only what another feature uses.
 export { useAuthorErrors } from "./composables/useAuthorErrors";
-export { useCourseUpdateGate } from "./composables/useCourseUpdateGate";

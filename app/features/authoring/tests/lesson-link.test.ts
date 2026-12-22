@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readLessonLink } from "~/features/authoring";
+import { readLessonLink } from "~/features/authoring/utils/lesson-link";
 
 describe("readLessonLink", () => {
   it("reads what the course outline put in the link", () => {

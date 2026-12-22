@@ -3,7 +3,7 @@ import { flushPromises } from "@vue/test-utils";
 import { describe, expect, it, vi } from "vitest";
 import { defineComponent } from "vue";
 import type { Editor } from "@tiptap/core";
-import { LessonBodyEditor } from "~/features/authoring";
+import LessonBodyEditor from "~/features/authoring/components/LessonBodyEditor.vue";
 
 // The wrapper around the visual editor (M17, decision 0053): every lesson opens in it, a part it can't hold is locked,
 // and a failed load can be retried. The editor itself is drawn in a real browser by test/e2e/visual-editor.spec.ts.

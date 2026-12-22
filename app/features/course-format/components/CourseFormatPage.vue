@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ApiKeyGuide, API_KEY_GUIDE_ANCHOR, GuideCode } from "~/features/api-keys";
-import { COURSE_FORMAT_DOWNLOADS, CourseCheckBox, EXAMPLE_FILES, example, limitLines, manifest } from "~/features/course-format";
+import { COURSE_FORMAT_DOWNLOADS, EXAMPLE_FILES, example, limitLines, manifest } from "~/features/course-format/utils/manifest";
+import CourseCheckBox from "./CourseCheckBox.vue";
 
 // The /course-format page: first how to have an AI make a course (M26, /ai.md), then the course file format, rendered
 // from /course-format/v1.json so it says exactly what the check enforces, then where the API key docs are.

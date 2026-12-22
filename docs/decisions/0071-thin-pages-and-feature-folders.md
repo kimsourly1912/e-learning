@@ -23,7 +23,8 @@ what a route file may hold.
 - Lint (`eslint.config.mjs`): no deep import of another feature; in `app/pages/` only a door or a `*Page.vue`, no state,
   functions or API calls, and a template of at most 25 lines. `definePageMeta` is refused outside `app/pages/`, where Nuxt
   ignores it. `test/unit/architecture.test.ts` checks the folders.
-- `PAGES_TO_MOVE` in `eslint.config.mjs` lists the route files not moved yet. It only shrinks.
+- `PAGES_TO_MOVE` in `eslint.config.mjs` listed the route files not moved yet. It only shrank, and pull request 5
+  removed it: the thin-page rule now covers every route file.
 - Five pull requests, in this order: the standard, its checks and the folder move; the public and learner pages; the
   account and author pages; the course editor split; the lesson editor split, which also removes the list.
 
