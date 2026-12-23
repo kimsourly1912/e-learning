@@ -158,7 +158,7 @@ export function useCourseActions(editor: CourseEditor) {
   /** Publish or unpublish. Guarded by the published course's version, so an open update may hold another tab's work. */
   async function changeStatus(to: "published" | "unpublished") {
     if (!course.value) return;
-    if (to === "published" && (hasUnsavedChanges.value || uploading.value || course.value.publishProblems.length > 0)) return;
+    if (to === "published" && (course.value.takenDown || hasUnsavedChanges.value || uploading.value || course.value.publishProblems.length > 0)) return;
     if (to === "unpublished") {
       const confirmed = await askConfirm({
         title: "Unpublish this course?",
@@ -178,7 +178,7 @@ export function useCourseActions(editor: CourseEditor) {
       toast.add({ title: to === "published" ? "Course published" : "Course unpublished" });
     } catch (error) {
       const code = await report(error);
-      if (code === "VERSION_CONFLICT" || code === "INVALID_STATE" || code === "COURSE_NOT_READY") await showLatestAfterConflict();
+      if (code === "VERSION_CONFLICT" || code === "INVALID_STATE" || code === "COURSE_NOT_READY" || code === "COURSE_TAKEN_DOWN") await showLatestAfterConflict();
     } finally {
       publishing.value = false;
     }

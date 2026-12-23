@@ -1,7 +1,12 @@
+import { ACCOUNT_SUSPENDED } from "#shared/auth";
+
 // Messages for Better Auth's error codes. Anything else gets a generic message; the server never
 // says whether an email has an account on the password reset form.
 
+const SUSPENDED = "This account is suspended.";
+
 const MESSAGES: Record<string, string> = {
+  [ACCOUNT_SUSPENDED]: SUSPENDED,
   INVALID_EMAIL_OR_PASSWORD: "That email and password don't match.",
   USER_ALREADY_EXISTS: "An account with this email already exists. Sign in instead.",
   USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: "An account with this email already exists. Sign in instead.",
@@ -28,6 +33,7 @@ const GOOGLE_MESSAGES: Record<string, string> = {
     "This email already has an account that signs in with a password and isn't verified yet. Sign in with your "
     + "password (or reset it), verify your email in Settings, then Google sign-in will work.",
   access_denied: "Google sign-in was cancelled.",
+  [ACCOUNT_SUSPENDED]: SUSPENDED,
 };
 
 /** The message for a failed Google sign-in, from the sign-in page's ?error= value (null if there is none). */

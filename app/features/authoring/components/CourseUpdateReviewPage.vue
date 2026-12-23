@@ -8,7 +8,7 @@ import {
   reviewIsEmpty,
   reviewWarningMessage,
 } from "~/features/authoring/utils/course-update";
-import { publishProblemMessage } from "~/features/authoring/utils/messages";
+import { publishProblemMessage, TAKEN_DOWN_PUBLISH } from "~/features/authoring/utils/messages";
 import { useAuthorLeaveGuard } from "~/utils/author-leave";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
@@ -25,6 +25,8 @@ const toast = useToast();
 
 const review = ref<CourseUpdateReview | null>(null);
 const title = ref("");
+/** The admin took the course down (M28): the update can't be published until it is restored. */
+const takenDown = ref(false);
 const blocked = ref<string | null>(null);
 /** The update is gone: it was published or discarded (here, in another tab, or by a double press). */
 const gone = ref(false);
@@ -55,6 +57,7 @@ async function load() {
   try {
     const [course] = await Promise.all([useRpc().course.get({ id: courseId }), loadReview()]);
     title.value = course.title;
+    takenDown.value = !!course.takenDown;
   } catch (error) {
     const code = rpcErrorCode(error);
     if (code === "FORBIDDEN" || code === "COURSE_NOT_FOUND") blocked.value = messageFor(error);
@@ -63,7 +66,7 @@ async function load() {
 }
 
 async function publish() {
-  if (!review.value || publishing.value || hasProblems.value) return;
+  if (!review.value || publishing.value || hasProblems.value || takenDown.value) return;
   publishing.value = true;
   notice.value = null;
   try {
@@ -81,6 +84,8 @@ async function publish() {
       } else if (code === "COURSE_NOT_READY") {
         await loadReview();
         notice.value = { kind: "not-ready", text: "Not published. The update isn't ready yet. Fix what is listed under \"Needs fixing\", then publish again." };
+      } else if (code === "COURSE_TAKEN_DOWN") {
+        takenDown.value = true;
       } else if (code === "UPDATE_NOT_FOUND") {
         gone.value = true;
         review.value = null;
@@ -118,7 +123,7 @@ onMounted(load);
             icon="i-lucide-upload"
             label="Publish update"
             :loading="publishing"
-            :disabled="hasProblems"
+            :disabled="hasProblems || takenDown"
             data-testid="publish-update"
             @click="publish"
           />
@@ -165,6 +170,15 @@ onMounted(load);
         class="space-y-4"
         data-testid="review-page"
       >
+        <p
+          v-if="takenDown"
+          class="text-sm text-error"
+          role="status"
+          data-testid="publish-update-taken-down"
+        >
+          {{ TAKEN_DOWN_PUBLISH }}
+        </p>
+
         <p
           v-if="hasProblems"
           class="text-sm text-warning"

@@ -197,6 +197,14 @@ onMounted(load);
                   >
                     Update in progress
                   </UBadge>
+                  <UBadge
+                    v-if="course.takenDown"
+                    color="error"
+                    variant="subtle"
+                    data-testid="course-taken-down"
+                  >
+                    Taken down
+                  </UBadge>
                   <CourseStatusBadge :status="course.status" />
                 </div>
               </div>

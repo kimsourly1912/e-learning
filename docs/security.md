@@ -32,6 +32,10 @@ them from the session's user row on every request. A missing flag counts as "not
 1. Recover the Google account first (Google's own account recovery). Nothing changes on the site.
 2. If that fails: run `pnpm admin:grant` for another verified account you own, sign in as it with Google, then run
    `pnpm admin:grant --revoke` on the lost one. That takes the flag and signs it out everywhere.
+3. From the new admin account, suspend the lost one at once. `--revoke` leaves it a normal author account that still
+   owns its courses, so whoever holds it can sign in and edit them. Suspended, it can't sign in. Its courses then leave
+   the catalog (learners who started one finish it), because moving a course to another account isn't built
+   ([open-questions.md](open-questions.md)).
 
 If someone else may be in the account, run the `--revoke` first: it needs only your Cloudflare login.
 

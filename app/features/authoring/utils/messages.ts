@@ -96,7 +96,11 @@ export function publishCheckDoneMessage(problem: PublishProblem) {
   return PUBLISH_CHECK_DONE_MESSAGES[problem];
 }
 
+/** Beside a Publish button that is off because the admin took the course down (M28). */
+export const TAKEN_DOWN_PUBLISH = "You can't publish this course until the admin restores it.";
+
 /** What the author must still do before publishing (codes from the server's publish rules). */
+
 export function publishProblemMessage(problem: PublishProblem) {
   return PUBLISH_PROBLEM_MESSAGES[problem];
 }

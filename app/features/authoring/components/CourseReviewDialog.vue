@@ -2,6 +2,7 @@
 import type { CourseView } from "#shared/contracts/course";
 import { courseHref } from "#shared/utils/lesson-pages";
 import { outlineLine } from "~/features/authoring/utils/course-editor";
+import { TAKEN_DOWN_PUBLISH } from "~/features/authoring/utils/messages";
 
 // The last look before Publish. It can't be closed while the course is being published.
 
@@ -37,6 +38,12 @@ const emit = defineEmits<{ publish: [] }>();
           <li>{{ props.course.coverUrl ? 'Cover image added' : 'No cover image' }}</li>
         </ul>
         <UAlert
+          v-if="props.course.takenDown"
+          color="error"
+          variant="subtle"
+          :title="TAKEN_DOWN_PUBLISH"
+        />
+        <UAlert
           v-if="props.course.publishProblems.length > 0"
           color="warning"
           variant="subtle"
@@ -51,7 +58,7 @@ const emit = defineEmits<{ publish: [] }>();
       </UButton>
       <UButton
         :loading="props.publishing"
-        :disabled="props.hasUnsavedChanges || props.uploading || props.course.publishProblems.length > 0"
+        :disabled="!!props.course.takenDown || props.hasUnsavedChanges || props.uploading || props.course.publishProblems.length > 0"
         @click="emit('publish')"
       >
         {{ props.course.status === 'draft' ? 'Publish course' : 'Publish again' }}

@@ -42,6 +42,13 @@ describe("VerifiedCertificate", () => {
     expect(lessons.get("[data-testid=verify-earned-by]").text()).toBe("for completing every lesson of");
   });
 
+  it("says a taken-down course is no longer offered, links only to the catalog, and stays valid", async () => {
+    const wrapper = await mountSuspended(VerifiedCertificate, { props: { certificate: { ...certificate, courseTakenDown: true, courseId: "0190a1b2-0000-7000-8000-00000000000c" } } });
+    expect(wrapper.get("[data-testid=verify-status]").text()).toBe("Valid");
+    expect(wrapper.get("[data-testid=verify-taken-down]").text()).toBe("This course is no longer offered");
+    expect(wrapper.get("[data-testid=verify-earn]").attributes("href")).toBe("/courses");
+  });
+
   it("links to the catalog when the course is no longer published", async () => {
     const wrapper = await mountSuspended(VerifiedCertificate, { props: { certificate: { ...certificate, courseId: null } } });
     expect(wrapper.get("[data-testid=verify-earn]").attributes("href")).toBe("/courses");

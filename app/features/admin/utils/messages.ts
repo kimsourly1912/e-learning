@@ -27,3 +27,17 @@ export const APPLICATION_BADGES = {
   rejected: { label: "Rejected", color: "error" },
   withdrawn: { label: "Withdrawn", color: "neutral" },
 } as const;
+
+// The actions on accounts and courses (M28, decision 0068). Their codes mean something else than the ones above.
+const ACTION_MESSAGES: Record<string, string> = {
+  REAUTH_REQUIRED: "Sign in again to do this. Admin actions need a sign-in from the last 24 hours.",
+  INVALID_STATE: "Someone already changed this. What you see now is the latest.",
+  VERSION_CONFLICT: "Someone changed this course. What you see now is the latest. Check it, then try again.",
+  ADMIN_ACCOUNT: "Admin accounts can't be suspended or revoked, your own included.",
+  USER_NOT_FOUND: "This account no longer exists.",
+  COURSE_NOT_FOUND: "This course no longer exists.",
+};
+
+export function adminActionErrorMessage(code: string) {
+  return ACTION_MESSAGES[code] ?? adminErrorMessage(code);
+}

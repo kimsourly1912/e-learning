@@ -69,6 +69,13 @@ The emails about a suspension and a revoke give the reason and link to the terms
 pages still hold a placeholder for the owner's contact. Which address should they name? Decide before
 `AUTHOR_APPLICATIONS_OPEN` is `"true"`. Recommendation: one contact address on the terms page, so the emails need no change.
 
+### Move a course to another author (M28)
+
+A course has one owner and no way to change it. After a lost admin account is suspended
+([security.md](security.md#lost-admin-account)), its courses leave the catalog for that reason: nobody else can own them.
+Should the admin be able to move a course to another author? Recommendation: yes, in M28 PR 2 or later, as an admin action
+with a reason, an audit row and an email to both accounts.
+
 ## Answered
 
 ### Should a rotated PNG or WebP keep its rotation mark? (answered 2026-12-23, M28 PR 3)

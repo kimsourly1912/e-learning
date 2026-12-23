@@ -101,6 +101,16 @@ covers apply, approve and reject.
 5. As the admin and author account, at about 768 px and on a phone: the header links don't overlap, and the menu holds
    the ones that don't fit.
 
+## M28 PR 1 staging checks (the owner)
+
+1. Before anything else, sign in with Google as the admin on staging: an admin can't use a password (decision 0068). If
+   it fails, stop and fix it before this reaches production.
+2. Make a test learner and sign in as it in another browser. In `/admin/users`, suspend it: its next page is signed out
+   and signing in says the account is suspended. Lift it: it signs in again. Both emails arrive with the reason.
+3. Make a mock course as an author and complete a lesson as a learner. In `/admin/courses`, take it down: the learner
+   gets "not found", the catalog no longer lists it, and the author sees the reason and can't publish. Restore it: the
+   learner continues.
+
 ## M26 staging checks (the owner)
 
 Staging shows its own address in the message and in `/ai.md`'s link; check that the commands the AI runs go to staging,

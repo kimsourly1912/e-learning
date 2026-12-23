@@ -12,7 +12,9 @@ import {
   outlineLine,
 } from "~/features/authoring/utils/course-editor";
 import { courseHref, playerLessonPath } from "#shared/utils/lesson-pages";
+import { TAKEN_DOWN_PUBLISH } from "~/features/authoring/utils/messages";
 import { useConfirm } from "~/utils/confirm";
+import { formatDay } from "~/utils/day";
 import { useAuthorLeaveGuard } from "~/utils/author-leave";
 import CourseDangerZone from "./CourseDangerZone.vue";
 import CourseDetailsForm from "./CourseDetailsForm.vue";
@@ -197,9 +199,9 @@ const moreActions = computed<DropdownMenuItem[][]>(() => {
   } else if (current.status === "unpublished" && current.update) {
     groups.push([{
       "label": "Publish again",
-      "description": busyReason.value ?? "As it was before. Your update stays open.",
+      "description": current.takenDown ? TAKEN_DOWN_PUBLISH : busyReason.value ?? "As it was before. Your update stays open.",
       "icon": "i-lucide-globe",
-      "disabled": publishing.value || !!busyReason.value,
+      "disabled": publishing.value || !!busyReason.value || !!current.takenDown,
       "data-testid": "publish-again",
       "onSelect": () => void changeStatus("published"),
     }]);
@@ -306,6 +308,24 @@ onMounted(load);
           </UDropdownMenu>
         </template>
       </AuthorPageHeader>
+      <UAlert
+        v-if="course.takenDown"
+        class="mb-6"
+        color="error"
+        variant="subtle"
+        icon="i-lucide-ban"
+        :title="`The admin took this course down on ${formatDay(course.takenDown.at)}`"
+        data-testid="taken-down-notice"
+      >
+        <template #description>
+          <p class="whitespace-pre-line break-words">
+            {{ course.takenDown.reason }}
+          </p>
+          <p class="mt-1">
+            Only you can open it. You can still edit it, but you can't publish it until the admin restores it.
+          </p>
+        </template>
+      </UAlert>
       <ReplaceFromFileDialog
         v-model:open="replaceOpen"
         :course-id="courseId"
@@ -379,11 +399,12 @@ onMounted(load);
       >
         <p class="flex items-center gap-2 text-sm">
           <UIcon
-            :name="course.status === 'published' ? 'i-lucide-globe' : readyToPublish ? 'i-lucide-circle-check' : 'i-lucide-circle-alert'"
+            :name="course.takenDown ? 'i-lucide-ban' : course.status === 'published' ? 'i-lucide-globe' : readyToPublish ? 'i-lucide-circle-check' : 'i-lucide-circle-alert'"
             class="size-4 shrink-0"
-            :class="course.status === 'published' || readyToPublish ? 'text-success' : 'text-warning'"
+            :class="course.takenDown ? 'text-error' : course.status === 'published' || readyToPublish ? 'text-success' : 'text-warning'"
           />
-          <span v-if="course.status === 'published'">This course is live</span>
+          <span v-if="course.takenDown">This course is taken down</span>
+          <span v-else-if="course.status === 'published'">This course is live</span>
           <span
             v-else-if="!readyToPublish"
             class="tabular-nums"
@@ -403,7 +424,7 @@ onMounted(load);
             v-if="course.status !== 'published' && readyToPublish"
             icon="i-lucide-list-checks"
             label="Review & publish"
-            :disabled="hasUnsavedChanges || uploading"
+            :disabled="!!course.takenDown || hasUnsavedChanges || uploading"
             @click="reviewing = true"
           />
         </div>

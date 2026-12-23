@@ -7,6 +7,8 @@ const route = useRoute();
 // "Applications" also covers one application's page.
 const tabs = computed(() => [
   { label: "Applications", to: "/admin", testId: "admin-tab-applications", active: route.path === "/admin" || route.path.startsWith("/admin/applications") },
+  { label: "Users", to: "/admin/users", testId: "admin-tab-users", active: route.path === "/admin/users" || route.path.startsWith("/admin/users/") },
+  { label: "Courses", to: "/admin/courses", testId: "admin-tab-courses", active: route.path === "/admin/courses" },
   { label: "Reports", to: "/admin/reports", testId: "admin-tab-reports", active: route.path === "/admin/reports" },
   { label: "Categories", to: "/admin/categories", testId: "admin-tab-categories", active: route.path === "/admin/categories" },
 ]);

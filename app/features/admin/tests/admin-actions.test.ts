@@ -1,0 +1,253 @@
+import { mountSuspended } from "@nuxt/test-utils/runtime";
+import { ORPCError } from "@orpc/client";
+import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AdminCourseItem, AdminUserItem, AdminUserView } from "#shared/contracts/admin";
+import { USelect } from "#components";
+import { setSignedIn } from "~/features/auth";
+import AdminCoursesPage from "~/features/admin/components/AdminCoursesPage.vue";
+import AdminUserPage from "~/features/admin/components/AdminUserPage.vue";
+import AdminUsersPage from "~/features/admin/components/AdminUsersPage.vue";
+
+// M28: the admin's lists of accounts and courses, one account, and the reason dialog every action goes through.
+
+const rpc = vi.hoisted(() => ({
+  admin: {
+    user: { list: vi.fn(), get: vi.fn(), suspend: vi.fn(), unsuspend: vi.fn() },
+    author: { revoke: vi.fn(), restore: vi.fn() },
+    course: { list: vi.fn(), takeDown: vi.fn(), restore: vi.fn() },
+  },
+}));
+vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));
+
+enableAutoUnmount(afterEach);
+
+const failure = (code: string, status: number) => new ORPCError(code, { status });
+
+const item: AdminUserItem = {
+  id: "user-1",
+  email: "dara@example.com",
+  nickname: "Dara",
+  publicName: "Dara Teaches",
+  isAdmin: false,
+  authorStatus: "active",
+  suspendedAt: null,
+  createdAt: Date.UTC(2026, 11, 1),
+  courseCount: 2,
+};
+const account: AdminUserView = { ...item, suspendedReason: null, authorRevokedReason: null, applications: [], openReports: [] };
+
+const course: AdminCourseItem = {
+  id: "0190a1b2-0000-7000-8000-000000000001",
+  title: "SQL basics",
+  ownerId: "user-1",
+  ownerName: "Dara Teaches",
+  status: "published",
+  takenDown: null,
+  learners: 3,
+  version: 4,
+};
+const down: AdminCourseItem = { ...course, takenDown: { at: Date.UTC(2026, 11, 20), reason: "Copied" }, version: 5 };
+
+const userList = (users: AdminUserItem[]) => ({ users, page: 1, pageCount: 1, total: users.length });
+const courseList = (courses: AdminCourseItem[]) => ({ courses, page: 1, pageCount: 1, total: courses.length });
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  document.body.innerHTML = "";
+  setSignedIn(true);
+  rpc.admin.user.list.mockResolvedValue(userList([item]));
+  rpc.admin.user.get.mockResolvedValue(account);
+  rpc.admin.course.list.mockResolvedValue(courseList([course]));
+});
+
+interface OpenOptions {
+  component: Parameters<typeof mountSuspended>[0];
+  route: string;
+}
+
+async function open(options: OpenOptions) {
+  const { component, route } = options;
+  const wrapper = await mountSuspended(component, { route, attachTo: document.body });
+  await flushPromises();
+  return wrapper;
+}
+
+const openAccount = () => open({ component: AdminUserPage, route: "/admin/users/user-1" });
+const openCourses = (query = "") => open({ component: AdminCoursesPage, route: `/admin/courses${query}` });
+
+const inBody = (testId: string) => document.body.querySelector<HTMLElement>(`[data-testid=${testId}]`);
+
+async function sendReason(reason: string) {
+  const box = document.body.querySelector("textarea")!;
+  box.value = reason;
+  box.dispatchEvent(new Event("input"));
+  await flushPromises();
+  document.body.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
+  await flushPromises();
+}
+
+describe("AdminUsersPage", () => {
+  it("asks for the search, filter and page in the address, and shows the roles", async () => {
+    rpc.admin.user.list.mockResolvedValue(userList([{ ...item, suspendedAt: 1 }]));
+    const wrapper = await open({ component: AdminUsersPage, route: "/admin/users?q=dara&filter=suspended&page=2" });
+    expect(rpc.admin.user.list).toHaveBeenLastCalledWith({ page: 2, search: "dara", filter: "suspended" });
+    const row = wrapper.get("[data-testid=user-row]").text();
+    for (const text of ["dara@example.com", "Dara Teaches", "Author", "Suspended", "1 December 2026"]) expect(row).toContain(text);
+  });
+
+  it("starts again at page 1 when the filter changes, keeping the search", async () => {
+    const wrapper = await open({ component: AdminUsersPage, route: "/admin/users?q=dara&page=2" });
+    wrapper.findComponent(USelect).vm.$emit("update:modelValue", "admin");
+    await vi.waitFor(() => expect(rpc.admin.user.list).toHaveBeenLastCalledWith({ page: 1, search: "dara", filter: "admin" }));
+    expect(useRouter().currentRoute.value.query).toEqual({ q: "dara", filter: "admin" });
+  });
+
+  it.each([["", "No accounts yet."], ["?q=zz", "No account matches."]])("says so when the list is empty (%s)", async (query, text) => {
+    rpc.admin.user.list.mockResolvedValue(userList([]));
+    const wrapper = await open({ component: AdminUsersPage, route: `/admin/users${query}` });
+    expect(wrapper.get("[data-testid=user-empty]").text()).toBe(text);
+  });
+
+  it("shows only the message to someone who isn't an admin", async () => {
+    rpc.admin.user.list.mockRejectedValue(failure("FORBIDDEN", 403));
+    const wrapper = await open({ component: AdminUsersPage, route: "/admin/users" });
+    expect(wrapper.get("[data-testid=admin-only]").text()).toContain("This page is for admins only.");
+    expect(wrapper.find("[data-testid=user-table]").exists()).toBe(false);
+  });
+});
+
+describe("AdminUserPage", () => {
+  it.each([
+    ["an active author", {}, ["suspend", "revoke"]],
+    ["a learner", { authorStatus: "none" }, ["suspend"]],
+    ["a suspended, revoked author", { suspendedAt: 1, authorStatus: "revoked" }, ["unsuspend", "restore"]],
+    ["an admin", { isAdmin: true }, []],
+  ] as const)("offers what fits %s", async (_name, state, expected) => {
+    rpc.admin.user.get.mockResolvedValue({ ...account, ...state });
+    const wrapper = await openAccount();
+    const offered = wrapper.findAll("[data-testid^=action-]").map((button) => button.attributes("data-testid")!.replace("action-", ""));
+    expect(offered).toEqual(expected);
+    expect(wrapper.find("[data-testid=admin-account]").exists()).toBe("isAdmin" in state);
+  });
+
+  it("shows the reasons", async () => {
+    rpc.admin.user.get.mockResolvedValue({ ...account, suspendedAt: 1, suspendedReason: "Spam", authorRevokedReason: "Copied work" });
+    const wrapper = await openAccount();
+    expect(wrapper.get("[data-testid=suspended-reason]").text()).toContain("Spam");
+    expect(wrapper.get("[data-testid=revoked-reason]").text()).toContain("Copied work");
+  });
+
+  it("needs a reason, then suspends and shows the returned account", async () => {
+    rpc.admin.user.suspend.mockResolvedValue({ ...account, suspendedAt: 1, suspendedReason: "Spam" });
+    const wrapper = await openAccount();
+    await wrapper.get("[data-testid=action-suspend]").trigger("click");
+    await flushPromises();
+    expect(document.body.textContent).toContain("They are signed out everywhere and can't sign in.");
+
+    await sendReason("   ");
+    expect(rpc.admin.user.suspend).not.toHaveBeenCalled();
+    await sendReason("x".repeat(501));
+    expect(rpc.admin.user.suspend).not.toHaveBeenCalled();
+
+    await sendReason("Spam");
+    expect(rpc.admin.user.suspend).toHaveBeenCalledWith({ userId: "user-1", reason: "Spam" });
+    expect(document.body.querySelector("textarea")).toBeNull();
+    expect(wrapper.get("[data-testid=user-badges]").text()).toContain("Suspended");
+    expect(wrapper.find("[data-testid=action-unsuspend]").exists()).toBe(true);
+  });
+
+  it("keeps the reason and links to signing in again, coming back here, when the sign-in is too old", async () => {
+    rpc.admin.author.revoke.mockRejectedValue(failure("REAUTH_REQUIRED", 403));
+    const wrapper = await openAccount();
+    await wrapper.get("[data-testid=action-revoke]").trigger("click");
+    await flushPromises();
+    await sendReason("Copied work");
+    expect(inBody("action-problem")!.textContent).toContain("Sign in again to do this.");
+    const href = inBody("action-sign-in")!.getAttribute("href")!;
+    expect(href).toBe("/sign-in?returnTo=/admin/users/user-1&reauth=1");
+    expect(document.body.querySelector("textarea")!.value).toBe("Copied work");
+  });
+
+  it("reads the account again when someone else got there first", async () => {
+    rpc.admin.user.suspend.mockRejectedValue(failure("INVALID_STATE", 409));
+    const wrapper = await openAccount();
+    await wrapper.get("[data-testid=action-suspend]").trigger("click");
+    await flushPromises();
+    rpc.admin.user.get.mockResolvedValue({ ...account, suspendedAt: 1 });
+    await sendReason("Spam");
+    expect(rpc.admin.user.get).toHaveBeenCalledTimes(2);
+    expect(inBody("action-problem")!.textContent).toContain("Someone already changed this.");
+    expect(document.body.querySelector("textarea")!.value).toBe("Spam");
+    expect(wrapper.find("[data-testid=action-unsuspend]").exists()).toBe(true);
+  });
+
+  it("says when the account is gone", async () => {
+    rpc.admin.user.get.mockRejectedValue(failure("USER_NOT_FOUND", 404));
+    const wrapper = await openAccount();
+    expect(wrapper.get("[data-testid=user-problem]").text()).toContain("This account no longer exists.");
+  });
+});
+
+describe("AdminCoursesPage", () => {
+  it("asks for what the address says, and links the owner", async () => {
+    const wrapper = await openCourses("?q=sql&status=unpublished&takenDown=no&ownerId=user-1&page=2");
+    expect(rpc.admin.course.list).toHaveBeenLastCalledWith({ page: 2, search: "sql", status: "unpublished", takenDown: false, ownerId: "user-1" });
+    expect(wrapper.get("[data-testid=owner-filter]").text()).toContain("Courses of Dara Teaches.");
+    expect(wrapper.get("[data-testid=course-row] a").attributes("href")).toBe("/admin/users/user-1");
+  });
+
+  it("says that drafts never show, on an empty list", async () => {
+    rpc.admin.course.list.mockResolvedValue(courseList([]));
+    const wrapper = await openCourses();
+    expect(wrapper.get("[data-testid=course-empty]").text()).toContain("Drafts never show here");
+  });
+
+  it("takes down with the version listed, and shows the returned row", async () => {
+    rpc.admin.course.takeDown.mockResolvedValue(down);
+    const wrapper = await openCourses();
+    await wrapper.get("[data-testid=course-takedown]").trigger("click");
+    await flushPromises();
+    expect(document.body.textContent).toContain("Certificates already given stay valid.");
+    await sendReason("Copied");
+    expect(rpc.admin.course.takeDown).toHaveBeenCalledWith({ id: course.id, expectedVersion: 4, reason: "Copied" });
+    expect(wrapper.get("[data-testid=taken-down]").text()).toBe("Taken down 20 December 2026");
+    expect(wrapper.find("[data-testid=course-restore]").exists()).toBe(true);
+  });
+
+  it("restores a taken-down course", async () => {
+    rpc.admin.course.list.mockResolvedValue(courseList([down]));
+    rpc.admin.course.restore.mockResolvedValue({ ...course, version: 6 });
+    const wrapper = await openCourses();
+    await wrapper.get("[data-testid=course-restore]").trigger("click");
+    await flushPromises();
+    await sendReason("Fixed");
+    expect(rpc.admin.course.restore).toHaveBeenCalledWith({ id: course.id, expectedVersion: 5, reason: "Fixed" });
+    expect(wrapper.find("[data-testid=taken-down]").exists()).toBe(false);
+  });
+
+  it("after a stale version reads the list again and sends the new version on the next try", async () => {
+    rpc.admin.course.takeDown.mockRejectedValueOnce(failure("VERSION_CONFLICT", 409)).mockResolvedValue(down);
+    const wrapper = await openCourses();
+    await wrapper.get("[data-testid=course-takedown]").trigger("click");
+    await flushPromises();
+    rpc.admin.course.list.mockResolvedValue(courseList([{ ...course, version: 9 }]));
+    await sendReason("Copied");
+    expect(inBody("action-problem")!.textContent).toContain("Someone changed this course.");
+    await sendReason("Copied");
+    expect(rpc.admin.course.takeDown).toHaveBeenLastCalledWith({ id: course.id, expectedVersion: 9, reason: "Copied" });
+  });
+
+  it("never turns a takedown into a restore when someone else took the course down", async () => {
+    rpc.admin.course.takeDown.mockRejectedValue(failure("INVALID_STATE", 409));
+    const wrapper = await openCourses();
+    await wrapper.get("[data-testid=course-takedown]").trigger("click");
+    await flushPromises();
+    rpc.admin.course.list.mockResolvedValue(courseList([down]));
+    await sendReason("Copied");
+    await sendReason("Copied");
+    expect(rpc.admin.course.takeDown).toHaveBeenCalledTimes(2);
+    expect(rpc.admin.course.restore).not.toHaveBeenCalled();
+    expect(inBody("action-confirm")!.textContent).toContain("Take down course");
+  });
+});
