@@ -752,8 +752,8 @@ after `sent_at` and dead rows 30 days after `created_at`; an account deletion de
 
 #### `audit_events`
 
-Your author actions (publish, unpublish, remove, certificate name fix, course import and replace, API key create and
-revoke) and account deletions. `course.import` and `course.replace` say where the file came from: `via: "app"`, or
+Author actions (publish, unpublish, remove, course import and replace, API key create and revoke), the admin's actions
+(the certificate name fix included) and account deletions. `course.import` and `course.replace` say where the file came from: `via: "app"`, or
 `via: "api_key"` with the key's id (M22), or `via: "device"` with the grant's id (M26, the actor is the author who
 pressed Allow); an API key row is named by its id only, never its key, hash or name. An `account.delete` row
 names no user (actor null, target a fresh random id, metadata counts only), and the deletion replaces the user's id in

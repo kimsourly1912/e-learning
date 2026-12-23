@@ -35,7 +35,7 @@ async function finishLessons(options: FinishLessonsOptions) {
   for (const lessonId of lessonIds) await rpc.progress.completeDocument({ lessonId });
 }
 
-test("done when: pass the exam, download the PDF, scan its QR and land on a valid verify page; then the lock, the 404 and the author's fix", async ({ page, goto, browser }) => {
+test("done when: pass the exam, download the PDF, scan its QR and land on a valid verify page; then the lock, the 404 and the admin's fix", async ({ page, goto, browser }) => {
   test.setTimeout(240_000);
   const suffix = `c${Date.now().toString(36)}`;
   const first = await publishExamCourse({ page, goto, suffix });
@@ -131,8 +131,12 @@ test("done when: pass the exam, download the PDF, scan its QR and land on a vali
   // The admin (this course's author is one, exam-helpers) fixes the typo by the id in the learner's verify link.
   const author = await browser.newContext({ storageState: firstAuthorSession });
   const authorPage = await author.newPage();
-  await authorPage.goto(`${HOST}/author`);
-  await rpcAs({ page: authorPage, origin: HOST }).admin.certificate.fixName({ certificateId, expectedVersion: 1, fullName: "Sok Dara" });
+  await authorPage.goto(`${HOST}/admin/certificates`);
+  await authorPage.getByTestId("fix-link").fill(`${HOST}/verify/${certificateId}`);
+  await expect(authorPage.getByTestId("fix-current-name")).toHaveText("Sok Dra");
+  await authorPage.getByTestId("fix-name").fill("Sok Dara");
+  await authorPage.getByTestId("fix-submit").click();
+  await expect(authorPage.getByTestId("fix-current-name")).toHaveText("Sok Dara");
 
   // The verify page shows the fixed name (a new browser: the page may be kept a minute), the PDF is rebuilt from it,
   // and the learner's saved name followed, so their next certificate is right.

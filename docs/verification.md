@@ -119,6 +119,14 @@ Applications are open on staging since M28 PR 2: the checks for them are [below]
    name of its own is accepted, both emails arrive, and the header link is gone while it waits. In `/admin`, approve it.
 2. Signed out, or as an author, the header has no Become an author link.
 3. In production, once deployed: no header link, and `/become-an-author` says applications are closed.
+4. As a verified learner, report a mock course from its page. A second report of it is refused, and the admin gets one
+   email. In `/admin/reports`, dismiss it: the learner can report again.
+5. Report it once more, take it down from the report, then restore it in `/admin/courses`.
+6. In `/admin/audit`, find the dismiss, the takedown and the restore, with Cambodia times. The course's History link in
+   `/admin/courses` shows the same.
+7. As a second author, try a look-alike of the first author's name on `/author/profile` (other capitals, dots): refused.
+8. In `/admin`, Make an author with an email shows the person first. In `/admin/certificates`, fix a test certificate's
+   name (after a sign-in older than 24 hours it asks you to sign in again).
 
 ## M26 staging checks (the owner)
 
@@ -209,9 +217,10 @@ For decision [0076](decisions/0076-pictures-made-small-in-the-browser.md).
 | Auth | `server/auth/tests/auth.test.ts` | Better Auth on SQLite: sign-up, `is_admin` and `author_status` can't be set, absolute session limit, Turnstile, profile hook | M3 |
 | Ownership | `server/features/courses/tests/course-ownership.rpc.test.ts` | Every author procedure, called by a second author with the first author's ids, answers 404 and writes nothing; a new author procedure must join the list (M27) | M27 |
 | Admin grant | `test/unit/admin-grant.test.ts` | The SQL of `pnpm admin:grant`; its `--revoke`; nothing reads `user.is_author`; no app code writes `is_admin` | M27, M28 |
+| Admin pages | `admin-actions.spec.ts`: suspend, take down and restore, a course report to a takedown and the audit log, a look-alike name refused, the grant dialog | M28 |
 | Admin actions | `server/auth/tests/suspension.test.ts`, `server/features/accounts/tests/admin-actions.*`, `server/features/exams/tests/closed-course.*` | Suspended, revoked and taken-down guards on every way in and every learner read; Google-only admins; also on local D1 (decision 0068) | M28 |
 | Components | `app/**/tests/*.test.ts` | Vue components mounted in the Nuxt environment (`mountSuspended`) | M3 |
-| End to end | `test/e2e/` | Playwright on the built Worker: no CSP violations, headers, API, origin check, auth pages, account flow, the author flow with a stale-tab 409 (`author.spec.ts`), files route sign-in, reload after a stale chunk (`chunk-reload.spec.ts`), build and publish a course with quiz and exam questions, then unpublish it (`publish.spec.ts`), a visitor finds a published course by category and title and never a draft (`catalog.spec.ts`), the lesson player: a learner's video completes from heartbeats, a visitor's prompts and carryover after sign-in, the player CSP (`learn.spec.ts`), a quiz failed then passed (`quiz.spec.ts`), an exam try failed with section scores then passed with exactly one certificate row (`exam.spec.ts`), a learner passes, downloads the PDF, the QR in it opens a valid verify page with `noindex`, an unknown id is a 404, another learner can't download, the name is locked, and the author fixes a typo from the verify link (`certificate.spec.ts`), the signed-in summary: a visitor is signed out, a learner gets their own progress and points, never cached (`me-summary.spec.ts`), the visual lesson editor: every block opens, edits and saves; a lesson that doesn't round-trip opens as Markdown with its reason; stale tab 409; every slash item saves; problems on their block; paste, shortcuts, bubble toolbar, drag handle, image upload; no learner page loads the editor (`visual-editor.spec.ts`) | M2 |
+| End to end | `test/e2e/` | Playwright on the built Worker: no CSP violations, headers, API, origin check, auth pages, account flow, the author flow with a stale-tab 409 (`author.spec.ts`), files route sign-in, reload after a stale chunk (`chunk-reload.spec.ts`), build and publish a course with quiz and exam questions, then unpublish it (`publish.spec.ts`), a visitor finds a published course by category and title and never a draft (`catalog.spec.ts`), the lesson player: a learner's video completes from heartbeats, a visitor's prompts and carryover after sign-in, the player CSP (`learn.spec.ts`), a quiz failed then passed (`quiz.spec.ts`), an exam try failed with section scores then passed with exactly one certificate row (`exam.spec.ts`), a learner passes, downloads the PDF, the QR in it opens a valid verify page with `noindex`, an unknown id is a 404, another learner can't download, the name is locked, and the admin fixes a typo from the verify link (`certificate.spec.ts`), the signed-in summary: a visitor is signed out, a learner gets their own progress and points, never cached (`me-summary.spec.ts`), the visual lesson editor: every block opens, edits and saves; a lesson that doesn't round-trip opens as Markdown with its reason; stale tab 409; every slash item saves; problems on their block; paste, shortcuts, bubble toolbar, drag handle, image upload; no learner page loads the editor (`visual-editor.spec.ts`) | M2 |
 
 ## Proving a guard
 

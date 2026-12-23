@@ -4,7 +4,7 @@ Updated 2026-12-23. [Archive through M11](history.md).
 
 ## Built
 
-- **Stack (M1):** AGENTS.md; D1 `DB`, R2 `BLOB`. Domains: production `learn.angder.app`, staging `staging.learn.angder.app`.
+- **Stack (M1):** AGENTS.md; D1 `DB`, R2 `BLOB`. Production `learn.angder.app`, staging `staging.learn.angder.app`.
 - **Dev seed:** `pnpm dev:seed` (`server/dev/`, README).
 - **App folders (0071):** every route file in `app/pages/` is thin; `pnpm lint` checks it.
 - **API (M2):** oRPC contract in `shared/contracts/` (one policy per procedure), router `server/orpc/router.ts` at
@@ -38,7 +38,7 @@ Updated 2026-12-23. [Archive through M11](history.md).
 - **Final exam (M10):** tries copy their questions and keys (0028); 60 s per question, 3 tries then 24 h; a 5-minute
   sweep closes expired tries.
 - **Certificates (M11):** `{server,app}/features/certificates/`. `/verify/<id>` is SSR, `noindex` (0031). PDF
-  (pdf-lib, QR) for the owner, cached in R2. `fixName` (0032) fixes a typo and drops the cached PDF. Failed exam saves retry every 5 s (0030).
+  (pdf-lib, QR) for the owner, cached in R2. Only the admin fixes a typo (0032, 0078). Failed exam saves retry every 5 s (0030).
 - **Leaderboards, badges and reports (M12):** `{server,app}/features/{leaderboard,reports}/`. Weekly (Monday 00:00
   Cambodia) and all-time boards, top 50 plus you (0035); `weekly_top_10` badges; daily cap of 20 lessons (0033);
   points before verifying paid on verify (0034). Detail: [history.md](history.md#m12-and-m13-detail).
@@ -52,10 +52,11 @@ Updated 2026-12-23. [Archive through M11](history.md).
 - **Route guards:** `app/middleware/` (0060). **Header:** 0043, 0045.
 - **Many authors (M27, PR #59):** [0067](decisions/0067-many-authors-and-platform-admin.md). One owner per course, an
   admin (`pnpm admin:grant`), `{server,app}/features/authors/`, `app/features/admin/`. Pages `/become-an-author`,
-  `/author/profile`, `/admin` (applications, reports, categories). Apply is off until M28. Spec: `many-authors.spec`.
-- **M28 PR 1 (#85):** suspend, revoke, take down (0068); `/admin/users`, `/admin/courses`. Spec: `admin-actions.spec`.
-- **Redesign:** done, dark mode (0042). `me.summary` (0041, `app/features/me`). Skipped: QR panel and course box on
-  verify.
+  `/author/profile`, `/admin`. Spec: `many-authors.spec`.
+- **M28 (#85, #86):** suspend, revoke, take down (0068); course reports, a read-only audit log, author names nobody can
+  copy ([0078](decisions/0078-reports-audit-log-and-author-names.md)). `/admin` (counts), `/admin/{users,courses,reports,
+  certificates,audit}`. Applications open on staging only. Spec: `admin-actions.spec`.
+- **Redesign:** done, dark mode (0042). `me.summary` (0041, `app/features/me`). No QR panel on verify.
 - **Author editor:** URL tabs, leave warnings (0049), publish review, reorder (0048). `author.spec`, `publish.spec`.
 - **UI:** [design/ui-standard.md](design/ui-standard.md) (0044), checked by `ui-standard.test`. Errors: `app/error.vue`.
 - **Tests and CI:** Vitest projects unit, server (SQLite), d1 (local D1), nuxt (components); Playwright on the built
@@ -68,8 +69,8 @@ Updated 2026-12-23. [Archive through M11](history.md).
   [0053](decisions/0053-one-visual-lesson-editor.md). Pictures (cropped): 0061-0063, 0076; hidden data removed: 0077. Catalog: `shared/documents/blocks/`; editor:
   `app/features/documents/editor/`, loaded lazily by `LessonBodyEditor`; a block it can't hold opens locked. New
   block: [markdown-lessons.md](markdown-lessons.md#how-to-add-a-block). Spec: `visual-editor.spec.ts`.
-- **Editor blocks and surface (M24, #56; M25, #83):** [0064](decisions/0064-editor-blocks-drawn-as-learners-see-them.md),
-  [0065](decisions/0065-editor-page-like-the-lesson.md): blocks as learners see them, toolbar pill, Turn into, captions.
+- **Editor blocks and surface (M24, M25):** [0064](decisions/0064-editor-blocks-drawn-as-learners-see-them.md),
+  [0065](decisions/0065-editor-page-like-the-lesson.md).
 - **Public lesson format (M18):** [0052](decisions/0052-public-lesson-format-v1.md).
 - **Automatic addresses (M20, PR #44):** [0054](decisions/0054-addresses-use-row-ids.md). Addresses use ids
   (`lesson-pages.ts`), slugs hidden; `AuthorAddress`. Import: **Replace anyway**.
@@ -90,24 +91,24 @@ Updated 2026-12-23. [Archive through M11](history.md).
   message to paste. Spec: `device-grant.spec`.
 - **Draft versions:** every edit in a draft moves `courses.version`; `file_version` is the last file's (0072).
 - **Public docs:** `/docs`, its 3 subpages, `.md`, from `content/docs/` ([0074](decisions/0074-public-docs-from-content.md)). Spec: `docs.spec`.
-- **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0024` in `server/db/migrations/sqlite/`.
+- **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0025` in `server/db/migrations/sqlite/`.
 
 ## Waiting on the owner
 
-1. Set `E2E_YOUTUBE_VIDEO_ID` (an unlisted test video) and run the opt-in check with `E2E_YOUTUBE=1` (plan M8).
+1. Set `E2E_YOUTUBE_VIDEO_ID` (an unlisted test video) and run it with `E2E_YOUTUBE=1` (plan M8).
 2. M11 to M13 on staging: pass an exam and scan the PDF's QR; two accounts on both boards, report and reset a
    nickname; delete a test account with a certificate and open its verify link. Review 0029 to 0036.
-3. Older checks: [history.md](history.md).
-4. M14: everything in [launch.md](launch.md) (ads off, M20), then one backup restore.
-5. M15 and M16 on staging: the CPU checks (warm render under 30 ms, cold under 150 ms, preview under 300 ms). Then
+3. M14: everything in [launch.md](launch.md) (ads off, M20), then one backup restore.
+4. M15 and M16 on staging: the CPU checks (warm render under 30 ms, cold under 150 ms, preview under 300 ms). Then
    open a reading signed out by its address; see [open-questions.md](open-questions.md).
-6. M17 on staging: edit real lessons visually, compare the Markdown; try a phone and a screen reader.
-7. M18 on staging: export a real lesson, edit it with an agent, import it; run the check from `curl`. Review 0052.
-8. M19 on staging: the three checks in [verification.md](verification.md#m19-staging-checks-the-owner) (`pnpm course:largest`).
+5. M17 on staging: edit real lessons visually, compare the Markdown; try a phone and a screen reader.
+6. M18 on staging: export a real lesson, edit it with an agent, import it; run the check from `curl`. Review 0052.
+7. M19 on staging: the three checks in [verification.md](verification.md#m19-staging-checks-the-owner) (`pnpm course:largest`).
     Review 0056 and the defaults in [open-questions.md](open-questions.md).
-9. M21 on staging: turn the exam off on a course, finish it, press Get certificate, open the verify link.
-10. Production's first admin: [launch.md](launch.md#the-first-admin).
-11. On staging: [M27](verification.md#m27-staging-checks-the-owner), [M28 PR 1](verification.md#m28-pr-1-staging-checks-the-owner) (Google sign-in first), [M26](verification.md#m26-staging-checks-the-owner), [key API](verification.md#key-api-staging-checks-the-owner),
+8. M21 on staging: turn the exam off on a course, finish it, press Get certificate, open the verify link.
+9. Production's first admin: [launch.md](launch.md#the-first-admin).
+10. On staging: [M27](verification.md#m27-staging-checks-the-owner), [M28 PR 1](verification.md#m28-pr-1-staging-checks-the-owner) (Google sign-in first), [M28 PR 2](verification.md#m28-pr-2-staging-checks-the-owner),
+    [M26](verification.md#m26-staging-checks-the-owner), [key API](verification.md#key-api-staging-checks-the-owner),
     [key email](verification.md#key-email-staging-check-the-owner).
 
 ## Known gaps and notes
@@ -129,10 +130,9 @@ Rules and traps:
 - e2e specs import `test` from `test/e2e/fixtures.ts`.
 - Accepted: a double quiz submit saves two tries.
 - Not in CI: Google, email, YouTube.
-- Settings hides the certificate name. Document videos have no thumbnail.
+- Settings hides the certificate name; document videos have no thumbnail; M18 body problems lack line numbers.
 - M16: format 1 R2 trees are unread; an M15 image with placeholder text is lost on rebuild.
-- M18: body problems lack line numbers.
 
 ## Next
 
-M28 PR 2: reports and audit ([plan.md](plan.md#m28-admin-controls)). M23 (#50) and M26 (#62) wait for the owner.
+M28 ends with #86. M23 (#50) and M26 (#62) wait for the owner.

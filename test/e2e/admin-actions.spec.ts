@@ -4,8 +4,8 @@ import { expect, HOST, test } from "./fixtures";
 import { grantAdmin, rpcAs, seedAuthor, seedLearner } from "./author-helpers";
 import { signIn } from "./exam-helpers";
 
-// M28 on the built Worker (decision 0068): the admin suspends an account and lifts it, and takes a course down and
-// restores it. The e2e database is shared by every spec, so each name carries a suffix.
+// M28 on the built Worker (decisions 0068 and 0078): the admin suspends an account and lifts it, takes a course down and
+// restores it, acts on a course report and reads it in the audit log, and makes an author; a look-alike name is refused. The e2e database is shared by every spec, so each name carries a suffix.
 
 const PASSWORD = "admin actions password";
 
@@ -46,6 +46,31 @@ async function confirmWithReason(options: ActOptions) {
   await expect(dialog).toBeHidden();
 }
 
+interface PublishSmallCourseOptions {
+  browser: Browser;
+  suffix: string;
+  categoryId: string;
+}
+
+/** A published course with one reading, by an author of its own. */
+async function publishSmallCourse(options: PublishSmallCourseOptions) {
+  const { browser, suffix, categoryId } = options;
+  const authorEmail = `small-author-${suffix}@example.com`;
+  await seedAuthor({ email: authorEmail, password: PASSWORD });
+  const author = await sessionFor({ browser, email: authorEmail });
+  const rpc = rpcAs({ page: author, origin: HOST });
+  const title = `Small course ${suffix}`;
+  let course = await rpc.course.create({ title });
+  course = await rpc.section.create({ courseId: course.id, title: "Start here" });
+  const sectionId = course.sections[0]?.id ?? "";
+  const lesson = await rpc.lesson.create({ type: "document", sectionId, title: "Read this", durationSeconds: 120 });
+  await rpc.lesson.update({ id: lesson.id, expectedVersion: lesson.version, title: "Read this", durationSeconds: 120, documentBody: "The reading text.\n" });
+  course = await rpc.course.get({ id: course.id });
+  course = await rpc.course.update({ id: course.id, expectedVersion: course.version, title, summary: "", description: "", categoryId, examQuestionsPerTry: 20, examEnabled: false });
+  await rpc.course.publish({ id: course.id, expectedVersion: course.version });
+  return { author, title, courseId: course.id, lessonId: lesson.id };
+}
+
 test("the admin suspends a signed-in learner, then lifts it", async ({ browser }) => {
   test.setTimeout(120_000);
   const suffix = `s${Date.now().toString(36)}`;
@@ -84,20 +109,7 @@ test("the admin takes a course down for an enrolled learner, then restores it", 
   const admin = await adminSession({ browser, email: `takedown-admin-${suffix}@example.com` });
   const category = await rpcAs({ page: admin, origin: HOST }).category.create({ name: `Actions ${suffix}`, slug: `actions-${suffix}` });
 
-  const authorEmail = `takedown-author-${suffix}@example.com`;
-  await seedAuthor({ email: authorEmail, password: PASSWORD });
-  const author = await sessionFor({ browser, email: authorEmail });
-  const rpc = rpcAs({ page: author, origin: HOST });
-  const title = `Takedown course ${suffix}`;
-  let course = await rpc.course.create({ title });
-  course = await rpc.section.create({ courseId: course.id, title: "Start here" });
-  const sectionId = course.sections[0]?.id ?? "";
-  const lesson = await rpc.lesson.create({ type: "document", sectionId, title: "Read this", durationSeconds: 120 });
-  await rpc.lesson.update({ id: lesson.id, expectedVersion: lesson.version, title: "Read this", durationSeconds: 120, documentBody: "The reading text.\n" });
-  course = await rpc.course.get({ id: course.id });
-  course = await rpc.course.update({ id: course.id, expectedVersion: course.version, title, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 20, examEnabled: false });
-  await rpc.course.publish({ id: course.id, expectedVersion: course.version });
-  const ids = { courseId: course.id, lessonId: lesson.id };
+  const { author, title, ...ids } = await publishSmallCourse({ browser, suffix, categoryId: category.id });
 
   const learnerEmail = `takedown-learner-${suffix}@example.com`;
   await seedLearner({ email: learnerEmail, password: PASSWORD });
@@ -148,4 +160,82 @@ test("the admin takes a course down for an enrolled learner, then restores it", 
     await expect(learner.getByText("The reading text.")).toBeVisible();
     await expect(learner.getByTestId("document-done")).toBeVisible();
   });
+});
+
+test("a learner reports a course, the admin takes it down from the report, and the audit log shows it", async ({ browser }) => {
+  test.setTimeout(180_000);
+  const suffix = `r${Date.now().toString(36)}`;
+  const admin = await adminSession({ browser, email: `report-admin-${suffix}@example.com` });
+  const category = await rpcAs({ page: admin, origin: HOST }).category.create({ name: `Reports ${suffix}`, slug: `reports-${suffix}` });
+  const { title, courseId } = await publishSmallCourse({ browser, suffix, categoryId: category.id });
+  const learnerEmail = `report-learner-${suffix}@example.com`;
+  await seedLearner({ email: learnerEmail, password: PASSWORD });
+  const learner = await sessionFor({ browser, email: learnerEmail });
+  await learner.goto(`${HOST}${courseHref(courseId)}`);
+
+  async function report() {
+    await learner.getByTestId("report-course-open").click();
+    const dialog = learner.getByRole("dialog", { name: "Report this course?" });
+    await dialog.getByLabel("It is copied from someone else").click();
+    await dialog.getByLabel("Note (optional)").fill("It copies my notes.");
+    await dialog.getByTestId("course-report-send").click();
+    return dialog;
+  }
+  await expect(await report()).toBeHidden();
+  const second = await report();
+  await expect(second.getByTestId("course-report-problem")).toContainText("You already reported this course.");
+
+  await admin.goto(`${HOST}/admin/reports`);
+  const card = admin.getByTestId("course-report").filter({ hasText: title });
+  await expect(card).toContainText("1 report");
+  await expect(card.getByTestId("course-report-note")).toHaveText("It copies my notes.");
+  await card.getByTestId("course-report-takedown").click();
+  await confirmWithReason({ admin, reason: "Copied from another teacher." });
+  await expect(card).toHaveCount(0);
+
+  await admin.goto(`${HOST}/admin/audit?targetId=${courseId}`);
+  await expect(admin.getByTestId("audit-table")).toContainText("Took a course down");
+});
+
+test("a second author can't take a look-alike of the first author's name", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const suffix = `n${Date.now().toString(36)}`;
+  async function authorProfilePage(email: string) {
+    await seedAuthor({ email, password: PASSWORD });
+    const page = await sessionFor({ browser, email });
+    await page.goto(`${HOST}/author/profile`);
+    return page;
+  }
+  async function saveName(options: { page: Page; name: string }) {
+    const { page, name } = options;
+    await page.getByLabel("Public name").fill(name);
+    await page.getByRole("button", { name: "Save" }).click();
+  }
+
+  const first = await authorProfilePage(`name-first-${suffix}@example.com`);
+  await saveName({ page: first, name: `Sokha ${suffix}` });
+  await expect(first.getByTestId("profile-public-name")).toBeDisabled();
+
+  const second = await authorProfilePage(`name-second-${suffix}@example.com`);
+  await saveName({ page: second, name: `S.O.K.H.A-${suffix.toUpperCase()}` });
+  await expect(second.getByTestId("profile-notice")).toContainText("Another author already uses this name");
+});
+
+test("the grant dialog shows the person before the admin makes them an author", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const suffix = `g${Date.now().toString(36)}`;
+  const admin = await adminSession({ browser, email: `grant-admin-${suffix}@example.com` });
+  const email = `grant-person-${suffix}@example.com`;
+  await seedLearner({ email, password: PASSWORD });
+
+  await admin.goto(`${HOST}/admin`);
+  await admin.getByLabel("Email").fill(email);
+  await admin.getByLabel("Public name").fill(`Granted ${suffix}`);
+  await admin.getByRole("button", { name: "Make author" }).click();
+  const dialog = admin.getByRole("dialog", { name: "Make this person an author?" });
+  await expect(dialog.getByTestId("grant-person")).toContainText("Not an author");
+  await dialog.getByTestId("grant-confirm").click();
+  await expect(dialog).toBeHidden();
+  await admin.goto(`${HOST}/admin/users?q=${encodeURIComponent(email)}`);
+  await expect(admin.getByTestId("user-table")).toContainText(`Granted ${suffix}`);
 });
