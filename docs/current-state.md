@@ -115,7 +115,6 @@ Updated 2026-12-23. [Archive through M11](history.md).
 ## Known gaps and notes
 
 - No catalog paging.
-- Settings reloads over typed edits after a 409 or its own save.
 Rules and traps:
 
 - drizzle-orm 0.45's D1 batch crashes on raw SQL with bound parameters (0012): use query builders.
