@@ -124,6 +124,7 @@ describe("a save that gets 409", () => {
   it("a second 409 compares with the profile read after the first", async () => {
     await avatar("fox").setValue(true);
     await refusedSave(profileView({ version: 7, nickname: "First", hideFromLeaderboard: true }));
+    expectForm({ nickname: "First", avatarId: "fox", hidden: true });
     await refusedSave(profileView({ version: 9, nickname: "Second", avatarId: "cat" }));
     // The first 409 brought the nickname and the switch; neither is a choice of this tab, so both follow.
     expectForm({ nickname: "Second", avatarId: "fox", hidden: false });
@@ -151,6 +152,17 @@ it("keeps the choices and says so when the latest version can't be read", async 
   expect(conflictAlert().exists()).toBe(false);
   await save();
   expect(rpc.profile.update).toHaveBeenLastCalledWith(expect.objectContaining({ expectedVersion: 1 }));
+});
+
+it("drops the earlier alert when a second 409 can't read the latest: its button would load an older profile", async () => {
+  await choose();
+  await refusedSave(newer);
+  rpc.profile.get.mockRejectedValue(new TypeError("offline"));
+  rpc.profile.update.mockRejectedValueOnce(conflict());
+  await save();
+  expectForm(chosen);
+  expect(wrapper.text()).toContain("we couldn't load the latest version");
+  expect(conflictAlert().exists()).toBe(false);
 });
 
 it("turns the fields off while a save runs, so its answer overwrites nothing chosen meanwhile", async () => {

@@ -84,6 +84,8 @@ export function useProfileForm() {
     try {
       mergeLatest(await useRpc().profile.get());
     } catch (caught) {
+      // An alert left from an earlier 409 would offer a profile that is older than the server's.
+      conflict.value = null;
       error.value = rpcErrorCode(caught) === "UNAUTHENTICATED"
         ? profileErrorMessage("UNAUTHENTICATED")
         : "Your profile changed elsewhere, and we couldn't load the latest version. Your choices are still in the form. Save to try again.";
