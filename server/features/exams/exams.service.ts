@@ -312,7 +312,7 @@ async function learnerView(options: { db: Db; actor: Actor; exam: LearnerExam; n
 
   const [certificateName, questionRows, titles] = await Promise.all([
     getCertificateName({ db, userId, now }),
-    open ? listTryQuestionsForLearner({ db, tryId: open.id }) : [],
+    open ? listTryQuestionsForLearner({ db, userId, tryId: open.id }) : [],
     lastClosed ? listSectionTitles({ db, ids: parseSectionScores(lastClosed.sectionScoresJson).map((score) => score.sectionId) }) : [],
   ]);
 

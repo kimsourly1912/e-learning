@@ -5,16 +5,18 @@
 - Tables: one file per feature in `server/db/schema/<feature>.ts`, re-exported by `index.ts` there. Import
   another feature's table only for a foreign key. A repository imports only its own feature's schema file
   (checked by `test/unit/architecture.test.ts`); other features' data goes through their service.
-- Migrations, the drizzle-kit `courses` rebuild and undoing a bad deploy: [db/AGENTS.md](db/AGENTS.md).
-- Other features: import from their `index.ts` only.
+- Migrations, the drizzle-kit `courses` rebuild and undoing a bad deploy: [db/AGENTS.md](db/AGENTS.md). Check: `test/unit/migrations.test.ts`.
+- Other features: import from their `index.ts` only. Check: `pnpm lint`.
+- `server/middleware` and `server/plugins` run at every Worker start: load a feature or auth there with `await import()`
+  inside the handler (0079).
 - Contracts (`shared/contracts/<feature>.ts`) hold input/output schemas and the one policy name:
   `contractBase.meta({ policy: "x.y" })`. Add the policy to `server/auth/policies.ts`.
-- Procedures call one service function. No rules, no SQL.
+- Procedures call one service function. No rules, no SQL. Check: `test/unit/architecture.test.ts` (imports).
 - Default deny. No wildcards. Unknown policy = internal error. The RPC handler enforces it.
 - Services: rules, version checks, one `runBatch` with `expectRows` guards. A guard failure throws
-  `BatchGuardError`; map it to 409. Nothing about HTTP. `now` comes in as an option.
-- Repositories: reads run, writes return statements. No rules.
-- Rules files are pure and tested without a database.
+  `BatchGuardError`; map it to 409. Nothing about HTTP. `now` comes in as an option. Check: `test/unit/architecture.test.ts` (imports).
+- Repositories: reads run, writes return statements. No rules. Check: `test/unit/architecture.test.ts` (imports, `userId`).
+- Rules files are pure and tested without a database. Check: `test/unit/architecture.test.ts` (imports).
 - Mappers decide what leaves the server. Never send correct answers before a quiz or exam is submitted.
 - Time: store UTC milliseconds. Day and week use Cambodia time (UTC+7) through `server/utils/time.ts` only.
 - Errors: shared codes in `server/utils/errors.ts`, feature codes in `*.errors.ts` via `appError`.

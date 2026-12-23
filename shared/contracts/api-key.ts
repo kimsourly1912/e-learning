@@ -17,7 +17,7 @@ export const apiKeyCreateInputSchema = v.strictObject({
   /** 7, 30 or 90 days. */
   expiresInDays: v.picklist(API_KEY_EXPIRY_DAYS, "Choose 7, 30 or 90 days"),
   /** course:import is always added; course:replace only when listed. */
-  scopes: v.optional(v.array(apiKeyScopeSchema), []),
+  scopes: v.optional(v.pipe(v.array(apiKeyScopeSchema), v.maxLength(API_KEY_SCOPES.length)), []),
 });
 
 /** Better Auth's key ids are random strings, not UUIDs. */

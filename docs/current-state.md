@@ -56,7 +56,7 @@ Updated 2026-12-23. [Archive through M11](history.md).
 - **M28 (#85, #86):** suspend, revoke, take down (0068); course reports, a read-only audit log, author names nobody can
   copy ([0078](decisions/0078-reports-audit-log-and-author-names.md)). `/admin` (counts), `/admin/{users,courses,reports,
   certificates,audit}`. Applications open on staging only. Spec: `admin-actions.spec`.
-- **Redesign:** done, dark mode (0042). `me.summary` (0041, `app/features/me`). No QR panel on verify.
+- **Redesign:** dark mode (0042). `me.summary` (0041, `app/features/me`). No QR panel on verify.
 - **Author editor:** URL tabs, leave warnings (0049), publish review, reorder (0048). `author.spec`, `publish.spec`.
 - **UI:** [design/ui-standard.md](design/ui-standard.md) (0044), checked by `ui-standard.test`. Errors: `app/error.vue`.
 - **Tests and CI:** Vitest projects unit, server (SQLite), d1 (local D1), nuxt (components); Playwright on the built
@@ -89,6 +89,7 @@ Updated 2026-12-23. [Archive through M11](history.md).
 - **Approve first, then upload (M26):** [0066](decisions/0066-approve-first-then-upload.md). An AI follows `/ai.md`
   and the author allows its code at `/approve` (`{server,app}/features/device-grants/`); `/course-format` opens with the
   message to paste. Spec: `device-grant.spec`.
+- **Worker start:** separate files, late loads, size check (0079).
 - **Draft versions:** every edit in a draft moves `courses.version`; `file_version` is the last file's (0072).
 - **Public docs:** `/docs`, its 3 subpages, `.md`, from `content/docs/` ([0074](decisions/0074-public-docs-from-content.md)). Spec: `docs.spec`.
 - **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0025` in `server/db/migrations/sqlite/`.
@@ -135,4 +136,4 @@ Rules and traps:
 
 ## Next
 
-M28 ends with #86. M23 (#50) and M26 (#62) wait for the owner.
+Nothing queued.

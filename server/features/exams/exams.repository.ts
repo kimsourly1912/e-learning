@@ -81,13 +81,17 @@ export function listExpiredOpenTries(options: { db: Db; deadlineBefore: number; 
     .all();
 }
 
-/** A try's questions as the learner sees them: the copied content and the saved answer, by position. */
-export function listTryQuestionsForLearner(options: { db: Db; tryId: string }) {
-  const { db, tryId } = options;
+/**
+ * A try's questions as the learner sees them: the copied content and the saved answer, by position. Another learner's
+ * try reads as empty.
+ */
+export function listTryQuestionsForLearner(options: { db: Db; userId: string; tryId: string }) {
+  const { db, userId, tryId } = options;
+  const myTry = db.select({ id: examTries.id }).from(examTries).where(and(eq(examTries.id, tryId), eq(examTries.userId, userId)));
   return db
     .select({ position: examTryQuestions.position, contentJson: examTryQuestions.contentJson, answerJson: examTryQuestions.answerJson })
     .from(examTryQuestions)
-    .where(eq(examTryQuestions.tryId, tryId))
+    .where(inArray(examTryQuestions.tryId, myTry))
     .orderBy(asc(examTryQuestions.position))
     .all();
 }
