@@ -244,6 +244,8 @@ checks for a nicer message, UI states) need a test, but not this removal run. Wh
   match a heading in the target file.
 - Every file in `docs/decisions/` is named `NNNN-kebab-title.md` and is linked from `docs/decisions/README.md`.
 - `AGENTS.md` stays under 6 KiB and 100 lines; `app/AGENTS.md` under 3 KiB; `server/AGENTS.md` under 4 KiB;
-  `server/db/AGENTS.md` and `shared/AGENTS.md` under 3 KiB.
+  `server/db/AGENTS.md` and `shared/AGENTS.md` under 3 KiB; `docs/glossary.md` under 4 KiB and
+  `docs/design/ui-standard.md` under 20 KiB.
+- The standards are under 150 lines, the glossary under 80, the trap files under 40.
 - Every `AGENTS.md` below the root has a `CLAUDE.md` beside it, and every `CLAUDE.md` is exactly `@AGENTS.md`
   ([0070](decisions/0070-agent-docs-load-by-folder.md)).

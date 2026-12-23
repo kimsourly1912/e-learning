@@ -15,6 +15,10 @@ Procedures: name, policy, input, output, errors.
 Pages: routes and render mode (SSR or SPA).
 Writes: for each use case, the statements in its one db.batch and the guards.
 Edge cases: missing rows, deleted parents, stale version, double submit, wrong state, other user's data.
+Limits: maximums on inputs and lists, rate limits, worst-case sizes (standards/data-and-scale.md).
+Partial failure: what is left behind if each step fails, and what cleans it up.
+UI states: loading, empty, error with retry, 409, typing during a save, double press, second tab (design/ui-standard.md).
+Decided by: the owner's words and date for each product rule, or "agent pick, owner to confirm".
 Tests: one per guard (see verification.md), plus rules tests for pure logic.
 Open questions: anything the spec doesn't answer (also added to open-questions.md).
 ```
@@ -23,6 +27,7 @@ Open questions: anything the spec doesn't answer (also added to open-questions.m
 
 1. Read the spec sections and the tables in [data-model.md](data-model.md).
 2. Fill the template. Any unanswered product rule goes to [open-questions.md](open-questions.md); stop and ask.
+   Read the matching standard in [standards/](standards/security.md).
 3. Schema and migration first. Read the generated SQL by hand.
 4. Repository (reads run, writes return statements), then rules (pure), then service (one batch), then
    procedures (one policy each), then mappers.
@@ -63,17 +68,21 @@ Spec rules: spec.md "Catalog and course pages", "Author tools".
 Tables: categories (id, slug unique, name, position, version, created_at, updated_at).
   courses.category_id -> categories.id on delete restrict (a used category can't be deleted).
 Procedures:
-  category.list    policy category.list    (public)  -> [{ id, slug, name }]
-  category.create  policy category.create  (author)  input { name, slug }
-  category.update  policy category.update  (author)  input { id, expectedVersion, name, slug }
-  category.delete  policy category.delete  (author)  input { id, expectedVersion }
-Pages: category list and form in the author area (SPA).
+  category.list    policy category.list    (signedIn) -> [{ id, name, slug, sortOrder, version }]
+  category.create  policy category.create  (admin)  input { name, slug }
+  category.update  policy category.update  (admin)  input { id, expectedVersion, name, slug }
+  category.delete  policy category.delete  (admin)  input { id, expectedVersion }
+Pages: category list and form at /admin/categories (SPA).
 Writes:
   create: insert category + audit event, one batch. Duplicate slug -> 409 SLUG_TAKEN (unique index is the guard).
   update: update ... where id = ? and version = ?; 0 rows -> 409 VERSION_CONFLICT.
   delete: refused with 409 CATEGORY_IN_USE if a course uses it (restrict key is the guard).
-Edge cases: two tabs editing; slug already used; delete while a course points at it; learner calling create.
+Edge cases: two tabs editing; slug already used; delete while a course points at it; author or learner calling create.
+Limits: name and slug have maximums in shared/courses.ts; the list is the admin's own, not paged.
+Partial failure: none; the row and its audit event are one batch.
+UI states: loading, empty, error with retry, 409 keeping the typed name.
+Decided by: the owner, Dec 22 (M27): the admin manages categories (spec "Author tools").
 Tests: duplicate slug refused by the database; stale version gives 409; delete of a used category refused;
-  a learner gets FORBIDDEN on every author procedure.
+  a learner or an author gets FORBIDDEN on every write.
 Open questions: none.
 ```

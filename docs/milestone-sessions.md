@@ -32,7 +32,8 @@ Build part A (server) of milestone M<N> from docs/plan.md: "<milestone title>".
 6. While working, run only `pnpm test:related <changed files>`. Run `pnpm test:fast` once, just before pushing. No
    `pnpm check`, no e2e. Prove a guard by removing it only for security, permission and data-integrity guards. On a CI
    failure, rerun only the failing file.
-7. Finish with CI green. End the pull request description with a "Handoff to part B" section of 40 lines or fewer: each
+7. Before the pull request, run docs/checklists/review.md on your diff.
+8. Finish with CI green. End the pull request description with a "Handoff to part B" section of 40 lines or fewer: each
    procedure (name, policy, input, output, errors), what each page must show, the e2e "Done when" checks still to build,
    and anything open. Don't update docs/current-state.md yet.
 ```
@@ -51,7 +52,8 @@ Build part B (UI) of milestone M<N> from docs/plan.md, on branch m<N>-<short-nam
 4. Before pushing, run `pnpm test:related <changed files> test/unit/ui-standard.test.ts` and eslint on the changed
    files; if you also changed server or shared code, `pnpm test:fast` once. No `pnpm check`, no typecheck for UI alone,
    no e2e. On a CI failure, rerun only the failing file.
-5. Finish with CI green (it runs the full e2e in shards), docs/current-state.md updated in place, and the pull
+5. Before the pull request is ready, run docs/checklists/review.md on your diff.
+6. Finish with CI green (it runs the full e2e in shards), docs/current-state.md updated in place, and the pull
    request's Before and After filled in.
 ```
 
@@ -69,7 +71,8 @@ Build milestone M<N> from docs/plan.md: "<milestone title>".
    eslint on the changed files. Run `pnpm test:fast` once, just before pushing server, data, auth or shared code. No
    `pnpm check`, no e2e. Prove a guard by removing it only for security, permission and data-integrity guards. On a CI
    failure, rerun only the failing file.
-6. Finish with CI green (it runs every "Done when" e2e check) and docs/current-state.md updated in place.
+6. Before the pull request, run docs/checklists/review.md on your diff.
+7. Finish with CI green (it runs every "Done when" e2e check) and docs/current-state.md updated in place.
 ```
 
 ## Which model
