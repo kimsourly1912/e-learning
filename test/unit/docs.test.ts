@@ -103,14 +103,28 @@ describe("agent docs size", () => {
     ["server/AGENTS.md", 4 * 1024],
     ["server/db/AGENTS.md", 3 * 1024],
     ["shared/AGENTS.md", 3 * 1024],
+    ["docs/glossary.md", 4 * 1024],
+    ["docs/design/ui-standard.md", 20 * 1024],
   ];
 
   it.each(limits)("%s is under its size target", (path, limit) => {
     expect(statSync(join(ROOT, path)).size).toBeLessThan(limit);
   });
 
-  it("AGENTS.md is under 100 lines", () => {
-    expect(readFileSync(join(ROOT, "AGENTS.md"), "utf8").trimEnd().split("\n").length).toBeLessThan(100);
+  const lineLimits: Array<[string, number]> = [
+    ["AGENTS.md", 100],
+    ["docs/glossary.md", 80],
+    ["docs/standards/api.md", 150],
+    ["docs/standards/data-and-scale.md", 150],
+    ["docs/standards/reliability.md", 150],
+    ["docs/standards/security.md", 150],
+    ["server/features/courses/AGENTS.md", 40],
+    ["server/features/points/AGENTS.md", 40],
+    ["server/features/progress/AGENTS.md", 40],
+  ];
+
+  it.each(lineLimits)("%s is under %i lines", (path, limit) => {
+    expect(readFileSync(join(ROOT, path), "utf8").trimEnd().split("\n").length).toBeLessThan(limit);
   });
 });
 

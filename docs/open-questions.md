@@ -77,6 +77,12 @@ A course has one owner and no way to change it. After a lost admin account is su
 Should the admin be able to move a course to another author? Recommendation: yes, later (not in M28 PR 2), as an admin action
 with a reason, an audit row and an email to both accounts.
 
+## Should every list read get a limit? (S4, 2026-12-23)
+
+Some have none and no written bound: the public catalog (no paging, a known gap), the sitemap's lesson list, an
+author's own course list (no cap on courses), a learner's certificates and courses in progress (bounded only by the
+catalog). Fine at today's size. Agent pick: leave them, and page the catalog first when it grows. Owner to confirm.
+
 ## Answered
 
 ### Do reserved words match inside other words? May a suspended account be made an author? (answered 2026-12-23, M28 PR 2)

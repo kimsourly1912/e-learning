@@ -43,18 +43,20 @@ Versions are in `package.json`. TypeScript 6.0 (strict), Node >= 24.15, pnpm 12.
 
 | Task | Read |
 | --- | --- |
-| Where things are, what is built | [docs/current-state.md](docs/current-state.md) (its Next and Waiting sections first; grep the rest), [docs/README.md](docs/README.md) |
-| New feature | [docs/feature-standard.md](docs/feature-standard.md), [docs/architecture.md](docs/architecture.md) |
-| A milestone | that milestone's section in [docs/plan.md](docs/plan.md) |
-| Product rules | [docs/spec.md](docs/spec.md) |
-| Any UI: components, Tailwind classes, forms | [docs/design/ui-standard.md](docs/design/ui-standard.md) (always, before writing a template) |
-| A screen's design, the redesign | [docs/design/new-look.md](docs/design/new-look.md) (its Status and notes first) |
-| Auth, roles, policies | [docs/security.md](docs/security.md) |
-| Tables, migrations | [docs/data-model.md](docs/data-model.md) |
+| Where things are, what is built | [current-state.md](docs/current-state.md) (its Next and Waiting sections first; grep the rest), [README.md](docs/README.md) |
+| New feature | [feature-standard.md](docs/feature-standard.md), [architecture.md](docs/architecture.md) |
+| A milestone | that milestone's section in [plan.md](docs/plan.md) |
+| Product rules | [spec.md](docs/spec.md) |
+| Any UI: components, Tailwind, forms | [ui-standard.md](docs/design/ui-standard.md) (always, before writing a template) |
+| A screen's design, the redesign | [new-look.md](docs/design/new-look.md) (its Status and notes first) |
+| Auth, roles, policies | [security.md](docs/security.md) |
+| Tables, migrations | [data-model.md](docs/data-model.md) |
+| Security, reliability, data, API rules | [standards/](docs/standards/security.md); before a PR, [review.md](docs/checklists/review.md) |
+| A term; a file to copy | [glossary.md](docs/glossary.md), [examples.md](docs/examples.md) |
 | Exams, points, certificates, progress | that feature's AGENTS.md, once it exists |
-| Document blocks, the visual lesson editor | [docs/markdown-lessons.md](docs/markdown-lessons.md#how-to-add-a-block) ("How to add a block"), [decision 0051](docs/decisions/0051-visual-lesson-editor.md) |
-| A past choice | [docs/decisions/](docs/decisions/README.md) (search titles first) |
-| Tests | [docs/verification.md](docs/verification.md) |
+| Document blocks, visual lesson editor | [markdown-lessons.md](docs/markdown-lessons.md#how-to-add-a-block) ("How to add a block"), [0051](docs/decisions/0051-visual-lesson-editor.md) |
+| A past choice | [decisions/](docs/decisions/README.md) (search titles first) |
+| Tests | [verification.md](docs/verification.md) |
 
 Read long docs by section (`grep -n '^#' <doc>`, then `sed -n` the part you need); never read data-model.md,
 tech-stack.md, plan.md or current-state.md whole. Put independent reads and commands in one call, don't re-read what
@@ -73,17 +75,17 @@ is done, not after every edit ([0069](docs/decisions/0069-session-checks-by-risk
   the same, then `pnpm test:fast` once, just before pushing.
 - Then push; CI runs the rest. A milestone is finished when CI is green.
 - Never run e2e in a cloud session unless asked: the host Turnstile needs is blocked there, and CI runs it in shards.
-- On a failure, here or in CI, rerun only the failing file. Details: [docs/verification.md](docs/verification.md).
+- On a failure, here or in CI, rerun only the failing file. Details: [verification.md](docs/verification.md).
 
 A security, permission or data-integrity guard is proven only when removing it makes a test fail. Other guards need a
 test, not the removal run.
 
 ## When done
 
-- Update [docs/current-state.md](docs/current-state.md) in place: change only the lines that changed, never append
+- Update [current-state.md](docs/current-state.md) in place: change only the lines that changed, never append
   history. Keep it under 12 KB: a line or two per milestone under Built; details live in the code, the decisions
   and docs/verification.md. docs/history.md is an archive of the record up to M11: don't read it whole or add to it.
-- New decision: add `docs/decisions/NNNN-title.md` and list it in [docs/decisions/README.md](docs/decisions/README.md).
+- New decision: add `docs/decisions/NNNN-title.md` and list it in [decisions/README.md](docs/decisions/README.md).
 - A review fix leaves a rule behind: a test, a lint rule or one trap line in a feature's `AGENTS.md`
   ([0070](docs/decisions/0070-agent-docs-load-by-folder.md)).
 - One milestone per branch and pull request. Never merge, never push to main.

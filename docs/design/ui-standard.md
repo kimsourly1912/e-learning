@@ -86,6 +86,37 @@ UForm validates asynchronously. In a component test, `await wrapper.get("form").
   `orientation="horizontal"` drops its buttons under the text when both don't fit, a `UModal`'s close button sits
   beside the title (never on top of it), and inline code in a lesson wraps.
 
+## UI states
+
+Each screen that loads or saves handles these. The file named is one that does.
+
+| State | Do | Example |
+| --- | --- | --- |
+| Loading | A skeleton in the shape of the content (see Feedback) | `app/features/stats/components/AuthorStatsPage.vue` |
+| Empty | Say what to do next, with a button if there is one. Never an empty box | `app/features/me/components/MyLearningPage.vue` |
+| Load error | `UAlert` with **Try again**. Keep what already loaded | `app/features/me/components/MyLearningPage.vue` |
+| 409 (stale) | Keep what was typed; show the latest beside it; replace it only when asked | `app/features/authoring/composables/useCourseEditor.ts` |
+| Typing during a save | Keep the new text, or keep the fields off until the answer | `app/features/authoring/components/LessonBodyEditor.vue` |
+| Version after your own save | Take it only if the answer holds your change and nothing else | `app/features/authoring/utils/lesson-version.ts` |
+| Double press | Busy flag and `:loading`; the handler returns if already busy | `app/features/admin/components/ReasonDialog.vue` |
+| Second tab | Read the server again after a refusal; a repeat that already happened isn't an error | `app/features/authoring/composables/useCourseActions.ts` |
+| Focus | A dialog gives focus back to its button before the next one opens; a fix button moves to the field | `app/features/authoring/components/CourseEditorPage.vue` |
+
+## Wording
+
+- Plain words that say what happened and what to do: `app/features/profiles/utils/messages.ts`.
+- Still true if the network drops: a call with no answer may have worked. Say "we couldn't confirm", not "it failed":
+  `app/features/api-keys/utils/messages.ts`.
+- Never show a code or a server detail; a general message plus the reference (request id) for the unexpected.
+
+## Accessibility
+
+- An error that appears after an action has `role="alert"`: `app/features/admin/components/ReasonDialog.vue`.
+- Every control has a label (`UFormField`, or `aria-label` for an icon or a bar):
+  `app/features/me/components/MyLearningPage.vue`.
+- Everything a mouse can do, the keyboard can too: `app/features/authoring/components/ReorderBoard.vue`.
+- Contrast comes from the tokens below; new colours are checked like `test/unit/code-colors-contrast.test.ts`.
+
 ## Components
 
 Nuxt UI 4.13 first. Before writing any element that has a Nuxt UI component, use the component. Check its props in
