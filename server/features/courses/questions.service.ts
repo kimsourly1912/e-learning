@@ -1,3 +1,4 @@
+import type { AuditAction } from "#shared/audit";
 import type {
   ExamPoolView,
   LessonQuizView,
@@ -146,7 +147,7 @@ function encode(question: QuestionInput) {
 
 interface AuditQuestionOptions {
   context: AuthorContext;
-  action: string;
+  action: AuditAction;
   questionId: string;
   target: CourseTarget;
   metadata?: AuditMetadata;

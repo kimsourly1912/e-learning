@@ -1,6 +1,5 @@
-import { requireUserId } from "#server/auth/actor";
+import { adminContext } from "#server/orpc/admin-context";
 import { os } from "#server/orpc/base";
-import { deliverOutboxAfterCommit } from "#server/orpc/outbox";
 import { downloadCertificate, fixCertificateName, listMyCertificates, verifyCertificate } from "./certificates.service";
 
 // Certificates (plan M11). Each procedure's policy is the one of the same name in server/auth/policies.ts, applied before
@@ -18,13 +17,9 @@ export const certificateProcedures = {
       siteOrigin: context.siteOrigin,
       id: input.certificateId,
     })),
-  fixName: os.certificate.fixName.handler(async ({ context, input }) =>
-    fixCertificateName({
-      db: context.db,
-      actorId: requireUserId(context.actor),
-      requestId: context.requestId,
-      now: Date.now(),
-      afterCommit: (ids) => deliverOutboxAfterCommit({ context, ids }),
-      input,
-    })),
+};
+
+/** admin.certificate.* (M28, decision 0078): only the admin fixes a name. */
+export const adminCertificateProcedures = {
+  fixName: os.admin.certificate.fixName.handler(async ({ context, input }) => fixCertificateName({ ...adminContext(context), input })),
 };

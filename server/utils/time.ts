@@ -9,6 +9,16 @@ export function cambodiaLocalDate(instantMs: number) {
   return new Date(instantMs + CAMBODIA_OFFSET_MS).toISOString().slice(0, 10);
 }
 
+/** The instant a Cambodia calendar date ("YYYY-MM-DD") starts: 17:00 UTC the day before. */
+export function cambodiaDayStart(localDate: string) {
+  return Date.parse(`${localDate}T00:00:00Z`) - CAMBODIA_OFFSET_MS;
+}
+
+/** The instant a Cambodia calendar date ends, which is the start of the next one. */
+export function cambodiaDayEnd(localDate: string) {
+  return cambodiaDayStart(localDate) + DAY_MS;
+}
+
 const LONG_DATE = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" });
 
 /** The Cambodia calendar date of an instant in words, for emails: "January 5, 2027". */

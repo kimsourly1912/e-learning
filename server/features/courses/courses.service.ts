@@ -1,3 +1,4 @@
+import type { AuditAction } from "#shared/audit";
 import type { CourseCoverInput, CourseCreateInput, CourseUpdateInput, CourseVersionInput } from "#shared/contracts/course";
 import { auditEventStatement } from "#server/features/audit";
 import { isBatchGuardError, runBatch } from "#server/utils/batch";
@@ -6,7 +7,7 @@ import type { Db } from "#server/utils/db";
 import { isForeignKeyViolation } from "#server/utils/db-errors";
 import type { FileStore } from "#server/utils/file-store";
 import { newId } from "#server/utils/ids";
-import { countCourseRowsByOwner } from "./admin-courses.repository";
+import { countCourseRowsByOwner, countCourseRowsByStatus, listAdminCourseRowsByIds } from "./admin-courses.repository";
 import { LIVE_CONTENT } from "./content-target";
 import { editTargetOf, readTargetOf, runContentBatch } from "./content-target.service";
 import type { CourseTarget } from "./content-target.service";
@@ -27,6 +28,7 @@ import {
 } from "./courses.errors";
 import { toCourseListItem, toCourseSummaryView, toCourseView } from "./courses.mappers";
 import {
+  listOwnedCourseIdRows,
   deleteDraftCourseStatement,
   findCourse,
   insertCourseStatement,
@@ -54,10 +56,31 @@ export async function listCourses(options: { db: Db; actorId: string }) {
   return rows.map((row) => toCourseSummaryView({ row, hasUpdate: withUpdate.has(row.id) }));
 }
 
+/** Which of these courses the user owns, drafts included. */
+export async function listOwnedCourseIds(options: { db: Db; ownerId: string; ids: string[] }) {
+  return (await listOwnedCourseIdRows(options)).map((row) => row.id);
+}
+
 /** How many courses each of these users owns, drafts included (the admin's account pages, M28). Who owns none is missing. */
 export async function countCoursesByOwner(options: { db: Db; ownerIds: string[] }) {
   const rows = await countCourseRowsByOwner(options);
   return new Map(rows.map((row) => [row.ownerId, Number(row.courses)]));
+}
+
+/** Courses by id as the admin's pages show them (M28). A draft is missing, like a course that doesn't exist. */
+export async function getAdminCourses(options: { db: Db; ids: string[] }) {
+  const rows = options.ids.length === 0 ? [] : await listAdminCourseRowsByIds(options);
+  return new Map(rows.map((row) => [row.id, row]));
+}
+
+/** The whole site's courses by status, for the admin's stats (M28). */
+export async function countCoursesByStatus(db: Db) {
+  const counts = { draft: 0, published: 0, unpublished: 0, takenDown: 0 };
+  for (const row of await countCourseRowsByStatus(db)) {
+    counts[row.status] = Number(row.courses);
+    counts.takenDown += Number(row.takenDown);
+  }
+  return counts;
 }
 
 /** Courses in one page of the API's list. No more than D1 binds in one statement (listUpdateVersions). */
@@ -161,7 +184,7 @@ interface SaveCourseChangesOptions extends AuthorContext {
   id: string;
   expectedVersion: number;
   changes: CourseChanges;
-  action: string;
+  action: AuditAction;
   metadata?: Record<string, string | number | boolean | null>;
   extraSteps?: BatchStep[];
   /** When a guard failed but the version still matches: the error that explains it (or undefined). */
@@ -197,7 +220,7 @@ interface SaveUpdateDetailsOptions extends AuthorContext {
   target: CourseTarget;
   expectedVersion: number;
   changes: UpdateDetailsChanges;
-  action: string;
+  action: AuditAction;
   metadata?: Record<string, string | number | boolean | null>;
 }
 

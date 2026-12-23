@@ -59,15 +59,22 @@ export const authorProfiles = sqliteTable(
     userId: text("user_id")
       .primaryKey()
       .references(() => user.id, { onDelete: "cascade" }),
-    // On course cards, course pages and the verify page. Not unique.
+    // On course cards, course pages and the verify page.
     publicName: text("public_name").notNull(),
+    // The name made comparable (publicNameKey in authors.rules.ts), so two authors can't hold look-alike names. Nullable
+    // only because the column came later (M28, decision 0078): every write of public_name writes it.
+    publicNameKey: text("public_name_key"),
+    // Null until the author's first change after the approval. The 30-day wait counts from here.
+    publicNameChangedAt: integer("public_name_changed_at"),
     bio: text("bio").notNull().default(""),
     version: integer("version").notNull().default(1),
     updatedAt: integer("updated_at").notNull(),
   },
   (table) => [
     check("author_profiles_public_name", sql`length(trim(${table.publicName})) between 2 and 50`),
+    check("author_profiles_public_name_key", sql`${table.publicNameKey} is null or length(${table.publicNameKey}) >= 1`),
     check("author_profiles_bio", sql`length(${table.bio}) <= 500`),
     check("author_profiles_version", sql`${table.version} >= 1`),
+    uniqueIndex("author_profiles_public_name_key_unique").on(table.publicNameKey),
   ],
 );

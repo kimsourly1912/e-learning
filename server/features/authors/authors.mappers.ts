@@ -1,5 +1,6 @@
 import type { AdminApplicationItem, AdminApplicationView } from "#shared/contracts/admin";
 import type { AuthorProfileView, MyApplication } from "#shared/contracts/author";
+import { nextPublicNameChangeAt } from "./authors.rules";
 import type { ApplicationRow } from "./authors.rules";
 
 // What leaves the server. Listed fields only: no user ids and no emails, not even to the admin, and never who decided.
@@ -40,6 +41,17 @@ export function toAdminApplicationView(parts: AdminApplicationParts): AdminAppli
   };
 }
 
-export function toAuthorProfileView(row: { publicName: string; bio: string; version: number }): AuthorProfileView {
-  return { publicName: row.publicName, bio: row.bio, version: row.version };
+export interface AuthorProfileParts {
+  row: { publicName: string; publicNameChangedAt: number | null; bio: string; version: number };
+  now: number;
+}
+
+export function toAuthorProfileView(parts: AuthorProfileParts): AuthorProfileView {
+  const { row, now } = parts;
+  return {
+    publicName: row.publicName,
+    bio: row.bio,
+    version: row.version,
+    nextPublicNameChangeAt: nextPublicNameChangeAt({ changedAt: row.publicNameChangedAt, now }),
+  };
 }

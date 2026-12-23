@@ -8,7 +8,8 @@ import VerifiedCertificate from "~/features/certificates/components/VerifiedCert
 import { formatIssuedOn } from "~/features/certificates/utils/format";
 
 const rpc = vi.hoisted(() => ({
-  certificate: { verify: vi.fn(), fixName: vi.fn(), download: vi.fn(), listMine: vi.fn() },
+  admin: { certificate: { fixName: vi.fn() } },
+  certificate: { verify: vi.fn(), download: vi.fn(), listMine: vi.fn() },
 }));
 vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));
 
@@ -100,7 +101,7 @@ describe("FixCertificateName", () => {
   }
 
   it("reads the id from the pasted verify link, shows the certificate it found and sends the fix with version 1", async () => {
-    rpc.certificate.fixName.mockResolvedValue({ id: ID, fullName: "Sok Dara", nameCorrectedAt: 1, version: 2 });
+    rpc.admin.certificate.fixName.mockResolvedValue({ id: ID, fullName: "Sok Dara", nameCorrectedAt: 1, version: 2 });
     const wrapper = await mountSuspended(FixCertificateName);
     await fill({ wrapper, link: `https://learn.angder.app/verify/${ID}`, name: "Sok Dara" });
     expect(rpc.certificate.verify).toHaveBeenCalledWith({ certificateId: ID });
@@ -108,11 +109,11 @@ describe("FixCertificateName", () => {
 
     await wrapper.get("form").trigger("submit");
     await flushPromises();
-    expect(rpc.certificate.fixName).toHaveBeenCalledWith({ certificateId: ID, expectedVersion: 1, fullName: "Sok Dara" });
+    expect(rpc.admin.certificate.fixName).toHaveBeenCalledWith({ certificateId: ID, expectedVersion: 1, fullName: "Sok Dara" });
   });
 
   it("takes a bare id too, and sends the version of the fix it just made next time", async () => {
-    rpc.certificate.fixName.mockResolvedValue({ id: ID, fullName: "Sok Dara", nameCorrectedAt: 1, version: 2 });
+    rpc.admin.certificate.fixName.mockResolvedValue({ id: ID, fullName: "Sok Dara", nameCorrectedAt: 1, version: 2 });
     const wrapper = await mountSuspended(FixCertificateName);
     await fill({ wrapper, link: ID, name: "Sok Dara" });
     await wrapper.get("form").trigger("submit");
@@ -120,7 +121,7 @@ describe("FixCertificateName", () => {
     await wrapper.get("[data-testid=fix-name]").setValue("Sok Dara Chan");
     await wrapper.get("form").trigger("submit");
     await flushPromises();
-    expect(rpc.certificate.fixName).toHaveBeenLastCalledWith({ certificateId: ID, expectedVersion: 2, fullName: "Sok Dara Chan" });
+    expect(rpc.admin.certificate.fixName).toHaveBeenLastCalledWith({ certificateId: ID, expectedVersion: 2, fullName: "Sok Dara Chan" });
   });
 
   it("doesn't send while the link isn't an id or the name isn't Latin", async () => {
@@ -130,12 +131,12 @@ describe("FixCertificateName", () => {
     await flushPromises();
     expect(wrapper.text()).toContain("Paste the learner's verify link or the certificate id.");
     expect(wrapper.text()).toContain("Use Latin letters");
-    expect(rpc.certificate.fixName).not.toHaveBeenCalled();
+    expect(rpc.admin.certificate.fixName).not.toHaveBeenCalled();
     expect(rpc.certificate.verify).not.toHaveBeenCalled();
   });
 
   it("on a stale version reloads the certificate and waits for another press, which sends the server's version", async () => {
-    rpc.certificate.fixName.mockRejectedValueOnce(conflict(3)).mockResolvedValue({ id: ID, fullName: "Sok Dara", nameCorrectedAt: 1, version: 4 });
+    rpc.admin.certificate.fixName.mockRejectedValueOnce(conflict(3)).mockResolvedValue({ id: ID, fullName: "Sok Dara", nameCorrectedAt: 1, version: 4 });
     const wrapper = await mountSuspended(FixCertificateName);
     await fill({ wrapper, link: ID, name: "Sok Dara" });
     rpc.certificate.verify.mockClear();
@@ -144,11 +145,11 @@ describe("FixCertificateName", () => {
     await flushPromises();
     expect(wrapper.get("[data-testid=fix-error]").text()).toContain("fixed since you opened it");
     expect(rpc.certificate.verify).toHaveBeenCalledTimes(1);
-    expect(rpc.certificate.fixName).toHaveBeenCalledTimes(1);
+    expect(rpc.admin.certificate.fixName).toHaveBeenCalledTimes(1);
 
     await wrapper.get("form").trigger("submit");
     await flushPromises();
-    expect(rpc.certificate.fixName).toHaveBeenLastCalledWith({ certificateId: ID, expectedVersion: 3, fullName: "Sok Dara" });
+    expect(rpc.admin.certificate.fixName).toHaveBeenLastCalledWith({ certificateId: ID, expectedVersion: 3, fullName: "Sok Dara" });
   });
 
   it("says so when no certificate has that id", async () => {
@@ -157,5 +158,30 @@ describe("FixCertificateName", () => {
     await fill({ wrapper, link: ID, name: "Sok Dara" });
     expect(wrapper.find("[data-testid=fix-missing]").exists()).toBe(true);
     expect(wrapper.get("[data-testid=fix-submit]").attributes("disabled")).toBeDefined();
+  });
+});
+
+describe("FixCertificateName, an old sign-in", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    rpc.certificate.verify.mockResolvedValue({ status: "valid", fullName: "Sok Dra", courseTitle: "SQL basics", issuedAt: NEW_YEAR_IN_CAMBODIA, courseId: null });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.clearAllMocks();
+  });
+
+  it("asks to sign in again on REAUTH_REQUIRED, and comes back here", async () => {
+    rpc.admin.certificate.fixName.mockRejectedValue(new ORPCError("REAUTH_REQUIRED", { status: 403 }));
+    const wrapper = await mountSuspended(FixCertificateName);
+    await wrapper.get("[data-testid=fix-link]").setValue(ID);
+    await wrapper.get("[data-testid=fix-name]").setValue("Sok Dara");
+    await vi.advanceTimersByTimeAsync(500);
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(wrapper.get("[data-testid=fix-error]").text()).toContain("Sign in again to do this.");
+    const href = wrapper.get("[data-testid=fix-sign-in]").attributes("href");
+    expect(href).toContain("/sign-in?");
+    expect(href).toContain("reauth=");
   });
 });

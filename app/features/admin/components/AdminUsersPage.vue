@@ -146,6 +146,7 @@ const open = (userId: string) => navigateTo(`/admin/users/${userId}`);
     >
       <table
         class="w-full text-left text-sm"
+        aria-label="Accounts"
         data-testid="user-table"
       >
         <thead class="border-b border-default bg-muted text-2xs font-medium uppercase tracking-label text-muted">

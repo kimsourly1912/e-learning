@@ -37,7 +37,7 @@ const view = (change: Partial<MyApplicationView> = {}): MyApplicationView => ({ 
 beforeEach(() => {
   vi.resetAllMocks();
   turnstile.token.value = "token-1";
-  rpc.me.summary.mockResolvedValue({ signedIn: true, isAuthor: false, isAdmin: false, applicationsOpen: true, applicationStatus: "none", courses: [], points: null, profile: null, continueLearning: null, reapplyAt: null });
+  rpc.me.summary.mockResolvedValue({ signedIn: true, isAuthor: false, isAdmin: false, applicationsOpen: true, applicationStatus: "none", courses: [], ownedCourseIds: [], points: null, profile: null, continueLearning: null, reapplyAt: null });
   getSession.mockResolvedValue({ data: { user: { emailVerified: true } }, error: null });
 });
 

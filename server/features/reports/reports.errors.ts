@@ -30,3 +30,19 @@ export function reportResolvedError() {
 export function nicknameChangedError() {
   return appError({ code: "NICKNAME_CHANGED", status: 409, message: "The learner has changed this nickname already" });
 }
+
+// Course reports (M28, decision 0078).
+
+export function reportOwnCourseError() {
+  return appError({ code: "REPORT_OWN_COURSE", status: 400, message: "You can't report your own course" });
+}
+
+/** The caller's earlier report of this course still waits for the admin. */
+export function reportAlreadyOpenError() {
+  return appError({ code: "REPORT_ALREADY_OPEN", status: 409, message: "You already reported this course" });
+}
+
+/** A report came in since the admin read the list. */
+export function reportsChangedError(reportCount: number) {
+  return appError({ code: "REPORTS_CHANGED", status: 409, message: "This course has new reports", data: { reportCount } });
+}

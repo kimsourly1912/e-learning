@@ -112,12 +112,11 @@ export const POLICIES = {
   "exam.start": signedIn,
   "exam.saveAnswer": signedIn,
   "exam.submit": signedIn,
-  // Certificates (M11): anyone can verify one; only its owner downloads the PDF (it holds the full name); only the
-  // course's owner fixes a typo (service, M27). Which certificate belongs to the caller is checked in the service, by session user id.
+  // Certificates (M11): anyone can verify one. A learner lists and downloads only their own (the PDF holds the full
+  // name): the service finds it by the session's user id. The typo fix is the admin's, below, for any certificate (M28).
   "certificate.verify": anyone,
   "certificate.listMine": signedIn,
   "certificate.download": signedIn,
-  "certificate.fixName": author,
   // A course with the exam off (M21): the learner presses Get certificate after the last lesson. The course's
   // owner is refused in the service (M27: their preview finishes nothing), which also checks course access, every lesson done, the name and a verified email.
   "certificate.claim": signedIn,
@@ -129,6 +128,9 @@ export const POLICIES = {
   "report.create": verifiedLearner,
   "report.listOpen": admin,
   "report.resolve": admin,
+  // Course reports (M28, decision 0078): a verified learner, on a course they may study and don't own (service). The admin's
+  // side is admin.courseReport.
+  "courseReport.create": verifiedLearner,
   // Author stats (M13): counts only, no learner ids; the caller's own courses (M27).
   "stats.overview": author,
   // Signed-in summary (redesign group 2): a visitor gets a "signed out" answer; the rest is the session user's own.
@@ -144,8 +146,9 @@ export const POLICIES = {
   "admin.application.get": admin,
   "admin.application.approve": admin,
   "admin.application.reject": admin,
+  "admin.author.lookup": admin,
   "admin.author.grant": admin,
-  // The admin's lists, the only place that shows an account's email, and what they do about it (M28, decision 0068). The
+  // The admin's lists (they and the audit log are the only places that show an account's email), and what they do about it (M28, decision 0068). The
   // actions need a recent sign-in; who may be acted on (never an admin) is the services' and their SQL's.
   "admin.user.list": admin,
   "admin.user.get": admin,
@@ -156,6 +159,12 @@ export const POLICIES = {
   "admin.course.list": admin,
   "admin.course.takeDown": adminRecent,
   "admin.course.restore": adminRecent,
+  // Course reports, certificate names, the audit log (read only) and the site's counts (M28, decision 0078).
+  "admin.courseReport.list": admin,
+  "admin.courseReport.dismiss": admin,
+  "admin.certificate.fixName": adminRecent,
+  "admin.audit.list": admin,
+  "admin.stats.overview": admin,
   // Categories (M4): one list the admin manages; authors pick from it (M27).
   "category.list": signedIn,
   "category.create": admin,

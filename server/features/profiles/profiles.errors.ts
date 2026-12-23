@@ -23,13 +23,13 @@ export function nicknameChangeTooSoonError(nextChangeAt: number) {
 }
 
 /**
- * The first certificate was issued, so only the author's typo fix can change the name now (owner's decision, Dec 12,
- * 2026; spec "Certificates"). The client tells the learner to ask the author.
+ * The first certificate was issued, so only the admin's typo fix can change the name now (owner's decision, Dec 12,
+ * 2026; spec "Certificates"). The client says the admin can fix a typo.
  */
 export function certificateNameLockedError() {
   return appError({
     code: "CERTIFICATE_NAME_LOCKED",
     status: 409,
-    message: "Your certificate name is locked because you already have a certificate. Ask the author to fix a typo.",
+    message: "Your certificate name is locked because you already have a certificate. The site's admin can fix a typo.",
   });
 }

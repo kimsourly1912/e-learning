@@ -38,6 +38,7 @@ const base = {
   points: { totalPoints: 30, currentStreak: 1 },
   continueLearning: null,
   courses: [],
+  ownedCourseIds: [],
 };
 
 const course = {

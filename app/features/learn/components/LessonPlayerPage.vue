@@ -2,6 +2,7 @@
 import { parsePlayerLessonPath, playerLessonPath } from "#shared/utils/lesson-pages";
 import { crossesPlayerBoundary } from "#shared/utils/player-pages";
 import { useSignedIn } from "~/features/auth";
+import { ReportCourse } from "~/features/reports";
 import DocumentLesson from "./DocumentLesson.vue";
 import LessonOutline from "./LessonOutline.vue";
 import QuizLesson from "./QuizLesson.vue";
@@ -238,6 +239,14 @@ watch(() => page.value?.mode, async (mode) => {
             data-testid="next-lesson"
           />
         </div>
+
+        <!-- "learner" is a signed-in user who doesn't own the course: the owner gets "preview". -->
+        <ReportCourse
+          v-if="page.mode === 'learner'"
+          :key="page.course.id"
+          class="mt-4"
+          :course-id="page.course.id"
+        />
       </div>
 
       <aside class="lg:col-start-1 lg:row-start-1">

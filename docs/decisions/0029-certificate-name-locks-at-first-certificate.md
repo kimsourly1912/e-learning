@@ -3,6 +3,9 @@
 Status: accepted (2026-12-12, M11). The owner agreed to the lock after the M10 review and answered the two M11 questions
 on Dec 12.
 
+Changed by [0078](0078-reports-audit-log-and-author-names.md) (M28): only the admin fixes a name, with
+`admin.certificate.fixName`, not the course's author.
+
 ## Context
 
 The spec says issued certificates keep their name and the author fixes typos on request. M10 let a learner change

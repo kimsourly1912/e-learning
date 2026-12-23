@@ -56,6 +56,17 @@ No page can make an admin. After production is live:
 3. Reload the site, open `/admin` and, under **Make an author**, grant yourself author with the public name learners
    will see.
 
+## Opening author applications
+
+`AUTHOR_APPLICATIONS_OPEN` is `"true"` on staging since M28 and `"false"` in `env.production` until launch. Before you open
+it in production, by a pull request that sets it to `"true"` in `wrangler.jsonc`:
+
+1. The terms page names an address a suspended person can write to ([open question](open-questions.md)).
+2. The staging checks in [verification.md](verification.md) for M28 passed.
+
+To close it again, set it back to `"false"` and deploy: the form, its links and the server's submit all follow it. Requests
+that wait stay in `/admin`.
+
 ## Legal pages
 
 1. Write the privacy policy and terms ([docs/legal/](legal/privacy-policy.md)): write below the marker line in each

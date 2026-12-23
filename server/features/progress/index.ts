@@ -1,5 +1,5 @@
 // Public door of the progress feature (lesson player, course and lesson progress). Other code imports from here only.
-export { getMyCourseSummary, mayReadCourseFiles, payLearningBeforeVerification } from "./progress.service";
+export { findOpenCourse, getMyCourseSummary, mayReadCourseFiles, payLearningBeforeVerification } from "./progress.service";
 export type {
   MayReadCourseFilesOptions,
   MyCourseSummary,
@@ -9,5 +9,5 @@ export type {
 export { isExamUnlocked } from "./progress.rules";
 export { courseCompletionSteps, courseLessonsDone, getCourseStanding } from "./exam-standing.service";
 export type { CourseStanding } from "./exam-standing.service";
-export { countCourseLearnersInProgress, countFinishedCourses, getLearningStats } from "./learning-stats.service";
+export { countCourseLearnersInProgress, countFinishedCourses, countLearners, getLearningStats } from "./learning-stats.service";
 export type { CourseLearningStats } from "./learning-stats.service";

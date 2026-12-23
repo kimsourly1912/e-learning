@@ -1,6 +1,8 @@
 import type { SQL } from "drizzle-orm";
+import type { CertificateFixNameInput } from "#shared/contracts/certificate";
 import type { Actor } from "#server/auth/actor";
 import { requireUserId } from "#server/auth/actor";
+import type { AdminContext } from "#server/auth/admin-context";
 import { auditEventStatement } from "#server/features/audit";
 import { listPlayerCourses } from "#server/features/courses";
 import { outboxMessageStatement } from "#server/features/outbox";
@@ -19,6 +21,7 @@ import type { CertificateFonts } from "./certificate-pdf";
 import { certificateNotFoundError } from "./certificates.errors";
 import { toFixNameResult, toMyCertificate, toVerifyView } from "./certificates.mappers";
 import {
+  countCertificateRows,
   findCertificateById,
   findCertificateOfCourse,
   findCertificateOfUser,
@@ -30,7 +33,7 @@ import {
 } from "./certificates.repository";
 import { certificateIdFromCacheKey, issuedOnLabel, PDF_CACHE_PREFIX, pdfCacheKey, pdfFileName } from "./certificates.rules";
 
-// Certificates. M10 issues them (exams feature); M11 adds the verify page's read, the PDF and the author's typo fix;
+// Certificates. M10 issues them (exams feature); M11 adds the verify page's read, the PDF and the typo fix (the admin's since M28);
 // M21 adds certificates of courses with the exam off (certificate.claim, also in the exams feature). A certificate is
 // written once and never changes (agreed), except that fix. The caller of certificateIssueSteps (the exams feature)
 // decides when the rules hold: signed in, verified email, every visible lesson done, and the exam passed when the
@@ -145,33 +148,16 @@ export async function downloadCertificate(options: DownloadCertificateOptions) {
   return new File([new Uint8Array(bytes)], pdfFileName(row.id), { type: "application/pdf" });
 }
 
-export interface FixCertificateNameOptions {
-  db: Db;
-  /** The author, from the session. */
-  actorId: string;
-  requestId: string;
-  now: number;
-  /** Delivers the outbox messages the batch queued, once it has committed. */
-  afterCommit: (outboxIds: string[]) => void;
-  input: { certificateId: string; expectedVersion: number; fullName: string };
+export interface FixCertificateNameOptions extends Omit<AdminContext, "siteOrigin"> {
+  input: CertificateFixNameInput;
 }
 
 function versionConflict(currentVersion: number) {
   return sharedError({ code: "VERSION_CONFLICT", data: { currentVersion } });
 }
 
-/** The certificate, only when its course is the actor's (M27). Someone else's answers the same 404 as a missing one. */
-async function findCertificateOfOwnCourse(options: { db: Db; actorId: string; id: string }) {
-  const { db, actorId, id } = options;
-  const row = await findCertificateById({ db, id });
-  if (!row) throw certificateNotFoundError();
-  const [course] = await listPlayerCourses({ db, ids: [row.courseId] });
-  if (course?.ownerId !== actorId) throw certificateNotFoundError();
-  return row;
-}
-
 /**
- * The typo fix by the course's owner, on request (spec "Certificates"). One batch: the certificate's new name and version (guarded by
+ * The typo fix by the admin, on request, for a certificate of any course (spec "Certificates"; decision 0078). One batch: the certificate's new name and version (guarded by
  * expectedVersion), the learner's profile name when it still holds the old one (so the next certificate doesn't repeat
  * the typo; owner's decision, Dec 12, 2026), the R2 delete of the cached PDF through the outbox, and an audit event
  * (ids only, never a name). Other certificates of the learner stay as issued. The new name is already normalized and
@@ -180,7 +166,8 @@ async function findCertificateOfOwnCourse(options: { db: Db; actorId: string; id
 export async function fixCertificateName(options: FixCertificateNameOptions) {
   const { db, actorId, requestId, now, afterCommit, input } = options;
   const { certificateId, expectedVersion, fullName } = input;
-  const current = await findCertificateOfOwnCourse({ db, actorId, id: certificateId });
+  const current = await findCertificateById({ db, id: certificateId });
+  if (!current) throw certificateNotFoundError();
   if (current.version !== expectedVersion) throw versionConflict(current.version);
   if (current.fullName === fullName) return toFixNameResult(current);
 
@@ -196,7 +183,7 @@ export async function fixCertificateName(options: FixCertificateNameOptions) {
           statement: auditEventStatement({
             db,
             actorId,
-            action: "certificate.fixName",
+            action: "admin.certificate.fixName",
             targetType: "certificate",
             targetId: current.id,
             metadata: { expectedVersion },
@@ -217,6 +204,11 @@ export async function fixCertificateName(options: FixCertificateNameOptions) {
   const saved = await findCertificateById({ db, id: certificateId });
   if (!saved) throw certificateNotFoundError();
   return toFixNameResult(saved);
+}
+
+/** Certificates issued on the whole site (the admin's stats, M28). */
+export function countCertificates(db: Db) {
+  return countCertificateRows(db);
 }
 
 /**

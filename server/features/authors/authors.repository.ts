@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, max, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, lte, max, ne, or, sql } from "drizzle-orm";
 import { authorApplications, authorProfiles } from "#server/db/schema/authors";
 import type { Db } from "#server/utils/db";
 
@@ -148,6 +148,17 @@ export function findAuthorProfile(options: UserOptions) {
   return db.select().from(authorProfiles).where(eq(authorProfiles.userId, userId)).get();
 }
 
+/** Whether an author other than this user holds the name key. A revoked author's profile still counts. */
+export async function isPublicNameKeyTaken(options: UserOptions & { publicNameKey: string }) {
+  const { db, userId, publicNameKey } = options;
+  const row = await db
+    .select({ userId: authorProfiles.userId })
+    .from(authorProfiles)
+    .where(and(eq(authorProfiles.publicNameKey, publicNameKey), ne(authorProfiles.userId, userId)))
+    .get();
+  return row !== undefined;
+}
+
 /** Public names of these users. The ids travel as one JSON parameter: D1 allows 100 bound parameters per statement. */
 export function listPublicNames(options: { db: Db; userIds: string[] }) {
   const { db, userIds } = options;
@@ -164,29 +175,37 @@ export function publicNameLikeQuery(options: { db: Db; search: string }) {
   return db.select({ userId: authorProfiles.userId }).from(authorProfiles).where(sql`instr(lower(${authorProfiles.publicName}), lower(${search})) > 0`);
 }
 
-/** The profile of a new author. A bio written earlier stays. */
-export function upsertAuthorProfileStatement(options: UserOptions & { publicName: string; now: number }) {
-  const { db, userId, publicName, now } = options;
+/** The profile of a new author. A bio written earlier stays. A name key another author holds fails on its unique index. */
+export function upsertAuthorProfileStatement(options: UserOptions & { publicName: string; publicNameKey: string; now: number }) {
+  const { db, userId, publicName, publicNameKey, now } = options;
   return db
     .insert(authorProfiles)
-    .values({ userId, publicName, updatedAt: now })
+    .values({ userId, publicName, publicNameKey, updatedAt: now })
     .onConflictDoUpdate({
       target: authorProfiles.userId,
-      set: { publicName, version: sql`${authorProfiles.version} + 1`, updatedAt: now },
+      set: { publicName, publicNameKey, publicNameChangedAt: null, version: sql`${authorProfiles.version} + 1`, updatedAt: now },
     });
 }
 
 export interface UpdateAuthorProfileOptions extends UserOptions {
   expectedVersion: number;
-  publicName: string;
   bio: string;
+  /** The new name, or null when the name stays. */
+  newName: { publicName: string; publicNameKey: string } | null;
+  /** A name changed after this moment can't change yet. */
+  changedBefore: number;
   now: number;
 }
 
+/**
+ * Zero rows (the caller guards) for a stale version, and for a new name before the wait since the last one is over. Two
+ * names that share a key fail on author_profiles_public_name_key_unique.
+ */
 export function updateAuthorProfileStatement(options: UpdateAuthorProfileOptions) {
-  const { db, userId, expectedVersion, publicName, bio, now } = options;
+  const { db, userId, expectedVersion, bio, newName, changedBefore, now } = options;
+  const waitIsOver = or(isNull(authorProfiles.publicNameChangedAt), lte(authorProfiles.publicNameChangedAt, changedBefore));
   return db
     .update(authorProfiles)
-    .set({ publicName, bio, version: sql`${authorProfiles.version} + 1`, updatedAt: now })
-    .where(and(eq(authorProfiles.userId, userId), eq(authorProfiles.version, expectedVersion)));
+    .set({ ...(newName ? { ...newName, publicNameChangedAt: now } : {}), bio, version: sql`${authorProfiles.version} + 1`, updatedAt: now })
+    .where(and(eq(authorProfiles.userId, userId), eq(authorProfiles.version, expectedVersion), newName ? waitIsOver : undefined));
 }

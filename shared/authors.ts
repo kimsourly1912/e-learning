@@ -42,7 +42,8 @@ interface LongTextOptions {
   empty?: string;
 }
 
-function longText(options: LongTextOptions) {
+/** Text over several lines: required with `empty`'s message when that is given. */
+export function longText(options: LongTextOptions) {
   const { max, empty } = options;
   return v.pipe(
     v.string(),

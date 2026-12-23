@@ -17,7 +17,7 @@ describe("CertificateNameForm", () => {
     await wrapper.get("form").trigger("submit");
     await flushPromises();
     expect(rpc.profile.update).toHaveBeenCalledWith({ expectedVersion: 3, certificateName: "Sok Dara" });
-    expect(wrapper.get("[role=alert]").text()).toContain("Ask the course's author to fix a typo");
+    expect(wrapper.get("[role=alert]").text()).toContain("The site's admin can fix a typo");
     expect(wrapper.emitted("locked")).toHaveLength(1);
     expect(wrapper.emitted("saved")).toBeUndefined();
   });

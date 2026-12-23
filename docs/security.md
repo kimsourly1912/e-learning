@@ -105,6 +105,16 @@ If someone else may be in the account, run the `--revoke` first: it needs only y
   `ADMIN_ACCOUNT`, also in the SQL). Each is a compare-and-set in one batch with its audit row and email. Only the admin's
   user reads answer an email address. Drafts are in no admin read
   ([decision 0068](decisions/0068-suspend-revoke-and-take-down.md)).
+- **Reports, the audit log and names (M28, [decision 0078](decisions/0078-reports-audit-log-and-author-names.md)):**
+  `courseReport.create` uses `verifiedLearner` and the player's access rule (a course they can't open answers 404), refuses
+  the caller's own course, and shares the limit of 5 a minute with `report.create`. A unique index keeps one open report per
+  learner and course. `admin.courseReport.list` and `.dismiss`, `admin.audit.list`, `admin.stats.overview` and
+  `admin.author.lookup` use `admin`. No answer or email says who reported. The audit log is read only: no procedure edits or
+  deletes a row, and the view leaves the metadata out. The lookup changes nothing and is the admin's only, because it says
+  whether an email has an account.
+- **Author public names (M28):** one check wherever a name is set refuses banned and reserved words and a name another
+  author holds, compared without case, spaces and punctuation. The unique index on `author_profiles.public_name_key`
+  decides a race. A name changes at most once every 30 days, in the update's SQL.
 - **Closed courses (M28):** a taken-down course answers every learner as a missing one: catalog, course page, public lessons,
   player, quiz, exam start, save and submit, and certificate claim. A course whose owner isn't an active, unsuspended
   author leaves the catalog and public pages, and stays open to learners who started it. Both rules are in the SQL
@@ -340,8 +350,9 @@ too ([decision 0031](decisions/0031-verify-page-is-noindex.md)), and no sitemap 
   (`certificate.download` finds the row by certificate id and session user id, so another learner's id gives the
   same 404 as an unknown one). The verify page (`certificate.verify`) is public and shows the course, name, date and
   status only: no email, nickname or ids.
-- A learner can't change their certificate name once they have a certificate; only `certificate.fixName` by
-  the course's owner can (404 for another author), which writes an audit event ([decision 0029](decisions/0029-certificate-name-locks-at-first-certificate.md)).
+- A learner can't change their certificate name once they have a certificate; only the admin can, with
+  `admin.certificate.fixName` (`adminRecent`, any course), which writes an audit event (decisions
+  [0029](decisions/0029-certificate-name-locks-at-first-certificate.md) and [0078](decisions/0078-reports-audit-log-and-author-names.md)).
 
 ## Ids
 

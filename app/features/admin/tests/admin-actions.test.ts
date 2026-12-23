@@ -251,3 +251,12 @@ describe("AdminCoursesPage", () => {
     expect(inBody("action-confirm")!.textContent).toContain("Take down course");
   });
 });
+
+describe("the links to the audit log", () => {
+  it("has a History link per course and an activity link per account", async () => {
+    const courses = await openCourses();
+    expect(courses.get("[data-testid=course-history]").attributes("href")).toBe(`/admin/audit?targetId=${course.id}`);
+    const user = await openAccount();
+    expect(user.get("[data-testid=their-activity]").attributes("href")).toBe("/admin/audit?actorId=user-1");
+  });
+});

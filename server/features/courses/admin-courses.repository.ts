@@ -25,16 +25,18 @@ export interface AdminCourseQuery {
   status?: "published" | "unpublished";
   takenDown?: boolean;
   ownerId?: string;
+  courseId?: string;
 }
 
 function matches(options: AdminCourseQuery): SQL | undefined {
-  const { search, status, takenDown, ownerId } = options;
+  const { search, status, takenDown, ownerId, courseId } = options;
   return and(
     leftDraft,
     search === "" ? undefined : sql`instr(lower(${courses.title}), lower(${search})) > 0`,
     status === undefined ? undefined : eq(courses.status, status),
     takenDown === undefined ? undefined : takenDown ? isNotNull(courses.takenDownAt) : isNull(courses.takenDownAt),
     ownerId === undefined ? undefined : eq(courses.ownerId, ownerId),
+    courseId === undefined ? undefined : eq(courses.id, courseId),
   );
 }
 
@@ -53,6 +55,17 @@ export async function countAdminCourseRows(options: AdminCourseQuery) {
 export function findAdminCourseRow(options: { db: Db; id: string }) {
   const { db, id } = options;
   return db.select(adminCourseColumns).from(courses).where(and(eq(courses.id, id), leftDraft)).get();
+}
+
+/** The same for many courses. The ids travel as one JSON parameter: D1 allows 100 bound parameters per statement. */
+export function listAdminCourseRowsByIds(options: { db: Db; ids: string[] }) {
+  const { db, ids } = options;
+  return db.select(adminCourseColumns).from(courses).where(and(inArray(courses.id, sql`(select value from json_each(${JSON.stringify(ids)}))`), leftDraft)).all();
+}
+
+/** How many courses the site has in each status, and how many are taken down. Counts only, drafts included. */
+export function countCourseRowsByStatus(db: Db) {
+  return db.select({ status: courses.status, courses: count(), takenDown: count(courses.takenDownAt) }).from(courses).groupBy(courses.status).all();
 }
 
 export type AdminCourseRow = NonNullable<Awaited<ReturnType<typeof findAdminCourseRow>>>;

@@ -1,13 +1,16 @@
 // Dev server data: an author who is the admin after `pnpm admin:grant --env local`, a second author, an applicant with a
 // waiting request, a learner, a suspended learner, a revoked author with a published course, the mock courses (the first
-// author's) and a course that was taken down. Run by `pnpm dev:seed` (server/dev/seed-task.ts,
+// author's), a course that was taken down, an open course report and the audit rows of what was done. Run by `pnpm dev:seed` (server/dev/seed-task.ts,
 // registered for `nuxt dev` only, so none of this is in a deployed Worker). Safe to run again: the accounts go back
 // to their known state and courses that exist are left alone.
 import { hashPassword } from "better-auth/crypto";
 import { and, eq } from "drizzle-orm";
+import { auditEvents } from "#server/db/schema/audit";
 import { account, session, user } from "#server/db/schema/auth";
 import { authorApplications, authorProfiles } from "#server/db/schema/authors";
 import { courses } from "#server/db/schema/courses";
+import { courseReports } from "#server/db/schema/reports";
+import { publicNameKey } from "#server/features/authors/authors.rules";
 import { createCategory, listCategories } from "#server/features/courses/categories.service";
 import { createCourse, getCourseView, listCourses, publishCourse, updateCourse } from "#server/features/courses/courses.service";
 import type { AuthorContext } from "#server/features/courses/courses.types";
@@ -40,13 +43,15 @@ interface DevAccount {
 export const DEV_ADMIN_EMAIL = "author@gmail.com";
 const SECOND_AUTHOR_EMAIL = "author2@gmail.com";
 const REVOKED_AUTHOR_EMAIL = "revoked@gmail.com";
+const LEARNER_EMAIL = "learner@gmail.com";
+const SUSPENDED_EMAIL = "suspended@gmail.com";
 
 export const DEV_ACCOUNTS: readonly DevAccount[] = [
   { role: "author, and admin after the step below", email: DEV_ADMIN_EMAIL, name: "Dev Author", authorStatus: "active" },
   { role: "second author, one course taken down", email: SECOND_AUTHOR_EMAIL, name: "Second Author", authorStatus: "active" },
   { role: "applicant", email: "applicant@gmail.com", name: "Dev Applicant", authorStatus: "none", applies: true },
-  { role: "learner", email: "learner@gmail.com", name: "Dev Learner", authorStatus: "none" },
-  { role: "suspended learner, can't sign in", email: "suspended@gmail.com", name: "Dev Suspended", authorStatus: "none", suspended: true },
+  { role: "learner", email: LEARNER_EMAIL, name: "Dev Learner", authorStatus: "none" },
+  { role: "suspended learner, can't sign in", email: SUSPENDED_EMAIL, name: "Dev Suspended", authorStatus: "none", suspended: true },
   { role: "revoked author of a published course", email: REVOKED_AUTHOR_EMAIL, name: "Revoked Author", authorStatus: "revoked" },
 ];
 
@@ -90,7 +95,7 @@ async function resetAccount(options: ResetAccountOptions) {
     db.delete(authorApplications).where(eq(authorApplications.userId, userId)),
     db.delete(authorProfiles).where(eq(authorProfiles.userId, userId)),
   ]);
-  if (authorStatus !== "none") await db.insert(authorProfiles).values({ userId, publicName: name, updatedAt: now });
+  if (authorStatus !== "none") await db.insert(authorProfiles).values({ userId, publicName: name, publicNameKey: publicNameKey(name), updatedAt: now });
   if (applies) {
     await db.insert(authorApplications).values({
       id: newId(), userId, publicName: name, teaches: "Basic English for work, in short videos.", sampleUrl: "https://example.com/lesson", createdAt: now, updatedAt: now,
@@ -168,6 +173,33 @@ function smallCourse(title: string): MockCourse {
   };
 }
 
+interface SeedAdminTrailOptions {
+  db: Db;
+  now: number;
+  /** User ids by email. */
+  ids: ReadonlyMap<string, string>;
+  takenDownCourseId: string;
+  reportedCourseId: string;
+}
+
+/** An open report for the admin's queue, and the audit rows of the seeded suspension, revoke and takedown (decision 0078). */
+async function seedAdminTrail(options: SeedAdminTrailOptions) {
+  const { db, now, ids, takenDownCourseId, reportedCourseId } = options;
+  const learnerId = ids.get(LEARNER_EMAIL)!;
+  await db.batch([
+    db.delete(courseReports).where(and(eq(courseReports.courseId, reportedCourseId), eq(courseReports.reporterUserId, learnerId))),
+    db.insert(courseReports)
+      .values({ id: newId(), courseId: reportedCourseId, reporterUserId: learnerId, reason: "misleading", note: "The second lesson is about something else.", createdAt: now }),
+    db.insert(auditEvents)
+      .values(([
+        { action: "admin.user.suspend", targetType: "user", targetId: ids.get(SUSPENDED_EMAIL)! },
+        { action: "admin.author.revoke", targetType: "user", targetId: ids.get(REVOKED_AUTHOR_EMAIL)! },
+        { action: "admin.course.takeDown", targetType: "course", targetId: takenDownCourseId },
+      ] as const).map((event) => ({ ...event, id: `dev-seed-${event.action}`, actorId: ids.get(DEV_ADMIN_EMAIL)!, metadataJson: "{}", requestId: "dev-seed", createdAt: now })))
+      .onConflictDoNothing(),
+  ]);
+}
+
 export async function seedDevData(options: { db: Db; now: number }) {
   const { db, now } = options;
   const ids = new Map<string, string>();
@@ -182,6 +214,7 @@ export async function seedDevData(options: { db: Db; now: number }) {
   await db.update(user).set({ authorStatus: "revoked", authorRevokedReason: DEV_REASON }).where(eq(user.id, ids.get(REVOKED_AUTHOR_EMAIL)!));
   const takenDownCourse = await seedCourse({ context: contextOf(SECOND_AUTHOR_EMAIL), spec: smallCourse("Course that was taken down") });
   await db.update(courses).set({ takenDownAt: now, takedownReason: DEV_REASON, takenDownBy: "dev-seed" }).where(eq(courses.id, takenDownCourse.id));
+  await seedAdminTrail({ db, now, ids, takenDownCourseId: takenDownCourse.id, reportedCourseId: seeded[0]!.id });
 
   return {
     password: DEV_PASSWORD,

@@ -1,14 +1,15 @@
+import type { AuditAction } from "#shared/audit";
 import type { AuthorProfileUpdateInput, AuthorProfileView } from "#shared/contracts/author";
 import type { Actor } from "#server/auth/actor";
 import { requireUserId } from "#server/auth/actor";
 import { auditEventStatement } from "#server/features/audit";
-import { isPublicNameBanned } from "#server/features/profiles";
 import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
 import { sharedError } from "#server/utils/errors";
-import { publicNameNotAllowedError, staleVersionError } from "./authors.errors";
+import { publicNameChangeTooSoonError, publicNameTakenError, staleVersionError } from "./authors.errors";
 import { toAuthorProfileView } from "./authors.mappers";
 import {
+  countApplications,
   findAuthorProfile,
   findLastRejectedAt,
   findNewestApplication,
@@ -18,7 +19,8 @@ import {
   updateAuthorProfileStatement,
 } from "./authors.repository";
 import type { UserOptions } from "./authors.repository";
-import { applicationState, reapplyAt } from "./authors.rules";
+import { applicationState, nextPublicNameChangeAt, PUBLIC_NAME_CHANGE_WAIT_MS, reapplyAt } from "./authors.rules";
+import { isPublicNameTaken, requirePublicName } from "./public-names.service";
 
 // What an author shows in public, and the short facts other features ask for (M27, decision 0067).
 
@@ -47,11 +49,16 @@ export async function getApplicationStanding(options: UserOptions & { now: numbe
   return { application: application ?? null, state: applicationState(application?.status ?? null), reapplyAt: reapplyAt({ rejectedAt, now }) };
 }
 
-export async function getMyAuthorProfile(options: { db: Db; actor: Actor }): Promise<AuthorProfileView> {
-  const { db, actor } = options;
+/** Requests waiting for the admin (the admin's stats, M28). */
+export async function countPendingApplications(db: Db) {
+  return (await countApplications(db)).pending;
+}
+
+export async function getMyAuthorProfile(options: { db: Db; actor: Actor; now: number }): Promise<AuthorProfileView> {
+  const { db, actor, now } = options;
   const row = await findAuthorProfile({ db, userId: requireUserId(actor) });
   if (!row) throw sharedError({ code: "NOT_FOUND" });
-  return toAuthorProfileView(row);
+  return toAuthorProfileView({ row, now });
 }
 
 export interface UpdateAuthorProfileOptions {
@@ -62,6 +69,10 @@ export interface UpdateAuthorProfileOptions {
   now: number;
 }
 
+/**
+ * The caller's own name and bio. Only a new name is checked, starts the 30-day wait and is audited as a name change: a
+ * name the rules refuse later still lets its author edit the bio. The update's SQL decides the wait.
+ */
 export async function updateMyAuthorProfile(options: UpdateAuthorProfileOptions): Promise<AuthorProfileView> {
   const { db, actor, input, requestId, now } = options;
   const { expectedVersion, publicName, bio } = input;
@@ -69,22 +80,34 @@ export async function updateMyAuthorProfile(options: UpdateAuthorProfileOptions)
   const current = await findAuthorProfile({ db, userId });
   if (!current) throw sharedError({ code: "NOT_FOUND" });
   if (current.version !== expectedVersion) throw staleVersionError(current.version);
-  // Only a new name is checked: a name the word list refuses later still lets its author edit the bio.
-  if (publicName !== current.publicName && isPublicNameBanned(publicName)) throw publicNameNotAllowedError();
+  const newName = publicName === current.publicName ? null : await requirePublicName({ db, userId, publicName });
+  const actions: AuditAction[] = [
+    ...(newName ? (["author.publicName.change"] as const) : []),
+    ...(newName && bio === current.bio ? [] : (["author.profile.update"] as const)),
+  ];
   try {
     await runBatch({
       db,
       steps: [
-        { statement: updateAuthorProfileStatement({ db, userId, expectedVersion, publicName, bio, now }), expectRows: 1 },
+        {
+          statement: updateAuthorProfileStatement({ db, userId, expectedVersion, bio, newName, changedBefore: now - PUBLIC_NAME_CHANGE_WAIT_MS, now }),
+          expectRows: 1,
+        },
         // No name or bio: audit rows outlive the account and hold no typed text.
-        { statement: auditEventStatement({ db, actorId: userId, action: "author.profile.update", targetType: "user", targetId: userId, requestId, now }) },
+        ...actions.map((action) => ({ statement: auditEventStatement({ db, actorId: userId, action, targetType: "user", targetId: userId, requestId, now }) })),
       ],
     });
   } catch (error) {
+    if (isPublicNameTaken(error)) throw publicNameTakenError();
     if (!isBatchGuardError(error)) throw error;
     const latest = await findAuthorProfile({ db, userId });
     if (!latest) throw sharedError({ code: "NOT_FOUND" });
+    const opensAt = nextPublicNameChangeAt({ changedAt: latest.publicNameChangedAt, now });
+    if (latest.version === expectedVersion && opensAt !== null) throw publicNameChangeTooSoonError(opensAt);
     throw staleVersionError(latest.version);
   }
-  return { publicName, bio, version: expectedVersion + 1 };
+  return toAuthorProfileView({
+    row: { publicName, bio, version: expectedVersion + 1, publicNameChangedAt: newName ? now : current.publicNameChangedAt },
+    now,
+  });
 }

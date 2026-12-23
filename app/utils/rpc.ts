@@ -99,3 +99,10 @@ export function rpcCurrentVersion(error: unknown) {
   const data = error.data as { currentVersion?: unknown } | undefined;
   return typeof data?.currentVersion === "number" ? data.currentVersion : undefined;
 }
+
+/** When the public name may change again, sent with a 409 PUBLIC_NAME_CHANGE_TOO_SOON, or undefined for any other error. */
+export function rpcNextNameChangeAt(error: unknown) {
+  if (!(error instanceof ORPCError)) return undefined;
+  const data = error.data as { nextPublicNameChangeAt?: unknown } | undefined;
+  return typeof data?.nextPublicNameChangeAt === "number" ? data.nextPublicNameChangeAt : undefined;
+}

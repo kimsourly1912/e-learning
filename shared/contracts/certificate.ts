@@ -4,7 +4,7 @@ import { certificateNameSchema } from "#shared/profiles";
 import { contractBase } from "./base";
 
 // Certificates (plan M11). The verify page is public; the PDF is for the certificate's owner; the typo fix is the
-// author's. The owner of a certificate always comes from the session, never from input.
+// admin's (admin.certificate.fixName, M28). The owner of a certificate always comes from the session, never from input.
 
 /**
  * A certificate id from a URL. Any short text is accepted on purpose: a mistyped or made-up id must give the same
@@ -55,7 +55,7 @@ export const certificateFixNameInputSchema = v.strictObject({
   fullName: certificateNameSchema,
 });
 
-/** The author's view of a fixed certificate: the new version goes into the next fix. */
+/** The admin's view of a fixed certificate: the new version goes into the next fix. */
 export const certificateFixNameResultSchema = v.object({
   id: v.string(),
   fullName: v.string(),
@@ -89,11 +89,6 @@ export const certificateContract = {
    * that is unknown or belongs to someone else (the same answer, so ids can't be probed).
    */
   download: contractBase.meta({ policy: "certificate.download" }).input(certificateIdInputSchema).output(v.file()),
-  /**
-   * Author: fixes the name on one certificate (and the learner's profile name if it still holds the old one), clears
-   * its cached PDF and writes an audit event. 404 CERTIFICATE_NOT_FOUND; 409 VERSION_CONFLICT with data.currentVersion.
-   */
-  fixName: contractBase.meta({ policy: "certificate.fixName" }).input(certificateFixNameInputSchema).output(certificateFixNameResultSchema),
   /**
    * A signed-in learner, not the author: the certificate of a course with the exam off (M21, decision 0057), with the
    * course's finish and its 100 points. Returns the certificate; a second claim returns the same one. 404

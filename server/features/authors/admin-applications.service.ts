@@ -3,6 +3,8 @@ import type {
   AdminApplicationListView,
   AdminApplicationView,
   AdminApproveInput,
+  AdminAuthorLookupInput,
+  AdminAuthorLookupView,
   AdminGrantAuthorInput,
   AdminRejectInput,
 } from "#shared/contracts/admin";
@@ -11,21 +13,19 @@ import type { AdminContext } from "#server/auth/admin-context";
 import { auditEventStatement } from "#server/features/audit";
 import { outboxMessageStatement } from "#server/features/outbox";
 import type { EmailPayload } from "#server/features/outbox";
-import { isPublicNameBanned } from "#server/features/profiles";
+import { getBoardProfiles } from "#server/features/profiles";
 import { countFinishedCourses } from "#server/features/progress";
 import type { BatchStep } from "#server/utils/batch";
 import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
 import { applicationApprovedMessage, applicationRejectedMessage } from "./authors.emails";
 import {
-  alreadyAuthorError,
   applicationDecidedError,
   applicationNotFoundError,
-  authorRevokedError,
-  publicNameNotAllowedError,
+  newAuthorError,
+  publicNameTakenError,
   staleVersionError,
   userNotFoundError,
-  userNotVerifiedError,
 } from "./authors.errors";
 import { toAdminApplicationItem, toAdminApplicationView } from "./authors.mappers";
 import {
@@ -37,6 +37,8 @@ import {
   listApplications,
   upsertAuthorProfileStatement,
 } from "./authors.repository";
+import { newAuthorRefusal } from "./authors.rules";
+import { isPublicNameTaken, requirePublicName } from "./public-names.service";
 
 // The admin's side of author applications (M27, decision 0067). Each caller has passed the `admin` policy. Kept out of the
 // feature's index: it asks the progress feature, which stands on courses, which asks this feature for public names.
@@ -65,7 +67,7 @@ export async function getApplicationForAdmin(options: { db: Db; id: string }): P
 }
 
 /** The waiting request at the version the admin saw, or the refusal that says why not. */
-async function requireWaiting(options: { db: Db; input: AdminApproveInput }) {
+async function requireWaiting(options: { db: Db; input: Pick<AdminApproveInput, "id" | "expectedVersion"> }) {
   const { db, input } = options;
   const row = await findApplication({ db, id: input.id });
   if (!row) throw applicationNotFoundError();
@@ -85,15 +87,26 @@ async function decide(options: DecideOptions): Promise<AdminApplicationView> {
   const { db, actorId, requestId, siteOrigin, afterCommit, now, input, status, reason } = options;
   const { id, expectedVersion } = input;
   const row = await requireWaiting(options);
-  const { userId, publicName } = row;
-  const account = await findAccountById({ db, userId });
-  if (!account) throw applicationNotFoundError();
-  if (status === "approved" && account.authorStatus !== "none") throw alreadyAuthorError();
+  const { userId } = row;
+
+  /** The applicant's account, for an approval only while it may become an author. */
+  async function requireApplicant() {
+    const account = await findAccountById({ db, userId });
+    if (!account) throw applicationNotFoundError();
+    const refusal = status === "approved" ? newAuthorRefusal(account) : null;
+    if (refusal) throw newAuthorError(refusal);
+    return account;
+  }
+
+  const account = await requireApplicant();
+
+  // The admin may type another name than the request's: it can be taken by now.
+  const name = status === "approved" ? await requirePublicName({ db, userId, publicName: input.publicName ?? row.publicName }) : null;
 
   const to = account.email;
   const payload: EmailPayload = reason === null ? applicationApprovedMessage({ to, siteOrigin }) : applicationRejectedMessage({ to, siteOrigin, reason });
   const email = outboxMessageStatement({ db, message: { kind: "email", payload }, now });
-  const authorSteps: BatchStep[] = status === "approved" ? newAuthorSteps({ db, userId, publicName, now }) : [];
+  const authorSteps: BatchStep[] = name ? newAuthorSteps({ db, userId, ...name, now }) : [];
   try {
     await runBatch({
       db,
@@ -117,10 +130,12 @@ async function decide(options: DecideOptions): Promise<AdminApplicationView> {
       ],
     });
   } catch (error) {
+    if (isPublicNameTaken(error)) throw publicNameTakenError();
     if (!isBatchGuardError(error)) throw error;
-    // Another decision, a withdrawal, a deleted account, or a grant by email came first.
+    // Another decision, a withdrawal, a deleted or suspended account, or a grant by email came first.
     await requireWaiting(options);
-    throw alreadyAuthorError();
+    await requireApplicant();
+    throw error;
   }
   afterCommit([email.id]);
   return getApplicationForAdmin({ db, id });
@@ -130,10 +145,11 @@ interface NewAuthorOptions {
   db: Db;
   userId: string;
   publicName: string;
+  publicNameKey: string;
   now: number;
 }
 
-/** Guarded: only a verified account that was never an author. */
+/** Guarded: only a verified, unsuspended account that was never an author. */
 function newAuthorSteps(options: NewAuthorOptions): BatchStep[] {
   return [
     { statement: activateAuthorStatement(options), expectRows: 1 },
@@ -149,22 +165,37 @@ export async function rejectApplication(options: AdminContext & { input: AdminRe
   return decide({ ...options, status: "rejected", reason: options.input.reason });
 }
 
+/** Who has this email, for the dialog that confirms the person before a grant. Changes nothing. */
+export async function lookupAuthor(options: { db: Db; input: AdminAuthorLookupInput }): Promise<AdminAuthorLookupView> {
+  const { db, input } = options;
+  const account = await findAccountByEmail({ db, email: input.email });
+  if (!account) throw userNotFoundError();
+  const profiles = await getBoardProfiles({ db, userIds: [account.id] });
+  return {
+    userId: account.id,
+    nickname: profiles.get(account.id)?.nickname ?? null,
+    emailVerified: account.emailVerified,
+    authorStatus: account.authorStatus,
+    suspended: account.suspendedAt !== null,
+    refusal: newAuthorRefusal(account),
+  };
+}
+
 /** Makes an account an author by its email, without a request. A waiting request is approved in the same batch. */
 export async function grantAuthor(options: AdminContext & { input: AdminGrantAuthorInput }) {
   const { db, actorId, requestId, siteOrigin, afterCommit, now, input } = options;
   const { publicName } = input;
-  if (isPublicNameBanned(publicName)) throw publicNameNotAllowedError();
 
   async function requireNewAuthor() {
     const account = await findAccountByEmail({ db, email: input.email });
     if (!account) throw userNotFoundError();
-    if (account.authorStatus === "revoked") throw authorRevokedError();
-    if (account.authorStatus !== "none") throw alreadyAuthorError();
-    if (!account.emailVerified) throw userNotVerifiedError();
+    const refusal = newAuthorRefusal(account);
+    if (refusal) throw newAuthorError(refusal);
     return account;
   }
 
   const { id: userId, email: to } = await requireNewAuthor();
+  const name = await requirePublicName({ db, userId, publicName });
   const waiting = await findNewestApplication({ db, userId });
   const closedApplication = waiting?.status === "pending";
   const email = outboxMessageStatement({ db, message: { kind: "email", payload: applicationApprovedMessage({ to, siteOrigin }) }, now });
@@ -172,7 +203,7 @@ export async function grantAuthor(options: AdminContext & { input: AdminGrantAut
     await runBatch({
       db,
       steps: [
-        ...newAuthorSteps({ db, userId, publicName, now }),
+        ...newAuthorSteps({ db, userId, ...name, now }),
         // Zero or one row on purpose: a request sent or withdrawn since the read changes nothing for the admin.
         { statement: approvePendingOfUserStatement({ db, userId, decidedBy: actorId, now }) },
         {
@@ -184,6 +215,7 @@ export async function grantAuthor(options: AdminContext & { input: AdminGrantAut
       ],
     });
   } catch (error) {
+    if (isPublicNameTaken(error)) throw publicNameTakenError();
     if (isBatchGuardError(error)) await requireNewAuthor();
     throw error;
   }

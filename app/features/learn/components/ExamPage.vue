@@ -292,7 +292,7 @@ const needsName = computed(() => view.value?.status === "ready" && (view.value.c
                 class="text-sm text-muted"
                 data-testid="exam-name-locked"
               >
-                Your name is locked because you already have a certificate. Ask the course's author to fix a typo.
+                Your name is locked because you already have a certificate. The site's admin can fix a typo.
               </p>
               <UButton
                 icon="i-lucide-play"

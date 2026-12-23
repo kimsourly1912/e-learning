@@ -21,10 +21,11 @@ export interface MeSummaryParts {
   certificateStates: ReadonlyMap<string, { state: CertificateClaimState; certificateId: string | null }>;
   /** The asked-for course ids, for the answer's order. */
   courseIds: readonly string[];
+  ownedCourseIds: string[];
 }
 
 export function toMeSummary(parts: MeSummaryParts): MeSummaryView {
-  const { isAuthor, isAdmin, applicationsOpen, application, profile, learning, examStatuses, certificateStates, courseIds } = parts;
+  const { isAuthor, isAdmin, applicationsOpen, application, profile, learning, examStatuses, certificateStates, courseIds, ownedCourseIds } = parts;
   const byId = new Map(learning.courses.map((item) => [item.view.id, item]));
   const courses = [...new Set(courseIds)].flatMap((courseId) => {
     const item = byId.get(courseId);
@@ -65,5 +66,6 @@ export function toMeSummary(parts: MeSummaryParts): MeSummaryView {
           }
         : null,
     courses,
+    ownedCourseIds,
   };
 }

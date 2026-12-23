@@ -11,6 +11,9 @@ const MESSAGES: Record<string, string> = {
   USER_NOT_VERIFIED: "This account hasn't verified its email yet.",
   AUTHOR_REVOKED: "This account's author access was revoked, so it can't be granted again here.",
   PUBLIC_NAME_NOT_ALLOWED: "That public name isn't allowed. Choose another one.",
+  PUBLIC_NAME_RESERVED: "This name uses a word kept for the site.",
+  PUBLIC_NAME_TAKEN: "Another author already uses this name, or one that looks the same.",
+  USER_SUSPENDED: "This account is suspended. Lift the suspension first.",
   VALIDATION_FAILED: "Check the fields and try again.",
   UNAUTHENTICATED: "Your session ended. Sign in again.",
   RATE_LIMITED: "Too many requests. Wait a minute and try again.",
@@ -36,6 +39,9 @@ const ACTION_MESSAGES: Record<string, string> = {
   ADMIN_ACCOUNT: "Admin accounts can't be suspended or revoked, your own included.",
   USER_NOT_FOUND: "This account no longer exists.",
   COURSE_NOT_FOUND: "This course no longer exists.",
+  // Course reports.
+  REPORTS_CHANGED: "New reports came in. Check them, then decide.",
+  REPORT_RESOLVED: "Someone already dealt with these reports.",
 };
 
 export function adminActionErrorMessage(code: string) {

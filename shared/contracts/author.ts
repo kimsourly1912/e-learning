@@ -49,6 +49,8 @@ export const authorProfileViewSchema = v.object({
   publicName: v.string(),
   bio: v.string(),
   version: v.number(),
+  /** When the name may change again (UTC ms), or null when it may now. The bio can always change. */
+  nextPublicNameChangeAt: v.nullable(v.number()),
 });
 
 export const authorProfileUpdateInputSchema = v.strictObject({
@@ -67,7 +69,8 @@ export type AuthorProfileUpdateInput = v.InferOutput<typeof authorProfileUpdateI
 export const authorApplicationContract = {
   /**
    * Sends a request. 403 APPLICATIONS_CLOSED while switched off; 409 APPLICATION_PENDING; 409 APPLICATION_WAIT with
-   * data.reapplyAt in the 30 days after a rejection; 400 PUBLIC_NAME_NOT_ALLOWED; 400 TURNSTILE_FAILED (ask for a new
+   * data.reapplyAt in the 30 days after a rejection; 400 PUBLIC_NAME_NOT_ALLOWED or PUBLIC_NAME_RESERVED; 409
+   * PUBLIC_NAME_TAKEN; 400 TURNSTILE_FAILED (ask for a new
    * token); 503 UNAVAILABLE when the check can't be made; 409 ALREADY_AUTHOR when the admin made the caller an author
    * meanwhile; 429 after 5 a minute from one address.
    */
@@ -79,6 +82,9 @@ export const authorApplicationContract = {
 
 export const authorProfileContract = {
   get: contractBase.meta({ policy: "authorProfile.get" }).output(authorProfileViewSchema),
-  /** 400 PUBLIC_NAME_NOT_ALLOWED; 409 VERSION_CONFLICT with data.currentVersion. */
+  /**
+   * 409 VERSION_CONFLICT with data.currentVersion. For a new name only: 400 PUBLIC_NAME_NOT_ALLOWED or PUBLIC_NAME_RESERVED;
+   * 409 PUBLIC_NAME_TAKEN; 409 PUBLIC_NAME_CHANGE_TOO_SOON with data.nextPublicNameChangeAt, 30 days after the last change.
+   */
   update: contractBase.meta({ policy: "authorProfile.update" }).input(authorProfileUpdateInputSchema).output(authorProfileViewSchema),
 };

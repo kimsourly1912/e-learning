@@ -158,6 +158,12 @@ onMounted(load);
           </div>
         </section>
 
+        <NuxtLink
+          :to="{ path: '/admin/audit', query: { actorId: user.id } }"
+          class="block text-sm font-medium underline"
+          data-testid="their-activity"
+        >Their activity</NuxtLink>
+
         <p
           v-if="user.isAdmin"
           class="text-sm text-muted"

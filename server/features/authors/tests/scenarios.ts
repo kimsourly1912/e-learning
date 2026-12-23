@@ -3,6 +3,7 @@
 // so the policy, the input check and the output shape are tested too.
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { activateAuthorStatement } from "#server/auth/account-rows";
 import type { Actor } from "#server/auth/actor";
 import { authorFlags } from "#server/auth/actor";
 import { POLICIES } from "#server/auth/policies";
@@ -10,12 +11,14 @@ import { auditEvents } from "#server/db/schema/audit";
 import { user } from "#server/db/schema/auth";
 import { authorApplications, authorProfiles } from "#server/db/schema/authors";
 import { outboxMessages } from "#server/db/schema/outbox";
-import { REAPPLY_WAIT_MS } from "#server/features/authors/authors.rules";
+import { PUBLIC_NAME_CHANGE_WAIT_MS, publicNameKey, REAPPLY_WAIT_MS } from "#server/features/authors/authors.rules";
+import { getMyProfile } from "#server/features/profiles";
 import { createRpcHandler } from "#server/orpc/handler";
 import { router } from "#server/orpc/router";
 import { callRpc, testContext } from "#server/testing/rpc";
 import type { TestContextOptions } from "#server/testing/rpc";
 import { insertTestUser } from "#server/testing/users";
+import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
 
 const handler = createRpcHandler({ router, policies: POLICIES });
@@ -39,6 +42,12 @@ export function defineAuthorTests(getDb: () => Db) {
     return { userId, email: `${userId}@example.com`, actor };
   }
 
+  /** A name no other author holds: two can't share one, and the D1 tests share one database. */
+  function freeName(base: string) {
+    counter += 1;
+    return `${base} ${counter}`;
+  }
+
   interface CallOptions {
     path: string;
     actor: Actor;
@@ -59,7 +68,7 @@ export function defineAuthorTests(getDb: () => Db) {
 
   function submit(options: SubmitOptions) {
     const { actor, input = {}, context = {} } = options;
-    return call({ path: "authorApplication/submit", actor, input: { ...FORM, ...input }, context });
+    return call({ path: "authorApplication/submit", actor, input: { ...FORM, publicName: freeName("Dara Sok"), ...input }, context });
   }
 
   const rowsOf = (userId: string): Promise<Row[]> => getDb().select().from(authorApplications).where(eq(authorApplications.userId, userId)).orderBy(authorApplications.createdAt).all();
@@ -76,7 +85,7 @@ export function defineAuthorTests(getDb: () => Db) {
     const applicant = await account();
     expect((await submit({ actor: applicant.actor })).status).toBe(200);
     const [row] = await rowsOf(applicant.userId);
-    return { applicant, id: row!.id };
+    return { applicant, id: row!.id, publicName: row!.publicName };
   }
 
   interface FootprintOptions {
@@ -274,7 +283,7 @@ export function defineAuthorTests(getDb: () => Db) {
 
     it("approve: the status, the profile, the request, the audit row and the email land together", async () => {
       const admin = await account({ isAdmin: true });
-      const { applicant, id } = await pendingRequest();
+      const { applicant, id, publicName } = await pendingRequest();
       const result = await call({
         path: "admin/application/approve",
         actor: admin.actor,
@@ -282,7 +291,7 @@ export function defineAuthorTests(getDb: () => Db) {
       });
       expect(result).toMatchObject({ status: 200, body: { status: "approved", version: 2 } });
       expect(await statusOf(applicant.userId)).toBe("active");
-      expect(await profileOf(applicant.userId)).toMatchObject({ publicName: "Dara Sok", bio: "", version: 1 });
+      expect(await profileOf(applicant.userId)).toMatchObject({ publicName, publicNameKey: publicNameKey(publicName), publicNameChangedAt: null, bio: "", version: 1 });
       expect(await rowsOf(applicant.userId)).toMatchObject([{ status: "approved", decidedBy: admin.userId, decidedAt: expect.any(Number), decisionReason: null }]);
       const audit = (await auditOf(id)).find((row) => row.action === "admin.application.approve");
       expect(audit).toMatchObject({ actorId: admin.userId, metadataJson: JSON.stringify({ applicantId: applicant.userId }) });
@@ -357,7 +366,7 @@ export function defineAuthorTests(getDb: () => Db) {
       const { id } = await pendingRequest();
       const calls: [string, object][] = [
         ["admin/application/list", {}], ["admin/application/get", { id }], ["admin/application/approve", { id, expectedVersion: 1 }],
-        ["admin/application/reject", { id, expectedVersion: 1, reason: "x" }], ["admin/author/grant", { email: "a@example.com", publicName: "Dara" }],
+        ["admin/application/reject", { id, expectedVersion: 1, reason: "x" }], ["admin/author/grant", { email: "a@example.com", publicName: "Dara" }], ["admin/author/lookup", { email: "a@example.com" }],
       ];
       const learner = await account();
       const author = await account({ authorStatus: "active" });
@@ -369,7 +378,7 @@ export function defineAuthorTests(getDb: () => Db) {
   });
 
   describe("admin.author.grant", () => {
-    const grant = (actor: Actor, email: string, publicName = "Teacher Dara") => call({
+    const grant = (actor: Actor, email: string, publicName = freeName("Teacher Dara")) => call({
       path: "admin/author/grant",
       actor,
       input: { email, publicName },
@@ -378,9 +387,10 @@ export function defineAuthorTests(getDb: () => Db) {
     it("makes a verified account an author by email, any letter case, without a request", async () => {
       const admin = await account({ isAdmin: true });
       const person = await account();
-      expect(await grant(admin.actor, person.email.toUpperCase())).toMatchObject({ status: 200, body: { publicName: "Teacher Dara", closedApplication: false } });
+      const publicName = freeName("Teacher Dara");
+      expect(await grant(admin.actor, person.email.toUpperCase(), publicName)).toMatchObject({ status: 200, body: { publicName, closedApplication: false } });
       expect(await statusOf(person.userId)).toBe("active");
-      expect(await profileOf(person.userId)).toMatchObject({ publicName: "Teacher Dara" });
+      expect(await profileOf(person.userId)).toMatchObject({ publicName, publicNameKey: publicNameKey(publicName) });
       const [audit] = await auditOf(person.userId);
       expect(audit).toMatchObject({ action: "admin.author.grant", actorId: admin.userId, targetType: "user" });
       expect(JSON.stringify(audit)).not.toMatch(/@|Teacher/);
@@ -390,15 +400,16 @@ export function defineAuthorTests(getDb: () => Db) {
     it("approves the waiting request in the same batch", async () => {
       const admin = await account({ isAdmin: true });
       const { applicant } = await pendingRequest();
-      expect((await grant(admin.actor, applicant.email)).body).toEqual({ publicName: "Teacher Dara", closedApplication: true });
+      const publicName = freeName("Teacher Dara");
+      expect((await grant(admin.actor, applicant.email, publicName)).body).toEqual({ publicName, closedApplication: true });
       expect(await rowsOf(applicant.userId)).toMatchObject([{ status: "approved", decidedBy: admin.userId, version: 2 }]);
-      expect(await profileOf(applicant.userId)).toMatchObject({ publicName: "Teacher Dara" });
+      expect(await profileOf(applicant.userId)).toMatchObject({ publicName });
     });
 
     it("two grants at once: one counts, with one audit row and one email", async () => {
       const admin = await account({ isAdmin: true });
       const person = await account();
-      const results = await Promise.all([grant(admin.actor, person.email, "First Name"), grant(admin.actor, person.email, "Second Name")]);
+      const results = await Promise.all([grant(admin.actor, person.email, freeName("First Name")), grant(admin.actor, person.email, freeName("Second Name"))]);
       expect(results.map((result) => result.status).sort()).toEqual([200, 409]);
       const won = results.find((result) => result.status === 200)!.body as { publicName: string };
       expect(await profileOf(person.userId)).toMatchObject({ publicName: won.publicName, version: 1 });
@@ -424,27 +435,211 @@ export function defineAuthorTests(getDb: () => Db) {
     });
   });
 
+  describe("admin.author.lookup", () => {
+    const lookup = (actor: Actor, email: string) => call({ path: "admin/author/lookup", actor, input: { email } });
+
+    it("says who an address belongs to and whether they may become an author, and changes nothing", async () => {
+      const db = getDb();
+      const admin = await account({ isAdmin: true });
+      const person = await account();
+      const { nickname } = await getMyProfile({ db, userId: person.userId, now: 1 });
+      const emails = await db.$count(outboxMessages);
+      expect(await lookup(admin.actor, person.email.toUpperCase())).toMatchObject({
+        status: 200, body: { nickname, emailVerified: true, authorStatus: "none", suspended: false, refusal: null },
+      });
+      const cases = [
+        [await account({ emailVerified: false }), "USER_NOT_VERIFIED"],
+        [await account({ authorStatus: "active" }), "ALREADY_AUTHOR"],
+        [await account({ authorStatus: "revoked" }), "AUTHOR_REVOKED"],
+      ] as const;
+      for (const [other, refusal] of cases) expect((await lookup(admin.actor, other.email)).body).toMatchObject({ nickname: null, refusal });
+      await db.update(user).set({ suspendedAt: new Date(5), suspendedBy: admin.userId }).where(eq(user.id, person.userId));
+      expect((await lookup(admin.actor, person.email)).body).toMatchObject({ suspended: true, refusal: "USER_SUSPENDED" });
+      expect(await lookup(admin.actor, "nobody@example.com")).toMatchObject({ status: 404, body: { code: "USER_NOT_FOUND" } });
+      expect(await statusOf(person.userId)).toBe("none");
+      expect(await profileOf(person.userId)).toBeUndefined();
+      expect(await auditOf(person.userId)).toEqual([]);
+      expect(await db.$count(outboxMessages)).toBe(emails);
+    });
+  });
+
+  describe("a suspended account", () => {
+    const suspended = { status: 409, body: { code: "USER_SUSPENDED" } };
+    const setSuspended = (userId: string, on: boolean) =>
+      getDb().update(user).set(on ? { suspendedAt: new Date(5), suspendedBy: "admin" } : { suspendedAt: null, suspendedBy: null }).where(eq(user.id, userId));
+
+    it("can't be granted, approved or apply until the suspension is lifted; its request can be rejected", async () => {
+      const admin = await account({ isAdmin: true });
+      const [{ applicant, id }, other] = [await pendingRequest(), await account()];
+      const grant = () => call({ path: "admin/author/grant", actor: admin.actor, input: { email: other.email, publicName: freeName("Lifted") } });
+      const approve = () => call({ path: "admin/application/approve", actor: admin.actor, input: { id, expectedVersion: 1 } });
+      for (const { userId } of [applicant, other]) await setSuspended(userId, true);
+      const before = await footprint({ userId: applicant.userId, id });
+      expect(await grant()).toMatchObject(suspended);
+      expect(await approve()).toMatchObject(suspended);
+      expect(await submit({ actor: other.actor })).toMatchObject(suspended);
+      expect(await rowsOf(other.userId)).toEqual([]);
+      expect(await statusOf(other.userId)).toBe("none");
+      expect(await footprint({ userId: applicant.userId, id })).toEqual(before);
+      for (const { userId } of [applicant, other]) await setSuspended(userId, false);
+      expect([(await grant()).status, (await approve()).status]).toEqual([200, 200]);
+
+      const third = await pendingRequest();
+      await setSuspended(third.applicant.userId, true);
+      expect((await call({ path: "admin/application/reject", actor: admin.actor, input: { id: third.id, expectedVersion: 1, reason: REASON } })).status).toBe(200);
+    });
+
+    it("a suspension between the read and the batch fails the batch", async () => {
+      const applicant = await account();
+      // The Turnstile check runs after the account was read and before the batch.
+      const verifyTurnstile = async () => { await setSuspended(applicant.userId, true); return true; };
+      expect(await submit({ actor: applicant.actor, context: { verifyTurnstile } })).toMatchObject(suspended);
+      expect(await rowsOf(applicant.userId)).toEqual([]);
+      // Grant and approve share this statement.
+      const activate = runBatch({ db: getDb(), steps: [{ statement: activateAuthorStatement({ db: getDb(), userId: applicant.userId }), expectRows: 1 }] });
+      await expect(activate).rejects.toSatisfy(isBatchGuardError);
+      expect(await statusOf(applicant.userId)).toBe("none");
+    });
+  });
+
+  /** An active author with a profile, as an approval leaves it. */
+  async function authorNamed(publicName: string) {
+    const author = await account({ authorStatus: "active" });
+    await getDb().insert(authorProfiles).values({ userId: author.userId, publicName, publicNameKey: publicNameKey(publicName), updatedAt: 1 });
+    return author;
+  }
+
+  interface SaveOptions {
+    actor: Actor;
+    expectedVersion: number;
+    publicName: string;
+    bio?: string;
+  }
+
+  const save = ({ actor, ...input }: SaveOptions) => call({ path: "authorProfile/update", actor, input: { bio: "I teach SQL.", ...input } });
+  const actionsOf = async (userId: string) => (await auditOf(userId)).map((row) => row.action);
+
+  describe("public names (decision 0078)", () => {
+    it("refuses another author's name, or one that only looks different, wherever a name is set", async () => {
+      const admin = await account({ isAdmin: true });
+      const name = freeName("Chan Dara");
+      await authorNamed(name);
+      const lookAlike = ` ${name.toUpperCase().replaceAll(" ", ". ")}! `;
+      const taken = { status: 409, body: { code: "PUBLIC_NAME_TAKEN" } };
+
+      const person = await account();
+      expect(await submit({ actor: person.actor, input: { publicName: lookAlike } })).toMatchObject(taken);
+      expect(await rowsOf(person.userId)).toEqual([]);
+      expect(await call({ path: "admin/author/grant", actor: admin.actor, input: { email: person.email, publicName: lookAlike } })).toMatchObject(taken);
+      expect(await statusOf(person.userId)).toBe("none");
+      const other = await authorNamed(freeName("Other"));
+      const before = await profileOf(other.userId);
+      expect(await save({ actor: other.actor, expectedVersion: 1, publicName: lookAlike })).toMatchObject(taken);
+      expect(await profileOf(other.userId)).toEqual(before);
+    });
+
+    it("refuses reserved words wherever a name is set", async () => {
+      const admin = await account({ isAdmin: true });
+      const person = await account();
+      const author = await authorNamed(freeName("Plain"));
+      const reserved = { status: 400, body: { code: "PUBLIC_NAME_RESERVED" } };
+      expect(await submit({ actor: person.actor, input: { publicName: "Angder Team" } })).toMatchObject(reserved);
+      expect(await call({ path: "admin/author/grant", actor: admin.actor, input: { email: person.email, publicName: "S.u.p.p.o.r.t" } })).toMatchObject(reserved);
+      expect(await save({ actor: author.actor, expectedVersion: 1, publicName: "The Official Dara" })).toMatchObject(reserved);
+      const { id, applicant } = await pendingRequest();
+      expect(await call({ path: "admin/application/approve", actor: admin.actor, input: { id, expectedVersion: 1, publicName: "Moderator" } })).toMatchObject(reserved);
+      expect(await statusOf(applicant.userId)).toBe("none");
+    });
+
+    it("the admin approves with another name when the wanted one was taken meanwhile", async () => {
+      const admin = await account({ isAdmin: true });
+      const { applicant, id, publicName } = await pendingRequest();
+      await authorNamed(publicName);
+      const approve = (input: object) => call({ path: "admin/application/approve", actor: admin.actor, input: { id, expectedVersion: 1, ...input } });
+      expect(await approve({})).toMatchObject({ status: 409, body: { code: "PUBLIC_NAME_TAKEN" } });
+      expect(await rowsOf(applicant.userId)).toMatchObject([{ status: "pending", version: 1 }]);
+      const fixed = freeName("Dara of Siem Reap");
+      expect(await approve({ publicName: fixed })).toMatchObject({ status: 200, body: { status: "approved" } });
+      expect(await profileOf(applicant.userId)).toMatchObject({ publicName: fixed });
+    });
+
+    it("two authors taking one name at once: exactly one gets it", async () => {
+      const admin = await account({ isAdmin: true });
+      const [one, two] = [await account(), await account()];
+      const name = freeName("Race Name");
+      const results = await Promise.all([one, two].map((person) => call({ path: "admin/author/grant", actor: admin.actor, input: { email: person.email, publicName: name } })));
+      expect(results.map((result) => result.status).sort()).toEqual([200, 409]);
+      expect(results.find((result) => result.status === 409)!.body).toMatchObject({ code: "PUBLIC_NAME_TAKEN" });
+      expect((await Promise.all([one, two].map((person) => statusOf(person.userId)))).sort()).toEqual(["active", "none"]);
+
+      const [three, four] = [await authorNamed(freeName("Three")), await authorNamed(freeName("Four"))];
+      const wanted = freeName("Wanted");
+      const saves = await Promise.all([three, four].map(({ actor }) => save({ actor, expectedVersion: 1, publicName: wanted })));
+      expect(saves.map((result) => result.status).sort()).toEqual([200, 409]);
+      expect(saves.find((result) => result.status === 409)!.body).toMatchObject({ code: "PUBLIC_NAME_TAKEN" });
+    });
+
+    it("the database itself refuses a second row with the same key", async () => {
+      const name = freeName("Index Name");
+      await authorNamed(name);
+      await expect(authorNamed(name.toLowerCase())).rejects.toThrow();
+    });
+
+    it("a revoked author's name stays taken; a deleted account frees its name", async () => {
+      const db = getDb();
+      const name = freeName("Former Author");
+      const former = await authorNamed(name);
+      await db.update(user).set({ authorStatus: "revoked" }).where(eq(user.id, former.userId));
+      const person = await account();
+      expect(await submit({ actor: person.actor, input: { publicName: name } })).toMatchObject({ status: 409, body: { code: "PUBLIC_NAME_TAKEN" } });
+      await db.delete(user).where(eq(user.id, former.userId));
+      expect((await submit({ actor: person.actor, input: { publicName: name } })).status).toBe(200);
+    });
+  });
+
   describe("authorProfile", () => {
     it("shows and changes the caller's own name and bio; a stale save is 409", async () => {
-      const author = await account({ authorStatus: "active" });
-      await getDb().insert(authorProfiles).values({ userId: author.userId, publicName: "First Name", updatedAt: 1 });
-      expect((await call({ path: "authorProfile/get", actor: author.actor })).body).toEqual({ publicName: "First Name", bio: "", version: 1 });
-      const update = (expectedVersion: number, publicName: string, bio = "I teach SQL.") => call({
-        path: "authorProfile/update",
-        actor: author.actor,
-        input: { expectedVersion, publicName, bio },
-      });
-      expect((await update(1, "New Name")).body).toEqual({ publicName: "New Name", bio: "I teach SQL.", version: 2 });
-      expect(await update(1, "Old Tab")).toMatchObject({ status: 409, body: { code: "VERSION_CONFLICT", data: { currentVersion: 2 } } });
-      expect(await update(2, "Big Shit")).toMatchObject({ status: 400, body: { code: "PUBLIC_NAME_NOT_ALLOWED" } });
-      expect(await profileOf(author.userId)).toMatchObject({ publicName: "New Name", version: 2 });
-      // One audit row, for the save that happened: no name or bio in it, none for the refused ones.
-      const audit = (await auditOf(author.userId)).map(({ action, actorId, targetType, metadataJson }) => ({ action, actorId, targetType, metadataJson }));
-      expect(audit).toEqual([{ action: "author.profile.update", actorId: author.userId, targetType: "user", metadataJson: "{}" }]);
+      const [first, second] = [freeName("First Name"), freeName("New Name")];
+      const author = await authorNamed(first);
+      const { actor } = author;
+      expect((await call({ path: "authorProfile/get", actor })).body).toEqual({ publicName: first, bio: "", version: 1, nextPublicNameChangeAt: null });
+      const { body } = await save({ actor, expectedVersion: 1, publicName: second });
+      const changedAt = (await profileOf(author.userId))!.publicNameChangedAt!;
+      expect(body).toEqual({ publicName: second, bio: "I teach SQL.", version: 2, nextPublicNameChangeAt: changedAt + PUBLIC_NAME_CHANGE_WAIT_MS });
+      expect(await save({ actor, expectedVersion: 1, publicName: second, bio: "Old tab" })).toMatchObject({ status: 409, body: { code: "VERSION_CONFLICT", data: { currentVersion: 2 } } });
+      expect(await save({ actor, expectedVersion: 2, publicName: "Big Shit" })).toMatchObject({ status: 400, body: { code: "PUBLIC_NAME_NOT_ALLOWED" } });
+      expect(await profileOf(author.userId)).toMatchObject({ publicName: second, version: 2 });
+      // The save that happened, and nothing for the refused ones: no name or bio in any row.
+      const audit = await auditOf(author.userId);
+      expect(audit.map((row) => row.action).sort()).toEqual(["author.profile.update", "author.publicName.change"]);
+      for (const row of audit) expect(row).toMatchObject({ actorId: author.userId, targetType: "user", metadataJson: "{}" });
 
-      const both = await Promise.all([update(2, "Tab One"), update(2, "Tab Two")]);
+      const both = await Promise.all(["Tab one", "Tab two"].map((bio) => save({ actor, expectedVersion: 2, publicName: second, bio })));
       expect(both.map((result) => result.status).sort()).toEqual([200, 409]);
       expect(await profileOf(author.userId)).toMatchObject({ version: 3 });
+    });
+
+    it("changes the name at most once every 30 days; the bio at any time", async () => {
+      const db = getDb();
+      const [first, second, third] = [freeName("Name A"), freeName("Name B"), freeName("Name C")];
+      const author = await authorNamed(first);
+      const { actor } = author;
+      // A bio alone is not a name change: it doesn't start the wait.
+      expect((await save({ actor, expectedVersion: 1, publicName: first })).body).toMatchObject({ version: 2, nextPublicNameChangeAt: null });
+      expect(await actionsOf(author.userId)).toEqual(["author.profile.update"]);
+      expect((await save({ actor, expectedVersion: 2, publicName: second })).status).toBe(200);
+      expect((await actionsOf(author.userId)).sort()).toEqual(["author.profile.update", "author.publicName.change"]);
+
+      const changedAt = (await profileOf(author.userId))!.publicNameChangedAt!;
+      const refused = await save({ actor, expectedVersion: 3, publicName: third, bio: "Not saved" });
+      expect(refused).toMatchObject({ status: 409, body: { code: "PUBLIC_NAME_CHANGE_TOO_SOON", data: { nextPublicNameChangeAt: changedAt + PUBLIC_NAME_CHANGE_WAIT_MS } } });
+      expect(await profileOf(author.userId)).toMatchObject({ publicName: second, bio: "I teach SQL.", version: 3 });
+      expect((await save({ actor, expectedVersion: 3, publicName: second, bio: "New bio" })).status).toBe(200);
+      expect(await profileOf(author.userId)).toMatchObject({ bio: "New bio", publicNameChangedAt: changedAt });
+
+      await db.update(authorProfiles).set({ publicNameChangedAt: Date.now() - PUBLIC_NAME_CHANGE_WAIT_MS }).where(eq(authorProfiles.userId, author.userId));
+      expect((await save({ actor, expectedVersion: 4, publicName: third, bio: "New bio" })).status).toBe(200);
+      expect(await profileOf(author.userId)).toMatchObject({ publicName: third });
     });
   });
 }

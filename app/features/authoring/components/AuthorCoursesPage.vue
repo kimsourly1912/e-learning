@@ -4,12 +4,11 @@ import type { CourseSummaryView } from "#shared/contracts/course";
 import ImportCourseDialog from "./ImportCourseDialog.vue";
 import NewCourseForm from "./NewCourseForm.vue";
 import { useAuthorErrors } from "~/features/authoring/composables/useAuthorErrors";
-import { FixCertificateName } from "~/features/certificates";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 import { useConfirmDiscard } from "~/utils/author-leave";
 
-// The author area's home: the author's own courses. Wide screen: courses on the left; the new-course form, a link to
-// stats and the certificate name fix on the right. Narrow screen: one column led by the courses; "New course"
+// The author area's home: the author's own courses. Wide screen: courses on the left; the new-course form and a link
+// to stats on the right. Narrow screen: one column led by the courses; "New course"
 // opens the form in a dialog from the header, and the stats link gives way to the sub-bar's tabs.
 // The server allows only authors; this page only explains its answer.
 
@@ -258,22 +257,6 @@ onMounted(load);
             />
           </NuxtLink>
         </nav>
-
-        <section
-          class="border border-default bg-default p-4 sm:p-5"
-          aria-labelledby="certificate-name-heading"
-        >
-          <h2
-            id="certificate-name-heading"
-            class="text-base font-semibold"
-          >
-            Fix a certificate name
-          </h2>
-          <p class="mt-1 text-sm text-muted">
-            For a typo a learner reported. It fixes that certificate, and the learner's saved name if it still has the typo.
-          </p>
-          <FixCertificateName class="mt-4" />
-        </section>
       </aside>
     </div>
 

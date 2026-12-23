@@ -1,7 +1,16 @@
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 import { bioSchema, decisionReasonSchema, publicNameSchema, sampleUrlSchema, teachesSchema } from "#shared/authors";
-import { applicationState, REAPPLY_WAIT_MS, reapplyAt } from "#server/features/authors/authors.rules";
+import {
+  applicationState,
+  newAuthorRefusal,
+  nextPublicNameChangeAt,
+  PUBLIC_NAME_CHANGE_WAIT_MS,
+  publicNameKey,
+  publicNameProblem,
+  REAPPLY_WAIT_MS,
+  reapplyAt,
+} from "#server/features/authors/authors.rules";
 import { isPublicNameBanned } from "#server/features/profiles";
 
 const parse = (schema: v.GenericSchema<string, string>, value: string) => {
@@ -39,6 +48,51 @@ describe("public name", () => {
   it("uses the nickname word lists, also through spaces, accents and digits", () => {
     for (const bad of ["Fuck You", "f u c k", "Big Shit", "Sh1t Head", "Pórn", "Admin", "ADMIN 7", "Support", "The.Nazi"]) expect(isPublicNameBanned(bad), bad).toBe(true);
     for (const fine of ["Dara Sok", "Siriporn K.", "Therapist Ann", "Yoshito", "សុខ ដារ៉ា", "Admin Learning School", "O'Neil-Smith"]) expect(isPublicNameBanned(fine), fine).toBe(false);
+  });
+});
+
+describe("the comparable name (decision 0078)", () => {
+  it("ignores case, spaces, punctuation and width", () => {
+    for (const same of ["Dara Sok", "dara sok", "DARA-SOK", "D.a.r.a  S_o_k!", "Ｄａｒａ Ｓｏｋ"]) expect(publicNameKey(same), same).toBe("darasok");
+    expect(publicNameKey("Dara Sok 2")).toBe("darasok2");
+    expect(publicNameKey("José")).toBe(publicNameKey("Jose\u0301"));
+    expect(publicNameKey("José")).not.toBe(publicNameKey("Jose"));
+    expect(publicNameKey("-- !")).toBe("");
+  });
+
+  it("keeps Khmer vowels and signs, which are combining marks: other names stay other names", () => {
+    expect(publicNameKey("សុខ ដារ៉ា")).toBe("សុខដារ៉ា");
+    const names = ["កា", "កិ", "កុ", "កំ", "ក"];
+    expect(new Set(names.map(publicNameKey)).size).toBe(names.length);
+  });
+
+  it("refuses reserved words, two of them anywhere and the others as a whole word or name, then banned and empty names", () => {
+    for (const bad of ["Angder", "Angder Academy", "O.f.f.i.c.i.a.l", "Claude Team", "Support_Desk", "A.D.M.I.N", "AngderSchool", "An-gder", "The Administrators", "Dara (Staff)", "Dara \u2014 Team", "'Admin' Dara", "Administrator", "Support", "STAFF", "Team Dara", "Moderator", "Claude", "Ｃｌａｕｄｅ", "The-Admin", "Claude-Team", "Dara\u2010Support", "Ad-min Dara"]) {
+      expect(publicNameProblem(bad), bad).toBe("reserved");
+    }
+    for (const bad of ["Big Shit", "moderator1", "--"]) expect(publicNameProblem(bad), bad).toBe("not_allowed");
+    for (const fine of ["Dara Sok", "សុខ ដារ៉ា", "Yoshito", "Badminton Dara", "Jean-Claude Sok", "Jean\u2010Claude Sok", "Steam Lessons"]) expect(publicNameProblem(fine), fine).toBeNull();
+  });
+});
+
+describe("the wait between two public names", () => {
+  it("is 30 days from the last change; the first change is free", () => {
+    expect(PUBLIC_NAME_CHANGE_WAIT_MS).toBe(30 * 86_400_000);
+    expect(nextPublicNameChangeAt({ changedAt: null, now: 5 })).toBeNull();
+    expect(nextPublicNameChangeAt({ changedAt: 1000, now: 999 + PUBLIC_NAME_CHANGE_WAIT_MS })).toBe(1000 + PUBLIC_NAME_CHANGE_WAIT_MS);
+    expect(nextPublicNameChangeAt({ changedAt: 1000, now: 1000 + PUBLIC_NAME_CHANGE_WAIT_MS })).toBeNull();
+  });
+});
+
+describe("who may become an author", () => {
+  it("a verified, unsuspended account that never was one", () => {
+    const account = { authorStatus: "none", emailVerified: true, suspendedAt: null } as const;
+    const suspendedAt = 5;
+    expect(newAuthorRefusal(account)).toBeNull();
+    expect(newAuthorRefusal({ ...account, emailVerified: false })).toBe("USER_NOT_VERIFIED");
+    expect(newAuthorRefusal({ ...account, suspendedAt })).toBe("USER_SUSPENDED");
+    expect(newAuthorRefusal({ ...account, suspendedAt, authorStatus: "active" })).toBe("ALREADY_AUTHOR");
+    expect(newAuthorRefusal({ ...account, suspendedAt, authorStatus: "revoked" })).toBe("AUTHOR_REVOKED");
   });
 });
 
