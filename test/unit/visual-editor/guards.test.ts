@@ -185,6 +185,39 @@ describe("saving what the author typed", () => {
     expect(await save({ type: "table", content: [{ type: "tableRow", content: [cell] }] })).toEqual({ ok: true, markdown: "| a<br><br>b |\n| ---------- |\n" });
   });
 
+  it.each(["~~", "*", "**", "***"])("opens a table with a line break at the edge of %s, or alone in it, and saves it as it was", async (mark) => {
+    for (const cell of [`${mark}a<br>${mark}`, `${mark}<br>a${mark}`, `${mark}<br>${mark}`, `x ${mark}a<br>${mark} y`, `x ${mark}<br>a${mark} y`, `${mark}a<br><br>${mark}<br>b`]) {
+      const { markdown, problems } = await checkMarkdown({ markdown: `| ${cell} |\n| - |\n`, lessonId: LESSON });
+      expect(problems).toEqual([]);
+      expect(markdown).toContain(`| ${cell} |`);
+      expect(await openDocument({ markdown }), cell).toMatchObject({ ok: true, locked: 0 });
+      expect(await openEditAndSave(markdown), cell).toEqual({ ok: true, markdown: `${markdown}\nAdded.\n` });
+    }
+  });
+
+  it("ends the bold before a line break that a letter follows, where Markdown can't end it after", async () => {
+    const boldBreak = { type: "hardBreak", marks: bold };
+    const cell = { type: "tableHeader", content: [paragraph(text("a", bold), boldBreak, text("b"))] };
+    expect(await save({ type: "table", content: [{ type: "tableRow", content: [cell] }] })).toEqual({ ok: true, markdown: "| **a**<br>b |\n| ---------- |\n" });
+  });
+
+  it("ends a mark before a line break where it crosses another mark, which Markdown can't write", async () => {
+    const [strike, italic] = [{ type: "strike" }, { type: "italic" }];
+    const boldItalic = [...bold, italic];
+    const breakIn = (marks: { type: string }[]) => ({ type: "hardBreak", marks });
+    const CROSSED = [
+      { content: [text("one ", [strike]), breakIn([italic]), text("two", [strike, italic]), text(" three", [strike])], markdown: "~~one~~<br>~~*two* three~~" },
+      { content: [text("one ", [italic]), breakIn(boldItalic), text("two three", bold)], markdown: "*one*<br>**two three**" },
+      { content: [breakIn([italic]), text("two", boldItalic), text(" three", bold)], markdown: "<br>***two* three**" },
+    ];
+    for (const { content, markdown } of CROSSED) {
+      const cell = { type: "tableHeader", content: [paragraph(...content)] };
+      const result = await save({ type: "table", content: [{ type: "tableRow", content: [cell] }] });
+      expect(result, markdown).toMatchObject({ ok: true });
+      expect(result.ok && result.markdown.split("\n")[0]).toBe(`| ${markdown} |`);
+    }
+  });
+
   // The read-back guard: removing it lets these save as text the author didn't write.
   it("refuses bold that Markdown can't write where it sits (it would read back as asterisks)", async () => {
     expect(await save(paragraph(text("-", bold), text("a")))).toEqual({ ok: false, problems: ['saving would change block 1 ("-a")'], block: 1 });

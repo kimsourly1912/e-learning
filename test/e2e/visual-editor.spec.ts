@@ -1098,6 +1098,33 @@ test("a drag of a table's column keeps the cursor in its cell, and one past the 
   expect(saved).toContain("Dara one two");
 });
 
+test("the cursor is where it was after a column is resized from the keyboard", async ({ page }) => {
+  const { url } = await draftLesson({
+    page,
+    suffix: `v${Date.now().toString(36)}`,
+    body: "| Task | Owner | State |\n| --- | --- | --- |\n| Write | Dara | |\n| Check | Bopha | |\n",
+  });
+  await openLesson({ page, url });
+  const table = editorOf(page).getByTestId("table-block");
+  const line = (column: number) => table.getByRole("separator", { name: `Resize column ${column}` });
+  await table.getByRole("cell", { name: "Dara" }).click();
+  await page.keyboard.press("End");
+
+  await line(1).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(table.locator("col")).toHaveCount(3);
+  // Tab and Shift+Tab go on to the next control and back.
+  await page.keyboard.press("Tab");
+  await expect(line(2)).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(line(1)).toBeFocused();
+  // Past the table's bar, to the text. Typed at once: the editor would put a lost cursor back a moment later.
+  const inText = () => page.evaluate(() => document.activeElement?.classList.contains("tiptap") ?? false);
+  for (let presses = 0; presses < 5 && !(await inText()); presses += 1) await page.keyboard.press("Shift+Tab");
+  await page.keyboard.type(" one");
+  await expect(table.getByRole("cell", { name: "Dara one" })).toBeVisible();
+});
+
 test("an author changes a code block's language from its corner and sees its colours", async ({ page }) => {
   test.setTimeout(90_000);
   const { rpc, lesson, url } = await draftLesson({

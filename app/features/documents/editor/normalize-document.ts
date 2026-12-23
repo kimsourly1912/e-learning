@@ -84,13 +84,20 @@ function moveEdgeSpaces(content: readonly JSONContent[]): JSONContent[] {
   });
 }
 
-/** Trims spaces at the start and end of each line (the block's edges and the line breaks), outside inline code. */
-function trimLines(content: readonly JSONContent[]): JSONContent[] {
+/**
+ * Trims spaces at the start and end of each line (the block's edges and the line breaks), outside inline code. A space
+ * beside a break that is in bold the text isn't (`**a<br>** b`) stays: it is what ends the bold. Not with `plainEdges`,
+ * where no bold ends at a break.
+ */
+function trimLines(options: { content: readonly JSONContent[]; plainEdges: boolean }): JSONContent[] {
+  const { content, plainEdges } = options;
   const out = content.map((node, index) => {
     if (node.type !== "text" || markTypes(node).has("code")) return node;
     let value = node.text ?? "";
-    if (index === 0 || content[index - 1]?.type === "hardBreak") value = value.replace(LEADING_SPACE, "");
-    if (index === content.length - 1 || content[index + 1]?.type === "hardBreak") value = value.replace(TRAILING_SPACE, "");
+    const marks = markTypes(node);
+    const isLineEdge = (beside: JSONContent | undefined) => beside === undefined || (beside.type === "hardBreak" && (plainEdges || (beside.marks ?? []).every((mark) => marks.has(mark.type))));
+    if (isLineEdge(content[index - 1])) value = value.replace(LEADING_SPACE, "");
+    if (isLineEdge(content[index + 1])) value = value.replace(TRAILING_SPACE, "");
     return { ...node, text: value };
   });
   return out.filter((node) => node.type !== "text" || node.text !== "");
@@ -104,13 +111,44 @@ function describedImage(node: JSONContent): JSONContent {
   return { ...node, attrs: { ...node.attrs, alt: line || DEFAULT_ALT } };
 }
 
-/** In a table cell every line break is written `<br>`, so blank lines stay. A break between two bold texts stays bold. */
-function cellBreaks(content: readonly JSONContent[]): JSONContent[] {
+interface CanEndMarkOptions {
+  content: readonly JSONContent[];
+  /** The break at the edge of the mark. */
+  at: number;
+  step: -1 | 1;
+}
+
+/** Whether bold, italic or strikethrough can end between a break and what is beside it: Markdown needs a space or a sign there. */
+function canEndMark(options: CanEndMarkOptions) {
+  const { content, at, step } = options;
+  const beside = content[at + step];
+  if (beside === undefined) return true;
+  if (beside.type === "text") {
+    const value = beside.text ?? "";
+    // Only spaces, before another break: they are trimmed.
+    if (value.trim() === "") return content[at + 2 * step]?.type !== "hardBreak";
+    if (/\s/.test(step === 1 ? value[0]! : value.at(-1)!)) return true;
+    if (!(step === 1 ? /^\p{P}/u : /\p{P}$/u).test(value)) return false;
+  }
+  // A mark that starts right there would run into this one: `**a<br>***b*`.
+  const marks = markTypes(content[at]);
+  return [...markTypes(beside)].every((type) => !EMPHASIS.has(type) || marks.has(type));
+}
+
+/**
+ * In a table cell every line break is written `<br>`, so blank lines stay. A break in bold text stays bold, at its edge
+ * too (`**a<br>**`) where Markdown can hold that; elsewhere, and with `plainEdges`, the bold ends before it.
+ */
+function cellBreaks(options: { content: readonly JSONContent[]; plainEdges: boolean }): JSONContent[] {
+  const { content, plainEdges } = options;
   return content.map((node, index) => {
     if (node.type === "image") return describedImage(node);
     if (node.type !== "hardBreak") return node;
-    const has = (options: { at: number; mark: Mark }) => (content[options.at]?.marks ?? []).some((each) => JSON.stringify(each) === JSON.stringify(options.mark));
-    const marks = (node.marks ?? []).filter((mark) => has({ at: index - 1, mark }) && has({ at: index + 1, mark }));
+    const marks = (node.marks ?? []).filter((mark) => ([-1, 1] as const).every((step) => {
+      const continues = (content[index + step]?.marks ?? []).some((each) => JSON.stringify(each) === JSON.stringify(mark));
+      if (continues || plainEdges) return continues;
+      return !EMPHASIS.has(mark.type) || canEndMark({ content, at: index, step });
+    }));
     return marks.length > 0 ? { type: "hardBreak", marks } : { type: "hardBreak" };
   });
 }
@@ -129,11 +167,13 @@ function cleanBreaks(content: readonly JSONContent[]): JSONContent[] {
   return out;
 }
 
-function inlineContent(options: { content: readonly JSONContent[]; inCell: boolean }): JSONContent[] {
-  const { content, inCell } = options;
-  if (inCell) return cellBreaks(trimLines(moveEdgeSpaces(content)));
+function inlineContent(options: { content: readonly JSONContent[]; inCell: boolean; plainEdges: boolean }): JSONContent[] {
+  const { content, inCell, plainEdges } = options;
+  const spaced = inCell ? moveEdgeSpaces(content) : [];
+  if (inCell && plainEdges) return cellBreaks({ content: trimLines({ content: spaced, plainEdges }), plainEdges });
+  if (inCell) return trimLines({ content: cellBreaks({ content: spaced, plainEdges }), plainEdges });
   // Trimming can leave a break at an edge again, so breaks are cleaned last.
-  return cleanBreaks(trimLines(moveEdgeSpaces(cleanBreaks(content))));
+  return cleanBreaks(trimLines({ content: moveEdgeSpaces(cleanBreaks(content)), plainEdges }));
 }
 
 /** Whether an item makes its list loose: it has two paragraphs, or a table written as `::table` (one with a look). */
@@ -146,18 +186,19 @@ interface NormalizeNodeOptions {
   node: JSONContent;
   /** The node is a table cell's paragraph. */
   inCell?: boolean;
+  plainEdges?: boolean;
 }
 
 function normalizeNode(options: NormalizeNodeOptions): JSONContent {
-  const { node, inCell = false } = options;
+  const { node, inCell = false, plainEdges = false } = options;
   const { content, ...rest } = node;
   if (content === undefined) return node.type === "doc" ? { ...rest, content: [{ type: "paragraph" }] } : node;
   if (node.type !== undefined && TEXT_BLOCKS.has(node.type)) {
-    const inline = inlineContent({ content, inCell });
+    const inline = inlineContent({ content, inCell, plainEdges });
     return inline.length > 0 ? { ...rest, content: inline } : rest;
   }
-  if (node.type !== undefined && KEEP_EMPTY.has(node.type)) return { ...rest, content: content.map((child) => normalizeNode({ node: child, inCell: true })) };
-  const children = content.map((child) => normalizeNode({ node: child }));
+  if (node.type !== undefined && KEEP_EMPTY.has(node.type)) return { ...rest, content: content.map((child) => normalizeNode({ node: child, inCell: true, plainEdges })) };
+  const children = content.map((child) => normalizeNode({ node: child, plainEdges }));
   const kept = children.filter((child) => !isDropped(child));
   // A list with no items left is empty, so its parent drops it.
   if (node.type !== undefined && LISTS.has(node.type) && kept.length === 0) return { ...rest, content: [] };
@@ -171,12 +212,14 @@ function normalizeNode(options: NormalizeNodeOptions): JSONContent {
 export interface NormalizeDocumentOptions {
   /** The editor's document (editor.getJSON()). */
   doc: JSONContent;
+  /** In a table cell, no mark starts or ends at a line break: for marks that cross there, which Markdown can't write. */
+  plainEdges?: boolean;
 }
 
 /** The editor's document without what Markdown can't hold and nobody would miss (see the file comment). */
 export function normalizeDocument(options: NormalizeDocumentOptions): JSONContent {
-  const { doc } = options;
-  return normalizeNode({ node: doc });
+  const { doc, plainEdges } = options;
+  return normalizeNode({ node: doc, plainEdges });
 }
 
 /**
