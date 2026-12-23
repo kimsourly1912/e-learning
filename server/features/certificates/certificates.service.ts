@@ -16,7 +16,6 @@ import { sharedError } from "#server/utils/errors";
 import { sweepFiles } from "#server/utils/file-store";
 import type { FileStore, StoredFileInfo } from "#server/utils/file-store";
 import { newCertificateId } from "#server/utils/ids";
-import { buildCertificatePdf } from "./certificate-pdf";
 import type { CertificateFonts } from "./certificate-pdf";
 import { certificateNotFoundError } from "./certificates.errors";
 import { toFixNameResult, toMyCertificate, toVerifyView } from "./certificates.mappers";
@@ -137,6 +136,8 @@ export async function downloadCertificate(options: DownloadCertificateOptions) {
   const cached = await files.get(key);
   if (cached) return new File([cached], pdfFileName(row.id), { type: "application/pdf" });
 
+  // Loaded here: the PDF maker unpacks font data as soon as it loads, too slow for every Worker start (0079).
+  const { buildCertificatePdf } = await import("./certificate-pdf");
   const bytes = await buildCertificatePdf({
     data: { certificateId: row.id, fullName: row.fullName, courseTitle: row.courseTitle, issuedOn: issuedOnLabel(row.issuedAt) },
     fonts: await loadFonts(),

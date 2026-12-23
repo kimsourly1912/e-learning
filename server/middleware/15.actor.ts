@@ -1,5 +1,4 @@
 import { defineEventHandler } from "h3";
-import { getActor } from "#server/auth/instance";
 import { sendApiError } from "#server/utils/send-api-error";
 import { logError } from "#server/utils/log";
 
@@ -8,6 +7,8 @@ import { logError } from "#server/utils/log";
 export default defineEventHandler(async (event) => {
   if (!event.path.startsWith("/rpc/")) return;
   try {
+    // Loaded here, not at the top: middleware files run at every Worker start (0079).
+    const { getActor } = await import("#server/auth/instance");
     await getActor(event);
   } catch (error) {
     logError({ message: "session read failed", error, fields: { requestId: event.context.requestId } });
