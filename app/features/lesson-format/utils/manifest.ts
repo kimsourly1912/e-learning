@@ -64,7 +64,8 @@ export interface LessonFormatManifest {
   problems: readonly ManifestProblem[];
 }
 
-export const manifest: LessonFormatManifest = manifestJson;
+// `as`: TypeScript gives an element the props of its neighbours in the file as `undefined`, which no prop here can be.
+export const manifest = manifestJson as LessonFormatManifest;
 
 /** `example.md`: every block, and a file that passes the check. */
 export const example: string = exampleFile;

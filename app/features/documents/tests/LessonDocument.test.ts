@@ -61,6 +61,43 @@ describe("LessonDocument: Markdown", () => {
     expect(wrapper.get("td").attributes("style")).toContain("text-align");
   });
 
+  it("draws a table's look, and a plain table as before", async () => {
+    const rows = (cell: string) => [
+      ["thead", {}, ["tr", {}, ["th", {}, "Task"], ["th", { style: "text-align:right" }, "State"]]],
+      ["tbody", {}, ["tr", {}, ["td", {}, "a", ["br", {}], "b"], ["td", { style: "text-align:right" }, cell]]],
+    ] as const;
+    const draw = (look: Record<string, unknown>, cell = "Done") => render({ document: tree(["table", look, ...rows(cell)] as never) });
+
+    const styled = await draw({ widths: "120,200", layout: "full", borders: "rows", fills: "1.1:red,2.1:blue", dropdowns: "2:Done=green" });
+    expect(styled.findAll("col").map((col) => col.attributes("style"))).toEqual(["width: 120px;", "width: 200px;"]);
+    expect(styled.get("table").classes()).toEqual(expect.arrayContaining(["w-full", "table-fixed"]));
+    expect(styled.get("table").attributes()).not.toHaveProperty("fills");
+    expect(styled.findAll("td")[0]!.classes()).toEqual(expect.arrayContaining(["bg-info/15", "border-x-0"]));
+    expect(styled.get("th").classes()).toContain("bg-error/15");
+    expect(styled.get("td span").text()).toBe("Done");
+    expect(styled.get("td span").classes()).toContain("bg-success/15");
+    expect(styled.findAll("td")[1]!.attributes("style")).toContain("text-align");
+    expect(styled.find("td br").exists()).toBe(true);
+    // The box scrolls a wide table on a narrow screen, from the keyboard too.
+    expect(styled.get("table").element.parentElement!.getAttribute("tabindex")).toBe("0");
+
+    // A value that isn't on the list draws as plain text.
+    expect((await draw({ dropdowns: "2:Done=green" }, "Else")).find("td span").exists()).toBe(false);
+
+    const plain = await draw({});
+    expect(plain.find("colgroup").exists()).toBe(false);
+    expect(plain.get("table").classes()).toContain("w-full");
+    // The header's colour is Nuxt UI's, as in every lesson published before looks.
+    expect(plain.get("table").attributes("class")).not.toMatch(/thead|_th|bg-/);
+  });
+
+  it("ignores a table look the server never writes", async () => {
+    const wrapper = await render({ document: tree(["table", { widths: "1,2;position:fixed", layout: "x", borders: "constructor", fills: "1.1:url(x)", dropdowns: "1", class: "fixed" }, ["thead", {}, ["tr", {}, ["th", {}, "A"]]]] as never) });
+    expect(wrapper.get("th").text()).toBe("A");
+    expect(wrapper.find("col").exists()).toBe(false);
+    expect(wrapper.html()).not.toMatch(/url\(|position|constructor/);
+  });
+
   it("draws an uploaded image with its alt text, loading late", async () => {
     const wrapper = await render({ document: tree(["img", { src: "/files/lesson-images/a/b.webp", alt: "A diagram" }]) });
     const image = wrapper.get("img");

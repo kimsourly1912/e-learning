@@ -1,5 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 import type { Node as ComarkNode } from "comark";
+import { writeTableDropdowns, writeTableFills, writeTableWidths } from "#shared/documents/table-look";
+import type { TableColor, TableOption } from "#shared/documents/table-look";
 import { componentElements } from "./extensions";
 
 // TipTap JSON -> Comark tree (M17, decision 0051): the way back from comarkToTiptap. A save writes the tree with
@@ -203,7 +205,12 @@ function listItem(options: ListItemOptions): ElementNode {
   // The checkbox goes first in the item's text. The allowlist refuses it inside a paragraph, which Markdown would
   // need for a task item with two paragraphs or with a paragraph before a nested block in a loose list.
   if (first !== undefined && isParagraph(first)) {
-    report({ state, problem: "a task item can hold only one paragraph" });
+    report({
+      state,
+      problem: node.content?.some(hasTableLook)
+        ? "a table in a task item can't have widths, colors, borders or dropdowns"
+        : "a task item can hold only one paragraph",
+    });
     children = [["p", first[1], ...withSpace(first.slice(2) as ComarkNode[])], ...rest];
   } else {
     const inlineEnd = children.findIndex((child) => Array.isArray(child) && !["strong", "em", "del", "code", "a", "br", "img"].includes(String(child[0])));
@@ -231,6 +238,33 @@ function list(options: ListOptions): ElementNode {
   return ["ol", start === 1 ? {} : { start: String(start) }, ...children];
 }
 
+/** The `::table{...}` props of a table's look. None: the table is written as plain Markdown. */
+function tableLook(node: JSONContent) {
+  const rows = node.content ?? [];
+  const header = rows[0]?.content ?? [];
+  const props: Record<string, unknown> = {};
+  const widths = header.flatMap((cell) => (typeof cell.attrs?.width === "number" ? [cell.attrs.width] : []));
+  if (widths.length > 0 && widths.length === header.length) props.widths = writeTableWidths(widths);
+  if (node.attrs?.layout != null) props.layout = node.attrs.layout;
+  if (node.attrs?.borders != null) props.borders = node.attrs.borders;
+  const fills = rows.flatMap((row, rowIndex) => (row.content ?? []).flatMap((cell, columnIndex) => {
+    const color = cell.attrs?.fill as TableColor | null | undefined;
+    return color ? [{ row: rowIndex + 1, column: columnIndex + 1, color }] : [];
+  }));
+  if (fills.length > 0) props.fills = writeTableFills(fills);
+  const dropdowns = header.flatMap((cell, columnIndex) => {
+    const options = cell.attrs?.options as TableOption[] | null | undefined;
+    return options ? [{ column: columnIndex + 1, options }] : [];
+  });
+  if (dropdowns.length > 0) props.dropdowns = writeTableDropdowns(dropdowns);
+  return props;
+}
+
+/** The table is written inside `::table{...}`, not as plain Markdown. */
+export function hasTableLook(node: JSONContent) {
+  return node.type === "table" && Object.keys(tableLook(node)).length > 0;
+}
+
 interface TableOptions {
   node: JSONContent;
   state: State;
@@ -249,11 +283,6 @@ function table(options: TableOptions): ElementNode {
       const align = cell.attrs?.align;
       const content = (cell.content ?? []).flatMap((child) => {
         if (child.type !== "paragraph") return (report({ state, problem: "a table cell holds more than text" }), []);
-        // A GFM table cell is one line: Comark would write a line break as spaces.
-        if (child.content?.some((each) => each.type === "hardBreak")) report({
-          state,
-          problem: "a table cell can't hold a line break",
-        });
         return inline({ content: child.content, state });
       });
       return [tag, typeof align === "string" ? { style: `text-align:${align}` } : {}, ...content];
@@ -261,8 +290,9 @@ function table(options: TableOptions): ElementNode {
     return ["tr", {}, ...cells];
   });
   const [head, ...body] = rows;
-  if (!head) return ["table", {}];
-  return body.length > 0 ? ["table", {}, ["thead", {}, head], ["tbody", {}, ...body]] : ["table", {}, ["thead", {}, head]];
+  const look = tableLook(node);
+  if (!head) return ["table", look];
+  return body.length > 0 ? ["table", look, ["thead", {}, head], ["tbody", {}, ...body]] : ["table", look, ["thead", {}, head]];
 }
 
 function codeBlock(node: JSONContent): ElementNode {

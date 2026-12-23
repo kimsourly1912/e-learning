@@ -70,7 +70,7 @@ Updated 2026-12-23. [Archive through M11](history.md).
   `app/features/documents/editor/`, loaded lazily by `LessonBodyEditor`; a block it can't hold opens locked. New
   block: [markdown-lessons.md](markdown-lessons.md#how-to-add-a-block). Spec: `visual-editor.spec.ts`.
 - **Editor blocks and surface (M24, M25):** [0064](decisions/0064-editor-blocks-drawn-as-learners-see-them.md),
-  [0065](decisions/0065-editor-page-like-the-lesson.md).
+  [0065](decisions/0065-editor-page-like-the-lesson.md). Tables with a look: [0082](decisions/0082-tables-with-a-look.md).
 - **Public lesson format (M18):** [0052](decisions/0052-public-lesson-format-v1.md).
 - **Automatic addresses (M20, PR #44):** [0054](decisions/0054-addresses-use-row-ids.md). Addresses use ids
   (`lesson-pages.ts`), slugs hidden; `AuthorAddress`. Import: **Replace anyway**.

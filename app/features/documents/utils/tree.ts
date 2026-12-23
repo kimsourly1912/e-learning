@@ -1,6 +1,7 @@
 import { isAllowedLinkHref } from "#shared/documents";
 import type { DocumentTree, DocumentTreeNode } from "#shared/documents";
 import { DOCUMENT_COMPONENTS } from "./prose-components";
+import { styledTable } from "./table-tree";
 
 // The server builds the render tree from an allowlist, so a stored tree holds only these tags. The page still checks:
 // a tree that was changed in storage, or an older one, must not be able to put a `script`, `iframe` or `style` on the
@@ -61,7 +62,8 @@ function cleanNode(node: DocumentTreeNode): DocumentTreeNode | null {
   const safeChildren = children.map(cleanNode).filter((child): child is DocumentTreeNode => child !== null);
   // A link the save rule would refuse (javascript:, data:, another site path) keeps its text, not its link.
   if (tag === "a" && !isAllowedLinkHref(props?.href)) return ["span", {}, ...safeChildren];
-  return [tag, safeProps({ tag, props }), ...safeChildren];
+  const safe: DocumentTreeNode = [tag, safeProps({ tag, props }), ...safeChildren];
+  return tag === "table" ? styledTable(safe) : safe;
 }
 
 /** The tree with every element the page doesn't draw left out (with its children), and unsafe props dropped. */

@@ -85,3 +85,4 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0079](0079-worker-files-stay-separate.md) | The Worker's files stay separate and start work loads late, so it starts within Cloudflare's limit | Accepted |
 | [0080](0080-layer-contract-and-migration-checks.md) | Server layers, feature doors, learner data, contracts and migrations are checked by tests and lint | Accepted |
 | [0081](0081-standards-review-checklist-and-stop-hook.md) | Standards, review checklist and Stop hook | Accepted |
+| [0082](0082-tables-with-a-look.md) | Tables have a look: widths, borders, colours, dropdowns and line breaks in cells (changes 0064) | Accepted |
