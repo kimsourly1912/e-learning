@@ -759,7 +759,8 @@ Goal: the admin can act on a bad account or course, and the apply form opens. De
   learner, a revoked author's course leaves the catalog while its learners finish it, and CI passes.
 - **Depends on:** M27.
 
-**PR 3, `m28-clean-pictures`: the server strips hidden picture data.** One session, beside PR 1.
+**PR 3, `m28-clean-pictures`: the server strips hidden picture data.** Merged Dec 23 (#84,
+[decision 0077](decisions/0077-server-strips-picture-metadata.md)).
 
 - **Scope:** pictures from a course file, JSON or an API key lose hidden data, such as a phone photo's location, before they
   are stored.

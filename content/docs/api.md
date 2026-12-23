@@ -142,7 +142,7 @@ Any key can do this. Every import makes a new draft, so do not import the same c
 
 The JSON body has three parts. `course` is what `course.json` would hold. `lessons` holds each lesson file's text by its path. `images` holds a public https link for each picture path. [ai.md](https://site.invalid/ai.md) shows this shape in full. To send a .zip, use `content-type: application/zip` and `--data-binary @my-course.zip`.
 
-**Make your pictures ready first.** Save them as WebP, at most 1,600 pixels wide, under 300 KB, and without location data. The site stores the pictures of a course file as they are, and readers can download them. A phone photo often holds the place it was taken.
+**Make your pictures ready first.** Save them as WebP, at most 1,600 pixels wide and under 300 KB. The site removes hidden data, such as the place a phone photo was taken, but doesn't make the pictures of a course file smaller. Readers can download them.
 
 PowerShell:
 

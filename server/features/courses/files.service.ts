@@ -13,6 +13,7 @@ import { FILE_FOLDERS, fileUrl, isFileKeySaved, parseFileKey, parseFileName, UNS
 import type { FileKind, FileOwnerRows } from "./files.rules";
 import { findLesson, listLessonFilesByIds } from "./lessons.repository";
 import type { LearnerCourseStatus } from "./player.repository";
+import { stripPictureMetadata } from "./picture-metadata.rules";
 import { playerLessonShowsImage } from "./player.service";
 
 // Uploaded files: storing one with its database change, deleting old ones through the outbox, and deciding
@@ -40,8 +41,8 @@ export interface ReadUploadOptions<Kind extends FileKind> {
 }
 
 /**
- * The upload's bytes and real kind. Refuses a file whose first bytes don't match or whose picture header can't be read
- * (400 FILE_TYPE_NOT_ALLOWED), and a picture over the pixel limit (400 IMAGE_TOO_MANY_PIXELS).
+ * The upload's bytes and real kind. Refuses a file whose first bytes don't match or whose picture header can't be read,
+ * or a cut picture (400 FILE_TYPE_NOT_ALLOWED), and a picture over the pixel limit (400 IMAGE_TOO_MANY_PIXELS).
  */
 export async function readUpload<Kind extends FileKind>(options: ReadUploadOptions<Kind>) {
   const { file, read } = options;
@@ -50,6 +51,18 @@ export async function readUpload<Kind extends FileKind>(options: ReadUploadOptio
   if (kind === null) throw fileTypeNotAllowedError();
   if (kind === "too_many_pixels") throw imageTooManyPixelsError();
   return { bytes, kind };
+}
+
+/**
+ * The bytes to store for a file: a picture without its hidden data (decision 0077), a PDF as it is. Every path calls
+ * this right before `files.put`, so none can store a picture as it came.
+ */
+export function bytesToStore(options: { bytes: Uint8Array; kind: FileKind }) {
+  const { bytes, kind } = options;
+  if (kind.extension === "pdf") return bytes;
+  const stripped = stripPictureMetadata({ bytes, kind: kind.extension });
+  if (!stripped) throw fileTypeNotAllowedError();
+  return stripped;
 }
 
 export interface WithStoredFileOptions<T> {
@@ -63,12 +76,12 @@ export interface WithStoredFileOptions<T> {
 }
 
 /**
- * Puts the file in R2, then runs the database change. If the change fails, the new file is deleted again, so a
+ * Puts the file in R2 (a picture without its hidden data), then runs the database change. If the change fails, the new file is deleted again, so a
  * refused save leaves nothing behind. (If that delete also fails, the file stays unused in R2; it is logged.)
  */
 export async function withStoredFile<T>(options: WithStoredFileOptions<T>) {
   const { files, key, bytes, kind, requestId, write } = options;
-  await files.put(key, bytes, kind.contentType);
+  await files.put(key, bytesToStore({ bytes, kind }), kind.contentType);
   try {
     return await write();
   } catch (error) {

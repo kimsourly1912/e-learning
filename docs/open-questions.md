@@ -71,6 +71,16 @@ pages still hold a placeholder for the owner's contact. Which address should the
 
 ## Answered
 
+### Should a rotated PNG or WebP keep its rotation mark? (answered 2026-12-23, M28 PR 3)
+
+A PNG keeps it, and nothing else of its EXIF, as a JPEG does. A WebP doesn't: Chromium ignores its mark. Recorded in
+[decision 0077](decisions/0077-server-strips-picture-metadata.md).
+
+### Should the server remove hidden data from course file pictures? (answered 2026-12-23, M28 PR 3)
+
+Yes, from every picture it stores, and the pictures look the same. Recorded in
+[decision 0077](decisions/0077-server-strips-picture-metadata.md).
+
 ### M25 part A: the lesson editor (answered 2026-12-22, M25 part B)
 
 All three as recommended; recorded in [decision 0065](decisions/0065-editor-page-like-the-lesson.md): the course

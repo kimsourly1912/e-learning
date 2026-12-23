@@ -80,7 +80,7 @@ Write `course-upload.json` **before** you ask for a code, because the code lasts
 - `lessons` holds each document lesson's Markdown (lesson/v1) by its path under `lessons/`. See "Lesson files" below.
 - `images` holds a public `https` link to a PNG, JPEG or WebP picture for each path under `images/`. The site copies the
   picture. Use only pictures the person may use, and leave `cover` and `images` out when you have none.
-- Save pictures as WebP, at most 1,600 pixels wide, under 300 KB, and without location data (a phone photo holds the place it was taken): the site stores them as they are, and readers can download them.
+- Save pictures as WebP, at most 1,600 pixels wide and under 300 KB: the site removes hidden data such as a photo's location but doesn't make them smaller, and readers can download them.
 - Long lessons are easier to write as files: then make the JSON with a short script (Node or Python), so quotes and line
   breaks are right.
 - Pictures on this computer? Send a .zip instead: a folder with `course.json`, `lessons/` and `images/`

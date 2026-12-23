@@ -56,7 +56,7 @@ import type { AuthorContext } from "./courses.types";
 import { lessonFileKeys } from "./document.rules";
 import { fileKey, fileUrl, readPicture } from "./files.rules";
 import type { FileKind, PictureKind } from "./files.rules";
-import { r2DeleteSteps } from "./files.service";
+import { bytesToStore, r2DeleteSteps } from "./files.service";
 import { deleteLessonsOfCourseStatement, insertLessonStatement, listLessonFilesOfCourse, listLiveLessonSummaries } from "./lessons.repository";
 import { publishProblems } from "./publish.rules";
 import { deleteQuestionsOfCourseStatement, insertQuestionStatement, listLiveQuestionsOfCourse } from "./questions.repository";
@@ -553,13 +553,13 @@ function importNotes(options: ImportNotesOptions): ImportNotes {
   };
 }
 
-/** Puts the uploads in R2 a few at a time. Returns the keys stored, also when it throws part way (on `stored`). */
+/** Puts the uploads in R2 a few at a time, without their hidden data (decision 0077). Returns the keys stored, also when it throws part way (on `stored`). */
 async function putUploads(options: { files: FileStore; uploads: PackageUpload[]; stored: string[] }) {
   const { files, uploads, stored } = options;
   const queue = [...uploads];
   async function worker() {
     for (let upload = queue.shift(); upload; upload = queue.shift()) {
-      await files.put(upload.key, upload.bytes, upload.kind.contentType);
+      await files.put(upload.key, bytesToStore(upload), upload.kind.contentType);
       stored.push(upload.key);
     }
   }
