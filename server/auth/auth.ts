@@ -2,7 +2,7 @@ import { apiKey } from "@better-auth/api-key";
 import { betterAuth } from "better-auth";
 import type { BetterAuthPlugin } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
+import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { captcha } from "better-auth/plugins";
 import { account, apikey, session, user, verification } from "#server/db/schema/auth";
 import {
@@ -13,14 +13,16 @@ import {
   API_KEY_PREFIX,
   API_KEY_RANDOM_LENGTH,
 } from "#shared/api-keys";
-import { PASSWORD_MAX, PASSWORD_MIN } from "#shared/auth";
+import { ACCOUNT_SUSPENDED, PASSWORD_MAX, PASSWORD_MIN } from "#shared/auth";
 import type { EmailPayload } from "#server/features/outbox";
 import { ensureProfile } from "#server/features/profiles";
 import type { Db } from "#server/utils/db";
 import { logError } from "#server/utils/log";
+import { isAdminEmail, isSuspendedUser } from "./account-rows";
 import { API_KEY_CONFIG_ID, API_KEY_DISABLED_PATHS } from "./api-key-config";
 import { payOnEmailVerified } from "./email-verified";
 import { resetPasswordMessage, verifyEmailMessage } from "./emails";
+import { sessionHasEnded } from "./session";
 
 // Better Auth, set to the project's rules (decision 0005, decision 0013). Built by createAuth so tests can
 // run the real config on SQLite; the Worker builds one instance in server/auth/instance.ts.
@@ -38,7 +40,8 @@ export const CAPTCHA_ENDPOINTS = ["/sign-up/email", "/request-password-reset", "
 /**
  * Better Auth has no absolute session lifetime (decision 0013). This plugin runs before every auth endpoint,
  * the internal ones (update-user, change-password, list-sessions, ...) as well as get-session, and deletes
- * the request's session once it is past absolute_expires_at. The endpoint then finds no session and refuses.
+ * the request's session once it is past absolute_expires_at, or when its user is suspended (sessionHasEnded). The
+ * endpoint then finds no session and refuses.
  */
 export function absoluteSessionLimit() {
   const endExpiredSession = createAuthMiddleware(async (ctx) => {
@@ -47,10 +50,9 @@ export function absoluteSessionLimit() {
     ctx.context.session = null;
     if (!current) return;
 
-    const raw = (current.session as { absoluteExpiresAt?: Date | string | number | null }).absoluteExpiresAt;
-    const limit = raw == null ? Number.NaN : new Date(raw).getTime();
-    // A missing or unreadable limit counts as expired: fail closed.
-    if (Number.isFinite(limit) && limit > Date.now()) return;
+    const { absoluteExpiresAt } = current.session as { absoluteExpiresAt?: unknown };
+    const { suspendedAt } = current.user as { suspendedAt?: unknown };
+    if (!sessionHasEnded({ absoluteExpiresAt, suspendedAt, now: Date.now() })) return;
     await ctx.context.internalAdapter.deleteSession(current.session.token);
   });
 
@@ -97,6 +99,23 @@ function courseImportApiKeys() {
   });
 }
 
+/** The two endpoints that turn a password, or a mailbox, into a way in. */
+const PASSWORD_PATHS = ["/sign-in/email", "/request-password-reset"];
+
+/**
+ * Admins sign in with Google only (M28, decision 0068). For an admin's address these endpoints get an address no account
+ * has, so they do, answer and take as long as for an unknown one: a wrong password's error, the "sent" answer with no
+ * email. Nobody can tell from here which address is an admin's. No setting turns this off.
+ */
+function adminsUseGoogleOnly(db: Db) {
+  return createAuthMiddleware(async (ctx) => {
+    if (!PASSWORD_PATHS.includes(ctx.path)) return;
+    const email = (ctx.body as { email?: unknown } | undefined)?.email;
+    if (typeof email !== "string" || !(await isAdminEmail({ db, email }))) return;
+    return { context: { body: { ...ctx.body, email: `${crypto.randomUUID()}@unknown.invalid` } } };
+  });
+}
+
 export interface GoogleCredentials {
   clientId: string;
   clientSecret: string;
@@ -135,7 +154,13 @@ export function createAuth(options: CreateAuthOptions) {
     await payOnEmailVerified({ db, user: verified, now: Date.now() });
   }
 
-  async function addAbsoluteLimit(data: Record<string, unknown>) {
+  /** Every new session passes here, whatever the sign-in method: email, Google, or the link that verifies an email. */
+  async function beforeSession(data: Record<string, unknown> & { userId: string }) {
+    // Better Auth answers this as a 403, or on Google's way back as ?error=ACCOUNT_SUSPENDED. The caller has proved who
+    // they are by now, so it tells a stranger nothing.
+    if (await isSuspendedUser({ db, userId: data.userId })) {
+      throw new APIError("FORBIDDEN", { code: ACCOUNT_SUSPENDED, message: "This account is suspended" });
+    }
     return { data: { ...data, absoluteExpiresAt: new Date(Date.now() + SESSION_ABSOLUTE_MS) } };
   }
 
@@ -185,10 +210,12 @@ export function createAuth(options: CreateAuthOptions) {
     user: {
       additionalFields: {
         // M27 (decision 0067). input: false makes sign-up and user updates refuse or drop them: is_admin is set only by
-        // `pnpm admin:grant`, author_status only by the authors feature, the suspension fields by M28.
+        // `pnpm admin:grant`, the rest only by the admin's procedures.
         isAdmin: { type: "boolean", required: false, defaultValue: false, input: false },
         authorStatus: { type: "string", required: false, defaultValue: "none", input: false },
-        suspendedAt: { type: "date", required: false, input: false, returned: false },
+        authorRevokedReason: { type: "string", required: false, input: false, returned: false },
+        // Returned, so the session read sees it without a second query (sessionHasEnded). A live session's is always null.
+        suspendedAt: { type: "date", required: false, input: false },
         suspendedReason: { type: "string", required: false, input: false, returned: false },
         suspendedBy: { type: "string", required: false, input: false, returned: false },
       },
@@ -202,8 +229,9 @@ export function createAuth(options: CreateAuthOptions) {
         absoluteExpiresAt: { type: "date", required: true, input: false },
       },
     },
+    hooks: { before: adminsUseGoogleOnly(db) },
     databaseHooks: {
-      session: { create: { before: addAbsoluteLimit } },
+      session: { create: { before: beforeSession } },
       user: { create: { after: makeProfile } },
     },
     advanced: {

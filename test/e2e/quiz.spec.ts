@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { playerLessonPath } from "#shared/utils/lesson-pages";
 import { expect, test } from "./fixtures";
-import { rpcAs, seedAuthor, seedLearner } from "./author-helpers";
+import { grantAdmin, rpcAs, seedAuthor, seedLearner } from "./author-helpers";
 
 // M9's "done when" on the built Worker: a learner fails and then passes a quiz with all six question types, and the
 // lesson ticks. The quiz payload holds no answers; the result shows right or wrong and the explanations only.
@@ -47,6 +47,7 @@ async function publishQuizCourse(options: PublishQuizCourseOptions) {
   await page.waitForURL((url) => url.pathname === "/author");
   const rpc = rpcAs({ page, origin: HOST });
 
+  grantAdmin({ email });
   const category = await rpc.category.create({ name: `Quizzes ${suffix}`, slug: `quizzes-${suffix}` });
   const title = `Quiz course ${suffix}`;
   let course = await rpc.course.create({ title });

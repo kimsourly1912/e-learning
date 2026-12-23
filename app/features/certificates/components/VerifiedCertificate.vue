@@ -10,7 +10,8 @@ const props = defineProps<{ certificate: CertificateVerifyView }>();
 
 // How it was earned (M21): the exam, or finishing every lesson. Said on the page so a reader can tell them apart.
 const earnedFor = computed(() => (props.certificate.earnedBy === "lessons" ? "for completing every lesson of" : "for passing the final exam of"));
-const courseLink = computed(() => (props.certificate.courseId ? courseHref(props.certificate.courseId) : "/courses"));
+// A course the admin took down (M28) is not linked to.
+const courseLink = computed(() => (props.certificate.courseId && !props.certificate.courseTakenDown ? courseHref(props.certificate.courseId) : "/courses"));
 </script>
 
 <template>
@@ -54,6 +55,13 @@ const courseLink = computed(() => (props.certificate.courseId ? courseHref(props
       data-testid="verify-author"
     >
       A course by {{ certificate.authorName }}
+    </p>
+    <p
+      v-if="certificate.courseTakenDown"
+      class="mt-1 text-sm text-muted"
+      data-testid="verify-taken-down"
+    >
+      This course is no longer offered
     </p>
     <p
       class="mt-6 border-t border-default pt-4 text-sm tabular-nums text-muted"

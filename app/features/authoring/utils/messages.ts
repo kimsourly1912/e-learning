@@ -37,6 +37,7 @@ const MESSAGES: Record<string, string> = {
   EXAM_POOL_TOO_SMALL: "The course is live, so its exam pool can't hold fewer than twice the questions per try. Add questions first.",
   COURSE_FILE_INVALID: "The course file has problems.",
   COURSE_NOT_READY: "The course isn't ready to publish yet. See the list of what is missing.",
+  COURSE_TAKEN_DOWN: "This course was taken down, so it can't be published until it is restored.",
   UPDATE_NOT_STARTED: "This course is published. Start an update to edit it.",
   UPDATE_ALREADY_OPEN: "This course already has an update in progress. The page was reloaded.",
   UPDATE_NOT_FOUND: "This update was already published or discarded.",
@@ -95,7 +96,11 @@ export function publishCheckDoneMessage(problem: PublishProblem) {
   return PUBLISH_CHECK_DONE_MESSAGES[problem];
 }
 
+/** Beside a Publish button that is off because the admin took the course down (M28). */
+export const TAKEN_DOWN_PUBLISH = "You can't publish this course until the admin restores it.";
+
 /** What the author must still do before publishing (codes from the server's publish rules). */
+
 export function publishProblemMessage(problem: PublishProblem) {
   return PUBLISH_PROBLEM_MESSAGES[problem];
 }

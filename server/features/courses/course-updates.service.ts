@@ -22,6 +22,7 @@ import {
   courseIsDraftError,
   courseNotFoundError,
   courseNotReadyError,
+  courseTakenDownError,
   updateAlreadyOpenError,
   updateNotFoundError,
   versionConflictError,
@@ -273,7 +274,7 @@ function countsOf(compared: ContentComparison) {
  * as it is now and ready by the publish rules on its own rows; (2) the live course row takes its details (version on,
  * status unchanged); (3) set-based statements change, add and soft-remove live rows (ids stay, unchanged rows keep
  * their version); (4) R2 deletes for files only the old live course used; (5) an audit row with counts; (6) the update
- * goes. 409 VERSION_CONFLICT (stale review, or the live course moved), COURSE_NOT_READY with the problems.
+ * goes. 409 VERSION_CONFLICT (stale review, or the live course moved), COURSE_NOT_READY with the problems, COURSE_TAKEN_DOWN (M28).
  */
 export async function publishCourseUpdate(options: CourseUpdateOptions) {
   const { input, ...context } = options;
@@ -281,6 +282,7 @@ export async function publishCourseUpdate(options: CourseUpdateOptions) {
   const { courseId, expectedVersion } = input;
   const course = await requireCourse({ db, actorId, courseId });
   const update = await requireUpdate({ db, courseId });
+  if (course.takenDownAt !== null) throw courseTakenDownError();
   if (update.version !== expectedVersion || update.baseVersion !== course.version) throw versionConflictError(update.version);
   const view = await getCourseView({ db, actorId, id: courseId });
   if (view.publishProblems.length > 0) throw courseNotReadyError(view.publishProblems);
@@ -330,6 +332,7 @@ async function publishFailure(options: { db: Db; actorId: string; courseId: stri
   const course = await requireCourse({ db, actorId, courseId });
   const update = await findCourseUpdate({ db, courseId });
   if (!update) return updateNotFoundError();
+  if (course.takenDownAt !== null) return courseTakenDownError();
   if (update.version !== expectedVersion || update.baseVersion !== course.version) return versionConflictError(update.version);
   const problems: PublishProblem[] = (await getCourseView({ db, actorId, id: courseId })).publishProblems;
   return problems.length > 0 ? courseNotReadyError(problems) : versionConflictError(update.version);

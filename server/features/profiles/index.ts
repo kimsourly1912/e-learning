@@ -13,6 +13,7 @@ export {
   nicknameResetStatement,
   resetNickname,
   updateMyProfile,
+  userIdsWithNicknameLike,
   visibleLearnerIds,
 } from "./profiles.service";
 export { isPublicNameBanned } from "./profiles.rules";

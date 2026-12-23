@@ -10,7 +10,7 @@ export const MAX_JSON_BODY_BYTES = 2 * 1024 * 1024;
 export const MAX_UPLOAD_BODY_BYTES = LESSON_PDF_MAX_BYTES + 512 * 1024;
 
 /** The author policy's answer for the caller (same values as PolicyResult); only the author uploads files. */
-export type UploadAccess = "allow" | "unauthenticated" | "email_not_verified" | "forbidden";
+export type UploadAccess = "allow" | "unauthenticated" | "email_not_verified" | "forbidden" | "reauth_required";
 
 export interface RpcBodyRuleOptions {
   method: string;

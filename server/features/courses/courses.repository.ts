@@ -1,7 +1,8 @@
-import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import { courses } from "#server/db/schema/courses";
 import { hiddenSlugFromTitle } from "#shared/courses";
 import type { Db } from "#server/utils/db";
+import { learnerCourseStatusSql } from "./player.repository";
 import { coursePublishableSql, examPoolBigEnoughSql } from "./questions.repository";
 
 // Reads run; writes return statements for runBatch. Author-only data, drafts included, so every read here takes the
@@ -36,11 +37,11 @@ export function findCourse(options: { db: Db; id: string; ownerId: string }) {
 
 /**
  * The course a stored file belongs to, whoever owns it (the /files route, M27). Who may read the file is the route's
- * decision (fileAccess); this only says whose course it is and whether it is published.
+ * decision (fileAccess); this only says whose course it is and its status for learners.
  */
 export function findCourseOfFile(options: { db: Db; id: string }) {
   const { db, id } = options;
-  return db.select({ id: courses.id, ownerId: courses.ownerId, status: courses.status, coverKey: courses.coverKey }).from(courses).where(eq(courses.id, id)).get();
+  return db.select({ id: courses.id, ownerId: courses.ownerId, status: learnerCourseStatusSql, coverKey: courses.coverKey }).from(courses).where(eq(courses.id, id)).get();
 }
 
 /** The cover keys of these courses (the daily job's unsaved upload check). */
@@ -180,8 +181,8 @@ function examPoolGuardSql(changes: CourseChanges) {
 }
 
 /**
- * draft or unpublished -> published, only if the version matches and every publish rule still holds inside the SQL
- * (coursePublishableSql). published_at keeps the first publish time.
+ * draft or unpublished -> published, only if the version matches, the course isn't taken down (M28) and every publish rule
+ * still holds inside the SQL (coursePublishableSql). published_at keeps the first publish time.
  */
 export function publishCourseStatement(options: { db: Db; id: string; expectedVersion: number; now: number }) {
   const { db, id, expectedVersion, now } = options;
@@ -193,6 +194,7 @@ export function publishCourseStatement(options: { db: Db; id: string; expectedVe
         eq(courses.id, id),
         eq(courses.version, expectedVersion),
         inArray(courses.status, ["draft", "unpublished"]),
+        isNull(courses.takenDownAt),
         coursePublishableSql({ questionsPerTry: courses.examQuestionsPerTry }),
       ),
     );

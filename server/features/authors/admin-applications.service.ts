@@ -7,6 +7,7 @@ import type {
   AdminRejectInput,
 } from "#shared/contracts/admin";
 import { activateAuthorStatement, findAccountByEmail, findAccountById } from "#server/auth/account-rows";
+import type { AdminContext } from "#server/auth/admin-context";
 import { auditEventStatement } from "#server/features/audit";
 import { outboxMessageStatement } from "#server/features/outbox";
 import type { EmailPayload } from "#server/features/outbox";
@@ -39,16 +40,6 @@ import {
 
 // The admin's side of author applications (M27, decision 0067). Each caller has passed the `admin` policy. Kept out of the
 // feature's index: it asks the progress feature, which stands on courses, which asks this feature for public names.
-
-export interface AdminContext {
-  db: Db;
-  /** The admin, from the session. */
-  actorId: string;
-  requestId: string | null;
-  siteOrigin: string;
-  afterCommit: (ids: string[]) => void;
-  now: number;
-}
 
 export async function listApplicationsForAdmin(options: { db: Db; page: number }): Promise<AdminApplicationListView> {
   const { db, page } = options;

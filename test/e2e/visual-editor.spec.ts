@@ -4,7 +4,7 @@ import type { Locator, Page, Response } from "@playwright/test";
 import { courseHref, publicLessonPath } from "#shared/utils/lesson-pages";
 import { expect, test } from "./fixtures";
 import { GOOGLE_AD_HOSTS } from "./ads-helpers";
-import { rpcAs, seedAuthor } from "./author-helpers";
+import { grantAdmin, rpcAs, seedAuthor } from "./author-helpers";
 
 // M17 part B's "done when" on the built Worker: the visual lesson editor. An author opens a lesson with every block,
 // edits and saves it and sees the same Markdown after a reload; a part the editor can't hold opens locked and is kept
@@ -895,6 +895,7 @@ test("no learner page loads the editor; the author lesson page loads it only for
   expect((await documentPage.settled()).length).toBeGreaterThan(0);
 
   // Publish, then a visitor and a signed-in learner read it: no editor on the home page, the course or the lesson.
+  grantAdmin({ email: `ve-author-${suffix}@example.com` });
   const category = await rpc.category.create({ name: `Visual ${suffix}`, slug: `visual-${suffix}` });
   let view = await rpc.course.get({ id: courseId });
   await rpc.course.update({ id: courseId, expectedVersion: view.version, title: view.title, summary: "", description: "", categoryId: category.id, examQuestionsPerTry: 10, examEnabled: true });

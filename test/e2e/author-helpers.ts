@@ -16,21 +16,26 @@ interface SeedAuthorOptions {
   password: string;
 }
 
-/** The site owner as after `pnpm admin:grant`: an author who is also the admin, because the category list is the admin's (M27). */
+/** An author who is not the admin, like everyone the admin approves (M27). */
 export async function seedAuthor(options: SeedAuthorOptions) {
   const { email, password } = options;
-  await seedUser({ email, password, isAuthor: true, isAdmin: true });
+  await seedUser({ email, password, isAuthor: true });
 }
 
-interface SeedPlainAuthorOptions {
-  email: string;
-  password: string;
-}
-
-/** An author who is not the admin, like everyone the admin approves (M27). */
-export async function seedPlainAuthor(options: SeedPlainAuthorOptions) {
-  const { email, password } = options;
-  await seedUser({ email, password, isAuthor: true, isAdmin: false });
+/**
+ * Makes the account an admin, as `pnpm admin:grant` does: the category list and the /admin pages are the admin's (M27).
+ * Call it after the account's last sign-in: an admin can't sign in with a password (M28, decision 0068), while a session
+ * from before works, because every request reads the flag from the user row.
+ */
+export function grantAdmin(options: { email: string }) {
+  const { email } = options;
+  const db = openLocalDb();
+  try {
+    const { changes } = db.prepare("update user set is_admin = 1 where email = ?").run(email);
+    if (Number(changes) !== 1) throw new Error(`No account to make an admin: ${email}`);
+  } finally {
+    db.close();
+  }
 }
 
 interface SeedLearnerOptions {
@@ -41,7 +46,7 @@ interface SeedLearnerOptions {
 /** A verified learner with a password (no Turnstile needed to sign in). */
 export async function seedLearner(options: SeedLearnerOptions) {
   const { email, password } = options;
-  await seedUser({ email, password, isAuthor: false, isAdmin: false });
+  await seedUser({ email, password, isAuthor: false });
 }
 
 /** Marks an account's email as verified (a real sign-up leaves it unverified, and certificates wait for a verified email). */
@@ -58,11 +63,10 @@ interface SeedUserOptions {
   email: string;
   password: string;
   isAuthor: boolean;
-  isAdmin: boolean;
 }
 
 async function seedUser(options: SeedUserOptions) {
-  const { email, password, isAuthor, isAdmin } = options;
+  const { email, password, isAuthor } = options;
   const userId = crypto.randomUUID();
   const now = Date.now();
   const hash = await hashPassword(password);
@@ -70,7 +74,7 @@ async function seedUser(options: SeedUserOptions) {
   try {
     // One short transaction: the rows commit together, and the write lock is held for well under a millisecond.
     db.exec("begin immediate");
-    db.prepare("insert into user (id, name, email, email_verified, is_admin, author_status, created_at, updated_at) values (?, 'Seeded', ?, 1, ?, ?, ?, ?)").run(userId, email, isAdmin ? 1 : 0, isAuthor ? "active" : "none", now, now);
+    db.prepare("insert into user (id, name, email, email_verified, is_admin, author_status, created_at, updated_at) values (?, 'Seeded', ?, 1, 0, ?, ?, ?)").run(userId, email, isAuthor ? "active" : "none", now, now);
     if (isAuthor) db.prepare("insert into author_profiles (user_id, public_name, updated_at) values (?, 'Seeded Author', ?)").run(userId, now);
     db.prepare("insert into account (id, account_id, provider_id, user_id, password, created_at, updated_at) values (?, ?, 'credential', ?, ?, ?, ?)").run(
       crypto.randomUUID(),

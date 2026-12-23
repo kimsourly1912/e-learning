@@ -42,6 +42,7 @@ async function existingOrConflict(options: { db: Db; userId: string; courseId: s
   const certificate = await findMyCertificate({ db, userId, courseId });
   if (certificate) return toClaimed(certificate);
   const course = await findPlayerCourse({ db, id: courseId });
+  if (course?.status === "taken_down") throw courseNotFoundError();
   if (course?.examEnabled) throw certificateNeedsExamError();
   throw sharedError({ code: "INVALID_STATE" });
 }
@@ -55,7 +56,7 @@ async function existingOrConflict(options: { db: Db; userId: string; courseId: s
  *
  * One batch: the course's finish (keeps an earlier one), the certificate, guarded in SQL on the exam still being off,
  * and course_done points with the streak day (a learning action today). If the author turns the exam on in between,
- * the guard rolls everything back (409 CERTIFICATE_NEEDS_EXAM); if a second claim won, its certificate is returned.
+ * the guard rolls everything back (409 CERTIFICATE_NEEDS_EXAM), and the same if the admin takes the course down (404, M28); if a second claim won, its certificate is returned.
  */
 export async function claimCertificate(options: ClaimCertificateOptions): Promise<MyCertificate> {
   const { db, actor, input, now } = options;

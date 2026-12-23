@@ -15,6 +15,7 @@ export {
   listVisibleLessonIds,
   listVisibleLessons,
 } from "./player.service";
+export type { LearnerCourseStatus } from "./player.repository";
 export type { PlayerCourse, PlayerDocument, PlayerLesson, PlayerLessonContent, PlayerOutline, VisibleLessonRef } from "./player.service";
 export { checkFormatDocument, loadDocumentTree } from "./document.service";
 export { checkCoursePackage, importCourse, replaceCourseFromFile } from "./course-import.service";
@@ -29,6 +30,6 @@ export type { QuizGrade, SubmittedAnswer } from "./quiz.service";
 export { quizScore } from "./grading.rules";
 export { drawExamQuestions, gradeCopiedAnswers, parseCopiedQuestion } from "./exam.service";
 export type { CopiedAnswer, CopiedQuestion, ExamQuestionCopy } from "./exam.service";
-export { accountCourseDeletion, listCoursePage, listCourses } from "./courses.service";
+export { accountCourseDeletion, countCoursesByOwner, listCoursePage, listCourses } from "./courses.service";
 export { findLessonRedirect, listSitemapEntries } from "./catalog.service";
 export type { LessonRedirect, SitemapEntry } from "./catalog.service";

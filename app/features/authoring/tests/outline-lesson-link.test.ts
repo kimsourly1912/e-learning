@@ -9,7 +9,7 @@ import type { CourseView } from "#shared/contracts/course";
 const course: CourseView = {
   id: "c-1", slug: "intro", title: "Intro", summary: "", description: "", categoryId: null, accessType: "free",
   status: "draft", coverUrl: null, examEnabled: true, examQuestionsPerTry: 20, examPoolSize: 0, examPoolMinimum: 40,
-  publishProblems: [], publishedAt: null, version: 1, liveVersion: 1, update: null,
+  publishProblems: [], publishedAt: null, version: 1, liveVersion: 1, update: null, takenDown: null,
   sections: [{ id: "s-1", title: "One", version: 1, lessons: [{ id: "l-1", type: "document", title: "Read this", durationSeconds: 60, hasPdf: false, questionCount: 0, version: 1 }] }],
 };
 

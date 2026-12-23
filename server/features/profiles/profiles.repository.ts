@@ -1,4 +1,5 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, not, sql } from "drizzle-orm";
+import { isSuspendedSql } from "#server/auth/account-rows";
 import { profiles } from "#server/db/schema/profiles";
 import type { Db } from "#server/utils/db";
 
@@ -85,12 +86,18 @@ export function fixCertificateNameStatement(options: FixCertificateNameOptions) 
 }
 
 /**
- * The ids of learners who may appear on the leaderboard: a profile, not hidden. A subquery for the points feature's
- * board reads (they never import this table), so hiding takes effect on the next read (spec: at once).
+ * The ids of learners who may appear on the leaderboard: a profile, not hidden, not suspended (M28). A subquery for
+ * the points feature's board reads (they never import this table), so hiding takes effect on the next read (spec: at once).
  */
 export function visibleLearnerIdsQuery(options: { db: Db }) {
   const { db } = options;
-  return db.select({ userId: profiles.userId }).from(profiles).where(eq(profiles.hideFromLeaderboard, false));
+  return db.select({ userId: profiles.userId }).from(profiles).where(and(eq(profiles.hideFromLeaderboard, false), not(isSuspendedSql(profiles.userId))));
+}
+
+/** Ids of learners whose nickname contains this text, as a subquery for the admin's account search. */
+export function nicknameLikeQuery(options: { db: Db; search: string }) {
+  const { db, search } = options;
+  return db.select({ userId: profiles.userId }).from(profiles).where(sql`instr(lower(${profiles.nickname}), lower(${search})) > 0`);
 }
 
 /** Nickname and avatar of these learners, for a board's rows. */

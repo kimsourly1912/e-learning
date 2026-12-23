@@ -1,6 +1,6 @@
 import type { Browser, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { rpcAs, seedAuthor, seedLearner, seedPlainAuthor } from "./author-helpers";
+import { grantAdmin, rpcAs, seedAuthor, seedLearner } from "./author-helpers";
 import { HOST, signIn } from "./exam-helpers";
 
 // M27's "done when" on the built Worker (decision 0067): a learner applies, the admin approves or rejects, a new author
@@ -64,6 +64,7 @@ test("a learner applies, the admin approves one and rejects another, and the new
   await seedLearner({ email: `many-yes-${suffix}@example.com`, password: PASSWORD });
   await seedLearner({ email: `many-no-${suffix}@example.com`, password: PASSWORD });
   const admin = await sessionFor({ browser, email: `many-admin-${suffix}@example.com` });
+  grantAdmin({ email: `many-admin-${suffix}@example.com` });
   const accepted = await sessionFor({ browser, email: `many-yes-${suffix}@example.com` });
   const refused = await sessionFor({ browser, email: `many-no-${suffix}@example.com` });
 
@@ -101,8 +102,8 @@ test("a learner applies, the admin approves one and rejects another, and the new
 
 test("one author can't open another's course, and a learner sees no admin data", async ({ browser }) => {
   const suffix = Date.now().toString(36);
-  await seedPlainAuthor({ email: `many-first-${suffix}@example.com`, password: PASSWORD });
-  await seedPlainAuthor({ email: `many-second-${suffix}@example.com`, password: PASSWORD });
+  await seedAuthor({ email: `many-first-${suffix}@example.com`, password: PASSWORD });
+  await seedAuthor({ email: `many-second-${suffix}@example.com`, password: PASSWORD });
   await seedLearner({ email: `many-learner-${suffix}@example.com`, password: PASSWORD });
 
   await test.step("a second author gets not found on the first author's course", async () => {

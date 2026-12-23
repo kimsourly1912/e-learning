@@ -24,7 +24,7 @@ describe("formatIssuedOn", () => {
 });
 
 describe("VerifiedCertificate", () => {
-  const certificate = { status: "valid" as const, fullName: "Sok Dara", courseTitle: "SQL basics", authorName: "Dara Teaches", issuedAt: NEW_YEAR_IN_CAMBODIA, earnedBy: "exam" as const };
+  const certificate = { status: "valid" as const, fullName: "Sok Dara", courseTitle: "SQL basics", authorName: "Dara Teaches", issuedAt: NEW_YEAR_IN_CAMBODIA, earnedBy: "exam" as const, courseTakenDown: false };
 
   it("shows the status, name, course and date, and links to the course while it is published", async () => {
     const wrapper = await mountSuspended(VerifiedCertificate, { props: { certificate: { ...certificate, courseId: "0190a1b2-0000-7000-8000-00000000000c" } } });
@@ -40,6 +40,13 @@ describe("VerifiedCertificate", () => {
     expect(exam.get("[data-testid=verify-earned-by]").text()).toBe("for passing the final exam of");
     const lessons = await mountSuspended(VerifiedCertificate, { props: { certificate: { ...certificate, earnedBy: "lessons" as const, courseId: null } } });
     expect(lessons.get("[data-testid=verify-earned-by]").text()).toBe("for completing every lesson of");
+  });
+
+  it("says a taken-down course is no longer offered, links only to the catalog, and stays valid", async () => {
+    const wrapper = await mountSuspended(VerifiedCertificate, { props: { certificate: { ...certificate, courseTakenDown: true, courseId: "0190a1b2-0000-7000-8000-00000000000c" } } });
+    expect(wrapper.get("[data-testid=verify-status]").text()).toBe("Valid");
+    expect(wrapper.get("[data-testid=verify-taken-down]").text()).toBe("This course is no longer offered");
+    expect(wrapper.get("[data-testid=verify-earn]").attributes("href")).toBe("/courses");
   });
 
   it("links to the catalog when the course is no longer published", async () => {

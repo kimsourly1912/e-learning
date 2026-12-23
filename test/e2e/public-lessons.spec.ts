@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { courseHref, playerLessonPath, publicLessonPath } from "#shared/utils/lesson-pages";
 import { expect, test } from "./fixtures";
 import { blockGoogleAds, withoutBlockedRequests } from "./ads-helpers";
-import { rpcAs, seedAuthor, seedLearner } from "./author-helpers";
+import { grantAdmin, rpcAs, seedAuthor, seedLearner } from "./author-helpers";
 import { collectProblems, HOST, signIn } from "./exam-helpers";
 
 // M16 part B's "done when" on the built Worker: a visitor opens a reading by its address and reads it with no
@@ -39,6 +39,7 @@ async function publishPublicCourse(options: PublishPublicCourseOptions): Promise
   await page.waitForURL((url) => url.pathname === "/author");
   const rpc = rpcAs({ page, origin: HOST });
 
+  grantAdmin({ email });
   const category = await rpc.category.create({ name: `Public ${suffix}`, slug: `public-${suffix}` });
   const title = `Public course ${suffix}`;
   let course = await rpc.course.create({ title });

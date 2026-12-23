@@ -50,6 +50,19 @@ export function listOpenReportGroups(options: { db: Db; limit: number }) {
     .all();
 }
 
+/** The open reports of one learner, grouped by the nickname they flagged, oldest first (nickname_reports_reported_idx). */
+export function listOpenReportGroupsOf(options: { db: Db; userId: string }) {
+  const { db, userId } = options;
+  const firstReportedAt = min(nicknameReports.createdAt);
+  return db
+    .select({ nickname: nicknameReports.nickname, reportCount: count(), firstReportedAt, lastReportedAt: max(nicknameReports.createdAt) })
+    .from(nicknameReports)
+    .where(and(eq(nicknameReports.reportedUserId, userId), eq(nicknameReports.status, "open")))
+    .groupBy(nicknameReports.nickname)
+    .orderBy(asc(firstReportedAt))
+    .all();
+}
+
 export interface ResolveReportOptions {
   db: Db;
   id: string;

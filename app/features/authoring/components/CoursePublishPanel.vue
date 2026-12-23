@@ -2,7 +2,7 @@
 import type { CourseView } from "#shared/contracts/course";
 import type { PublishProblem } from "#shared/courses";
 import { listPublishChecks } from "~/features/authoring/utils/course-editor";
-import { publishCheckDoneMessage, publishProblemMessage } from "~/features/authoring/utils/messages";
+import { publishCheckDoneMessage, publishProblemMessage, TAKEN_DOWN_PUBLISH } from "~/features/authoring/utils/messages";
 
 // The publish checklist and "Review & publish". The page shows it where it fits: the aside (wide screen) or the settings
 // dialog. A missing item is a button that takes the author to where it is fixed.
@@ -63,7 +63,15 @@ const doneCount = computed(() => checks.value.filter((check) => check.done).leng
     </li>
   </ul>
   <p
-    v-if="props.hasUnsavedChanges"
+    v-if="props.course.takenDown"
+    class="mb-4 text-sm text-error"
+    role="status"
+    data-testid="publish-taken-down"
+  >
+    {{ TAKEN_DOWN_PUBLISH }}
+  </p>
+  <p
+    v-else-if="props.hasUnsavedChanges"
     class="mb-4 text-sm text-warning"
     role="status"
   >
@@ -80,7 +88,7 @@ const doneCount = computed(() => checks.value.filter((check) => check.done).leng
       icon="i-lucide-list-checks"
       class="w-full justify-center"
       :loading="props.publishing"
-      :disabled="props.hasUnsavedChanges || props.uploading || props.course.publishProblems.length > 0"
+      :disabled="!!props.course.takenDown || props.hasUnsavedChanges || props.uploading || props.course.publishProblems.length > 0"
       @click="emit('review')"
     >
       Review &amp; publish

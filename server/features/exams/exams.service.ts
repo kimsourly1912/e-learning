@@ -288,7 +288,9 @@ export async function issueWaitingCertificates(options: IssueWaitingCertificates
   const courses = await listPlayerCourses({ db, ids: passes.map((row) => row.courseId) });
   let issued = 0;
   for (const course of courses) {
-    // With the exam off, the certificate comes from certificate.claim (M21).
+    // With the exam off, the certificate comes from certificate.claim (M21). A taken-down course issues none until it is
+    // restored: the exam page issues it then (M28).
+    if (course.status === "taken_down") continue;
     if (!course.examEnabled || ownsCourse({ actor, ownerId: course.ownerId })) continue;
     const passedTry = passes.find((row) => row.courseId === course.id);
     if (!passedTry || (await findMyCertificate({ db, userId, courseId: course.id }))) continue;
@@ -445,7 +447,7 @@ export interface SaveExamAnswerOptions {
  * Saves one answer of the caller's open try, only until deadline + 30 seconds (agreed grace) and while the course's
  * exam is on (M21; checked inside the statement). Anything later, a closed try or another learner's try is 409
  * EXAM_TRY_CLOSED and nothing changes; the page then reads the exam again. A try of a course whose exam is off now is
- * 404 COURSE_HAS_NO_EXAM.
+ * 404 COURSE_HAS_NO_EXAM, and one of a course the admin took down is 404 COURSE_NOT_FOUND (M28), both also decided in SQL.
  */
 export async function saveExamAnswer(options: SaveExamAnswerOptions) {
   const { db, actor, input, now } = options;
@@ -472,6 +474,7 @@ export async function saveExamAnswer(options: SaveExamAnswerOptions) {
     if (!isBatchGuardError(error)) throw error;
     const tryRow = await findMyTry({ db, userId, tryId });
     const course = tryRow ? await findPlayerCourse({ db, id: tryRow.courseId }) : undefined;
+    if (course?.status === "taken_down") throw courseNotFoundError();
     if (course && !course.examEnabled) throw courseHasNoExamError();
     throw examTryClosedError();
   }
@@ -513,14 +516,15 @@ export interface CloseExpiredTriesOptions {
  * The 5-minute sweep: closes and grades open tries whose time and grace ran out, so an abandoned try counts as one of
  * the three (agreed) even if the learner never comes back. It has no session, so a pass found here gets its
  * certificate on the learner's next exam page read. A try of a course whose exam is off now is closed and graded but
- * finishes nothing (M21). Safe to run twice or beside a learner's read: each close is guarded on the try still being
- * open.
+ * finishes nothing (M21), and so is one of a taken-down course (M28): it counts as a try, and a pass gets its certificate
+ * on the learner's first exam page read after the course is restored. Safe to run twice or beside a learner's read: each
+ * close is guarded on the try still being open.
  */
 export async function closeExpiredTries(options: CloseExpiredTriesOptions) {
   const { db, now, limit = 50 } = options;
   const expired = await listExpiredOpenTries({ db, deadlineBefore: now - GRACE_MS, limit });
   const courses = await listPlayerCourses({ db, ids: expired.map((row) => row.courseId) });
-  const examOn = new Set(courses.filter((course) => course.examEnabled).map((course) => course.id));
+  const examOn = new Set(courses.filter((course) => course.examEnabled && course.status !== "taken_down").map((course) => course.id));
   let closed = 0;
   for (const tryRow of expired) {
     if (await closeTry({ db, tryRow, closedBy: "deadline", now, examEnabled: examOn.has(tryRow.courseId) })) closed += 1;

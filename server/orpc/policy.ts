@@ -7,6 +7,7 @@ const REFUSALS = {
   unauthenticated: "UNAUTHENTICATED",
   email_not_verified: "EMAIL_NOT_VERIFIED",
   forbidden: "FORBIDDEN",
+  reauth_required: "REAUTH_REQUIRED",
 } as const satisfies Record<Exclude<PolicyResult, "allow">, string>;
 
 export interface EnforcePolicyOptions {

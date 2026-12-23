@@ -149,6 +149,14 @@ describe("the key actor", () => {
     expect(after.ok && after.actor.isAuthor).toBe(false);
   });
 
+  it("a key of a suspended author is no author's key, although they are still an active author (M28)", async () => {
+    const { userId } = await signUpAuthor();
+    const { key } = await makeKey({ userId });
+    await db.update(user).set({ suspendedAt: new Date(START), suspendedReason: "Spam", suspendedBy: "admin" }).where(eq(user.id, userId));
+    const result = await apiKeyActor({ auth, db, authorization: bearer(key) });
+    expect(result).toMatchObject({ ok: true, actor: { userId, isAuthor: false } });
+  });
+
   it("missing, wrong, cut, expired and revoked keys are all just invalid", async () => {
     const { userId } = await signUpAuthor();
     const good = await makeKey({ userId, days: 7 });

@@ -1,6 +1,8 @@
 import { accountProcedures } from "#server/features/accounts/accounts.procedures";
+import { adminAuthorStatusProcedures, adminUserProcedures } from "#server/features/accounts/admin-users.procedures";
 import { apiKeyProcedures } from "#server/features/api-keys/api-keys.procedures";
 import { adminProcedures, authorApplicationProcedures, authorProfileProcedures } from "#server/features/authors/authors.procedures";
+import { adminCourseProcedures } from "#server/features/courses/admin-courses.procedures";
 import {
   catalogProcedures,
   categoryProcedures,
@@ -27,7 +29,13 @@ import { os } from "./base";
 /** Every procedure, one entry per feature. The type check fails if a contract procedure is missing. */
 export const router = os.router({
   account: accountProcedures,
-  admin: adminProcedures,
+  // The admin's calls live with the feature they act on (M28).
+  admin: {
+    ...adminProcedures,
+    author: { ...adminProcedures.author, ...adminAuthorStatusProcedures },
+    course: adminCourseProcedures,
+    user: adminUserProcedures,
+  },
   apiKey: apiKeyProcedures,
   authorApplication: authorApplicationProcedures,
   authorProfile: authorProfileProcedures,

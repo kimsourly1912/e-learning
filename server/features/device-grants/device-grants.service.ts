@@ -1,4 +1,4 @@
-import { findAuthorStatus } from "#server/auth/account-rows";
+import { isActiveAuthor } from "#server/auth/account-rows";
 import { requireUserId } from "#server/auth/actor";
 import type { Actor, DeviceActor } from "#server/auth/actor";
 import { replaceTargetOf, versionConflictError } from "#server/features/courses";
@@ -169,7 +169,7 @@ export async function deviceActor(options: { db: Db; authorization: string | nul
   const grant = await findGrantByUploadToken({ db, uploadTokenHash: await hashSecret(token), now });
   if (!grant?.approvedBy) return null;
   const { id: grantId, approvedBy: userId, targetCourseId, targetVersion, targetUpdateId } = grant;
-  const isAuthor = (await findAuthorStatus({ db, userId })) === "active";
+  const isAuthor = (await isActiveAuthor({ db, userId })) === true;
   // The table keeps course and version together (device_grants_target).
   const target = targetCourseId !== null && targetVersion !== null ? { courseId: targetCourseId, version: targetVersion, updateId: targetUpdateId } : null;
   return { kind: "device", userId, grantId, isAuthor, target };

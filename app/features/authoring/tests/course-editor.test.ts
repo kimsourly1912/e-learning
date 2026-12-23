@@ -15,7 +15,7 @@ function courseView(changes: Partial<CourseView> = {}): CourseView {
   return {
     id: "c-1", slug: "intro", title: "Intro", summary: "", description: "", categoryId: null, accessType: "free",
     status: "draft", coverUrl: null, examEnabled: true, examQuestionsPerTry: 20, examPoolSize: 0, examPoolMinimum: 40,
-    publishProblems: [], publishedAt: null, version: 1, liveVersion: 1, update: null, sections: [],
+    publishProblems: [], publishedAt: null, version: 1, liveVersion: 1, update: null, takenDown: null, sections: [],
     ...changes,
   };
 }

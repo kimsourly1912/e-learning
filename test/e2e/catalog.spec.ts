@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { courseHref } from "#shared/utils/lesson-pages";
 import { expect, test } from "./fixtures";
 import { blockGoogleAds, withoutBlockedRequests } from "./ads-helpers";
-import { rpcAs, seedAuthor } from "./author-helpers";
+import { grantAdmin, rpcAs, seedAuthor } from "./author-helpers";
 
 // M6's "done when" on the built Worker: a visitor finds a published course by category and by title, opens its
 // server-rendered page (outline with locks, what an account gets, "Start learning free"), sees the cover, and never
@@ -49,6 +49,7 @@ test("a visitor finds a published course by category and by title, and never a d
   const rpc = await signInAsAuthor({ page, goto, suffix });
 
   // A published course: category, a video, a document, a cover and a pool of 20, with an open update that adds an empty quiz (private).
+  grantAdmin({ email: `catalog-${suffix}@example.com` });
   const category = await rpc.category.create({ name: `Databases ${suffix}`, slug: `databases-${suffix}` });
   const title = `Catalog SQL ${suffix}`;
   let course = await rpc.course.create({ title });

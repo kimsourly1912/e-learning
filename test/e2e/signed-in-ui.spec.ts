@@ -1,6 +1,6 @@
 import { courseHref, publicLessonPath } from "#shared/utils/lesson-pages";
 import { expect, test } from "./fixtures";
-import { rpcAs, seedAuthor, seedLearner, verifyEmailLocally } from "./author-helpers";
+import { grantAdmin, rpcAs, seedAuthor, seedLearner, verifyEmailLocally } from "./author-helpers";
 import { HOST, publishExamCourse, signIn } from "./exam-helpers";
 
 // Redesign group 2, part B: what the signed-in summary shows. A visitor sees none of it; a learner who started a
@@ -159,6 +159,8 @@ test("an author's account sees My learning and Author area on learner pages from
   await page.goto(`${HOST}/sign-in?returnTo=/courses`);
   await signIn({ page, email, password });
   await page.waitForURL((url) => url.pathname === "/courses");
+  grantAdmin({ email });
+  await page.reload();
   // The summary's answer names the author's account and keeps the hint.
   await expect(page.getByTestId("header-author-link")).toBeVisible();
   await expect(page.getByTestId("header-admin-link")).toBeVisible();

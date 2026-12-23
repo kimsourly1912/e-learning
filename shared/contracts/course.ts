@@ -29,6 +29,7 @@ export const courseSummaryViewSchema = v.object({
   updatedAt: v.number(),
   /** The course has a private update in progress (M23). Title and cover here are the live ones. */
   hasUpdate: v.boolean(),
+  takenDown: v.boolean(),
 });
 
 export const lessonSummaryViewSchema = v.object({
@@ -48,6 +49,12 @@ export const sectionViewSchema = v.object({
   version: v.number(),
   lessons: v.array(lessonSummaryViewSchema),
 });
+
+/**
+ * Set while the admin has taken the course down (M28, decision 0068): nobody but the author can open it, and it can't be
+ * published until it is restored. Shown to its author, with the reason.
+ */
+export const courseTakenDownSchema = v.nullable(v.object({ at: v.number(), reason: v.string() }));
 
 /** A course's private update (M23, decision 0059): open until published or discarded. */
 export const courseUpdateInfoSchema = v.object({
@@ -96,6 +103,7 @@ export const courseViewSchema = v.object({
   liveVersion: v.number(),
   /** The open update, or null (always null for a draft). */
   update: v.nullable(courseUpdateInfoSchema),
+  takenDown: courseTakenDownSchema,
   sections: v.array(sectionViewSchema),
 });
 

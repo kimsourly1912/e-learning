@@ -13,6 +13,7 @@ import {
   fixCertificateNameStatement,
   insertProfileStatement,
   listProfilesByIds,
+  nicknameLikeQuery,
   resetNicknameStatement,
   updateProfileStatement,
   visibleLearnerIdsQuery,
@@ -196,6 +197,11 @@ export function certificateNameFixStatement(options: FixCertificateNameOptions) 
 /** A subquery of the user ids that may appear on the leaderboard (a profile, not hidden), for the board reads. */
 export function visibleLearnerIds(options: { db: Db }) {
   return visibleLearnerIdsQuery(options);
+}
+
+/** A subquery of the learners whose nickname contains this text, for the admin's search (M28). */
+export function userIdsWithNicknameLike(options: { db: Db; search: string }) {
+  return nicknameLikeQuery(options);
 }
 
 export interface BoardProfile {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Actor, ApiKeyActor, DeviceActor } from "#server/auth/actor";
-import { admin, anyone, author, authorApplicant, deviceUpload, keyScope, POLICIES, signedIn, verifiedLearner } from "#server/auth/policies";
+import { admin, adminRecent, anyone, author, authorApplicant, deviceUpload, keyScope, POLICIES, signedIn, verifiedLearner } from "#server/auth/policies";
 
 const visitor: Actor = { kind: "visitor" };
 const unverified: Actor = { kind: "user", userId: "u1", emailVerified: false, isAdmin: false, isAuthor: false };
@@ -40,7 +40,21 @@ describe("access rules", () => {
     const names = Object.entries(POLICIES).filter(([, check]) => check === admin).map(([name]) => name);
     expect(names.sort()).toEqual([
       "admin.application.approve", "admin.application.get", "admin.application.list", "admin.application.reject", "admin.author.grant",
+      "admin.course.list", "admin.user.get", "admin.user.list",
       "category.create", "category.delete", "category.update", "report.listOpen", "report.resolve",
+    ]);
+  });
+
+  it("adminRecent allows only an admin who signed in within the last 24 hours, and guards what the admin does to others (M28)", () => {
+    const now = Date.now();
+    const signedInAgo = (ms: number): Actor => ({ ...siteAdmin, signedInAt: now - ms }) as Actor;
+    const hour = 60 * 60 * 1000;
+    expect([visitor, learner, { ...owner, signedInAt: now } as Actor].map(adminRecent)).toEqual(["unauthenticated", "forbidden", "forbidden"]);
+    // The last one is an actor that doesn't say when it signed in.
+    expect([signedInAgo(0), signedInAgo(23 * hour), signedInAgo(24 * hour + 1000), siteAdmin].map(adminRecent)).toEqual(["allow", "allow", "reauth_required", "reauth_required"]);
+    const names = Object.entries(POLICIES).filter(([, check]) => check === adminRecent).map(([name]) => name);
+    expect(names.sort()).toEqual([
+      "admin.author.restore", "admin.author.revoke", "admin.course.restore", "admin.course.takeDown", "admin.user.suspend", "admin.user.unsuspend",
     ]);
   });
 });

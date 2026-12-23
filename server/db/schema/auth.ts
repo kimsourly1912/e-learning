@@ -4,7 +4,7 @@ import { check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-o
 // Better Auth's four tables (data-model.md "Better Auth tables"). Only Better Auth writes them, through its
 // drizzle adapter: the property names below are Better Auth's field names, the columns are snake_case.
 // Times are UTC milliseconds (timestamp_ms), like every other table.
-// Ours: user.is_admin, user.author_status and the suspension fields (all input: false; decision 0067), and
+// Ours: user.is_admin, user.author_status, its revoke reason and the suspension fields (all input: false; decisions 0067, 0068), and
 // session.absolute_expires_at (Better Auth 1.7 has no absolute session lifetime; decision 0013). The fifth table,
 // apikey, is the @better-auth/api-key plugin's (M22, decision 0058); its checks are ours.
 //
@@ -23,9 +23,11 @@ export const user = sqliteTable(
     image: text("image"),
     // The platform admin. No route sets it: only `pnpm admin:grant` (M27).
     isAdmin: integer("is_admin", { mode: "boolean" }).notNull().default(false),
-    // 'active' = may write their own courses. Set only by admin.application.approve and admin.author.grant.
+    // 'active' = may write their own courses. Set only by the admin: application.approve, author.grant, .revoke, .restore.
     authorStatus: text("author_status", { enum: AUTHOR_STATUSES }).notNull().default("none"),
-    // Suspension (M28 writes these; all null until then).
+    // Why the admin revoked the author (M28, decision 0068); restoring clears it.
+    authorRevokedReason: text("author_revoked_reason"),
+    // Suspension (M28, decision 0068): admin.user.suspend sets all three, admin.user.unsuspend clears them.
     suspendedAt: integer("suspended_at", { mode: "timestamp_ms" }),
     suspendedReason: text("suspended_reason"),
     suspendedBy: text("suspended_by"),
@@ -38,6 +40,10 @@ export const user = sqliteTable(
     check(
       "user_suspension",
       sql`(${table.suspendedAt} is null and ${table.suspendedReason} is null and ${table.suspendedBy} is null) or (${table.suspendedAt} is not null and ${table.suspendedBy} is not null)`,
+    ),
+    check(
+      "user_author_revoked_reason",
+      sql`${table.authorRevokedReason} is null or (${table.authorStatus} = 'revoked' and length(trim(${table.authorRevokedReason})) between 1 and 500)`,
     ),
     check("user_email_verified", sql`${table.emailVerified} in (0, 1)`),
   ],

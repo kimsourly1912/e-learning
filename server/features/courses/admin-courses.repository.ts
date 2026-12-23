@@ -1,0 +1,94 @@
+import { and, count, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
+import { courses } from "#server/db/schema/courses";
+import type { Db } from "#server/utils/db";
+
+// The admin's reads and writes of courses they don't own (M28, decision 0068). Never a draft: being admin shows nobody's
+// draft (spec "Roles"), and nobody but its author can open one, so there is nothing to take down. Never a course's content.
+
+const leftDraft = ne(courses.status, "draft");
+
+const adminCourseColumns = {
+  id: courses.id,
+  title: courses.title,
+  ownerId: courses.ownerId,
+  status: courses.status,
+  takenDownAt: courses.takenDownAt,
+  takedownReason: courses.takedownReason,
+  version: courses.version,
+};
+
+export interface AdminCourseQuery {
+  db: Db;
+  /** Part of the title, or "" for all. */
+  search: string;
+  status?: "published" | "unpublished";
+  takenDown?: boolean;
+  ownerId?: string;
+}
+
+function matches(options: AdminCourseQuery): SQL | undefined {
+  const { search, status, takenDown, ownerId } = options;
+  return and(
+    leftDraft,
+    search === "" ? undefined : sql`instr(lower(${courses.title}), lower(${search})) > 0`,
+    status === undefined ? undefined : eq(courses.status, status),
+    takenDown === undefined ? undefined : takenDown ? isNotNull(courses.takenDownAt) : isNull(courses.takenDownAt),
+    ownerId === undefined ? undefined : eq(courses.ownerId, ownerId),
+  );
+}
+
+/** Newest first: ids are UUID v7. */
+export function listAdminCourseRows(options: AdminCourseQuery & { limit: number; offset: number }) {
+  const { db, limit, offset } = options;
+  return db.select(adminCourseColumns).from(courses).where(matches(options)).orderBy(desc(courses.id)).limit(limit).offset(offset).all();
+}
+
+export async function countAdminCourseRows(options: AdminCourseQuery) {
+  const { db } = options;
+  const row = await db.select({ total: count() }).from(courses).where(matches(options)).get();
+  return Number(row?.total ?? 0);
+}
+
+export function findAdminCourseRow(options: { db: Db; id: string }) {
+  const { db, id } = options;
+  return db.select(adminCourseColumns).from(courses).where(and(eq(courses.id, id), leftDraft)).get();
+}
+
+export type AdminCourseRow = NonNullable<Awaited<ReturnType<typeof findAdminCourseRow>>>;
+
+/** How many courses each of these users owns, drafts included: a count only. The ids travel as one JSON parameter. */
+export function countCourseRowsByOwner(options: { db: Db; ownerIds: string[] }) {
+  const { db, ownerIds } = options;
+  return db
+    .select({ ownerId: courses.ownerId, courses: count() })
+    .from(courses)
+    .where(inArray(courses.ownerId, sql`(select value from json_each(${JSON.stringify(ownerIds)}))`))
+    .groupBy(courses.ownerId)
+    .all();
+}
+
+interface ChangeTakedownOptions {
+  db: Db;
+  id: string;
+  expectedVersion: number;
+  now: number;
+}
+
+/** Takes the course down. Zero rows (the caller guards) for a draft, a stale version or one that is down already. */
+export function takeDownCourseStatement(options: ChangeTakedownOptions & { reason: string; takenDownBy: string }) {
+  const { db, id, expectedVersion, reason, takenDownBy, now } = options;
+  return db
+    .update(courses)
+    .set({ takenDownAt: now, takedownReason: reason, takenDownBy, version: expectedVersion + 1, updatedAt: now })
+    .where(and(eq(courses.id, id), eq(courses.version, expectedVersion), leftDraft, isNull(courses.takenDownAt)));
+}
+
+/** Clears the takedown: the course is again what its status says. */
+export function restoreCourseStatement(options: ChangeTakedownOptions) {
+  const { db, id, expectedVersion, now } = options;
+  return db
+    .update(courses)
+    .set({ takenDownAt: null, takedownReason: null, takenDownBy: null, version: expectedVersion + 1, updatedAt: now })
+    .where(and(eq(courses.id, id), eq(courses.version, expectedVersion), isNotNull(courses.takenDownAt)));
+}

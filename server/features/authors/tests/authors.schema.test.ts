@@ -63,8 +63,16 @@ describe("user flags", () => {
     ["user_suspension", { suspended_at: NOW }],
     ["user_suspension", { suspended_by: "admin" }],
     ["user_suspension", { suspended_reason: "spam" }],
+    ["user_author_revoked_reason", { author_status: "active", author_revoked_reason: "spam" }],
+    ["user_author_revoked_reason", { author_status: "revoked", author_revoked_reason: " " }],
+    ["user_author_revoked_reason", { author_status: "revoked", author_revoked_reason: "x".repeat(501) }],
   ])("%s refuses %o", async (constraint, values) => {
     await expect(insertUser({ id: "u2", values })).rejects.toThrow(constraint);
+  });
+
+  it("a revoked author may have a reason, or none (revoked before M28)", async () => {
+    await insertUser({ id: "u2", values: { author_status: "revoked", author_revoked_reason: "x".repeat(500) } });
+    await insertUser({ id: "u3", values: { author_status: "revoked" } });
   });
 
   it("a suspension needs a time and an admin, the reason may come later", async () => {
