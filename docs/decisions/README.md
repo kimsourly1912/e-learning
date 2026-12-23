@@ -82,3 +82,4 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0076](0076-pictures-made-small-in-the-browser.md) | Pictures are made small in the browser, the server limits their pixels, and the name carries the size | Accepted |
 | [0077](0077-server-strips-picture-metadata.md) | The server removes hidden data (GPS, camera, names) from every picture it stores, without decoding it | Accepted |
 | [0078](0078-reports-audit-log-and-author-names.md) | Course reports, a read-only audit log, author names nobody can copy; only the admin fixes a certificate name | Accepted |
+| [0081](0081-tables-with-a-look.md) | Tables have a look: widths, borders, colours, dropdowns and line breaks in cells (changes 0064) | Accepted |

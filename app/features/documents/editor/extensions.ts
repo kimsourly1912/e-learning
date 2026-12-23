@@ -17,6 +17,9 @@ import StarterKit from "@tiptap/starter-kit";
 import { IMAGE_WIDTH_PATTERN, isAllowedLinkHref } from "#shared/documents";
 import { DOCUMENT_ELEMENTS } from "#shared/documents/blocks";
 import type { BlockElement } from "#shared/documents/blocks";
+import { TABLE_FILL_CLASSES } from "#shared/documents/table-classes";
+import { isTableColor, readTableDropdowns, readTableWidths, writeTableDropdowns } from "#shared/documents/table-look";
+import type { TableColor, TableOption } from "#shared/documents/table-look";
 import { DocumentTable } from "./table-commands";
 
 // The visual editor's document schema (M17, decision 0051), built from the block catalog: plain TipTap extensions, no
@@ -172,12 +175,52 @@ const DocumentImage = Image.extend({
   },
 });
 
-/** Table cells hold one paragraph (GFM: inline marks only) and the column's alignment. */
+interface CheckedAttributeOptions<T> {
+  name: string;
+  read: (value: string) => T | null;
+  write?: (value: T) => string;
+  /** A class for the value, besides its data attribute. */
+  look?: (value: T) => string;
+}
+
+/** An attribute kept as `data-<name>`, read back (from a paste) only when it is a value a save would take. */
+function checkedAttribute<T>(options: CheckedAttributeOptions<T>): Attributes[string] {
+  const { name, read, write = String, look } = options;
+  return {
+    default: null,
+    parseHTML: (element) => {
+      const value = element.getAttribute(`data-${name}`);
+      return value === null ? null : read(value);
+    },
+    renderHTML: (attributes) => {
+      const value = attributes[name] as T | null;
+      return value == null ? {} : { [`data-${name}`]: write(value), ...(look ? { class: look(value) } : {}) };
+    },
+  };
+}
+
+/**
+ * Table cells hold one paragraph (GFM: inline marks only), their column's alignment and width, and their own colour. A
+ * column's dropdown options are on its header cell. table-commands.ts keeps all of this in order.
+ */
 function documentCell(base: typeof TableCell | typeof TableHeader) {
   return base.extend({
     content: "paragraph",
     addAttributes() {
-      return { ...this.parent?.(), align: dataAttribute({ name: "align" }) };
+      return {
+        ...this.parent?.(),
+        align: dataAttribute({ name: "align" }),
+        // TipTap's own width isn't read: ours is `width`, which every column of a table has, or none.
+        colwidth: { default: null, rendered: false, parseHTML: () => null },
+        width: checkedAttribute<number>({ name: "width", read: (value) => readTableWidths(value)?.[0] ?? null }),
+        fill: checkedAttribute<TableColor>({ name: "fill", read: (value) => (isTableColor(value) ? value : null), look: (color) => TABLE_FILL_CLASSES[color] }),
+        // In the clipboard, as a save writes the options of a first column.
+        options: checkedAttribute<TableOption[]>({
+          name: "options",
+          read: (value) => readTableDropdowns(value)?.[0]?.options ?? null,
+          write: (choices) => writeTableDropdowns([{ column: 1, options: choices }]),
+        }),
+      };
     },
   });
 }

@@ -983,6 +983,85 @@ test("an author adds a row and a column to a table with the mouse and saves", as
   expect(lines.slice(0, 4)).toEqual(["| A | B | C |", "| :- | -: | :-: |", "| 1 | 2 | |", "| new row | | |"]);
 });
 
+test("an author resizes, sorts, colours and styles a table, and the learner's view has it all", async ({ page }) => {
+  test.setTimeout(120_000);
+  const { rpc, lesson, url } = await draftLesson({
+    page,
+    suffix: `y${Date.now().toString(36)}`,
+    body: "| Task | Owner | State |\n| --- | --- | --- |\n| Write | Dara | |\n| Check | Bopha | |\n",
+  });
+  await openLesson({ page, url });
+  const table = editorOf(page).getByTestId("table-block");
+  const cell = (text: string) => table.getByRole("cell", { name: text });
+  const body = async () => (await rpc.lesson.get({ id: lesson.id })).documentBody ?? "";
+
+  // Enter is a new line, and the row grows with its text.
+  const height = (await cell("Write").boundingBox())!.height;
+  await cell("Write").click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("the text");
+  expect((await cell("Write").boundingBox())!.height).toBeGreaterThan(height);
+
+  // A drag on the boundary: the next column makes room, so the table stays as wide.
+  const width = async (name: string) => (await table.getByRole("columnheader", { name }).boundingBox())!.width;
+  const [task, owner] = [await width("Task"), await width("Owner")];
+  const line = (await table.getByRole("separator", { name: "Resize column 1" }).boundingBox())!;
+  await page.mouse.move(line.x + line.width / 2, line.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(line.x + line.width / 2 + 60, line.y + 20, { steps: 5 });
+  await page.mouse.up();
+  expect(Math.abs((await width("Task")) - task - 60)).toBeLessThan(3);
+  expect(Math.abs((await width("Owner")) - owner + 60)).toBeLessThan(3);
+  // And from the keyboard.
+  await table.getByRole("separator", { name: "Resize column 1" }).focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(async () => Math.abs((await width("Task")) - task - 50)).toBeLessThan(3);
+
+  // The cell's own menu, in place of the browser's.
+  await cell("Dara").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Sort ascending" }).click();
+  await expect(table.getByRole("row").nth(1)).toContainText("Check");
+  await cell("Dara").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Fill color" }).press("ArrowRight");
+  await page.getByRole("menuitemcheckbox", { name: "Blue" }).click();
+  await expect(cell("Dara")).toHaveAttribute("data-fill", "blue");
+
+  // A status, chosen from its button and from the keyboard.
+  await table.getByRole("columnheader", { name: "State" }).click();
+  await page.keyboard.press("Shift+F10");
+  await page.getByRole("menuitem", { name: "Dropdown" }).press("ArrowRight");
+  await page.getByRole("menuitem", { name: "Status" }).click();
+  await table.getByRole("button", { name: "State, row 2: nothing chosen. Change" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Blocked" }).click();
+  await cell("Dara").click();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await page.getByRole("menuitemcheckbox", { name: "Done" }).click();
+
+  await table.hover();
+  await table.getByRole("button", { name: "Table layout" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Row lines only" }).click();
+
+  await save(page);
+  await expect(toast(page, "Lesson saved")).toBeVisible();
+  const saved = await body();
+  expect(saved).toMatch(/^::table\{widths="\d+,\d+,\d+" layout="full" borders="rows" fills="3\.2:blue" dropdowns="3:Not started=gray,In progress=blue,Blocked=red,Done=green"\}/);
+  expect(saved.split("\n").map((each) => each.replace(/ +/g, " ")).slice(3, 5)).toEqual(["| Check | Bopha | Blocked |", "| Write<br>the text | Dara | Done |"]);
+
+  // Opened again it is the same, and nothing counts as changed.
+  await page.reload();
+  await expect(table.locator("[data-option=red]")).toHaveText("Blocked");
+  await expect(cell("Dara")).toHaveAttribute("data-fill", "blue");
+
+  await page.getByRole("button", { name: "Preview as learner" }).click();
+  const learner = page.getByTestId("lesson-preview").getByRole("table");
+  await expect(learner.getByText("Done", { exact: true })).toBeVisible();
+  await expect(learner.locator("col")).toHaveCount(3);
+  await expect(learner.getByRole("cell", { name: "Dara" })).toHaveCSS("border-left-width", "0px");
+  await expect(learner.getByRole("cell", { name: "Dara" })).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+});
+
 test("an author changes a code block's language from its corner and sees its colours", async ({ page }) => {
   test.setTimeout(90_000);
   const { rpc, lesson, url } = await draftLesson({

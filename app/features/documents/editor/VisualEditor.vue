@@ -283,9 +283,9 @@ onMounted(async () => {
   );
 });
 
-/** Nuxt UI's editor has no table styles: the grid of the lesson page's table. */
+/** Nuxt UI's editor has no table styles: the lesson page's table. Its width and its borders are the view's (TableBlockView). */
 const TABLE_CLASSES =
-  "[&_table]:w-full [&_table]:table-fixed [&_table]:border-collapse [&_:is(th,td)]:border [&_:is(th,td)]:border-muted [&_:is(th,td)]:px-4 [&_:is(th,td)]:py-3 [&_:is(th,td)]:align-top [&_:is(th,td)]:text-sm [&_th]:text-start [&_th]:font-semibold [&_.selectedCell]:bg-primary/10 [&_[data-align=left]]:text-start [&_[data-align=center]]:text-center [&_[data-align=right]]:text-end";
+  "[&_table]:border-collapse [&_table]:wrap-break-word [&_table_p]:my-0 [&_:is(th,td)]:border [&_:is(th,td)]:border-muted [&_table[data-borders=rows]_:is(th,td)]:border-x-0 [&_table[data-borders=none]_:is(th,td)]:border-0 [&_th:not([data-fill])]:bg-elevated [&_:is(th,td)]:px-4 [&_:is(th,td)]:py-3 [&_:is(th,td)]:align-top [&_:is(th,td)]:text-sm [&_th]:text-start [&_th]:font-semibold [&_.selectedCell]:bg-primary/10 [&_[data-align=left]]:text-start [&_[data-align=center]]:text-center [&_[data-align=right]]:text-end";
 
 /** The space around headings, rules and the paragraphs of quotes and spaced lists, as the lesson page's prose has it. */
 const TEXT_CLASSES =
@@ -320,7 +320,7 @@ const slashItems = insertable.map((item) => ({ kind: "insertBlock", id: item.id,
 
 const toast = useToast();
 
-/** A table cell holds one line, so it takes no box: the picture goes straight into the cell's text. */
+/** A table cell holds text only, so it takes no box: the picture goes straight into the cell's text. */
 function chooseCellImage() {
   fileInput.value?.click();
 }

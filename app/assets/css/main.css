@@ -4,6 +4,9 @@
    CSP's font-src 'self' holds and the build needs no font API. */
 @import "@fontsource-variable/inter";
 
+/* Tailwind looks for class names in app/ only; a table's classes are in shared/ (decision 0081). */
+@source "../../../shared/documents/table-classes.ts";
+
 /* The new look (docs/design/new-look.md, section 1). */
 @theme {
   --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;

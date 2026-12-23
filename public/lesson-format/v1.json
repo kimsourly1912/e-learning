@@ -293,6 +293,44 @@
       "elements": [
         {
           "tag": "table",
+          "props": {
+            "widths": {
+              "type": "string",
+              "maxLength": 2000,
+              "rules": [
+                "One width per column in pixels, 48 to 1600, as 120,200"
+              ]
+            },
+            "layout": {
+              "type": "string",
+              "values": [
+                "full",
+                "fit"
+              ]
+            },
+            "borders": {
+              "type": "string",
+              "values": [
+                "all",
+                "rows",
+                "none"
+              ]
+            },
+            "fills": {
+              "type": "string",
+              "maxLength": 20000,
+              "rules": [
+                "Cell colours as row.column:color, the header is row 1, as 2.1:blue,3.2:red. Colors: gray, red, orange, yellow, green, blue"
+              ]
+            },
+            "dropdowns": {
+              "type": "string",
+              "maxLength": 20000,
+              "rules": [
+                "Dropdown columns as column:label=color,label=color;column:..., as 2:To do=gray,Done=green. At most 20 options of 40 characters each. Colors: gray, red, orange, yellow, green, blue"
+              ]
+            }
+          },
           "children": [
             "thead",
             "tbody"

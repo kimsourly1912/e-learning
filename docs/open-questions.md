@@ -5,6 +5,12 @@ When the owner answers, move the answer into the right doc (spec, data model or 
 
 ## Waiting on the owner
 
+### Comments and reactions on table cells
+
+Claude's tables also show comment and reaction buttons. The lesson editor has neither, for any block, so the table work
+(decision 0081) left them out. They need new tables, policies and answers from you: who may write one (the course's
+author only, or the admin too), are they private to the editor, and do they stay when the text they sit on changes?
+
 ### Course file defaults picked in M19 part A (please confirm)
 
 The spec and plan didn't settle these; part A picked a default for each, all easy to change in

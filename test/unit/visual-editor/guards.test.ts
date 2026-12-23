@@ -180,9 +180,9 @@ describe("saving what the author typed", () => {
     });
   }
 
-  it("refuses a line break inside a table cell (GFM cells are one line)", async () => {
-    const cell = { type: "tableHeader", content: [paragraph(text("a"), lineBreak, text("b"))] };
-    expect(await save({ type: "table", content: [{ type: "tableRow", content: [cell] }] })).toEqual({ ok: false, problems: ["a table cell can't hold a line break"] });
+  it("writes a line break inside a table cell as <br>, blank lines too (GFM cells are one line)", async () => {
+    const cell = { type: "tableHeader", content: [paragraph(text("a"), lineBreak, lineBreak, text("b"))] };
+    expect(await save({ type: "table", content: [{ type: "tableRow", content: [cell] }] })).toEqual({ ok: true, markdown: "| a<br><br>b |\n| ---------- |\n" });
   });
 
   // The read-back guard: removing it lets these save as text the author didn't write.

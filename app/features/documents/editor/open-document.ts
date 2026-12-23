@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import { parseDocumentMarkdown, writeDocumentMarkdown } from "#shared/documents/markdown";
+import { canonicalTableProp } from "#shared/documents/table-look";
 import { comarkToTiptap } from "./comark-to-tiptap";
 import { documentSchema } from "./extensions";
 import { keptBlockIndexes, normalizeDocument } from "./normalize-document";
@@ -36,10 +37,24 @@ interface SameTreeOptions {
   b: unknown;
 }
 
+/**
+ * The tree with each table's look in one spelling, as the server stores it: the order of its props, colours and dropdowns
+ * means nothing, and an author's file can have any.
+ */
+function withOneTableLook(node: unknown): unknown {
+  if (!Array.isArray(node)) return node;
+  const [tag, props, ...children] = node as unknown[];
+  const same = children.map(withOneTableLook);
+  if (tag !== "table" || typeof props !== "object" || props === null) return [tag, props, ...same];
+  const look = Object.entries(props).map(([key, value]) => [key, canonicalTableProp({ key, value })] as const);
+  return [tag, Object.fromEntries(look.sort(([a], [b]) => (a < b ? -1 : 1))), ...same];
+}
+
 /** Two parsed documents hold the same content: the same elements, props and text, in the same order. */
 function sameTree(options: SameTreeOptions) {
   const { a, b } = options;
-  return JSON.stringify(a) === JSON.stringify(b);
+  const text = (tree: unknown) => JSON.stringify(Array.isArray(tree) ? tree.map(withOneTableLook) : tree);
+  return text(a) === text(b);
 }
 
 interface OpenNodesOptions {

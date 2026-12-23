@@ -7,6 +7,7 @@ import {
   imageAltProp,
   imageSrcProp,
   imageWidthProp,
+  tableLookProps,
   textProp,
 } from "./props";
 import type { DocumentBlock } from "./types";
@@ -91,7 +92,7 @@ export const MARKDOWN_BLOCKS: readonly DocumentBlock[] = [
     label: "Table",
     kind: "block",
     elements: [
-      { tag: "table", children: ["thead", "tbody"] },
+      { tag: "table", children: ["thead", "tbody"], props: tableLookProps },
       { tag: "thead", children: ["tr"] },
       { tag: "tbody", children: ["tr"] },
       { tag: "tr", children: ["th", "td"] },

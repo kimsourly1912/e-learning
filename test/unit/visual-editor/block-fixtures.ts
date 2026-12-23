@@ -31,6 +31,10 @@ export const BLOCK_FIXTURES: Record<string, readonly string[]> = {
     "| Left | Center | Right |\n| :--- | :----: | ----: |\n| a    | **b**  | `c`   |\n",
     "| Only | Header |\n| ---- | ------ |\n",
     "| a | b |\n| - | - |\n|   | x |\n",
+    "| a<br>b | c |\n| - | - |\n| **x**<br><br>y | \\<br> `<br>` |\n| <br>z<br> | **b<br>c** |\n",
+    '::table{widths="120,200" layout="full" borders="rows"}\n| a | b |\n| - | -: |\n| 1 | 2 |\n::\n',
+    '::table{borders="none" fills="2.1:blue,1.2:red" dropdowns="2:To do=gray,Half%2Cdone=blue"}\n| Task | State |\n| - | - |\n| x | To do |\n::\n',
+    '- item\n\n  ::table{layout="fit"}\n  | a |\n  | - |\n  | 1 |\n  ::\n',
   ],
   image: [`![An uploaded diagram](${IMAGE})\n`, `![With a title](${IMAGE} "A title")\n`, `![Smaller](${IMAGE} "A title"){width="60"}\n`, `Text \\{width="60"} ![icon](${IMAGE})\\{width="60"}\n`, `Text before ![inline](${IMAGE}) and after.\n`],
   "code-block": [

@@ -2,19 +2,21 @@ import type { JSONContent } from "@tiptap/core";
 import { checkField } from "./block-fields";
 import { IMAGE_ALT_PLACEHOLDER } from "#shared/documents";
 import { DEFAULT_ALT } from "./image-uploads";
+import { hasTableLook } from "./tiptap-to-comark";
 
 // The editor's document in the shape Markdown can hold (M17, decision 0051). Before a save, documentToMarkdown takes
 // out what has no Markdown form but nothing the author would miss, so the save writes it cleanly and the read-back
 // check (open-document.ts) compares like with like:
 // - line breaks at the start or end of a paragraph or heading, and all but one of breaks in a row (Markdown would
-//   write them as the text ":br" or "<br>"), and marks on a line break (a break has no bold of its own);
+//   write them as the text ":br" or "<br>"), and marks on a line break (a break has no bold of its own). A table cell keeps all
+//   its breaks: they are written `<br>`;
 // - spaces at the start or end of a line, and spaces at the edge of bold, italic or strikethrough text, which move
 //   outside it (`** b **` isn't bold in Markdown);
 // - empty paragraphs and headings (Markdown has none), keeping one empty paragraph in a container that would
 //   otherwise be empty, as comarkToTiptap opens it;
 // - task items with nothing in them, and a task list left with none (Markdown would read `- [ ]` back as the text "[ ]");
 // - the box of a picture that isn't there yet (image-uploads.ts);
-// - a list with an item of two paragraphs is loose, as Markdown writes it;
+// - a list with an item of two paragraphs, or with a table that has a look, is loose, as Markdown writes it;
 // - an image whose description is missing or can't be saved gets a plain one: the author has no field for it (0063).
 
 type Mark = NonNullable<JSONContent["marks"]>[number];
@@ -102,6 +104,17 @@ function describedImage(node: JSONContent): JSONContent {
   return { ...node, attrs: { ...node.attrs, alt: line || DEFAULT_ALT } };
 }
 
+/** In a table cell every line break is written `<br>`, so blank lines stay. A break between two bold texts stays bold. */
+function cellBreaks(content: readonly JSONContent[]): JSONContent[] {
+  return content.map((node, index) => {
+    if (node.type === "image") return describedImage(node);
+    if (node.type !== "hardBreak") return node;
+    const has = (options: { at: number; mark: Mark }) => (content[options.at]?.marks ?? []).some((each) => JSON.stringify(each) === JSON.stringify(options.mark));
+    const marks = (node.marks ?? []).filter((mark) => has({ at: index - 1, mark }) && has({ at: index + 1, mark }));
+    return marks.length > 0 ? { type: "hardBreak", marks } : { type: "hardBreak" };
+  });
+}
+
 /** Line breaks: no marks, none at the edges, one where several sit in a row. */
 function cleanBreaks(content: readonly JSONContent[]): JSONContent[] {
   const out: JSONContent[] = [];
@@ -116,25 +129,40 @@ function cleanBreaks(content: readonly JSONContent[]): JSONContent[] {
   return out;
 }
 
-function inlineContent(content: readonly JSONContent[]): JSONContent[] {
+function inlineContent(options: { content: readonly JSONContent[]; inCell: boolean }): JSONContent[] {
+  const { content, inCell } = options;
+  if (inCell) return cellBreaks(trimLines(moveEdgeSpaces(content)));
   // Trimming can leave a break at an edge again, so breaks are cleaned last.
   return cleanBreaks(trimLines(moveEdgeSpaces(cleanBreaks(content))));
 }
 
-function normalizeNode(node: JSONContent): JSONContent {
+/** Whether an item makes its list loose: it has two paragraphs, or a table written as `::table` (one with a look). */
+function isLooseItem(item: JSONContent) {
+  const children = item.content ?? [];
+  return children.filter((child) => child.type === "paragraph").length > 1 || children.some(hasTableLook);
+}
+
+interface NormalizeNodeOptions {
+  node: JSONContent;
+  /** The node is a table cell's paragraph. */
+  inCell?: boolean;
+}
+
+function normalizeNode(options: NormalizeNodeOptions): JSONContent {
+  const { node, inCell = false } = options;
   const { content, ...rest } = node;
   if (content === undefined) return node.type === "doc" ? { ...rest, content: [{ type: "paragraph" }] } : node;
   if (node.type !== undefined && TEXT_BLOCKS.has(node.type)) {
-    const inline = inlineContent(content);
+    const inline = inlineContent({ content, inCell });
     return inline.length > 0 ? { ...rest, content: inline } : rest;
   }
-  const children = content.map(normalizeNode);
-  if (node.type !== undefined && KEEP_EMPTY.has(node.type)) return { ...rest, content: children };
+  if (node.type !== undefined && KEEP_EMPTY.has(node.type)) return { ...rest, content: content.map((child) => normalizeNode({ node: child, inCell: true })) };
+  const children = content.map((child) => normalizeNode({ node: child }));
   const kept = children.filter((child) => !isDropped(child));
   // A list with no items left is empty, so its parent drops it.
   if (node.type !== undefined && LISTS.has(node.type) && kept.length === 0) return { ...rest, content: [] };
   if (kept.length === 0 && (children.length > 0 || node.type === "doc")) return { ...rest, content: [{ type: "paragraph" }] };
-  if (node.type !== undefined && LISTS.has(node.type) && kept.some((item) => (item.content ?? []).filter((child) => child.type === "paragraph").length > 1)) {
+  if (node.type !== undefined && LISTS.has(node.type) && kept.some(isLooseItem)) {
     return { ...rest, attrs: { ...rest.attrs, tight: false }, content: kept };
   }
   return { ...rest, content: kept };
@@ -148,7 +176,7 @@ export interface NormalizeDocumentOptions {
 /** The editor's document without what Markdown can't hold and nobody would miss (see the file comment). */
 export function normalizeDocument(options: NormalizeDocumentOptions): JSONContent {
   const { doc } = options;
-  return normalizeNode(doc);
+  return normalizeNode({ node: doc });
 }
 
 /**
@@ -157,5 +185,5 @@ export function normalizeDocument(options: NormalizeDocumentOptions): JSONConten
  */
 export function keptBlockIndexes(options: NormalizeDocumentOptions) {
   const { doc } = options;
-  return (doc.content ?? []).flatMap((child, index) => (isDropped(normalizeNode(child)) ? [] : [index]));
+  return (doc.content ?? []).flatMap((child, index) => (isDropped(normalizeNode({ node: child })) ? [] : [index]));
 }

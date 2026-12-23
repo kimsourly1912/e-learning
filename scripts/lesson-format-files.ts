@@ -6,6 +6,7 @@ import { toJsonSchema } from "@valibot/to-json-schema";
 import type * as v from "valibot";
 import { CODE_LANGUAGES, DOCUMENT_MAX_LENGTH, IMAGE_ALT_PLACEHOLDER } from "#shared/documents";
 import type { BlockElement, BlockProp, DocumentBlock } from "#shared/documents/blocks";
+import { TABLE_COLORS } from "#shared/documents/table-look";
 import {
   LESSON_FORMAT,
   LESSON_FORMAT_CHECK_MAX_BYTES,
@@ -253,6 +254,10 @@ export function lessonRules() {
 - Code blocks need a language from the manifest's list (\`text\` for plain code); \`mermaid\` draws a diagram.
 - Every image needs a real description: \`![What the image shows](...)\`. To show it smaller, add its width in percent of
   the text, 20 to 100, right after it: \`![What the image shows](...){width="60"}\`.
+- In a table cell, \`<br>\` starts a new line. To set a table's look, write it between \`::table{...}\` and \`::\`. All props
+  are optional: \`widths="120,200"\` (pixels, one per column), \`layout="full"\` or \`"fit"\`, \`borders="all"\`, \`"rows"\` or
+  \`"none"\`, \`fills="2.1:blue"\` (row.column:color, the header is row 1), \`dropdowns="2:To do=gray,Done=green"\` (the cells of
+  column 2 hold one of these labels). Colors: ${TABLE_COLORS.join(", ")}.
 - At most ${DOCUMENT_MAX_LENGTH.toLocaleString("en-US")} characters of body.`;
 }
 
