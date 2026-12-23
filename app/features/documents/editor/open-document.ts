@@ -146,10 +146,21 @@ function firstBlockDifference(options: FirstBlockDifferenceOptions) {
   return { block: at + 1, label: `block ${at + 1}${text === "" ? "" : ` ("${text.length > 60 ? `${text.slice(0, 57)}...` : text}")`}` };
 }
 
-/** The editor's document -> Markdown to save, or what has no Markdown form or wouldn't come back the same. */
+/**
+ * The editor's document -> Markdown to save, or what has no Markdown form or wouldn't come back the same. A line break at
+ * the edge of bold text in a table cell stays bold; where Markdown can't write that, the bold ends before the break.
+ */
 export async function documentToMarkdown(options: DocumentToMarkdownOptions): Promise<DocumentToMarkdownResult> {
-  const { doc: editorDoc } = options;
-  const doc = normalizeDocument({ doc: editorDoc });
+  const { doc } = options;
+  const written = await writeAndReadBack({ doc, plainEdges: false });
+  if (written.ok) return written;
+  const plain = await writeAndReadBack({ doc, plainEdges: true });
+  return plain.ok ? plain : written;
+}
+
+async function writeAndReadBack(options: { doc: JSONContent; plainEdges: boolean }): Promise<DocumentToMarkdownResult> {
+  const { doc: editorDoc, plainEdges } = options;
+  const doc = normalizeDocument({ doc: editorDoc, plainEdges });
   const { nodes, problems } = tiptapToComark({ doc });
   if (problems.length > 0) return { ok: false, problems };
   const markdown = await writeDocumentMarkdown(nodes);
