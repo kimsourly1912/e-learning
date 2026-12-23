@@ -25,16 +25,18 @@ export interface AdminCourseQuery {
   status?: "published" | "unpublished";
   takenDown?: boolean;
   ownerId?: string;
+  courseId?: string;
 }
 
 function matches(options: AdminCourseQuery): SQL | undefined {
-  const { search, status, takenDown, ownerId } = options;
+  const { search, status, takenDown, ownerId, courseId } = options;
   return and(
     leftDraft,
     search === "" ? undefined : sql`instr(lower(${courses.title}), lower(${search})) > 0`,
     status === undefined ? undefined : eq(courses.status, status),
     takenDown === undefined ? undefined : takenDown ? isNotNull(courses.takenDownAt) : isNull(courses.takenDownAt),
     ownerId === undefined ? undefined : eq(courses.ownerId, ownerId),
+    courseId === undefined ? undefined : eq(courses.id, courseId),
   );
 }
 

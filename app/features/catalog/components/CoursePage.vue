@@ -8,6 +8,7 @@ import PublicOutline from "./PublicOutline.vue";
 import { catalogPath } from "~/features/catalog/utils/links";
 import { CourseProgress, requestMeSummary, useMeCourses } from "~/features/me";
 import { GetCertificate } from "~/features/learn";
+import { ReportCourse } from "~/features/reports";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 import { courseHref, parseCoursePath, playerLessonPath } from "#shared/utils/lesson-pages";
 
@@ -51,7 +52,7 @@ const facts = computed(() => {
   return `${lessonCount === 1 ? "1 lesson" : `${lessonCount} lessons`} · about ${formatEstimatedTime(estimatedSeconds)}`;
 });
 // After the page loads in the browser: this learner's progress in the course, if they started it.
-const { progressOf } = useMeCourses(() => (course.value ? [course.value.id] : []));
+const { me, progressOf, ownsCourse } = useMeCourses(() => (course.value ? [course.value.id] : []));
 const progress = computed(() => (course.value ? progressOf(course.value.id) : null));
 // With the exam off (M21) the learner gets the certificate here: the panel shows the server's state and asks for a
 // fresh summary after a name is saved or Get certificate is pressed.
@@ -204,6 +205,12 @@ useHead({ link: [{ rel: "canonical", href: () => pageUrl.value }] });
             @changed="refreshProgress"
           />
         </section>
+        <!-- Signed in and not the owner: both from the summary, after the page is running. Visitors see nothing. -->
+        <ReportCourse
+          v-if="me && ownsCourse(course.id) === false"
+          :key="course.id"
+          :course-id="course.id"
+        />
         <AccountBenefits
           v-if="showVisitor"
           :class="visitorClass"

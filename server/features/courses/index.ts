@@ -30,6 +30,6 @@ export type { QuizGrade, SubmittedAnswer } from "./quiz.service";
 export { quizScore } from "./grading.rules";
 export { drawExamQuestions, gradeCopiedAnswers, parseCopiedQuestion } from "./exam.service";
 export type { CopiedAnswer, CopiedQuestion, ExamQuestionCopy } from "./exam.service";
-export { accountCourseDeletion, countCoursesByOwner, countCoursesByStatus, getAdminCourses, listCoursePage, listCourses } from "./courses.service";
+export { accountCourseDeletion, countCoursesByOwner, countCoursesByStatus, getAdminCourses, listCoursePage, listCourses, listOwnedCourseIds } from "./courses.service";
 export { findLessonRedirect, listSitemapEntries } from "./catalog.service";
 export type { LessonRedirect, SitemapEntry } from "./catalog.service";

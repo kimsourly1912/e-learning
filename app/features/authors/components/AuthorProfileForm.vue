@@ -4,7 +4,8 @@ import * as v from "valibot";
 import { BIO_MAX, PUBLIC_NAME_MAX, bioSchema, publicNameSchema } from "#shared/authors";
 import type { AuthorProfileView } from "#shared/contracts/author";
 import { useAuthorDraft } from "~/utils/author-leave";
-import { rpcErrorCode, useRpc } from "~/utils/rpc";
+import { formatDay } from "~/utils/day";
+import { rpcErrorCode, rpcNextNameChangeAt, useRpc } from "~/utils/rpc";
 import { authorsErrorMessage } from "~/features/authors/utils/messages";
 
 // What learners see about an author: the public name and a bio (M27). A save sends the version it loaded; on a 409 the
@@ -26,6 +27,15 @@ const version = ref(0);
 const snapshot = ref("");
 /** The server's newer profile, after a 409, while the form still holds the typed text. */
 const latest = ref<AuthorProfileView | null>(null);
+/** The saved name, and when it may change again (the server decides; null: now). */
+const savedName = ref("");
+const nameLockedUntil = ref<number | null>(null);
+const nameLocked = computed(() => nameLockedUntil.value !== null && nameLockedUntil.value > Date.now());
+const nameHelp = computed(() => {
+  const rule = "A name changes at most once every 30 days.";
+  if (nameLocked.value && nameLockedUntil.value !== null) return `You can change your name again on ${formatDay(nameLockedUntil.value)}. ${rule}`;
+  return `Shown on your courses and on their certificates' verify pages. ${rule}`;
+});
 
 const dirty = computed(() => loaded.value && JSON.stringify(fields) !== snapshot.value);
 useAuthorDraft(() => dirty.value);
@@ -34,6 +44,8 @@ function fill(profile: AuthorProfileView) {
   fields.publicName = profile.publicName;
   fields.bio = profile.bio;
   version.value = profile.version;
+  savedName.value = profile.publicName;
+  nameLockedUntil.value = profile.nextPublicNameChangeAt;
   snapshot.value = JSON.stringify(fields);
   latest.value = null;
 }
@@ -64,6 +76,13 @@ async function save(event: FormSubmitEvent<v.InferOutput<typeof schema>>) {
     fill(await rpc.authorProfile.update({ expectedVersion: version.value, ...event.data }));
     toast.add({ title: "Profile saved" });
   } catch (error) {
+    if (rpcErrorCode(error) === "PUBLIC_NAME_CHANGE_TOO_SOON") {
+      // Changed in another tab meanwhile: the field closes on the saved name, and the bio can still be saved.
+      nameLockedUntil.value = rpcNextNameChangeAt(error) ?? null;
+      fields.publicName = savedName.value;
+      notice.value = nameLockedUntil.value === null ? authorsErrorMessage("UNKNOWN") : `You can change your name again on ${formatDay(nameLockedUntil.value)}.`;
+      return;
+    }
     if (rpcErrorCode(error) !== "VERSION_CONFLICT") return await fail(error);
     try {
       latest.value = await rpc.authorProfile.get();
@@ -128,12 +147,14 @@ onMounted(load);
         <UFormField
           label="Public name"
           name="publicName"
-          help="Shown on your courses and on their certificates' verify pages."
+          :help="nameHelp"
         >
           <UInput
             v-model="fields.publicName"
             :maxlength="PUBLIC_NAME_MAX"
+            :disabled="nameLocked"
             class="w-full"
+            data-testid="profile-public-name"
           />
         </UFormField>
         <UFormField

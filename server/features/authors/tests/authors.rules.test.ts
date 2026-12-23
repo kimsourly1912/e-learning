@@ -67,7 +67,7 @@ describe("the comparable name (decision 0078)", () => {
   });
 
   it("refuses reserved words, two of them anywhere and the others as a whole word or name, then banned and empty names", () => {
-    for (const bad of ["Angder", "Angder Academy", "O.f.f.i.c.i.a.l", "Claude Team", "Support_Desk", "A.D.M.I.N", "AngderSchool", "An-gder", "The Administrators", "Dara (Staff)", "Dara \u2014 Team", "'Admin' Dara", "Administrator", "Support", "STAFF", "Team Dara", "Moderator", "Claude", "Ｃｌａｕｄｅ"]) {
+    for (const bad of ["Angder", "Angder Academy", "O.f.f.i.c.i.a.l", "Claude Team", "Support_Desk", "A.D.M.I.N", "AngderSchool", "An-gder", "The Administrators", "Dara (Staff)", "Dara \u2014 Team", "'Admin' Dara", "Administrator", "Support", "STAFF", "Team Dara", "Moderator", "Claude", "Ｃｌａｕｄｅ", "The-Admin", "Claude-Team", "Dara\u2010Support", "Ad-min Dara"]) {
       expect(publicNameProblem(bad), bad).toBe("reserved");
     }
     for (const bad of ["Big Shit", "moderator1", "--"]) expect(publicNameProblem(bad), bad).toBe("not_allowed");

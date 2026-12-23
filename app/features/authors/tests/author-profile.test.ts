@@ -9,7 +9,7 @@ vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typ
 
 beforeEach(() => {
   vi.resetAllMocks();
-  rpc.authorProfile.get.mockResolvedValue({ publicName: "Dara Sok", bio: "", version: 1 });
+  rpc.authorProfile.get.mockResolvedValue({ publicName: "Dara Sok", bio: "", version: 1, nextPublicNameChangeAt: null });
 });
 
 async function open() {
@@ -65,5 +65,46 @@ describe("AuthorProfileForm", () => {
     const wrapper = await open();
     expect(wrapper.text()).toContain("This area is for authors only.");
     expect(wrapper.find("form").exists()).toBe(false);
+  });
+
+  const locked = Date.UTC(2027, 0, 20);
+
+  it("closes the name field with the date while a change must wait, and still saves the bio", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.UTC(2026, 11, 23));
+    rpc.authorProfile.get.mockResolvedValue({ publicName: "Dara Sok", bio: "", version: 1, nextPublicNameChangeAt: locked });
+    rpc.authorProfile.update.mockImplementation(async (input) => ({ publicName: input.publicName, bio: input.bio, version: 2, nextPublicNameChangeAt: locked }));
+    const wrapper = await open();
+    expect(name(wrapper).disabled).toBe(true);
+    expect(wrapper.text()).toContain("You can change your name again on 20 January 2027.");
+    expect(wrapper.text()).toContain("at most once every 30 days");
+    await wrapper.get("textarea").setValue("I teach SQL.");
+    await save(wrapper);
+    expect(rpc.authorProfile.update).toHaveBeenCalledWith({ expectedVersion: 1, publicName: "Dara Sok", bio: "I teach SQL." });
+    vi.useRealTimers();
+  });
+
+  it("on PUBLIC_NAME_CHANGE_TOO_SOON says the date and puts the saved name back", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.UTC(2026, 11, 23));
+    rpc.authorProfile.update.mockRejectedValue(new ORPCError("PUBLIC_NAME_CHANGE_TOO_SOON", { status: 409, data: { nextPublicNameChangeAt: locked } }));
+    const wrapper = await open();
+    await wrapper.get("input").setValue("Another Name");
+    await save(wrapper);
+    expect(wrapper.get("[data-testid=profile-notice]").text()).toContain("You can change your name again on 20 January 2027.");
+    expect(name(wrapper).value).toBe("Dara Sok");
+    expect(name(wrapper).disabled).toBe(true);
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ["PUBLIC_NAME_RESERVED", "This name uses a word kept for the site."],
+    ["PUBLIC_NAME_TAKEN", "Another author already uses this name, or one that looks the same."],
+  ])("explains %s", async (code, message) => {
+    rpc.authorProfile.update.mockRejectedValue(new ORPCError(code, { status: 409 }));
+    const wrapper = await open();
+    await wrapper.get("input").setValue("Another Name");
+    await save(wrapper);
+    expect(wrapper.get("[data-testid=profile-notice]").text()).toContain(message);
   });
 });

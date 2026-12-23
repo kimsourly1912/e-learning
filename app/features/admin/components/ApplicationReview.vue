@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import type { FormSubmitEvent } from "@nuxt/ui";
 import * as v from "valibot";
-import { DECISION_REASON_MAX, decisionReasonSchema } from "#shared/authors";
+import { DECISION_REASON_MAX, PUBLIC_NAME_MAX, decisionReasonSchema, publicNameSchema } from "#shared/authors";
 import type { AdminApplicationView } from "#shared/contracts/admin";
-import { useConfirm } from "~/utils/confirm";
 import { formatDay } from "~/utils/day";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 import { ADMIN_ONLY, APPLICATION_BADGES, adminErrorMessage } from "~/features/admin/utils/messages";
@@ -15,7 +14,6 @@ import { ADMIN_ONLY, APPLICATION_BADGES, adminErrorMessage } from "~/features/ad
 const props = defineProps<{ id: string }>();
 const rpc = useRpc();
 const route = useRoute();
-const askConfirm = useConfirm();
 const toast = useToast();
 
 const request = ref<AdminApplicationView | null>(null);
@@ -25,6 +23,11 @@ const busy = ref(false);
 const rejecting = ref(false);
 const rejectSchema = v.object({ reason: decisionReasonSchema });
 const reject = reactive({ reason: "" });
+const approving = ref(false);
+const approveSchema = v.object({ publicName: publicNameSchema });
+const approval = reactive({ publicName: "" });
+/** A refusal the dialog keeps: another name, or an account that can't become an author. */
+const approveProblem = ref<string | null>(null);
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const accountAge = computed(() => {
@@ -63,6 +66,16 @@ const DECIDED = {
   withdrawn: "The applicant withdrew this request.",
 } as const;
 
+/** Says why a decision failed, and reads the request again when it changed. */
+async function showFailure(error: unknown) {
+  const code = await explain(error);
+  if (["APPLICATION_DECIDED", "VERSION_CONFLICT", "ALREADY_AUTHOR", "APPLICATION_NOT_FOUND"].includes(code)) {
+    await load();
+    const status = request.value?.status;
+    if (code === "APPLICATION_DECIDED" && status && status !== "pending") problem.value = DECIDED[status];
+  }
+}
+
 interface DecideOptions {
   action: () => Promise<AdminApplicationView>;
   done: string;
@@ -78,33 +91,43 @@ async function decide(options: DecideOptions) {
     toast.add({ title: done });
     return true;
   } catch (error) {
-    const code = await explain(error);
-    if (["APPLICATION_DECIDED", "VERSION_CONFLICT", "ALREADY_AUTHOR", "APPLICATION_NOT_FOUND"].includes(code)) {
-      await load();
-      const status = request.value?.status;
-      if (code === "APPLICATION_DECIDED" && status && status !== "pending") problem.value = DECIDED[status];
-    }
+    await showFailure(error);
     return false;
   } finally {
     busy.value = false;
   }
 }
 
-async function approve() {
+function startApproval() {
   const current = request.value;
   if (!current) return;
-  const confirmed = await askConfirm({
-    title: "Approve this request?",
-    description: `${current.publicName} becomes an author and can publish courses. They get an email.`,
-    confirmLabel: "Approve",
-    icon: "i-lucide-check",
-    danger: false,
-  });
-  if (!confirmed) return;
-  await decide({
-    action: () => rpc.admin.application.approve({ id: current.id, expectedVersion: current.version }),
-    done: "Approved",
-  });
+  approval.publicName = current.publicName;
+  approveProblem.value = null;
+  approving.value = true;
+}
+
+/** These keep the dialog open: the admin can change the name, or read why the account can't be an author. */
+const APPROVE_REFUSALS = ["PUBLIC_NAME_RESERVED", "PUBLIC_NAME_TAKEN", "PUBLIC_NAME_NOT_ALLOWED", "AUTHOR_REVOKED", "USER_SUSPENDED", "USER_NOT_VERIFIED"];
+
+async function sendApproval(event: FormSubmitEvent<v.InferOutput<typeof approveSchema>>) {
+  const current = request.value;
+  if (!current || busy.value) return;
+  busy.value = true;
+  approveProblem.value = null;
+  try {
+    request.value = await rpc.admin.application.approve({ id: current.id, expectedVersion: current.version, publicName: event.data.publicName });
+    approving.value = false;
+    toast.add({ title: "Approved" });
+  } catch (error) {
+    const code = rpcErrorCode(error);
+    if (APPROVE_REFUSALS.includes(code)) approveProblem.value = adminErrorMessage(code);
+    else {
+      approving.value = false;
+      await showFailure(error);
+    }
+  } finally {
+    busy.value = false;
+  }
 }
 
 async function sendRejection(event: FormSubmitEvent<v.InferOutput<typeof rejectSchema>>) {
@@ -242,10 +265,9 @@ onMounted(load);
           <UButton
             icon="i-lucide-check"
             label="Approve"
-            :loading="busy && !rejecting"
             :disabled="busy"
             data-testid="approve"
-            @click="approve"
+            @click="startApproval"
           />
           <UButton
             color="error"
@@ -258,6 +280,57 @@ onMounted(load);
         </div>
       </template>
     </template>
+
+    <UModal
+      v-model:open="approving"
+      title="Approve this request?"
+      description="They become an author and can publish courses. They get an email."
+    >
+      <template #body>
+        <UForm
+          :schema="approveSchema"
+          :state="approval"
+          class="space-y-4"
+          @submit="sendApproval"
+        >
+          <UFormField
+            label="Public name"
+            name="publicName"
+            help="Learners see it. It starts as the name they asked for."
+          >
+            <UInput
+              v-model="approval.publicName"
+              :maxlength="PUBLIC_NAME_MAX"
+              autocomplete="off"
+              class="w-full"
+            />
+          </UFormField>
+          <UAlert
+            v-if="approveProblem"
+            color="error"
+            variant="subtle"
+            :title="approveProblem"
+            role="alert"
+            data-testid="approve-problem"
+          />
+          <div class="flex justify-end gap-2">
+            <UButton
+              color="neutral"
+              variant="outline"
+              label="Cancel"
+              :disabled="busy"
+              @click="approving = false"
+            />
+            <UButton
+              type="submit"
+              label="Approve"
+              :loading="busy"
+              data-testid="approve-confirm"
+            />
+          </div>
+        </UForm>
+      </template>
+    </UModal>
 
     <UModal
       v-model:open="rejecting"

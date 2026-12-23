@@ -254,6 +254,8 @@ export function defineAdminActionTests(getDb: () => Db) {
       expect(await idsOf({ status: "unpublished" })).toEqual([]);
       expect(await idsOf({ ownerId: admin.userId })).toEqual([]);
       expect(await idsOf({ ownerId: TEST_AUTHOR_ID, page: 2 })).toEqual([]);
+      expect(await idsOf({ courseId: down.courseId })).toEqual([down.courseId]);
+      expect(await idsOf({ courseId: draft.courseId })).toEqual([]);
     });
 
     it("the author sees the reason and edits on, but can't publish until it is restored, by the service or by the SQL itself", async () => {

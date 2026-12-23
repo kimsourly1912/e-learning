@@ -1,6 +1,7 @@
 import type { MeSummaryInput, MeSummaryView } from "#shared/contracts/me";
 import type { Actor } from "#server/auth/actor";
 import { getApplicationStanding } from "#server/features/authors";
+import { listOwnedCourseIds } from "#server/features/courses";
 import { getCertificateStates, getExamStatuses } from "#server/features/exams";
 import { findMyAvatar } from "#server/features/profiles";
 import { getMyCourseSummary, isExamUnlocked } from "#server/features/progress";
@@ -27,11 +28,12 @@ export async function getMeSummary(options: GetMeSummaryOptions): Promise<MeSumm
   if (actor.kind !== "user") return { signedIn: false };
   const { userId } = actor;
   const { courseIds } = input;
-  const [profile, learning, application] = await Promise.all([
+  const [profile, learning, application, ownedCourseIds] = await Promise.all([
     findMyAvatar({ db, userId }),
     getMyCourseSummary({ db, actor, courseIds, now }),
     // Two queries, on every page load: only when the header could offer or show a request.
     applicationsOpen && actor.canApplyAsAuthor ? getApplicationStanding({ db, userId, now }) : NO_APPLICATION,
+    listOwnedCourseIds({ db, ownerId: userId, ids: courseIds }),
   ]);
   const withExam = learning.courses.filter((item) => item.examEnabled);
   const withoutExam = learning.courses.filter((item) => !item.examEnabled);
@@ -46,5 +48,5 @@ export async function getMeSummary(options: GetMeSummaryOptions): Promise<MeSumm
     }),
   ]);
   const { isAuthor, isAdmin } = actor;
-  return toMeSummary({ isAuthor, isAdmin, applicationsOpen, application, profile, learning, examStatuses, certificateStates, courseIds });
+  return toMeSummary({ isAuthor, isAdmin, applicationsOpen, application, profile, learning, examStatuses, certificateStates, courseIds, ownedCourseIds });
 }

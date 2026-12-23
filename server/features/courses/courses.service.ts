@@ -28,6 +28,7 @@ import {
 } from "./courses.errors";
 import { toCourseListItem, toCourseSummaryView, toCourseView } from "./courses.mappers";
 import {
+  listOwnedCourseIdRows,
   deleteDraftCourseStatement,
   findCourse,
   insertCourseStatement,
@@ -53,6 +54,11 @@ export async function listCourses(options: { db: Db; actorId: string }) {
   const rows = await listCourseRows({ db, ownerId: actorId });
   const withUpdate = new Set(await listCourseIdsWithUpdate({ db, ownerId: actorId }));
   return rows.map((row) => toCourseSummaryView({ row, hasUpdate: withUpdate.has(row.id) }));
+}
+
+/** Which of these courses the user owns, drafts included. */
+export async function listOwnedCourseIds(options: { db: Db; ownerId: string; ids: string[] }) {
+  return (await listOwnedCourseIdRows(options)).map((row) => row.id);
 }
 
 /** How many courses each of these users owns, drafts included (the admin's account pages, M28). Who owns none is missing. */

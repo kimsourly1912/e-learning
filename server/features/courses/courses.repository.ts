@@ -35,6 +35,13 @@ export function findCourse(options: { db: Db; id: string; ownerId: string }) {
   return db.select().from(courses).where(and(eq(courses.id, id), eq(courses.ownerId, ownerId))).get();
 }
 
+/** Which of these courses the user owns. */
+export async function listOwnedCourseIdRows(options: { db: Db; ownerId: string; ids: string[] }) {
+  const { db, ownerId, ids } = options;
+  if (ids.length === 0) return [];
+  return db.select({ id: courses.id }).from(courses).where(and(eq(courses.ownerId, ownerId), inArray(courses.id, ids))).all();
+}
+
 /**
  * The course a stored file belongs to, whoever owns it (the /files route, M27). Who may read the file is the route's
  * decision (fileAccess); this only says whose course it is and its status for learners.

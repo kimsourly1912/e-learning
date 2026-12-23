@@ -19,7 +19,8 @@ the name on certificates learners already hold.
   frees it.
 - Reserved words are refused, beside the nickname word lists: angder and administrator anywhere in the key; official, admin,
   support, staff, team, moderator and claude only as a whole word, or when the whole key is that word ("A.D.M.I.N").
-  Hyphens and apostrophes don't end a word, so "Jean-Claude Sok" passes; "Badminton Dara" and "Steam Lessons" do too.
+  A hyphen also ends a word, so "The-Admin" and "Claude-Team" are refused, except for claude, a real first name: "Jean-Claude
+  Sok" passes. An apostrophe never ends one. "Badminton Dara" and "Steam Lessons" pass.
 - A name changes at most once every 30 days, decided in the update's SQL. The first change after the approval is free, and a
   change of the bio alone doesn't count. Each change writes `author.publicName.change`, with no names in it.
 - The admin may approve a request with another name, for one that was taken meanwhile. `admin.author.lookup` says who an
@@ -57,7 +58,7 @@ the metadata out.
 
 ## Consequences
 
-- Words joined by a hyphen pass: "The-Admin" and "Claude-Team" are one word each. A report of the course covers them.
+- "The-Claude" passes, for the same reason "Jean-Claude" does. A report of the course covers it.
 - **Known limit:** migration 0025 fills the keys in SQL, which has no NFKC, lower-cases ASCII only and keeps non-ASCII
   punctuation such as "។". An older name's key can differ from the code's until its next change, so a look-alike of it could
   pass. Staging has one profile and production none.

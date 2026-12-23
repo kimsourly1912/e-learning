@@ -11,6 +11,8 @@ const tabs = computed(() => [
   { label: "Courses", to: "/admin/courses", testId: "admin-tab-courses", active: route.path === "/admin/courses" },
   { label: "Reports", to: "/admin/reports", testId: "admin-tab-reports", active: route.path === "/admin/reports" },
   { label: "Categories", to: "/admin/categories", testId: "admin-tab-categories", active: route.path === "/admin/categories" },
+  { label: "Certificates", to: "/admin/certificates", testId: "admin-tab-certificates", active: route.path === "/admin/certificates" },
+  { label: "Audit log", to: "/admin/audit", testId: "admin-tab-audit", active: route.path === "/admin/audit" },
 ]);
 </script>
 

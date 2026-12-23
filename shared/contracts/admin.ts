@@ -153,6 +153,8 @@ export const adminCourseListInputSchema = v.strictObject({
   status: v.optional(v.picklist(["published", "unpublished"])),
   takenDown: v.optional(v.boolean()),
   ownerId: v.optional(userIdSchema),
+  /** One course, for a link from the audit log. */
+  courseId: v.optional(idSchema),
 });
 
 export const adminCourseItemSchema = v.object({

@@ -93,7 +93,7 @@ async function send(event: FormSubmitEvent<v.InferOutput<typeof schema>>) {
     if (code === "UNAUTHENTICATED") return await signIn();
     notice.value = authorsErrorMessage(code);
     // The account or the switch changed since the form showed: show what is true now.
-    if (["APPLICATIONS_CLOSED", "EMAIL_NOT_VERIFIED", "APPLICATION_PENDING", "APPLICATION_WAIT", "ALREADY_AUTHOR", "FORBIDDEN"].includes(code)) await load();
+    if (["APPLICATIONS_CLOSED", "EMAIL_NOT_VERIFIED", "APPLICATION_PENDING", "APPLICATION_WAIT", "ALREADY_AUTHOR", "USER_SUSPENDED", "FORBIDDEN"].includes(code)) await load();
   } finally {
     busy.value = false;
   }

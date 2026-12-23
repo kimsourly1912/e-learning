@@ -3,6 +3,7 @@ import type { FormSubmitEvent } from "@nuxt/ui";
 import * as v from "valibot";
 import type { CertificateVerifyView } from "#shared/contracts/certificate";
 import { certificateNameSchema } from "#shared/profiles";
+import { REAUTH_QUERY } from "~/features/auth";
 import { rpcCurrentVersion, rpcErrorCode, rpcRequestId, useRpc } from "~/utils/rpc";
 import { certificateIdFromInput, verifyPath } from "~/features/certificates/utils/certificate-link";
 import { formatIssuedOn } from "~/features/certificates/utils/format";
@@ -17,6 +18,10 @@ import { certificateErrorMessage } from "~/features/certificates/utils/messages"
 
 const rpc = useRpc();
 const toast = useToast();
+const route = useRoute();
+const signInAgain = ref(false);
+// Signing in again while signed in: without `reauth` the sign-in page sends the admin straight on.
+const signInTarget = computed(() => ({ path: "/sign-in", query: { returnTo: route.fullPath, ...REAUTH_QUERY } }));
 const LOOKUP_PAUSE_MS = 400;
 
 const schema = v.object({
@@ -69,6 +74,7 @@ async function fix(event: FormSubmitEvent<v.InferOutput<typeof schema>>) {
   if (!id || lookupState.value === "missing") return;
   saving.value = true;
   error.value = null;
+  signInAgain.value = false;
   try {
     const result = await rpc.admin.certificate.fixName({ certificateId: id, expectedVersion: version.value, fullName: event.data.fullName });
     version.value = result.version;
@@ -78,6 +84,7 @@ async function fix(event: FormSubmitEvent<v.InferOutput<typeof schema>>) {
   } catch (caught) {
     const code = rpcErrorCode(caught);
     error.value = certificateErrorMessage(code);
+    signInAgain.value = code === "REAUTH_REQUIRED";
     if (code === "UNKNOWN" || code === "INTERNAL") {
       const requestId = rpcRequestId(caught);
       if (requestId) error.value += ` (reference ${requestId})`;
@@ -177,6 +184,16 @@ async function fix(event: FormSubmitEvent<v.InferOutput<typeof schema>>) {
     >
       {{ error }}
     </p>
+
+    <UButton
+      v-if="signInAgain"
+      :to="signInTarget"
+      color="neutral"
+      variant="outline"
+      label="Sign in again"
+      data-testid="fix-sign-in"
+      class="mr-2"
+    />
 
     <UButton
       type="submit"

@@ -39,20 +39,34 @@ export function publicNameKey(publicName: string) {
 
 /** Words that would make an author look like the site itself (decision 0078). These are refused anywhere in the key. */
 const RESERVED_ANYWHERE = ["angder", "administrator"];
-/** These only as a whole word or the whole name: "Badminton", "Steam" and "Jean-Claude" hold them by chance. */
-const RESERVED_WORDS = ["official", "admin", "support", "staff", "team", "moderator", "claude"];
+/** These only as a whole word or the whole name: "Badminton" and "Steam" hold them by chance. */
+const RESERVED_WORDS = ["official", "admin", "support", "staff", "team", "moderator"];
+/** Also a whole word, but a real first name too: a hyphen doesn't end it, so "Jean-Claude Sok" passes. */
+const RESERVED_FIRST_NAME = "claude";
 
-/** The name's words, each as a key. Hyphens and apostrophes join a word; anything else but letters, numbers and marks ends it. */
-function publicNameWords(publicName: string) {
-  return publicName.normalize("NFKC").split(/[^\p{L}\p{N}\p{M}\-\u2010'\u2018\u2019]+/u).map(publicNameKey);
+/** Splits where a word ends: anything but letters, numbers, marks, hyphens and apostrophes, which join a word. */
+const JOINED_WORD_END = /[^\p{L}\p{N}\p{M}\-\u2010'\u2018\u2019]+/u;
+/** The same, but a hyphen ends a word too. */
+const HYPHENATED_WORD_END = /[^\p{L}\p{N}\p{M}'\u2018\u2019]+/u;
+
+/** The name's words, each as a key, split at `end`. */
+function publicNameWords(end: RegExp) {
+  return (publicName: string) => publicName.normalize("NFKC").split(end).map(publicNameKey);
 }
+const joinedWords = publicNameWords(JOINED_WORD_END);
+const hyphenatedWords = publicNameWords(HYPHENATED_WORD_END);
 
 /** Why this name can't be anyone's public name, or null. Whether another author holds it is the database's to say. */
 export function publicNameProblem(publicName: string): "reserved" | "not_allowed" | null {
   const key = publicNameKey(publicName);
-  // The key too: "A.D.M.I.N" is five words.
-  const words = [key, ...publicNameWords(publicName)];
-  if (RESERVED_ANYWHERE.some((word) => key.includes(word)) || RESERVED_WORDS.some((word) => words.includes(word))) return "reserved";
+  // The key too: "A.D.M.I.N" is five words. Both splits: joined catches "Ad-min", hyphenated catches "The-Admin".
+  const joined = [key, ...joinedWords(publicName)];
+  const words = [...joined, ...hyphenatedWords(publicName)];
+  if (
+    RESERVED_ANYWHERE.some((word) => key.includes(word)) ||
+    RESERVED_WORDS.some((word) => words.includes(word)) ||
+    joined.includes(RESERVED_FIRST_NAME)
+  ) return "reserved";
   return key === "" || isPublicNameBanned(publicName) ? "not_allowed" : null;
 }
 

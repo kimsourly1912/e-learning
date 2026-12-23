@@ -24,6 +24,7 @@ const signedIn = (courses: ReturnType<typeof progress>[] = []) => ({
   points: { totalPoints: 30, currentStreak: 2 },
   continueLearning: null,
   courses,
+  ownedCourseIds: [] as string[],
 });
 
 beforeEach(() => {
@@ -32,6 +33,16 @@ beforeEach(() => {
 });
 
 describe("requestMeSummary", () => {
+  it("says who owns an asked course, and nothing before an answer covered it", async () => {
+    rpc.me.summary.mockResolvedValue({ ...signedIn(), ownedCourseIds: ["mine"] });
+    const { ownsCourse } = useMeSummary();
+    expect(ownsCourse("other")).toBeUndefined();
+    await requestMeSummary({ courseIds: ["mine", "other"] });
+    expect(ownsCourse("mine")).toBe(true);
+    expect(ownsCourse("other")).toBe(false);
+    expect(ownsCourse("never-asked")).toBeUndefined();
+  });
+
   it("joins the header's and the page's asks of one tick into one call", async () => {
     rpc.me.summary.mockResolvedValue(signedIn([progress("a")]));
     const { me, pending, progressOf } = useMeSummary();

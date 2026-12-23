@@ -74,6 +74,8 @@ export const meSummaryViewSchema = v.variant("signedIn", [
     continueLearning: v.nullable(meContinueSchema),
     /** The asked-for courses this learner started and may study, in the order asked. Others are left out. */
     courses: v.array(meCourseProgressSchema),
+    /** The asked-for courses the caller owns. A hint for what to offer (no "Report this course"): the server checks each call. */
+    ownedCourseIds: v.array(v.string()),
   }),
 ]);
 

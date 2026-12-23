@@ -38,7 +38,9 @@ const status = computed(() => {
 });
 const takenDown = computed(() => (route.query.takenDown === "yes" ? true : route.query.takenDown === "no" ? false : undefined));
 const ownerId = computed(() => queryText(route.query.ownerId) || undefined);
-const filtered = computed(() => !!search.value || !!status.value || takenDown.value !== undefined || !!ownerId.value);
+// A link from the audit log. The server takes only a row id; anything else shows the whole list.
+const courseId = computed(() => (/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(queryText(route.query.courseId)) ? queryText(route.query.courseId) : undefined));
+const filtered = computed(() => !!search.value || !!status.value || takenDown.value !== undefined || !!ownerId.value || !!courseId.value);
 
 const text = ref(search.value);
 watch(search, (value) => {
@@ -69,6 +71,7 @@ const input = computed<AdminCourseListInput>(() => ({
   status: status.value,
   takenDown: takenDown.value,
   ownerId: ownerId.value,
+  courseId: courseId.value,
 }));
 
 let asked = 0;
@@ -91,7 +94,7 @@ async function load() {
   }
 }
 
-watch(() => [page.value, search.value, status.value, takenDown.value, ownerId.value].join("\n"), () => {
+watch(() => [page.value, search.value, status.value, takenDown.value, ownerId.value, courseId.value].join("\n"), () => {
   if (route.path === "/admin/courses") void load();
 });
 onMounted(load);
@@ -176,6 +179,17 @@ const ownerName = computed(() => data.value?.courses[0]?.ownerName ?? "one accou
         class="font-medium underline"
       >Show every owner</NuxtLink>
     </p>
+    <p
+      v-if="courseId"
+      class="mb-3 text-sm"
+      data-testid="course-filter"
+    >
+      One course.
+      <NuxtLink
+        :to="{ path: '/admin/courses', query: { ...route.query, courseId: undefined, page: undefined } }"
+        class="font-medium underline"
+      >Show every course</NuxtLink>
+    </p>
     <UAlert
       v-if="problem"
       class="mb-3"
@@ -207,6 +221,7 @@ const ownerName = computed(() => data.value?.courses[0]?.ownerName ?? "one accou
     >
       <table
         class="w-full text-left text-sm"
+        aria-label="Courses"
         data-testid="course-table"
       >
         <thead class="border-b border-default bg-muted text-2xs font-medium uppercase tracking-label text-muted">
@@ -257,7 +272,16 @@ const ownerName = computed(() => data.value?.courses[0]?.ownerName ?? "one accou
             <td class="px-4 py-3 text-right tabular-nums">
               {{ course.learners }}
             </td>
-            <td class="px-4 py-3 text-right">
+            <td class="px-4 py-3 text-right whitespace-nowrap">
+              <UButton
+                class="mr-1"
+                size="sm"
+                color="neutral"
+                variant="ghost"
+                label="History"
+                :to="{ path: '/admin/audit', query: { targetId: course.id } }"
+                data-testid="course-history"
+              />
               <UButton
                 size="sm"
                 :color="course.takenDown ? 'neutral' : 'error'"

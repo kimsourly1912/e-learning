@@ -221,6 +221,9 @@ describe("getMeSummary", () => {
   it("shows an author nothing of their own course: a preview is no progress", async () => {
     const course = await buildLearnerCourse({ db, key: "intro" });
     await openLesson({ files: createMemoryFileStore().store, db, actor: AUTHOR, courseId: course.courseId, lessonId: course.videoId, now: T0 });
-    expect(await signedIn({ actor: AUTHOR, courseIds: [course.courseId] })).toMatchObject({ isAuthor: true, points: { totalPoints: 0, currentStreak: 0 }, continueLearning: null, courses: [] });
+    expect(await signedIn({ actor: AUTHOR, courseIds: [course.courseId] })).toMatchObject({ isAuthor: true, points: { totalPoints: 0, currentStreak: 0 }, continueLearning: null, courses: [], ownedCourseIds: [course.courseId] });
+    // Someone else's ask for the same course: not theirs.
+    const learner = await newLearner({ db, id: "learner-1" });
+    expect(await signedIn({ actor: learner, courseIds: [course.courseId] })).toMatchObject({ ownedCourseIds: [] });
   });
 });

@@ -160,3 +160,28 @@ describe("FixCertificateName", () => {
     expect(wrapper.get("[data-testid=fix-submit]").attributes("disabled")).toBeDefined();
   });
 });
+
+describe("FixCertificateName, an old sign-in", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    rpc.certificate.verify.mockResolvedValue({ status: "valid", fullName: "Sok Dra", courseTitle: "SQL basics", issuedAt: NEW_YEAR_IN_CAMBODIA, courseId: null });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.clearAllMocks();
+  });
+
+  it("asks to sign in again on REAUTH_REQUIRED, and comes back here", async () => {
+    rpc.admin.certificate.fixName.mockRejectedValue(new ORPCError("REAUTH_REQUIRED", { status: 403 }));
+    const wrapper = await mountSuspended(FixCertificateName);
+    await wrapper.get("[data-testid=fix-link]").setValue(ID);
+    await wrapper.get("[data-testid=fix-name]").setValue("Sok Dara");
+    await vi.advanceTimersByTimeAsync(500);
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(wrapper.get("[data-testid=fix-error]").text()).toContain("Sign in again to do this.");
+    const href = wrapper.get("[data-testid=fix-sign-in]").attributes("href");
+    expect(href).toContain("/sign-in?");
+    expect(href).toContain("reauth=");
+  });
+});

@@ -7,8 +7,8 @@ import { useAuthorErrors } from "~/features/authoring/composables/useAuthorError
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 import { useConfirmDiscard } from "~/utils/author-leave";
 
-// The author area's home: the author's own courses. Wide screen: courses on the left; the new-course form, a link to
-// stats and the certificate name fix on the right. Narrow screen: one column led by the courses; "New course"
+// The author area's home: the author's own courses. Wide screen: courses on the left; the new-course form and a link
+// to stats on the right. Narrow screen: one column led by the courses; "New course"
 // opens the form in a dialog from the header, and the stats link gives way to the sub-bar's tabs.
 // The server allows only authors; this page only explains its answer.
 

@@ -17,6 +17,8 @@ interface MeState {
   summary: SignedInSummary | null;
   /** Progress by course id, for the courses asked so far that the learner started. */
   courses: Record<string, MeCourseProgress>;
+  /** For each course id an answer covered: does the user own it? */
+  owned?: Record<string, boolean>;
   /**
    * The nickname and avatar the learner saved on this page (settings), and how many saves so far. An answer to a call
    * sent before the last save keeps these, so it can't bring the old avatar back.
@@ -84,9 +86,11 @@ export async function requestMeSummary(options: { courseIds?: readonly string[] 
     for (const answer of answers) {
       if (answer.signedIn) for (const course of answer.courses) courses[course.courseId] = course;
     }
+    const ownedNow = new Set(answers.flatMap((answer) => (answer.signedIn ? answer.ownedCourseIds : [])));
+    const owned = { ...state.value.owned, ...Object.fromEntries(asked.map((id) => [id, ownedNow.has(id)])) };
     const { saved } = state.value;
     const summary = saved && saved.count !== savesAtSend ? { ...first, profile: saved.profile } : first;
-    state.value = { status: "ready", summary, courses, saved };
+    state.value = { status: "ready", summary, courses, owned, saved };
   } catch {
     if (epochAtSend !== epoch) return;
     state.value = { status: "failed", summary: null, courses: {}, saved: state.value.saved };
@@ -128,6 +132,8 @@ export function useMeSummary() {
     /** True from a sign-in or sign-out until the new answer: pending, and the author hint can't be trusted. */
     switching: computed(() => state.value.switching === true),
     progressOf: (courseId: string) => state.value.courses[courseId] ?? null,
+    /** Undefined until an answer covered the course: offer nothing that only a non-owner gets before that. */
+    ownsCourse: (courseId: string) => state.value.owned?.[courseId],
   };
 }
 

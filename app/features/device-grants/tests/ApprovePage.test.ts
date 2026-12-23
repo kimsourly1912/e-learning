@@ -294,7 +294,7 @@ describe("refusals", () => {
     { applicationsOpen: false, link: false },
   ])("tells a learner they need an author account (applications open: $applicationsOpen)", async ({ applicationsOpen, link }) => {
     rpc.deviceGrant.lookup.mockRejectedValue(refused("FORBIDDEN"));
-    rpc.me.summary.mockResolvedValue({ signedIn: true, isAuthor: false, isAdmin: false, applicationsOpen, applicationStatus: "none", courses: [], points: null, profile: null, continueLearning: null, reapplyAt: null });
+    rpc.me.summary.mockResolvedValue({ signedIn: true, isAuthor: false, isAdmin: false, applicationsOpen, applicationStatus: "none", courses: [], ownedCourseIds: [], points: null, profile: null, continueLearning: null, reapplyAt: null });
     const wrapper = await open();
     expect(wrapper.text()).toContain("You need an author account");
     expect(wrapper.find("[data-testid=approve-allow]").exists()).toBe(false);

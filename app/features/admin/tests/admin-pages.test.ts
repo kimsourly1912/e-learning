@@ -1,21 +1,20 @@
 import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { ORPCError } from "@orpc/client";
-import { flushPromises } from "@vue/test-utils";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { AdminApplicationView } from "#shared/contracts/admin";
+import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AdminApplicationView, AdminAuthorLookupView } from "#shared/contracts/admin";
 import ApplicationList from "~/features/admin/components/ApplicationList.vue";
 import ApplicationReview from "~/features/admin/components/ApplicationReview.vue";
 import CategoryAdmin from "~/features/admin/components/CategoryAdmin.vue";
 
 const rpc = vi.hoisted(() => ({
-  admin: { application: { list: vi.fn(), get: vi.fn(), approve: vi.fn(), reject: vi.fn() }, author: { grant: vi.fn() } },
+  admin: { application: { list: vi.fn(), get: vi.fn(), approve: vi.fn(), reject: vi.fn() }, author: { grant: vi.fn(), lookup: vi.fn() } },
   category: { list: vi.fn() },
   me: { summary: vi.fn() },
 }));
 vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));
 
-const confirm = vi.hoisted(() => vi.fn());
-vi.mock("~/utils/confirm", () => ({ useConfirm: () => confirm }));
+enableAutoUnmount(afterEach);
 
 const forbidden = () => new ORPCError("FORBIDDEN", { status: 403 });
 
@@ -45,6 +44,12 @@ async function open() {
 }
 
 const rejectForm = () => document.body.querySelector<HTMLFormElement>("form")!;
+const inBody = (testId: string) => document.body.querySelector<HTMLElement>(`[data-testid=${testId}]`);
+const nameBox = () => document.body.querySelector<HTMLInputElement>("form input")!;
+async function sendApproval() {
+  rejectForm().dispatchEvent(new Event("submit", { cancelable: true }));
+  await flushPromises();
+}
 async function typeReason(text: string) {
   const box = document.body.querySelector("textarea")!;
   box.value = text;
@@ -73,20 +78,34 @@ describe("ApplicationReview", () => {
     expect(wrapper.text()).toContain("javascript:alert(1)");
   });
 
-  it("approves only after the question, with the version it loaded", async () => {
-    confirm.mockResolvedValueOnce(false);
+  it("approves from the dialog, with the request's name in the field", async () => {
     const wrapper = await open();
     await wrapper.get("[data-testid=approve]").trigger("click");
     await flushPromises();
     expect(rpc.admin.application.approve).not.toHaveBeenCalled();
+    expect(nameBox().value).toBe(request.publicName);
 
-    confirm.mockResolvedValueOnce(true);
     rpc.admin.application.approve.mockResolvedValue({ ...request, status: "approved", version: 3 });
-    await wrapper.get("[data-testid=approve]").trigger("click");
-    await flushPromises();
-    expect(rpc.admin.application.approve).toHaveBeenCalledWith({ id: request.id, expectedVersion: 2 });
+    await sendApproval();
+    expect(rpc.admin.application.approve).toHaveBeenCalledWith({ id: request.id, expectedVersion: 2, publicName: request.publicName });
     expect(wrapper.get("[data-testid=request-status]").text()).toBe("Approved");
     expect(wrapper.find("[data-testid=approve]").exists()).toBe(false);
+  });
+
+  it.each([
+    ["PUBLIC_NAME_TAKEN", "Another author already uses this name"],
+    ["PUBLIC_NAME_RESERVED", "kept for the site"],
+    ["USER_SUSPENDED", "This account is suspended. Lift the suspension first."],
+    ["AUTHOR_REVOKED", "was revoked"],
+    ["USER_NOT_VERIFIED", "hasn't verified its email"],
+  ])("keeps the approval open and says why on %s", async (code, message) => {
+    rpc.admin.application.approve.mockRejectedValue(new ORPCError(code, { status: 409 }));
+    const wrapper = await open();
+    await wrapper.get("[data-testid=approve]").trigger("click");
+    await flushPromises();
+    await sendApproval();
+    expect(inBody("approve-problem")?.textContent).toContain(message);
+    expect(wrapper.get("[data-testid=request-status]").text()).toBe("Waiting");
   });
 
   it("rejects only with a reason", async () => {
@@ -109,12 +128,12 @@ describe("ApplicationReview", () => {
     ["APPLICATION_DECIDED", { status: "approved" as const }, "This request was already approved."],
     ["VERSION_CONFLICT", { version: 3 }, "This request changed while you were reading it."],
   ])("on a 409 %s says what happened and reads the request again", async (code, now, message) => {
-    confirm.mockResolvedValue(true);
     rpc.admin.application.approve.mockRejectedValue(new ORPCError(code, { status: 409 }));
     const wrapper = await open();
     rpc.admin.application.get.mockResolvedValue({ ...request, ...now });
     await wrapper.get("[data-testid=approve]").trigger("click");
     await flushPromises();
+    await sendApproval();
     expect(rpc.admin.application.get).toHaveBeenCalledTimes(2);
     expect(wrapper.get("[data-testid=review-problem]").text()).toContain(message);
   });
@@ -151,23 +170,66 @@ describe("ApplicationList", () => {
     expect(wrapper.find("form").exists()).toBe(false);
   });
 
-  it.each([
-    ["USER_NOT_FOUND", "No account has this email."],
-    ["USER_NOT_VERIFIED", "hasn't verified its email"],
-    ["ALREADY_AUTHOR", "already an author"],
-    ["AUTHOR_REVOKED", "was revoked"],
-    ["PUBLIC_NAME_NOT_ALLOWED", "isn't allowed"],
-  ])("explains %s when granting by email", async (code, message) => {
-    rpc.admin.application.list.mockResolvedValue(list);
-    rpc.admin.author.grant.mockRejectedValue(new ORPCError(code, { status: 409 }));
+  const person: AdminAuthorLookupView = { userId: "user-1", nickname: "Dara", emailVerified: true, authorStatus: "none", suspended: false, refusal: null };
+
+  async function submitGrant() {
     const wrapper = await mountList();
     const [email, publicName] = wrapper.findAll("form input");
     await email!.setValue("teacher@example.com");
     await publicName!.setValue("Teacher Dara");
     await wrapper.get("form").trigger("submit");
     await flushPromises();
+    return wrapper;
+  }
+  const grantButton = () => inBody("grant-confirm") as HTMLButtonElement;
+
+  it("shows who the email belongs to first, and grants only when confirmed", async () => {
+    rpc.admin.application.list.mockResolvedValue(list);
+    rpc.admin.author.lookup.mockResolvedValue(person);
+    rpc.admin.author.grant.mockResolvedValue({ publicName: "Teacher Dara", closedApplication: false });
+    await submitGrant();
+    expect(rpc.admin.author.lookup).toHaveBeenCalledWith({ email: "teacher@example.com" });
+    expect(inBody("grant-person")?.textContent).toContain("Dara");
+    expect(inBody("grant-person")?.textContent).toContain("Not an author");
+    expect(rpc.admin.author.grant).not.toHaveBeenCalled();
+    grantButton().click();
+    await flushPromises();
     expect(rpc.admin.author.grant).toHaveBeenCalledWith({ email: "teacher@example.com", publicName: "Teacher Dara" });
-    expect(wrapper.get("[data-testid=grant-problem]").text()).toContain(message);
+  });
+
+  it.each([
+    ["USER_NOT_VERIFIED", "hasn't verified its email"],
+    ["ALREADY_AUTHOR", "already an author"],
+    ["AUTHOR_REVOKED", "was revoked"],
+    ["USER_SUSPENDED", "This account is suspended. Lift the suspension first."],
+  ] as const)("shows the refusal %s and can't be confirmed", async (refusal, message) => {
+    rpc.admin.application.list.mockResolvedValue(list);
+    rpc.admin.author.lookup.mockResolvedValue({ ...person, refusal });
+    await submitGrant();
+    expect(inBody("grant-refusal")?.textContent).toContain(message);
+    expect(grantButton().disabled).toBe(true);
+  });
+
+  it("says when no account has the email", async () => {
+    rpc.admin.application.list.mockResolvedValue(list);
+    rpc.admin.author.lookup.mockRejectedValue(new ORPCError("USER_NOT_FOUND", { status: 404 }));
+    const wrapper = await submitGrant();
+    expect(wrapper.get("[data-testid=grant-problem]").text()).toContain("No account has this email.");
+    expect(inBody("grant-person")).toBeNull();
+  });
+
+  it.each([
+    ["PUBLIC_NAME_NOT_ALLOWED", "isn't allowed"],
+    ["PUBLIC_NAME_RESERVED", "This name uses a word kept for the site."],
+    ["PUBLIC_NAME_TAKEN", "Another author already uses this name, or one that looks the same."],
+  ])("explains %s from the grant", async (code, message) => {
+    rpc.admin.application.list.mockResolvedValue(list);
+    rpc.admin.author.lookup.mockResolvedValue(person);
+    rpc.admin.author.grant.mockRejectedValue(new ORPCError(code, { status: 409 }));
+    await submitGrant();
+    grantButton().click();
+    await flushPromises();
+    expect(inBody("grant-dialog-problem")?.textContent).toContain(message);
   });
 });
 
