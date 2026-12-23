@@ -10,6 +10,8 @@ interface SeedResult {
   accounts: { role: string; email: string }[];
   /** href: the course page, built by the server with courseHref (this script runs without the #shared alias). */
   courses: { id: string; title: string; href: string; created: boolean }[];
+  /** How to make one of the accounts the admin. */
+  adminStep: string;
 }
 
 async function seed(): Promise<SeedResult> {
@@ -25,7 +27,7 @@ async function seed(): Promise<SeedResult> {
 }
 
 try {
-  const { password, accounts, courses } = await seed();
+  const { password, accounts, courses, adminStep } = await seed();
   const lines = [
     "# Dev accounts",
     "",
@@ -35,13 +37,15 @@ try {
     "| --- | --- |",
     ...accounts.map((account) => `| ${account.role} | \`${account.email}\` |`),
     "",
+    `${adminStep}. An admin can't sign in with a password: when signed out, or after 24 hours for the admin's actions, run \`pnpm dev:seed\` again and repeat the step.`,
+    "",
     `Sign in: ${BASE}/sign-in. Author pages: ${BASE}/author. To open applications, set AUTHOR_APPLICATIONS_OPEN=true in .env.`,
     "",
   ];
   writeFileSync(FILE, lines.join("\n"));
   console.table(accounts);
   for (const course of courses) console.log(`${course.created ? "created" : "kept"}  ${BASE}${course.href}  ${course.title}`);
-  console.log(`Password: ${password}\nSaved to ${FILE}`);
+  console.log(`Password: ${password}\n${adminStep}\nSaved to ${FILE}`);
 } catch (error) {
   console.error((error as Error).message);
   process.exitCode = 1;

@@ -2,7 +2,7 @@ import type { BrowserContext, Page } from "@playwright/test";
 import { courseHref, playerLessonPath, publicLessonPath } from "#shared/utils/lesson-pages";
 import { expect, test } from "./fixtures";
 import { blockGoogleAds, withoutBlockedRequests } from "./ads-helpers";
-import { rpcAs, seedAuthor, seedLearner } from "./author-helpers";
+import { grantAdmin, rpcAs, seedAuthor, seedLearner } from "./author-helpers";
 
 // M8's "done when" on the built Worker: as a visitor you watch a video and see the prompt, sign up (or sign in), and
 // land back on the same lesson with your progress kept; a signed-in learner's video reports progress and completes
@@ -85,6 +85,7 @@ async function publishCourse(options: PublishCourseOptions): Promise<PublishedCo
   await page.waitForURL((url) => url.pathname === "/author");
   const rpc = rpcAs({ page, origin: HOST });
 
+  grantAdmin({ email });
   const category = await rpc.category.create({ name: `Learning ${suffix}`, slug: `learning-${suffix}` });
   const title = `Player course ${suffix}`;
   let course = await rpc.course.create({ title });

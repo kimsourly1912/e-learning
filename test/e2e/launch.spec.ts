@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { courseHref, examPath, playerLessonPath, publicLessonPath } from "#shared/utils/lesson-pages";
 import { expect, test } from "./fixtures";
-import { rpcAs, seedAuthor, seedLearner, verifyEmailLocally } from "./author-helpers";
+import { grantAdmin, rpcAs, seedAuthor, seedLearner, verifyEmailLocally } from "./author-helpers";
 import { blockGoogleAds, blockGoogleAdsByPage, withoutBlockedRequests } from "./ads-helpers";
 import { answerAll, collectProblems, HOST, signIn, withoutHandledConflicts } from "./exam-helpers";
 
@@ -66,6 +66,7 @@ async function publishLaunchCourse(options: PublishLaunchCourseOptions) {
   await page.waitForURL((url) => url.pathname === "/author");
   const rpc = rpcAs({ page, origin: HOST });
 
+  grantAdmin({ email });
   const category = await rpc.category.create({ name: `Launch ${suffix}`, slug: `launch-${suffix}` });
   const title = `Launch course ${suffix}`;
   let course = await rpc.course.create({ title });

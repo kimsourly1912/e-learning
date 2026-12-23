@@ -40,6 +40,8 @@ test("done when: pass the exam, download the PDF, scan its QR and land on a vali
   const suffix = `c${Date.now().toString(36)}`;
   const first = await publishExamCourse({ page, goto, suffix });
   // Another author publishes the second course: /sign-in opens for a visitor only (decision 0060).
+  // The first author is an admin by now, who can't sign in with a password again, so their session is kept for later.
+  const firstAuthorSession = await page.context().storageState();
   await page.context().clearCookies();
   const second = await publishExamCourse({ page, goto, suffix: `${suffix}b` });
   const password = "learner password long enough";
@@ -127,11 +129,9 @@ test("done when: pass the exam, download the PDF, scan its QR and land on a vali
   await expect(rpcAs({ page: learner, origin: HOST }).profile.update({ expectedVersion: profile.version, certificateName: "Sok Dara" })).rejects.toMatchObject({ code: "CERTIFICATE_NAME_LOCKED" });
 
   // The author fixes the typo from the learner's verify link.
-  const author = await browser.newContext();
+  const author = await browser.newContext({ storageState: firstAuthorSession });
   const authorPage = await author.newPage();
-  await authorPage.goto(`${HOST}/sign-in?returnTo=/author`);
-  await signIn({ page: authorPage, email: `exam-author-${suffix}@example.com`, password: "author password long enough" });
-  await authorPage.waitForURL((url) => url.pathname === "/author");
+  await authorPage.goto(`${HOST}/author`);
   await authorPage.getByTestId("fix-link").fill(`${HOST}/verify/${certificateId}`);
   await expect(authorPage.getByTestId("fix-current-name")).toHaveText("Sok Dra");
   await authorPage.getByTestId("fix-name").fill("Sok Dara");

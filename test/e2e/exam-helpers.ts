@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, HOST } from "./fixtures";
-import { rpcAs, seedAuthor } from "./author-helpers";
+import { grantAdmin, rpcAs, seedAuthor } from "./author-helpers";
 
 // Shared by the exam and certificate e2e specs: a published course with a final exam, and answering a try.
 
@@ -57,6 +57,7 @@ export async function publishExamCourse(options: PublishExamCourseOptions) {
   await page.waitForURL((url) => url.pathname === "/author");
   const rpc = rpcAs({ page, origin: HOST });
 
+  grantAdmin({ email });
   const category = await rpc.category.create({ name: `Exams ${suffix}`, slug: `exams-${suffix}` });
   const title = `Exam course ${suffix}`;
   let course = await rpc.course.create({ title });
@@ -104,6 +105,7 @@ export async function publishLessonsOnlyCourse(options: PublishLessonsOnlyCourse
   await page.waitForURL((url) => url.pathname === "/author");
   const rpc = rpcAs({ page, origin: HOST });
 
+  grantAdmin({ email });
   const category = await rpc.category.create({ name: `Lessons ${suffix}`, slug: `lessons-${suffix}` });
   const title = `Lessons course ${suffix}`;
   let course = await rpc.course.create({ title });

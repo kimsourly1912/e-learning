@@ -4,11 +4,12 @@ import { join, resolve } from "node:path";
 import type { Client } from "@libsql/client";
 import { beforeEach, describe, expect, it } from "vitest";
 import { wranglerCommand } from "#server/db/wrangler-command";
+import { session, user } from "#server/db/schema/auth";
 import { createTestDb } from "#server/testing/db";
 import { insertTestUser } from "#server/testing/users";
 import type { Db } from "#server/utils/db";
 import { newId } from "#server/utils/ids";
-import { adminGrantArgs, adminGrantOutcome, adminGrantSql, checkedEmail, checkedEnvironment } from "../../scripts/admin-grant-sql";
+import { adminGrantArgs, adminGrantOutcome, adminGrantSql, adminRevokeOutcome, adminRevokeSql, checkedEmail, checkedEnvironment } from "../../scripts/admin-grant-sql";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 let db: Db;
@@ -20,11 +21,16 @@ beforeEach(async () => {
   await insertTestUser({ db, id: "unverified" });
 });
 
-async function grant(email: string) {
+async function run(statements: string[]) {
   let rows: unknown[] = [];
-  for (const statement of adminGrantSql({ email, auditId: newId(), now: 1000 })) rows = (await client.execute(statement)).rows;
-  return adminGrantOutcome(rows as unknown as Parameters<typeof adminGrantOutcome>[0]);
+  for (const statement of statements) rows = (await client.execute(statement)).rows;
+  return rows as Parameters<typeof adminGrantOutcome>[0];
 }
+
+const grant = async (email: string) => adminGrantOutcome(await run(adminGrantSql({ email, auditId: newId(), now: 1000 })));
+const revoke = async (email: string) => adminRevokeOutcome(await run(adminRevokeSql({ email, auditId: newId(), now: 2000 })));
+
+const signInRow = (userId: string) => ({ id: newId(), userId, token: newId(), expiresAt: new Date(9e12), absoluteExpiresAt: new Date(9e12), createdAt: new Date(), updatedAt: new Date() });
 
 async function state() {
   const admins = (await client.execute("select id from user where is_admin = 1")).rows.map((row) => row.id);
@@ -34,12 +40,36 @@ async function state() {
 
 describe("pnpm admin:grant", () => {
   it("makes a verified account an admin, with one audit row that holds no email; a second run changes nothing", async () => {
-    expect(await grant("Verified@Example.com")).toEqual({ ok: true, message: "Done: this account is now an admin." });
+    expect(await grant("Verified@Example.com")).toEqual({ ok: true, message: "Done: this account is now an admin. It signs in with Google only." });
     const after = await state();
     expect(after.admins).toEqual(["verified"]);
     expect(after.audit).toEqual([{ action: "admin.grant", actor_id: null, target_type: "user", target_id: "verified", metadata_json: "{}" }]);
     expect(await grant("verified@example.com")).toMatchObject({ ok: true, message: expect.stringContaining("already an admin") });
     expect(await state()).toEqual(after);
+  });
+
+  it("--revoke takes the flag and that account's sessions, nobody else's, with an audit row; a second run changes nothing (M28)", async () => {
+    await insertTestUser({ db, id: "other", emailVerified: true });
+    for (const id of ["verified", "other"]) await grant(`${id}@example.com`);
+    await db.insert(session).values([signInRow("verified"), signInRow("verified"), signInRow("other")]);
+    expect(await revoke("Verified@example.com")).toMatchObject({ ok: true, message: expect.stringContaining("no longer an admin") });
+    const after = await state();
+    expect(after.admins).toEqual(["other"]);
+    expect(after.audit.at(-1)).toEqual({ action: "admin.revoke", actor_id: null, target_type: "user", target_id: "verified", metadata_json: "{}" });
+    expect((await db.select({ userId: session.userId }).from(session).all())).toEqual([{ userId: "other" }]);
+
+    // Not an admin: the sessions stay.
+    await db.insert(session).values(signInRow("verified"));
+    expect(await revoke("verified@example.com")).toMatchObject({ ok: true, message: expect.stringContaining("wasn't an admin") });
+    expect(await revoke("nobody@example.com")).toMatchObject({ ok: false });
+    expect(await db.$count(session)).toBe(2);
+    expect(await state()).toEqual(after);
+  });
+
+  it("refuses a suspended account, which couldn't sign in (M28)", async () => {
+    await db.update(user).set({ suspendedAt: new Date(), suspendedReason: "Spam", suspendedBy: "admin" });
+    expect(await grant("verified@example.com")).toMatchObject({ ok: false, message: expect.stringContaining("suspended") });
+    expect(await state()).toEqual({ admins: [], audit: [] });
   });
 
   it("changes nothing for an unknown or unverified email", async () => {
@@ -53,7 +83,7 @@ describe("pnpm admin:grant", () => {
       expect(() => checkedEmail(bad), String(bad)).toThrow("--email");
     }
     for (const bad of [undefined, "", "prod", "Production"]) expect(() => checkedEnvironment(bad)).toThrow("--env");
-    expect(checkedEnvironment("staging")).toBe("staging");
+    for (const name of ["local", "staging", "production"]) expect(checkedEnvironment(name)).toBe(name);
   });
 });
 
@@ -79,9 +109,9 @@ describe("the flags in the code", () => {
     expect(files.filter((file) => /is_author/.test(codeOf(file)))).toEqual([]);
   });
 
-  it("no server code but the dev seed writes is_admin", () => {
+  it("no server code writes is_admin, the dev seed included (M28)", () => {
     const writers = files.filter((file) => /\.set\(\{[^}]*isAdmin|\.values\(\{[^}]*isAdmin|set: \{[^}]*isAdmin|is_admin\s*=/.test(codeOf(file)));
-    expect(writers.map((file) => file.slice(ROOT.length + 1))).toEqual(["server/dev/seed.ts"]);
+    expect(writers.map((file) => file.slice(ROOT.length + 1))).toEqual([]);
   });
 });
 

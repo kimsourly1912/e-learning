@@ -3,7 +3,7 @@ import type { BrowserContext, Page } from "@playwright/test";
 import { playerLessonPath, publicLessonPath } from "#shared/utils/lesson-pages";
 import { expect, test } from "./fixtures";
 import { GOOGLE_AD_HOSTS, withoutBlockedRequests } from "./ads-helpers";
-import { rpcAs, seedAuthor, seedLearner } from "./author-helpers";
+import { grantAdmin, rpcAs, seedAuthor, seedLearner } from "./author-helpers";
 
 // M15 part B's "done when" on the built Worker, with the one visual editor (decision 0053): a lesson with a code block,
 // a diagram, a note and a video shows in Preview as learner, saves, and a learner sees the highlighted code, the
@@ -95,6 +95,7 @@ interface PublishOptions {
 
 async function publish(options: PublishOptions) {
   const { rpc, course, suffix } = options;
+  grantAdmin({ email: `md-author-${suffix}@example.com` });
   const category = await rpc.category.create({ name: `Markdown ${suffix}`, slug: `markdown-${suffix}` });
   let view = await rpc.course.get({ id: course.courseId });
   await rpc.course.update({

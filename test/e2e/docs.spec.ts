@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 import AxeBuilder from "@axe-core/playwright";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { parse as parseYaml } from "yaml";
-import { rpcAs, seedAuthor } from "./author-helpers";
+import { grantAdmin, rpcAs, seedAuthor } from "./author-helpers";
 import { signIn } from "./exam-helpers";
 import { expect, HOST, test, testClientIp } from "./fixtures";
 
@@ -202,6 +202,7 @@ test("the bash, JavaScript and Python examples run as copied", async ({ page, go
     expect(draft).toMatchObject({ courseId: imported.courseId, updateId: null });
 
     // Published: the same command without UPDATE_ID starts a private update, and with it writes into that update.
+    grantAdmin({ email });
     const category = await rpc.category.create({ name: `Docs ${suffix}`, slug: `docs-${suffix}` });
     let course = await rpc.course.get({ id: imported.courseId! });
     course = await rpc.course.update({ id: course.id, expectedVersion: course.version, title: course.title, summary: "", description: "", categoryId: category.id });

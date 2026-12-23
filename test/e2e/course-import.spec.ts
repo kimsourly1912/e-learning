@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, HOST, test } from "./fixtures";
-import { queryLocalDb, rpcAs, seedAuthor, seedLearner } from "./author-helpers";
+import { grantAdmin, queryLocalDb, rpcAs, seedAuthor, seedLearner } from "./author-helpers";
 import { signIn } from "./exam-helpers";
 import { brokenCourseZip, exampleCourseZip } from "./course-zip";
 
@@ -44,6 +44,7 @@ test("importing the example course opens a draft with 2 sections and 4 lessons, 
   await signInAsAuthor({ page, goto, suffix });
   const rpc = rpcAs({ page, origin: HOST });
   // The example names the category "Databases": a match is by name, case ignored. A name that already exists is fine.
+  grantAdmin({ email: `import-author-${suffix}@example.com` });
   await rpc.category.create({ name: "Databases", slug: `databases-${suffix}` }).catch(() => undefined);
 
   await chooseZip({ page, buffer: exampleCourseZip(), name: "intro-sql.zip" });
