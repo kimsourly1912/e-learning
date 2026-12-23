@@ -100,7 +100,7 @@ function manifest(options: { siteUrl: string; limits: CheckLimits }) {
 }
 
 /** Advice, not a check (decision 0076): these pictures never pass a browser, which makes the editor's ones small. */
-export const PICTURE_ADVICE = "Save pictures as WebP, at most 1,600 pixels wide, under 300 KB, and without location data (a phone photo holds the place it was taken): the site stores them as they are, and readers can download them.";
+export const PICTURE_ADVICE = "Save pictures as WebP, at most 1,600 pixels wide and under 300 KB: the site removes hidden data such as a photo's location but doesn't make them smaller, and readers can download them.";
 
 /** An example quiz question of every type, as course.json holds them. */
 export const EXAMPLE_QUIZ = [
