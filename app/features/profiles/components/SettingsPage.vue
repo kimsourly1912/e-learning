@@ -1,93 +1,21 @@
 <script setup lang="ts">
-import type { FormSubmitEvent } from "@nuxt/ui";
-import * as v from "valibot";
-import type { ProfileView } from "#shared/contracts/profile";
-import { NICKNAME_MAX, avatarIdSchema, nicknameSchema } from "#shared/profiles";
-import type { AvatarId } from "#shared/profiles";
+import { NICKNAME_MAX } from "#shared/profiles";
 import { DeleteAccount } from "~/features/accounts";
 import { authClient, setSignedIn } from "~/features/auth";
-import { showSavedProfile } from "~/features/me";
+import { useProfileForm } from "~/features/profiles/composables/useProfileForm";
 import AvatarPicker from "./AvatarPicker.vue";
-import { profileErrorMessage } from "~/features/profiles/utils/messages";
-import { rpcErrorCode, rpcRequestId, useRpc } from "~/utils/rpc";
 
-const toast = useToast();
 const session = authClient.useSession();
-
-const profile = ref<ProfileView | null>(null);
-// Same field schemas the server uses, for early messages only; the server decides.
-const profileSchema = v.object({ nickname: nicknameSchema, avatarId: avatarIdSchema, hideFromLeaderboard: v.boolean() });
-const state = reactive<{ nickname: string; avatarId: AvatarId; hideFromLeaderboard: boolean }>({
-  nickname: "",
-  avatarId: "owl",
-  hideFromLeaderboard: false,
-});
-const loading = ref(true);
-const saving = ref(false);
-const error = ref<string | null>(null);
+const { schema, profile, state, loading, saving, error, conflict, nextChange, load, save, loadLatest } = useProfileForm();
 // Resending the verification link needs Turnstile, which needs its own CSP. It lives on /verify-email (a full page
 // load), so this page keeps the strict CSP and moving here from any page stays client-side.
 const VERIFY_EMAIL_PATH = "/verify-email?returnTo=/settings";
-
-function fill(view: ProfileView) {
-  profile.value = view;
-  state.nickname = view.nickname;
-  state.avatarId = view.avatarId;
-  state.hideFromLeaderboard = view.hideFromLeaderboard;
-}
-
-async function load() {
-  loading.value = true;
-  try {
-    fill(await useRpc().profile.get());
-  } catch (caught) {
-    if (rpcErrorCode(caught) === "UNAUTHENTICATED") {
-      await navigateTo({ path: "/sign-in", query: { returnTo: "/settings" } });
-      return;
-    }
-    error.value = profileErrorMessage(rpcErrorCode(caught));
-  } finally {
-    loading.value = false;
-  }
-}
-
-async function save(event: FormSubmitEvent<v.InferOutput<typeof profileSchema>>) {
-  if (!profile.value) return;
-  saving.value = true;
-  error.value = null;
-  try {
-    const view = await useRpc().profile.update({
-      // The version this form loaded: if the profile changed since, the server answers 409.
-      expectedVersion: profile.value.version,
-      ...event.data,
-    });
-    fill(view);
-    // The header shows the new avatar and nickname without a reload.
-    showSavedProfile(view);
-    toast.add({ title: "Saved" });
-  } catch (caught) {
-    const code = rpcErrorCode(caught);
-    error.value = profileErrorMessage(code);
-    if (code === "UNKNOWN" || code === "INTERNAL") {
-      const requestId = rpcRequestId(caught);
-      if (requestId) error.value += ` (reference ${requestId})`;
-    }
-    if (code === "VERSION_CONFLICT") await load();
-  } finally {
-    saving.value = false;
-  }
-}
 
 async function signOut() {
   await authClient.signOut();
   setSignedIn(false);
   await navigateTo("/");
 }
-
-const nextChange = computed(() => {
-  const at = profile.value?.nextNicknameChangeAt;
-  return at ? new Date(at).toLocaleDateString() : null;
-});
 
 onMounted(load);
 </script>
@@ -170,7 +98,7 @@ onMounted(load);
 
     <UForm
       v-else-if="profile"
-      :schema="profileSchema"
+      :schema="schema"
       :state="state"
       class="mt-4 space-y-6 border border-default bg-default p-5"
       @submit="save"
@@ -192,7 +120,11 @@ onMounted(load);
         label="Avatar"
         name="avatarId"
       >
-        <AvatarPicker v-model="state.avatarId" />
+        <!-- UForm turns its Nuxt UI fields off while a save runs; these radios need to be told. -->
+        <AvatarPicker
+          v-model="state.avatarId"
+          :disabled="saving"
+        />
       </UFormField>
 
       <UFormField name="hideFromLeaderboard">
@@ -203,10 +135,32 @@ onMounted(load);
         />
       </UFormField>
 
+      <div
+        v-if="conflict"
+        class="space-y-2"
+        role="alert"
+        data-testid="version-conflict"
+      >
+        <UAlert
+          color="warning"
+          variant="subtle"
+          title="Your profile changed elsewhere"
+          description="Your choices are still in the form. Save to keep them in place of the newer ones, or load the latest version."
+        />
+        <UButton
+          color="warning"
+          variant="outline"
+          label="Load the latest version"
+          :disabled="saving"
+          @click="loadLatest"
+        />
+      </div>
+
       <UAlert
         v-if="error"
         color="error"
         variant="subtle"
+        role="alert"
         :title="error"
       />
 
