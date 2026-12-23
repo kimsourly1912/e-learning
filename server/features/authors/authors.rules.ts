@@ -1,10 +1,8 @@
 import type { ApplicationState } from "#shared/authors";
+import type { MyApplication } from "#shared/contracts/author";
 import { isPublicNameBanned } from "#server/features/profiles";
-import type { authorApplications } from "#server/db/schema/authors";
 
 // Pure author rules, tested without a database (M27, decision 0067).
-
-export type ApplicationRow = typeof authorApplications.$inferSelect;
 
 /** After a rejection a learner waits 30 days, counted from the decision. After a withdrawal there is no wait. */
 export const REAPPLY_WAIT_MS = 30 * 24 * 60 * 60 * 1000;
@@ -24,7 +22,7 @@ export function reapplyAt(options: ReapplyOptions) {
 }
 
 /** What the header shows for the caller's newest request. A withdrawn or approved one counts as none. */
-export function applicationState(status: ApplicationRow["status"] | null): ApplicationState {
+export function applicationState(status: MyApplication["status"] | null): ApplicationState {
   return status === "pending" || status === "rejected" ? status : "none";
 }
 

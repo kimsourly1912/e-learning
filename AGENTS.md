@@ -24,12 +24,12 @@ Versions are in `package.json`. TypeScript 6.0 (strict), Node >= 24.15, pnpm 12.
 - Functions only, no classes. Check: `pnpm lint` (`no-restricted-syntax`).
 - More than one input: one options interface, destructured in the body. Check: `pnpm lint` (`no-restricted-syntax`,
   function declarations; arrows are review).
-- One-way chain: procedure -> service -> repository -> schema. Check: `test/unit/architecture.test.ts` (schema imports); else review.
-- Every learner query is scoped by the session userId. Check: review.
-- Every edit sends its version (`expectedVersion`); stale gets 409. Check: review.
+- One-way chain: procedure -> service -> repository -> schema. Check: `test/unit/architecture.test.ts`.
+- Every learner query is scoped by the session userId. Check: `test/unit/architecture.test.ts` (`userId` in repositories); else review.
+- Every edit sends its version (`expectedVersion`); stale gets 409. Check: `test/unit/contracts.test.ts` (inputs); else the feature's tests.
 - Writes for one use case run in one db.batch. Check: review.
 - Check library APIs against the installed version's docs, not memory. Check: review.
-- App and server imports use `~/` (app only), `#server`, `#shared` and `./`. Never `../`. Check: `pnpm lint` (`no-restricted-imports`).
+- App and server imports use `~/` (app only), `#server`, `#shared` and `./`. Never `../`. Check: `pnpm lint` (`no-restricted-imports`, `no-restricted-syntax`).
 - Type-only imports go on their own `import type` line. Check: `pnpm lint` (`import/consistent-type-specifier-style`, and a type-only
   statement); else review.
 

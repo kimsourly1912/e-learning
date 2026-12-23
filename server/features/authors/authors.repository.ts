@@ -4,6 +4,8 @@ import type { Db } from "#server/utils/db";
 
 // Reads run; writes return statements for the service's one batch.
 
+export type ApplicationRow = typeof authorApplications.$inferSelect;
+
 export interface UserOptions {
   db: Db;
   userId: string;

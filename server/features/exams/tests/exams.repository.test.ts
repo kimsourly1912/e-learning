@@ -1,7 +1,7 @@
 import type { Client } from "@libsql/client";
 import { beforeEach, describe, expect, it } from "vitest";
 import { courseExamOnCondition } from "#server/features/courses";
-import { closeTryStatement, saveAnswerStatement } from "#server/features/exams/exams.repository";
+import { closeTryStatement, listTryQuestionsForLearner, saveAnswerStatement } from "#server/features/exams/exams.repository";
 import { GRACE_MS } from "#server/features/exams/exams.rules";
 import { createTestDb } from "#server/testing/db";
 import { isBatchGuardError, runBatch } from "#server/utils/batch";
@@ -68,6 +68,13 @@ describe("saveAnswerStatement", () => {
   it("changes nothing at a position the try doesn't have, or in another try", async () => {
     expect(await save({ position: 2 })).toBe(0);
     expect(await save({ tryId: "t2" })).toBe(0);
+  });
+});
+
+describe("listTryQuestionsForLearner", () => {
+  it("reads the learner's own try, and nothing of another learner's", async () => {
+    expect(await listTryQuestionsForLearner({ db, userId: "u1", tryId: "t1" })).toHaveLength(1);
+    expect(await listTryQuestionsForLearner({ db, userId: "u2", tryId: "t1" })).toEqual([]);
   });
 });
 

@@ -18,7 +18,12 @@ export const ADMIN_COURSE_REPORTS_PER_PAGE = 50;
 export const ADMIN_AUDIT_PER_PAGE = 50;
 export const ADMIN_SEARCH_MAX = 100;
 
+/** The longest address mail can be sent to (RFC 5321). */
+const ADMIN_EMAIL_MAX = 254;
+
 const versionSchema = v.pipe(v.number(), v.integer(), v.minValue(1));
+
+const adminEmailSchema = v.pipe(emailSchema, v.maxLength(ADMIN_EMAIL_MAX, `An email address has at most ${ADMIN_EMAIL_MAX} characters`));
 
 /** From 1. A page past the end is empty. */
 const pageSchema = v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(10_000)), 1);
@@ -68,7 +73,7 @@ export const adminApproveInputSchema = v.strictObject({
 });
 export const adminRejectInputSchema = v.strictObject({ ...decideEntries, reason: decisionReasonSchema });
 
-export const adminAuthorLookupInputSchema = v.strictObject({ email: emailSchema });
+export const adminAuthorLookupInputSchema = v.strictObject({ email: adminEmailSchema });
 
 export const adminAuthorLookupViewSchema = v.object({
   userId: v.string(),
@@ -82,7 +87,7 @@ export const adminAuthorLookupViewSchema = v.object({
 });
 
 export const adminGrantAuthorInputSchema = v.strictObject({
-  email: emailSchema,
+  email: adminEmailSchema,
   /** The name learners see. The author can change it. */
   publicName: publicNameSchema,
 });

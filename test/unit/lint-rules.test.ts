@@ -62,6 +62,41 @@ describe("code rules as lint", { timeout: 60_000 }, () => {
     }
   });
 
+  // no-restricted-imports doesn't look at these.
+  const HIDDEN_PARENT_IMPORTS = [
+    'export const a = await import("../a");',
+    "export const a = await import(`../a`);",
+    'export type A = import("../a").A;',
+    'export type A = typeof import("../../a");',
+    'vi.mock("../a");',
+    'vi.mock("./b/../../a", () => ({}));',
+    'vi.doMock("../a");',
+    'export const a = await vi.importActual("../a");',
+    'export const a = await vi.importActual<typeof import("./a")>("../a");',
+  ];
+
+  it.each(["app/utils/x.ts", "app/x.vue", "app/pages/x.vue", "server/utils/x.ts", "server/features/courses/tests/x.test.ts", "shared/x.ts"])(
+    "refuses a ../ path in import(), an import type and vi.mock in %s",
+    async (file) => {
+      const wrap = (source: string) => (file.endsWith(".vue") ? vue(source.replace(/^export /, "")) : source);
+      for (const source of HIDDEN_PARENT_IMPORTS) {
+        expect((await errorsOf({ file, source: wrap(source) })).join("\n"), source).toMatch(/^no-restricted-syntax: No \.\.\/ imports.*AGENTS\.md/s);
+      }
+      const allowed = [
+        'export const a = await import("./a");',
+        'export type A = import("#shared/a").A;',
+        'vi.mock("./a", () => ({ path: "../a" }));',
+        'export const a = "../a";',
+        'export const a = await import("./a..b");',
+      ];
+      for (const source of allowed) expect(await errorsOf({ file, source: wrap(source) }), source).toEqual([]);
+    },
+  );
+
+  it.each(["scripts/x.ts", "test/unit/x.test.ts"])("allows them in %s", async (file) => {
+    for (const source of HIDDEN_PARENT_IMPORTS) expect(await errorsOf({ file, source }), source).toEqual([]);
+  });
+
   it("has the autofix for an inline type import", async () => {
     const fixing = new ESLint({ cwd: ROOT, fix: true });
     const [result] = await fixing.lintText("import { type A, b } from \"./x\";\nexport const c: A = b;\n", { filePath: resolve(ROOT, "server/utils/x.ts") });
@@ -173,5 +208,55 @@ describe("folder rules as lint", { timeout: 60_000 }, () => {
       { source: 'import { a } from "../a";', says: "No ../ imports" },
     ];
     for (const { source, says } of cases) expect((await errorsOf({ file, source: vue(source) })).join("\n"), source).toContain(says);
+  });
+});
+
+// server/AGENTS.md: a feature is reached through its index.ts (decision 0080).
+describe("server feature doors as lint", { timeout: 60_000 }, () => {
+  const refused = /^no-restricted-imports: .*only through #server\/features\/<name>.*server\/AGENTS\.md/s;
+  const DEEP = 'import { a } from "#server/features/progress/progress.service";';
+
+  it.each([
+    "server/features/courses/x.service.ts",
+    "server/orpc/x.ts",
+    "server/http/x.ts",
+    "server/middleware/x.ts",
+    "server/orpc/router.ts",
+    "server/auth/instance.ts",
+    "server/routes/x.get.ts",
+    "server/tasks/x.ts",
+  ])("opens the door, and only the door, to %s", async (file) => {
+    expect(await errorsOf({ file, source: 'import { a } from "#server/features/progress";' })).toEqual([]);
+    expect((await errorsOf({ file, source: DEEP })).join("\n")).toMatch(refused);
+    expect((await errorsOf({ file, source: 'export type { A } from "#server/features/progress/progress.types";' })).join("\n")).toMatch(refused);
+    expect((await errorsOf({ file, source: 'import { a } from "../a";' })).join("\n")).toContain("No ../ imports");
+  });
+
+  it("opens a feature's own files to it", async () => {
+    expect(await errorsOf({ file: "server/features/progress/x.service.ts", source: DEEP })).toEqual([]);
+    // A name that only starts the same is another feature.
+    expect((await errorsOf({ file: "server/features/courses/x.ts", source: 'import { a } from "#server/features/courses-x/a";' })).join("\n")).toMatch(refused);
+  });
+
+  it("opens procedures to the router alone, and the senders to the Worker's entry points alone", async () => {
+    const procedures = 'import { a } from "#server/features/progress/progress.procedures";';
+    const senders = 'import { a } from "#server/features/outbox/outbox.senders";';
+    expect(await errorsOf({ file: "server/orpc/router.ts", source: procedures })).toEqual([]);
+    expect((await errorsOf({ file: "server/orpc/router.ts", source: senders })).join("\n")).toMatch(refused);
+    for (const file of ["server/auth/instance.ts", "server/routes/rpc/[...].ts", "server/routes/api/v1/courses/x.post.ts", "server/tasks/outbox/x.ts"]) {
+      expect(await errorsOf({ file, source: senders }), file).toEqual([]);
+      expect((await errorsOf({ file, source: procedures })).join("\n"), file).toMatch(refused);
+    }
+    expect((await errorsOf({ file: "server/orpc/outbox.ts", source: senders })).join("\n")).toMatch(refused);
+  });
+
+  it("leaves tests open", async () => {
+    expect(await errorsOf({ file: "server/features/courses/tests/x.test.ts", source: DEEP })).toEqual([]);
+  });
+
+  it("keeps the code rules", async () => {
+    for (const file of ["server/features/courses/x.service.ts", "server/orpc/router.ts", "server/tasks/x.ts"]) {
+      expect((await errorsOf({ file, source: "export class A {}" })).join("\n")).toContain("No classes");
+    }
   });
 });
