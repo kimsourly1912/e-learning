@@ -145,7 +145,7 @@ onMounted(load);
           color="warning"
           variant="subtle"
           title="Your profile changed elsewhere"
-          description="Your choices are still in the form. Save to keep them in place of the newer ones, or load the latest version."
+          :description="conflict"
         />
         <UButton
           color="warning"

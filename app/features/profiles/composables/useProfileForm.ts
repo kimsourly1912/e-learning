@@ -16,7 +16,10 @@ type ProfileFields = v.InferOutput<typeof profileSchema>;
 export function useProfileForm() {
   const toast = useToast();
 
-  /** The profile as last read. After a 409 it is newer than the form, so the next save sends its version. */
+  /**
+   * The profile as last read: the next save sends its version, and a field of the form that differs from it is one
+   * this person changed.
+   */
   const profile = ref<ProfileView | null>(null);
   const state = reactive<{ nickname: string; avatarId: AvatarId; hideFromLeaderboard: boolean }>({
     nickname: "",
@@ -26,15 +29,39 @@ export function useProfileForm() {
   const loading = ref(true);
   const saving = ref(false);
   const error = ref<string | null>(null);
-  /** The profile changed elsewhere and the form still holds this person's choices. */
-  const conflict = ref(false);
+  /** After a 409: what became of this person's choices, or null when there is nothing to tell. */
+  const conflict = ref<string | null>(null);
 
   function fill(view: ProfileView) {
     profile.value = view;
     state.nickname = view.nickname;
     state.avatarId = view.avatarId;
     state.hideFromLeaderboard = view.hideFromLeaderboard;
-    conflict.value = false;
+    conflict.value = null;
+  }
+
+  /**
+   * Another save got in first. A field this person didn't change takes the latest value, so saving again doesn't undo
+   * that save; a changed one stays. A nickname that can't change yet takes the latest value either way.
+   */
+  function mergeLatest(latest: ProfileView) {
+    const base = profile.value;
+    if (!base) return;
+    if (state.avatarId === base.avatarId) state.avatarId = latest.avatarId;
+    if (state.hideFromLeaderboard === base.hideFromLeaderboard) state.hideFromLeaderboard = latest.hideFromLeaderboard;
+    const changedNickname = state.nickname !== base.nickname;
+    const locked = latest.nextNicknameChangeAt !== null;
+    const nicknameReplaced = changedNickname && locked && state.nickname !== latest.nickname;
+    if (!changedNickname || locked) state.nickname = latest.nickname;
+    profile.value = latest;
+
+    const kept = state.nickname !== latest.nickname
+      || state.avatarId !== latest.avatarId
+      || state.hideFromLeaderboard !== latest.hideFromLeaderboard;
+    const replaced = nicknameReplaced ? "Your nickname can't be changed yet, so the form shows the latest one. " : "";
+    conflict.value = replaced + (kept
+      ? `Your ${nicknameReplaced ? "other " : ""}changes are still in the form. Save to keep them, or load the latest version.`
+      : "None of your changes are left to save.");
   }
 
   async function load() {
@@ -52,11 +79,10 @@ export function useProfileForm() {
     }
   }
 
-  /** After a 409: take the latest version and nickname date, and leave what is in the form alone. */
+  /** After a 409. If the read fails, the form and its version stay as they are. */
   async function readLatestAfterConflict() {
     try {
-      profile.value = await useRpc().profile.get();
-      conflict.value = true;
+      mergeLatest(await useRpc().profile.get());
     } catch (caught) {
       error.value = rpcErrorCode(caught) === "UNAUTHENTICATED"
         ? profileErrorMessage("UNAUTHENTICATED")
@@ -64,7 +90,7 @@ export function useProfileForm() {
     }
   }
 
-  /** The person chose to drop what is in the form. */
+  /** The person chose to drop their changes. */
   function loadLatest() {
     if (profile.value) fill(profile.value);
     error.value = null;
