@@ -125,7 +125,7 @@ To write a whole course, make a course file: a .zip of one folder with `course.j
 
 Limits: 50 sections, 200 lessons, 1,000 questions (100 per quiz), 100 images of up to 2 MB (12,000 pixels on a side and 50 million in all), a 10 MB zip.
 
-Save pictures as WebP, at most 1,600 pixels wide, under 300 KB, and without location data (a phone photo holds the place it was taken): the site stores them as they are, and readers can download them.
+Save pictures as WebP, at most 1,600 pixels wide and under 300 KB: the site removes hidden data such as a photo's location but doesn't make them smaller, and readers can download them.
 
 Course problem codes:
 

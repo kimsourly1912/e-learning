@@ -56,7 +56,7 @@ The code lasts {{codeMinutes}} minutes. After Allow, your AI gets a token that l
 
 First [make a key](https://site.invalid/docs#make-a-key). Then [set it in your terminal](https://site.invalid/docs#keep-the-key-safe) and start your agent from the same window. Quick start has the sentence to paste for a new course.
 
-If your course has pictures, make them ready first: WebP, at most 1,600 pixels wide, under 300 KB, and without location data. The site stores them as they are, and readers can download them.
+If your course has pictures, make them ready first: WebP, at most 1,600 pixels wide and under 300 KB. The site removes hidden data, such as a photo's location, but doesn't make them smaller, and readers can download them.
 
 To update a course, the key needs “Replace drafts”. A key can't read your lessons, so the agent needs your course file. Then paste this sentence:
 

@@ -63,13 +63,19 @@ agent importing courses this is rarely reached, and it errs on the strict side. 
 says so in the skill and llms.txt. If a true hourly window matters, the choice is a counter of our own (a small table or
 D1 row per key and hour, checked in the route before the import). Recommendation: keep the plugin's behavior.
 
-### Should the server remove hidden data from course file pictures? (before M28 opens author applications)
+### Should a rotated PNG or WebP keep its rotation mark? (M28 PR 3)
 
-Pictures in a .zip, in JSON or sent with an API key are stored as they come, a phone photo's GPS location included
-([decision 0076](decisions/0076-pictures-made-small-in-the-browser.md)). Today only the owner's own courses use course files,
-and the docs tell authors to remove it. Decide before other authors can apply (M28).
+A JPEG keeps its orientation when the server removes hidden data ([decision 0077](decisions/0077-server-strips-picture-metadata.md)).
+A PNG or WebP loses it. Chromium turns a PNG by this mark, so a rotated PNG in a course file would be shown on its side (it
+ignores WebP's mark). It is rare: cameras save JPEG, and the editor redraws upright. Recommendation: keep the orientation
+alone for PNG too, as for JPEG.
 
 ## Answered
+
+### Should the server remove hidden data from course file pictures? (answered 2026-12-23, M28 PR 3)
+
+Yes, from every picture it stores, and the pictures look the same. Recorded in
+[decision 0077](decisions/0077-server-strips-picture-metadata.md).
 
 ### M25 part A: the lesson editor (answered 2026-12-22, M25 part B)
 

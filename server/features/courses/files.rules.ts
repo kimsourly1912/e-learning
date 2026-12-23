@@ -1,21 +1,28 @@
 import { imageDimensionsFromData } from "image-dimensions";
 import { FILE_ID, PICTURE_NAME, PICTURE_PIXELS_MAX, PICTURE_SIDE_MAX } from "#shared/pictures";
 import type { PictureSize } from "#shared/pictures";
+import { stripPictureMetadata } from "./picture-metadata.rules";
 
 // Pure rules for uploaded files: what a file really is (from its first bytes, never its name or claimed type),
 // and the R2 keys and URLs for each kind. Tested without a database.
 
+export type PictureExtension = "png" | "jpg" | "webp";
+
 export interface FileKind {
-  extension: "png" | "jpg" | "webp" | "pdf";
+  extension: PictureExtension | "pdf";
   contentType: string;
 }
 
-/** A picture's kind with its width and height, which its stored name carries (decision 0076). */
-export type PictureKind = FileKind & PictureSize;
+interface ImageKind extends FileKind {
+  extension: PictureExtension;
+}
 
-const PNG: FileKind = { extension: "png", contentType: "image/png" };
-const JPEG: FileKind = { extension: "jpg", contentType: "image/jpeg" };
-const WEBP: FileKind = { extension: "webp", contentType: "image/webp" };
+/** A picture's kind with its width and height, which its stored name carries (decision 0076). */
+export type PictureKind = ImageKind & PictureSize;
+
+const PNG: ImageKind = { extension: "png", contentType: "image/png" };
+const JPEG: ImageKind = { extension: "jpg", contentType: "image/jpeg" };
+const WEBP: ImageKind = { extension: "webp", contentType: "image/webp" };
 const PDF: FileKind = { extension: "pdf", contentType: "application/pdf" };
 
 const KINDS_BY_EXTENSION: Record<string, FileKind> = { png: PNG, jpg: JPEG, webp: WEBP, pdf: PDF };
@@ -34,7 +41,7 @@ function startsWith(options: StartsWithOptions) {
 const ascii = (text: string) => [...text].map((char) => char.charCodeAt(0));
 
 /** PNG, JPEG or WebP by signature; null for anything else (SVG is never allowed: it can carry scripts). */
-export function sniffImage(bytes: Uint8Array): FileKind | null {
+export function sniffImage(bytes: Uint8Array): ImageKind | null {
   if (startsWith({ bytes, prefix: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] })) return PNG;
   if (startsWith({ bytes, prefix: [0xFF, 0xD8, 0xFF] })) return JPEG;
   if (startsWith({ bytes, prefix: ascii("RIFF") }) && startsWith({ bytes, prefix: ascii("WEBP"), offset: 8 })) return WEBP;
@@ -63,7 +70,8 @@ function hasLargeJpegFrame(bytes: Uint8Array) {
 
 /**
  * A picture's kind, width and height from its header; nothing is decoded. Null when it isn't an allowed picture or its
- * header can't be read, "too_many_pixels" over the limit. The size is the one before a photo is turned upright.
+ * header can't be read or the file is cut (its hidden data couldn't be removed before it is stored, decision 0077),
+ * "too_many_pixels" over the limit. The size is the one before a photo is turned upright.
  */
 export function readPicture(bytes: Uint8Array): PictureKind | "too_many_pixels" | null {
   // First, because the package also reads GIF, AVIF and HEIC, which are not allowed.
@@ -71,6 +79,7 @@ export function readPicture(bytes: Uint8Array): PictureKind | "too_many_pixels" 
   const size = kind && imageDimensionsFromData(bytes);
   if (!size || size.width === 0 || size.height === 0) return null;
   if (hasTooManyPixels(size) || (kind === JPEG && hasLargeJpegFrame(bytes))) return "too_many_pixels";
+  if (!stripPictureMetadata({ bytes, kind: kind.extension })) return null;
   return { ...kind, width: size.width, height: size.height };
 }
 

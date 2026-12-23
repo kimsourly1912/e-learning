@@ -16,10 +16,15 @@ import type { FetchLink } from "./image-link.service";
 // one import whatever the AI sent. Nothing here decides if the course is good: paths, limits, lessons and questions are
 // the course file's own rules.
 
-/** The header of a 1 x 1 PNG (signature, IHDR): it passes the picture check until the picture's link is opened. */
+/**
+ * A whole 1 x 1 PNG (signature, IHDR, IDAT, IEND; a cut one is refused, decision 0077): it passes the picture check until
+ * the picture's link is opened.
+ */
 const PICTURE_TO_COME = new Uint8Array([
   0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
   0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0x1F, 0x15, 0xC4, 0x89,
+  0, 0, 0, 0x0B, 0x49, 0x44, 0x41, 0x54, 0x78, 0xDA, 0x63, 0x60, 0, 2, 0, 0, 5, 0, 1, 0xE9, 0xFA, 0xDC, 0xD8,
+  0, 0, 0, 0, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
 ]);
 const PARALLEL_LINKS = 6;
 

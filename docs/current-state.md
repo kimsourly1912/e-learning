@@ -65,7 +65,7 @@ Updated 2026-12-22. [Archive through M11](history.md).
   [0047](decisions/0047-lesson-slugs-lock-once-public.md)) and public readings at `/courses/<course id>/<lesson id>`.
   Detail: [history.md](history.md#m15-m16-and-m18-detail).
 - **Visual lesson editor (M17, PR #41):** [0051](decisions/0051-visual-lesson-editor.md), the only editor since
-  [0053](decisions/0053-one-visual-lesson-editor.md). Pictures (cropped): 0061-0063, 0076. Catalog: `shared/documents/blocks/`; editor:
+  [0053](decisions/0053-one-visual-lesson-editor.md). Pictures (cropped): 0061-0063, 0076; hidden data removed: 0077. Catalog: `shared/documents/blocks/`; editor:
   `app/features/documents/editor/`, loaded lazily by `LessonBodyEditor`; a block it can't hold opens locked. New
   block: [markdown-lessons.md](markdown-lessons.md#how-to-add-a-block). Spec: `visual-editor.spec.ts`.
 - **Editor blocks and surface (M24, #56; M25, #83):** [0064](decisions/0064-editor-blocks-drawn-as-learners-see-them.md),

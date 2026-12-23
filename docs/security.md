@@ -291,8 +291,10 @@ too ([decision 0031](decisions/0031-verify-page-is-noindex.md)), and no sitemap 
 - A picture has at most 12,000 pixels on a side and 50 million in all, read from its header without decoding it, at every
   way in: covers, lesson uploads, links and course files ([decision 0076](decisions/0076-pictures-made-small-in-the-browser.md)).
   The browser's own shrinking proves nothing, because anyone can call the API.
-- **Course file pictures keep their hidden data.** A picture in a .zip, in JSON or sent with an API key is stored as it
-  comes, so a phone photo keeps its GPS location and readers can download it. The format's docs tell authors to remove it.
+- **The server removes hidden data from every picture it stores** (GPS, camera, names, dates, thumbnails, anything after the
+  picture's end), at every way in: covers, lesson uploads, links and course files. `bytesToStore` runs right before
+  `files.put`, and a picture that can't be walked to its end is refused
+  ([decision 0077](decisions/0077-server-strips-picture-metadata.md)). PDFs, and pictures stored before 0077, keep theirs.
 - A picture from a link (`lesson.addImageFromLink`, author only) is read by the server: public `https` names only, checked
   again at each redirect, 10 seconds and 2 MB at most, known by its bytes
   ([decision 0061](decisions/0061-pictures-from-a-file-or-a-link.md)).
