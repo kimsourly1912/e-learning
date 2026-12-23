@@ -1062,6 +1062,42 @@ test("an author resizes, sorts, colours and styles a table, and the learner's vi
   await expect(learner.getByRole("cell", { name: "Dara" })).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 });
 
+test("a drag of a table's column keeps the cursor in its cell, and one past the page's edge is saved", async ({ page }) => {
+  const { rpc, lesson, url } = await draftLesson({
+    page,
+    suffix: `w${Date.now().toString(36)}`,
+    body: "| Task | Owner | State |\n| --- | --- | --- |\n| Write | Dara | |\n| Check | Bopha | |\n",
+  });
+  await openLesson({ page, url });
+  const table = editorOf(page).getByTestId("table-block");
+  const drag = async (options: { column: number; by: number }) => {
+    const line = (await table.getByRole("separator", { name: `Resize column ${options.column}` }).boundingBox())!;
+    const [x, y] = [line.x + line.width / 2, line.y + 20];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + options.by, y, { steps: 5 });
+    await page.mouse.up();
+  };
+  const last = (await table.getByRole("columnheader", { name: "State" }).boundingBox())!.width;
+
+  await table.getByRole("cell", { name: "Dara" }).click();
+  await page.keyboard.press("End");
+  // The table fills the page, so its last edge leaves the box during the drag.
+  await drag({ column: 3, by: 100 });
+  await page.keyboard.type(" one");
+  await drag({ column: 1, by: 40 });
+  await page.keyboard.type(" two");
+  await expect(table.getByRole("cell", { name: "Dara one two" })).toBeVisible();
+
+  await save(page);
+  await expect(toast(page, "Lesson saved")).toBeVisible();
+  const saved = (await rpc.lesson.get({ id: lesson.id })).documentBody ?? "";
+  const widths = /^::table\{widths="(\d+),(\d+),(\d+)"\}/.exec(saved);
+  expect(widths, saved).not.toBeNull();
+  expect(Math.abs(Number(widths![3]) - last - 100)).toBeLessThan(3);
+  expect(saved).toContain("Dara one two");
+});
+
 test("an author changes a code block's language from its corner and sees its colours", async ({ page }) => {
   test.setTimeout(90_000);
   const { rpc, lesson, url } = await draftLesson({

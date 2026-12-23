@@ -20,8 +20,6 @@ const BIG_STEP = 50;
 const DRAG_START = 2;
 const from = ref<number | null>(null);
 let dragging = false;
-/** What had the focus before the press, usually the text. */
-let focused: Element | null = null;
 
 function start(event: PointerEvent) {
   if (event.button !== 0) return;
@@ -29,9 +27,8 @@ function start(event: PointerEvent) {
   dragging = false;
   const line = event.currentTarget as HTMLElement;
   line.setPointerCapture?.(event.pointerId);
-  // Escape must come here during the drag, not to the text.
-  focused = document.activeElement;
-  line.focus({ preventScroll: true });
+  // Escape puts the drag back. The focus stays in the text: moving it would lose the author's place there.
+  document.addEventListener("keydown", cancel, true);
 }
 
 function move(event: PointerEvent) {
@@ -44,15 +41,20 @@ function move(event: PointerEvent) {
 function stop(keep: boolean) {
   if (from.value === null) return;
   from.value = null;
+  document.removeEventListener("keydown", cancel, true);
   emit("end", keep);
-  // Back to the text, so the author can go on typing.
-  if (focused instanceof HTMLElement) focused.focus({ preventScroll: true });
-  focused = null;
 }
+
+function cancel(event: KeyboardEvent) {
+  if (event.key !== "Escape") return;
+  event.preventDefault();
+  event.stopPropagation();
+  stop(false);
+}
+onBeforeUnmount(() => stop(false));
 
 function onKeydown(event: KeyboardEvent) {
   if (event.key === "Tab") return;
-  if (event.key === "Escape") stop(false);
   const step = event.shiftKey ? BIG_STEP : STEP;
   if (event.key === "ArrowLeft") emit("nudge", -step);
   else if (event.key === "ArrowRight") emit("nudge", step);

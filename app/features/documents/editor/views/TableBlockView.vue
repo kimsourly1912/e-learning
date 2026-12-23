@@ -57,6 +57,13 @@ function setLook(change: Omit<TableLookChange, "pos">) {
   props.editor.commands.setTableLook({ pos: props.getPos()!, ...change });
 }
 
+/** The column whose edge has the pointer or the focus. Its line stays when the edge leaves the box, or the drag would never end. */
+const held = ref<number | null>(null);
+function release(event: PointerEvent) {
+  // A line that also has the focus is let go when it loses it.
+  if (event.currentTarget !== document.activeElement) held.value = null;
+}
+
 let before: number[] | null = null;
 function resized(options: { column: number; delta: number; from: number[] }) {
   // A table as wide as the page stays so: the next column makes room. Its last edge is the table's own.
@@ -429,10 +436,15 @@ function choiceLabel(place: CellPlace) {
           :key="`edge-${column}`"
         >
           <TableColumnResizer
-            v-if="inView(edge(column - 1))"
+            v-if="inView(edge(column - 1)) || held === column"
             :column="column"
             :width="widths?.[column - 1] ?? columns[column - 1]?.size ?? 0"
-            :left="edge(column - 1)"
+            :left="Math.min(edge(column - 1), right)"
+            @pointerdown="held = column"
+            @pointerup="release"
+            @pointercancel="release"
+            @focus="held = column"
+            @blur="held = null"
             @drag="onDrag({ column: column - 1, delta: $event })"
             @end="onDragEnd"
             @nudge="nudge({ column: column - 1, delta: $event })"

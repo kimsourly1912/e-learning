@@ -194,13 +194,12 @@ describe("the table", () => {
     line.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }));
     await flushPromises();
     expect((await markdown())[0]).toBe('::table{widths="190,200"}');
-    // Escape puts a drag back. It goes to what has the focus: the line during the drag, the text again after it.
+    // Escape puts a drag back. The focus stays in the text, so the key is sent there.
     page.editor.view.dom.focus();
     pointer("pointerdown", 0);
-    expect(document.activeElement).toBe(line);
     pointer("pointermove", 90);
-    document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     expect(document.activeElement).toBe(page.editor.view.dom);
+    page.editor.view.dom.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     pointer("pointerup", 90);
     await flushPromises();
     expect((await markdown())[0]).toBe('::table{widths="190,200"}');
