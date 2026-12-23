@@ -88,14 +88,14 @@ export const pngChunk = (type: string, data: Uint8Array) => {
 
 export const PNG_ICC = pngChunk("iCCP", concat("p\0\0", ICC));
 
-export function dirtyPng() {
+export function dirtyPng(options: { orientation?: number; littleEndian?: boolean } = {}) {
   const png = pictureBytes();
   return concat(
     png.slice(0, 33), PNG_ICC,
     pngChunk("tEXt", concat("Author\0", "XMP-OWNER")),
     pngChunk("zTXt", concat("Comment\0\0", "COMMENT-HOME")),
     pngChunk("iTXt", concat("XML:com.adobe.xmp\0\0\0\0\0", "XMP-OWNER")),
-    pngChunk("eXIf", exifBlock()),
+    pngChunk("eXIf", exifBlock(options)),
     pngChunk("tIME", new Uint8Array([7, 234, 12, 23, 1, 2, 3])),
     pngChunk("caBX", concat("CAMERA-X100")),
     png.slice(33), "TRAILER-GPS",

@@ -32,33 +32,13 @@ function join(parts: Uint8Array[]) {
   return joined;
 }
 
-// JPEG: FF D8, then segments (FF, marker, length, data), each scan's image data after its SOS segment, and FF D9.
+// EXIF is a TIFF block, in a JPEG's APP1 segment and in a PNG's eXIf chunk. Browsers turn both kinds by its orientation.
 
-const SOI = 0xD8;
-const EOI = 0xD9;
-const SOS = 0xDA;
-const APP0 = 0xE0;
-const APP1 = 0xE1;
-const APP2 = 0xE2;
-const APP14 = 0xEE;
-const EXIF_NAME = "Exif\0\0";
 const ORIENTATION_TAG = 0x0112;
 
-/** Markers with no length: TEM and RST0 to RST7. */
-const standsAlone = (marker: number) => marker === 0x01 || (marker >= 0xD0 && marker <= 0xD7);
-/** Frame headers, tables and restart intervals: SOF0 to SOF15 with DHT and DAC between them, SOS, DQT, DNL, DRI, DHP, EXP. */
-const isImageSegment = (marker: number) => (marker >= 0xC0 && marker <= 0xCF) || (marker >= SOS && marker <= 0xDF);
-
-function jpegSegment(options: { marker: number; data: Uint8Array }) {
-  const { marker, data } = options;
-  const length = data.byteLength + 2;
-  return join([new Uint8Array([0xFF, marker, length >> 8, length & 0xFF]), data]);
-}
-
-/** The orientation (2 to 8) in an EXIF segment's data; null for 1, none, or data that can't be read. */
-function exifOrientation(data: Uint8Array) {
-  const tiff = data.subarray(EXIF_NAME.length);
-  if (!startsWithText(data, EXIF_NAME) || tiff.byteLength < 8) return null;
+/** The orientation (2 to 8) in a TIFF block; null for 1, none, or a block that can't be read. */
+function tiffOrientation(tiff: Uint8Array) {
+  if (tiff.byteLength < 8) return null;
   const view = viewOf(tiff);
   const littleEndian = startsWithText(tiff, "II");
   const directory = view.getUint32(4, littleEndian);
@@ -72,10 +52,31 @@ function exifOrientation(data: Uint8Array) {
   return null;
 }
 
-/** An EXIF segment that holds the orientation and nothing else: a TIFF header and one directory with one entry. */
-function orientationSegment(orientation: number) {
-  const tiff = [0x4D, 0x4D, 0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, orientation, 0, 0, 0, 0, 0, 0];
-  return jpegSegment({ marker: APP1, data: new Uint8Array([...ascii(EXIF_NAME), ...tiff]) });
+/** A TIFF block that holds the orientation and nothing else: a header and one directory with one entry. */
+function orientationTiff(orientation: number) {
+  return new Uint8Array([0x4D, 0x4D, 0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, orientation, 0, 0, 0, 0, 0, 0]);
+}
+
+// JPEG: FF D8, then segments (FF, marker, length, data), each scan's image data after its SOS segment, and FF D9.
+
+const SOI = 0xD8;
+const EOI = 0xD9;
+const SOS = 0xDA;
+const APP0 = 0xE0;
+const APP1 = 0xE1;
+const APP2 = 0xE2;
+const APP14 = 0xEE;
+const EXIF_NAME = "Exif\0\0";
+
+/** Markers with no length: TEM and RST0 to RST7. */
+const standsAlone = (marker: number) => marker === 0x01 || (marker >= 0xD0 && marker <= 0xD7);
+/** Frame headers, tables and restart intervals: SOF0 to SOF15 with DHT and DAC between them, SOS, DQT, DNL, DRI, DHP, EXP. */
+const isImageSegment = (marker: number) => (marker >= 0xC0 && marker <= 0xCF) || (marker >= SOS && marker <= 0xDF);
+
+function jpegSegment(options: { marker: number; data: Uint8Array }) {
+  const { marker, data } = options;
+  const length = data.byteLength + 2;
+  return join([new Uint8Array([0xFF, marker, length >> 8, length & 0xFF]), data]);
 }
 
 /** What stays of a segment, or null. */
@@ -86,9 +87,9 @@ function cleanJpegSegment(options: { marker: number; data: Uint8Array }) {
   if (marker === APP0 && startsWithText(data, "JFIF\0") && data.byteLength >= 14) {
     return jpegSegment({ marker: APP0, data: new Uint8Array([...data.subarray(0, 12), 0, 0]) });
   }
-  if (marker === APP1) {
-    const orientation = exifOrientation(data);
-    return orientation === null ? null : orientationSegment(orientation);
+  if (marker === APP1 && startsWithText(data, EXIF_NAME)) {
+    const orientation = tiffOrientation(data.subarray(EXIF_NAME.length));
+    return orientation === null ? null : jpegSegment({ marker: APP1, data: join([ascii(EXIF_NAME), orientationTiff(orientation)]) });
   }
   if (marker === APP2 && startsWithText(data, "ICC_PROFILE\0")) return jpegSegment({ marker: APP2, data });
   // Adobe's fixed fields say how the colours are stored. Without them a CMYK or RGB JPEG is drawn in wrong colours.
@@ -150,6 +151,26 @@ const PNG_CHUNKS = new Set([
   "acTL", "fcTL", "fdAT",
 ]);
 
+/** The checksum of a PNG chunk's type and data. */
+function crc32(bytes: Uint8Array) {
+  let crc = 0xFFFFFFFF;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit += 1) crc = (crc >>> 1) ^ (crc & 1 ? 0xEDB88320 : 0);
+  }
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+
+/** An eXIf chunk that holds the orientation and nothing else. */
+function orientationChunk(orientation: number) {
+  const tiff = orientationTiff(orientation);
+  const chunk = join([new Uint8Array(4), ascii("eXIf"), tiff, new Uint8Array(4)]);
+  const view = viewOf(chunk);
+  view.setUint32(0, tiff.byteLength);
+  view.setUint32(8 + tiff.byteLength, crc32(chunk.subarray(4, 8 + tiff.byteLength)));
+  return chunk;
+}
+
 function stripPng(bytes: Uint8Array) {
   const view = viewOf(bytes);
   const kept = [bytes.subarray(0, PNG_SIGNATURE_BYTES)];
@@ -160,6 +181,8 @@ function stripPng(bytes: Uint8Array) {
     if (end > bytes.byteLength) return null;
     const type = textAt(bytes, at + 4);
     if (PNG_CHUNKS.has(type)) kept.push(bytes.subarray(at, end));
+    const orientation = type === "eXIf" ? tiffOrientation(bytes.subarray(at + 8, end - 4)) : null;
+    if (orientation !== null) kept.push(orientationChunk(orientation));
     if (type === "IDAT") hasImage = true;
     if (type === "IEND") return hasImage ? join(kept) : null;
     at = end;

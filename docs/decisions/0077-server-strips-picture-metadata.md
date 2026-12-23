@@ -19,7 +19,8 @@ Accepted on 2026-12-23 (owner's choice: "Go with your picks"). Changes one conse
   an unknown part is dropped too.
   - JPEG: tables, frames and scans, JFIF without its thumbnail, the ICC profile, and Adobe's APP14 cut to its 12 fixed
     bytes. An EXIF orientation of 2 to 8 is written back alone, so a phone photo stays upright.
-  - PNG: image, transparency, colour, density and animation chunks.
+  - PNG: image, transparency, colour, density and animation chunks. An `eXIf` orientation of 2 to 8 is written back alone,
+    because Chromium turns a PNG by it (owner's choice, Dec 23).
   - WebP: image, alpha, animation and ICC chunks, with the flags in VP8X and the RIFF size fixed.
 - **APP14 stays because it says how the colours are stored.** Without it a CMYK or RGB JPEG is drawn in wrong colours
   (seen in Chromium: red became blue).
@@ -31,7 +32,7 @@ Accepted on 2026-12-23 (owner's choice: "Go with your picks"). Changes one conse
   This makes a cut picture that passed `course/v1` fail. Like the pixel limit in 0076, it is a security exception to
   [0052](0052-public-lesson-format-v1.md)'s rule that a new check needs a new version.
 - Size limits count the bytes as they were received.
-- **No dependency.** The rule is about 200 lines with no decoding. EXIF libraries mostly read data, or handle one format
+- **No dependency.** The rule is a little over 200 lines with no decoding. EXIF libraries mostly read data, or handle one format
   only, and we would still need our own refusal of cut files and our own list of what stays.
 
 ## Alternatives
@@ -47,6 +48,5 @@ Accepted on 2026-12-23 (owner's choice: "Go with your picks"). Changes one conse
 - A PDF keeps its own hidden data (author, dates): out of scope.
 - An HDR phone photo keeps its normal picture and loses the extra brightness layer, which is stored after the end.
 - Copyright and author text inside a picture goes too. A credit belongs in the lesson's text.
-- A PNG or WebP loses a rotation mark. Chromium turns a PNG by its mark, so such a PNG is shown unturned
-  ([open questions](../open-questions.md)).
+- A WebP loses its rotation mark. Chromium ignores that mark, so the picture looks the same there.
 - Text drawn in the picture, and what the photo shows, stay.

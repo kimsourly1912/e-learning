@@ -23,8 +23,8 @@ import { pictureBytes } from "./pictures";
 const KINDS = ["jpg", "png", "webp"] as const;
 const JFIF = jpegSegment(0xE0, concat("JFIF\0", [1, 1, 0, 0, 1, 0, 1, 0, 0]));
 const ICC_SEGMENT = jpegSegment(0xE2, concat("ICC_PROFILE\0", [1, 1], ICC));
-const orientationOnly = (orientation: number) =>
-  jpegSegment(0xE1, concat("Exif\0\0MM", [0, 42, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, orientation, 0, 0, 0, 0, 0, 0]));
+const orientationTiff = (orientation: number) => concat("MM", [0, 42, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, orientation, 0, 0, 0, 0, 0, 0]);
+const orientationOnly = (orientation: number) => jpegSegment(0xE1, concat("Exif\0\0", orientationTiff(orientation)));
 
 describe("stripPictureMetadata", () => {
   it.each(KINDS)("removes everything hidden from a %s, which reads as the same picture", (kind) => {
@@ -66,9 +66,13 @@ describe("stripPictureMetadata", () => {
     expect(stripPictureMetadata({ bytes: file(jpegSegment(0xFE, concat("COMMENT-HOME"))), kind: "jpg" })).toEqual(file(new Uint8Array()));
   });
 
-  it("keeps a PNG's profile and image chunks byte for byte", () => {
+  it("keeps a PNG's orientation alone, its profile and its image chunks byte for byte", () => {
     const png = pictureBytes();
-    expect(stripPictureMetadata({ bytes: dirtyPng(), kind: "png" })).toEqual(concat(png.slice(0, 33), PNG_ICC, png.slice(33)));
+    const image = (orientation: Uint8Array | number[]) => concat(png.slice(0, 33), PNG_ICC, orientation, png.slice(33));
+    for (const littleEndian of [false, true]) {
+      expect(stripPictureMetadata({ bytes: dirtyPng({ orientation: 6, littleEndian }), kind: "png" })).toEqual(image(pngChunk("eXIf", orientationTiff(6))));
+    }
+    for (const orientation of [0, 1, 9]) expect(stripPictureMetadata({ bytes: dirtyPng({ orientation }), kind: "png" })).toEqual(image([]));
     const kept = ["sRGB", "gAMA", "cHRM", "pHYs", "tRNS", "acTL", "fcTL", "fdAT"].map((type) => pngChunk(type, new Uint8Array([1, 2])));
     const rich = concat(png.slice(0, 33), ...kept, png.slice(33));
     expect(stripPictureMetadata({ bytes: rich, kind: "png" })).toEqual(rich);
