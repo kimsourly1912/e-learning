@@ -1,4 +1,4 @@
-import { confirmActiveAuthorStatement, findAuthorStatus } from "#server/auth/account-rows";
+import { confirmActiveAuthorStatement, isActiveAuthor } from "#server/auth/account-rows";
 import type { DeviceActor } from "#server/auth/actor";
 import { importCourse, replaceCourseFromFile } from "#server/features/courses";
 import type { Db } from "#server/utils/db";
@@ -25,7 +25,7 @@ export interface UploadCourseOptions {
 /**
  * Saves the course as a new draft, or into the course the author picked, at the version they saw. Besides the import's
  * and replace's own errors: 401 UPLOAD_TOKEN_INVALID when the token was used meanwhile, 403 when its approver stopped
- * being an author or no longer owns the course.
+ * being an active author, was suspended or no longer owns the course.
  */
 export async function uploadCourse(options: UploadCourseOptions) {
   const { actor, ...context } = options;
@@ -47,7 +47,7 @@ export async function uploadCourse(options: UploadCourseOptions) {
     // Reading a large file or many links takes time, so say what changed before what the save made of it.
     if (isAppError(error) && error.code === "COURSE_FILE_INVALID") throw error;
     if (!(await findUsableGrant({ db, id: grantId, now }))) throw uploadTokenInvalidError();
-    if ((await findAuthorStatus({ db, userId })) !== "active") throw sharedError({ code: "FORBIDDEN" });
+    if ((await isActiveAuthor({ db, userId })) !== true) throw sharedError({ code: "FORBIDDEN" });
     if (isAppError(error) && error.code === "COURSE_NOT_FOUND") throw sharedError({ code: "FORBIDDEN" });
     throw error;
   }

@@ -44,6 +44,11 @@ export function categoryInUseError() {
   return appError({ code: "CATEGORY_IN_USE", status: 409, message: "Move its courses to another category first" });
 }
 
+/** The admin took the course down (M28): its author can edit it but not publish it until it is restored. */
+export function courseTakenDownError() {
+  return appError({ code: "COURSE_TAKEN_DOWN", status: 409, message: "This course was taken down and can't be published" });
+}
+
 /** Only a draft course can be deleted; a published one is unpublished instead. */
 export function courseNotDraftError() {
   return sharedError({ code: "INVALID_STATE", message: "Only a draft course can be deleted" });

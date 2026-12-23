@@ -14,11 +14,12 @@ import {
   listVisibleLessonIdsOfCourses,
   listVisiblePlayerLessonsByIds,
 } from "./player.repository";
-import type { PlayerCourseRow, VisiblePlayerLessonRow } from "./player.repository";
+import type { LearnerCourseStatus, PlayerCourseRow, VisiblePlayerLessonRow } from "./player.repository";
 
 // The courses feature's side of the lesson player (plan M8), used by the progress feature through index.ts.
 // Content only: who may open a course is decided there (it knows who started what). Statuses come back as they
-// are, so a draft or unpublished course is never mistaken for a published one.
+// are for learners (learnerCourseStatusSql), so a draft, unpublished or taken-down course is never mistaken for a
+// published one.
 
 /** D1 takes at most 100 bound parameters per query; id lists are read in pieces below that. */
 const IDS_PER_QUERY = 90;
@@ -34,7 +35,8 @@ export interface PlayerCourse {
   /** Whose course it is (M27): the owner's player is a preview. For server rules only; no view sends it. */
   ownerId: string;
   title: string;
-  status: PlayerCourseRow["status"];
+  /** As learners meet it: `taken_down` closes it to everyone but the owner (M28). */
+  status: LearnerCourseStatus;
   coverUrl: string | null;
   /** Questions in each final exam try (M10). */
   examQuestionsPerTry: number;
@@ -55,7 +57,8 @@ function toPlayerCourse(row: PlayerCourseRow): PlayerCourse {
 }
 
 /**
- * A condition for a statement in another feature's batch: true while the course's exam is still off (M21). The claim
+ * A condition for a statement in another feature's batch: true while the course's exam is still off (M21) and the course
+ * isn't taken down (M28). The claim
  * puts it on its certificate insert, so an author turning the exam on at the same moment makes the claim fail.
  */
 export function courseExamOffCondition(options: { courseId: string | AnyColumn }) {
@@ -63,8 +66,8 @@ export function courseExamOffCondition(options: { courseId: string | AnyColumn }
 }
 
 /**
- * The opposite condition: true while the course's exam is on (M21). Saving an exam answer carries it, so an answer
- * to a try of a course whose exam was just turned off saves nothing.
+ * The other one: true while the course's exam is on and the course isn't taken down. Saving an exam answer carries it, so an answer
+ * to a try of a course that was just taken down, or whose exam was just turned off, saves nothing.
  */
 export function courseExamOnCondition(options: { courseId: string | AnyColumn }) {
   return examSwitchSql({ courseId: options.courseId, enabled: true });

@@ -5,6 +5,7 @@
 import { and, eq } from "drizzle-orm";
 import { expect, it } from "vitest";
 import type { Actor } from "#server/auth/actor";
+import { user } from "#server/db/schema/auth";
 import { userBadges } from "#server/db/schema/points";
 import { profiles } from "#server/db/schema/profiles";
 import { awardWeeklyTopBadges, getAllTimeBoard, getWeeklyBoard } from "#server/features/leaderboard/leaderboard.service";
@@ -132,6 +133,26 @@ export function defineLeaderboardTests(getDb: () => Db) {
 
     await hide({ db, userId: first, hidden: false });
     expect((await getWeeklyBoard({ db, actor: VISITOR, now: week + DAY_MS })).entries.map((entry) => entry.nickname)).toEqual([`Shy${counter}`, `Open${counter}`]);
+  });
+
+  it("leaves a suspended learner out of both boards until the suspension is lifted; their points stay (M28)", async () => {
+    const db = getDb();
+    const week = weekOf();
+    const gone = await learner({ db, nickname: `Gone${counter}` });
+    const stays = await learner({ db, nickname: `Stays${counter}` });
+    await earn({ db, userId: gone, itemKey: "q1", now: week });
+    await earn({ db, userId: stays, itemKey: "q1", now: week + 1 });
+    const boards = async () => {
+      const [weekly, allTime] = await Promise.all([getWeeklyBoard({ db, actor: VISITOR, now: week + DAY_MS }), getAllTimeBoard({ db, actor: VISITOR })]);
+      return [weekly, allTime].map((board) => board.entries.map((entry) => entry.nickname).filter((name) => [`Gone${counter}`, `Stays${counter}`].includes(name)));
+    };
+    const both = [`Gone${counter}`, `Stays${counter}`];
+    expect(await boards()).toEqual([both, both]);
+    await db.update(user).set({ suspendedAt: new Date(week), suspendedReason: "Spam", suspendedBy: "admin" }).where(eq(user.id, gone));
+    expect(await boards()).toEqual([[`Stays${counter}`], [`Stays${counter}`]]);
+    expect((await getWeeklyBoard({ db, actor: actorOf({ userId: stays }), now: week + DAY_MS })).me?.rank).toBe(1);
+    await db.update(user).set({ suspendedAt: null, suspendedReason: null, suspendedBy: null }).where(eq(user.id, gone));
+    expect(await boards()).toEqual([both, both]);
   });
 
   it("shows the top 50 and the caller's rank below them; a visitor has no place, and an author ranks like anyone (M27)", async () => {

@@ -29,6 +29,7 @@ import {
   findReport,
   insertReportStatement,
   listOpenReportGroups,
+  listOpenReportGroupsOf,
   resolveReportGroupStatement,
   resolveReportStatement,
 } from "./reports.repository";
@@ -36,6 +37,13 @@ import {
 // Nickname reports (plan M12; spec "Leaderboard"). A verified learner flags a nickname shown on the board; the author
 // dismisses it or resets the nickname to a starting one. One decision closes every open report of that learner's
 // nickname (owner's decision, Dec 12, 2026). The reporter comes from the session; the learner is found by nickname.
+
+/** The open reports against one learner, for the admin who looks at their account (M28). Never who reported them. */
+export async function listOpenReportsAgainst(options: { db: Db; userId: string }) {
+  const rows = await listOpenReportGroupsOf(options);
+  // min and max of a group are never null; the driver's type doesn't know that.
+  return rows.map((row) => ({ ...row, firstReportedAt: row.firstReportedAt ?? 0, lastReportedAt: row.lastReportedAt ?? 0 }));
+}
 
 /** The review queue shows at most this many groups, oldest first. */
 const QUEUE_LIMIT = 100;

@@ -32,6 +32,7 @@ const listed: CourseSummaryView = {
   version: 4,
   updatedAt: 0,
   hasUpdate: true,
+  takenDown: false,
 };
 /** course.get's version is the open update's: not the list's. */
 const full = { id: "c1", title: "SQL basics (update)", status: "published", version: 9, update: { id: "u1", version: 9, baseVersion: 4, createdAt: 0, updatedAt: 0 } } as CourseView;
@@ -170,7 +171,7 @@ describe("allow and deny", () => {
     },
     {
       name: "a new update is started",
-      update: null,
+      update: null, takenDown: null,
       title: 'Save into "<b>SQL</b> basics"?',
       confirmLabel: "Allow",
       text: "The course goes into a new private update. Learners see nothing until you publish it.",

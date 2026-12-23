@@ -12,7 +12,9 @@ import {
   findAuthorProfile,
   findLastRejectedAt,
   findNewestApplication,
+  listApplicationRowsOfUser,
   listPublicNames,
+  publicNameLikeQuery,
   updateAuthorProfileStatement,
 } from "./authors.repository";
 import type { UserOptions } from "./authors.repository";
@@ -26,6 +28,16 @@ export async function getPublicNames(options: { db: Db; userIds: string[] }) {
   if (userIds.length === 0) return new Map<string, string>();
   const rows = await listPublicNames({ db, userIds: [...new Set(userIds)] });
   return new Map(rows.map((row) => [row.userId, row.publicName]));
+}
+
+/** Every author request the user made, newest first, for the admin who looks at their account (M28). */
+export function listApplicationsOfUser(options: UserOptions) {
+  return listApplicationRowsOfUser(options);
+}
+
+/** A subquery of the users whose public name contains this text, for the admin's search (M28). */
+export function userIdsWithPublicNameLike(options: { db: Db; search: string }) {
+  return publicNameLikeQuery(options);
 }
 
 /** The user's newest request and the wait after a rejection, together: the header and the apply page use the same. */

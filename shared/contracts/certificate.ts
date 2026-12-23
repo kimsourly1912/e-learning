@@ -34,6 +34,8 @@ export const certificateVerifyViewSchema = v.object({
   earnedBy: v.picklist(["exam", "lessons"]),
   /** The course page for "Earn your own certificate": null unless the course is published (owner's decision, Dec 12). */
   courseId: v.nullable(v.string()),
+  /** The admin took the course down (M28): the certificate stays valid, the page says the course is no longer offered. */
+  courseTakenDown: v.boolean(),
 });
 
 /** One certificate on My learning, newest first. */

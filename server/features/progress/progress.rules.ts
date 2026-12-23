@@ -51,7 +51,8 @@ export function creditBeat(options: CreditBeatOptions) {
   return Math.max(storedPositionSeconds, Math.floor(credited));
 }
 
-export type CourseStatus = "draft" | "published" | "unpublished";
+/** LearnerCourseStatus of the courses feature. `taken_down` (M28) is open to nobody but the owner's preview. */
+export type CourseStatus = "draft" | "published" | "unpublished" | "taken_down";
 
 export type PlayerMode = "visitor" | "learner" | "preview";
 
@@ -69,6 +70,7 @@ export interface PlayerAccessOptions {
  * How the caller may open a course's lessons, or null for not at all (404, the same as a missing course).
  * The course's owner previews it, drafts too, and nothing is saved (M8; per course since M27). Everyone else, other
  * authors included, needs a published course, or an unpublished one they already started (spec "When you change a course").
+ * A taken-down course is closed to them all, started or not (M28).
  */
 export function playerAccess(options: PlayerAccessOptions): PlayerMode | null {
   const { courseStatus, actor, isOwner, started } = options;

@@ -1,9 +1,8 @@
-import { requireUserId } from "#server/auth/actor";
+import { adminContext } from "#server/orpc/admin-context";
 import { os } from "#server/orpc/base";
 import type { RpcContext } from "#server/orpc/context";
 import { deliverOutboxAfterCommit } from "#server/orpc/outbox";
 import { approveApplication, getApplicationForAdmin, grantAuthor, listApplicationsForAdmin, rejectApplication } from "./admin-applications.service";
-import type { AdminContext } from "./admin-applications.service";
 import { getMyApplication, submitApplication, withdrawApplication } from "./applications.service";
 import type { ApplicantContext } from "./applications.service";
 import { getMyAuthorProfile, updateMyAuthorProfile } from "./authors.service";
@@ -17,17 +16,6 @@ function applicantContext(context: RpcContext): ApplicantContext {
 
 function afterCommit(context: RpcContext) {
   return (ids: string[]) => deliverOutboxAfterCommit({ context, ids });
-}
-
-function adminContext(context: RpcContext): AdminContext {
-  return {
-    db: context.db,
-    actorId: requireUserId(context.actor),
-    requestId: context.requestId,
-    siteOrigin: context.siteOrigin,
-    afterCommit: afterCommit(context),
-    now: Date.now(),
-  };
 }
 
 export const authorApplicationProcedures = {

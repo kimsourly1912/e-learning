@@ -81,7 +81,8 @@ export function isCertificateAlreadyIssued(error: unknown) {
 /**
  * What anyone with the link sees (spec "Certificates"). 404 CERTIFICATE_NOT_FOUND for an unknown id, which also covers
  * a deleted account (its certificates cascade away). The course's id comes back only while the course is published,
- * for "Earn your own certificate" (owner's decision, Dec 12, 2026): an unpublished course page is a 404.
+ * for "Earn your own certificate" (owner's decision, Dec 12, 2026): an unpublished course page is a 404,
+ * and so is one the admin took down, which the view says (M28).
  */
 export async function verifyCertificate(options: { db: Db; id: string }) {
   const { db, id } = options;
@@ -92,6 +93,7 @@ export async function verifyCertificate(options: { db: Db; id: string }) {
   return toVerifyView({
     row,
     courseId: course?.status === "published" ? course.id : null,
+    courseTakenDown: course?.status === "taken_down",
     authorName: course ? (names.get(course.ownerId) ?? null) : null,
   });
 }

@@ -1,10 +1,12 @@
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
+import { isActiveAuthorSql } from "#server/auth/account-rows";
 import { categories, courses, lessons, questions, sections } from "#server/db/schema/courses";
 import type { Db } from "#server/utils/db";
 
 // Public reads for the catalog and course pages (plan M6). Reads only, and only published courses: a draft or an
-// unpublished course never leaves this file. Never selects question content or answers: questions are only counted
+// unpublished course never leaves this file, nor (M28) one the admin took down or one whose owner was revoked or
+// suspended. Never selects question content or answers: questions are only counted
 // (test/unit/answer-keys.test.ts).
 
 /**
@@ -20,7 +22,11 @@ export function visibleLessonSql(): SQL | undefined {
   );
 }
 
-const publishedCourse = eq(courses.status, "published");
+/**
+ * SQL that is true for a course anyone may see (M28, decision 0068): published, not taken down, and its owner is an active
+ * author who isn't suspended. Every read in this file has it.
+ */
+const publishedCourse = and(eq(courses.status, "published"), isNull(courses.takenDownAt), isActiveAuthorSql(courses.ownerId));
 
 export interface ListPublishedCoursesOptions {
   db: Db;

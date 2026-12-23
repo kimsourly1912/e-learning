@@ -7,6 +7,9 @@ import * as v from "valibot";
 export const PASSWORD_MIN = 8;
 export const PASSWORD_MAX = 128;
 
+/** Better Auth's error code when a suspended account signs in (M28): a 403, or `?error=` after Google. */
+export const ACCOUNT_SUSPENDED = "ACCOUNT_SUSPENDED";
+
 export const emailSchema = v.pipe(
   v.string(),
   v.trim(),

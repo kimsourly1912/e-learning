@@ -18,7 +18,7 @@ const UPDATE = { id: "u-1", version: 5, baseVersion: 2, createdAt: 1, updatedAt:
 const draft = {
   id: COURSE_ID, slug: "intro", title: "Intro", summary: "", description: "", categoryId: null, accessType: "free", status: "draft",
   coverUrl: null, examEnabled: false, examQuestionsPerTry: 20, examPoolSize: 0, examPoolMinimum: 40,
-  publishProblems: ["CATEGORY_MISSING"], publishedAt: null, version: 2, liveVersion: 2, hasUpdate: false, update: null, sections: [],
+  publishProblems: ["CATEGORY_MISSING"], publishedAt: null, version: 2, liveVersion: 2, hasUpdate: false, update: null, takenDown: null, sections: [],
 };
 
 let wrapper: Awaited<ReturnType<typeof mountSuspended>>;

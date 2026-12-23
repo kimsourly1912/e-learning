@@ -12,6 +12,7 @@ import { markdownImageKeys, UPDATE_TREE_FOLDER } from "./document.rules";
 import { FILE_FOLDERS, fileUrl, isFileKeySaved, parseFileKey, parseFileName, UNSAVED_UPLOAD_KEEP_MS } from "./files.rules";
 import type { FileKind, FileOwnerRows } from "./files.rules";
 import { findLesson, listLessonFilesByIds } from "./lessons.repository";
+import type { LearnerCourseStatus } from "./player.repository";
 import { playerLessonShowsImage } from "./player.service";
 
 // Uploaded files: storing one with its database change, deleting old ones through the outbox, and deciding
@@ -105,7 +106,7 @@ export interface StoredFile {
    * lesson shows in its saved text. Null for files only the author reads (a PDF is downloaded through
    * document.download, never this URL; an image the saved text doesn't show stays the author's).
    */
-  learnerCourse: { id: string; status: "draft" | "published" | "unpublished" } | null;
+  learnerCourse: { id: string; status: LearnerCourseStatus } | null;
   /** The author whose course the file belongs to: the only author who may read a file that isn't public (M27). */
   courseOwnerId: string;
 }

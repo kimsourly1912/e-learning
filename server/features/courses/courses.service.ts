@@ -6,6 +6,7 @@ import type { Db } from "#server/utils/db";
 import { isForeignKeyViolation } from "#server/utils/db-errors";
 import type { FileStore } from "#server/utils/file-store";
 import { newId } from "#server/utils/ids";
+import { countCourseRowsByOwner } from "./admin-courses.repository";
 import { LIVE_CONTENT } from "./content-target";
 import { editTargetOf, readTargetOf, runContentBatch } from "./content-target.service";
 import type { CourseTarget } from "./content-target.service";
@@ -18,6 +19,7 @@ import {
   courseNotDraftError,
   courseNotFoundError,
   courseNotReadyError,
+  courseTakenDownError,
   examPoolTooSmallError,
   invalidCourseStateError,
   updateNotStartedError,
@@ -50,6 +52,12 @@ export async function listCourses(options: { db: Db; actorId: string }) {
   const rows = await listCourseRows({ db, ownerId: actorId });
   const withUpdate = new Set(await listCourseIdsWithUpdate({ db, ownerId: actorId }));
   return rows.map((row) => toCourseSummaryView({ row, hasUpdate: withUpdate.has(row.id) }));
+}
+
+/** How many courses each of these users owns, drafts included (the admin's account pages, M28). Who owns none is missing. */
+export async function countCoursesByOwner(options: { db: Db; ownerIds: string[] }) {
+  const rows = await countCourseRowsByOwner(options);
+  return new Map(rows.map((row) => [row.ownerId, Number(row.courses)]));
 }
 
 /** Courses in one page of the API's list. No more than D1 binds in one statement (listUpdateVersions). */
@@ -293,8 +301,8 @@ export interface ChangeCourseStatusOptions extends AuthorContext {
 /**
  * Publishes a draft or unpublished course. The publish rules (a category, a live lesson, questions in every quiz
  * lesson, an exam pool of at least 2 x questions per try) are checked here for a clear 409 COURSE_NOT_READY, and
- * again inside the update's SQL, so a question removed by another tab in between can't slip through. The first
- * publish sets published_at.
+ * again inside the update's SQL, so a question removed by another tab in between can't slip through. The same for a
+ * course the admin took down (M28): 409 COURSE_TAKEN_DOWN. The first publish sets published_at.
  */
 export async function publishCourse(options: ChangeCourseStatusOptions) {
   const { input, ...context } = options;
@@ -303,6 +311,7 @@ export async function publishCourse(options: ChangeCourseStatusOptions) {
   const course = await findCourse({ db, id, ownerId: actorId });
   if (!course) throw courseNotFoundError();
   if (!canPublish(course.status)) throw invalidCourseStateError("The course is already published");
+  if (course.takenDownAt !== null) throw courseTakenDownError();
   if (course.version !== expectedVersion) throw versionConflictError(course.version);
   const before = await buildCourseView({ db, target: { content: LIVE_CONTENT, course, update: null } });
   if (before.publishProblems.length > 0) throw courseNotReadyError(before.publishProblems);
@@ -326,6 +335,7 @@ export async function publishCourse(options: ChangeCourseStatusOptions) {
     const latest = await findCourse({ db, id, ownerId: actorId });
     if (!latest) throw courseNotFoundError();
     if (!canPublish(latest.status)) throw invalidCourseStateError("The course is already published");
+    if (latest.takenDownAt !== null) throw courseTakenDownError();
     if (latest.version !== expectedVersion) throw versionConflictError(latest.version);
     const view = await buildCourseView({ db, target: { content: LIVE_CONTENT, course: latest, update: null } });
     throw courseNotReadyError(view.publishProblems);

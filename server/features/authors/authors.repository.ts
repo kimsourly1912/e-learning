@@ -21,6 +21,17 @@ export function findNewestApplication(options: UserOptions) {
     .get();
 }
 
+/** Every request the user made, newest first. */
+export function listApplicationRowsOfUser(options: UserOptions) {
+  const { db, userId } = options;
+  return db
+    .select()
+    .from(authorApplications)
+    .where(eq(authorApplications.userId, userId))
+    .orderBy(desc(authorApplications.createdAt), desc(authorApplications.id))
+    .all();
+}
+
 /** When the user was last rejected, or null. */
 export async function findLastRejectedAt(options: UserOptions) {
   const { db, userId } = options;
@@ -145,6 +156,12 @@ export function listPublicNames(options: { db: Db; userIds: string[] }) {
     .from(authorProfiles)
     .where(inArray(authorProfiles.userId, sql`(select value from json_each(${JSON.stringify(userIds)}))`))
     .all();
+}
+
+/** Ids of users whose public name contains this text, as a subquery for the admin's account search. */
+export function publicNameLikeQuery(options: { db: Db; search: string }) {
+  const { db, search } = options;
+  return db.select({ userId: authorProfiles.userId }).from(authorProfiles).where(sql`instr(lower(${authorProfiles.publicName}), lower(${search})) > 0`);
 }
 
 /** The profile of a new author. A bio written earlier stays. */

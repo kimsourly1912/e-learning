@@ -223,7 +223,7 @@ export function claimUpdateForPublishStatement(options: { db: Db; courseId: stri
       eq(courseUpdates.courseId, courseId),
       eq(courseUpdates.version, expectedVersion),
       eq(courseUpdates.applying, 0),
-      sql`${courseUpdates.baseVersion} = (select ${courses.version} from ${courses} where ${courses.id} = ${courseUpdates.courseId})`,
+      sql`${courseUpdates.baseVersion} = (select ${courses.version} from ${courses} where ${courses.id} = ${courseUpdates.courseId} and ${courses.takenDownAt} is null)`,
       updatePublishableSql(),
     ));
 }

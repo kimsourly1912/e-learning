@@ -74,6 +74,11 @@ export const courses = sqliteTable(
     version: integer("version").notNull().default(1),
     // The version right after the last course file was saved here. Null: no file ever was (decision 0072).
     fileVersion: integer("file_version"),
+    // The admin took the course down (M28, decision 0068): nobody but its owner can open it, and it can't be published. All
+    // three are set together; restoring clears them. status stays what it was.
+    takenDownAt: integer("taken_down_at"),
+    takedownReason: text("takedown_reason"),
+    takenDownBy: text("taken_down_by"),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },
@@ -89,6 +94,10 @@ export const courses = sqliteTable(
       sql`${table.status} = 'draft' or (${table.categoryId} is not null and ${table.publishedAt} is not null)`,
     ),
     check("courses_version", sql`${table.version} >= 1`),
+    check(
+      "courses_takedown",
+      sql`(${table.takenDownAt} is null and ${table.takedownReason} is null and ${table.takenDownBy} is null) or (${table.takenDownAt} is not null and ${table.takedownReason} is not null and ${table.takenDownBy} is not null and length(trim(${table.takedownReason})) between 1 and 500)`,
+    ),
     index("courses_catalog_idx").on(table.status, table.categoryId),
     index("courses_owner_idx").on(table.ownerId, table.status),
   ],

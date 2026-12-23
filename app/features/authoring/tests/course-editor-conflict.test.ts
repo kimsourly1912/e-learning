@@ -28,7 +28,7 @@ function courseView(changes: Record<string, unknown> = {}) {
   return {
     id: COURSE_ID, slug: "intro", title: "Intro", summary: "", description: "", categoryId: null, accessType: "free",
     status: "draft", coverUrl: "/files/covers/a.png", examEnabled: true, examQuestionsPerTry: 20, examPoolSize: 0, examPoolMinimum: 40,
-    publishProblems: [], publishedAt: null, version: 1, liveVersion: 1, hasUpdate: false, update: null, sections: [],
+    publishProblems: [], publishedAt: null, version: 1, liveVersion: 1, hasUpdate: false, update: null, takenDown: null, sections: [],
     ...changes,
   };
 }

@@ -38,7 +38,7 @@ export function alreadyAuthorError() {
   return appError({ code: "ALREADY_AUTHOR", status: 409, message: "This account is already an author" });
 }
 
-/** A revoked author comes back through M28's restore, never through a new grant. */
+/** A revoked author comes back through admin.author.restore, never through a new grant. */
 export function authorRevokedError() {
   return appError({ code: "AUTHOR_REVOKED", status: 409, message: "This author was revoked" });
 }

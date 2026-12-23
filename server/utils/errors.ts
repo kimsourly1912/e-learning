@@ -7,6 +7,8 @@ export const SHARED_ERROR_STATUS = {
   UNAUTHENTICATED: 401,
   FORBIDDEN: 403,
   EMAIL_NOT_VERIFIED: 403,
+  /** The session signed in more than 24 hours ago: sign in again, then retry. */
+  REAUTH_REQUIRED: 403,
   NOT_FOUND: 404,
   VERSION_CONFLICT: 409,
   INVALID_STATE: 409,

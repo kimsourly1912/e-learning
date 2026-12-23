@@ -1,3 +1,4 @@
+import { isRecentSignIn } from "#server/features/accounts";
 import type { ApiKeyScope } from "#shared/api-keys";
 import type { PolicyActor } from "./actor";
 
@@ -5,7 +6,7 @@ import type { PolicyActor } from "./actor";
 // Default deny: no policy = refused. Exact names only, no wildcards. Unknown name = internal error.
 // A test walks the whole router and fails if a procedure's policy is missing or unknown.
 
-export type PolicyResult = "allow" | "unauthenticated" | "email_not_verified" | "forbidden";
+export type PolicyResult = "allow" | "unauthenticated" | "email_not_verified" | "forbidden" | "reauth_required";
 export type PolicyCheck = (actor: PolicyActor) => PolicyResult;
 
 /** Anyone, signed in or not. */
@@ -44,6 +45,16 @@ export function authorApplicant(actor: PolicyActor): PolicyResult {
 export function admin(actor: PolicyActor): PolicyResult {
   if (actor.kind !== "user") return "unauthenticated";
   return actor.isAdmin ? "allow" : "forbidden";
+}
+
+/**
+ * The admin, signed in within the last 24 hours (M28, decision 0068): what acts on someone else's account or course. The
+ * same rule as account deletion; an actor that doesn't say when it signed in counts as not recent.
+ */
+export function adminRecent(actor: PolicyActor): PolicyResult {
+  const result = admin(actor);
+  if (result !== "allow") return result;
+  return actor.kind === "user" && isRecentSignIn({ signedInAt: actor.signedInAt, now: Date.now() }) ? "allow" : "reauth_required";
 }
 
 /**
@@ -134,6 +145,17 @@ export const POLICIES = {
   "admin.application.approve": admin,
   "admin.application.reject": admin,
   "admin.author.grant": admin,
+  // The admin's lists, the only place that shows an account's email, and what they do about it (M28, decision 0068). The
+  // actions need a recent sign-in; who may be acted on (never an admin) is the services' and their SQL's.
+  "admin.user.list": admin,
+  "admin.user.get": admin,
+  "admin.user.suspend": adminRecent,
+  "admin.user.unsuspend": adminRecent,
+  "admin.author.revoke": adminRecent,
+  "admin.author.restore": adminRecent,
+  "admin.course.list": admin,
+  "admin.course.takeDown": adminRecent,
+  "admin.course.restore": adminRecent,
   // Categories (M4): one list the admin manages; authors pick from it (M27).
   "category.list": signedIn,
   "category.create": admin,

@@ -403,6 +403,14 @@ describe("the upload token", () => {
     expect((await grantRow()).status).toBe("approved");
   });
 
+  it("is refused with 403 once its approver is suspended, also when that happens during the upload (M28)", async () => {
+    const suspend = () => db.update(user).set({ suspendedAt: new Date(), suspendedReason: "Spam", suspendedBy: "admin" }).where(eq(user.id, TEST_AUTHOR_ID));
+    const token = await allowedToken();
+    expect(await upload({ token, meanwhile: suspend })).toMatchObject({ status: 403, body: { code: "FORBIDDEN" } });
+    expect(await upload({ token })).toMatchObject({ status: 403, body: { code: "FORBIDDEN" } });
+    expect(await allCourses()).toEqual([]);
+  });
+
   it("goes with its approver's account, and with its target course", async () => {
     const { courseId } = await buildPublishableCourse({ db });
     const token = await allowedToken({ courseId, ...toExpected(await versionOf(courseId)) });

@@ -19,6 +19,25 @@ beforeEach(async () => {
   await run(`insert into sections (id, course_id, title, created_at, updated_at) values ('s1', 'c1', 'S1', ${NOW}, ${NOW}), ('s2', 'c2', 'S2', ${NOW}, ${NOW})`);
 });
 
+describe("a takedown (M28)", () => {
+  const takeDown = (values: string) => run(`update courses set ${values} where id = 'c1'`);
+
+  it("has a time, a reason and an admin together, or none of them", async () => {
+    for (const values of [`taken_down_at = ${NOW}`, "takedown_reason = 'Copied'", "taken_down_by = 'admin'", `taken_down_at = ${NOW}, taken_down_by = 'admin'`, `taken_down_at = ${NOW}, takedown_reason = 'Copied'`]) {
+      await expect(takeDown(values), values).rejects.toThrow(/courses_takedown/);
+    }
+    await takeDown(`taken_down_at = ${NOW}, takedown_reason = 'Copied', taken_down_by = 'admin'`);
+    await expect(takeDown("takedown_reason = null")).rejects.toThrow(/courses_takedown/);
+    await takeDown("taken_down_at = null, takedown_reason = null, taken_down_by = null");
+  });
+
+  it("has a reason of 1 to 500 characters", async () => {
+    const withReason = (reason: string) => takeDown(`taken_down_at = ${NOW}, takedown_reason = '${reason}', taken_down_by = 'admin'`);
+    for (const reason of ["", "  ", "x".repeat(501)]) await expect(withReason(reason)).rejects.toThrow(/courses_takedown/);
+    await withReason("x".repeat(500));
+  });
+});
+
 let slugCount = 0;
 
 interface InsertLessonOptions {

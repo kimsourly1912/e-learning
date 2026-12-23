@@ -67,7 +67,7 @@ export function defineCertificateTests(getDb: () => Db) {
   it("verify shows the course, name, date and status of a certificate, and nothing about the learner", async () => {
     const { db, certificate, course } = await issued();
     const view = await verifyCertificate({ db, id: certificate.id });
-    expect(view).toEqual({ status: "valid", fullName: "Jhon Smith", courseTitle: "Intro to SQL", issuedAt: certificate.issuedAt, earnedBy: "exam", courseId: course.courseId, authorName: null });
+    expect(view).toEqual({ status: "valid", fullName: "Jhon Smith", courseTitle: "Intro to SQL", issuedAt: certificate.issuedAt, earnedBy: "exam", courseId: course.courseId, courseTakenDown: false, authorName: null });
     // The course id is public (it is the course's address, decision 0054); the learner and the try are not.
     expect(JSON.stringify(view)).not.toContain(certificate.userId);
     expect(JSON.stringify(view)).not.toContain(certificate.examTryId!);

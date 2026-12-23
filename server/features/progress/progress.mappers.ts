@@ -36,7 +36,8 @@ export function toLessonPageView(parts: LessonPageParts): LessonPageView {
   const completedCount = flat.filter((item) => completedIds.has(item.id)).length;
   return {
     mode,
-    course: { id: course.id, title: course.title, status: course.status, examEnabled: course.examEnabled },
+    // Only the owner's preview gets here with a taken-down course (M28); the author area says so, not the player.
+    course: { id: course.id, title: course.title, status: course.status === "taken_down" ? "unpublished" : course.status, examEnabled: course.examEnabled },
     sections: outline.sections.map((section) => ({
       title: section.title,
       lessons: section.lessons.map((item) => ({
