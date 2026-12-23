@@ -1,7 +1,7 @@
 import type { AdminApplicationItem, AdminApplicationView } from "#shared/contracts/admin";
 import type { AuthorProfileView, MyApplication } from "#shared/contracts/author";
+import type { ApplicationRow } from "./authors.repository";
 import { nextPublicNameChangeAt } from "./authors.rules";
-import type { ApplicationRow } from "./authors.rules";
 
 // What leaves the server. Listed fields only: no user ids and no emails, not even to the admin, and never who decided.
 
