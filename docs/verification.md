@@ -87,16 +87,15 @@ Local D1 proves the largest import commits in one batch; only staging shows the 
 
 ## M27 staging checks (the owner)
 
-`AUTHOR_APPLICATIONS_OPEN` is `"false"` on staging until M28, so staging can't send a request: CI's `many-authors.spec.ts`
-covers apply, approve and reject.
+Applications are open on staging since M28 PR 2: the checks for them are [below](#m28-pr-2-staging-checks-the-owner).
 
 1. Make yourself the admin: `pnpm admin:grant --env staging --email <your address>`. Sign in with Google first: an admin can't use a password (decision 0068). Reload: the header shows Admin and
    Author area, your old courses are still in `/author`, and they show your public name (set it on `/author/profile`)
    on the catalog, the course page and a certificate's verify page.
 2. Open `/admin`. Make a second account with a verified email an author under **Make an author**. Signed in as it: no
    Admin link, `/author` lists none of your courses, and the address of one of yours says it no longer exists.
-3. As a third account (a learner): `/admin` says "This page is for admins only.", and `/become-an-author` says
-   applications are closed. The header has no Become an author link.
+3. As a third account (a learner): `/admin` says "This page is for admins only.", and the header has no
+   Author area link.
 4. `/admin/categories` adds and renames a category; `/author/reports` moves to `/admin/reports`.
 5. As the admin and author account, at about 768 px and on a phone: the header links don't overlap, and the menu holds
    the ones that don't fit.
@@ -110,6 +109,16 @@ covers apply, approve and reject.
 3. Make a mock course as an author and complete a lesson as a learner. In `/admin/courses`, take it down: the learner
    gets "not found", the catalog no longer lists it, and the author sees the reason and can't publish. Restore it: the
    learner continues.
+
+## M28 PR 2 staging checks (the owner)
+
+`AUTHOR_APPLICATIONS_OPEN` is `"true"` on staging and `"false"` in production until launch.
+
+1. As a learner with a verified email: the header shows Become an author, and `/become-an-author` shows the form. Send a
+   request with the name "Angder Team", then with your own author name in capitals and with dots: both are refused. A
+   name of its own is accepted, both emails arrive, and the header link is gone while it waits. In `/admin`, approve it.
+2. Signed out, or as an author, the header has no Become an author link.
+3. In production, once deployed: no header link, and `/become-an-author` says applications are closed.
 
 ## M26 staging checks (the owner)
 

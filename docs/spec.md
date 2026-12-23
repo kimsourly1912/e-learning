@@ -255,7 +255,7 @@ Lessons pay the least, because their progress is easiest to fake.
   waits. The admin approves it, or rejects it with a reason the applicant sees. After a rejection the learner can apply again 30
   days later, counted from the moment of rejection; after a withdrawal, at once. The admin can also make someone an
   author by email, without an application. Emails go out for: request received, new request (to each admin), approved,
-  and rejected with the reason. The form opens to the public only after M28.
+  and rejected with the reason. The form is open on staging since M28, and in production from launch.
 - **Decided (Dec 22, M27): own courses only.** Each course has one owner, the account that made it. An author sees and
   changes only their own. Approved authors publish without a review of each course.
 - **Decided (Dec 22, M27): public name.** Course cards, course pages and the verify page show the owner's public name. The

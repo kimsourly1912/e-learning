@@ -16,6 +16,13 @@ const ready: WorkerConfig = {
   vars: { NUXT_PUBLIC_SITE_URL: "https://learn.angder.app", NUXT_PUBLIC_TURNSTILE_SITE_KEY: "0x4AAA", NUXT_SEARCH_INDEXING: "true" },
 };
 
+describe("author applications", () => {
+  it("are open on staging and closed in production until launch (docs/launch.md)", () => {
+    expect(app.env?.staging?.vars?.AUTHOR_APPLICATIONS_OPEN).toBe("true");
+    expect(app.env?.production?.vars?.AUTHOR_APPLICATIONS_OPEN).toBe("false");
+  });
+});
+
 describe("checkDeployValues", () => {
   it("passes a filled-in production config", () => {
     expect(checkDeployValues({ environment: "production", source: ready })).toEqual([]);

@@ -31,8 +31,8 @@
         // NUXT_SEARCH_INDEXING is left out on purpose: staging sends noindex on every response.
         "NUXT_PUBLIC_ADSENSE_CLIENT": "",
         "NUXT_PUBLIC_ADSENSE_SLOT": "",
-        // Author applications (M27). Stays "false" until M28's admin controls are live. Only "true" opens them.
-        "AUTHOR_APPLICATIONS_OPEN": "false"
+        // Author applications (M27), open here since M28. Only "true" opens them.
+        "AUTHOR_APPLICATIONS_OPEN": "true"
       },
       // Must match server/scheduled-tasks.ts (checked by server/tests/scheduled-tasks.test.ts).
       "triggers": { "crons": ["*/5 * * * *"] },
@@ -132,7 +132,7 @@
         // The AdSense publisher id (ca-pub-...), once AdSense approves the site. Empty: no ads, strict CSP everywhere.
         "NUXT_PUBLIC_ADSENSE_CLIENT": "",
         "NUXT_PUBLIC_ADSENSE_SLOT": "",
-        // Author applications (M27). Stays "false" until M28's admin controls are live. Only "true" opens them.
+        // Author applications (M27). Stays "false" until launch (docs/launch.md). Only "true" opens them.
         "AUTHOR_APPLICATIONS_OPEN": "false"
       },
       "triggers": { "crons": ["*/5 * * * *"] },
