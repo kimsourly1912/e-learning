@@ -185,6 +185,22 @@ describe("saving what the author typed", () => {
     expect(await save({ type: "table", content: [{ type: "tableRow", content: [cell] }] })).toEqual({ ok: true, markdown: "| a<br><br>b |\n| ---------- |\n" });
   });
 
+  it.each(["~~", "*", "**", "***"])("opens a table with a line break at the edge of %s, or alone in it, and saves it as it was", async (mark) => {
+    for (const cell of [`${mark}a<br>${mark}`, `${mark}<br>a${mark}`, `${mark}<br>${mark}`, `x ${mark}a<br>${mark} y`, `x ${mark}<br>a${mark} y`, `${mark}a<br><br>${mark}<br>b`]) {
+      const { markdown, problems } = await checkMarkdown({ markdown: `| ${cell} |\n| - |\n`, lessonId: LESSON });
+      expect(problems).toEqual([]);
+      expect(markdown).toContain(`| ${cell} |`);
+      expect(await openDocument({ markdown }), cell).toMatchObject({ ok: true, locked: 0 });
+      expect(await openEditAndSave(markdown), cell).toEqual({ ok: true, markdown: `${markdown}\nAdded.\n` });
+    }
+  });
+
+  it("ends the bold before a line break that a letter follows, where Markdown can't end it after", async () => {
+    const boldBreak = { type: "hardBreak", marks: bold };
+    const cell = { type: "tableHeader", content: [paragraph(text("a", bold), boldBreak, text("b"))] };
+    expect(await save({ type: "table", content: [{ type: "tableRow", content: [cell] }] })).toEqual({ ok: true, markdown: "| **a**<br>b |\n| ---------- |\n" });
+  });
+
   // The read-back guard: removing it lets these save as text the author didn't write.
   it("refuses bold that Markdown can't write where it sits (it would read back as asterisks)", async () => {
     expect(await save(paragraph(text("-", bold), text("a")))).toEqual({ ok: false, problems: ['saving would change block 1 ("-a")'], block: 1 });

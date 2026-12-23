@@ -84,13 +84,18 @@ function moveEdgeSpaces(content: readonly JSONContent[]): JSONContent[] {
   });
 }
 
-/** Trims spaces at the start and end of each line (the block's edges and the line breaks), outside inline code. */
+/**
+ * Trims spaces at the start and end of each line (the block's edges and the line breaks), outside inline code. A space
+ * beside a break that is in bold the text isn't (`**a<br>** b`) stays: it is what ends the bold.
+ */
 function trimLines(content: readonly JSONContent[]): JSONContent[] {
   const out = content.map((node, index) => {
     if (node.type !== "text" || markTypes(node).has("code")) return node;
     let value = node.text ?? "";
-    if (index === 0 || content[index - 1]?.type === "hardBreak") value = value.replace(LEADING_SPACE, "");
-    if (index === content.length - 1 || content[index + 1]?.type === "hardBreak") value = value.replace(TRAILING_SPACE, "");
+    const marks = markTypes(node);
+    const isLineEdge = (beside: JSONContent | undefined) => beside === undefined || (beside.type === "hardBreak" && (beside.marks ?? []).every((mark) => marks.has(mark.type)));
+    if (isLineEdge(content[index - 1])) value = value.replace(LEADING_SPACE, "");
+    if (isLineEdge(content[index + 1])) value = value.replace(TRAILING_SPACE, "");
     return { ...node, text: value };
   });
   return out.filter((node) => node.type !== "text" || node.text !== "");
@@ -104,13 +109,42 @@ function describedImage(node: JSONContent): JSONContent {
   return { ...node, attrs: { ...node.attrs, alt: line || DEFAULT_ALT } };
 }
 
-/** In a table cell every line break is written `<br>`, so blank lines stay. A break between two bold texts stays bold. */
+interface CanEndMarkOptions {
+  content: readonly JSONContent[];
+  /** The break at the edge of the mark. */
+  at: number;
+  step: -1 | 1;
+}
+
+/** Whether bold, italic or strikethrough can end between a break and what is beside it: Markdown needs a space or a sign there. */
+function canEndMark(options: CanEndMarkOptions) {
+  const { content, at, step } = options;
+  const beside = content[at + step];
+  if (beside === undefined) return true;
+  if (beside.type === "text") {
+    const value = beside.text ?? "";
+    // Only spaces, before another break: they are trimmed.
+    if (value.trim() === "") return content[at + 2 * step]?.type !== "hardBreak";
+    if (/\s/.test(step === 1 ? value[0]! : value.at(-1)!)) return true;
+    if (!(step === 1 ? /^\p{P}/u : /\p{P}$/u).test(value)) return false;
+  }
+  // A mark that starts right there would run into this one: `**a<br>***b*`.
+  const marks = markTypes(content[at]);
+  return [...markTypes(beside)].every((type) => !EMPHASIS.has(type) || marks.has(type));
+}
+
+/**
+ * In a table cell every line break is written `<br>`, so blank lines stay. A break in bold text stays bold, at its edge
+ * too (`**a<br>**`) where Markdown can hold that; elsewhere the bold ends before it.
+ */
 function cellBreaks(content: readonly JSONContent[]): JSONContent[] {
   return content.map((node, index) => {
     if (node.type === "image") return describedImage(node);
     if (node.type !== "hardBreak") return node;
-    const has = (options: { at: number; mark: Mark }) => (content[options.at]?.marks ?? []).some((each) => JSON.stringify(each) === JSON.stringify(options.mark));
-    const marks = (node.marks ?? []).filter((mark) => has({ at: index - 1, mark }) && has({ at: index + 1, mark }));
+    const marks = (node.marks ?? []).filter((mark) => ([-1, 1] as const).every((step) => {
+      const continues = (content[index + step]?.marks ?? []).some((each) => JSON.stringify(each) === JSON.stringify(mark));
+      return continues || !EMPHASIS.has(mark.type) || canEndMark({ content, at: index, step });
+    }));
     return marks.length > 0 ? { type: "hardBreak", marks } : { type: "hardBreak" };
   });
 }
@@ -131,7 +165,7 @@ function cleanBreaks(content: readonly JSONContent[]): JSONContent[] {
 
 function inlineContent(options: { content: readonly JSONContent[]; inCell: boolean }): JSONContent[] {
   const { content, inCell } = options;
-  if (inCell) return cellBreaks(trimLines(moveEdgeSpaces(content)));
+  if (inCell) return trimLines(cellBreaks(moveEdgeSpaces(content)));
   // Trimming can leave a break at an edge again, so breaks are cleaned last.
   return cleanBreaks(trimLines(moveEdgeSpaces(cleanBreaks(content))));
 }

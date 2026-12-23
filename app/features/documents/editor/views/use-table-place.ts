@@ -18,6 +18,12 @@ interface UseTablePlaceOptions {
   root: Readonly<Ref<HTMLElement | null>>;
 }
 
+/** Stores a measurement only when it changed: a new one draws every control of the table again, a menu for each row. */
+function store<T>(options: { place: Ref<T>; found: T }) {
+  const { place, found } = options;
+  if (JSON.stringify(place.value) !== JSON.stringify(found)) place.value = found;
+}
+
 export function useTablePlace(options: UseTablePlaceOptions) {
   const { props, root } = options;
   const columns = ref<Span[]>([]);
@@ -35,14 +41,20 @@ export function useTablePlace(options: UseTablePlaceOptions) {
     if (!box || !table) return;
     const from = box.getBoundingClientRect();
     const across = table.getBoundingClientRect();
-    shown.value = { start: 0, size: Math.min(across.right - from.left, from.width) };
-    columns.value = [...(table.rows[0]?.cells ?? [])].map((cell) => {
-      const rect = cell.getBoundingClientRect();
-      return { start: rect.left - from.left, size: rect.width };
+    store({ place: shown, found: { start: 0, size: Math.min(across.right - from.left, from.width) } });
+    store({
+      place: columns,
+      found: [...(table.rows[0]?.cells ?? [])].map((cell) => {
+        const rect = cell.getBoundingClientRect();
+        return { start: rect.left - from.left, size: rect.width };
+      }),
     });
-    rows.value = [...table.rows].map((row) => {
-      const rect = row.getBoundingClientRect();
-      return { start: rect.top - from.top, size: rect.height };
+    store({
+      place: rows,
+      found: [...table.rows].map((row) => {
+        const rect = row.getBoundingClientRect();
+        return { start: rect.top - from.top, size: rect.height };
+      }),
     });
   }
 

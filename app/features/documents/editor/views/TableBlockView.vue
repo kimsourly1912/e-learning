@@ -53,7 +53,16 @@ function drawnWidths() {
   return columns.value.map((column, index) => Math.max(COLUMN_WIDTH_MIN, Math.floor(column.size || (ownWidths.value?.[index] ?? 0))));
 }
 
+/** Puts the browser's cursor where the editor has it. */
+function restoreCursor() {
+  props.editor.view.focus();
+}
+
 function setLook(change: Omit<TableLookChange, "pos">) {
+  const { view } = props.editor;
+  // New widths draw the cells again, and the editor puts the browser's cursor back only while it has the focus. From a
+  // column's line it hasn't, so the cursor goes back when the text gets the focus again.
+  if (!view.hasFocus()) view.dom.addEventListener("focus", restoreCursor, { once: true });
   props.editor.commands.setTableLook({ pos: props.getPos()!, ...change });
 }
 
