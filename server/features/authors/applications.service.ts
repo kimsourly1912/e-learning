@@ -1,5 +1,5 @@
 import type { ApplicationSubmitInput, ApplicationWithdrawInput, MyApplicationView } from "#shared/contracts/author";
-import { confirmMayBecomeAuthorStatement, findUserEmail, listAdminEmails } from "#server/auth/account-rows";
+import { confirmMayBecomeAuthorStatement, findAccountById, listAdminEmails } from "#server/auth/account-rows";
 import type { Actor } from "#server/auth/actor";
 import { requireUserId } from "#server/auth/actor";
 import { auditEventStatement } from "#server/features/audit";
@@ -11,17 +11,18 @@ import { sharedError } from "#server/utils/errors";
 import { newId } from "#server/utils/ids";
 import { applicationReceivedMessage, newApplicationMessage } from "./authors.emails";
 import {
-  alreadyAuthorError,
   applicationDecidedError,
   applicationNotFoundError,
   applicationPendingError,
   applicationsClosedError,
   applicationWaitError,
+  newAuthorError,
   staleVersionError,
   turnstileFailedError,
 } from "./authors.errors";
 import { toMyApplication } from "./authors.mappers";
 import { findApplication, insertApplicationStatement, withdrawApplicationStatement } from "./authors.repository";
+import { newAuthorRefusal } from "./authors.rules";
 import { getApplicationStanding } from "./authors.service";
 import { requirePublicName } from "./public-names.service";
 
@@ -57,22 +58,32 @@ export interface SubmitApplicationOptions extends ApplicantContext {
 }
 
 /**
- * Sends a request. The policy already checked a verified email and that the caller was never an author; the batch checks
- * both again, so a grant made meanwhile leaves no waiting request behind. The token is checked last: it works once, and
+ * Sends a request. The policy already checked a verified email and that the caller was never an author; the
+ * account is read here, and the batch checks it again, so a grant or a suspension made meanwhile leaves no waiting request. The token is checked last: it works once, and
  * a refusal the learner can fix shouldn't use it up.
  */
 export async function submitApplication(options: SubmitApplicationOptions): Promise<MyApplicationView> {
   const { db, actor, applicationsOpen, input, requestId, siteOrigin, verifyTurnstile, afterCommit, now } = options;
   const userId = requireUserId(actor);
   if (!applicationsOpen) throw applicationsClosedError();
+
+  /** The account, only while it may become an author. */
+  async function requireNewAuthor() {
+    const account = await findAccountById({ db, userId });
+    if (!account) throw sharedError({ code: "UNAUTHENTICATED" });
+    const refusal = newAuthorRefusal(account);
+    if (refusal) throw newAuthorError(refusal);
+    return account;
+  }
+
+  const { email } = await requireNewAuthor();
   const { state, reapplyAt } = await getApplicationStanding({ db, userId, now });
   if (state === "pending") throw applicationPendingError();
   if (reapplyAt !== null) throw applicationWaitError(reapplyAt);
   await requirePublicName({ db, userId, publicName: input.publicName });
   if (!(await verifyTurnstile(input.turnstileToken))) throw turnstileFailedError();
 
-  const [email, adminEmails] = await Promise.all([findUserEmail({ db, userId }), listAdminEmails(db)]);
-  if (email === null) throw sharedError({ code: "UNAUTHENTICATED" });
+  const adminEmails = await listAdminEmails(db);
   const id = newId();
   const { publicName, teaches, sampleUrl = null } = input;
   const messages = [
@@ -95,7 +106,7 @@ export async function submitApplication(options: SubmitApplicationOptions): Prom
     });
   } catch (error) {
     if (isUniqueViolation({ error, indexName: "author_applications." })) throw applicationPendingError();
-    if (isBatchGuardError(error)) throw alreadyAuthorError();
+    if (isBatchGuardError(error)) await requireNewAuthor();
     throw error;
   }
   afterCommit(messages.map((message) => message.id));

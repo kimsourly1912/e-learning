@@ -20,14 +20,12 @@ import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
 import { applicationApprovedMessage, applicationRejectedMessage } from "./authors.emails";
 import {
-  alreadyAuthorError,
   applicationDecidedError,
   applicationNotFoundError,
-  authorRevokedError,
+  newAuthorError,
   publicNameTakenError,
   staleVersionError,
   userNotFoundError,
-  userNotVerifiedError,
 } from "./authors.errors";
 import { toAdminApplicationItem, toAdminApplicationView } from "./authors.mappers";
 import {
@@ -90,9 +88,17 @@ async function decide(options: DecideOptions): Promise<AdminApplicationView> {
   const { id, expectedVersion } = input;
   const row = await requireWaiting(options);
   const { userId } = row;
-  const account = await findAccountById({ db, userId });
-  if (!account) throw applicationNotFoundError();
-  if (status === "approved" && account.authorStatus !== "none") throw alreadyAuthorError();
+
+  /** The applicant's account, for an approval only while it may become an author. */
+  async function requireApplicant() {
+    const account = await findAccountById({ db, userId });
+    if (!account) throw applicationNotFoundError();
+    const refusal = status === "approved" ? newAuthorRefusal(account) : null;
+    if (refusal) throw newAuthorError(refusal);
+    return account;
+  }
+
+  const account = await requireApplicant();
 
   // The admin may type another name than the request's: it can be taken by now.
   const name = status === "approved" ? await requirePublicName({ db, userId, publicName: input.publicName ?? row.publicName }) : null;
@@ -126,9 +132,10 @@ async function decide(options: DecideOptions): Promise<AdminApplicationView> {
   } catch (error) {
     if (isPublicNameTaken(error)) throw publicNameTakenError();
     if (!isBatchGuardError(error)) throw error;
-    // Another decision, a withdrawal, a deleted account, or a grant by email came first.
+    // Another decision, a withdrawal, a deleted or suspended account, or a grant by email came first.
     await requireWaiting(options);
-    throw alreadyAuthorError();
+    await requireApplicant();
+    throw error;
   }
   afterCommit([email.id]);
   return getApplicationForAdmin({ db, id });
@@ -142,7 +149,7 @@ interface NewAuthorOptions {
   now: number;
 }
 
-/** Guarded: only a verified account that was never an author. */
+/** Guarded: only a verified, unsuspended account that was never an author. */
 function newAuthorSteps(options: NewAuthorOptions): BatchStep[] {
   return [
     { statement: activateAuthorStatement(options), expectRows: 1 },
@@ -157,9 +164,6 @@ export async function approveApplication(options: AdminContext & { input: AdminA
 export async function rejectApplication(options: AdminContext & { input: AdminRejectInput }) {
   return decide({ ...options, status: "rejected", reason: options.input.reason });
 }
-
-/** The refusal of an account that can't become an author, whoever asks. */
-const NEW_AUTHOR_ERRORS = { AUTHOR_REVOKED: authorRevokedError, ALREADY_AUTHOR: alreadyAuthorError, USER_NOT_VERIFIED: userNotVerifiedError };
 
 /** Who has this email, for the dialog that confirms the person before a grant. Changes nothing. */
 export async function lookupAuthor(options: { db: Db; input: AdminAuthorLookupInput }): Promise<AdminAuthorLookupView> {
@@ -186,7 +190,7 @@ export async function grantAuthor(options: AdminContext & { input: AdminGrantAut
     const account = await findAccountByEmail({ db, email: input.email });
     if (!account) throw userNotFoundError();
     const refusal = newAuthorRefusal(account);
-    if (refusal) throw NEW_AUTHOR_ERRORS[refusal]();
+    if (refusal) throw newAuthorError(refusal);
     return account;
   }
 

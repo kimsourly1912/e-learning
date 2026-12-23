@@ -17,12 +17,15 @@ the name on certificates learners already hold.
   marks. Khmer vowels are combining marks, so dropping them would make different Khmer names equal. A unique index on the
   key is the guard, so a race can't give two authors one name. A revoked author's name stays taken; deleting the account
   frees it.
-- Reserved words (angder, official, admin, administrator, support, staff, team, moderator, claude) are refused anywhere
-  in the key, beside the nickname word lists.
+- Reserved words are refused, beside the nickname word lists: angder and administrator anywhere in the key; official, admin,
+  support, staff, team, moderator and claude only as a whole word, or when the whole key is that word ("A.D.M.I.N").
+  Hyphens and apostrophes don't end a word, so "Jean-Claude Sok" passes; "Badminton Dara" and "Steam Lessons" do too.
 - A name changes at most once every 30 days, decided in the update's SQL. The first change after the approval is free, and a
   change of the bio alone doesn't count. Each change writes `author.publicName.change`, with no names in it.
 - The admin may approve a request with another name, for one that was taken meanwhile. `admin.author.lookup` says who an
   email belongs to before a grant.
+- A suspended account can't become an author until the suspension is lifted (409 `USER_SUSPENDED`): not by a request, an
+  approval or a grant. The batch checks it too. Restoring a revoked author is as before.
 
 **Certificate names: the admin only.** `admin.certificate.fixName` (`adminRecent`) replaces `certificate.fixName`: any
 course, the same batch, still found from the learner's verify link ([0032](0032-author-fixes-a-certificate-name-from-the-verify-link.md)).
@@ -48,14 +51,15 @@ the metadata out.
   names in other scripts. Reports and the 30-day wait cover this rarer trick. Accepted gap: such a name passes.
 - **Course owners go on fixing certificate names.** One fix also changes the learner's account-wide name, and a new
   author is a stranger to them.
+- **Every reserved word anywhere in the name** (the first version). It refused "Badminton Dara" and "Jean-Claude".
 - **Comparing names when saving, without an index.** Two saves at once would both pass.
 - **Showing the admin who reported.** It isn't needed to judge the course, and a reporter must be able to trust that.
 
 ## Consequences
 
-- Reserved words match inside other words: "Badminton Dara" holds "admin", "Steam Lab" holds "team" and "Jean-Claude"
-  holds "claude". They are refused, also for the admin ([open question](../open-questions.md)).
-- Migration 0025 fills the keys in SQL, which has no NFKC and lower-cases ASCII only. A name with other capital or full-width
-  letters gets the code's key at its next change. Staging has one profile and production none.
+- Words joined by a hyphen pass: "The-Admin" and "Claude-Team" are one word each. A report of the course covers them.
+- **Known limit:** migration 0025 fills the keys in SQL, which has no NFKC, lower-cases ASCII only and keeps non-ASCII
+  punctuation such as "។". An older name's key can differ from the code's until its next change, so a look-alike of it could
+  pass. Staging has one profile and production none.
 - Learners ask the site's admin, not their course's author, to fix a typo in a certificate name.
 - Audit rows from before keep the action `certificate.fixName`; the filter still offers it.

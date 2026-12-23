@@ -213,6 +213,14 @@ export function defineCourseReportTests(getDb: () => Db) {
     expect(await groupOf({ actor: boss.actor, courseId })).toBeUndefined();
   });
 
+  it("dismiss takes a whole number from 1: 0 would write an audit row for nothing", async () => {
+    const [{ courseId }, boss] = [await course(), await admin()];
+    for (const reportCount of [0, -1, 1.5]) {
+      expect(await call({ path: "admin/courseReport/dismiss", actor: boss.actor, input: { courseId, reportCount } })).toMatchObject({ status: 400, body: { code: "VALIDATION_FAILED" } });
+    }
+    expect(await auditOf(courseId)).toEqual([]);
+  });
+
   it("a takedown closes that course's open reports as actioned, and no other course's; a refused one closes none", async () => {
     const [one, other, boss] = [await course(), await course(), await admin()];
     const reporter = await learner();

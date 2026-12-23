@@ -78,7 +78,7 @@ export const adminAuthorLookupViewSchema = v.object({
   authorStatus: v.picklist(["none", "active", "revoked"]),
   suspended: v.boolean(),
   /** Why admin.author.grant would refuse the account now (its error code), or null when it may become an author. */
-  refusal: v.nullable(v.picklist(["AUTHOR_REVOKED", "ALREADY_AUTHOR", "USER_NOT_VERIFIED"])),
+  refusal: v.nullable(v.picklist(["AUTHOR_REVOKED", "ALREADY_AUTHOR", "USER_SUSPENDED", "USER_NOT_VERIFIED"])),
 });
 
 export const adminGrantAuthorInputSchema = v.strictObject({
@@ -335,8 +335,8 @@ export const adminContract = {
     get: contractBase.meta({ policy: "admin.application.get" }).input(adminApplicationIdInputSchema).output(adminApplicationViewSchema),
     /**
      * Makes the applicant an author. 404 APPLICATION_NOT_FOUND; 409 APPLICATION_DECIDED; 409 VERSION_CONFLICT with
-     * data.currentVersion; 409 ALREADY_AUTHOR when the account already became one; 400 PUBLIC_NAME_NOT_ALLOWED or
-     * PUBLIC_NAME_RESERVED; 409 PUBLIC_NAME_TAKEN (send another publicName).
+     * data.currentVersion; 409 ALREADY_AUTHOR, AUTHOR_REVOKED, USER_SUSPENDED or USER_NOT_VERIFIED when the account
+     * can't become an author; 400 PUBLIC_NAME_NOT_ALLOWED or PUBLIC_NAME_RESERVED; 409 PUBLIC_NAME_TAKEN (send another publicName).
      */
     approve: contractBase.meta({ policy: "admin.application.approve" }).input(adminApproveInputSchema).output(adminApplicationViewSchema),
     /** The applicant reads the reason. The same errors as approve, without ALREADY_AUTHOR and the names'. */
@@ -347,7 +347,7 @@ export const adminContract = {
     lookup: contractBase.meta({ policy: "admin.author.lookup" }).input(adminAuthorLookupInputSchema).output(adminAuthorLookupViewSchema),
     /**
      * Makes an account an author by its email, and approves its waiting request if there is one. 404 USER_NOT_FOUND; 409
-     * USER_NOT_VERIFIED; 409 ALREADY_AUTHOR; 409 AUTHOR_REVOKED (restore them instead); 400
+     * USER_NOT_VERIFIED; 409 ALREADY_AUTHOR; 409 AUTHOR_REVOKED (restore them instead); 409 USER_SUSPENDED; 400
      * PUBLIC_NAME_NOT_ALLOWED or PUBLIC_NAME_RESERVED; 409 PUBLIC_NAME_TAKEN.
      */
     grant: contractBase.meta({ policy: "admin.author.grant" }).input(adminGrantAuthorInputSchema).output(adminGrantAuthorResultSchema),

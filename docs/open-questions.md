@@ -63,25 +63,12 @@ agent importing courses this is rarely reached, and it errs on the strict side. 
 says so in the skill and llms.txt. If a true hourly window matters, the choice is a counter of our own (a small table or
 D1 row per key and hour, checked in the route before the import). Recommendation: keep the plugin's behavior.
 
-### Do reserved words match inside other words? (M28 PR 2)
-
-An author's public name can't hold angder, official, admin, administrator, support, staff, team, moderator or claude. As
-asked, they match anywhere in the name without spaces, so harmless names are refused too: "Badminton Dara" (admin), "Steam
-Lab" (team), "Jean-Claude" (claude), also when the admin sets the name. Recommendation: match angder and administrator
-anywhere, and the others as whole words or the whole name ("Dara Team" and "S.t.a.f.f" refused, "Steam Lab" allowed). It is
-one function, `publicNameProblem` in `server/features/authors/authors.rules.ts`.
-
-### May a suspended account be made an author? (M28 PR 2)
-
-Grant and approve look at the email check and the author status, not at a suspension, so a suspended account can be made an
-author; it still can't sign in, and its courses stay hidden. `admin.author.lookup` shows the suspension beside
-"may become an author". Recommendation: refuse both until the suspension is lifted, one line in `newAuthorRefusal`.
-
 ### Where does a suspended person write to us? (M28 PR 1)
 
 The emails about a suspension and a revoke give the reason and link to the terms, but no address to answer to: the legal
-pages still hold a placeholder for the owner's contact. Which address should they name? Decide before
-`AUTHOR_APPLICATIONS_OPEN` is `"true"`. Recommendation: one contact address on the terms page, so the emails need no change.
+pages still hold a placeholder for the owner's contact. Which address should they name? Undecided. It is
+needed before the public launch opens applications in production ([launch.md](launch.md#opening-author-applications)), not for
+staging. Recommendation: one contact address on the terms page, so the emails need no change.
 
 ### Move a course to another author (M28)
 
@@ -91,6 +78,12 @@ Should the admin be able to move a course to another author? Recommendation: yes
 with a reason, an audit row and an email to both accounts.
 
 ## Answered
+
+### Do reserved words match inside other words? May a suspended account be made an author? (answered 2026-12-23, M28 PR 2)
+
+The owner chose both recommendations ([decision 0078](decisions/0078-reports-audit-log-and-author-names.md)): only angder and
+administrator match anywhere, the others as a whole word or name; and a suspended account can't become an author until the
+suspension is lifted.
 
 ### Should a rotated PNG or WebP keep its rotation mark? (answered 2026-12-23, M28 PR 3)
 

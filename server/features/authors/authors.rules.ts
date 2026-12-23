@@ -37,13 +37,22 @@ export function publicNameKey(publicName: string) {
   return publicName.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}\p{M}]+/gu, "");
 }
 
-/** Words that would make an author look like the site itself. Refused anywhere in the key (decision 0078). */
-const RESERVED_WORDS = ["angder", "official", "admin", "administrator", "support", "staff", "team", "moderator", "claude"];
+/** Words that would make an author look like the site itself (decision 0078). These are refused anywhere in the key. */
+const RESERVED_ANYWHERE = ["angder", "administrator"];
+/** These only as a whole word or the whole name: "Badminton", "Steam" and "Jean-Claude" hold them by chance. */
+const RESERVED_WORDS = ["official", "admin", "support", "staff", "team", "moderator", "claude"];
+
+/** The name's words, each as a key. Hyphens and apostrophes join a word; anything else but letters, numbers and marks ends it. */
+function publicNameWords(publicName: string) {
+  return publicName.normalize("NFKC").split(/[^\p{L}\p{N}\p{M}\-\u2010'\u2018\u2019]+/u).map(publicNameKey);
+}
 
 /** Why this name can't be anyone's public name, or null. Whether another author holds it is the database's to say. */
 export function publicNameProblem(publicName: string): "reserved" | "not_allowed" | null {
   const key = publicNameKey(publicName);
-  if (RESERVED_WORDS.some((word) => key.includes(word))) return "reserved";
+  // The key too: "A.D.M.I.N" is five words.
+  const words = [key, ...publicNameWords(publicName)];
+  if (RESERVED_ANYWHERE.some((word) => key.includes(word)) || RESERVED_WORDS.some((word) => words.includes(word))) return "reserved";
   return key === "" || isPublicNameBanned(publicName) ? "not_allowed" : null;
 }
 
@@ -67,11 +76,18 @@ export function nextPublicNameChangeAt(options: PublicNameWaitOptions) {
 export interface NewAuthorFacts {
   authorStatus: "none" | "active" | "revoked";
   emailVerified: boolean;
+  suspendedAt: number | null;
 }
 
-/** Why this account can't become an author now, or null. One rule for the admin's lookup and grant. */
+export type NewAuthorRefusal = NonNullable<ReturnType<typeof newAuthorRefusal>>;
+
+/**
+ * Why this account can't become an author now, or null. One rule for the admin's lookup, grant and approval and the
+ * learner's request. mayBecomeAuthor (auth/account-rows.ts) is the same rule inside the batch.
+ */
 export function newAuthorRefusal(account: NewAuthorFacts) {
   if (account.authorStatus === "revoked") return "AUTHOR_REVOKED" as const;
   if (account.authorStatus !== "none") return "ALREADY_AUTHOR" as const;
+  if (account.suspendedAt !== null) return "USER_SUSPENDED" as const;
   return account.emailVerified ? null : ("USER_NOT_VERIFIED" as const);
 }

@@ -1,4 +1,5 @@
 import { appError, sharedError } from "#server/utils/errors";
+import type { NewAuthorRefusal } from "./authors.rules";
 
 // Author and application error codes (M27). The client shows a clear message for each.
 
@@ -64,6 +65,23 @@ export function userNotFoundError() {
 
 export function userNotVerifiedError() {
   return appError({ code: "USER_NOT_VERIFIED", status: 409, message: "This account hasn't verified its email" });
+}
+
+/** The admin lifts the suspension first. */
+export function userSuspendedError() {
+  return appError({ code: "USER_SUSPENDED", status: 409, message: "This account is suspended" });
+}
+
+const NEW_AUTHOR_ERRORS = {
+  AUTHOR_REVOKED: authorRevokedError,
+  ALREADY_AUTHOR: alreadyAuthorError,
+  USER_SUSPENDED: userSuspendedError,
+  USER_NOT_VERIFIED: userNotVerifiedError,
+};
+
+/** The refusal of an account that can't become an author, whoever asks. */
+export function newAuthorError(refusal: NewAuthorRefusal) {
+  return NEW_AUTHOR_ERRORS[refusal]();
 }
 
 export function staleVersionError(currentVersion: number) {

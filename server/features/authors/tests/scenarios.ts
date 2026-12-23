@@ -3,6 +3,7 @@
 // so the policy, the input check and the output shape are tested too.
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { activateAuthorStatement } from "#server/auth/account-rows";
 import type { Actor } from "#server/auth/actor";
 import { authorFlags } from "#server/auth/actor";
 import { POLICIES } from "#server/auth/policies";
@@ -17,6 +18,7 @@ import { router } from "#server/orpc/router";
 import { callRpc, testContext } from "#server/testing/rpc";
 import type { TestContextOptions } from "#server/testing/rpc";
 import { insertTestUser } from "#server/testing/users";
+import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
 
 const handler = createRpcHandler({ router, policies: POLICIES });
@@ -452,12 +454,51 @@ export function defineAuthorTests(getDb: () => Db) {
       ] as const;
       for (const [other, refusal] of cases) expect((await lookup(admin.actor, other.email)).body).toMatchObject({ nickname: null, refusal });
       await db.update(user).set({ suspendedAt: new Date(5), suspendedBy: admin.userId }).where(eq(user.id, person.userId));
-      expect((await lookup(admin.actor, person.email)).body).toMatchObject({ suspended: true });
+      expect((await lookup(admin.actor, person.email)).body).toMatchObject({ suspended: true, refusal: "USER_SUSPENDED" });
       expect(await lookup(admin.actor, "nobody@example.com")).toMatchObject({ status: 404, body: { code: "USER_NOT_FOUND" } });
       expect(await statusOf(person.userId)).toBe("none");
       expect(await profileOf(person.userId)).toBeUndefined();
       expect(await auditOf(person.userId)).toEqual([]);
       expect(await db.$count(outboxMessages)).toBe(emails);
+    });
+  });
+
+  describe("a suspended account", () => {
+    const suspended = { status: 409, body: { code: "USER_SUSPENDED" } };
+    const setSuspended = (userId: string, on: boolean) =>
+      getDb().update(user).set(on ? { suspendedAt: new Date(5), suspendedBy: "admin" } : { suspendedAt: null, suspendedBy: null }).where(eq(user.id, userId));
+
+    it("can't be granted, approved or apply until the suspension is lifted; its request can be rejected", async () => {
+      const admin = await account({ isAdmin: true });
+      const [{ applicant, id }, other] = [await pendingRequest(), await account()];
+      const grant = () => call({ path: "admin/author/grant", actor: admin.actor, input: { email: other.email, publicName: freeName("Lifted") } });
+      const approve = () => call({ path: "admin/application/approve", actor: admin.actor, input: { id, expectedVersion: 1 } });
+      for (const { userId } of [applicant, other]) await setSuspended(userId, true);
+      const before = await footprint({ userId: applicant.userId, id });
+      expect(await grant()).toMatchObject(suspended);
+      expect(await approve()).toMatchObject(suspended);
+      expect(await submit({ actor: other.actor })).toMatchObject(suspended);
+      expect(await rowsOf(other.userId)).toEqual([]);
+      expect(await statusOf(other.userId)).toBe("none");
+      expect(await footprint({ userId: applicant.userId, id })).toEqual(before);
+      for (const { userId } of [applicant, other]) await setSuspended(userId, false);
+      expect([(await grant()).status, (await approve()).status]).toEqual([200, 200]);
+
+      const third = await pendingRequest();
+      await setSuspended(third.applicant.userId, true);
+      expect((await call({ path: "admin/application/reject", actor: admin.actor, input: { id: third.id, expectedVersion: 1, reason: REASON } })).status).toBe(200);
+    });
+
+    it("a suspension between the read and the batch fails the batch", async () => {
+      const applicant = await account();
+      // The Turnstile check runs after the account was read and before the batch.
+      const verifyTurnstile = async () => { await setSuspended(applicant.userId, true); return true; };
+      expect(await submit({ actor: applicant.actor, context: { verifyTurnstile } })).toMatchObject(suspended);
+      expect(await rowsOf(applicant.userId)).toEqual([]);
+      // Grant and approve share this statement.
+      const activate = runBatch({ db: getDb(), steps: [{ statement: activateAuthorStatement({ db: getDb(), userId: applicant.userId }), expectRows: 1 }] });
+      await expect(activate).rejects.toSatisfy(isBatchGuardError);
+      expect(await statusOf(applicant.userId)).toBe("none");
     });
   });
 

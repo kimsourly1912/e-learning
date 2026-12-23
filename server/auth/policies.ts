@@ -112,8 +112,8 @@ export const POLICIES = {
   "exam.start": signedIn,
   "exam.saveAnswer": signedIn,
   "exam.submit": signedIn,
-  // Certificates (M11): anyone can verify one; only its owner downloads the PDF (it holds the full name); only the
-  // admin fixes a typo (admin.certificate.fixName, M28). Which certificate belongs to the caller is checked in the service, by session user id.
+  // Certificates (M11): anyone can verify one. A learner lists and downloads only their own (the PDF holds the full
+  // name): the service finds it by the session's user id. The typo fix is the admin's, below, for any certificate (M28).
   "certificate.verify": anyone,
   "certificate.listMine": signedIn,
   "certificate.download": signedIn,

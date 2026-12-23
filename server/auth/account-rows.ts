@@ -201,11 +201,12 @@ export async function listAdminEmails(db: Db) {
   return rows.map((row) => row.email);
 }
 
+/** newAuthorRefusal's rule (authors.rules.ts) in SQL, so a change between the read and the batch is refused too. */
 function mayBecomeAuthor(userId: string) {
-  return and(eq(user.id, userId), eq(user.authorStatus, "none"), eq(user.emailVerified, true));
+  return and(eq(user.id, userId), eq(user.authorStatus, "none"), eq(user.emailVerified, true), isNull(user.suspendedAt));
 }
 
-/** Makes the account an author. Zero rows (the caller guards) unless it is verified and was never an author. */
+/** Makes the account an author. Zero rows (the caller guards) unless it is verified, not suspended and was never an author. */
 export function activateAuthorStatement(options: UserRowOptions) {
   const { db, userId } = options;
   return db.update(user).set({ authorStatus: "active" }).where(mayBecomeAuthor(userId));
@@ -213,7 +214,7 @@ export function activateAuthorStatement(options: UserRowOptions) {
 
 /**
  * Changes nothing, but counts one row only while the account may still become an author: a guard inside the batch that
- * writes a new application, so a grant made at the same moment can't leave a waiting request on an author.
+ * writes a new application, so a grant or a suspension made at the same moment leaves no waiting request.
  */
 export function confirmMayBecomeAuthorStatement(options: UserRowOptions) {
   const { db, userId } = options;

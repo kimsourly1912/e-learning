@@ -66,12 +66,12 @@ describe("the comparable name (decision 0078)", () => {
     expect(new Set(names.map(publicNameKey)).size).toBe(names.length);
   });
 
-  it("refuses reserved words anywhere in the key, then banned and empty names", () => {
-    for (const bad of ["Angder", "Angder Academy", "O f f i c i a l Dara", "Administrator", "The-Admin", "Support", "STAFF", "Team Dara", "moderator1", "Claude", "Ｃｌａｕｄｅ"]) {
+  it("refuses reserved words, two of them anywhere and the others as a whole word or name, then banned and empty names", () => {
+    for (const bad of ["Angder", "Angder Academy", "O.f.f.i.c.i.a.l", "Claude Team", "Support_Desk", "A.D.M.I.N", "AngderSchool", "An-gder", "The Administrators", "Dara (Staff)", "Dara \u2014 Team", "'Admin' Dara", "Administrator", "Support", "STAFF", "Team Dara", "Moderator", "Claude", "Ｃｌａｕｄｅ"]) {
       expect(publicNameProblem(bad), bad).toBe("reserved");
     }
-    for (const bad of ["Big Shit", "--"]) expect(publicNameProblem(bad), bad).toBe("not_allowed");
-    for (const fine of ["Dara Sok", "សុខ ដារ៉ា", "Yoshito"]) expect(publicNameProblem(fine), fine).toBeNull();
+    for (const bad of ["Big Shit", "moderator1", "--"]) expect(publicNameProblem(bad), bad).toBe("not_allowed");
+    for (const fine of ["Dara Sok", "សុខ ដារ៉ា", "Yoshito", "Badminton Dara", "Jean-Claude Sok", "Jean\u2010Claude Sok", "Steam Lessons"]) expect(publicNameProblem(fine), fine).toBeNull();
   });
 });
 
@@ -85,11 +85,14 @@ describe("the wait between two public names", () => {
 });
 
 describe("who may become an author", () => {
-  it("a verified account that never was one", () => {
-    expect(newAuthorRefusal({ authorStatus: "none", emailVerified: true })).toBeNull();
-    expect(newAuthorRefusal({ authorStatus: "none", emailVerified: false })).toBe("USER_NOT_VERIFIED");
-    expect(newAuthorRefusal({ authorStatus: "active", emailVerified: true })).toBe("ALREADY_AUTHOR");
-    expect(newAuthorRefusal({ authorStatus: "revoked", emailVerified: true })).toBe("AUTHOR_REVOKED");
+  it("a verified, unsuspended account that never was one", () => {
+    const account = { authorStatus: "none", emailVerified: true, suspendedAt: null } as const;
+    const suspendedAt = 5;
+    expect(newAuthorRefusal(account)).toBeNull();
+    expect(newAuthorRefusal({ ...account, emailVerified: false })).toBe("USER_NOT_VERIFIED");
+    expect(newAuthorRefusal({ ...account, suspendedAt })).toBe("USER_SUSPENDED");
+    expect(newAuthorRefusal({ ...account, suspendedAt, authorStatus: "active" })).toBe("ALREADY_AUTHOR");
+    expect(newAuthorRefusal({ ...account, suspendedAt, authorStatus: "revoked" })).toBe("AUTHOR_REVOKED");
   });
 });
 

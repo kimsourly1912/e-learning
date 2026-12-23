@@ -256,12 +256,13 @@ Lessons pay the least, because their progress is easiest to fake.
   days later, counted from the moment of rejection; after a withdrawal, at once. The admin can also make someone an
   author by email, without an application. Emails go out for: request received, new request (to each admin), approved,
   and rejected with the reason. The form is open on staging since M28, and in production from launch.
+- **Decided (Dec 23, M28):** a suspended account can't apply, be approved or be made an author until the suspension is lifted.
 - **Decided (Dec 22, M27): own courses only.** Each course has one owner, the account that made it. An author sees and
   changes only their own. Approved authors publish without a review of each course.
 - **Decided (Dec 22, M27): public name.** Course cards, course pages and the verify page show the owner's public name. The
   author can change it and a short bio. **Added Dec 23 (M28):** no two authors can have the same name, ignoring case, spaces
-  and punctuation; a revoked author's name stays taken, a deleted account's is free. A name can't hold a reserved word
-  (Angder, official, admin, administrator, support, staff, team, moderator, Claude). It changes at most once every 30 days;
+  and punctuation; a revoked author's name stays taken, a deleted account's is free. A name can't hold Angder or
+  administrator, or the whole word official, admin, support, staff, team, moderator or Claude ("Steam Lessons" is fine). It changes at most once every 30 days;
   the bio at any time ([decision 0078](decisions/0078-reports-audit-log-and-author-names.md)).
 - **Decided (Dec 23, M28): a revoked author** loses the author area, keys and uploads. **A taken-down course** stays in its
   author's list with the reason; they can edit it and can't publish it, or an update of it, until the admin restores it.
