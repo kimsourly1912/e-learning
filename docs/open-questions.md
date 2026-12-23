@@ -71,6 +71,12 @@ and the docs tell authors to remove it. Decide before other authors can apply (M
 
 ## Answered
 
+### M25 part A: the lesson editor (answered 2026-12-22, M25 part B)
+
+All three as recommended; recorded in [decision 0065](decisions/0065-editor-page-like-the-lesson.md): the course
+outline's link to the lesson editor is a full page load; authors can edit a picture's caption (one line, at most 300
+characters); more than one line into a heading stays refused.
+
 ### May a row go above a table's header? (answered 2026-12-22, M24 part A)
 
 No. "Insert a row above" stays refused on the header row: the first row is always the header. Recorded in

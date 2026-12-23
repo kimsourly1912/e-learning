@@ -20,9 +20,13 @@ export type { EditPicture, EditedPicture, ImageSource, ImageUploadResult, Search
 export { normalizeDocument } from "./normalize-document";
 export { documentToMarkdown, openDocument } from "./open-document";
 export type { DocumentToMarkdownResult, OpenDocumentResult } from "./open-document";
+export { PasteVideoExtension, pastedVideo } from "./paste-video";
 export { SLASH_ITEMS, selectInserted, slashItemContent, toolbarGroups } from "./slash-items";
 export type { SlashItem } from "./slash-items";
+export { TabbedBlocksExtension, shownTab, tabPos } from "./tabbed-blocks";
 export { DocumentTable } from "./table-commands";
 export type { ColumnAlign } from "./table-commands";
 export { tiptapToComark } from "./tiptap-to-comark";
 export type { TiptapToComarkOptions, TiptapToComarkResult } from "./tiptap-to-comark";
+export { TURN_INTO_TARGETS, TurnIntoExtension, turnIntoTargets } from "./turn-into";
+export type { TurnIntoOptions, TurnIntoTarget } from "./turn-into";

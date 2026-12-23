@@ -187,9 +187,10 @@ test("an author opens a lesson with every block, edits it, saves, reloads and se
   await expect(editor.getByRole("heading", { name: "Section heading" })).toBeVisible();
   await expect(editor.locator("table")).toBeVisible();
   await expect(editor.getByTestId("mermaid-preview")).toBeVisible();
-  await expect(editor.getByTestId("block-frame").filter({ hasText: "A tip." })).toBeVisible();
-  await expect(editor.getByTestId("block-frame").filter({ hasText: "Tabs" }).first()).toBeVisible();
-  await expect(editor.getByTestId("video-preview")).toContainText("Video title");
+  await expect(editor.getByTestId("callout-block").filter({ hasText: "A tip." })).toHaveAttribute("data-callout", "tip");
+  await expect(editor.getByTestId("tabs-block").getByTestId("tab")).toHaveCount(2);
+  // The title is there whether or not the thumbnail loaded.
+  await expect(editor.getByTestId("video-block")).toContainText("Video title");
   await expect(editor.locator("input[type=checkbox], [data-checked]").first()).toBeAttached();
 
   // A save of an untouched lesson sends nothing.
@@ -296,8 +297,11 @@ test("every slash item inserts a blank block with the cursor in it (a starter di
     // The block has no words of its own: what is typed next is the only text in it.
     if (block.id === "divider") continue;
     if (block.id === "video") {
-      await expect(editorOf(page).getByTestId("prop-id")).toHaveValue("");
-      await editorOf(page).getByTestId("prop-id").fill("dQw4w9WgXcQ");
+      // A new video has no id: its settings open from the box where it will show.
+      await editorOf(page).getByTestId("video-add-link").click();
+      await expect(page.getByTestId("prop-id")).toHaveValue("");
+      await page.getByTestId("prop-id").fill("dQw4w9WgXcQ");
+      await page.keyboard.press("Escape");
       continue;
     }
     await page.keyboard.type(block.id === "diagram" ? "flowchart LR" : `Typed ${block.id}`);
@@ -305,7 +309,7 @@ test("every slash item inserts a blank block with the cursor in it (a starter di
   }
 
   // A tab's label is required and starts empty.
-  const labels = editorOf(page).getByTestId("prop-label");
+  const labels = editorOf(page).getByTestId("tab-label");
   await expect(labels).toHaveCount(2);
   for (const [index, label] of ["One", "Two"].entries()) {
     await expect(labels.nth(index)).toHaveValue("");
@@ -332,9 +336,20 @@ test("a server problem shows on its block, in a polite live region, and a fix sa
   await openLesson({ page, url });
   const box = page.getByTestId("visual-editor-box");
 
+  /** The video's settings are behind its block bar. */
+  const openSettings = async () => {
+    await box.getByTestId("video-block").hover();
+    await box.getByTestId("block-settings").click();
+  };
+  const chooseProvider = async (name: string) => {
+    await openSettings();
+    await page.getByTestId("prop-provider").click();
+    await page.getByRole("option", { name }).click();
+    await page.keyboard.press("Escape");
+  };
+
   // The catalog accepts this id for either provider; the server checks it against the provider, so Vimeo refuses it.
-  await box.getByTestId("prop-provider").click();
-  await page.getByRole("option", { name: "vimeo" }).click();
+  await chooseProvider("vimeo");
   await save(page);
 
   const problem = box.getByTestId("block-frame").getByTestId("block-problem");
@@ -347,12 +362,13 @@ test("a server problem shows on its block, in a polite live region, and a fix sa
   expect((await rpc.lesson.get({ id: lesson.id })).version).toBe(lesson.version);
 
   // Putting the provider back leaves nothing to save, and the old problem is gone with the next attempt.
-  await box.getByTestId("prop-provider").click();
-  await page.getByRole("option", { name: "youtube" }).click();
+  await chooseProvider("youtube");
   await save(page);
   await expect(toast(page, "No changes to save")).toBeVisible();
   await expect(box.getByTestId("block-problem")).toHaveCount(0);
-  await box.getByTestId("prop-title").fill("Demo, fixed");
+  await openSettings();
+  await page.getByTestId("prop-title").fill("Demo, fixed");
+  await page.keyboard.press("Escape");
   await save(page);
   await expect(toast(page, "Lesson saved")).toBeVisible();
   await expect(box.getByTestId("block-problem")).toHaveCount(0);
@@ -704,7 +720,7 @@ test("pasted Markdown becomes blocks through the same parser, and pasted Markdow
   await paste({ page, text: "## Pasted heading\n\n- one\n- two\n\n::tip\nA pasted tip.\n::\n" });
   await expect(editorOf(page).getByRole("heading", { name: "Pasted heading" })).toBeVisible();
   await expect(editorOf(page).getByRole("listitem")).toHaveCount(2);
-  await expect(editorOf(page).getByTestId("block-frame").filter({ hasText: "A pasted tip." })).toBeVisible();
+  await expect(editorOf(page).getByTestId("callout-block").filter({ hasText: "A pasted tip." })).toBeVisible();
   await expect(page.getByTestId("visual-notice")).toHaveCount(0);
 
   await paste({ page, text: "::chart\nnot allowed\n::\n" });
@@ -739,7 +755,7 @@ test("Markdown shortcuts: ## , - , a code fence and ::tip turn into blocks as th
   await expect(editor.getByRole("heading", { name: "Typed heading", level: 2 })).toBeVisible();
   await expect(editor.getByRole("listitem")).toContainText("a bullet");
   await expect(editor.locator("pre code")).toContainText("const x = 1;");
-  await expect(editor.getByTestId("block-frame").filter({ hasText: "Typed tip." }).first()).toContainText("Tip");
+  await expect(editor.getByTestId("callout-block").filter({ hasText: "Typed tip." })).toHaveAttribute("data-callout", "tip");
 });
 
 test("the bubble toolbar has bold, italic, strike, code, link and headings 2 to 4 and no underline, and the link box checks the address", async ({ page }) => {
@@ -919,7 +935,7 @@ test("a click in the empty part of the editor box, beside or under the text, put
   const { url } = await draftLesson({ page, suffix: `c${Date.now().toString(36)}`, body: "## Hello world\n" });
   await openLesson({ page, url });
   const editor = editorOf(page);
-  // The bordered box around the toolbar and the text (the editable element itself may be smaller).
+  // The area around the text and its floating toolbar (the editable element itself may be smaller).
   const box = await page.getByTestId("visual-editor-box").locator(":scope > div").first().boundingBox();
   if (!box) throw new Error("the editor box has no size");
   const middle = box.y + box.height / 2;
@@ -1019,4 +1035,148 @@ test("an author edits a diagram, sees which line is wrong, fixes it and sees it 
   await save(page);
   await expect(toast(page, "Lesson saved")).toBeVisible();
   expect((await rpc.lesson.get({ id: lesson.id })).documentBody).toContain("A[Draft] --> B[Review] --> C[Publish]");
+});
+
+/** YouTube's thumbnail host, answered here: the tests don't depend on YouTube, and the page's CSP is still asked first. */
+async function stubThumbnails(page: Page) {
+  await page.route("https://i.ytimg.com/**", (route) => route.fulfill({ contentType: "image/png", body: PNG_BYTES }));
+}
+
+const loaded = (image: Locator) => image.evaluate((element) => (element as HTMLImageElement).naturalWidth);
+
+test("the + button beside a line adds a block under it, which saves", async ({ page }) => {
+  test.setTimeout(90_000);
+  const { rpc, lesson, url } = await draftLesson({ page, suffix: `pl${Date.now().toString(36)}`, body: "First.\n\nLast.\n" });
+  await openLesson({ page, url });
+
+  await editorOf(page).getByText("First.").hover();
+  await page.getByRole("button", { name: "Add a block below" }).click();
+  await page.getByRole("option", { name: "Heading 2", exact: true }).click();
+  await page.keyboard.type("Added here");
+  await save(page);
+  await expect(toast(page, "Lesson saved")).toBeVisible();
+  expect((await rpc.lesson.get({ id: lesson.id })).documentBody).toBe("First.\n\n## Added here\n\nLast.\n");
+});
+
+test("Turn into makes a tip a warning and a paragraph a heading, and both are there after a reload", async ({ page }) => {
+  test.setTimeout(90_000);
+  const { rpc, lesson, url } = await draftLesson({ page, suffix: `ti${Date.now().toString(36)}`, body: "A line.\n\n::tip\nCare.\n::\n" });
+  await openLesson({ page, url });
+  const editor = editorOf(page);
+
+  const turnInto = async (options: { words: string; target: string }) => {
+    const { words, target } = options;
+    await editor.getByText(words).hover();
+    await page.getByTestId("block-handle").click();
+    await page.getByRole("menuitem", { name: "Turn into" }).click();
+    await page.getByRole("menuitem", { name: target, exact: true }).click();
+  };
+  await turnInto({ words: "Care.", target: "Warning" });
+  await turnInto({ words: "A line.", target: "Heading 2" });
+  await save(page);
+  await expect(toast(page, "Lesson saved")).toBeVisible();
+  expect((await rpc.lesson.get({ id: lesson.id })).documentBody).toBe("## A line.\n\n::warning\nCare.\n::\n");
+
+  await page.reload();
+  await expect(editorOf(page).getByRole("heading", { name: "A line.", level: 2 })).toBeVisible();
+  await expect(editorOf(page).getByTestId("callout-block")).toHaveAttribute("data-callout", "warning");
+});
+
+test("a YouTube link pasted on an empty line shows the video's thumbnail", async ({ page }) => {
+  test.setTimeout(90_000);
+  await stubThumbnails(page);
+  const violations: string[] = [];
+  page.on("console", (message) => {
+    if (message.text().includes("Content Security Policy")) violations.push(message.text());
+  });
+  const { rpc, lesson, url } = await draftLesson({ page, suffix: `yt${Date.now().toString(36)}` });
+  await openLesson({ page, url });
+
+  await paste({ page, text: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" });
+  const thumbnail = editorOf(page).getByTestId("video-thumbnail");
+  await expect.poll(() => loaded(thumbnail)).toBeGreaterThan(0);
+  await save(page);
+  await expect(toast(page, "Lesson saved")).toBeVisible();
+  expect((await rpc.lesson.get({ id: lesson.id })).documentBody).toContain("#dQw4w9WgXcQ");
+
+  await page.reload();
+  await expect.poll(() => loaded(editorOf(page).getByTestId("video-thumbnail"))).toBeGreaterThan(0);
+  expect(violations).toEqual([]);
+});
+
+test("a caption typed under a picture is saved and shows in the learner's preview", async ({ page }) => {
+  test.setTimeout(90_000);
+  const { rpc, lesson, url } = await draftLesson({ page, suffix: `cp${Date.now().toString(36)}` });
+  await openLesson({ page, url });
+  await lastLine(page);
+  await giveFiles({ target: editorOf(page), type: "paste", names: ["chart.png"] });
+  const view = page.getByTestId("image-view");
+  await view.hover();
+  const caption = page.getByRole("textbox", { name: "Caption" });
+  await caption.click();
+  await page.keyboard.type("Sales by month");
+  // Enter goes back to the text, after the picture.
+  await page.keyboard.press("Enter");
+  await expect(editorOf(page)).toBeFocused();
+
+  await page.getByTestId("preview-toggle").click();
+  await expect(page.getByTestId("lesson-preview").getByTestId("lesson-image-caption")).toHaveText("Sales by month");
+  await page.keyboard.press("Escape");
+  await save(page);
+  await expect(toast(page, "Lesson saved")).toBeVisible();
+  expect((await rpc.lesson.get({ id: lesson.id })).documentBody).toContain('"Sales by month")');
+});
+
+test("the toolbar stays at the bottom of the window in a long lesson, and the cursor stays above it", async ({ page }) => {
+  test.setTimeout(90_000);
+  const long = Array.from({ length: 60 }, (_, n) => `Paragraph ${n + 1} of a long lesson.`).join("\n\n") + "\n";
+  const { url } = await draftLesson({ page, suffix: `tb${Date.now().toString(36)}`, body: long });
+  await openLesson({ page, url });
+  const pill = page.getByTestId("editor-toolbar").getByRole("toolbar");
+  await expect(pill).toBeInViewport();
+  await page.mouse.wheel(0, 700);
+  await expect(pill).toBeInViewport();
+
+  // Down with the arrow keys, which the browser moves itself.
+  await editorOf(page).getByText("Paragraph 20 of").click();
+  for (let press = 0; press < 30; press += 1) await page.keyboard.press("ArrowDown");
+  await expect
+    .poll(() => page.evaluate(() => {
+      const cursor = window.getSelection()!.getRangeAt(0).getClientRects()[0]!;
+      const toolbar = document.querySelector("[data-testid=editor-toolbar] [role=toolbar]")!.getBoundingClientRect();
+      return toolbar.top - cursor.bottom;
+    }))
+    .toBeGreaterThanOrEqual(0);
+});
+
+test("the outline opens a lesson with a full page load, so its video thumbnail shows, and asks about unsaved edits first", async ({ page }) => {
+  test.setTimeout(90_000);
+  await stubThumbnails(page);
+  const { courseId } = await draftLesson({
+    page,
+    suffix: `ol${Date.now().toString(36)}`,
+    body: '::video-embed{provider="youtube" #dQw4w9WgXcQ title="Demo"}\n::\n',
+  });
+  await page.goto(`${HOST}/author/courses/${courseId}`, { waitUntil: "networkidle" });
+  const link = page.getByRole("link", { name: "Read this" });
+
+  // A section name being changed: the browser's own prompt asks, and staying keeps it.
+  const section = page.getByTestId("section-0");
+  await section.getByRole("button", { name: "Rename section" }).click();
+  const name = section.getByRole("textbox", { name: "Section title" });
+  await name.fill("Unsaved name");
+  // The click is over only once the prompt is answered.
+  const prompt = page.waitForEvent("dialog").then(async (dialog) => {
+    const type = dialog.type();
+    await dialog.dismiss();
+    return type;
+  });
+  await link.click({ noWaitAfter: true });
+  expect(await prompt).toBe("beforeunload");
+  await expect(name).toHaveValue("Unsaved name");
+
+  await section.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("dialog", { name: "Discard unsaved changes?" }).getByRole("button", { name: "Discard changes" }).click();
+  await link.click();
+  await expect.poll(() => loaded(editorOf(page).getByTestId("video-thumbnail"))).toBeGreaterThan(0);
 });

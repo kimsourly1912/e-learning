@@ -10,7 +10,8 @@ import ImageSourcePicker from "./ImageSourcePicker.vue";
 
 // An image (M17, decisions 0061 and 0063): an inline node, as Markdown has it, drawn as the learner sees it. Its actions
 // sit in a bar on the picture and its size handles on the sides, shown on hover, focus or selection. Its description
-// comes from the file's name or the found photo, so the author is never asked for one.
+// comes from the file's name or the found photo, so the author is never asked for one. Under it is its caption, the
+// image's title (decision 0065): drawn as the lesson page draws it, and written here.
 
 const props = defineProps(nodeViewProps);
 const uploads = inject(IMAGE_UPLOADS, null);
@@ -98,6 +99,28 @@ const REPLACE_CONTENT = {
   },
 };
 
+// ---- The caption: one line of at most 300 characters (the catalog's rule for a title). It wraps as the learner's does.
+const CAPTION_MAX = 300;
+const caption = computed(() => String(props.node.attrs.title ?? ""));
+
+function setCaption(text: string) {
+  const pos = props.getPos();
+  if (pos === undefined) return;
+  const line = text.replace(/\s*[\r\n]+\s*/g, " ");
+  props.editor.commands.command(({ tr }) => {
+    tr.setNodeAttribute(pos, "title", line === "" ? null : line);
+    return true;
+  });
+}
+
+/** Back to the text, after the picture. */
+function leaveCaption() {
+  const pos = props.getPos();
+  // The size comes from the document: `props.node` is a Vue proxy here, and says a picture isn't a leaf.
+  const node = pos === undefined ? null : props.editor.state.doc.nodeAt(pos);
+  if (node) props.editor.chain().focus().setTextSelection(pos! + node.nodeSize).run();
+}
+
 // ---- Size: a percentage of the text's width, so it fits a phone too. Dragging only draws; letting go changes the
 // document once, so it is one undo step.
 const HANDLES = [
@@ -161,7 +184,7 @@ function stepWidth(step: number) {
 <template>
   <NodeViewWrapper
     as="span"
-    class="inline-block max-w-full align-top"
+    class="group/picture relative inline-block max-w-full align-top"
     :style="width === null ? undefined : { width: `${width}%` }"
   >
     <span
@@ -257,6 +280,32 @@ function stepWidth(step: number) {
           @click="deleteNode"
         />
       </span>
+    </span>
+    <!-- Empty, it floats in the space under the picture, so showing it on hover moves nothing. As wide as the picture
+         (w-0 min-w-full), as on the lesson page. -->
+    <span
+      class="block w-0 min-w-full transition-opacity motion-reduce:transition-none"
+      :class="caption ? 'mt-2' : [
+        'absolute top-full left-0 z-10 pt-2 group-focus-within/picture:pointer-events-auto group-focus-within/picture:opacity-100 group-hover/picture:pointer-events-auto group-hover/picture:opacity-100',
+        // Unseen, it takes no clicks: they are for the text under it.
+        selected ? 'opacity-100' : 'pointer-events-none opacity-0',
+      ]"
+      contenteditable="false"
+    >
+      <AutoTextarea
+        variant="none"
+        :rows="1"
+        :model-value="caption"
+        :maxlength="CAPTION_MAX"
+        class="w-full"
+        :ui="{ base: 'resize-none p-0 text-sm font-normal text-muted' }"
+        placeholder="Add a caption"
+        aria-label="Caption"
+        data-testid="image-caption"
+        @keydown.enter.prevent="leaveCaption"
+        @keydown.esc.prevent="leaveCaption"
+        @update:model-value="setCaption(String($event))"
+      />
     </span>
     <span
       aria-live="polite"

@@ -89,6 +89,31 @@ describe("LessonDocument: Markdown", () => {
     expect([old.attributes("width"), old.attributes("height"), old.attributes("style")]).toEqual([undefined, undefined, "width: 60%;"]);
   });
 
+  it("shows an image's title as a caption under it, once, with only inline elements inside the paragraph", async () => {
+    const wrapper = await render({ document: tree(["p", {}, ["img", { src: "/files/lesson-images/a/b.webp", alt: "A river", title: " The Mekong at <b>dawn</b> ", width: "60" }]]) });
+    const caption = wrapper.get("[data-testid=lesson-image-caption]");
+    expect(caption.text()).toBe("The Mekong at <b>dawn</b>");
+    expect(caption.classes()).toEqual(expect.arrayContaining(["text-sm", "text-muted"]));
+    // A title on the picture too would be read out twice.
+    expect(wrapper.get("img").attributes()).toMatchObject({ alt: "A river" });
+    expect(wrapper.get("img").attributes("title")).toBeUndefined();
+    // The picture and its caption share the width the author set.
+    const box = wrapper.get("[data-testid=lesson-image]");
+    expect(box.attributes("style")).toBe("width: 60%;");
+    expect(box.element.contains(caption.element) && box.element.contains(wrapper.get("img").element)).toBe(true);
+    // A browser's HTML parser ends a paragraph at a block element: it must come back whole.
+    const parsed = new DOMParser().parseFromString(wrapper.get("p").html(), "text/html");
+    expect([...parsed.querySelectorAll("p *")].map((element) => element.tagName)).toEqual(["SPAN", "IMG", "SPAN"]);
+  });
+
+  it.each([undefined, "", "  "])("shows no caption and keeps no space for the title %j", async (title) => {
+    const props = { src: "/files/lesson-images/a/b.webp", alt: "A river", ...(title === undefined ? {} : { title }) };
+    const wrapper = await render({ document: tree(["p", {}, ["img", props]]) });
+    expect(wrapper.get("p").element.children).toHaveLength(1);
+    expect(wrapper.get("p > img").attributes("title")).toBeUndefined();
+    expect(wrapper.find("[data-testid=lesson-image-caption]").exists()).toBe(false);
+  });
+
   it("draws task list boxes read only", async () => {
     const wrapper = await render({ document: tree(
       ["ul", { class: "contains-task-list" }, ["li", { class: "task-list-item" }, ["input", { type: "checkbox", disabled: true, checked: true }], " done"], ["li", { class: "task-list-item" }, ["input", { type: "checkbox", disabled: true, checked: false }], " open"]],

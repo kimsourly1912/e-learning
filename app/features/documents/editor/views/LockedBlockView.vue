@@ -23,25 +23,33 @@ const text = computed(() => ((props.node.attrs.nodes ?? []) as unknown[]).map(te
 <template>
   <NodeViewWrapper data-testid="locked-block">
     <BlockFrame
-      label="Can't be edited here"
-      icon="i-lucide-lock"
+      class="my-3"
       :problems="problems"
       :selected="selected"
     >
       <div
-        class="space-y-1"
+        class="border border-default bg-default"
         contenteditable="false"
       >
-        <p
-          v-if="text"
-          class="text-sm"
-        >
-          {{ text }}
-        </p>
-        <p class="text-xs text-muted">
-          This part is kept exactly as it was written, and learners see it as before. You can move or delete it, but not
-          change it here.
-        </p>
+        <div class="flex items-center gap-2 border-b border-default px-3 py-1.5 text-xs text-muted">
+          <UIcon
+            name="i-lucide-lock"
+            class="size-4"
+          />
+          <span class="font-medium">Can't be edited here</span>
+        </div>
+        <div class="space-y-1 p-3">
+          <p
+            v-if="text"
+            class="text-sm"
+          >
+            {{ text }}
+          </p>
+          <p class="text-xs text-muted">
+            This part is kept exactly as it was written, and learners see it as before. You can move or delete it, but not
+            change it here.
+          </p>
+        </div>
       </div>
     </BlockFrame>
   </NodeViewWrapper>

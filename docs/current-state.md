@@ -68,7 +68,8 @@ Updated 2026-12-22. [Archive through M11](history.md).
   [0053](decisions/0053-one-visual-lesson-editor.md). Pictures (cropped): 0061-0063, 0076. Catalog: `shared/documents/blocks/`; editor:
   `app/features/documents/editor/`, loaded lazily by `LessonBodyEditor`; a block it can't hold opens locked. New
   block: [markdown-lessons.md](markdown-lessons.md#how-to-add-a-block). Spec: `visual-editor.spec.ts`.
-- **Editor blocks (M24, #56):** [0064](decisions/0064-editor-blocks-drawn-as-learners-see-them.md); M25 does the rest.
+- **Editor blocks and surface (M24, #56; M25, #83):** [0064](decisions/0064-editor-blocks-drawn-as-learners-see-them.md),
+  [0065](decisions/0065-editor-page-like-the-lesson.md): blocks as learners see them, toolbar pill, Turn into, captions.
 - **Public lesson format (M18):** [0052](decisions/0052-public-lesson-format-v1.md).
 - **Automatic addresses (M20, PR #44):** [0054](decisions/0054-addresses-use-row-ids.md). Addresses use ids
   (`lesson-pages.ts`), slugs hidden; `AuthorAddress`. Import: **Replace anyway**. `lessons.slug_locked_at` was dropped by migration 0016.

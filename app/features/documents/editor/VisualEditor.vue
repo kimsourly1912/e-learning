@@ -5,13 +5,11 @@ import { NodeSelection } from "@tiptap/pm/state";
 import type { EditorState } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import type { DropdownMenuItem, EditorToolbarItem } from "@nuxt/ui";
+import type { EditorToolbarItem } from "@nuxt/ui";
 import { IMAGE_MIME_TYPES } from "#shared/courses";
 import { EMBEDS_ALLOWED, AUTHOR_VIEW } from "~/features/documents/utils/embeds";
 import type { EditorProblem } from "./block-problems";
 import { locateProblems } from "./block-problems";
-import { moveTarget } from "./block-moves";
-import type { MoveDirection } from "./block-moves";
 import { editorBehaviour } from "./editor-behaviour";
 import { componentElements, documentExtensions } from "./extensions";
 import { IMAGE_UPLOADS, finishImageBox, imageBoxes, imageFiles, insertImageBoxes, sourceDetails, sourceName } from "./image-uploads";
@@ -19,14 +17,19 @@ import type { EditPicture, ImageSource, ImageUploadState, SearchPhotos, UploadIm
 import { normalizeDocument } from "./normalize-document";
 import { documentToMarkdown } from "./open-document";
 import { SLASH_ITEMS, selectInserted, slashItemContent, toolbarGroups } from "./slash-items";
+import BlockHandle from "./BlockHandle.vue";
 import LinkDialog from "./LinkDialog.vue";
 import CalloutView from "./views/CalloutView.vue";
 import CodeBlockView from "./views/CodeBlockView.vue";
+import CodeGroupView from "./views/CodeGroupView.vue";
+import CollapsibleView from "./views/CollapsibleView.vue";
 import ComponentView from "./views/ComponentView.vue";
 import ImageUploadView from "./views/ImageUploadView.vue";
 import ImageView from "./views/ImageView.vue";
 import ListItemView from "./views/ListItemView.vue";
 import LockedBlockView from "./views/LockedBlockView.vue";
+import PromptView from "./views/PromptView.vue";
+import StepsView from "./views/StepsView.vue";
 import TableBlockView from "./views/TableBlockView.vue";
 import TabsItemView from "./views/TabsItemView.vue";
 import TabsView from "./views/TabsView.vue";
@@ -58,7 +61,7 @@ const emit = defineEmits<{
 provide(EMBEDS_ALLOWED, false);
 provide(AUTHOR_VIEW, true);
 
-// One node view per catalog component, ours for the callouts, tabs, video, code and image, the generic one for the rest.
+// Every block is drawn as learners see it (M25); a catalog component with no view of ours gets the generic one.
 const SPECIFIC_VIEWS = {
   note: CalloutView,
   tip: CalloutView,
@@ -66,6 +69,10 @@ const SPECIFIC_VIEWS = {
   caution: CalloutView,
   tabs: TabsView,
   tabsItem: TabsItemView,
+  codeGroup: CodeGroupView,
+  steps: StepsView,
+  prompt: PromptView,
+  collapsible: CollapsibleView,
   videoEmbed: VideoView,
   codeBlock: CodeBlockView,
   table: TableBlockView,
@@ -276,9 +283,13 @@ onMounted(async () => {
   );
 });
 
-/** Nuxt UI's editor has no table styles: the grid of the lesson page's table, so a blank table can be seen and clicked. */
+/** Nuxt UI's editor has no table styles: the grid of the lesson page's table. */
 const TABLE_CLASSES =
-  "[&_table]:w-full [&_table]:table-fixed [&_table]:border-collapse [&_:is(th,td)]:border [&_:is(th,td)]:border-default [&_:is(th,td)]:px-4 [&_:is(th,td)]:py-3 [&_:is(th,td)]:align-top [&_:is(th,td)]:text-sm [&_th]:text-start [&_th]:font-semibold [&_.selectedCell]:bg-primary/10 [&_[data-align=left]]:text-start [&_[data-align=center]]:text-center [&_[data-align=right]]:text-end";
+  "[&_table]:w-full [&_table]:table-fixed [&_table]:border-collapse [&_:is(th,td)]:border [&_:is(th,td)]:border-muted [&_:is(th,td)]:px-4 [&_:is(th,td)]:py-3 [&_:is(th,td)]:align-top [&_:is(th,td)]:text-sm [&_th]:text-start [&_th]:font-semibold [&_.selectedCell]:bg-primary/10 [&_[data-align=left]]:text-start [&_[data-align=center]]:text-center [&_[data-align=right]]:text-end";
+
+/** The space around headings, rules and the paragraphs of quotes and spaced lists, as the lesson page's prose has it. */
+const TEXT_CLASSES =
+  "[&_h2]:mt-12 [&_h2]:mb-6 [&_h3]:mt-8 [&_h3]:mb-3 [&_h4]:mt-6 [&_h4]:mb-2 [&_hr]:my-12 [&_blockquote>p+p]:mt-5 [&_li>p+p]:mt-5 [&_[data-tight=false]>li>p]:my-5";
 
 /**
  * Nuxt UI's editor styles every `pre` and `code` itself. A code block and a diagram look as they do on the lesson page
@@ -286,6 +297,17 @@ const TABLE_CLASSES =
  */
 const CODE_CLASSES =
   "[&_pre.shiki-code]:m-0 [&_pre.shiki-code]:border-0 [&_pre.shiki-code]:bg-transparent [&_pre.shiki-code]:p-4 [&_pre.shiki-code]:whitespace-pre [&_pre.shiki-code]:wrap-normal [&_pre.shiki-code_code]:font-normal [&_[data-testid=mermaid]>pre]:border-default [&_[data-testid=mermaid]>pre]:bg-default [&_[data-testid=mermaid]>pre]:p-4";
+
+/**
+ * No box: the text sits on the page as a lesson does. The left padding holds the block handle, the bottom one the toolbar.
+ */
+const EDITOR_UI = {
+  base: ["min-h-96 px-0 pt-4 pb-14 outline-none sm:ps-16 sm:pe-8 [&_code]:inline", TEXT_CLASSES, TABLE_CLASSES, CODE_CLASSES],
+};
+
+/** Room the sticky page header and the floating toolbar take: the line with the cursor is never scrolled under either. */
+const CLEARANCE = { top: 80, right: 0, bottom: 64, left: 0 };
+const editorProps = { scrollMargin: CLEARANCE, scrollThreshold: CLEARANCE };
 
 /** What the cursor's empty line says: an empty heading says which one it is, as nothing else shows it. */
 function emptyLineHint(options: { node: ProseMirrorNode }) {
@@ -385,6 +407,7 @@ const toolbarItems: EditorToolbarItem[][] = [
       icon: group.icon,
       trailingIcon: "i-lucide-chevron-down",
       tooltip: { text: group.label },
+      content: { side: "top" as const },
       ui: { base: "@max-2xl:px-1.5", label: "@max-2xl:sr-only", trailingIcon: "@max-2xl:hidden" },
       items: group.items.map(({ id, label, icon }) => ({ kind: "insertBlock", id, label, icon })),
     })),
@@ -413,44 +436,6 @@ function showsBubble(options: { view: EditorView; state: EditorState; element: H
   if (selection instanceof NodeSelection || doc.textBetween(selection.from, selection.to).trim() === "") return false;
   return view.editable && (view.hasFocus() || element.contains(document.activeElement));
 }
-
-// ---- The drag handle: drag to move; its menu moves (also Alt+Shift+Up and Down, see block-moves.ts), duplicates and deletes.
-const selectedNode = ref<{ pos: number } | null>(null);
-
-function blockMenu(options: { editor: Editor }): DropdownMenuItem[][] {
-  const { editor } = options;
-  const pos = selectedNode.value?.pos;
-  if (pos === undefined) return [];
-  return [
-    [
-      { label: "Move up", icon: "i-lucide-arrow-up", kbds: ["alt", "shift", "arrowup"], onSelect: () => move({ editor, pos, direction: "up" }) },
-      { label: "Move down", icon: "i-lucide-arrow-down", kbds: ["alt", "shift", "arrowdown"], onSelect: () => move({ editor, pos, direction: "down" }) },
-      { label: "Duplicate", icon: "i-lucide-copy", onSelect: () => duplicate({ editor, pos }) },
-    ],
-    [{ label: "Delete", icon: "i-lucide-trash-2", color: "error", onSelect: () => remove({ editor, pos }) }],
-  ];
-}
-
-function move(options: { editor: Editor; pos: number; direction: MoveDirection }) {
-  const { editor, pos, direction } = options;
-  const target = moveTarget({ doc: editor.state.doc, pos, direction });
-  if (target === null || !editor.chain().focus().moveBlock({ direction, pos }).run()) return;
-  // The handle reports only a node it hasn't seen, and the moved block is the same node: its new place is set here, so
-  // the menu's next action acts on it and not on the block that took its old place.
-  selectedNode.value = { pos: target };
-}
-
-function duplicate(options: { editor: Editor; pos: number }) {
-  const { editor, pos } = options;
-  const node = editor.state.doc.nodeAt(pos);
-  if (node) editor.chain().focus().insertContentAt(pos + node.nodeSize, node.toJSON()).run();
-}
-
-function remove(options: { editor: Editor; pos: number }) {
-  const { editor, pos } = options;
-  const node = editor.state.doc.nodeAt(pos);
-  if (node) editor.chain().focus().deleteRange({ from: pos, to: pos + node.nodeSize }).run();
-}
 </script>
 
 <template>
@@ -459,7 +444,7 @@ function remove(options: { editor: Editor; pos: number }) {
     class="space-y-3"
     data-testid="visual-editor-box"
   >
-    <!-- The height and padding are on the editable element itself, so a click anywhere in the box puts the cursor in the
+    <!-- The height and padding are on the editable element itself, so a click anywhere in the area puts the cursor in the
          text. -->
     <UEditor
       ref="editorBox"
@@ -471,19 +456,26 @@ function remove(options: { editor: Editor; pos: number }) {
       :mention="false"
       :extensions="extensions"
       :handlers="handlers"
+      :editor-props="editorProps"
       :placeholder="{ placeholder: emptyLineHint }"
-      class="border border-default bg-default"
-      :ui="{ base: ['min-h-96 px-8 py-4 outline-none sm:px-10 [&_code]:inline', TABLE_CLASSES, CODE_CLASSES] }"
+      class="flex flex-col"
+      :ui="EDITOR_UI"
       role="textbox"
       aria-multiline="true"
       aria-label="Lesson content"
       data-testid="visual-editor"
       @update:model-value="checkDirty"
     >
-      <div class="@container border-b border-default px-2 py-1">
+      <!-- The toolbar floats at the bottom of the editor's own column, over the text's bottom padding. Drawn last, but
+           first in the page, so Shift+Tab from the text reaches it. -->
+      <div
+        class="@container pointer-events-none sticky bottom-3 z-20 order-last -mt-12 mb-3 flex justify-center"
+        data-testid="editor-toolbar"
+      >
         <UEditorToolbar
           :editor="editor"
           :items="toolbarItems"
+          class="pointer-events-auto max-w-full flex-wrap justify-center rounded-full border border-default bg-default px-3 py-1"
         />
       </div>
       <UEditorToolbar
@@ -499,28 +491,7 @@ function remove(options: { editor: Editor; pos: number }) {
         :items="slashItems"
         :filter-fields="['label', 'keywords']"
       />
-      <UEditorDragHandle
-        v-slot="{ ui }"
-        :editor="editor"
-        @node-change="selectedNode = $event"
-      >
-        <UDropdownMenu
-          :items="blockMenu({ editor })"
-          :modal="false"
-          :content="{ side: 'left' }"
-          @update:open="editor.chain().setMeta('lockDragHandle', $event).run()"
-        >
-          <UButton
-            color="neutral"
-            variant="ghost"
-            size="sm"
-            icon="i-lucide-grip-vertical"
-            aria-label="Move or change this block"
-            :class="ui.handle()"
-            data-testid="block-handle"
-          />
-        </UDropdownMenu>
-      </UEditorDragHandle>
+      <BlockHandle :editor="editor" />
       <LinkDialog
         v-model:open="linkOpen"
         :href="linkHref"

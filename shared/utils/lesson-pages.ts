@@ -6,6 +6,7 @@ import type { LessonType } from "#shared/courses";
 // - /courses/<course id>/<lesson id>      the public page of a document lesson of a published course
 // - /learn/<course id>/<lesson id>        the player: videos, quizzes, and documents of a course that isn't published
 // - /learn/<course id>/exam               the course's final exam
+// - /author/courses/<course id>/lessons/<lesson id>  the author's lesson editor
 // The server (outline links, sitemap, canonical links, redirects) and the app build every address with these, and
 // read one with its parser, so a link always points where the server serves it.
 
@@ -84,6 +85,19 @@ export function parseExamPath(path: string) {
   const parts = /^\/learn\/([^/]+)\/exam$/.exec(pathnameOf(path));
   const courseId = idOf(parts?.[1]);
   return courseId ? { courseId } : null;
+}
+
+/** The ids in a lesson editor path (`/author/courses/<course id>/lessons/<lesson id>`), or null for any other path. */
+export function parseLessonEditorPath(path: string) {
+  const parts = /^\/author\/courses\/([^/]+)\/lessons\/([^/]+)$/.exec(pathnameOf(path));
+  const courseId = idOf(parts?.[1]);
+  const lessonId = idOf(parts?.[2]);
+  return courseId && lessonId ? { courseId, lessonId } : null;
+}
+
+/** True if `path` is an author's lesson editor, with well-formed ids. Used for the CSP. */
+export function isLessonEditorPage(path: string) {
+  return parseLessonEditorPath(path) !== null;
 }
 
 /** True if `path` has the shape of a public lesson page (whatever the ids). Used for ad pages and the CSP. */
