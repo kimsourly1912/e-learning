@@ -17,6 +17,13 @@ Read only what the task needs. [AGENTS.md](../AGENTS.md) has the routing table.
 | [security.md](security.md) | Auth, roles, policies, CSP, rate limits, data deletion |
 | [feature-standard.md](feature-standard.md) | Planning and building a new feature |
 | [verification.md](verification.md) | Running or writing tests; proving a guard works |
+| [standards/security.md](standards/security.md) | Anything a caller reaches: policies, actor, limits, what leaves |
+| [standards/reliability.md](standards/reliability.md) | Writes, versions, outbox, jobs, migrations, logs |
+| [standards/data-and-scale.md](standards/data-and-scale.md) | A query, a list, a size, a Cloudflare limit |
+| [standards/api.md](standards/api.md) | A contract, an error code, a public format, keys, pagination |
+| [glossary.md](glossary.md) | A domain word and its name in code |
+| [examples.md](examples.md) | A file to copy for each layer |
+| [checklists/review.md](checklists/review.md) | Before a pull request, and when reviewing one |
 | [decisions/](decisions/README.md) | You want to know why something was chosen |
 | [launch.md](launch.md) | Production setup the owner does, the production deploy, restoring a backup |
 | [legal/](legal/privacy-policy.md) | The owner's privacy policy and terms (placeholders until the owner writes them) |

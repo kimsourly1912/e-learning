@@ -1,4 +1,4 @@
-# 0081. Tables have a look: widths, borders, colours, dropdowns and line breaks
+# 0082. Tables have a look: widths, borders, colours, dropdowns and line breaks
 
 Accepted on 2026-12-23 (owner's request: tables that work like the ones in Claude). Replaces "no column widths" in
 [0064](0064-editor-blocks-drawn-as-learners-see-them.md); its other table rules stay.
@@ -37,7 +37,9 @@ cells, choose a status from a list, sort, and press Enter for a new line in a ce
 
 ## Consequences
 
-- A `widths`, `fills` or `dropdowns` value that names a column or cell the table doesn't have passes the server's check
-  (it sees one prop at a time). The learner's page ignores it and the editor opens that table locked.
+- The server refuses a look that doesn't fit its table: not one width per column, a colour or a dropdown at a place the
+  table doesn't have, or `widths` with `layout="fit"`. Whoever adds or removes a row or column in a file changes the
+  props too. The editor uses the same rule (`misfitTableProps`). Strict from the start: lesson/v1 only grows, so a value
+  that passes today couldn't be refused later.
 - A table inside a task item can't have a look: Markdown can't write a `::block` there. The save says so.
 - Comments and reactions on cells are not built ([open questions](../open-questions.md)).

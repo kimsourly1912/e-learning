@@ -4,7 +4,7 @@ Updated 2026-12-23. [Archive through M11](history.md).
 
 ## Built
 
-- **Stack (M1):** AGENTS.md; D1 `DB`, R2 `BLOB`. Production `learn.angder.app`, staging `staging.learn.angder.app`.
+- **Stack (M1):** D1 `DB`, R2 `BLOB`. Production `learn.angder.app`, staging `staging.learn.angder.app`.
 - **Dev seed:** `pnpm dev:seed` (`server/dev/`, README).
 - **App folders (0071):** every route file in `app/pages/` is thin; `pnpm lint` checks it.
 - **API (M2):** oRPC contract in `shared/contracts/` (one policy per procedure), router `server/orpc/router.ts` at
@@ -49,19 +49,19 @@ Updated 2026-12-23. [Archive through M11](history.md).
   setup list and restore runbook. Nonce CSP on ad pages while `NUXT_PUBLIC_ADSENSE_CLIENT` is set, `noindex` unless
   `NUXT_SEARCH_INDEXING=true`, `/ads.txt`, backup Worker (`server/backup/`), `deploy-production.yml`. `/privacy`,
   `/terms`, one `AdUnit` per page. e2e never resolves Google's ad hosts. Specs: `launch.spec.ts`, `smoke.spec.ts`.
-- **Route guards:** `app/middleware/` (0060). **Header:** 0043, 0045.
+- **Route guards:** 0060. **Header:** 0043, 0045.
 - **Many authors (M27, PR #59):** [0067](decisions/0067-many-authors-and-platform-admin.md). One owner per course, an
   admin (`pnpm admin:grant`), `{server,app}/features/authors/`, `app/features/admin/`. Pages `/become-an-author`,
   `/author/profile`, `/admin`. Spec: `many-authors.spec`.
 - **M28 (#85, #86):** suspend, revoke, take down (0068); course reports, a read-only audit log, author names nobody can
   copy ([0078](decisions/0078-reports-audit-log-and-author-names.md)). `/admin` (counts), `/admin/{users,courses,reports,
   certificates,audit}`. Applications open on staging only. Spec: `admin-actions.spec`.
-- **Redesign:** dark mode (0042). `me.summary` (0041, `app/features/me`). No QR panel on verify.
+- **Redesign:** dark mode (0042), `me.summary` (0041).
 - **Author editor:** URL tabs, leave warnings (0049), publish review, reorder (0048). `author.spec`, `publish.spec`.
-- **UI:** [design/ui-standard.md](design/ui-standard.md) (0044), checked by `ui-standard.test`. Errors: `app/error.vue`.
+- **UI:** [design/ui-standard.md](design/ui-standard.md) (0044), checked by `ui-standard.test`.
 - **Tests and CI:** Vitest projects unit, server (SQLite), d1 (local D1), nuxt (components); Playwright on the built
   staging Worker. CI: parallel jobs (static, fast tests, d1 x3, e2e x4) behind `Check` and `e2e`, on the pull request
-  only (0055); `deploy-staging.yml` runs on the push to main. Sessions check by risk (0069, 0070).
+  only (0055); `deploy-staging.yml` runs on the push to main. Sessions check by risk; standards, checks, a Stop hook (0069-0081).
 - **Documents (M15, M16):** Markdown lessons ([0046](decisions/0046-markdown-document-lessons.md),
   [0047](decisions/0047-lesson-slugs-lock-once-public.md)) and public readings at `/courses/<course id>/<lesson id>`.
   Detail: [history.md](history.md#m15-m16-and-m18-detail).
