@@ -257,7 +257,8 @@ export function lessonRules() {
 - In a table cell, \`<br>\` starts a new line. To set a table's look, write it between \`::table{...}\` and \`::\`. All props
   are optional: \`widths="120,200"\` (pixels, one per column), \`layout="full"\` or \`"fit"\`, \`borders="all"\`, \`"rows"\` or
   \`"none"\`, \`fills="2.1:blue"\` (row.column:color, the header is row 1), \`dropdowns="2:To do=gray,Done=green"\` (the cells of
-  column 2 hold one of these labels). Colors: ${TABLE_COLORS.join(", ")}.
+  column 2 hold one of these labels). Colors: ${TABLE_COLORS.join(", ")}. Every row and column
+  named must be in the table: change these props when you add or remove one. Leave \`widths\` out with \`layout="fit"\`.
 - At most ${DOCUMENT_MAX_LENGTH.toLocaleString("en-US")} characters of body.`;
 }
 

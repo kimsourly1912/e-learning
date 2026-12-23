@@ -216,6 +216,36 @@ describe("keys", () => {
     press({ key: "Enter" });
     expect(editor.getJSON()).toEqual(before);
   });
+
+  it("Enter leaves a selected picture in a cell alone", async () => {
+    await open({ markdown: `| A   |\n| --- |\n| ![A cat](/files/lesson-images/${LESSON}/${LESSON}.webp) |\n`, at: "A" });
+    let picture = -1;
+    editor.state.doc.descendants((node, pos) => {
+      if (node.type.name === "image") picture = pos;
+    });
+    editor.commands.setNodeSelection(picture);
+    const before = editor.getJSON();
+    press({ key: "Enter" });
+    expect(editor.getJSON()).toEqual(before);
+  });
+
+  it.each(["Backspace", "Delete"])("%s deletes a table whose cells are all selected, and only empties some of them", async (key) => {
+    for (const [markdown, last] of [[PLAIN, "4"], [LOOK, "Doing"]] as const) {
+      await open({ markdown: `Before.\n\n${markdown}`, at: "A", to: last });
+      press({ key });
+      expect(await saved()).toEqual(["Before."]);
+      editor.destroy();
+    }
+    await open({ markdown: PLAIN, at: "1", to: "2" });
+    press({ key });
+    expect(await saved()).toEqual(["| A | B |", "| - | - |", "| | |", "| 3 | 4 |"]);
+  });
+
+  it.each(["Backspace", "Delete"])("%s takes out a dropdown's whole value", async (key) => {
+    await open({ markdown: LOOK, at: "Done" });
+    press({ key });
+    expect((await saved())[3]).toBe("| 1 | b | |");
+  });
 });
 
 const LOOK = '::table{widths="100,200,300" fills="2.1:blue" dropdowns="3:To do=gray,Doing=blue,Done=green"}\n| A   | B   | State |\n| :-- | --- | ----- |\n| 1   | b   | Done  |\n| 2   | a   | To do |\n| 3   |     | Doing |\n::\n';
@@ -347,7 +377,7 @@ describe("opening", () => {
   it("opens a look with its props in another order, and locks one that doesn't match the table", async () => {
     const table = "| A   | B   |\n| --- | --- |\n| 1   | 2   |\n::\n";
     expect(await openDocument({ markdown: `::table{fills="2.2:red, 1.1:blue" borders="rows" widths="100,100"}\n${table}` })).toMatchObject({ ok: true, locked: 0 });
-    for (const wrong of ['widths="100"', 'fills="9.1:red"', 'dropdowns="3:a=red"']) {
+    for (const wrong of ['widths="100"', 'layout="fit" widths="100,100"', 'fills="9.1:red"', 'dropdowns="3:a=red"']) {
       expect(await openDocument({ markdown: `::table{${wrong}}\n${table}` }), wrong).toMatchObject({ ok: true, locked: 1 });
     }
     await open({ markdown: PLAIN, at: "1" });

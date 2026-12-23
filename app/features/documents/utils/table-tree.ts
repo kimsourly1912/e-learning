@@ -3,7 +3,7 @@ import { TABLE_FILL_CLASSES, tableChipClass } from "#shared/documents/table-clas
 import { TABLE_LAYOUTS, readTableDropdowns, readTableFills, readTableWidths } from "#shared/documents/table-look";
 import type { TableLayout } from "#shared/documents/table-look";
 
-// A table's look on the lesson page (decision 0081): the values on the `table` element become its cells' classes. They
+// A table's look on the lesson page (decision 0082): the values on the `table` element become its cells' classes. They
 // are read with the server's own rules, so a value changed in storage gives a plain table and never a class or a style of
 // its own. A table with no look comes back as it is.
 

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { COLUMN_WIDTH_MAX, COLUMN_WIDTH_MIN } from "#shared/documents/table-look";
 
-// The line at a column's right edge (decision 0081): dragged with a pointer, moved with the arrow keys, and fitted to the
+// The line at a column's right edge (decision 0082): dragged with a pointer, moved with the arrow keys, and fitted to the
 // text with a double click or Enter. It only says how far it moved; the table's view keeps the widths.
 
 defineProps<{ column: number; width: number; left: number }>();
@@ -16,22 +16,38 @@ const emit = defineEmits<{
 
 const STEP = 10;
 const BIG_STEP = 50;
+/** Pixels before a press becomes a drag: a press alone changes nothing. */
+const DRAG_START = 2;
 const from = ref<number | null>(null);
+let dragging = false;
+/** What had the focus before the press, usually the text. */
+let focused: Element | null = null;
 
 function start(event: PointerEvent) {
   if (event.button !== 0) return;
   from.value = event.clientX;
-  (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+  dragging = false;
+  const line = event.currentTarget as HTMLElement;
+  line.setPointerCapture?.(event.pointerId);
+  // Escape must come here during the drag, not to the text.
+  focused = document.activeElement;
+  line.focus({ preventScroll: true });
 }
 
 function move(event: PointerEvent) {
-  if (from.value !== null) emit("drag", event.clientX - from.value);
+  if (from.value === null) return;
+  const delta = event.clientX - from.value;
+  dragging ||= Math.abs(delta) >= DRAG_START;
+  if (dragging) emit("drag", delta);
 }
 
 function stop(keep: boolean) {
   if (from.value === null) return;
   from.value = null;
   emit("end", keep);
+  // Back to the text, so the author can go on typing.
+  if (focused instanceof HTMLElement) focused.focus({ preventScroll: true });
+  focused = null;
 }
 
 function onKeydown(event: KeyboardEvent) {

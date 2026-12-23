@@ -1,4 +1,4 @@
-// How a table looks beyond what a GFM table can say (decision 0081): column widths, page width, borders, cell colours and
+// How a table looks beyond what a GFM table can say (decision 0082): column widths, page width, borders, cell colours and
 // dropdown columns. Comark writes them as `::table{widths="120,200" borders="rows"}` around an ordinary Markdown table;
 // a table with none of them stays plain Markdown. This file reads and writes the values. Rows and columns count from 1,
 // and the header is row 1. The server stores each value as `write(read(value))`, so one look has one spelling.
@@ -130,4 +130,27 @@ export function canonicalTableProp(options: { key: string; value: unknown }) {
   if (key === "fills") return writeTableFills(readTableFills(value) ?? []);
   if (key === "dropdowns") return writeTableDropdowns(readTableDropdowns(value) ?? []);
   return value;
+}
+
+interface TableLookFit {
+  /** The table's props, read or not. A value that can't be read is another check's problem. */
+  look: Readonly<Record<string, unknown>>;
+  /** How many cells each row has, the header first. */
+  cells: readonly number[];
+}
+
+/**
+ * The props that don't fit their table: a width per column or none, no widths with `fit` (its columns are as wide as their
+ * text), and colours and dropdowns only where the table has a cell. The server refuses them and the editor locks the
+ * table, both from here.
+ */
+export function misfitTableProps(options: TableLookFit) {
+  const { look, cells } = options;
+  const columns = cells[0] ?? 0;
+  const misfits: ("widths" | "fills" | "dropdowns")[] = [];
+  const widths = readTableWidths(look.widths);
+  if (widths && (widths.length !== columns || look.layout === "fit")) misfits.push("widths");
+  if (readTableFills(look.fills)?.some(({ row, column }) => column > (cells[row - 1] ?? 0))) misfits.push("fills");
+  if (readTableDropdowns(look.dropdowns)?.some(({ column }) => column > columns)) misfits.push("dropdowns");
+  return misfits;
 }

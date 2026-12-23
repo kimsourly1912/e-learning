@@ -2,7 +2,7 @@ import { TableMap, isInTable, selectedRect } from "@tiptap/pm/tables";
 import type { NodeViewProps } from "@tiptap/vue-3";
 
 // Where a table's rows and columns are on the page, and which cell the author points at or has the cursor in
-// (decision 0081). Measured, as the browser sets the sizes; from the table view's own box, which its controls sit in.
+// (decision 0082). Measured, as the browser sets the sizes; from the table view's own box, which its controls sit in.
 
 export interface Span {
   start: number;

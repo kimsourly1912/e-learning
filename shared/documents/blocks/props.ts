@@ -47,13 +47,13 @@ export const alignProp: BlockProp = { schema: v.picklist(ALIGN_STYLES) };
 
 const colors = TABLE_COLORS.join(", ");
 
-/** A table's look (decision 0081). No labels: the author sets these in the table's own menus, not in the props form. */
+/** A table's look (decision 0082). No labels: the author sets these in the table's own menus, not in the props form. */
 export const tableLookProps: Record<string, BlockProp> = {
   widths: {
     schema: v.pipe(
       v.string(),
       v.maxLength(2000),
-      v.check((value) => readTableWidths(value) !== null, `One width per column in pixels, ${COLUMN_WIDTH_MIN} to ${COLUMN_WIDTH_MAX}, as 120,200`),
+      v.check((value) => readTableWidths(value) !== null, `One width per column in pixels, ${COLUMN_WIDTH_MIN} to ${COLUMN_WIDTH_MAX}, as 120,200. Leave it out with layout="fit"`),
     ),
   },
   layout: { schema: v.picklist(TABLE_LAYOUTS) },
@@ -62,7 +62,7 @@ export const tableLookProps: Record<string, BlockProp> = {
     schema: v.pipe(
       v.string(),
       v.maxLength(20_000),
-      v.check((value) => readTableFills(value) !== null, `Cell colours as row.column:color, the header is row 1, as 2.1:blue,3.2:red. Colors: ${colors}`),
+      v.check((value) => readTableFills(value) !== null, `Cell colours as row.column:color, the header is row 1, as 2.1:blue,3.2:red. Each cell must be in the table. Colors: ${colors}`),
     ),
   },
   dropdowns: {
@@ -71,7 +71,7 @@ export const tableLookProps: Record<string, BlockProp> = {
       v.maxLength(20_000),
       v.check(
         (value) => readTableDropdowns(value) !== null,
-        `Dropdown columns as column:label=color,label=color;column:..., as 2:To do=gray,Done=green. At most ${TABLE_OPTIONS_MAX} options of ${TABLE_OPTION_LABEL_MAX} characters each. Colors: ${colors}`,
+        `Dropdown columns as column:label=color,label=color;column:..., as 2:To do=gray,Done=green. Each column must be in the table. At most ${TABLE_OPTIONS_MAX} options of ${TABLE_OPTION_LABEL_MAX} characters each. Colors: ${colors}`,
       ),
     ),
   },

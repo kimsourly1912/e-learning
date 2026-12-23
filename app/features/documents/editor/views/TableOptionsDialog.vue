@@ -6,7 +6,7 @@ import { TABLE_COLORS, TABLE_OPTIONS_MAX, TABLE_OPTION_LABEL_MAX, cleanOptionLab
 import type { TableOption } from "#shared/documents/table-look";
 import { colorName } from "~/features/documents/editor/table-menus";
 
-// The options of a dropdown column (decision 0081): their words, colours and order. A renamed option is renamed in the
+// The options of a dropdown column (decision 0082): their words, colours and order. A renamed option is renamed in the
 // column's cells too; a removed one leaves its words in the cells that had it, as plain text.
 
 const props = defineProps<{ options: readonly TableOption[] }>();

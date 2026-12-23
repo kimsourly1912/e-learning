@@ -1,6 +1,6 @@
 import { COLUMN_WIDTH_MAX, COLUMN_WIDTH_MIN } from "#shared/documents/table-look";
 
-// The arithmetic of a table's column widths (decision 0081), in whole pixels. Pure, so a drag can show each step and only
+// The arithmetic of a table's column widths (decision 0082), in whole pixels. Pure, so a drag can show each step and only
 // its end is written to the document.
 
 export const COLUMN_WIDTH_PRESETS = [

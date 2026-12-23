@@ -6,7 +6,7 @@ import type { TableBorders, TableColor, TableLayout, TableOption } from "#shared
 import type { ColumnAlign } from "./table-commands";
 import { COLUMN_WIDTH_PRESETS } from "./table-widths";
 
-// What a table's menus hold (M24, decision 0081): the grips', the cell's (right-click, Shift+F10 or the bar) and the
+// What a table's menus hold (M24, decision 0082): the grips', the cell's (right-click, Shift+F10 or the bar) and the
 // table's own. Each item acts on the selected cells, and asks the editor's commands whether it can.
 
 type PlainCommand = "addRowBefore" | "addRowAfter" | "addColumnBefore" | "addColumnAfter" | "deleteRow" | "deleteColumn" | "deleteTable";

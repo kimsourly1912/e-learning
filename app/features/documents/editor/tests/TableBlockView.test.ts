@@ -194,13 +194,29 @@ describe("the table", () => {
     line.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }));
     await flushPromises();
     expect((await markdown())[0]).toBe('::table{widths="190,200"}');
-    // Escape puts a drag back.
+    // Escape puts a drag back. It goes to what has the focus: the line during the drag, the text again after it.
+    page.editor.view.dom.focus();
     pointer("pointerdown", 0);
+    expect(document.activeElement).toBe(line);
     pointer("pointermove", 90);
-    line.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(page.editor.view.dom);
     pointer("pointerup", 90);
     await flushPromises();
     expect((await markdown())[0]).toBe('::table{widths="190,200"}');
+  });
+
+  it("changes nothing when a column's edge is pressed and not moved", async () => {
+    page = await mountEditor(TABLE);
+    const line = all("column-resizer")[0]!;
+    const before = page.editor.getJSON();
+    for (const clientX of [100, 101]) {
+      line.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: 100 }));
+      line.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX }));
+      line.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX }));
+      await flushPromises();
+      expect(page.editor.getJSON()).toEqual(before);
+    }
   });
 
   it("chooses a dropdown's option from its button, and edits the options", async () => {

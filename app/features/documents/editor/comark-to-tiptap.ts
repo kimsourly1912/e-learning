@@ -1,7 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 import type { Node as ComarkNode } from "comark";
 import { DOCUMENT_ELEMENTS } from "#shared/documents/blocks";
-import { readTableDropdowns, readTableFills, readTableWidths } from "#shared/documents/table-look";
+import { misfitTableProps, readTableDropdowns, readTableFills, readTableWidths } from "#shared/documents/table-look";
 import { componentElements } from "./extensions";
 
 // Comark tree -> TipTap JSON (M17, decision 0051). The visual editor opens a lesson by parsing its stored Markdown with
@@ -268,17 +268,17 @@ interface TableLookOptions {
 /** Puts the table's widths, colours and dropdowns on its cells, where they move with their row and column. */
 function applyTableLook(options: TableLookOptions) {
   const { rows, look, state } = options;
+  const misfits = misfitTableProps({ look, cells: rows.map((row) => row.content?.length ?? 0) });
+  for (const key of misfits) report({ state, problem: `the table's ${key} don't fit its rows, columns or layout` });
   const set = (target: { row: number; column: number; attrs: Record<string, unknown> }) => {
     const cell = rows[target.row - 1]?.content?.[target.column - 1];
     if (cell) cell.attrs = { ...cell.attrs, ...target.attrs };
-    else report({ state, problem: "a table's look names a cell it doesn't have" });
   };
   const unread = (name: string) => report({ state, problem: `the table's ${name} can't be read` });
   if (look.widths !== undefined) {
     const widths = readTableWidths(look.widths);
     if (!widths) unread("widths");
-    else if (widths.length !== rows[0]?.content?.length) report({ state, problem: "the table's widths don't match its columns" });
-    else rows.forEach((_, row) => widths.forEach((width, column) => set({ row: row + 1, column: column + 1, attrs: { width } })));
+    rows.forEach((_, row) => widths?.forEach((width, column) => set({ row: row + 1, column: column + 1, attrs: { width } })));
   }
   if (look.fills !== undefined) {
     const fills = readTableFills(look.fills);

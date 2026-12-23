@@ -8,7 +8,7 @@ When the owner answers, move the answer into the right doc (spec, data model or 
 ### Comments and reactions on table cells
 
 Claude's tables also show comment and reaction buttons. The lesson editor has neither, for any block, so the table work
-(decision 0081) left them out. They need new tables, policies and answers from you: who may write one (the course's
+(decision 0082) left them out. They need new tables, policies and answers from you: who may write one (the course's
 author only, or the admin too), are they private to the editor, and do they stay when the text they sit on changes?
 
 ### Course file defaults picked in M19 part A (please confirm)

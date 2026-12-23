@@ -18,7 +18,7 @@ import { useCursorInside } from "./use-cursor-inside";
 import { useTablePlace } from "./use-table-place";
 import type { CellPlace } from "./use-table-place";
 
-// A table (M24, decisions 0064 and 0081): as learners see it, with controls where you point. A grip on the column and the
+// A table (M24, decisions 0064 and 0082): as learners see it, with controls where you point. A grip on the column and the
 // row of the cell pointed at (or with the cursor) opens its menu, a line at each column's edge resizes it, and a + adds a
 // row or a column. A right-click opens the cell's menu; the bar's button and Shift+F10 open the same one, for a keyboard,
 // a screen reader or a touch screen. What a menu item may do is asked of the editor's commands (table-commands.ts).

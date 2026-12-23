@@ -1,4 +1,4 @@
-// The order of a table's rows by one column (decision 0081). Pure: it takes the cells' text and gives back the places.
+// The order of a table's rows by one column (decision 0082). Pure: it takes the cells' text and gives back the places.
 
 export type SortDirection = "ascending" | "descending";
 

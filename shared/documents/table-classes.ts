@@ -1,6 +1,6 @@
 import type { TableColor, TableLayout } from "#shared/documents/table-look";
 
-// The classes of a table's look (decision 0081), one place for the lesson page and the editor, so both draw the same.
+// The classes of a table's look (decision 0082), one place for the lesson page and the editor, so both draw the same.
 // Theme tokens only: they switch with light and dark mode, and the text keeps its own colour on every one of them.
 
 export const TABLE_FILL_CLASSES: Readonly<Record<TableColor, string>> = {

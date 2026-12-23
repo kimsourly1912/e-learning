@@ -51,7 +51,7 @@ const imageWidth = defineComarkPlugin(() => ({
 const CELL_BREAKS = /[ \t]*<br[ \t]*\/?>[ \t]*/gi;
 
 /**
- * `<br>` in a table cell is a line break (decision 0081): a GFM cell is one line, so this is how Markdown says it. Only in
+ * `<br>` in a table cell is a line break (decision 0082): a GFM cell is one line, so this is how Markdown says it. Only in
  * cells, and only as typed: `\<br>`, which is how Comark writes the words, and code stay text. HTML stays off.
  */
 const cellBreaks = defineComarkPlugin(() => ({

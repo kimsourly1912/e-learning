@@ -5,7 +5,7 @@ import type { DocumentProblem, DocumentProblemCode } from "#shared/documents";
 import { DOCUMENT_ELEMENTS, VIDEO_ID_PATTERNS } from "#shared/documents/blocks";
 import type { BlockElement } from "#shared/documents/blocks";
 import { startsWithLessonFrontMatter } from "#shared/documents/lesson-file";
-import { canonicalTableProp } from "#shared/documents/table-look";
+import { canonicalTableProp, misfitTableProps } from "#shared/documents/table-look";
 import { parseDocumentMarkdown, writeDocumentMarkdown } from "#shared/documents/markdown";
 import { documentTooLargeError } from "./courses.errors";
 import { DOCUMENT_LIMITS, isOwnLessonImage } from "./document.rules";
@@ -89,7 +89,7 @@ const SERVER_RULES: Record<string, ServerRule> = {
   li: {},
   // Task list checkboxes: written by the task-list plugin, rebuilt in the walk to its exact shape.
   input: {},
-  // Cell colours and dropdowns are stored in one spelling, however the author's file wrote them (decision 0081).
+  // Cell colours and dropdowns are stored in one spelling, however the author's file wrote them (decision 0082).
   table: { props: { fills: canonicalTableRule("fills"), dropdowns: canonicalTableRule("dropdowns") } },
   thead: {},
   tbody: {},
@@ -290,6 +290,16 @@ function codeBlock(options: CodeBlockOptions): ElementNode {
   return ["pre", props, ["code", codeProps, text.join("")]];
 }
 
+/** Reports the look's props that name columns or cells the table doesn't have. Each prop alone was checked before. */
+function checkTableLook(options: { props: Props; raw: Props; sections: readonly ComarkNode[]; state: WalkState }) {
+  const { props, raw, sections, state } = options;
+  const inside = (nodes: readonly ComarkNode[]) => nodes.flatMap((node) => (typeof node === "string" || node[0] === null ? [] : [node.slice(2) as ComarkNode[]]));
+  const cells = inside(sections).flatMap(inside).map((row) => inside(row).length);
+  for (const key of misfitTableProps({ look: props, cells })) {
+    report({ state, problem: { code: "ATTRIBUTE_INVALID", element: "table", detail: `${key}: ${shown(raw[key])}` } });
+  }
+}
+
 interface WalkOptions {
   nodes: readonly ComarkNode[];
   parent: string;
@@ -342,6 +352,7 @@ function walk(options: WalkOptions): ComarkNode[] {
       continue;
     }
     const cleanChildren = walk({ nodes: children, parent: tag, depth: depth + 1, state });
+    if (tag === "table") checkTableLook({ props, raw, sections: cleanChildren, state });
     out.push([rule.rename ?? tag, props, ...cleanChildren]);
   }
   return out;

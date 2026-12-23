@@ -1,15 +1,16 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { checkMarkdown } from "#server/features/courses/markdown.rules";
+import { checkFormatMarkdown, checkMarkdown } from "#server/features/courses/markdown.rules";
 import { readTableDropdowns, readTableFills, readTableWidths, writeTableDropdowns } from "#shared/documents/table-look";
 import { sortedRows } from "../../app/features/documents/editor/table-sort.ts";
 import { evenWidths, resizeColumn, widthsWithin } from "../../app/features/documents/editor/table-widths.ts";
 
-// A table's look (decision 0081): how it is stored, what the server refuses, and the sums behind sorting and resizing.
+// A table's look (decision 0082): how it is stored, what the server refuses, and the sums behind sorting and resizing.
 
 const LESSON = "0190a3b2-1c2d-7e3f-8a4b-5c6d7e8f9a0b";
-const check = (props: string) => checkMarkdown({ markdown: `::table{${props}}\n| A | B |\n| - | - |\n| 1 | 2 |\n::\n`, lessonId: LESSON });
+const table = (props: string) => `::table{${props}}\n| A | B |\n| - | - |\n| 1 | 2 |\n::\n`;
+const check = (props: string) => checkMarkdown({ markdown: table(props), lessonId: LESSON });
 
 describe("the classes", () => {
   // Without it a class that only this file uses is never made, and nothing says so: a chip just has the wrong border.
@@ -53,6 +54,32 @@ describe("the server's check", () => {
 
   it.each([`widths="1"`, `layout="wide"`, `borders="red"`, `fills="1.1:url(x)"`, `dropdowns="x"`])("refuses %s", async (props) => {
     expect((await check(props)).problems).toMatchObject([{ code: "ATTRIBUTE_INVALID", element: "table" }]);
+  });
+
+  it.each([
+    [`widths="120"`, `widths: 120`],
+    [`widths="120,120,120"`, `widths: 120,120,120`],
+    [`fills="1.1:blue,3.1:red"`, `fills: 1.1:blue,3.1:red`],
+    [`fills="2.3:red"`, `fills: 2.3:red`],
+    [`dropdowns="3:a=red"`, `dropdowns: 3:a=red`],
+    [`layout="fit" widths="120,200"`, `widths: 120,200`],
+  ])("refuses %s, which doesn't fit the table, in a save and in the public check", async (props, detail) => {
+    const problems = [{ code: "ATTRIBUTE_INVALID", element: "table", detail }];
+    expect((await check(props)).problems).toEqual(problems);
+    expect((await checkFormatMarkdown({ markdown: table(props) })).problems).toEqual(problems);
+  });
+
+  it.each([`widths="120,200" layout="full" fills="1.1:blue,2.2:red" dropdowns="2:a=red"`, `layout="fit" fills="2.2:red"`])("takes %s, which fits", async (props) => {
+    expect((await check(props)).problems).toEqual([]);
+    expect((await checkFormatMarkdown({ markdown: table(props) })).problems).toEqual([]);
+  });
+
+  it("counts the rows and columns of a table inside a list, a note, and one that is only a header", async () => {
+    for (const markdown of [
+      `- item\n\n  ::table{fills="2.1:red" widths="100"}\n  | A |\n  | - |\n  | 1 |\n  ::\n`,
+      `:::note\n::table{fills="2.1:red" widths="100"}\n| A |\n| - |\n| 1 |\n::\n:::\n`,
+      `::table{fills="1.1:red" widths="100"}\n| A |\n| - |\n::\n`,
+    ]) expect((await checkMarkdown({ markdown, lessonId: LESSON })).problems, markdown).toEqual([]);
   });
 
   it.each([`style="position:fixed"`, `class="x"`, `onclick="x"`])("still refuses %s", async (props) => {

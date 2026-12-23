@@ -87,6 +87,8 @@ describe("LessonDocument: Markdown", () => {
     const plain = await draw({});
     expect(plain.find("colgroup").exists()).toBe(false);
     expect(plain.get("table").classes()).toContain("w-full");
+    // The header's colour is Nuxt UI's, as in every lesson published before looks.
+    expect(plain.get("table").attributes("class")).not.toMatch(/thead|_th|bg-/);
   });
 
   it("ignores a table look the server never writes", async () => {

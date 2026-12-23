@@ -22,7 +22,7 @@ import type { SortDirection } from "./table-sort";
 // - A column has one alignment, so a new row's cells take it. ProseMirror makes them with none, and a save would then be
 //   refused: the Markdown reads back aligned.
 // Cells pasted from another table bring their own alignment, so every change is followed by the same tidying.
-// Since decision 0081 a table also has a look (shared/documents/table-look.ts): a width per column (all or none), a colour
+// Since decision 0082 a table also has a look (shared/documents/table-look.ts): a width per column (all or none), a colour
 // per cell, and dropdown options per column, on its header cell. Rows move and sort whole, under a header that stays.
 // Enter in a cell starts a new line. A dropdown's cell takes one of its options, so typing there opens the list.
 // All commands act on the cell with the cursor, or on every row or column the cell selection touches. A grip selects its
@@ -354,8 +354,8 @@ export const DocumentTable = Table.extend({
     const newLine = () => {
       if (!isInTable(editor.state)) return false;
       if (selectedOptions(editor.state)) return openOptions(editor.view);
-      // Several cells: a line break would replace them all.
-      if (editor.state.selection instanceof CellSelection) return true;
+      // A picture or several cells: a line break would replace what is selected.
+      if (!(editor.state.selection instanceof TextSelection)) return true;
       return editor.commands.setHardBreak();
     };
     /** Takes out a dropdown's whole value, not one letter of it. */
@@ -363,7 +363,10 @@ export const DocumentTable = Table.extend({
       const text = editor.state.selection.$from.parent.textContent;
       return selectedOptions(editor.state)?.some((option) => option.label === text) === true && editor.commands.chooseOption(null);
     };
-    return { ...this.parent?.(), "Enter": newLine, "Shift-Enter": newLine, "Backspace": clearOption, "Delete": clearOption };
+    // TipTap's own keys delete a table whose cells are all selected.
+    const base = this.parent?.() ?? {};
+    const clear = (key: "Backspace" | "Delete") => () => clearOption() || base[key]?.({ editor }) === true;
+    return { ...base, "Enter": newLine, "Shift-Enter": newLine, "Backspace": clear("Backspace"), "Delete": clear("Delete") };
   },
   addProseMirrorPlugins() {
     return [...(this.parent?.() ?? []), tidyTables(), dropdownCells()];

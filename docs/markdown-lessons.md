@@ -89,7 +89,7 @@ The author writes CommonMark and GFM plus a short list of components. Anything n
 | Text | paragraphs, bold, italic, strike, inline code, hard break |  |
 | Lists | bullet, numbered, nested | GFM task lists render read-only |
 | Quote, divider | `>` and `---` |  |
-| Tables | GFM tables, or `::table{...}` around one for its look ([0081](decisions/0081-tables-with-a-look.md)) | text and inline marks only in cells; `<br>` is a line break there |
+| Tables | GFM tables, or `::table{...}` around one for its look ([0082](decisions/0082-tables-with-a-look.md)) | text and inline marks only in cells; `<br>` is a line break there |
 | Links | `https:`, `http:`, `mailto:` and site paths starting `/courses/` | no `javascript:` or `data:` |
 | Images | `![alt](/files/lesson-images/<lessonId>/<uuid>-<width>x<height>.webp)` | own lesson's uploads only, alt text required; optional `{width="60"}` after it, 20 to 100 percent of the text ([0063](decisions/0063-image-card-size-and-no-description-field.md)) |
 | Code blocks | fenced, with language, optional `[filename]` and line highlights | language from a fixed list, unknown ones shown as plain text **Replaced:** see "Changed by the spike", item 14. |
@@ -210,7 +210,7 @@ problems.
   and the same actions for the cell with the cursor from the bar or Shift+F10. The commands are TipTap's own with our
   rules (`table-commands.ts`): the first row is always the header; the last body row or column takes the table with it;
   pasted cells take their column's alignment.
-- Table look ([decision 0081](decisions/0081-tables-with-a-look.md)): Enter starts a new line in a cell; a line at each
+- Table look ([decision 0082](decisions/0082-tables-with-a-look.md)): Enter starts a new line in a cell; a line at each
   column's edge resizes it; a right-click (or Shift+F10) opens the cell's menu: insert, move, sort, align, fill, width,
   dropdown, delete. "Table layout" sets the width and the borders. The controls show for the cell you point at or are in.
 - Code: the learner's colours while typing (Shiki in the browser, as decorations, `code-colors.ts`), the file name,
