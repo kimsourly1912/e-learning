@@ -1,9 +1,11 @@
 import { eq } from "drizzle-orm";
 import { expect, it } from "vitest";
 import { createAuth } from "#server/auth/auth";
+import { auditEvents } from "#server/db/schema/audit";
 import { account, user } from "#server/db/schema/auth";
 import { authorApplications, authorProfiles } from "#server/db/schema/authors";
 import { courses } from "#server/db/schema/courses";
+import { courseReports } from "#server/db/schema/reports";
 import { listCatalog } from "#server/features/courses/catalog.service";
 import { listCourses } from "#server/features/courses/courses.service";
 import { createTestDb } from "#server/testing/db";
@@ -32,7 +34,11 @@ it("makes the accounts, each able to sign in unless suspended, and the courses; 
   expect(await db.select().from(user)).toHaveLength(6);
   expect(await db.select().from(account)).toHaveLength(6);
 
-  expect(await db.select().from(authorProfiles)).toHaveLength(3);
+  const profiles = await db.select().from(authorProfiles);
+  expect(profiles.map((row) => row.publicNameKey).sort()).toEqual(["devauthor", "revokedauthor", "secondauthor"]);
+  expect(await db.select().from(courseReports)).toMatchObject([{ courseId: course!.id, status: "open", reason: "misleading" }]);
+  const admin = (await db.select().from(auditEvents)).filter((row) => row.action.startsWith("admin."));
+  expect(admin.map((row) => row.action).sort()).toEqual(["admin.author.revoke", "admin.course.takeDown", "admin.user.suspend"]);
   expect(await db.select().from(authorApplications)).toMatchObject([{ status: "pending", publicName: "Dev Applicant" }]);
 
   // Learners find the first course only: the others are a revoked author's and a taken-down one (M28).

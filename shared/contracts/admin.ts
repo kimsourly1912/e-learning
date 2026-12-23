@@ -1,9 +1,12 @@
 import * as v from "valibot";
 import { emailSchema } from "#shared/auth";
+import { AUDIT_ACTIONS, AUDIT_TARGET_TYPES, RETIRED_AUDIT_ACTIONS } from "#shared/audit";
 import { decisionReasonSchema, publicNameSchema } from "#shared/authors";
+import { COURSE_REPORT_REASONS } from "#shared/course-reports";
 import { idSchema } from "#shared/courses";
 import { APPLICATION_STATUSES } from "./author";
 import { contractBase } from "./base";
+import { certificateFixNameInputSchema, certificateFixNameResultSchema } from "./certificate";
 
 // The platform admin's calls (M27, decision 0067). Being admin gives no way into another author's course. No call here,
 // or anywhere, can make an admin: only `pnpm admin:grant` does. The user and course calls came with M28 (decision 0068).
@@ -11,6 +14,8 @@ import { contractBase } from "./base";
 export const ADMIN_APPLICATIONS_PER_PAGE = 25;
 export const ADMIN_USERS_PER_PAGE = 25;
 export const ADMIN_COURSES_PER_PAGE = 25;
+export const ADMIN_COURSE_REPORTS_PER_PAGE = 50;
+export const ADMIN_AUDIT_PER_PAGE = 50;
 export const ADMIN_SEARCH_MAX = 100;
 
 const versionSchema = v.pipe(v.number(), v.integer(), v.minValue(1));
@@ -55,8 +60,26 @@ export const adminApplicationViewSchema = v.object({
   }),
 });
 
-export const adminApproveInputSchema = v.strictObject({ id: idSchema, expectedVersion: versionSchema });
-export const adminRejectInputSchema = v.strictObject({ ...adminApproveInputSchema.entries, reason: decisionReasonSchema });
+const decideEntries = { id: idSchema, expectedVersion: versionSchema };
+export const adminApproveInputSchema = v.strictObject({
+  ...decideEntries,
+  /** Another name than the one in the request, for example when it was taken meanwhile. Left out: the request's. */
+  publicName: v.optional(publicNameSchema),
+});
+export const adminRejectInputSchema = v.strictObject({ ...decideEntries, reason: decisionReasonSchema });
+
+export const adminAuthorLookupInputSchema = v.strictObject({ email: emailSchema });
+
+export const adminAuthorLookupViewSchema = v.object({
+  userId: v.string(),
+  /** Null until the account's first visit made its profile. */
+  nickname: v.nullable(v.string()),
+  emailVerified: v.boolean(),
+  authorStatus: v.picklist(["none", "active", "revoked"]),
+  suspended: v.boolean(),
+  /** Why admin.author.grant would refuse the account now (its error code), or null when it may become an author. */
+  refusal: v.nullable(v.picklist(["AUTHOR_REVOKED", "ALREADY_AUTHOR", "USER_NOT_VERIFIED"])),
+});
 
 export const adminGrantAuthorInputSchema = v.strictObject({
   email: emailSchema,
@@ -157,6 +180,138 @@ export const adminCourseListViewSchema = v.object({
 /** The owner reads the reason in an email, and in the author area while the course is down. */
 export const adminCourseActionInputSchema = v.strictObject({ id: idSchema, expectedVersion: versionSchema, reason: decisionReasonSchema });
 
+export const ADMIN_COURSE_REPORT_STATUSES = ["open", "dismissed", "actioned"] as const;
+/** The list shows at most this many notes per course, newest first. */
+export const COURSE_REPORT_NOTES_SHOWN = 20;
+
+export const adminCourseReportListInputSchema = v.strictObject({
+  page: pageSchema,
+  status: v.optional(v.picklist(ADMIN_COURSE_REPORT_STATUSES), "open"),
+});
+
+/** The reports of one course with the asked status. Never who reported. */
+export const adminCourseReportGroupSchema = v.object({
+  courseId: v.string(),
+  title: v.string(),
+  ownerId: v.string(),
+  /** The owner's public name. */
+  ownerName: v.nullable(v.string()),
+  courseStatus: v.picklist(["published", "unpublished"]),
+  takenDown: v.boolean(),
+  /** Send it with course.takeDown. */
+  courseVersion: v.number(),
+  /** Send it with courseReport.dismiss. */
+  reportCount: v.number(),
+  /** Most given first. */
+  reasons: v.array(v.object({ reason: v.picklist(COURSE_REPORT_REASONS), count: v.number() })),
+  /** Text learners typed: show it as text. Newest first, at most COURSE_REPORT_NOTES_SHOWN. */
+  notes: v.array(v.object({ reason: v.picklist(COURSE_REPORT_REASONS), note: v.string(), createdAt: v.number() })),
+  firstReportedAt: v.number(),
+  lastReportedAt: v.number(),
+  /** When the last of them was closed; null for open ones. */
+  lastResolvedAt: v.nullable(v.number()),
+});
+
+export const adminCourseReportListViewSchema = v.object({
+  /** One entry per course. Open ones: the longest waiting first. Closed ones: the last closed first. */
+  courses: v.array(adminCourseReportGroupSchema),
+  page: v.number(),
+  pageCount: v.number(),
+  /** Courses, not reports. */
+  total: v.number(),
+});
+
+export const adminCourseReportDismissInputSchema = v.strictObject({
+  courseId: idSchema,
+  /** The reportCount the admin saw: a report that came since is never closed unread. */
+  reportCount: v.pipe(v.number(), v.integer(), v.minValue(1)),
+});
+
+export const adminCourseReportDismissResultSchema = v.object({ closedCount: v.number() });
+
+/** Every action the filter takes, in the order of a menu. */
+export const AUDIT_FILTER_ACTIONS = [...AUDIT_ACTIONS, ...RETIRED_AUDIT_ACTIONS];
+
+/** A Cambodia calendar date that exists. */
+const localDateSchema = v.pipe(
+  v.string(),
+  v.regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2026-12-23"),
+  v.check((value) => {
+    const time = Date.parse(`${value}T00:00:00Z`);
+    return !Number.isNaN(time) && new Date(time).toISOString().startsWith(value);
+  }, "This date doesn't exist"),
+);
+
+export const adminAuditListInputSchema = v.pipe(
+  v.strictObject({
+    page: pageSchema,
+    action: v.optional(v.picklist(AUDIT_FILTER_ACTIONS)),
+    actorId: v.optional(userIdSchema),
+    targetType: v.optional(v.picklist(AUDIT_TARGET_TYPES)),
+    targetId: v.optional(v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(64))),
+    /** The first and the last day to show, both whole Cambodia days. */
+    from: v.optional(localDateSchema),
+    to: v.optional(localDateSchema),
+  }),
+  v.check((input) => input.from === undefined || input.to === undefined || input.from <= input.to, "The first day is after the last day"),
+);
+
+export const adminAuditEventSchema = v.object({
+  id: v.string(),
+  createdAt: v.number(),
+  action: v.string(),
+  /** `deleted`: show "Deleted account". `script`: show "Owner's script". */
+  actor: v.variant("kind", [
+    v.object({ kind: v.literal("account"), userId: v.string(), email: v.string(), publicName: v.nullable(v.string()) }),
+    v.object({ kind: v.literal("deleted") }),
+    v.object({ kind: v.literal("script") }),
+  ]),
+  targetType: v.string(),
+  targetId: v.string(),
+  /** The admin pages can open the target: an account that exists, or a course that exists and has left draft. */
+  canOpenTarget: v.boolean(),
+});
+
+export const adminAuditListViewSchema = v.object({
+  /** Newest first. The metadata is never sent. */
+  events: v.array(adminAuditEventSchema),
+  page: v.number(),
+  pageCount: v.number(),
+  total: v.number(),
+});
+
+/** Counts only. */
+export const adminStatsViewSchema = v.object({
+  accounts: v.object({
+    total: v.number(),
+    verified: v.number(),
+    admins: v.number(),
+    /** By status: a suspended author is in its status and in `suspended`. */
+    activeAuthors: v.number(),
+    revokedAuthors: v.number(),
+    suspended: v.number(),
+  }),
+  /** By the author's own status; `takenDown` ones are counted in their status too. */
+  courses: v.object({ draft: v.number(), published: v.number(), unpublished: v.number(), takenDown: v.number() }),
+  /** Accounts that started at least one course. */
+  learners: v.number(),
+  certificates: v.number(),
+  pendingApplications: v.number(),
+  /** Reports, not nicknames or courses. */
+  openNicknameReports: v.number(),
+  openCourseReports: v.number(),
+});
+
+export type AdminAuthorLookupInput = v.InferOutput<typeof adminAuthorLookupInputSchema>;
+export type AdminAuthorLookupView = v.InferOutput<typeof adminAuthorLookupViewSchema>;
+export type AdminCourseReportListInput = v.InferOutput<typeof adminCourseReportListInputSchema>;
+export type AdminCourseReportGroup = v.InferOutput<typeof adminCourseReportGroupSchema>;
+export type AdminCourseReportListView = v.InferOutput<typeof adminCourseReportListViewSchema>;
+export type AdminCourseReportDismissInput = v.InferOutput<typeof adminCourseReportDismissInputSchema>;
+export type AdminAuditListInput = v.InferOutput<typeof adminAuditListInputSchema>;
+export type AdminAuditEvent = v.InferOutput<typeof adminAuditEventSchema>;
+export type AdminAuditListView = v.InferOutput<typeof adminAuditListViewSchema>;
+export type AdminStatsView = v.InferOutput<typeof adminStatsViewSchema>;
 export type AdminUserListInput = v.InferOutput<typeof adminUserListInputSchema>;
 export type AdminUserItem = v.InferOutput<typeof adminUserItemSchema>;
 export type AdminUserListView = v.InferOutput<typeof adminUserListViewSchema>;
@@ -180,17 +335,20 @@ export const adminContract = {
     get: contractBase.meta({ policy: "admin.application.get" }).input(adminApplicationIdInputSchema).output(adminApplicationViewSchema),
     /**
      * Makes the applicant an author. 404 APPLICATION_NOT_FOUND; 409 APPLICATION_DECIDED; 409 VERSION_CONFLICT with
-     * data.currentVersion; 409 ALREADY_AUTHOR when the account already became one.
+     * data.currentVersion; 409 ALREADY_AUTHOR when the account already became one; 400 PUBLIC_NAME_NOT_ALLOWED or
+     * PUBLIC_NAME_RESERVED; 409 PUBLIC_NAME_TAKEN (send another publicName).
      */
     approve: contractBase.meta({ policy: "admin.application.approve" }).input(adminApproveInputSchema).output(adminApplicationViewSchema),
-    /** The applicant reads the reason. The same errors as approve, without ALREADY_AUTHOR. */
+    /** The applicant reads the reason. The same errors as approve, without ALREADY_AUTHOR and the names'. */
     reject: contractBase.meta({ policy: "admin.application.reject" }).input(adminRejectInputSchema).output(adminApplicationViewSchema),
   },
   author: {
+    /** Who has this email, to confirm the person before a grant. Changes nothing. 404 USER_NOT_FOUND. */
+    lookup: contractBase.meta({ policy: "admin.author.lookup" }).input(adminAuthorLookupInputSchema).output(adminAuthorLookupViewSchema),
     /**
      * Makes an account an author by its email, and approves its waiting request if there is one. 404 USER_NOT_FOUND; 409
      * USER_NOT_VERIFIED; 409 ALREADY_AUTHOR; 409 AUTHOR_REVOKED (restore them instead); 400
-     * PUBLIC_NAME_NOT_ALLOWED.
+     * PUBLIC_NAME_NOT_ALLOWED or PUBLIC_NAME_RESERVED; 409 PUBLIC_NAME_TAKEN.
      */
     grant: contractBase.meta({ policy: "admin.author.grant" }).input(adminGrantAuthorInputSchema).output(adminGrantAuthorResultSchema),
     /**
@@ -222,5 +380,28 @@ export const adminContract = {
     takeDown: contractBase.meta({ policy: "admin.course.takeDown" }).input(adminCourseActionInputSchema).output(adminCourseItemSchema),
     /** The same errors; 409 INVALID_STATE when not taken down. */
     restore: contractBase.meta({ policy: "admin.course.restore" }).input(adminCourseActionInputSchema).output(adminCourseItemSchema),
+  },
+  courseReport: {
+    list: contractBase.meta({ policy: "admin.courseReport.list" }).input(adminCourseReportListInputSchema).output(adminCourseReportListViewSchema),
+    /**
+     * Closes every open report of the course: nothing is wrong with it. 409 REPORT_RESOLVED when none is open; 409
+     * REPORTS_CHANGED with data.reportCount when the number isn't the one the admin saw. To act on them, take the course
+     * down: that closes them too.
+     */
+    dismiss: contractBase.meta({ policy: "admin.courseReport.dismiss" }).input(adminCourseReportDismissInputSchema).output(adminCourseReportDismissResultSchema),
+  },
+  certificate: {
+    /**
+     * Fixes the name on any course's certificate, and the learner's profile name if it still holds the old one, and clears
+     * the cached PDF. 403 REAUTH_REQUIRED; 404 CERTIFICATE_NOT_FOUND; 409 VERSION_CONFLICT with data.currentVersion.
+     */
+    fixName: contractBase.meta({ policy: "admin.certificate.fixName" }).input(certificateFixNameInputSchema).output(certificateFixNameResultSchema),
+  },
+  audit: {
+    /** Read only: no procedure edits or deletes an audit row. */
+    list: contractBase.meta({ policy: "admin.audit.list" }).input(adminAuditListInputSchema).output(adminAuditListViewSchema),
+  },
+  stats: {
+    overview: contractBase.meta({ policy: "admin.stats.overview" }).output(adminStatsViewSchema),
   },
 };

@@ -121,8 +121,21 @@ describe("author_profiles", () => {
     ["author_profiles_public_name", { public_name: "A".repeat(51) }],
     ["author_profiles_bio", { bio: "A".repeat(501) }],
     ["author_profiles_version", { version: 0 }],
+    ["author_profiles_public_name_key", { public_name_key: "" }],
   ])("%s refuses %o", async (constraint, values) => {
     await expect(insertProfile(values)).rejects.toThrow(constraint);
+  });
+});
+
+describe("author_profiles.public_name_key", () => {
+  it("is unique, and rows without one don't clash", async () => {
+    await insertUser({ id: "u2" });
+    await insertUser({ id: "u3" });
+    await insertUser({ id: "u4" });
+    await insertProfile({ public_name_key: "darasok" });
+    await expect(insertProfile({ user_id: "u2", public_name_key: "darasok" })).rejects.toThrow("UNIQUE constraint failed: author_profiles.public_name_key");
+    await insertProfile({ user_id: "u3" });
+    await insertProfile({ user_id: "u4" });
   });
 });
 

@@ -4,7 +4,6 @@ import type { Actor } from "#server/auth/actor";
 import { requireUserId } from "#server/auth/actor";
 import { auditEventStatement } from "#server/features/audit";
 import { outboxMessageStatement } from "#server/features/outbox";
-import { isPublicNameBanned } from "#server/features/profiles";
 import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
 import { isUniqueViolation } from "#server/utils/db-errors";
@@ -18,13 +17,13 @@ import {
   applicationPendingError,
   applicationsClosedError,
   applicationWaitError,
-  publicNameNotAllowedError,
   staleVersionError,
   turnstileFailedError,
 } from "./authors.errors";
 import { toMyApplication } from "./authors.mappers";
 import { findApplication, insertApplicationStatement, withdrawApplicationStatement } from "./authors.repository";
 import { getApplicationStanding } from "./authors.service";
+import { requirePublicName } from "./public-names.service";
 
 // A learner's own requests to become an author (M27, decision 0067). The admin's side is admin-applications.service.ts.
 
@@ -69,7 +68,7 @@ export async function submitApplication(options: SubmitApplicationOptions): Prom
   const { state, reapplyAt } = await getApplicationStanding({ db, userId, now });
   if (state === "pending") throw applicationPendingError();
   if (reapplyAt !== null) throw applicationWaitError(reapplyAt);
-  if (isPublicNameBanned(input.publicName)) throw publicNameNotAllowedError();
+  await requirePublicName({ db, userId, publicName: input.publicName });
   if (!(await verifyTurnstile(input.turnstileToken))) throw turnstileFailedError();
 
   const [email, adminEmails] = await Promise.all([findUserEmail({ db, userId }), listAdminEmails(db)]);

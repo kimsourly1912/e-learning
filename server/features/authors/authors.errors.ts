@@ -20,6 +20,21 @@ export function publicNameNotAllowedError() {
   return appError({ code: "PUBLIC_NAME_NOT_ALLOWED", status: 400, message: "This name isn't allowed" });
 }
 
+/** The name holds a word that belongs to the site ("official", "admin"). */
+export function publicNameReservedError() {
+  return appError({ code: "PUBLIC_NAME_RESERVED", status: 400, message: "This name holds a reserved word" });
+}
+
+/** Another author has this name, give or take case, spaces and punctuation. A revoked author's name stays taken. */
+export function publicNameTakenError() {
+  return appError({ code: "PUBLIC_NAME_TAKEN", status: 409, message: "Another author has this name" });
+}
+
+/** Within 30 days of the last change. */
+export function publicNameChangeTooSoonError(nextPublicNameChangeAt: number) {
+  return appError({ code: "PUBLIC_NAME_CHANGE_TOO_SOON", status: 409, message: "You can't change your public name yet", data: { nextPublicNameChangeAt } });
+}
+
 export function turnstileFailedError() {
   return appError({ code: "TURNSTILE_FAILED", status: 400, message: "The check that you're human failed" });
 }

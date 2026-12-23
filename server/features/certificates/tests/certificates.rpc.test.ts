@@ -17,6 +17,9 @@ import { AUTHOR, issueCertificate, VISITOR } from "./fixtures";
 // The certificate procedures through the real router and policies, with the app's own client setup (GET for the
 // public verify read, as the server-rendered page sends it).
 
+/** Owns no course and has just signed in. */
+const ADMIN: Actor = { kind: "user", userId: "site-admin", emailVerified: true, isAdmin: true, isAuthor: false, signedInAt: Date.now() };
+
 let db: Db;
 const handler = createRpcHandler({ router, policies: POLICIES });
 const methods: string[] = [];
@@ -48,21 +51,26 @@ describe("certificate procedures", () => {
     await expect(visitor.certificate.verify({ certificateId: "nope" })).rejects.toMatchObject({ code: "CERTIFICATE_NOT_FOUND", status: 404 });
   });
 
-  it("refuses a visitor with 401 on download and listMine, and a learner with 403 on fixName", async () => {
+  it("refuses a visitor with 401 on download and listMine, and a learner and the course's author with 403 on admin.certificate.fixName", async () => {
     const { certificate, learner } = await issueCertificate({ db, key: "rpc-cert-2", userId: "rpc-cert-learner-2" });
     for (const path of ["certificate/download", "certificate/listMine"]) {
       const result = await callRpc({ handler, context: testContext({ db }), path, input: { certificateId: certificate.id } });
       expect([path, result.status, result.body.code]).toEqual([path, 401, "UNAUTHENTICATED"]);
     }
-    const asVisitor = await callRpc({ handler, context: testContext({ db }), path: "certificate/fixName", input: { nonsense: true } });
+    const asVisitor = await callRpc({ handler, context: testContext({ db }), path: "admin/certificate/fixName", input: { nonsense: true } });
     expect([asVisitor.status, asVisitor.body.code]).toEqual([401, "UNAUTHENTICATED"]);
     const asLearner = await callRpc({
       handler,
       context: testContext({ db, actor: learner }),
-      path: "certificate/fixName",
+      path: "admin/certificate/fixName",
       input: { certificateId: certificate.id, expectedVersion: 1, fullName: "Dara Soc" },
     });
     expect([asLearner.status, asLearner.body.code]).toEqual([403, "FORBIDDEN"]);
+    const input = { certificateId: certificate.id, expectedVersion: 1, fullName: "Dara Soc" };
+    await expect(clientFor(AUTHOR).admin.certificate.fixName(input)).rejects.toMatchObject({ code: "FORBIDDEN", status: 403 });
+    // An admin who signed in over 24 hours ago signs in again first.
+    await expect(clientFor({ ...ADMIN, signedInAt: Date.now() - 25 * 60 * 60 * 1000 }).admin.certificate.fixName(input)).rejects.toMatchObject({ code: "REAUTH_REQUIRED", status: 403 });
+    expect((await clientFor(VISITOR).certificate.verify({ certificateId: certificate.id })).fullName).toBe("Dara Sok");
   });
 
   it("download gives the owner a PDF and another learner the 404", async () => {
@@ -74,13 +82,13 @@ describe("certificate procedures", () => {
     await expect(clientFor(other).certificate.download({ certificateId: certificate.id })).rejects.toMatchObject({ code: "CERTIFICATE_NOT_FOUND", status: 404 });
   });
 
-  it("fixName is the author's: it normalizes the name, refuses non-Latin letters, and listMine then shows the fix", async () => {
+  it("fixName is the admin's, for any author's course: it normalizes the name, refuses non-Latin letters, and listMine then shows the fix", async () => {
     const { certificate, learner } = await issueCertificate({ db, key: "rpc-cert-4", userId: "rpc-cert-learner-4", name: "Jhon Smith" });
-    const author = clientFor(AUTHOR);
-    await expect(author.certificate.fixName({ certificateId: certificate.id, expectedVersion: 1, fullName: "សុខ ដារា" })).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
-    const fixed = await author.certificate.fixName({ certificateId: certificate.id, expectedVersion: 1, fullName: "  John   Smith " });
+    const admin = clientFor(ADMIN);
+    await expect(admin.admin.certificate.fixName({ certificateId: certificate.id, expectedVersion: 1, fullName: "សុខ ដារា" })).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
+    const fixed = await admin.admin.certificate.fixName({ certificateId: certificate.id, expectedVersion: 1, fullName: "  John   Smith " });
     expect(fixed).toMatchObject({ fullName: "John Smith", version: 2 });
-    await expect(author.certificate.fixName({ certificateId: certificate.id, expectedVersion: 1, fullName: "John Smyth" })).rejects.toMatchObject({ code: "VERSION_CONFLICT", data: { currentVersion: 2 } });
+    await expect(admin.admin.certificate.fixName({ certificateId: certificate.id, expectedVersion: 1, fullName: "John Smyth" })).rejects.toMatchObject({ code: "VERSION_CONFLICT", data: { currentVersion: 2 } });
     expect((await clientFor(learner).certificate.listMine()).certificates).toMatchObject([{ id: certificate.id, fullName: "John Smith" }]);
   });
 

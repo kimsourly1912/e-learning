@@ -184,7 +184,7 @@ export async function getCertificateName(options: { db: Db; userId: string; now:
 }
 
 /**
- * The statement for the author's typo fix (certificate.fixName) to put in its batch, after the certificate's own
+ * The statement for the admin's typo fix (admin.certificate.fixName) to put in its batch, after the certificate's own
  * update: the learner's profile name follows the correction, but only while it still holds the old name.
  */
 export function certificateNameFixStatement(options: FixCertificateNameOptions) {

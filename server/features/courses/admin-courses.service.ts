@@ -6,6 +6,7 @@ import { auditEventStatement } from "#server/features/audit";
 import { getPublicNames } from "#server/features/authors";
 import { outboxMessageStatement } from "#server/features/outbox";
 import { getLearningStats } from "#server/features/progress";
+import { closeCourseReportsStatement } from "#server/features/reports";
 import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
 import { courseRestoredMessage, courseTakenDownMessage } from "./admin-courses.emails";
@@ -88,6 +89,8 @@ async function act(options: AdminCourseActionOptions & { action: "admin.course.t
         { statement: change, expectRows: 1 },
         // An open update (M23) follows the live version, so the author can go on editing it.
         { statement: followLiveVersionStatement({ db, courseId: id, fromVersion: expectedVersion }) },
+        // A takedown is the answer to the course's open reports (decision 0078), whatever their number.
+        ...(takeDown ? [{ statement: closeCourseReportsStatement({ db, courseId: id, status: "actioned", resolvedBy: actorId, now }) }] : []),
         // Never the reason: audit rows hold no typed text.
         { statement: auditEventStatement({ db, actorId, action, targetType: "course", targetId: id, requestId, now }) },
         { statement: email.statement },

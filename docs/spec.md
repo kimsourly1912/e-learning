@@ -38,10 +38,10 @@ One account can hold more than one role: the owner of the site is the admin and 
 | Visitor | Anyone not signed in | Browse the catalog and course pages, watch lesson videos, and open a certificate's verify page. Everything else needs an account (see Visitors and sign-up). |
 | Learner | Anyone with an account | Study lessons, take quizzes and final exams, earn points and badges, show on the leaderboard (unless hidden), get certificates, manage their profile and nickname. |
 | Author | A learner the admin approved | Everything a learner can do. Also create, edit, publish and unpublish **their own** courses, with their sections, lessons, quizzes and exams, and see basic stats for them. Another author's course answers "not found". |
-| Admin | The owner of the site, and anyone the owner adds by script | Approve or reject author applications, make someone an author by email, and manage the category list. Suspend an account, revoke an author and take down a course, and undo each (M28). Being admin gives no access to another author's drafts. |
+| Admin | The owner of the site, and anyone the owner adds by script | Approve or reject author applications, make someone an author by email, and manage the category list. Suspend an account, revoke an author and take down a course, and undo each (M28). Fix a name on a certificate, answer reports of courses and nicknames, and read the audit log and the site's counts (M28). Being admin gives no access to another author's drafts. |
 
-"You" in the rest of this spec means the author of the course, or the admin where the text says so. Nickname reports go to
-the admin (M27).
+"You" in the rest of this spec means the author of the course, or the admin where the text says so. Nickname and course
+reports go to the admin.
 
 **Decided (Dec 23, M28): the admin's actions** ([decision 0068](decisions/0068-suspend-revoke-and-take-down.md)). Each needs a
 typed reason, which the person gets by email, and a sign-in in the last 24 hours. None works on an admin account.
@@ -54,6 +54,15 @@ typed reason, which the person gets by email, and a sign-in in the last 24 hours
   reason, but can't publish it. Issued certificates stay valid, and their verify page says the course is no longer offered.
   An exam open at that moment closes: saved answers are graded at its deadline and it counts as a try.
 - **The admin signs in with Google only.**
+
+**Decided (Dec 23, M28): reports and the audit log** ([decision 0078](decisions/0078-reports-audit-log-and-author-names.md)).
+
+- **Report a course:** a verified learner reports a course they can open, never their own, with a reason (spam, copied, harmful,
+  misleading, other) and a note of up to 500 characters, which "other" needs. One open report per learner and course, and
+  at most 5 reports a minute. The admin gets an email for a course's first open report. Nobody sees who reported.
+- **The admin answers** by dismissing all of a course's reports, or by taking the course down, which closes them.
+- **Audit log:** the admin reads who did what and when, filtered by action, person, target and day. Nobody can change it.
+- **Site counts:** accounts, authors, courses, learners, certificates, waiting requests and open reports.
 
 The server decides what each role can do. Hiding a button in the page is never the only protection.
 
@@ -183,12 +192,12 @@ All questions are graded on the server, because one person cannot grade 5,000 le
 - **How it was earned (decided Dec 19):** the verify page says whether the certificate came from passing the final
   exam or from completing every lesson. The PDF reads the same for both.
 - **Verify:** each certificate has a public verify link and a QR code. The verify page shows the course, the learner's name, the date issued, and whether the certificate is valid.
-- **Name (agreed Dec 11):** learners type their full name the first time they earn a certificate. It is kept apart from the nickname and shows only on certificates. Issued certificates keep that name. You fix typos on request.
+- **Name (agreed Dec 11):** learners type their full name the first time they earn a certificate. It is kept apart from the nickname and shows only on certificates. Issued certificates keep that name. The admin fixes typos on request (M28; the author did before).
 - **Name characters (decided Dec 12):** Latin letters only for v1 (A to Z, accents allowed), plus spaces, hyphens and apostrophes, 1 to 100 characters. The page says so when a name has other characters. Khmer names come later, with a Khmer font.
-- **Name lock (decided Dec 12):** once a learner's first certificate is issued, they can't change their certificate name any more. Only your typo fix can. It corrects that certificate and, if the learner's saved name still holds the typo, the saved name too, so their next certificate is right. Their other certificates stay as issued. The learner sees "Ask the author to fix a typo" ([decision 0029](decisions/0029-certificate-name-locks-at-first-certificate.md)).
+- **Name lock (decided Dec 12):** once a learner's first certificate is issued, they can't change their certificate name any more. Only the admin's typo fix can (M28). It corrects that certificate and, if the learner's saved name still holds the typo, the saved name too, so their next certificate is right. Their other certificates stay as issued. The learner is told to ask the site's admin (decisions [0029](decisions/0029-certificate-name-locks-at-first-certificate.md) and [0078](decisions/0078-reports-audit-log-and-author-names.md)).
 - **Verify page link (decided Dec 12):** "Earn your own certificate" links to the course while it is published, and to the catalog after you unpublish it. The certificate stays valid either way.
 - **Verify page indexing (decided Dec 12):** the verify page asks search engines not to index it, because it shows the learner's full name. Learners can still share the link ([decision 0031](decisions/0031-verify-page-is-noindex.md)).
-- **Finding a certificate to fix (decided Dec 12):** your fix form takes the learner's verify link, or the bare certificate id, and reads the id from it. There is no separate lookup page in v1 ([decision 0032](decisions/0032-author-fixes-a-certificate-name-from-the-verify-link.md)).
+- **Finding a certificate to fix (decided Dec 12):** the admin's fix form takes the learner's verify link, or the bare certificate id, and reads the id from it. There is no separate lookup page in v1 ([decision 0032](decisions/0032-author-fixes-a-certificate-name-from-the-verify-link.md)).
 - **Format (agreed Dec 11):** the verify web page, plus a PDF to download. The PDF carries the QR code that links back to the verify page.
 
 ### Points, streaks and badges
@@ -215,9 +224,9 @@ Lessons pay the least, because their progress is easiest to fake.
 - **Weekly reset (agreed Dec 11):** Monday at 00:00 Cambodia time. The board then shows last week's top 3.
 - Each entry shows a nickname the learner chose and an optional avatar. Never an email or real name.
 - A setting lets a learner hide from the leaderboard. They still earn points.
-- A report button flags a bad nickname. You review reports.
+- A report button flags a bad nickname. The admin reviews reports.
 - **Who sees and reports (decided Dec 12, M12):** visitors see both boards (top 50, no rank of their own). Reporting needs a verified email, at most 5 reports a minute, never your own nickname, and the same nickname once per learner.
-- **Your review (decided Dec 12, M12):** you dismiss a report or reset the nickname to a starting one (like Learner4821). One decision closes every open report of that learner's nickname. After a reset the learner may choose a new nickname at once. A reset is refused if the learner already changed that nickname.
+- **The admin's review (decided Dec 12, M12):** the admin dismisses a report or resets the nickname to a starting one (like Learner4821). One decision closes every open report of that learner's nickname. After a reset the learner may choose a new nickname at once. A reset is refused if the learner already changed that nickname.
 
 ### Accounts and profile
 
@@ -250,14 +259,16 @@ Lessons pay the least, because their progress is easiest to fake.
 - **Decided (Dec 22, M27): own courses only.** Each course has one owner, the account that made it. An author sees and
   changes only their own. Approved authors publish without a review of each course.
 - **Decided (Dec 22, M27): public name.** Course cards, course pages and the verify page show the owner's public name. The
-  author can change it and a short bio.
+  author can change it and a short bio. **Added Dec 23 (M28):** no two authors can have the same name, ignoring case, spaces
+  and punctuation; a revoked author's name stays taken, a deleted account's is free. A name can't hold a reserved word
+  (Angder, official, admin, administrator, support, staff, team, moderator, Claude). It changes at most once every 30 days;
+  the bio at any time ([decision 0078](decisions/0078-reports-audit-log-and-author-names.md)).
 - **Decided (Dec 23, M28): a revoked author** loses the author area, keys and uploads. **A taken-down course** stays in its
   author's list with the reason; they can edit it and can't publish it, or an update of it, until the admin restores it.
 - **Decided (Dec 22, M27): categories** are one list the admin manages. Authors pick from it.
 - Create, edit, reorder, publish and unpublish courses, sections and lessons.
 - Write quiz questions and build each course's exam question pool.
 - Preview your own course as a learner. The preview saves no progress and earns nothing. **Changed Dec 22 (M27):** on other authors' courses an author is a learner like anyone: progress, points, streaks, badges, a leaderboard place and certificates.
-- Review nickname reports.
 - **Decided (Dec 19, M22):** API keys for course import. The author makes keys for an AI agent, which then sends a
   course file to import it as a new draft or to replace a draft. Each key lasts 7, 30 or 90 days (default 30, never
   longer), is shown once, and can be revoked at any time. A key always allows import; replacing drafts is a second

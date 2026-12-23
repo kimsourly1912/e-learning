@@ -67,6 +67,7 @@ const accountFacts = {
   email: user.email,
   emailVerified: user.emailVerified,
   authorStatus: user.authorStatus,
+  suspendedAt: user.suspendedAt,
   createdAt: user.createdAt,
 };
 
@@ -75,11 +76,12 @@ interface AccountRow {
   email: string;
   emailVerified: boolean;
   authorStatus: "none" | "active" | "revoked";
+  suspendedAt: Date | null;
   createdAt: Date;
 }
 
 function toAccount(row: AccountRow | undefined) {
-  return row ? { ...row, createdAt: row.createdAt.getTime() } : null;
+  return row ? { ...row, createdAt: row.createdAt.getTime(), suspendedAt: row.suspendedAt?.getTime() ?? null } : null;
 }
 
 /** What the authors feature needs to know about an applicant (M27), or null when the account is gone. */
@@ -88,7 +90,7 @@ export async function findAccountById(options: UserRowOptions) {
   return toAccount(await db.select(accountFacts).from(user).where(eq(user.id, userId)).get());
 }
 
-/** The account with this email (Better Auth stores emails in lower case), or null. For the admin's grant only. */
+/** The account with this email (Better Auth stores emails in lower case), or null. For the admin's lookup and grant only. */
 export async function findAccountByEmail(options: { db: Db; email: string }) {
   const { db, email } = options;
   return toAccount(await db.select(accountFacts).from(user).where(eq(user.email, email.toLowerCase())).get());
@@ -157,7 +159,43 @@ export async function countAdminAccounts(options: AdminAccountQuery) {
   return Number(row?.total ?? 0);
 }
 
-/** Where the "new author request" email goes: every admin with a verified email. */
+/** The emails of these accounts by id, for the admin's audit log. A deleted account is missing. The ids are one JSON parameter. */
+export async function listAccountEmails(options: { db: Db; userIds: string[] }) {
+  const { db, userIds } = options;
+  if (userIds.length === 0) return new Map<string, string>();
+  const rows = await db
+    .select({ id: user.id, email: user.email })
+    .from(user)
+    .where(inArray(user.id, sql`(select value from json_each(${JSON.stringify(userIds)}))`))
+    .all();
+  return new Map(rows.map((row) => [row.id, row.email]));
+}
+
+/** Counts for the admin's stats (M28). Authors are counted by status, suspended ones included. */
+export async function countAccounts(db: Db) {
+  const countIf = (condition: SQL) => sql<number>`coalesce(sum(${condition}), 0)`;
+  const row = await db
+    .select({
+      total: count(),
+      verified: countIf(eq(user.emailVerified, true)),
+      admins: countIf(eq(user.isAdmin, true)),
+      activeAuthors: countIf(eq(user.authorStatus, "active")),
+      revokedAuthors: countIf(eq(user.authorStatus, "revoked")),
+      suspended: countIf(isNotNull(user.suspendedAt)),
+    })
+    .from(user)
+    .get();
+  return {
+    total: Number(row?.total ?? 0),
+    verified: Number(row?.verified ?? 0),
+    admins: Number(row?.admins ?? 0),
+    activeAuthors: Number(row?.activeAuthors ?? 0),
+    revokedAuthors: Number(row?.revokedAuthors ?? 0),
+    suspended: Number(row?.suspended ?? 0),
+  };
+}
+
+/** Where the emails to admins go: every admin with a verified email. */
 export async function listAdminEmails(db: Db) {
   const rows = await db.select({ email: user.email }).from(user).where(and(eq(user.isAdmin, true), eq(user.emailVerified, true))).all();
   return rows.map((row) => row.email);

@@ -79,7 +79,7 @@ const certificateColumns = {
   version: certificates.version,
 };
 
-/** One certificate by id, for anyone holding the link (the verify page) and for the author's fix. */
+/** One certificate by id, for anyone holding the link (the verify page) and for the admin's fix. */
 export function findCertificateById(options: { db: Db; id: string }) {
   const { db, id } = options;
   return db.select(certificateColumns).from(certificates).where(eq(certificates.id, id)).get();
@@ -122,7 +122,7 @@ export interface FixNameValues {
   now: number;
 }
 
-/** The author's typo fix: changes the row only if the version still matches (zero rows: someone fixed it first). */
+/** The admin's typo fix: changes the row only if the version still matches (zero rows: someone fixed it first). */
 export function fixNameStatement(options: FixNameValues) {
   const { db, id, expectedVersion, fullName, now } = options;
   return db
@@ -131,3 +131,6 @@ export function fixNameStatement(options: FixNameValues) {
     .where(and(eq(certificates.id, id), eq(certificates.version, expectedVersion)));
 }
 
+export function countCertificateRows(db: Db) {
+  return db.$count(certificates);
+}

@@ -18,6 +18,8 @@ export const auditEvents = sqliteTable(
   (table) => [
     check("audit_events_metadata_json", sql`json_valid(${table.metadataJson})`),
     index("audit_events_target_idx").on(table.targetType, table.targetId, table.createdAt),
+    // The admin's actor filter (M28).
+    index("audit_events_actor_idx").on(table.actorId, table.createdAt),
     index("audit_events_created_at_idx").on(table.createdAt),
   ],
 );

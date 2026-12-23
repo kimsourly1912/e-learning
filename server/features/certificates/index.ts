@@ -2,6 +2,7 @@
 export {
   certificateIssueSteps,
   certificatePdfKeysOfUser,
+  countCertificates,
   deleteStaleCertificatePdfs,
   downloadCertificate,
   findMyCertificate,

@@ -1,3 +1,4 @@
+import type { AuditAction } from "#shared/audit";
 import type {
   LessonCreateInput,
   LessonImageInput,
@@ -140,7 +141,7 @@ async function lessonConflictOrMissing(options: LessonConflictOrMissingOptions) 
 
 interface AuditLessonOptions {
   context: AuthorContext;
-  action: string;
+  action: AuditAction;
   lessonId: string;
   target: CourseTarget;
   metadata?: AuditMetadata;
@@ -216,7 +217,7 @@ interface SaveLessonOptions extends AuthorContext {
   lesson: LessonRow;
   expectedVersion: number;
   changes: LessonChanges;
-  action: string;
+  action: AuditAction;
   metadata?: AuditMetadata;
   extraSteps?: BatchStep[];
 }

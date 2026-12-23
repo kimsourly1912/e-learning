@@ -16,6 +16,7 @@ Design: [decision 0028](../../../docs/decisions/0028-exam-tries-copy-questions-a
   An id that isn't yours answers 404 like an unknown one.
 - The cached PDF key is `pdfCacheKey(id)`. Anything that changes what the PDF shows (only `fixCertificateName` does)
   queues an `r2_delete` of that key through the outbox in the same batch.
+- Only the admin fixes a name (`admin.certificate.fixName`, any course; [0078](../../../docs/decisions/0078-reports-audit-log-and-author-names.md)).
 - The name lock is the trigger `profiles_certificate_name_locked` (migration 0010). `fixCertificateName` must update the
   certificate row before the profile row in its batch: the trigger lets a profile take the name of a corrected
   certificate. This feature imports `profiles`; `profiles` must never import this one.

@@ -12,7 +12,7 @@ import { answerAll, collectProblems, HOST, publishExamCourse, signIn, withoutHan
 
 // M11's "done when" on the built Worker: a learner passes the exam, downloads the PDF, and the QR in it opens a valid
 // verify page. Also: an unknown id is a 404 "Certificate not found"; the verify page is kept out of search engines;
-// another learner can't download your PDF; the name is locked after the first certificate; the author fixes a typo
+// another learner can't download your PDF; the name is locked after the first certificate; the admin fixes a typo
 // from the learner's verify link. The QR origin is NUXT_PUBLIC_SITE_URL (e2e:serve sets it to the Worker's address).
 
 /** Renders page 1 of the PDF with poppler (`pdftoppm`) and reads the QR code in it. */
@@ -128,15 +128,11 @@ test("done when: pass the exam, download the PDF, scan its QR and land on a vali
   const profile = await rpcAs({ page: learner, origin: HOST }).profile.get();
   await expect(rpcAs({ page: learner, origin: HOST }).profile.update({ expectedVersion: profile.version, certificateName: "Sok Dara" })).rejects.toMatchObject({ code: "CERTIFICATE_NAME_LOCKED" });
 
-  // The author fixes the typo from the learner's verify link.
+  // The admin (this course's author is one, exam-helpers) fixes the typo by the id in the learner's verify link.
   const author = await browser.newContext({ storageState: firstAuthorSession });
   const authorPage = await author.newPage();
   await authorPage.goto(`${HOST}/author`);
-  await authorPage.getByTestId("fix-link").fill(`${HOST}/verify/${certificateId}`);
-  await expect(authorPage.getByTestId("fix-current-name")).toHaveText("Sok Dra");
-  await authorPage.getByTestId("fix-name").fill("Sok Dara");
-  await authorPage.getByTestId("fix-submit").click();
-  await expect(authorPage.getByTestId("fix-current-name")).toHaveText("Sok Dara");
+  await rpcAs({ page: authorPage, origin: HOST }).admin.certificate.fixName({ certificateId, expectedVersion: 1, fullName: "Sok Dara" });
 
   // The verify page shows the fixed name (a new browser: the page may be kept a minute), the PDF is rebuilt from it,
   // and the learner's saved name followed, so their next certificate is right.

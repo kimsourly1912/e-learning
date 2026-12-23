@@ -1,3 +1,4 @@
+import type { AuditAction, AuditTargetType } from "#shared/audit";
 import type { Db } from "#server/utils/db";
 import { newId } from "#server/utils/ids";
 import { forgetUserStatement, insertAuditEventStatement } from "./audit.repository";
@@ -12,9 +13,8 @@ export interface AuditEventOptions {
   db: Db;
   /** The user who acted, from the session. Null for system jobs. */
   actorId: string | null;
-  /** For example "course.publish". */
-  action: string;
-  targetType: string;
+  action: AuditAction;
+  targetType: AuditTargetType;
   targetId: string;
   metadata?: AuditMetadata;
   requestId?: string | null;

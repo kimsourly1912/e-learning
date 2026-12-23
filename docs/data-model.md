@@ -49,6 +49,8 @@ erDiagram
   user ||--o{ user_badges : earns
   user ||--o{ nickname_reports : "reported"
   user |o--o{ nickname_reports : "reporter"
+  courses ||--o{ course_reports : "reported"
+  user |o--o{ course_reports : "reporter"
 
   user {
     text id PK
@@ -203,7 +205,9 @@ Checks: a rejected row has a reason; `decided_by` and `decided_at` are set exact
 | Column | Type | Rules |
 | --- | --- | --- |
 | `user_id` | `TEXT` | Primary key. Foreign key to `user.id`, **on delete cascade**. |
-| `public_name` | `TEXT NOT NULL` | 2 to 50 characters after trimming. Shown on course cards, course pages and the verify page. Not unique. |
+| `public_name` | `TEXT NOT NULL` | 2 to 50 characters after trimming. Shown on course cards, course pages and the verify page. |
+| `public_name_key` | `TEXT` | M28, migration 0025. The name in NFKC and lower case with only letters, digits and combining marks (`publicNameKey`). **Unique index**: no two authors hold look-alike names, revoked ones included. Null only for a name written before the code that fills it. |
+| `public_name_changed_at` | `INTEGER` | M28. Null until the first change after the approval. A new name needs 30 days since this one, checked in the update's `where`. |
 | `bio` | `TEXT NOT NULL DEFAULT ''` | Up to 500 characters. |
 | `version`, `updated_at` | `INTEGER NOT NULL` | Edits send `expectedVersion`. |
 
@@ -542,7 +546,7 @@ The batch that issues it only runs when the try passed (or, with the exam off, t
 
 Verify page: a lookup by `id`. A missing row returns 404, and the page says "Certificate not found". That covers a deleted account (agreed). Every row found is valid: v1 has no revoking and a certificate never changes after issue, except the name fix below. The page links "Earn your own certificate" to the course while it is published, else to the catalog (decided Dec 12).
 
-Name lock and typo fix (decided Dec 12, [decision 0029](decisions/0029-certificate-name-locks-at-first-certificate.md)): once a learner has a certificate, `profiles.certificate_name` can't change. The trigger `profiles_certificate_name_locked` (migration `0010`) aborts an update that changes it, and `profile.update` maps that to 409 `CERTIFICATE_NAME_LOCKED`. `certificate.fixName` (author, `expectedVersion`) is the one way through: one batch updates the certificate (`full_name`, `name_corrected_at`, `version`), updates the profile name if it still holds the old name (the trigger lets a profile take the name of one of the learner's corrected certificates), queues the R2 delete of the cached PDF and writes an audit event with ids only. The learner's other certificates stay as issued.
+Name lock and typo fix (decided Dec 12, [decision 0029](decisions/0029-certificate-name-locks-at-first-certificate.md)): once a learner has a certificate, `profiles.certificate_name` can't change. The trigger `profiles_certificate_name_locked` (migration `0010`) aborts an update that changes it, and `profile.update` maps that to 409 `CERTIFICATE_NAME_LOCKED`. `admin.certificate.fixName` (the admin, any course, since M28; `expectedVersion`) is the one way through: one batch updates the certificate (`full_name`, `name_corrected_at`, `version`), updates the profile name if it still holds the old name (the trigger lets a profile take the name of one of the learner's corrected certificates), queues the R2 delete of the cached PDF and writes an audit event with ids only. The learner's other certificates stay as issued.
 
 PDF: built on request from this row (stack doc). Its R2 cache key is `certificates/<id>.pdf`, so no column is needed. Account deletion queues the R2 delete through `outbox_messages` in the same batch, because R2 is not inside the database transaction.
 
@@ -686,6 +690,24 @@ Keys and indexes: unique `(reporter_user_id, reported_user_id, nickname)` so one
 
 As built in M12 (migration `0011_nickname_reports`): also `CHECK (reporter_user_id is null or reporter_user_id <> reported_user_id)` (no self-reports), `CHECK (length(nickname) between 3 and 20)`, and `nickname_reports_reported_idx` on `(reported_user_id, nickname)`, because one decision closes every open report of that learner's nickname (owner's decision, Dec 12). A reset sets the profile's nickname to a new starting one and `nickname_changed_at` to null, only while it still equals the reported nickname.
 
+### `course_reports` (M28)
+
+Migration 0025 ([decision 0078](decisions/0078-reports-audit-log-and-author-names.md)).
+
+| Column | Type | Rules |
+| --- | --- | --- |
+| `id` | `TEXT` | Primary key. |
+| `course_id` | `TEXT NOT NULL` | Foreign key to `courses.id`, **on delete cascade**. |
+| `reporter_user_id` | `TEXT` | Foreign key to `user.id`, **on delete set null**, as in `nickname_reports`. Never sent to anyone. |
+| `reason` | `TEXT NOT NULL` | `spam`, `copied`, `harmful`, `misleading` or `other`. |
+| `note` | `TEXT` | 1 to 500 characters, or null. Required for `other`. |
+| `status` | `TEXT NOT NULL DEFAULT 'open'` | `open`, `dismissed`, or `actioned` (the course was taken down). |
+| `resolved_at`, `resolved_by` | `INTEGER`, `TEXT` | Both set exactly when it isn't open. `resolved_by` is plain text, not a foreign key. |
+| `created_at` | `INTEGER NOT NULL` |  |
+
+Keys and indexes: `course_reports_one_open`, unique on `(course_id, reporter_user_id)` where `status = 'open'`;
+`course_reports_queue_idx` on `(status, created_at)`.
+
 ### Platform tables
 
 Built in M2 (`server/db/schema/jobs.ts`, `outbox.ts`, `audit.ts`). The data model first said "copied from
@@ -748,7 +770,8 @@ older rows with `deleted-user` (actor: null), so no table keeps it (owner's deci
 | `request_id` | `TEXT` | Links the event to the request's logs. |
 | `created_at` | `INTEGER NOT NULL` |  |
 
-Indexes: `audit_events_target_idx` on `(target_type, target_id, created_at)`; `audit_events_created_at_idx`.
+Indexes: `audit_events_target_idx` on `(target_type, target_id, created_at)`; `audit_events_created_at_idx`;
+`audit_events_actor_idx` on `(actor_id, created_at)` (M28, the admin's filter). Every action is in `shared/audit.ts`.
 
 #### `batch_guard` (view)
 
@@ -765,6 +788,8 @@ Two rules cover almost every relation: a deleted user takes all their rows with 
 | --- | --- | --- | --- | --- |
 | `user` → every learner table (profiles, progress, attempts, tries, certificates, points, stats, badges, replays, reports about them) | cascade | Agreed account deletion | `account.delete` returns `{ deleted: true }` (M13). Later verify links return 404. | Warning first, with a reminder to download certificate PDFs. Verify page: "Certificate not found". |
 | `user` → `nickname_reports.reporter_user_id` | set null | The report is still useful to you | n/a | Report shows "reporter deleted" |
+| `user` → `course_reports.reporter_user_id` (M28) | set null | As above | n/a | n/a: nobody sees the reporter |
+| `courses` → `course_reports` (M28) | cascade | Only a draft can be deleted, and learners can't report one | n/a | n/a |
 | `user` → `author_applications`, `author_profiles` (M27) | cascade | Personal data | n/a | n/a |
 | `user` → `device_grants.approved_by` (M26) | cascade | A deleted account leaves no working token | The upload answers 401 `UPLOAD_TOKEN_INVALID` | n/a |
 | `courses` → `device_grants.target_course_id` (M26) | cascade | Set null would turn an allowed update into a new draft | The upload answers 401 `UPLOAD_TOKEN_INVALID` | n/a |
@@ -791,7 +816,7 @@ The service enforces these with guarded updates (`where status = :from`); zero r
 - **Exam try:** `open` → `passed` or `failed`, once. A closed try never reopens.
 - **Author application (M27):** `pending` → `approved`, `rejected` or `withdrawn`, once. A new try is a new row.
 - **Device grant (M26):** `pending` → `approved`, `denied` or `expired`; `approved` → `used`, once. A code already decided answers 404.
-- **Nickname report:** `open` → `dismissed` or `actioned`.
+- **Nickname report, course report (M28):** `open` → `dismissed` or `actioned`.
 - **Removed content:** a removed lesson, section or question is hidden from learners and returns 404 `LESSON_NOT_FOUND` if opened by URL. You can restore it by clearing `removed_at` (no screen for that in v1).
 
 ## Decided (Dec 11, 2026)
@@ -811,7 +836,7 @@ You agreed to these on Dec 11, 2026 (the two M7 items in the M7 build). These ch
 
 - **Certificate name characters (M10):** Latin letters only for v1: A to Z and the accented Latin letters U+00C0 to U+017F that the certificate font draws (not ×, ÷ or ĸ), plus spaces, hyphens and apostrophes, 1 to 100 characters with at least one letter. Saved normalized (NFC, straight apostrophes, single spaces). Khmer names come later with a Khmer font. Enforced by `certificateNameSchema` on save and by a check on `certificates.full_name`.
 
-- **Certificate name lock (M11):** after the learner's first certificate only the author's typo fix changes the name; the fix also updates the profile name while it still holds the old one, and leaves other certificates as issued. A trigger on `profiles` enforces it.
+- **Certificate name lock (M11):** after the learner's first certificate only the admin's typo fix (M28) changes the name; the fix also updates the profile name while it still holds the old one, and leaves other certificates as issued. A trigger on `profiles` enforces it.
 - **Leaderboards, reports and the lesson cap (M12, owner's decisions):** at most 20 lessons of any kind a Cambodia day per learner (`lesson_done` and quiz lessons' `quiz_first_pass`, M12 review), checked inside the ledger insert; lessons past it count as done and are never paid ([decision 0033](decisions/0033-daily-lesson-points-cap.md)). The verify replay pays at each award's value with no streak, and any late certificate pays no streak day ([decision 0034](decisions/0034-verify-replay-and-late-certificates-pay-no-streak-day.md)). A nickname reset lets the learner change it at once; one decision closes all open reports of that nickname; visitors see both boards (top 50); reporting needs a verified email, 5 a minute (`RATE_LIMIT_REPORT`). The Monday job runs on the 5-minute cron from Sunday 17:05 UTC (Monday 00:05 Cambodia), once per week by its run key, so a failed run is retried.
 - **Account deletion, cleanup and stats (M13, owner's decisions):** see [decision 0036](decisions/0036-account-deletion-cleanup-and-stats.md): deletion needs a sign-in within 24 hours and refuses the author; no table keeps the user's id (audit rows included); cleanup keeps sent outbox rows 7 days, dead ones 30, unsaved uploads 7; stats count per course and in total, all time.
 - **Exam answer saves (M11):** `exam.saveAnswer` has its own limit of 60 a minute per learner (`RATE_LIMIT_EXAM`), see [decision 0030](decisions/0030-exam-answer-saves-have-a-per-learner-limit.md).

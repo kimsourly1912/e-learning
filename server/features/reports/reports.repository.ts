@@ -113,3 +113,7 @@ export async function countResolvedTogether(options: ResolveGroupOptions) {
     .all();
   return row?.count ?? 0;
 }
+
+export function countOpenNicknameReports(db: Db) {
+  return db.$count(nicknameReports, eq(nicknameReports.status, "open"));
+}

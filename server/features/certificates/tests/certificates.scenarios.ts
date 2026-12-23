@@ -26,6 +26,8 @@ import { AUTHOR, AUTHOR_ID, errorOf, issueCertificate, newLearner, passAnotherCo
 
 const HOUR = 60 * 60 * 1000;
 const SITE = "https://learn.example";
+/** Owns no course: the admin fixes a certificate of any. */
+const ADMIN_ID = "site-admin";
 
 export function defineCertificateTests(getDb: () => Db) {
   let counter = 0;
@@ -59,7 +61,7 @@ export function defineCertificateTests(getDb: () => Db) {
 
   function fixOptions(options: FixOptionsOptions) {
     const { db, input, afterCommit = () => {} } = options;
-    return { db, actorId: AUTHOR_ID, requestId: "req-1", now: T0 + 5 * HOUR, afterCommit, input };
+    return { db, actorId: ADMIN_ID, requestId: "req-1", now: T0 + 5 * HOUR, afterCommit, input };
   }
 
   // verify
@@ -185,7 +187,7 @@ export function defineCertificateTests(getDb: () => Db) {
     const { db, learner, certificate } = await issued();
     const { store, files } = createMemoryFileStore();
     const loadFonts = async () => {
-      // Between reading the row and storing the PDF, the author fixes the name.
+      // Between reading the row and storing the PDF, the admin fixes the name.
       await fixCertificateName(fixOptions({
         db,
         input: { certificateId: certificate.id, expectedVersion: 1, fullName: "John Smith" },
@@ -224,15 +226,7 @@ export function defineCertificateTests(getDb: () => Db) {
     expect(files.size).toBe(0);
   });
 
-  // the author's typo fix
-
-  it("fixName: another author gets 404, the same as a missing certificate, and nothing changes (M27)", async () => {
-    const { db, certificate } = await issued();
-    const input = { certificateId: certificate.id, expectedVersion: 1, fullName: "Someone Else" };
-    expect(await errorOf(fixCertificateName({ ...fixOptions({ db, input }), actorId: "author-2" }))).toMatchObject({ code: "CERTIFICATE_NOT_FOUND", status: 404 });
-    const [row] = await db.select().from(certificates).where(eq(certificates.id, certificate.id)).all();
-    expect(row).toMatchObject({ fullName: "Jhon Smith", version: 1 });
-  });
+  // the admin's typo fix
 
   it("fixName: the certificate, the profile name, the PDF cache delete and the audit event land together", async () => {
     const { db, learner, certificate } = await issued();
@@ -258,7 +252,7 @@ export function defineCertificateTests(getDb: () => Db) {
 
     const audits = (await db.select().from(auditEvents).where(eq(auditEvents.targetId, certificate.id)).all());
     expect(audits).toHaveLength(1);
-    expect(audits[0]).toMatchObject({ action: "certificate.fixName", actorId: AUTHOR_ID, targetType: "certificate", requestId: "req-1" });
+    expect(audits[0]).toMatchObject({ action: "admin.certificate.fixName", actorId: ADMIN_ID, targetType: "certificate", requestId: "req-1" });
     expect(JSON.parse(audits[0]!.metadataJson)).toEqual({ expectedVersion: 1 });
     expect(audits[0]!.metadataJson).not.toMatch(/Jhon|John|Smith/);
   });

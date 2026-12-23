@@ -8,7 +8,7 @@ import { certificateIdFromInput, verifyPath } from "~/features/certificates/util
 import { formatIssuedOn } from "~/features/certificates/utils/format";
 import { certificateErrorMessage } from "~/features/certificates/utils/messages";
 
-// The author's typo fix (plan M11, decided Dec 12): paste the learner's verify link, or the bare certificate id, type
+// The admin's typo fix (plan M11; the admin's since M28, decision 0078): paste the learner's verify link, or the bare certificate id, type
 // the right name. There is no lookup page: the form reads the id from what you paste and shows the certificate it
 // found, so you see whose name you are about to change. The server decides who may fix: it answers 403 to anyone else.
 // Version: a certificate starts at 1 and only a fix changes it, so the first try sends 1 (or the version of the last
@@ -70,7 +70,7 @@ async function fix(event: FormSubmitEvent<v.InferOutput<typeof schema>>) {
   saving.value = true;
   error.value = null;
   try {
-    const result = await rpc.certificate.fixName({ certificateId: id, expectedVersion: version.value, fullName: event.data.fullName });
+    const result = await rpc.admin.certificate.fixName({ certificateId: id, expectedVersion: version.value, fullName: event.data.fullName });
     version.value = result.version;
     toast.add({ title: "Name fixed", description: `The certificate now says ${result.fullName}. The learner's PDF is rebuilt on the next download.` });
     state.fullName = "";

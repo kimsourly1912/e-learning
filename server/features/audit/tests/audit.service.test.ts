@@ -21,7 +21,7 @@ const event = {
   metadata: { fromStatus: "draft" },
   requestId: "req-1",
   now: 1000,
-};
+} as const;
 
 describe("auditEventStatement", () => {
   it("is written with its batch", async () => {

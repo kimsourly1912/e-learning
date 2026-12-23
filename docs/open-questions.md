@@ -63,6 +63,20 @@ agent importing courses this is rarely reached, and it errs on the strict side. 
 says so in the skill and llms.txt. If a true hourly window matters, the choice is a counter of our own (a small table or
 D1 row per key and hour, checked in the route before the import). Recommendation: keep the plugin's behavior.
 
+### Do reserved words match inside other words? (M28 PR 2)
+
+An author's public name can't hold angder, official, admin, administrator, support, staff, team, moderator or claude. As
+asked, they match anywhere in the name without spaces, so harmless names are refused too: "Badminton Dara" (admin), "Steam
+Lab" (team), "Jean-Claude" (claude), also when the admin sets the name. Recommendation: match angder and administrator
+anywhere, and the others as whole words or the whole name ("Dara Team" and "S.t.a.f.f" refused, "Steam Lab" allowed). It is
+one function, `publicNameProblem` in `server/features/authors/authors.rules.ts`.
+
+### May a suspended account be made an author? (M28 PR 2)
+
+Grant and approve look at the email check and the author status, not at a suspension, so a suspended account can be made an
+author; it still can't sign in, and its courses stay hidden. `admin.author.lookup` shows the suspension beside
+"may become an author". Recommendation: refuse both until the suspension is lifted, one line in `newAuthorRefusal`.
+
 ### Where does a suspended person write to us? (M28 PR 1)
 
 The emails about a suspension and a revoke give the reason and link to the terms, but no address to answer to: the legal
@@ -73,7 +87,7 @@ pages still hold a placeholder for the owner's contact. Which address should the
 
 A course has one owner and no way to change it. After a lost admin account is suspended
 ([security.md](security.md#lost-admin-account)), its courses leave the catalog for that reason: nobody else can own them.
-Should the admin be able to move a course to another author? Recommendation: yes, in M28 PR 2 or later, as an admin action
+Should the admin be able to move a course to another author? Recommendation: yes, later (not in M28 PR 2), as an admin action
 with a reason, an audit row and an email to both accounts.
 
 ## Answered

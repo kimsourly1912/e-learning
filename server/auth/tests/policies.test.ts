@@ -39,8 +39,9 @@ describe("access rules", () => {
   it("the admin policy guards exactly the admin calls and the category writes", () => {
     const names = Object.entries(POLICIES).filter(([, check]) => check === admin).map(([name]) => name);
     expect(names.sort()).toEqual([
-      "admin.application.approve", "admin.application.get", "admin.application.list", "admin.application.reject", "admin.author.grant",
-      "admin.course.list", "admin.user.get", "admin.user.list",
+      "admin.application.approve", "admin.application.get", "admin.application.list", "admin.application.reject", "admin.audit.list",
+      "admin.author.grant", "admin.author.lookup", "admin.course.list", "admin.courseReport.dismiss", "admin.courseReport.list", "admin.stats.overview",
+      "admin.user.get", "admin.user.list",
       "category.create", "category.delete", "category.update", "report.listOpen", "report.resolve",
     ]);
   });
@@ -54,7 +55,7 @@ describe("access rules", () => {
     expect([signedInAgo(0), signedInAgo(23 * hour), signedInAgo(24 * hour + 1000), siteAdmin].map(adminRecent)).toEqual(["allow", "allow", "reauth_required", "reauth_required"]);
     const names = Object.entries(POLICIES).filter(([, check]) => check === adminRecent).map(([name]) => name);
     expect(names.sort()).toEqual([
-      "admin.author.restore", "admin.author.revoke", "admin.course.restore", "admin.course.takeDown", "admin.user.suspend", "admin.user.unsuspend",
+      "admin.author.restore", "admin.author.revoke", "admin.certificate.fixName", "admin.course.restore", "admin.course.takeDown", "admin.user.suspend", "admin.user.unsuspend",
     ]);
   });
 });

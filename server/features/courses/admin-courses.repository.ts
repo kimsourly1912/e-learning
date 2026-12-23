@@ -55,6 +55,17 @@ export function findAdminCourseRow(options: { db: Db; id: string }) {
   return db.select(adminCourseColumns).from(courses).where(and(eq(courses.id, id), leftDraft)).get();
 }
 
+/** The same for many courses. The ids travel as one JSON parameter: D1 allows 100 bound parameters per statement. */
+export function listAdminCourseRowsByIds(options: { db: Db; ids: string[] }) {
+  const { db, ids } = options;
+  return db.select(adminCourseColumns).from(courses).where(and(inArray(courses.id, sql`(select value from json_each(${JSON.stringify(ids)}))`), leftDraft)).all();
+}
+
+/** How many courses the site has in each status, and how many are taken down. Counts only, drafts included. */
+export function countCourseRowsByStatus(db: Db) {
+  return db.select({ status: courses.status, courses: count(), takenDown: count(courses.takenDownAt) }).from(courses).groupBy(courses.status).all();
+}
+
 export type AdminCourseRow = NonNullable<Awaited<ReturnType<typeof findAdminCourseRow>>>;
 
 /** How many courses each of these users owns, drafts included: a count only. The ids travel as one JSON parameter. */

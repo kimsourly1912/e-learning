@@ -2,7 +2,7 @@ import { adminContext } from "#server/orpc/admin-context";
 import { os } from "#server/orpc/base";
 import type { RpcContext } from "#server/orpc/context";
 import { deliverOutboxAfterCommit } from "#server/orpc/outbox";
-import { approveApplication, getApplicationForAdmin, grantAuthor, listApplicationsForAdmin, rejectApplication } from "./admin-applications.service";
+import { approveApplication, getApplicationForAdmin, grantAuthor, listApplicationsForAdmin, lookupAuthor, rejectApplication } from "./admin-applications.service";
 import { getMyApplication, submitApplication, withdrawApplication } from "./applications.service";
 import type { ApplicantContext } from "./applications.service";
 import { getMyAuthorProfile, updateMyAuthorProfile } from "./authors.service";
@@ -33,7 +33,7 @@ export const authorApplicationProcedures = {
 };
 
 export const authorProfileProcedures = {
-  get: os.authorProfile.get.handler(async ({ context }) => getMyAuthorProfile({ db: context.db, actor: context.actor })),
+  get: os.authorProfile.get.handler(async ({ context }) => getMyAuthorProfile({ db: context.db, actor: context.actor, now: Date.now() })),
   update: os.authorProfile.update.handler(async ({ context, input }) =>
     updateMyAuthorProfile({ db: context.db, actor: context.actor, input, requestId: context.requestId, now: Date.now() })),
 };
@@ -46,6 +46,7 @@ export const adminProcedures = {
     reject: os.admin.application.reject.handler(async ({ context, input }) => rejectApplication({ ...adminContext(context), input })),
   },
   author: {
+    lookup: os.admin.author.lookup.handler(async ({ context, input }) => lookupAuthor({ db: context.db, input })),
     grant: os.admin.author.grant.handler(async ({ context, input }) => grantAuthor({ ...adminContext(context), input })),
   },
 };

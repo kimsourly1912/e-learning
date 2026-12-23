@@ -456,6 +456,25 @@ export async function mayReadCourseFiles(options: MayReadCourseFilesOptions) {
   return (await findCourseProgress({ db, userId: actor.userId, courseId: course.id })) !== undefined;
 }
 
+export interface FindOpenCourseOptions {
+  db: Db;
+  actor: Actor;
+  courseId: string;
+}
+
+/**
+ * The course when the caller may open it now, by the lesson page's own rule (playerAccess), and whether they own it. Null for
+ * a missing course, someone else's draft, a taken-down one, and an unpublished one they never started.
+ */
+export async function findOpenCourse(options: FindOpenCourseOptions) {
+  const { db, actor, courseId } = options;
+  const course = await findPlayerCourse({ db, id: courseId });
+  if (!course) return null;
+  const isOwner = ownsCourse({ actor, ownerId: course.ownerId });
+  const started = actor.kind === "user" && (await findCourseProgress({ db, userId: actor.userId, courseId })) !== undefined;
+  return playerAccess({ courseStatus: course.status, actor, isOwner, started }) ? { course, isOwner } : null;
+}
+
 export interface PayLearningBeforeVerificationOptions {
   db: Db;
   /** The session's actor, just verified. */

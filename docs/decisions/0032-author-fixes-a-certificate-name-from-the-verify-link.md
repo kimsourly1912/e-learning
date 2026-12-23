@@ -2,6 +2,9 @@
 
 Status: accepted (2026-12-12, M11 part B). The owner decided it.
 
+Changed by [0078](0078-reports-audit-log-and-author-names.md) (M28): the admin does this, for any course. The verify link
+stays the way to find the certificate.
+
 ## Context
 
 `certificate.fixName` ([0029](0029-certificate-name-locks-at-first-certificate.md)) needs a certificate id and its

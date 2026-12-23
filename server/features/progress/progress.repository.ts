@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, count, countDistinct, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { AnyColumn } from "drizzle-orm";
 import { courseProgress, lessonProgress } from "#server/db/schema/progress";
 import type { Db } from "#server/utils/db";
@@ -314,6 +314,12 @@ export async function countAllLearners(options: CourseStatsOptions) {
     .where(inCourses({ column: courseProgress.courseId, courseIds }))
     .get();
   return row?.learners ?? 0;
+}
+
+/** Accounts that started any course of the site. */
+export async function countLearnersOfSite(db: Db) {
+  const row = await db.select({ learners: countDistinct(courseProgress.userId) }).from(courseProgress).get();
+  return Number(row?.learners ?? 0);
 }
 
 /** Courses this learner has finished (a count only). */

@@ -1,5 +1,5 @@
 import type { Db } from "#server/utils/db";
-import { countAllLearners, countCompletionsByCourse, countFinishedCoursesOfUser, countLearnersByCourse, countLearnersInProgress } from "./progress.repository";
+import { countAllLearners, countCompletionsByCourse, countFinishedCoursesOfUser, countLearnersByCourse, countLearnersInProgress, countLearnersOfSite } from "./progress.repository";
 
 // The progress feature's part of the author stats (plan M13): counts only, no learner ids leave this feature.
 
@@ -30,4 +30,9 @@ export function countCourseLearnersInProgress(options: { db: Db; courseId: strin
 /** How many courses this learner has finished, for the admin who reads their author application (M27). */
 export function countFinishedCourses(options: { db: Db; userId: string }) {
   return countFinishedCoursesOfUser(options);
+}
+
+/** Accounts that started at least one course, on the whole site (the admin's stats, M28). */
+export function countLearners(db: Db) {
+  return countLearnersOfSite(db);
 }
