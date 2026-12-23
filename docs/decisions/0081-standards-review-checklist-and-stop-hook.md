@@ -33,4 +33,5 @@ through long files, and nothing ran the fast checks before an agent stopped. Thi
 - Two places can hold one rule. The standard links to the long doc; change both.
 - The hook is Claude Code only; Codex follows `AGENTS.md` and the checklist. CI is still the full check.
 - The hook adds a few seconds at each stop on a changed branch, also when nothing changed since the last stop.
-- A failure the agent can't fix sends it back each time until Claude Code's own cap (8 blocks in a row) ends the turn.
+- It blocks only on lint errors or failed tests, and once per stop (`stop_hook_active`). A tool or git that can't run
+  is reported and let through; CI then catches it. The tools run through Node, so it works on Windows too.
