@@ -11,18 +11,29 @@ what that code must do. Product rules come from [spec.md](spec.md); tables from
 | Visitor | Not signed in | No session |
 | Learner | Any account | A Better Auth session |
 | Author | An approved learner (M27) | `user.author_status = 'active'` |
-| Admin | The site's owner | `user.is_admin = 1` |
+| Admin | The site's owner | `user.is_admin = 1`. Signs in with Google only |
 | Author's agent | An API key the author made (M22) | `Authorization: Bearer el_...` on `/api/v1/courses`, `/import` and `/replace` there only; see [API keys](#api-keys) |
 | An AI an author allowed | One upload token (M26) | `Authorization: Bearer elu_...` on `/api/v1/courses/upload` only; see [Approve first, then upload](#approve-first-then-upload) |
 
 Both flags are Better Auth fields with `input: false`, so sign-up and profile updates can't set them, and the server reads
 them from the session's user row on every request. A missing flag counts as "not". The client never sends a role.
 
-- **`author_status`** changes only through `admin.application.approve` and `admin.author.grant`.
-- **`is_admin`** has no route and no procedure. `pnpm admin:grant --env <staging|production> --email <address>` sets it for
-  an existing account with a verified email, through wrangler, and writes an audit row.
+- **`author_status`** changes only through `admin.application.approve` and `admin.author.grant`, `.revoke` and `.restore`.
+- **`is_admin`** has no route and no procedure. `pnpm admin:grant --env <local|staging|production> --email <address>` sets it
+  for an existing account with a verified email that isn't suspended, and writes an audit row; `--revoke` clears it and deletes
+  the account's sessions together. Staging and production go through wrangler.
 - **Admin is not a master key:** an admin's powers are the `admin.*` policies and the category writes. Another author's
   course answers 404 to an admin too ([decision 0067](decisions/0067-many-authors-and-platform-admin.md)).
+- **Suspended** (`user.suspended_at`, M28) is not a role: it takes every way in away, whatever the role. An admin can't be
+  suspended.
+
+### Lost admin account
+
+1. Recover the Google account first (Google's own account recovery). Nothing changes on the site.
+2. If that fails: run `pnpm admin:grant` for another verified account you own, sign in as it with Google, then run
+   `pnpm admin:grant --revoke` on the lost one. That takes the flag and signs it out everywhere.
+
+If someone else may be in the account, run the `--revoke` first: it needs only your Cloudflare login.
 
 ## Sessions
 
@@ -36,6 +47,10 @@ them from the session's user row on every request. A missing flag counts as "not
   ([decision 0013](decisions/0013-better-auth-direct-with-absolute-session-limit.md)).
 - `getActor` (`server/auth/instance.ts`) builds the actor from the session only; `15.actor` reads it once per
   API request.
+- A suspension deletes every session in its batch, and three checks hold if one is left or being made (M28,
+  [decision 0068](decisions/0068-suspend-revoke-and-take-down.md)): `databaseHooks.session.create.before` refuses a new
+  session of any provider (403 `ACCOUNT_SUSPENDED`; Google comes back with `?error=ACCOUNT_SUSPENDED`), `readSession` treats
+  an existing one as a visitor, and so do Better Auth's own endpoints.
 - A password reset ends every session of that user. Deleting a user cascades to `session`.
 
 ## Sign-up and sign-in
@@ -44,7 +59,12 @@ them from the session's user row on every request. A missing flag counts as "not
   points, the leaderboard and certificates (`verifiedLearner` policy). Google accounts come in verified.
 - Google links to an existing email account only if that account is verified, so pre-registering someone's
   email can't capture their Google sign-in.
-- `user.is_author` has `input: false`: sign-up drops it, and `profile.update` refuses unknown keys
+- **Admins use Google only (M28).** A `hooks.before` refuses email sign-in for an `is_admin` account with the answer a wrong
+  password gets, and answers its reset request with the usual "sent" and no email, so neither tells who the admin is.
+  There is no switch for tests or development: an account signs in first, then gets the flag. The second step is Google's
+  2-Step Verification. Better Auth 1.7.30's two-factor plugin doesn't ask after a Google sign-in.
+- A suspended account hears so only after the right password; a wrong one gets the usual answer.
+- `is_admin`, `author_status` and the suspension fields have `input: false`: sign-up drops them, and `profile.update` refuses unknown keys
   (`v.strictObject`).
 - Turnstile on sign-up, password reset requests and resending the verification email (Better Auth's captcha
   plugin, header `x-captcha-response`).
@@ -75,6 +95,16 @@ them from the session's user row on every request. A missing flag counts as "not
   `AUTHOR_APPLICATIONS_OPEN` isn't `"true"`. `authorApplication.mine` and `.withdraw` use `signedIn` and the session's user
   id. The sample link is stored as text and never fetched. `admin.application.*` and `admin.author.grant` use `admin`.
   Reasons stay on the rows, never in audit metadata or logs.
+- **Admin actions (M28):** `admin.user.suspend`, `.unsuspend`, `admin.author.revoke`, `.restore`, `admin.course.takeDown`
+  and `.restore` use `adminRecent`: an admin whose session signed in within the last 24 hours (else 403 `REAUTH_REQUIRED`).
+  `admin.user.list`, `.get` and `admin.course.list` use `admin`. No action works on an admin account (403
+  `ADMIN_ACCOUNT`, also in the SQL). Each is a compare-and-set in one batch with its audit row and email. Only the admin's
+  user reads answer an email address. Drafts are in no admin read
+  ([decision 0068](decisions/0068-suspend-revoke-and-take-down.md)).
+- **Closed courses (M28):** a taken-down course answers every learner as a missing one: catalog, course page, public lessons,
+  player, quiz, exam start, save and submit, and certificate claim. A course whose owner isn't an active, unsuspended
+  author leaves the catalog and public pages, and stays open to learners who started it. Both rules are in the SQL
+  that finds the course. `course.publish` and `courseUpdate.publish` refuse a taken-down course in their first statement.
 - **Categories (M27):** `category.list` uses `signedIn`; create, update and delete use `admin`.
 - **Public reads (M6, M16):** `catalog.list`, `course.getPublic` and `lesson.getPublic` use `anyone`, read published
   courses only, and are the only GET procedures; oRPC refuses GET for every other procedure, so writes keep the origin check
@@ -189,7 +219,7 @@ allows it, and it gets a token that saves one draft.
   every policy refuses but `api.course.upload` (`deviceUpload`) and the `anyone` ones; a test walks the list. It can't
   publish, delete, read, or write learners' live content: a live course gets its private update.
 - **Checked at upload:** the token (one 401 `UPLOAD_TOKEN_INVALID` for missing, wrong, used and expired), then the approver's user
-  row (403 when no longer an active author), then the course file's own checks, then the owner (403) and the version (409,
+  row (403 when no longer an active author, or suspended), then the course file's own checks, then the owner (403) and the version (409,
   without the current one). The token is used up and the author checked again inside the batch that saves.
 - **Storage:** SHA-256 hashes of the device code and the token, and an HMAC of the IP. The secrets are answered once and are never
   in a log or audit row; those name the grant's id (`via: "device"`).

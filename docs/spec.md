@@ -38,10 +38,22 @@ One account can hold more than one role: the owner of the site is the admin and 
 | Visitor | Anyone not signed in | Browse the catalog and course pages, watch lesson videos, and open a certificate's verify page. Everything else needs an account (see Visitors and sign-up). |
 | Learner | Anyone with an account | Study lessons, take quizzes and final exams, earn points and badges, show on the leaderboard (unless hidden), get certificates, manage their profile and nickname. |
 | Author | A learner the admin approved | Everything a learner can do. Also create, edit, publish and unpublish **their own** courses, with their sections, lessons, quizzes and exams, and see basic stats for them. Another author's course answers "not found". |
-| Admin | The owner of the site, and anyone the owner adds by script | Approve or reject author applications, make someone an author by email, and manage the category list. Being admin gives no access to another author's drafts. |
+| Admin | The owner of the site, and anyone the owner adds by script | Approve or reject author applications, make someone an author by email, and manage the category list. Suspend an account, revoke an author and take down a course, and undo each (M28). Being admin gives no access to another author's drafts. |
 
 "You" in the rest of this spec means the author of the course, or the admin where the text says so. Nickname reports go to
 the admin (M27).
+
+**Decided (Dec 23, M28): the admin's actions** ([decision 0068](decisions/0068-suspend-revoke-and-take-down.md)). Each needs a
+typed reason, which the person gets by email, and a sign-in in the last 24 hours. None works on an admin account.
+
+- **Suspend an account:** it is signed out everywhere and can't sign in, its keys and uploads stop, and boards leave it out.
+  Points and certificates stay. Lifting it puts everything back.
+- **Revoke an author:** they lose the author area and their courses leave the catalog. Learners who started one finish it, with
+  quizzes, exam and certificate. Nothing is deleted, and a restore puts the courses back.
+- **Take down a course:** the whole course closes to every learner, enrolled ones too. The author still edits it and sees the
+  reason, but can't publish it. Issued certificates stay valid, and their verify page says the course is no longer offered.
+  An exam open at that moment closes: saved answers are graded at its deadline and it counts as a try.
+- **The admin signs in with Google only.**
 
 The server decides what each role can do. Hiding a button in the page is never the only protection.
 
@@ -239,6 +251,8 @@ Lessons pay the least, because their progress is easiest to fake.
   changes only their own. Approved authors publish without a review of each course.
 - **Decided (Dec 22, M27): public name.** Course cards, course pages and the verify page show the owner's public name. The
   author can change it and a short bio.
+- **Decided (Dec 23, M28): a revoked author** loses the author area, keys and uploads. **A taken-down course** stays in its
+  author's list with the reason; they can edit it and can't publish it, or an update of it, until the admin restores it.
 - **Decided (Dec 22, M27): categories** are one list the admin manages. Authors pick from it.
 - Create, edit, reorder, publish and unpublish courses, sections and lessons.
 - Write quiz questions and build each course's exam question pool.

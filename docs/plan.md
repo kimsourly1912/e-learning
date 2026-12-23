@@ -735,27 +735,52 @@ the first admin and stays an author. Decision [0067](decisions/0067-many-authors
 
 ### M28. Admin controls
 
-Goal: the admin can act on a bad account or course, and the apply form opens. Decision 0068 (to write). Branch
-`m28-admin-controls`. The owner's decisions are in [M27](#m27-many-authors).
+Goal: the admin can act on a bad account or course, and the apply form opens. Decision
+[0068](decisions/0068-suspend-revoke-and-take-down.md). Three pull requests.
+
+**The owner's decisions:** the ones of Dec 22 are in [M27](#m27-many-authors). Dec 23:
+
+1. Certificate names: only the admin fixes one, the certificate and the learner's account-wide name together. Course
+   owners no longer can (PR 2).
+2. Admin accounts sign in with Google only. Better Auth 1.7.30's two-factor plugin skips Google sign-in, so there is no
+   two-factor plugin; the owner keeps Google 2-Step Verification on (PR 1).
+3. Each of the six actions needs a reason. Suspend, revoke and takedown keep it on the row; the others email it only (PR 1).
+4. An exam open at a takedown closes: its saved answers are graded at the deadline and it counts as a try (PR 1).
+5. The server strips hidden data from pictures (PR 3).
+
+**PR 1, `m28-admin-actions`: act on accounts and courses.** Part A (server) and part B (pages), same branch.
+
+- **Scope (part A, server only):** migration 0024 (takedown columns, the revoke reason); the policy `adminRecent`; suspend and
+  lift, revoke and restore, take down and restore, each with a reason, an audit row and an email; the account and course
+  lists; Google-only sign-in for admins; `admin:grant --env local` and `--revoke`; seed data.
+- **Scope (part B, pages):** `/admin/users` and the user page, `/admin/courses`, a reason dialog for each action, the
+  takedown notice for the author, the suspended message on sign-in, e2e, docs/current-state.md.
+- **Done when:** a suspended learner is signed out and can't come back, a taken-down course vanishes for an enrolled
+  learner, a revoked author's course leaves the catalog while its learners finish it, and CI passes.
+- **Depends on:** M27.
+
+**PR 3, `m28-clean-pictures`: the server strips hidden picture data.** One session, beside PR 1.
+
+- **Scope:** pictures from a course file, JSON or an API key lose hidden data, such as a phone photo's location, before they
+  are stored.
+- **Done when:** a photo with a GPS position, sent each way, is stored without it, and CI passes.
+- **Depends on:** M27.
+
+**PR 2, `m28-reports-audit`: reports, the audit log and names.** Part A (server) and part B (pages), after PR 1 merges.
 
 - **Scope:**
-  - Suspend and lift: sessions deleted in the same batch, sign-in refused in `databaseHooks.session.create.before`,
-    `readSession` refuses, boards hide the account.
-  - Revoke and restore an author: live courses leave the catalog, enrolled learners finish them.
-  - Course takedown and restore, whole course only (`taken_down_at`, `takedown_reason`, `taken_down_by`): learner reads
-    and publish refuse.
-  - Course reports. (Nickname reports moved to the admin in M27.)
-  - Admin users list and courses list; reading the audit log.
-  - Site stats for the admin, own-course stats for authors. The admin fixes a certificate name.
-  - `adminRecent` (a sign-in in the last 24 hours) for suspend, revoke, takedown and certificate fixes.
-  - Two-step sign-in for admin accounts.
-  - An email for each action.
-  - Then `AUTHOR_APPLICATIONS_OPEN` on.
-  - To decide: `certificate.fixName` by a course's owner also changes the learner's account-wide certificate name,
-    which other authors' certificates use. Who may do that?
-  - To decide: an author can change their public name to anything after approval (another author's name, "Angder
-    Official"). Which check?
-- **Depends on:** M27.
+  - Course reports: verified learners, a reason from a short list, one open report per learner and course. The admin
+    reports page shows both kinds.
+  - Reading the audit log: filters for action, actor, target and date, 50 a page. Site stats for the admin.
+  - `admin.certificate.fixName` (`adminRecent`) replaces the course owner's fix.
+  - Author public names: refused when equal to another author's name ignoring case, spaces and punctuation, or when it
+    holds a reserved word (Angder, official, admin, support, staff, team, moderator, Claude), beside today's word
+    lists. A name changes at most once every 30 days, and each change is audited.
+  - The "Make an author" dialog confirms the account's email, nickname and the public name before granting.
+  - Last step, only once PR 1 and PR 3 are merged: `AUTHOR_APPLICATIONS_OPEN` is `"true"` on staging.
+- **Done when:** a learner reports a course and the admin takes it down from the report, the log shows who did what, a
+  look-alike author name is refused, and CI passes.
+- **Depends on:** PR 1; its last step also on PR 3.
 
 ## Handing a milestone to Claude Code
 

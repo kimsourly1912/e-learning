@@ -63,11 +63,11 @@ agent importing courses this is rarely reached, and it errs on the strict side. 
 says so in the skill and llms.txt. If a true hourly window matters, the choice is a counter of our own (a small table or
 D1 row per key and hour, checked in the route before the import). Recommendation: keep the plugin's behavior.
 
-### Should the server remove hidden data from course file pictures? (before M28 opens author applications)
+### Where does a suspended person write to us? (M28 PR 1)
 
-Pictures in a .zip, in JSON or sent with an API key are stored as they come, a phone photo's GPS location included
-([decision 0076](decisions/0076-pictures-made-small-in-the-browser.md)). Today only the owner's own courses use course files,
-and the docs tell authors to remove it. Decide before other authors can apply (M28).
+The emails about a suspension and a revoke give the reason and link to the terms, but no address to answer to: the legal
+pages still hold a placeholder for the owner's contact. Which address should they name? Decide before
+`AUTHOR_APPLICATIONS_OPEN` is `"true"`. Recommendation: one contact address on the terms page, so the emails need no change.
 
 ## Answered
 
