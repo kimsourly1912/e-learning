@@ -218,6 +218,40 @@ describe("saving what the author typed", () => {
     }
   });
 
+  /** Opens the Markdown as the server stores it, and saves it with an edit under it. `beside`: with an edit that needs tidying. */
+  async function openStored(source: string) {
+    const { markdown, problems } = await checkMarkdown({ markdown: source, lessonId: LESSON });
+    expect(problems).toEqual([]);
+    const opened = await openDocument({ markdown });
+    expect(opened, source).toMatchObject({ ok: true, locked: 0 });
+    if (!opened.ok) throw new Error("didn't open");
+    const trimmed = await documentToMarkdown({ doc: { ...opened.content, content: [...opened.content.content!, paragraph(text("Added. "))] } as never });
+    return { markdown, edited: await openEditAndSave(markdown), beside: trimmed };
+  }
+
+  it("opens a table with two line breaks in a row that carry different marks, and saves it as it was", async () => {
+    for (const cell of ["*<br>*~~<br>~~", "a *<br>*~~<br>~~ b", "~~a<br>~~*<br>b*", "**<br>**~~<br>~~*<br>*"]) {
+      const { markdown, edited, beside } = await openStored(`| ${cell} |\n| - |\n`);
+      expect(markdown).toContain(`| ${cell} |`);
+      expect(edited, cell).toEqual({ ok: true, markdown: `${markdown}\nAdded.\n` });
+      expect(beside, cell).toMatchObject({ ok: true });
+    }
+  });
+
+  it("opens a link whose text starts or ends with a space, in a table and in a paragraph, and keeps it", async () => {
+    const link = (words: string) => `[${words}](https://example.com)`;
+    for (const words of [link("a "), link(" a"), link(" a "), `x${link("a ")}`, `${link(" a")}y`, `x${link(" a ")}y`, link("**a** "), link(" **a**"), `x ${link(" **a** b ")}`]) {
+      for (const source of [`| ${words} |\n| - |\n`, `${words}\n`]) {
+        const { markdown, edited, beside } = await openStored(source);
+        expect(markdown).toContain(words);
+        expect(edited, source).toEqual({ ok: true, markdown: `${markdown}\nAdded.\n` });
+        // Trimmed at most at the edge of the line, never between two words.
+        expect(beside.ok && beside.markdown, source).toContain("](https://example.com)");
+        if (words === `x${link(" a ")}y`) expect(beside.ok && beside.markdown).toContain(words);
+      }
+    }
+  });
+
   // The read-back guard: removing it lets these save as text the author didn't write.
   it("refuses bold that Markdown can't write where it sits (it would read back as asterisks)", async () => {
     expect(await save(paragraph(text("-", bold), text("a")))).toEqual({ ok: false, problems: ['saving would change block 1 ("-a")'], block: 1 });

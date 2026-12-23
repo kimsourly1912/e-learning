@@ -86,8 +86,8 @@ function moveEdgeSpaces(content: readonly JSONContent[]): JSONContent[] {
 
 /**
  * Trims spaces at the start and end of each line (the block's edges and the line breaks), outside inline code. A space
- * beside a break that is in bold the text isn't (`**a<br>** b`) stays: it is what ends the bold. Not with `plainEdges`,
- * where no bold ends at a break.
+ * beside a break that is in bold the text isn't (`**a<br>** b`) stays: it is what ends the bold. Not when the edges
+ * are plain, where no bold ends at a break.
  */
 function trimLines(options: { content: readonly JSONContent[]; plainEdges: boolean }): JSONContent[] {
   const { content, plainEdges } = options;
@@ -137,7 +137,7 @@ function canEndMark(options: CanEndMarkOptions) {
 
 /**
  * In a table cell every line break is written `<br>`, so blank lines stay. A break in bold text stays bold, at its edge
- * too (`**a<br>**`) where Markdown can hold that; elsewhere, and with `plainEdges`, the bold ends before it.
+ * too (`**a<br>**`) where Markdown can hold that; elsewhere, and when the edges are plain, the bold ends before it.
  */
 function cellBreaks(options: { content: readonly JSONContent[]; plainEdges: boolean }): JSONContent[] {
   const { content, plainEdges } = options;
@@ -167,8 +167,18 @@ function cleanBreaks(content: readonly JSONContent[]): JSONContent[] {
   return out;
 }
 
-function inlineContent(options: { content: readonly JSONContent[]; inCell: boolean; plainEdges: boolean }): JSONContent[] {
-  const { content, inCell, plainEdges } = options;
+/**
+ * What happens to a space or a cell's line break at the edge of a line, a link or bold text:
+ * - `kept`: it stays where it is, as in a file that was written that way (`[a ](...)`, `*<br>*~~<br>~~`);
+ * - `tidy`: spaces are trimmed or move outside, and a break keeps the marks Markdown can hold there;
+ * - `plain`: also, no mark starts or ends at a break. For marks that cross there, which Markdown can't write.
+ */
+export type LineEdges = "kept" | "tidy" | "plain";
+
+function inlineContent(options: { content: readonly JSONContent[]; inCell: boolean; edges: LineEdges }): JSONContent[] {
+  const { content, inCell, edges } = options;
+  if (edges === "kept") return inCell ? content.map((node) => (node.type === "image" ? describedImage(node) : node)) : cleanBreaks(content);
+  const plainEdges = edges === "plain";
   const spaced = inCell ? moveEdgeSpaces(content) : [];
   if (inCell && plainEdges) return cellBreaks({ content: trimLines({ content: spaced, plainEdges }), plainEdges });
   if (inCell) return trimLines({ content: cellBreaks({ content: spaced, plainEdges }), plainEdges });
@@ -186,19 +196,19 @@ interface NormalizeNodeOptions {
   node: JSONContent;
   /** The node is a table cell's paragraph. */
   inCell?: boolean;
-  plainEdges?: boolean;
+  edges?: LineEdges;
 }
 
 function normalizeNode(options: NormalizeNodeOptions): JSONContent {
-  const { node, inCell = false, plainEdges = false } = options;
+  const { node, inCell = false, edges = "tidy" } = options;
   const { content, ...rest } = node;
   if (content === undefined) return node.type === "doc" ? { ...rest, content: [{ type: "paragraph" }] } : node;
   if (node.type !== undefined && TEXT_BLOCKS.has(node.type)) {
-    const inline = inlineContent({ content, inCell, plainEdges });
+    const inline = inlineContent({ content, inCell, edges });
     return inline.length > 0 ? { ...rest, content: inline } : rest;
   }
-  if (node.type !== undefined && KEEP_EMPTY.has(node.type)) return { ...rest, content: content.map((child) => normalizeNode({ node: child, inCell: true, plainEdges })) };
-  const children = content.map((child) => normalizeNode({ node: child, plainEdges }));
+  if (node.type !== undefined && KEEP_EMPTY.has(node.type)) return { ...rest, content: content.map((child) => normalizeNode({ node: child, inCell: true, edges })) };
+  const children = content.map((child) => normalizeNode({ node: child, edges }));
   const kept = children.filter((child) => !isDropped(child));
   // A list with no items left is empty, so its parent drops it.
   if (node.type !== undefined && LISTS.has(node.type) && kept.length === 0) return { ...rest, content: [] };
@@ -212,14 +222,14 @@ function normalizeNode(options: NormalizeNodeOptions): JSONContent {
 export interface NormalizeDocumentOptions {
   /** The editor's document (editor.getJSON()). */
   doc: JSONContent;
-  /** In a table cell, no mark starts or ends at a line break: for marks that cross there, which Markdown can't write. */
-  plainEdges?: boolean;
+  /** Default `tidy`. */
+  edges?: LineEdges;
 }
 
 /** The editor's document without what Markdown can't hold and nobody would miss (see the file comment). */
 export function normalizeDocument(options: NormalizeDocumentOptions): JSONContent {
-  const { doc, plainEdges } = options;
-  return normalizeNode({ node: doc, plainEdges });
+  const { doc, edges } = options;
+  return normalizeNode({ node: doc, edges });
 }
 
 /**
