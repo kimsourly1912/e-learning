@@ -20,6 +20,7 @@
 | `node scripts/check-worker-config.ts staging` | The built `.output/server/wrangler.json` still has `DB`, every rate limiter, `EMAIL` and the crons |
 | `node scripts/check-worker-config.ts production --deploy` | As above, plus no placeholder left, only production indexed, and the backup Worker reads the same database into its own bucket. The deploy workflows run it |
 | `node scripts/check-client-chunks.ts` | After a build: no learner page loads the visual editor, Shiki or Mermaid at once (M24). CI runs it after each e2e build |
+| `node scripts/check-worker-start.ts` | After a build: the Worker reads at most 1 MiB at start, and keeps `no_bundle` and its `ESModule` rule (0079). CI runs it after each e2e build |
 | `pnpm backup:decrypt <key.pem> <backup> <out.sql>` | Opens a backup on the owner's computer ([launch.md](launch.md#restore-a-backup)) |
 | `pnpm audit --audit-level high` | Known vulnerabilities at high or critical |
 | `pnpm wrangler d1 execute DB --env staging --remote --file scripts/rebuild-point-totals.sql` | By hand only: rebuilds point totals and streaks from the ledger (decision 0024) |
@@ -185,6 +186,11 @@ Three more checks:
    printed.
 2. A person who is new to APIs follows `/docs` without help.
 3. Read one docs page with a screen reader.
+
+## Worker start staging check (the owner)
+
+After the merge, read "Worker Startup Time" in the staging deploy log. Deploys before decision
+[0079](decisions/0079-worker-files-stay-separate.md) were 282 to 788 ms; the limit is 1 second.
 
 ## Picture staging check (the owner)
 

@@ -7,6 +7,8 @@
   (checked by `test/unit/architecture.test.ts`); other features' data goes through their service.
 - Migrations, the drizzle-kit `courses` rebuild and undoing a bad deploy: [db/AGENTS.md](db/AGENTS.md).
 - Other features: import from their `index.ts` only.
+- `server/middleware` and `server/plugins` run at every Worker start: load a feature or auth there with `await import()`
+  inside the handler (0079).
 - Contracts (`shared/contracts/<feature>.ts`) hold input/output schemas and the one policy name:
   `contractBase.meta({ policy: "x.y" })`. Add the policy to `server/auth/policies.ts`.
 - Procedures call one service function. No rules, no SQL.

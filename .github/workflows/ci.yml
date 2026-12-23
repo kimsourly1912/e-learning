@@ -134,6 +134,10 @@ jobs:
       - name: Check client chunks
         run: node scripts/check-client-chunks.ts
 
+      # A fresh Worker has 1 second to start: it must read only a little code (decision 0079).
+      - name: Check Worker start size
+        run: node scripts/check-worker-start.ts
+
       # Headless tests use Chromium's headless shell, so the full browser is not downloaded. The browser is cached
       # by Playwright version; on a cache hit only the system packages are installed.
       - name: Playwright version

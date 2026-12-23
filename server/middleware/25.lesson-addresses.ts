@@ -1,6 +1,5 @@
 import { db } from "hub:db";
 import { defineEventHandler, sendRedirect, setResponseHeader } from "h3";
-import { findLessonRedirect } from "#server/features/courses";
 import { logError } from "#server/utils/log";
 import { isPublicLessonPage } from "#shared/utils/lesson-pages";
 
@@ -20,6 +19,8 @@ export default defineEventHandler(async (event) => {
   const path = event.path;
   if (!path.startsWith(PLAYER_PREFIX) && !isPublicLessonPage(path)) return;
   try {
+    // Loaded here, not at the top: middleware files run at every Worker start (0079).
+    const { findLessonRedirect } = await import("#server/features/courses");
     const redirect = await findLessonRedirect({ db, path });
     if (!redirect) return;
     setResponseHeader(event, "cache-control", redirect.cacheControl);

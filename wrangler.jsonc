@@ -11,6 +11,10 @@
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
+  // Nitro's output is complete, so wrangler uploads its files as they are instead of joining them into one: the Worker
+  // then compiles a file when it is first imported, not all of them at every start (decision 0079).
+  "no_bundle": true,
+  "rules": [{ "type": "ESModule", "globs": ["**/*.mjs"] }],
   "env": {
     "staging": {
       "name": "elearning-staging",
