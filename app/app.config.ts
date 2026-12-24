@@ -44,6 +44,8 @@ export default defineAppConfig({
     prose: {
       // Inline code wraps like the text around it: a long file path no longer runs off a narrow screen.
       code: { base: "inline break-words" },
+      // A link in bold text is bold too: Nuxt UI's links set their own, lighter weight.
+      strong: { base: "[&_a]:font-bold" },
     },
   },
 });
