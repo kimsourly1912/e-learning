@@ -218,6 +218,7 @@ useHead({ link: [{ rel: "canonical", href: () => pageUrl.value }] });
             class="mt-4"
             :sections="course.sections"
             :signed-in="known ? signedIn : null"
+            :completed-lesson-ids="progress?.completedLessonIds ?? []"
           />
         </section>
       </div>

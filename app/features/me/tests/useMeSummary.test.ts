@@ -11,6 +11,7 @@ const progress = (courseId: string, percentDone = 50) => ({
   courseId,
   lessonCount: 2,
   completedCount: 1,
+  completedLessonIds: ["l1"],
   percentDone,
   examEnabled: true,
   examStatus: "locked" as const,

@@ -1,3 +1,5 @@
+import type { Page } from "@playwright/test";
+import { courseHref } from "#shared/utils/lesson-pages";
 import { expect, test } from "./fixtures";
 import { rpcAs, seedLearner, verifyEmailLocally } from "./author-helpers";
 import { HOST, publishExamCourse, signIn } from "./exam-helpers";
@@ -83,5 +85,20 @@ test("me.summary: a visitor is signed out; a learner sees their progress, streak
   await expect(alert).toHaveCount(0);
   await expect(learner.getByRole("heading", { name: "No certificates yet" })).toBeVisible();
   await expect(learner.getByTestId(`my-course-${course.courseId}`).getByRole("link", { name: "Continue" })).toBeVisible();
+
+  // The course page ticks the finished lesson once the summary answers, and only for the learner.
+  const rowOf = (on: Page, lessonId: string) => on.getByRole("listitem").filter({ has: on.getByTestId(`outline-open-${lessonId}`) });
+  const second = course.lessonIds[1]!;
+  await learner.goto(`${HOST}${courseHref(course.courseId)}`);
+  await expect(rowOf(learner, first!)).toHaveAttribute("data-completed", "true");
+  await expect(learner.getByRole("link", { name: "Open: Read 1. Done" })).toBeVisible();
+  await expect(rowOf(learner, second)).toHaveAttribute("data-completed", "false");
   await context.close();
+
+  const visitorContext = await browser.newContext();
+  const visitorPage = await visitorContext.newPage();
+  await visitorPage.goto(`${HOST}${courseHref(course.courseId)}`, { waitUntil: "networkidle" });
+  await expect(rowOf(visitorPage, first!)).toHaveAttribute("data-completed", "false");
+  await expect(visitorPage.getByRole("link", { name: "Open: Read 1", exact: true })).toBeVisible();
+  await visitorContext.close();
 });

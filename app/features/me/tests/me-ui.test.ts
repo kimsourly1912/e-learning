@@ -227,7 +227,7 @@ describe("ContinueLearning", () => {
 
 describe("CourseProgress", () => {
   it("shows lessons done and the exam state", async () => {
-    const progress = { courseId: "0190a1b2-0000-7000-8000-00000000000c", lessonCount: 2, completedCount: 2, percentDone: 100, examEnabled: true, examStatus: "ready" as const, certificate: null, continueLessonId: "l2" };
+    const progress = { courseId: "0190a1b2-0000-7000-8000-00000000000c", lessonCount: 2, completedCount: 2, completedLessonIds: ["l1", "l2"], percentDone: 100, examEnabled: true, examStatus: "ready" as const, certificate: null, continueLessonId: "l2" };
     const wrapper = await mountSuspended(CourseProgress, { props: { progress } });
     expect(wrapper.get("[data-testid=course-progress-count]").text()).toBe("2 of 2 lessons done");
     expect(wrapper.get("[data-testid=course-progress-exam]").text()).toBe("Ready");
@@ -239,6 +239,7 @@ describe("CourseProgress", () => {
       courseId: "0190a1b2-0000-7000-8000-00000000000c",
       lessonCount: 2,
       completedCount: 1,
+      completedLessonIds: ["l1"],
       percentDone: 50,
       examEnabled: false,
       examStatus: null,

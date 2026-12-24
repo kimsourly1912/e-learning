@@ -25,6 +25,8 @@ export const meCourseProgressSchema = v.object({
   courseId: v.string(),
   lessonCount: v.number(),
   completedCount: v.number(),
+  /** The visible lessons the caller has done, in outline order (the course page's ticks); completedCount of them. */
+  completedLessonIds: v.array(v.string()),
   percentDone: v.number(),
   /** The course's exam switch (M21). Off, there is no exam page to link to. */
   examEnabled: v.boolean(),

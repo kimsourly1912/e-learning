@@ -36,3 +36,5 @@ panel in the course page aside. A server render is a visitor's (decision 0023), 
   learning, which pays the owed points. Accepted: a page view stays a pure read.
 - The header shows the preset avatar's SVG (`/avatars/<avatarId>.svg`); there is no colour list.
 - One more POST per page view for signed-in learners, inside the existing 300-a-minute `/rpc` limit.
+- Added (2026-12-24): each course's progress carries `completedLessonIds`, its visible done lessons in outline order, for
+  the course page's ticks. It comes from the same read as the count; the cached public course answer never has it.
