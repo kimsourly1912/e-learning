@@ -16,8 +16,8 @@ for differences the reader never shows (`* item` for `- item`, `__bold__` for `*
   snippet list are removed. Markdown stays the stored format and the server's rules don't change.
 - **Same content, not same bytes.** A lesson opens editable when the editor's Markdown parses to the same Comark tree as
   the stored text (`openDocument`, `sameTree`). A save writes the canonical spelling, which reads the same.
-- **Locked parts.** A top-level block the editor can't hold without changing it (a component it doesn't draw, a mark
-  nesting it writes differently, a node TipTap's schema refuses) opens as a locked block. It keeps its Comark nodes and
+- **Locked parts.** A top-level block the editor can't hold without changing it (a component it doesn't draw, a style
+  it would give to other text, a node TipTap's schema refuses) opens as a locked block. It keeps its Comark nodes and
   is written back exactly. The author can move or delete it, not edit it. A note above the editor says how many parts
   are locked. If the blocks can't be opened one by one, every block is locked: a lesson always opens and nothing is
   lost.
@@ -25,6 +25,11 @@ for differences the reader never shows (`* item` for `- item`, `__bold__` for `*
   box without a bullet.
 - **Preview as learner.** A header button shows the editor's current, unsaved text through `lesson.previewDocument`,
   the same check a save runs, with the server's problems listed.
+
+Changed on 2026-12-24 (owner: "fix links"): styles and a link around exactly the same text count as the same content in any
+order, so `**[a](...)**` and `~~**a**~~` open editable. They were locked, though AI-written lessons use them often and
+learners see no difference. A save after an edit writes one order, `[**a**](...)`. Another address, setting, text or
+extent of a style still locks the part.
 
 ## Alternatives
 

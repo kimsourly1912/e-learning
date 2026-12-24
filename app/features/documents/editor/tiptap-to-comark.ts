@@ -19,7 +19,7 @@ interface State {
 const COMPONENTS = new Map(componentElements().map((element) => [element.node, element]));
 
 /** The marks that become elements around text, outer first when two cover the same text. Code is always innermost. */
-const MARK_TAGS: Readonly<Record<string, string>> = { link: "a", bold: "strong", italic: "em", strike: "del" };
+export const MARK_TAGS: Readonly<Record<string, string>> = { link: "a", bold: "strong", italic: "em", strike: "del" };
 const MARK_ORDER = Object.keys(MARK_TAGS);
 
 interface ReportOptions {

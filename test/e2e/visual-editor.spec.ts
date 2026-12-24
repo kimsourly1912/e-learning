@@ -228,16 +228,16 @@ test("an author opens a lesson with every block, edits it, saves, reloads and se
 
 test("a part the editor can't hold opens locked and is saved exactly as written, while the rest stays editable", async ({ page }) => {
   test.setTimeout(90_000);
-  // Two marks over the same text, in the order the editor can't write (decision 0053).
+  // A list item that starts with a code block: the editor's list items start with text (decision 0053).
   const { rpc, lesson, url } = await draftLesson({
     page,
     suffix: `r${Date.now().toString(36)}`,
-    body: "Plain start.\n\n~~**struck bold**~~\n",
+    body: "Plain start.\n\n- ```ts\n  const kept = 1;\n  ```\n",
   });
   await openLesson({ page, url });
 
   const locked = page.getByTestId("locked-block");
-  await expect(locked).toContainText("struck bold");
+  await expect(locked).toContainText("const kept = 1;");
   // The note is in a polite live region, not an alert.
   await expect(page.getByTestId("locked-note")).toContainText("One part of this lesson can't be edited here");
   await expect(page.getByTestId("editor-status")).toHaveAttribute("aria-live", "polite");
@@ -247,7 +247,7 @@ test("a part the editor can't hold opens locked and is saved exactly as written,
   await page.keyboard.type(" More.");
   await save(page);
   await expect(toast(page, "Lesson saved")).toBeVisible();
-  expect((await rpc.lesson.get({ id: lesson.id })).documentBody).toBe("Plain start. More.\n\n~~**struck bold**~~\n");
+  expect((await rpc.lesson.get({ id: lesson.id })).documentBody).toBe("Plain start. More.\n\n- ```ts\n  const kept = 1;\n  ```\n");
 });
 
 test("a save from an older tab gets the conflict, keeps what was typed, and loads the latest on request", async ({ page, context }) => {

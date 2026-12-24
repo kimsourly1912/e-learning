@@ -61,6 +61,15 @@ describe("LessonDocument: Markdown", () => {
     expect(wrapper.get("td").attributes("style")).toContain("text-align");
   });
 
+  it("draws a link in bold text bold, as it draws bold text in a link", async () => {
+    const href = "https://example.com";
+    const around = await render({ document: tree(["p", {}, ["strong", {}, ["a", { href }, "a"]]]) });
+    expect(around.get("strong").classes()).toContain("[&_a]:font-bold");
+    expect(around.get("strong a").text()).toBe("a");
+    const inside = await render({ document: tree(["p", {}, ["a", { href }, ["strong", {}, "a"]]]) });
+    expect(inside.get("a strong").text()).toBe("a");
+  });
+
   it("draws a table's look, and a plain table as before", async () => {
     const rows = (cell: string) => [
       ["thead", {}, ["tr", {}, ["th", {}, "Task"], ["th", { style: "text-align:right" }, "State"]]],

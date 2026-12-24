@@ -5,7 +5,7 @@ import { comarkToTiptap } from "./comark-to-tiptap";
 import { documentSchema } from "./extensions";
 import { keptBlockIndexes, normalizeDocument } from "./normalize-document";
 import type { LineEdges } from "./normalize-document";
-import { tiptapToComark } from "./tiptap-to-comark";
+import { MARK_TAGS, tiptapToComark } from "./tiptap-to-comark";
 
 // The two doors of the visual editor's conversion (M17, decision 0051; every lesson opens since decision 0053).
 //
@@ -51,10 +51,32 @@ function withOneTableLook(node: unknown): unknown {
   return [tag, Object.fromEntries(look.sort(([a], [b]) => (a < b ? -1 : 1))), ...same];
 }
 
+const STYLE_TAGS: ReadonlySet<unknown> = new Set(Object.values(MARK_TAGS));
+
+/**
+ * The tree with styles and a link around exactly the same text in one order: `**[a](...)**` as `[**a**](...)`. A learner
+ * sees the same, and TipTap's marks have no order (decision 0053). One that covers more text than another keeps its place.
+ */
+function withOneStyleOrder(node: unknown): unknown {
+  if (!Array.isArray(node)) return node;
+  const around: unknown[][] = [];
+  let [tag, props, ...children] = node as unknown[];
+  let only = children[0];
+  while (STYLE_TAGS.has(tag) && children.length === 1 && Array.isArray(only) && STYLE_TAGS.has(only[0])) {
+    around.push([tag, props]);
+    [tag, props, ...children] = only as unknown[];
+    only = children[0];
+  }
+  const inside = children.map(withOneStyleOrder);
+  if (around.length === 0) return [tag, props, ...inside];
+  const [inner, ...outer] = [...around, [tag, props]].sort(([a], [b]) => (String(a) < String(b) ? -1 : 1));
+  return outer.reduce((content, each) => [...each, content], [...inner!, ...inside]);
+}
+
 /** Two parsed documents hold the same content: the same elements, props and text, in the same order. */
 function sameTree(options: SameTreeOptions) {
   const { a, b } = options;
-  const text = (tree: unknown) => JSON.stringify(Array.isArray(tree) ? tree.map(withOneTableLook) : tree);
+  const text = (tree: unknown) => JSON.stringify(Array.isArray(tree) ? tree.map((node) => withOneStyleOrder(withOneTableLook(node))) : tree);
   return text(a) === text(b);
 }
 
