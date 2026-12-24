@@ -1,6 +1,7 @@
 import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { flushPromises } from "@vue/test-utils";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { useLessonListHidden } from "~/features/learn/composables/useLessonListHidden";
 import LessonFrame from "~/features/learn/components/LessonFrame.vue";
 
 const COURSE_ID = "0190a1b2-0000-7000-8000-00000000000c";
@@ -32,6 +33,21 @@ function frame(options: FrameOptions = {}) {
 }
 
 describe("LessonFrame", () => {
+  beforeEach(() => {
+    useLessonListHidden().value = false;
+  });
+
+  it("keeps the list hidden on the next lesson", async () => {
+    const first = await frame();
+    await first.get("[data-testid=hide-lessons]").trigger("click");
+    await flushPromises();
+    first.unmount();
+    const second = await frame({ type: "video" });
+    expect(second.find("[data-testid=lesson-outline]").exists()).toBe(false);
+    expect(second.find("[data-testid=show-lessons]").exists()).toBe(true);
+    second.unmount();
+  });
+
   it("has On this page from two headings on a reading", async () => {
     const wrapper = await frame();
     expect(wrapper.findAll("[data-testid=on-this-page] a").map((link) => link.attributes("href"))).toEqual(["#section-a", "#section-b"]);

@@ -54,7 +54,8 @@ Notes from part 3:
   text is 16px and sits on the page, not in a card; the video box has a 1px border; question cards stay.
   - Outline: no card, no fill. "Lessons", the progress line and orange bar, then rows with a 2px left line. Only the
     current lesson has the orange line, the grey background and `font-medium`; hover only makes text stronger. Sticky
-    under the header with its own scroll, and it can be hidden.
+    under the header with its own scroll, the current lesson in view. It can be hidden, and stays hidden until a full
+    page load.
   - Below `lg`: a 48px lesson bar sticks to the top ("Lessons 2 of 6", which opens the outline from the left, and "On
     this page"); the site header scrolls away on these pages.
   - "On this page": the h2 and h3, from two headings up, the one being read marked.

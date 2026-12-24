@@ -10,6 +10,7 @@ import SignUpPrompt from "./SignUpPrompt.vue";
 import VideoLesson from "./VideoLesson.vue";
 import { carryOverWatchedVideos } from "~/features/learn/utils/carryover";
 import { closePrompt, isPromptClosed, readWatchedVideos } from "~/features/learn/utils/visitor-memory";
+import { useLessonListHidden } from "~/features/learn/composables/useLessonListHidden";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
 // The lesson player (plan M8): SPA, no ads, a CSP that allows only the YouTube and Vimeo players. Anyone can open a
@@ -22,6 +23,8 @@ const route = useRoute();
 const rpc = useRpc();
 const toast = useToast();
 const signedIn = useSignedIn();
+// The skeleton follows a hidden list, or the list would flash on every Next.
+const listHidden = useLessonListHidden();
 // The ids from the address (decision 0054): well-formed UUIDs, lower-cased; anything else is a 404.
 const address = computed(() => parsePlayerLessonPath(route.path));
 const courseId = computed(() => address.value?.courseId ?? "");
@@ -246,8 +249,14 @@ watch(() => page.value?.mode, async (mode) => {
       data-testid="lesson-loading"
     >
       <div class="h-12 border-b border-default bg-default lg:hidden" />
-      <UContainer class="grid grid-cols-1 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-x-12 xl:grid-cols-[15rem_minmax(0,1fr)_12.5rem] xl:gap-x-11">
-        <div class="min-w-0 pt-6 lg:col-start-2 lg:row-start-1">
+      <UContainer
+        class="grid grid-cols-1"
+        :class="listHidden ? '' : 'lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-x-12 xl:grid-cols-[15rem_minmax(0,1fr)_12.5rem] xl:gap-x-11'"
+      >
+        <div
+          class="min-w-0 pt-6 lg:row-start-1"
+          :class="listHidden ? '' : 'lg:col-start-2'"
+        >
           <div class="mx-auto w-full max-w-160">
             <USkeleton class="h-3 w-40 motion-reduce:animate-none" />
             <USkeleton class="mt-2 h-8 w-2/3 motion-reduce:animate-none" />
@@ -258,7 +267,10 @@ watch(() => page.value?.mode, async (mode) => {
             </div>
           </div>
         </div>
-        <div class="pt-6 max-lg:hidden lg:col-start-1 lg:row-start-1">
+        <div
+          v-if="!listHidden"
+          class="pt-6 max-lg:hidden lg:col-start-1 lg:row-start-1"
+        >
           <USkeleton class="mb-4 h-4 w-20 motion-reduce:animate-none" />
           <div
             v-for="section in 2"

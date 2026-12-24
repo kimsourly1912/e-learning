@@ -3,6 +3,7 @@ import type { PlayerMode, PlayerSection } from "#shared/contracts/progress";
 import { formatDuration } from "#shared/courses";
 import { crossesPlayerBoundary } from "#shared/utils/player-pages";
 import { courseHref, examPath } from "#shared/utils/lesson-pages";
+import { revealInList } from "~/features/learn/utils/reveal-in-list";
 
 // The course outline beside a lesson, in the player and on a public document page (M16): ticks for done lessons and
 // percent done (worked out on the server), the current lesson marked, a lock on quizzes for visitors (sign-up prompt
@@ -41,12 +42,21 @@ function isFullLoad(href: string) {
   return crossesPlayerBoundary({ from: route.path, to: href });
 }
 
+// In a long course the current lesson starts out of sight: bring it into view when the list appears.
+const list = useTemplateRef<HTMLElement>("list");
+onMounted(async () => {
+  await nextTick();
+  const row = list.value?.querySelector<HTMLElement>("[aria-current=page]");
+  if (row) revealInList(row);
+});
+
 // 44px rows below lg, where the outline is in a dialog used by touch.
 const ROW = "flex items-start gap-2 border-l-2 px-3 py-2 text-sm hover:text-highlighted max-lg:min-h-11 max-lg:py-3";
 </script>
 
 <template>
   <nav
+    ref="list"
     aria-label="Course outline"
     data-testid="lesson-outline"
   >

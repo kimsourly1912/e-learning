@@ -6,6 +6,7 @@ import { crossesPlayerBoundary } from "#shared/utils/player-pages";
 import LessonOutline from "./LessonOutline.vue";
 import LessonToc from "./LessonToc.vue";
 import LessonTocButton from "./LessonTocButton.vue";
+import { useLessonListHidden } from "~/features/learn/composables/useLessonListHidden";
 import { useReadingHeading } from "~/features/learn/composables/useReadingHeading";
 import type { LessonHeading } from "~/features/documents";
 
@@ -80,15 +81,16 @@ function onDrawerClick(event: MouseEvent) {
   if ((event.target as Element).closest("a")) drawerOpen.value = false;
 }
 
-// Hiding the list from lg up: this component's state only, so a new page shows the list again.
-const listHidden = ref(false);
+// Hiding the list from lg up: it stays hidden on the next lesson, until a full page load (useLessonListHidden).
+const listHidden = useLessonListHidden();
 const root = useTemplateRef<HTMLElement>("root");
 
 /** The button just pressed goes away, so its counterpart takes the focus. */
 async function setListHidden(hidden: boolean) {
   listHidden.value = hidden;
   await nextTick();
-  root.value?.querySelector<HTMLElement>(`[data-testid=${hidden ? "show-lessons" : "hide-lessons"}]`)?.focus();
+  // Without preventScroll the focus would scroll the list back to its top.
+  root.value?.querySelector<HTMLElement>(`[data-testid=${hidden ? "show-lessons" : "hide-lessons"}]`)?.focus({ preventScroll: true });
 }
 
 const gridClass = computed(() => {
