@@ -24,9 +24,7 @@ const emit = defineEmits<{ completed: [] }>();
 </script>
 
 <template>
-  <article
-    class="border border-default bg-default p-6"
-    data-testid="document-lesson"
+  <article data-testid="document-lesson"
   >
     <PdfDownloadButton
       v-if="hasPdf"

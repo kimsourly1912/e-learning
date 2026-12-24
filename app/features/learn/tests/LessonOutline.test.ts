@@ -43,3 +43,29 @@ describe("LessonOutline last row", () => {
     expect(wrapper.find("[data-testid=outline-exam]").exists()).toBe(false);
   });
 });
+
+describe("LessonOutline rows", () => {
+  const lesson = (id: string) => ({ id, type: "video" as const, title: id, durationSeconds: 60, completed: false, needsAccount: false, href: `/learn/${COURSE_ID}/${id}` });
+
+  it("marks only the current lesson, gives no row a hover background and keeps times readable", async () => {
+    const wrapper = await mountSuspended(LessonOutline, {
+      props: {
+        courseId: COURSE_ID,
+        examEnabled: true,
+        sections: [{ title: "Basics", lessons: [lesson("l1"), lesson("l2")] }],
+        currentLessonId: "l2",
+        mode: "learner",
+        completedCount: 0,
+        lessonCount: 2,
+        percentDone: 0,
+      },
+    });
+    const [other, current] = ["l1", "l2"].map((id) => wrapper.get(`[data-testid=outline-lesson-${id}]`));
+    expect(current!.classes()).toEqual(expect.arrayContaining(["border-secondary", "bg-elevated", "font-medium"]));
+    expect(other!.classes()).not.toContain("bg-elevated");
+    expect(other!.classes()).not.toContain("border-secondary");
+    for (const row of wrapper.findAll("a")) expect(row.classes().filter((name) => name.startsWith("hover:bg-"))).toEqual([]);
+    expect(other!.get("[data-testid=outline-time]").classes()).toContain("text-muted");
+    expect(wrapper.html()).not.toContain("text-dimmed");
+  });
+});

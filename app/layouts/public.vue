@@ -5,6 +5,9 @@ import { carryOverWatchedVideos } from "~/features/learn";
 // Header for the public, server-rendered pages (home, catalog, course page). The server renders the visitor view
 // (cached for everyone); once in the browser it asks who is signed in and swaps the account links.
 
+// A page sets this with `layoutProps` in its definePageMeta.
+defineProps<{ stickyHeaderFromLg?: boolean }>();
+
 const signedIn = useSignedIn();
 
 onMounted(async () => {
@@ -16,12 +19,8 @@ onMounted(async () => {
 
 <template>
   <div class="min-h-screen">
-    <!-- The first Tab stop: past the header, to the page's content. -->
-    <a
-      href="#main-content"
-      class="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-100 focus:border focus:border-default focus:bg-default focus:px-4 focus:py-2"
-    >Skip to content</a>
-    <SiteHeader />
+    <SkipLink />
+    <SiteHeader :sticky-from-lg="stickyHeaderFromLg" />
     <main
       id="main-content"
       tabindex="-1"

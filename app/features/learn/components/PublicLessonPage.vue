@@ -1,11 +1,9 @@
 <script setup lang="ts">
 import type { PlayerSection } from "#shared/contracts/progress";
-import { formatDuration } from "#shared/courses";
-import { courseHref, parsePublicLessonPath } from "#shared/utils/lesson-pages";
-import { crossesPlayerBoundary } from "#shared/utils/player-pages";
+import { parsePublicLessonPath } from "#shared/utils/lesson-pages";
 import { AdUnit, useAdSense } from "~/features/ads";
-import { LessonDocument } from "~/features/documents";
-import LessonOutline from "./LessonOutline.vue";
+import { LessonDocument, lessonHeadings } from "~/features/documents";
+import LessonFrame from "./LessonFrame.vue";
 import PdfDownloadButton from "./PdfDownloadButton.vue";
 import PublicLessonEnd from "./PublicLessonEnd.vue";
 import { usePublicLessonState } from "~/features/learn/composables/usePublicLessonState";
@@ -63,10 +61,21 @@ const sections = computed<PlayerSection[]>(() => {
   }));
 });
 
-/** A link to the player (videos, quizzes) is a full page load: the player has its own CSP and no ads. */
-function isFullLoad(href: string) {
-  return crossesPlayerBoundary({ from: route.path, to: href });
-}
+const headings = computed(() => (page.value ? lessonHeadings(page.value.lesson.document) : []));
+
+// Previous and Next by their address, for the type and length the outline has.
+const listed = computed(() => sections.value.flatMap((section) => section.lessons));
+const previous = computed(() => listed.value.find((lesson) => lesson.href === page.value?.previous?.href) ?? null);
+const next = computed(() => listed.value.find((lesson) => lesson.href === page.value?.next?.href) ?? null);
+
+const outline = computed(() => ({
+  examEnabled: page.value?.course.examEnabled ?? false,
+  sections: sections.value,
+  mode: state.value?.mode ?? "visitor" as const,
+  completedCount: state.value?.completedCount ?? 0,
+  lessonCount: state.value?.lessonCount ?? page.value?.lessonCount ?? 0,
+  percentDone: state.value?.percentDone ?? 0,
+}));
 
 const pageUrl = computed(() => `${siteUrl}${page.value?.canonicalPath ?? route.path}`);
 const coverUrl = computed(() => (page.value?.course.coverUrl ? `${siteUrl}${page.value.course.coverUrl}` : undefined));
@@ -84,86 +93,34 @@ useHead({ link: [{ rel: "canonical", href: () => pageUrl.value }] });
 </script>
 
 <template>
-  <UContainer v-if="page">
-    <div class="grid gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
-      <div class="min-w-0 lg:col-start-2 lg:row-start-1">
-        <NuxtLink
-          :to="courseHref(page.course.id)"
-          class="text-2xs font-medium uppercase tracking-label text-muted hover:underline"
-          data-testid="lesson-course-link"
-        >
-          {{ page.course.title }}
-        </NuxtLink>
-        <h1 class="mt-1 text-3xl font-semibold tracking-tight">
-          {{ page.lesson.title }}
-        </h1>
-        <p class="mt-2 text-sm text-muted">
-          Reading · {{ formatDuration(page.lesson.durationSeconds) }}
-        </p>
+  <LessonFrame
+    v-if="page"
+    :course-id="page.course.id"
+    :course-title="page.course.title"
+    :lesson="{ id: page.lesson.id, type: 'document', title: page.lesson.title, durationSeconds: page.lesson.durationSeconds }"
+    :headings="headings"
+    :outline="outline"
+    :previous="previous"
+    :next="next"
+  >
+    <article data-testid="document-lesson">
+      <PdfDownloadButton
+        v-if="page.lesson.hasPdf && state?.pdfAllowed"
+        class="mb-4"
+        :course-id="page.course.id"
+        :lesson-id="page.lesson.id"
+      />
+      <LessonDocument :tree="page.lesson.document" />
+      <PublicLessonEnd
+        :lesson-id="page.lesson.id"
+        :return-to="page.canonicalPath"
+        :state="state"
+        :status="status"
+        @completed="reload"
+        @retry="reload"
+      />
+    </article>
 
-        <article
-          class="mt-6"
-          data-testid="document-lesson"
-        >
-          <PdfDownloadButton
-            v-if="page.lesson.hasPdf && state?.pdfAllowed"
-            class="mb-4"
-            :course-id="page.course.id"
-            :lesson-id="page.lesson.id"
-          />
-          <LessonDocument :tree="page.lesson.document" />
-          <PublicLessonEnd
-            :lesson-id="page.lesson.id"
-            :return-to="page.canonicalPath"
-            :state="state"
-            :status="status"
-            @completed="reload"
-            @retry="reload"
-          />
-        </article>
-
-        <AdUnit />
-
-        <nav
-          aria-label="Lessons"
-          class="mt-6 flex justify-between gap-4 border-t border-default pt-4"
-        >
-          <UButton
-            v-if="page.previous"
-            :to="page.previous.href"
-            :external="isFullLoad(page.previous.href)"
-            color="neutral"
-            variant="outline"
-            icon="i-lucide-arrow-left"
-            label="Previous"
-            :aria-label="`Previous: ${page.previous.title}`"
-            data-testid="previous-lesson"
-          />
-          <span v-else />
-          <UButton
-            v-if="page.next"
-            :to="page.next.href"
-            :external="isFullLoad(page.next.href)"
-            trailing-icon="i-lucide-arrow-right"
-            label="Next lesson"
-            :aria-label="`Next lesson: ${page.next.title}`"
-            data-testid="next-lesson"
-          />
-        </nav>
-      </div>
-
-      <aside class="lg:col-start-1 lg:row-start-1">
-        <LessonOutline
-          :course-id="page.course.id"
-          :exam-enabled="page.course.examEnabled"
-          :sections="sections"
-          :current-lesson-id="page.lesson.id"
-          :mode="state?.mode ?? 'visitor'"
-          :completed-count="state?.completedCount ?? 0"
-          :lesson-count="state?.lessonCount ?? page.lessonCount"
-          :percent-done="state?.percentDone ?? 0"
-        />
-      </aside>
-    </div>
-  </UContainer>
+    <AdUnit />
+  </LessonFrame>
 </template>

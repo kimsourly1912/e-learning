@@ -16,6 +16,7 @@ const { copied, copy } = useCopy();
   <LessonMermaid
     v-if="language === 'mermaid'"
     :source="code"
+    zoomable
   />
   <div
     v-else

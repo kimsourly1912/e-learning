@@ -47,9 +47,19 @@ Notes from part 2:
   bordered box on the three ad pages.
 Notes from part 3:
 
-- Player: outline card on the left (300px, sticky from `lg`; it stays after the lesson in the DOM so small screens show
-  the lesson first), the lesson on the right. The video box has a 1px border. Document and quiz content sit in white
-  bordered cards. The outline's progress bar is orange; the current lesson has a 2px black left bar.
+- Lesson pages (the player and the public reading page, `LessonFrame.vue`) read like a docs page, inside the 75rem
+  container: from `xl` the outline (15rem), the text and "On this page" (12.5rem), 44px apart; from `lg` the outline
+  and the text, 48px apart, with "On this page" a button at the right of the course title line; below `lg` one centred
+  column. The text column is at most 40rem; a video takes the text and "On this page" columns, up to 54rem. Lesson
+  text is 16px and sits on the page, not in a card; the video box has a 1px border; question cards stay.
+  - Outline: no card, no fill. "Lessons", the progress line and orange bar, then rows with a 2px left line. Only the
+    current lesson has the orange line, the grey background and `font-medium`; hover only makes text stronger. Sticky
+    under the header with its own scroll, the current lesson in view. It can be hidden, and stays hidden until a full
+    page load.
+  - Below `lg`: a 48px lesson bar sticks to the top ("Lessons 2 of 6", which opens the outline from the left, and "On
+    this page"); the site header scrolls away on these pages.
+  - "On this page": the h2 and h3, from two headings up, the one being read marked.
+  - Previous and Next: two bordered links with the title, type and length; on a phone stacked, Next first.
 - Quiz and exam: one white bordered card per question; choices use the `card` variant of `URadioGroup` and
   `UCheckboxGroup` (1px bordered rows). A thin orange `UProgress` shows how many questions have an answer (no new
   text). The exam bar is a bordered box with try, question count, timer and that progress. Right and wrong results get
@@ -229,8 +239,8 @@ pass. Items marked [NEW] are behaviour the app doesn't have: skip them or flag t
 - **Course page:** two columns (main + 360px aside). Main: title, summary, description, outline by section (lessons
   as rows with type icon and duration). Aside card: start/continue button, lesson count, exam rule. [NEW] progress
   panel in the aside.
-- **Lesson player (learn.vue):** left outline sidebar 300px, main video 16:9 in a bordered box, "Mark as complete",
-  previous/next. No ads. [NEW] small "counts as watched at 90%" note.
+- **Lesson player and reading page:** outline 15rem, text at most 40rem, "On this page" 12.5rem from `xl` (notes
+  from part 3), "Mark as complete", previous/next. No ads in the player.
 - **Quiz:** one card per question, radio or checkbox rows with 1px border, UProgress for position, result list with
   right/wrong + explanation.
 - **Final exam:** top bar with timer and question count, one question per card, existing name step and certificate
