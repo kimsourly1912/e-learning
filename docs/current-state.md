@@ -52,9 +52,9 @@ Updated 2026-12-23. [Archive through M11](history.md).
 - **Route guards:** 0060. **Header:** 0043, 0045, 0084.
 - **Many authors (M27, PR #59):** [0067](decisions/0067-many-authors-and-platform-admin.md). One owner per course, an
   admin (`pnpm admin:grant`), `{server,app}/features/authors/`, `app/features/admin/`. Pages `/become-an-author`,
-  `/author/profile`, `/admin`. Spec: `many-authors.spec`.
+  `/author/profile`, `/admin/authors`. Spec: `many-authors.spec`.
 - **M28 (#85, #86):** suspend, revoke, take down (0068); course reports, a read-only audit log, author names nobody can
-  copy ([0078](decisions/0078-reports-audit-log-and-author-names.md)). `/admin` (counts), `/admin/{users,courses,reports,
+  copy ([0078](decisions/0078-reports-audit-log-and-author-names.md)). `/admin`, `/admin/{users,courses,reports,
   certificates,audit}`. Applications open on staging only. Spec: `admin-actions.spec`.
 - **Redesign:** dark mode (0042), `me.summary` (0041).
 - **Author editor:** URL tabs, leave warnings (0049), publish review, reorder (0048). `author.spec`, `publish.spec`.

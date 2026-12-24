@@ -237,7 +237,7 @@ function targetPage(event: AdminAuditEvent) {
               <template v-if="event.actor.kind === 'account'">
                 <NuxtLink
                   :to="`/admin/users/${event.actor.userId}`"
-                  class="break-all hover:underline"
+                  class="whitespace-nowrap hover:underline"
                 >
                   {{ event.actor.email }}
                 </NuxtLink>

@@ -1,17 +1,16 @@
 <script setup lang="ts">
-import { AdminStats, ApplicationList } from "~/features/admin";
+import AdminOverviewPage from "~/features/admin/components/AdminOverviewPage.vue";
 
 definePageMeta({ layout: "admin", middleware: "signed-in" });
-useSeoMeta({ title: "Applications · Admin · E-learning", robots: "noindex" });
+useSeoMeta({ title: "Overview · Admin · E-learning", robots: "noindex" });
 </script>
 
 <template>
-  <UContainer class="max-w-6xl">
+  <div class="max-w-4xl">
     <AuthorPageHeader
-      title="Applications"
-      description="People asking to become authors. Waiting requests come first, oldest first."
+      title="Overview"
+      description="What waits for you, and the site now."
     />
-    <AdminStats class="mb-8" />
-    <ApplicationList />
-  </UContainer>
+    <AdminOverviewPage />
+  </div>
 </template>

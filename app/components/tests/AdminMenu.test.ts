@@ -11,10 +11,11 @@ async function mountBoth(path: string) {
 }
 
 const PAGES = [
-  ["Applications", "/admin"],
-  ["Users", "/admin/users"],
+  ["Overview", "/admin"],
+  ["Authors", "/admin/authors"],
   ["Courses", "/admin/courses"],
   ["Reports", "/admin/reports"],
+  ["Accounts", "/admin/users"],
   ["Categories", "/admin/categories"],
   ["Certificates", "/admin/certificates"],
   ["Audit log", "/admin/audit"],
@@ -29,8 +30,8 @@ describe("the admin menu and the row of tabs", () => {
 
   it.each([
     ...PAGES.map(([label, path]) => [path, label]),
-    ["/admin/users/abc", "Users"],
-    ["/admin/applications/abc", "Applications"],
+    ["/admin/users/abc", "Accounts"],
+    ["/admin/applications/abc", "Authors"],
   ])("mark one page as current on %s: %s", async (path, label) => {
     for (const view of await mountBoth(path!)) {
       expect(view.findAll("a[aria-current=page]").map((link) => link.text())).toEqual([label]);

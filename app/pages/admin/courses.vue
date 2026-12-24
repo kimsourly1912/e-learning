@@ -6,11 +6,11 @@ useSeoMeta({ title: "Courses · Admin · E-learning", robots: "noindex" });
 </script>
 
 <template>
-  <UContainer class="max-w-6xl">
+  <div>
     <AuthorPageHeader
       title="Courses"
       description="Published and unpublished courses, newest first. Drafts never show here: only their author can see them."
     />
     <AdminCoursesPage />
-  </UContainer>
+  </div>
 </template>

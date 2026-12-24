@@ -93,7 +93,7 @@ Applications are open on staging since M28 PR 2: the checks for them are [below]
 1. Make yourself the admin: `pnpm admin:grant --env staging --email <your address>`. Sign in with Google first: an admin can't use a password (decision 0068). Reload: the header shows Admin and
    Author area, and no Leaderboard, My learning or points chip (decision 0084); your old courses are still in `/author`, and they show your public name (set it on `/author/profile`)
    on the catalog, the course page and a certificate's verify page.
-2. Open `/admin`. Make a second account with a verified email an author under **Make an author**. Signed in as it: no
+2. Open `/admin/authors`. Make a second account with a verified email an author under **Make an author**. Signed in as it: no
    Admin link, `/author` lists none of your courses, and the address of one of yours says it no longer exists.
 3. As a third account (a learner): `/admin` says "This page is for admins only.", and the header has no
    Author area link.
@@ -117,7 +117,8 @@ Applications are open on staging since M28 PR 2: the checks for them are [below]
 
 1. As a learner with a verified email: the header shows Become an author, and `/become-an-author` shows the form. Send a
    request with the name "Angder Team", then with your own author name in capitals and with dots: both are refused. A
-   name of its own is accepted, both emails arrive, and the header link is gone while it waits. In `/admin`, approve it.
+   name of its own is accepted, both emails arrive, and the header link is gone while it waits. In `/admin/authors`, approve
+   it (tab Requests).
 2. Signed out, or as an author, the header has no Become an author link.
 3. In production, once deployed: no header link, and `/become-an-author` says applications are closed.
 4. As a verified learner, report a mock course from its page. A second report of it is refused, and the admin gets one
@@ -126,7 +127,7 @@ Applications are open on staging since M28 PR 2: the checks for them are [below]
 6. In `/admin/audit`, find the dismiss, the takedown and the restore, with Cambodia times. The course's History link in
    `/admin/courses` shows the same.
 7. As a second author, try a look-alike of the first author's name on `/author/profile` (other capitals, dots): refused.
-8. In `/admin`, Make an author with an email shows the person first. In `/admin/certificates`, fix a test certificate's
+8. In `/admin/authors`, Make an author with an email shows the person first. In `/admin/certificates`, fix a test certificate's
    name (after a sign-in older than 24 hours it asks you to sign in again).
 
 ## M26 staging checks (the owner)

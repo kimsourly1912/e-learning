@@ -232,8 +232,10 @@ pass. Items marked [NEW] are behaviour the app doesn't have: skip them or flag t
 - Every page gets this same header (before part 1 the leaderboard, settings and sign-in pages had none).
 - Author pages: a white sub-bar under the header with tabs Courses, Reports, Stats (2px black underline on
   active; no "Author" label since Dec 15, 2026; the tabs scroll sideways on a narrow screen). Keep the back links.
-- Admin pages: from `lg` (1024px) a menu on the left, sticky under the header, in two groups with a line between them;
+- Admin pages: from `lg` (1024px) a menu on the left, inside the header's container, sticky under the header, in two
+  groups with a line between them;
   below `lg` the same pages as a row of tabs (decision 0084).
+  Authors and Reports carry a count of what waits.
 - No footer (removed Dec 15, 2026): Nothing links the legal pages. `SiteFooter` shows only the ad consent button.
 - Main: padding 24px top, 64px bottom; 16px between cards, 24px between columns.
 

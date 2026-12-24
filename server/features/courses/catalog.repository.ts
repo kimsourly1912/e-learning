@@ -66,6 +66,12 @@ export function listPublishedCourseRows(options: ListPublishedCoursesOptions) {
 
 export type PublishedCourseRow = Awaited<ReturnType<typeof listPublishedCourseRows>>[number];
 
+/** How many courses anyone may see, for the admin's Overview. */
+export async function countPublishedCourseRows(db: Db) {
+  const row = await db.select({ courses: sql<number>`count(*)` }).from(courses).where(publishedCourse).get();
+  return Number(row?.courses ?? 0);
+}
+
 /** Categories that hold at least one published course, in the author's order. */
 export function listCategoriesWithPublishedCourses(db: Db) {
   return db
