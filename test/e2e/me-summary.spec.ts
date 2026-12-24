@@ -40,7 +40,7 @@ test("me.summary: a visitor is signed out; a learner sees their progress, streak
   const rpc = rpcAs({ page: learner, origin: HOST });
   expect(await rpc.me.summary({ courseIds: [] })).toMatchObject({ signedIn: true, profile: null });
   const profile = await rpc.profile.get();
-  const [first] = course.lessonIds;
+  const [first, second] = course.lessonIds;
   await rpc.learn.openLesson({ courseId: course.courseId, lessonId: first! });
   await rpc.progress.completeDocument({ lessonId: first! });
 
@@ -48,7 +48,8 @@ test("me.summary: a visitor is signed out; a learner sees their progress, streak
   expect(summary).toMatchObject({
     signedIn: true,
     points: { currentStreak: 1 },
-    continueLearning: { courseId: course.courseId, lessonId: first, percentDone: 50 },
+    // Continue has moved past the finished reading.
+    continueLearning: { courseId: course.courseId, lessonId: second, percentDone: 50 },
     courses: [{ courseId: course.courseId, lessonCount: 2, completedCount: 1, percentDone: 50, examStatus: "locked" }],
   });
   if (!summary.signedIn) throw new Error("expected a signed-in summary");
@@ -88,11 +89,10 @@ test("me.summary: a visitor is signed out; a learner sees their progress, streak
 
   // The course page ticks the finished lesson once the summary answers, and only for the learner.
   const rowOf = (on: Page, lessonId: string) => on.getByRole("listitem").filter({ has: on.getByTestId(`outline-open-${lessonId}`) });
-  const second = course.lessonIds[1]!;
   await learner.goto(`${HOST}${courseHref(course.courseId)}`);
   await expect(rowOf(learner, first!)).toHaveAttribute("data-completed", "true");
   await expect(learner.getByRole("link", { name: "Open: Read 1. Done" })).toBeVisible();
-  await expect(rowOf(learner, second)).toHaveAttribute("data-completed", "false");
+  await expect(rowOf(learner, second!)).toHaveAttribute("data-completed", "false");
   await context.close();
 
   const visitorContext = await browser.newContext();
