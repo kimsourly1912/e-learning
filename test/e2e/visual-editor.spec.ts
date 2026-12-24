@@ -961,9 +961,12 @@ test("an author adds a row and a column to a table with the mouse and saves", as
 
   await table.hover();
   await table.getByRole("button", { name: "Add a row" }).click();
+  // The editor takes the focus back a frame after the press; a key typed before that is lost.
+  await expect(editorOf(page)).toBeFocused();
   await page.keyboard.type("new row");
   await table.hover();
   await table.getByRole("button", { name: "Add a column" }).click();
+  await expect(editorOf(page)).toBeFocused();
   await page.keyboard.type("C");
   await expect(table.getByTestId("column-grip")).toHaveCount(3);
   await expect(table.getByTestId("row-grip")).toHaveCount(3);
