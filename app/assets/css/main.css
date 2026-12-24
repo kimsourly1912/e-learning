@@ -19,8 +19,8 @@
   --tracking-label: 0.08em;
   /* The outline starts at top-20 and keeps a gap of 4 at the bottom. */
   --max-height-lesson-outline: calc(100dvh - --spacing(24));
-  /* A lesson page's side column: everything under the 56px header (h-14), where it sticks at top-14. */
-  --max-height-lesson-side: calc(100dvh - --spacing(14));
+  /* A lesson page's side column: everything under the header (h-14 and its 1px border), where it sticks at top-14.25. */
+  --max-height-lesson-side: calc(100dvh - --spacing(14.25));
 }
 
 /* text-accent: orange text (streak, points, "new" marks), set per mode below. */

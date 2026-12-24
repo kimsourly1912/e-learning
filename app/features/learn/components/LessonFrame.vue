@@ -259,7 +259,7 @@ const mainClass = computed(() => {
             :course-id="courseId"
             :current-lesson-id="lesson.id"
             hideable
-            class="sticky top-14 max-h-lesson-side overflow-y-auto py-6"
+            class="sticky top-14.25 max-h-lesson-side overflow-y-auto py-6"
             @hide="setListHidden(true)"
           />
         </div>
