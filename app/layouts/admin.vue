@@ -1,6 +1,18 @@
 <script setup lang="ts">
+import { useAdminOverview } from "~/features/admin";
+
 // The admin pages (M27): the header, their own menu (a column from lg, a row of tabs below it, decision 0084) and the
 // page. The pages ask the server, which decides who is an admin.
+
+// The menu's counts and the Overview: asked here, once on mount and once for each page change.
+const route = useRoute();
+const overview = useAdminOverview();
+onMounted(overview.load);
+watch(() => route.path, (path) => {
+  if (path.startsWith("/admin")) void overview.load();
+});
+// The next account to open the admin area in this tab starts with no numbers.
+onBeforeUnmount(overview.reset);
 </script>
 
 <template>

@@ -28,7 +28,7 @@ describe("route rules", () => {
   });
 
   it("sends the address in the admin's email to the requests, and leaves one request's page alone", () => {
-    expect(routeRules["/admin/applications"]).toEqual({ redirect: "/admin" });
+    expect(routeRules["/admin/applications"]).toEqual({ redirect: "/admin/authors?view=requests" });
     expect(routeRules["/admin/applications/**"]).toBeUndefined();
   });
 

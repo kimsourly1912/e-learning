@@ -210,7 +210,7 @@ export default defineNuxtConfig({
     // The nickname queue moved to the admin area (M27).
     "/author/reports": { redirect: "/admin/reports" },
     // The address the admin's email about a new request opens (M27). One request's page is /admin/applications/<id>.
-    "/admin/applications": { redirect: "/admin" },
+    "/admin/applications": { redirect: "/admin/authors?view=requests" },
     // The admin's pages and the author application (M27): the signed-in account's own, SPA, never in search results.
     "/admin/**": { ssr: false, headers: { "x-robots-tag": "noindex" } },
     "/become-an-author": { ssr: false, headers: { "x-robots-tag": "noindex" } },

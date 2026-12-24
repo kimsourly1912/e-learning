@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AdminUserView } from "#shared/contracts/admin";
+import AccountCourses from "./AccountCourses.vue";
 import ReasonDialog from "./ReasonDialog.vue";
 import { ADMIN_ONLY, APPLICATION_BADGES, adminActionErrorMessage } from "~/features/admin/utils/messages";
 import { USER_ACTIONS, userActions } from "~/features/admin/utils/account-actions";
@@ -141,22 +142,12 @@ onMounted(load);
               {{ user.authorRevokedReason }}
             </p>
           </div>
-          <div
-            v-if="user.courseCount > 0"
-            class="mt-4"
-          >
-            <NuxtLink
-              :to="{ path: '/admin/courses', query: { ownerId: user.id } }"
-              class="text-sm font-medium underline"
-              data-testid="their-courses"
-            >
-              Their courses
-            </NuxtLink>
-            <p class="mt-1 text-xs text-muted">
-              Drafts don't show there, so the list can be shorter than the count.
-            </p>
-          </div>
         </section>
+
+        <AccountCourses
+          v-if="user.courseCount > 0"
+          :user-id="user.id"
+        />
 
         <NuxtLink
           :to="{ path: '/admin/audit', query: { actorId: user.id } }"

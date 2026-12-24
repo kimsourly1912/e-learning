@@ -298,8 +298,11 @@ export const adminStatsViewSchema = v.object({
     revokedAuthors: v.number(),
     suspended: v.number(),
   }),
-  /** By the author's own status; `takenDown` ones are counted in their status too. */
-  courses: v.object({ draft: v.number(), published: v.number(), unpublished: v.number(), takenDown: v.number() }),
+  /**
+   * By the author's own status; `takenDown` ones are counted in their status too. `openToLearners` is what anyone can
+   * open: published, not taken down, and its owner an active author who isn't suspended.
+   */
+  courses: v.object({ draft: v.number(), published: v.number(), unpublished: v.number(), takenDown: v.number(), openToLearners: v.number() }),
   /** Accounts that started at least one course. */
   learners: v.number(),
   certificates: v.number(),

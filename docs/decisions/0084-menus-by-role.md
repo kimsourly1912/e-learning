@@ -16,6 +16,13 @@ the admin's work. The owner's account is admin and author, and stays one account
 - **The admin area's header has View site** in place of Courses and Leaderboard, and no learner item at all.
 - **The admin area has a left menu** from 1024px, and the row of tabs below it. One list feeds both
   (`app/utils/admin-pages.ts`).
+- **The menu, in order:** Overview (`/admin`), Authors (`/admin/authors`), Courses, Reports, Accounts (`/admin/users`),
+  then Categories, Certificates, Audit log.
+- **`/admin` is the Overview:** what waits for the admin, and the site in four numbers. Authors has the requests (the
+  tab `?view=requests`) and Make an author.
+- **Counts in the menu and the tabs:** waiting requests beside Authors, open course and nickname reports beside Reports,
+  none at 0. The layout reads them on mount and on each page change, so a decision shows on the next page; features
+  send each other no events.
 - **No jump on load** (0043, 0045): until the summary answers, the learner items are in the HTML with the class
   `not-admin`, and `main.css` hides them under `html.is-admin`.
 

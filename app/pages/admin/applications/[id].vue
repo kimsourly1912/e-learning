@@ -12,7 +12,7 @@ const id = computed(() => String(route.params.id));
   <UContainer class="max-w-2xl">
     <AuthorPageHeader
       title="Application"
-      :back="{ to: '/admin', label: 'Applications' }"
+      :back="{ to: '/admin/authors?view=requests', label: 'Authors' }"
     />
     <ApplicationReview
       :id="id"

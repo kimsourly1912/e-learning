@@ -228,7 +228,7 @@ test("the grant dialog shows the person before the admin makes them an author", 
   const email = `grant-person-${suffix}@example.com`;
   await seedLearner({ email, password: PASSWORD });
 
-  await admin.goto(`${HOST}/admin`);
+  await admin.goto(`${HOST}/admin/authors`);
   await admin.getByLabel("Email").fill(email);
   await admin.getByLabel("Public name").fill(`Granted ${suffix}`);
   await admin.getByRole("button", { name: "Make author" }).click();

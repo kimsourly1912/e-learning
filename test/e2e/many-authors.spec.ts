@@ -52,7 +52,7 @@ async function openRequest(options: OpenRequestOptions) {
   const { admin, publicName } = options;
   // The address the email about a new request opens: a redirect to the list.
   await admin.goto(`${HOST}/admin/applications`);
-  await admin.waitForURL((url) => url.pathname === "/admin");
+  await admin.waitForURL((url) => url.pathname === "/admin/authors");
   // Waiting requests come first, so a new one is on the first page.
   await admin.getByTestId("application-list").getByRole("link", { name: publicName }).click();
   await expect(admin.getByTestId("request-status")).toBeVisible();
@@ -121,7 +121,7 @@ test("one author can't open another's course, and a learner sees no admin data",
   await test.step("a learner on the admin pages sees the message and no data", async () => {
     const learner = await sessionFor({ browser, email: `many-learner-${suffix}@example.com` });
     await expect(rpcAs({ page: learner, origin: HOST }).admin.application.list({ page: 1 })).rejects.toMatchObject({ status: 403 });
-    for (const path of ["/admin", "/admin/categories"]) {
+    for (const path of ["/admin", "/admin/authors", "/admin/categories"]) {
       await learner.goto(`${HOST}${path}`);
       await expect(learner.getByTestId("admin-only")).toHaveText("This page is for admins only.");
     }

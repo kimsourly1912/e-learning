@@ -3,6 +3,7 @@ import { ORPCError } from "@orpc/client";
 import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AdminApplicationView, AdminAuthorLookupView } from "#shared/contracts/admin";
+import AdminAuthorsPage from "~/features/admin/components/AdminAuthorsPage.vue";
 import ApplicationList from "~/features/admin/components/ApplicationList.vue";
 import ApplicationReview from "~/features/admin/components/ApplicationReview.vue";
 import CategoryAdmin from "~/features/admin/components/CategoryAdmin.vue";
@@ -163,17 +164,32 @@ describe("ApplicationList", () => {
     expect(wrapper.get("[data-testid=application-list] a").attributes("href")).toBe(`/admin/applications/${request.id}`);
   });
 
+  it("keeps the tab in the address of its page links", async () => {
+    rpc.admin.application.list.mockResolvedValue({ ...list, page: 2, pageCount: 3 });
+    const wrapper = await mountSuspended(ApplicationList, { route: "/admin/authors?view=requests&page=2" });
+    await flushPromises();
+    expect(rpc.admin.application.list).toHaveBeenCalledWith({ page: 2 });
+    expect(wrapper.get("[data-testid=page-previous]").attributes("href")).toBe("/admin/authors?view=requests");
+    expect(wrapper.get("[data-testid=page-next]").attributes("href")).toBe("/admin/authors?view=requests&page=3");
+  });
+
   it("shows no data and no grant form to an account the server refuses", async () => {
     rpc.admin.application.list.mockRejectedValue(forbidden());
-    const wrapper = await mountList();
+    const wrapper = await mountRequests();
     expect(wrapper.find("[data-testid=admin-only]").exists()).toBe(true);
     expect(wrapper.find("form").exists()).toBe(false);
   });
 
   const person: AdminAuthorLookupView = { userId: "user-1", nickname: "Dara", emailVerified: true, authorStatus: "none", suspended: false, refusal: null };
 
+  async function mountRequests() {
+    const wrapper = await mountSuspended(AdminAuthorsPage, { route: "/admin/authors?view=requests" });
+    await flushPromises();
+    return wrapper;
+  }
+
   async function submitGrant() {
-    const wrapper = await mountList();
+    const wrapper = await mountRequests();
     const [email, publicName] = wrapper.findAll("form input");
     await email!.setValue("teacher@example.com");
     await publicName!.setValue("Teacher Dara");
@@ -195,6 +211,8 @@ describe("ApplicationList", () => {
     grantButton().click();
     await flushPromises();
     expect(rpc.admin.author.grant).toHaveBeenCalledWith({ email: "teacher@example.com", publicName: "Teacher Dara" });
+    // The open list reads again.
+    expect(rpc.admin.application.list).toHaveBeenCalledTimes(2);
   });
 
   it.each([
