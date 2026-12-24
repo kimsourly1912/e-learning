@@ -6,8 +6,8 @@ import { useRpc } from "~/utils/rpc";
 import { useAuthorDraft } from "~/utils/author-leave";
 import { useAuthorErrors } from "~/features/authoring/composables/useAuthorErrors";
 
-// The title of a new draft course; on success it opens the new course's page. Used in the author home's side column on a
-// wide screen and in its "New course" dialog on a narrow one.
+// The title of a new draft course; on success it opens the new course's page. Used in the author home's "New course"
+// dialog.
 
 const { autofocus = false } = defineProps<{ autofocus?: boolean }>();
 

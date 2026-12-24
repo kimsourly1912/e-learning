@@ -104,7 +104,7 @@ test("the author sees the stats page; a learner and a visitor are refused", asyn
   await rpcAs({ page: learner, origin: HOST }).progress.completeDocument({ lessonId: course.lessonIds[0]! });
 
   await goto("/author", { waitUntil: "hydration" });
-  await page.getByTestId("author-stats-link").click();
+  await page.getByTestId("author-tab-stats").click();
   await page.waitForURL((url) => url.pathname === "/author/stats");
   const row = page.getByTestId("stats-row").filter({ hasText: `Exam course ${suffix}` });
   await expect(row).toBeVisible();

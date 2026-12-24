@@ -27,6 +27,7 @@ test("an author builds a draft course and a stale tab gets a clear conflict", as
   await page.getByTestId("author-tab-courses").click();
   await page.waitForURL("**/author");
 
+  await page.getByRole("button", { name: "New course", exact: true }).click();
   await page.getByLabel("New course title").fill(`Course ${suffix}`);
   await page.getByRole("button", { name: "Create draft" }).click();
   await page.waitForURL(/\/author\/courses\/[^/]+$/);

@@ -21,6 +21,7 @@ test("an author writes questions, publishes a course and unpublishes it", async 
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.waitForURL("**/author");
 
+  await page.getByRole("button", { name: "New course", exact: true }).click();
   await page.getByLabel("New course title").fill(`Published ${suffix}`);
   await page.getByRole("button", { name: "Create draft" }).click();
   await page.waitForURL(/\/author\/courses\/[^/]+$/);

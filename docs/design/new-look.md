@@ -108,8 +108,8 @@ Notes from part 6:
   `data-testid` values, and `UTable` would change that markup.
 - Avatar picker: round avatars with no frame; the chosen one has a round ring (changed Dec 15, 2026).
 - Second pass (Dec 15, 2026): every author page starts with `AuthorPageHeader` (back link, title, badges, help line,
-  actions) and loads with skeletons shaped like each page (`LoadingSkeleton`). Author home is two columns: courses (whole row is the link, cover
-  thumbnail) and categories; aside with New course, links to stats and reports, and the certificate name fix. Below `lg` it is one column: a header "New course" button opens the form in a dialog, and the stats and reports links hide (the sub-bar has them). Course
+  actions) and loads with skeletons shaped like each page (`LoadingSkeleton`). Author home is one column at every size: the courses (whole row is the link, cover
+  thumbnail, one status, no address), with a header "New course" button that opens the form in a dialog. Course
   editor: Details card with Discard and Save in the first box of the aside, on every tab (below `lg`: at the right of the Details and Final exam
   headings); both stay in view while scrolling, exam pool bar, publishing checklist with icons, a
   red-bordered "Danger zone" for deleting a draft. Lesson editor: Basics, Content and PDF cards. Below `sm` the
