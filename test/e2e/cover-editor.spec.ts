@@ -82,6 +82,7 @@ test("an author crops a cover, also in the settings dialog on a narrow screen", 
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.waitForURL("**/author");
+  await page.getByRole("button", { name: "New course", exact: true }).click();
   await page.getByLabel("New course title").fill(`Cover ${suffix}`);
   await page.getByRole("button", { name: "Create draft" }).click();
   await page.waitForURL(/\/author\/courses\/[^/]+$/);

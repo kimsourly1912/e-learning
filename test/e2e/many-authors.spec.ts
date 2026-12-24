@@ -88,6 +88,7 @@ test("a learner applies, the admin approves one and rejects another, and the new
     await accepted.goto(`${HOST}/become-an-author`);
     await expect(accepted.getByTestId("apply-author")).toBeVisible();
     await accepted.goto(`${HOST}/author`);
+    await accepted.getByRole("button", { name: "New course", exact: true }).click();
     await accepted.getByLabel("New course title").fill(`First course ${suffix}`);
     await accepted.getByRole("button", { name: "Create draft" }).click();
     await accepted.waitForURL(/\/author\/courses\/[^/]+$/);

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { courseHref } from "#shared/utils/lesson-pages";
 import type { CourseSummaryView } from "#shared/contracts/course";
 import ImportCourseDialog from "./ImportCourseDialog.vue";
 import NewCourseForm from "./NewCourseForm.vue";
@@ -7,15 +6,14 @@ import { useAuthorErrors } from "~/features/authoring/composables/useAuthorError
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 import { useConfirmDiscard } from "~/utils/author-leave";
 
-// The author area's home: the author's own courses. Wide screen: courses on the left; the new-course form and a link
-// to stats on the right. Narrow screen: one column led by the courses; "New course"
-// opens the form in a dialog from the header, and the stats link gives way to the sub-bar's tabs.
-// The server allows only authors; this page only explains its answer.
+// The author area's home: the author's own courses in one column, one status each. "New course" in the header opens
+// the form in a dialog. The server allows only authors; this page only explains its answer.
 
 const { report, messageFor } = useAuthorErrors();
 const courses = ref<CourseSummaryView[]>([]);
 const loading = ref(true);
 const blocked = ref<string | null>(null);
+const failure = ref<string | null>(null);
 const newCourseOpen = ref(false);
 const importOpen = ref(false);
 const newCourseForm = useTemplateRef("newCourseForm");
@@ -28,17 +26,24 @@ async function updateNewCourseOpen(open: boolean) {
 
 const countLine = computed(() => {
   const total = courses.value.length;
-  const published = courses.value.filter((course) => course.status === "published").length;
+  // Only what learners can open counts: a taken-down course is still "published" underneath.
+  const published = courses.value.filter((course) => course.status === "published" && !course.takenDown).length;
   return `${total} ${total === 1 ? "course" : "courses"} · ${published} published`;
 });
 
 async function load() {
   loading.value = true;
+  failure.value = null;
   try {
     courses.value = await useRpc().course.list();
   } catch (error) {
-    if (rpcErrorCode(error) === "FORBIDDEN") blocked.value = messageFor(error);
-    else await report(error);
+    const code = rpcErrorCode(error);
+    if (code === "FORBIDDEN") blocked.value = messageFor(error);
+    else {
+      // Said in place of the list, so no toast repeats it. report() still sends a signed-out author to sign in.
+      failure.value = messageFor(error);
+      if (code === "UNAUTHENTICATED") await report(error);
+    }
   } finally {
     loading.value = false;
   }
@@ -68,7 +73,6 @@ onMounted(load);
         </UButton>
         <UButton
           icon="i-lucide-plus"
-          class="lg:hidden"
           @click="newCourseOpen = true"
         >
           New course
@@ -79,26 +83,14 @@ onMounted(load);
     <LoadingSkeleton
       v-if="loading"
       label="Loading your courses"
-      class="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]"
       data-testid="author-loading"
     >
-      <div class="space-y-6">
-        <div>
-          <USkeleton class="mb-3 h-5 w-24 motion-reduce:animate-none" />
-          <SkeletonRows
-            :rows="3"
-            thumb
-            badge
-          />
-        </div>
-      </div>
-      <div class="space-y-4 max-lg:hidden">
-        <SkeletonPanel
-          :fields="2"
-          description
-        />
-        <SkeletonRows :rows="2" />
-      </div>
+      <USkeleton class="mb-3 h-5 w-24 motion-reduce:animate-none" />
+      <SkeletonRows
+        :rows="3"
+        thumb
+        badge
+      />
     </LoadingSkeleton>
 
     <UAlert
@@ -108,157 +100,115 @@ onMounted(load);
       :title="blocked"
     />
 
-    <div
+    <!-- A list that didn't load is unknown, not empty. -->
+    <UAlert
+      v-else-if="failure"
+      role="alert"
+      color="error"
+      variant="subtle"
+      :title="failure"
+      :actions="[{ label: 'Try again', color: 'neutral', variant: 'outline', onClick: load }]"
+      data-testid="author-load-error"
+    />
+
+    <section
       v-else
-      class="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]"
+      aria-labelledby="courses-heading"
     >
-      <div class="min-w-0 space-y-6">
-        <section aria-labelledby="courses-heading">
-          <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-            <h2
-              id="courses-heading"
-              class="text-base font-semibold"
-            >
-              Courses
-            </h2>
-            <p
-              v-if="courses.length > 0"
-              class="text-xs text-muted tabular-nums"
-            >
-              {{ countLine }}
-            </p>
-          </div>
-          <div
-            v-if="courses.length === 0"
-            class="flex flex-col items-center gap-2 border border-dashed border-default bg-default px-6 py-10 text-center"
-          >
-            <UIcon
-              name="i-lucide-book-open"
-              class="size-8 text-muted"
-            />
-            <p class="font-medium">
-              No courses yet.
-            </p>
-            <p class="max-w-sm text-sm text-muted">
-              Start one with "New course". It begins as a draft only you can see.
-            </p>
-            <UButton
-              icon="i-lucide-plus"
-              class="mt-2 lg:hidden"
-              @click="newCourseOpen = true"
-            >
-              New course
-            </UButton>
-          </div>
-          <ul
-            v-else
-            class="divide-y divide-default border border-default bg-default"
-          >
-            <li
-              v-for="course in courses"
-              :key="course.id"
-              class="relative flex items-center gap-3 p-3 hover:bg-muted sm:gap-4 sm:p-4"
-            >
-              <CoverImage
-                :src="course.coverUrl"
-                class="aspect-video w-20 shrink-0 max-sm:hidden"
-                :class="course.coverUrl ? 'border border-default' : ''"
-              >
-                <template #fallback>
-                  <div class="flex size-full items-center justify-center border border-dashed border-default text-muted">
-                    <UIcon
-                      name="i-lucide-image"
-                      class="size-5"
-                    />
-                  </div>
-                </template>
-              </CoverImage>
-              <!-- On a narrow screen the badges go under the title. -->
-              <div class="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
-                <div class="min-w-0 sm:flex-1">
-                  <!-- The link's after: box covers the row, so the whole row opens the course. -->
-                  <NuxtLink
-                    :to="`/author/courses/${course.id}`"
-                    class="font-medium break-words after:absolute after:inset-0 hover:underline"
-                  >
-                    {{ course.title }}
-                  </NuxtLink>
-                  <p class="truncate text-xs text-muted sm:text-sm">
-                    {{ courseHref(course.id) }}
-                  </p>
-                </div>
-                <div class="flex shrink-0 flex-wrap items-center gap-2">
-                  <UBadge
-                    v-if="course.hasUpdate"
-                    variant="subtle"
-                    color="info"
-                    data-testid="course-has-update"
-                  >
-                    Update in progress
-                  </UBadge>
-                  <UBadge
-                    v-if="course.takenDown"
-                    color="error"
-                    variant="subtle"
-                    data-testid="course-taken-down"
-                  >
-                    Taken down
-                  </UBadge>
-                  <CourseStatusBadge :status="course.status" />
-                </div>
-              </div>
-              <UIcon
-                name="i-lucide-chevron-right"
-                class="size-4 shrink-0 text-muted"
-              />
-            </li>
-          </ul>
-        </section>
+      <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+        <h2
+          id="courses-heading"
+          class="text-base font-semibold"
+        >
+          Courses
+        </h2>
+        <p
+          v-if="courses.length > 0"
+          class="text-xs text-muted tabular-nums"
+        >
+          {{ countLine }}
+        </p>
       </div>
-
-      <aside class="min-w-0 space-y-4">
-        <section
-          class="border border-default bg-default p-5 max-lg:hidden"
-          aria-labelledby="new-course-heading"
+      <div
+        v-if="courses.length === 0"
+        class="flex flex-col items-center gap-2 border border-dashed border-default bg-default px-6 py-10 text-center"
+      >
+        <UIcon
+          name="i-lucide-book-open"
+          class="size-8 text-muted"
+        />
+        <p class="font-medium">
+          No courses yet.
+        </p>
+        <p class="max-w-sm text-sm text-muted">
+          Start one with "New course". It begins as a draft only you can see.
+        </p>
+      </div>
+      <ul
+        v-else
+        class="divide-y divide-default border border-default bg-default"
+      >
+        <li
+          v-for="course in courses"
+          :key="course.id"
+          class="relative flex items-center gap-3 p-3 hover:bg-muted sm:gap-4 sm:p-4"
         >
-          <h2
-            id="new-course-heading"
-            class="text-base font-semibold"
+          <CoverImage
+            :src="course.coverUrl"
+            class="aspect-video w-20 shrink-0 max-sm:hidden"
+            :class="course.coverUrl ? 'border border-default' : ''"
           >
-            New course
-          </h2>
-          <p class="mt-1 text-sm text-muted">
-            It starts as a draft only you can see.
-          </p>
-          <NewCourseForm class="mt-4" />
-        </section>
-
-        <!-- On a narrow screen the sub-bar's tabs reach these pages, so the links hide. -->
-        <nav
-          class="divide-y divide-default border border-default bg-default max-lg:hidden"
-          aria-label="More author pages"
-        >
-          <NuxtLink
-            to="/author/stats"
-            class="flex items-start gap-3 p-4 hover:bg-muted"
-            data-testid="author-stats-link"
-          >
-            <UIcon
-              name="i-lucide-chart-column"
-              class="mt-0.5 size-5 shrink-0 text-muted"
-            />
-            <span class="min-w-0 flex-1">
-              <span class="block font-medium">See stats</span>
-              <span class="block text-sm text-muted">Learners, lesson completions and exam pass rate for each course.</span>
-            </span>
-            <UIcon
-              name="i-lucide-chevron-right"
-              class="mt-0.5 size-4 shrink-0 text-muted"
-            />
-          </NuxtLink>
-        </nav>
-      </aside>
-    </div>
+            <template #fallback>
+              <div class="flex size-full items-center justify-center border border-dashed border-default text-muted">
+                <UIcon
+                  name="i-lucide-image"
+                  class="size-5"
+                />
+              </div>
+            </template>
+          </CoverImage>
+          <!-- On a narrow screen the badges go under the title. -->
+          <div class="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+            <div class="min-w-0 sm:flex-1">
+              <!-- The link's after: box covers the row, so the whole row opens the course. -->
+              <NuxtLink
+                :to="`/author/courses/${course.id}`"
+                class="font-medium break-words after:absolute after:inset-0 hover:underline"
+              >
+                {{ course.title }}
+              </NuxtLink>
+            </div>
+            <div class="flex shrink-0 flex-wrap items-center gap-2">
+              <UBadge
+                v-if="course.hasUpdate"
+                variant="subtle"
+                color="info"
+                data-testid="course-has-update"
+              >
+                Update in progress
+              </UBadge>
+              <!-- One status: a taken-down course is closed to learners whatever it was before. -->
+              <UBadge
+                v-if="course.takenDown"
+                color="error"
+                variant="subtle"
+                data-testid="course-taken-down"
+              >
+                Taken down
+              </UBadge>
+              <CourseStatusBadge
+                v-else
+                :status="course.status"
+              />
+            </div>
+          </div>
+          <UIcon
+            name="i-lucide-chevron-right"
+            class="size-4 shrink-0 text-muted"
+          />
+        </li>
+      </ul>
+    </section>
 
     <ImportCourseDialog v-model:open="importOpen" />
 
