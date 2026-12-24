@@ -2,19 +2,17 @@ import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { ORPCError } from "@orpc/client";
 import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AdminAuditEvent, AdminCourseReportGroup, AdminStatsView } from "#shared/contracts/admin";
+import type { AdminAuditEvent, AdminCourseReportGroup } from "#shared/contracts/admin";
 import AdminAuditPage from "~/features/admin/components/AdminAuditPage.vue";
-import AdminStats from "~/features/admin/components/AdminStats.vue";
 import CourseReports from "~/features/admin/components/CourseReports.vue";
 
-// M28 (decision 0078): the reported courses, the audit log and the site's counts.
+// M28 (decision 0078): the reported courses and the audit log.
 
 const rpc = vi.hoisted(() => ({
   admin: {
     courseReport: { list: vi.fn(), dismiss: vi.fn() },
     course: { takeDown: vi.fn() },
     audit: { list: vi.fn() },
-    stats: { overview: vi.fn() },
   },
 }));
 vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));
@@ -185,34 +183,5 @@ describe("AdminAuditPage", () => {
     const wrapper = await open("?from=2026-12-05&to=2026-12-01");
     expect(wrapper.text()).toContain("The first day is after the last day.");
     expect(rpc.admin.audit.list).not.toHaveBeenCalled();
-  });
-});
-
-describe("AdminStats", () => {
-  const stats: AdminStatsView = {
-    accounts: { total: 12, verified: 10, admins: 1, activeAuthors: 3, revokedAuthors: 0, suspended: 2 },
-    courses: { draft: 4, published: 5, unpublished: 1, takenDown: 1 },
-    learners: 7,
-    certificates: 6,
-    pendingApplications: 2,
-    openNicknameReports: 1,
-    openCourseReports: 3,
-  };
-
-  it("shows the counts, linking each to its list where there is one", async () => {
-    rpc.admin.stats.overview.mockResolvedValue(stats);
-    const wrapper = await mountSuspended(AdminStats);
-    await flushPromises();
-    expect(wrapper.get("[data-testid='stat-Suspended'] a").attributes("href")).toBe("/admin/users?filter=suspended");
-    expect(wrapper.get("[data-testid='stat-Course reports'] a").attributes("href")).toBe("/admin/reports");
-    expect(wrapper.get("[data-testid='stat-Learners']").text()).toContain("7");
-    expect(wrapper.find("[data-testid='stat-Learners'] a").exists()).toBe(false);
-  });
-
-  it("shows nothing to an account the server refuses", async () => {
-    rpc.admin.stats.overview.mockRejectedValue(failure("FORBIDDEN", 403));
-    const wrapper = await mountSuspended(AdminStats);
-    await flushPromises();
-    expect(wrapper.text()).toBe("");
   });
 });

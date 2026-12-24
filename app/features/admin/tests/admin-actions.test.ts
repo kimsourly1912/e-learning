@@ -189,6 +189,34 @@ describe("AdminUserPage", () => {
   });
 });
 
+describe("the courses on an account's page", () => {
+  it("lists them with status and learners, and links each and all of them", async () => {
+    rpc.admin.course.list.mockResolvedValue(courseList([down]));
+    const wrapper = await openAccount();
+    expect(rpc.admin.course.list).toHaveBeenCalledWith({ page: 1, search: "", ownerId: "user-1" });
+    const row = wrapper.get("[data-testid=account-course]");
+    for (const text of ["SQL basics", "published", "Taken down", "3 learners"]) expect(row.text()).toContain(text);
+    expect(row.get("a").attributes("href")).toBe(`/admin/courses?courseId=${course.id}`);
+    expect(wrapper.get("[data-testid=their-courses]").attributes("href")).toBe("/admin/courses?ownerId=user-1");
+    expect(wrapper.get("[data-testid=account-courses]").text()).toContain("Drafts don't show here");
+  });
+
+  it("is left out for an account with no courses, without asking", async () => {
+    rpc.admin.user.get.mockResolvedValue({ ...account, courseCount: 0 });
+    const wrapper = await openAccount();
+    expect(wrapper.find("[data-testid=account-courses]").exists()).toBe(false);
+    expect(rpc.admin.course.list).not.toHaveBeenCalled();
+  });
+
+  it("keeps the rest of the page when it fails", async () => {
+    rpc.admin.course.list.mockRejectedValue(failure("INTERNAL_SERVER_ERROR", 500));
+    const wrapper = await openAccount();
+    expect(wrapper.get("[data-testid=account-courses]").text()).toContain("Something went wrong.");
+    expect(wrapper.find("[data-testid=action-suspend]").exists()).toBe(true);
+    expect(wrapper.find("[data-testid=their-activity]").exists()).toBe(true);
+  });
+});
+
 describe("AdminCoursesPage", () => {
   it("asks for what the address says, and links the owner", async () => {
     const wrapper = await openCourses("?q=sql&status=unpublished&takenDown=no&ownerId=user-1&page=2");

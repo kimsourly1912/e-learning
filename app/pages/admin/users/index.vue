@@ -2,15 +2,15 @@
 import AdminUsersPage from "~/features/admin/components/AdminUsersPage.vue";
 
 definePageMeta({ layout: "admin", middleware: "signed-in" });
-useSeoMeta({ title: "Users · Admin · E-learning", robots: "noindex" });
+useSeoMeta({ title: "Accounts · Admin · E-learning", robots: "noindex" });
 </script>
 
 <template>
-  <UContainer class="max-w-6xl">
+  <div>
     <AuthorPageHeader
-      title="Users"
+      title="Accounts"
       description="Every account, newest first."
     />
     <AdminUsersPage />
-  </UContainer>
+  </div>
 </template>

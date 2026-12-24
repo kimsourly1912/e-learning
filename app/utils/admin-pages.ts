@@ -8,14 +8,17 @@ export interface AdminPage {
   id: string;
   /** Addresses under this one that are still this page, such as one user's. */
   under?: string;
+  /** Which count of waiting work shows beside it (useAdminOverview). */
+  waits?: "authors" | "reports";
 }
 
 export const ADMIN_PAGE_GROUPS: AdminPage[][] = [
   [
-    { label: "Applications", to: "/admin", id: "applications", under: "/admin/applications/" },
-    { label: "Users", to: "/admin/users", id: "users", under: "/admin/users/" },
+    { label: "Overview", to: "/admin", id: "overview" },
+    { label: "Authors", to: "/admin/authors", id: "authors", under: "/admin/applications/", waits: "authors" },
     { label: "Courses", to: "/admin/courses", id: "courses" },
-    { label: "Reports", to: "/admin/reports", id: "reports" },
+    { label: "Reports", to: "/admin/reports", id: "reports", waits: "reports" },
+    { label: "Accounts", to: "/admin/users", id: "accounts", under: "/admin/users/" },
   ],
   [
     { label: "Categories", to: "/admin/categories", id: "categories" },

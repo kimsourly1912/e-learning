@@ -24,7 +24,7 @@ it("counts nothing on an empty site", async () => {
     status: 200,
     body: {
       accounts: { total: 0, verified: 0, admins: 0, activeAuthors: 0, revokedAuthors: 0, suspended: 0 },
-      courses: { draft: 0, published: 0, unpublished: 0, takenDown: 0 },
+      courses: { draft: 0, published: 0, unpublished: 0, takenDown: 0, openToLearners: 0 },
       learners: 0, certificates: 0, pendingApplications: 0, openNicknameReports: 0, openCourseReports: 0,
     },
   });
@@ -58,10 +58,23 @@ it("counts accounts, courses, learners, requests and open reports", async () => 
 
   expect((await overview(db)).body).toEqual({
     accounts: { total: 5, verified: 4, admins: 1, activeAuthors: 1, revokedAuthors: 1, suspended: 1 },
-    courses: { draft: 1, published: 3, unpublished: 1, takenDown: 1 },
+    // Open to learners leaves out the draft, the unpublished one and the one taken down.
+    courses: { draft: 1, published: 3, unpublished: 1, takenDown: 1, openToLearners: 2 },
     learners: 1, certificates: 0, pendingApplications: 1, openNicknameReports: 1, openCourseReports: 2,
   });
 
   expect((await overview(db, { kind: "visitor" })).status).toBe(401);
   for (const actor of [learner, { kind: "user", userId: "author-1", emailVerified: true, isAdmin: false, isAuthor: true } as Actor]) expect((await overview(db, actor)).status).toBe(403);
+});
+
+it.each([
+  ["revoked", { authorStatus: "revoked" }],
+  ["suspended", { suspendedAt: new Date(5), suspendedBy: "admin-1" }],
+] as const)("doesn't count a published course as open to learners when its author is %s", async (_name, change) => {
+  const { db } = await createAuthorTestDb();
+  await insertTestUser({ db, id: "admin-1", emailVerified: true });
+  await buildLearnerCourse({ db, key: "one" });
+  expect((await overview(db)).body).toMatchObject({ courses: { published: 1, openToLearners: 1 } });
+  await db.update(user).set(change).where(eq(user.id, "author-1"));
+  expect((await overview(db)).body).toMatchObject({ courses: { published: 1, openToLearners: 0 } });
 });

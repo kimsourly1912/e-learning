@@ -8,6 +8,7 @@ import { isForeignKeyViolation } from "#server/utils/db-errors";
 import type { FileStore } from "#server/utils/file-store";
 import { newId } from "#server/utils/ids";
 import { countCourseRowsByOwner, countCourseRowsByStatus, listAdminCourseRowsByIds } from "./admin-courses.repository";
+import { countPublishedCourseRows } from "./catalog.repository";
 import { LIVE_CONTENT } from "./content-target";
 import { editTargetOf, readTargetOf, runContentBatch } from "./content-target.service";
 import type { CourseTarget } from "./content-target.service";
@@ -73,9 +74,9 @@ export async function getAdminCourses(options: { db: Db; ids: string[] }) {
   return new Map(rows.map((row) => [row.id, row]));
 }
 
-/** The whole site's courses by status, for the admin's stats (M28). */
+/** The whole site's courses by status, and how many learners can open, for the admin's stats (M28). */
 export async function countCoursesByStatus(db: Db) {
-  const counts = { draft: 0, published: 0, unpublished: 0, takenDown: 0 };
+  const counts = { draft: 0, published: 0, unpublished: 0, takenDown: 0, openToLearners: await countPublishedCourseRows(db) };
   for (const row of await countCourseRowsByStatus(db)) {
     counts[row.status] = Number(row.courses);
     counts.takenDown += Number(row.takenDown);

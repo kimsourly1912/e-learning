@@ -96,9 +96,9 @@ describe("pages", () => {
     // admin's email, /admin/applications.
     const redirects = new Set(["/author/reports", "/admin/applications"]);
     const guarded = useRouter().getRoutes().filter((route) => /^\/(author|admin)\b/.test(route.path) && !redirects.has(route.path));
-    expect(guarded.length).toBeGreaterThanOrEqual(12);
+    expect(guarded.length).toBeGreaterThanOrEqual(13);
     for (const route of guarded) expect(route.meta.middleware, route.path).toBe("signed-in");
-    for (const path of ["/settings", "/my-learning", "/learn/a/exam", "/become-an-author", "/approve"]) expect(middlewareOf(path), path).toBe("signed-in");
+    for (const path of ["/admin", "/admin/authors", "/settings", "/my-learning", "/learn/a/exam", "/become-an-author", "/approve"]) expect(middlewareOf(path), path).toBe("signed-in");
     for (const path of ["/sign-in", "/sign-up", "/reset-password", "/verify-email"]) expect(middlewareOf(path), path).toBe("guest");
     for (const path of ["/", "/courses", "/leaderboard", "/learn/a/b"]) expect(middlewareOf(path), path).toBeUndefined();
   });
