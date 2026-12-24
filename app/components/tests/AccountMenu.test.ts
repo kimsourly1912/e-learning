@@ -74,7 +74,7 @@ describe("AccountMenu", () => {
   it("loads Become an author as a full page, for its own CSP", async () => {
     answer({ status: "ready", summary: { ...base, applicationsOpen: true } });
     const wrapper = await open();
-    const all = wrapper.getComponent(UDropdownMenu).props("items") as { label: string; to?: string; external?: boolean }[][];
+    const { items: all } = wrapper.getComponent(UDropdownMenu).props() as { items: { label: string; to?: string; external?: boolean }[][] };
     expect(all.flat().find((item) => item.label === "Become an author")).toMatchObject({ to: "/become-an-author", external: true });
   });
 
