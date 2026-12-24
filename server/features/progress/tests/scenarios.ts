@@ -437,12 +437,12 @@ export function defineProgressTests(getDb: () => Db) {
     expect(view.finished).toEqual([]);
     expect(view.inProgress).toMatchObject([
       { id: second.courseId, unpublished: true, lessonCount: 3, completedCount: 0, percentDone: 0, continueLessonId: second.videoId },
-      { id: course.courseId, unpublished: false, lessonCount: 3, completedCount: 1, percentDone: 33, continueLessonId: course.documentId },
+      { id: course.courseId, unpublished: false, lessonCount: 3, completedCount: 1, percentDone: 33, continueLessonId: course.quizId },
     ]);
     // "Continue" links where the lesson is served: a video in the player, a reading of a published course on its
     // public page (no redirect hop).
     expect(view.inProgress[0]!.continueHref).toBe(playerLessonPath({ courseId: second.courseId, lessonId: second.videoId }));
-    expect(view.inProgress[1]!.continueHref).toBe(publicLessonPath({ courseId: course.courseId, lessonId: course.documentId }));
+    expect(view.inProgress[1]!.continueHref).toBe(publicLessonPath({ courseId: course.courseId, lessonId: course.quizId }));
 
     // The last lesson removed: "continue" goes to the first lesson not done yet.
     await removeLessonAsAuthor({ db, lessonId: second.videoId });

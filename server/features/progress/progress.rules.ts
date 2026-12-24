@@ -107,12 +107,15 @@ export interface ContinueLessonOptions {
 }
 
 /**
- * Where "Continue" goes: the last opened lesson while it is still visible, else the first lesson not done yet, else
- * the first lesson (data-model "Delete and lifecycle rules": a removed last lesson opens the next live one).
- * Null when the course has no visible lessons.
+ * Where "Continue" goes: the last opened lesson if it is visible and not done, else the next one not done after it in
+ * outline order, else the first not done in the course (a skipped lesson, or a removed last one). With every lesson
+ * done: the last opened one if visible, else the first. Null when the course has no visible lessons.
  */
 export function continueLessonId(options: ContinueLessonOptions) {
   const { lessonIds, completedIds, lastLessonId } = options;
-  if (lastLessonId !== null && lessonIds.includes(lastLessonId)) return lastLessonId;
-  return lessonIds.find((id) => !completedIds.has(id)) ?? lessonIds[0] ?? null;
+  const notDone = (id: string) => !completedIds.has(id);
+  const lastIndex = lastLessonId === null ? -1 : lessonIds.indexOf(lastLessonId);
+  // From the last opened lesson on, itself included.
+  const ahead = lastIndex === -1 ? undefined : lessonIds.slice(lastIndex).find(notDone);
+  return ahead ?? lessonIds.find(notDone) ?? lessonIds[lastIndex] ?? lessonIds[0] ?? null;
 }

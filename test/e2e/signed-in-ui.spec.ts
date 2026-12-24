@@ -65,7 +65,8 @@ test("signed-in extras: header chip and avatar, card bar, Continue on home, asid
   const summary = await rpc.me.summary({ courseIds: [course.courseId] });
   if (!summary.signedIn) throw new Error("expected a signed-in summary");
   const resumeId = summary.courses[0]!.continueLessonId;
-  expect(resumeId).toBeTruthy();
+  // The first lesson, opened last, is done: the next one.
+  expect(resumeId).toBe(second);
   const resumePath = publicLessonPath({ courseId: course.courseId, lessonId: resumeId! });
   await learner.goto(`${HOST}/`);
   await expect(learner.getByTestId("continue-learning-title")).toHaveText(title);
@@ -82,6 +83,8 @@ test("signed-in extras: header chip and avatar, card bar, Continue on home, asid
   await expect(learner.getByTestId("course-progress-exam")).toHaveText("Locked");
   await expect(learner.getByTestId("start-learning")).toHaveText("Continue learning");
   await expect(learner.getByTestId("start-learning")).toHaveAttribute("href", resumePath);
+  await learner.getByTestId("start-learning").click();
+  await learner.waitForURL(`${HOST}${resumePath}`);
 
   await rpc.learn.openLesson({ courseId: course.courseId, lessonId: second! });
   await rpc.progress.completeDocument({ lessonId: second! });

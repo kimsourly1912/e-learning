@@ -134,7 +134,8 @@ Built in group 2 (part A server call `me.summary`, part B the UI, all from that 
 - Signed-in home: "Continue learning" fills the hero's illustration panel when there is a lesson to resume.
   A learner with a streak and no course to resume sees the streak over the illustration.
 - Progress panel in the course aside: "N of M lessons done", bar, the final exam's state; the start button reads
-  "Continue learning" and goes to `continueLessonId` once the course is started.
+  "Continue learning" and goes to `continueLessonId` once the course is started: the last opened lesson, or once that
+  is done, the next one not done (`progress.rules.ts`).
 - New texts: "Continue learning" (home card label, aside button), "N% done", "Streak: N day(s)", "N of M lessons done",
   "Final exam" with Locked / Ready / Waiting / In progress / Passed, header "N pts", aria-labels "Streak: N days",
   "Course progress", "Lessons done".
