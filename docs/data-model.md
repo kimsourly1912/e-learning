@@ -418,7 +418,7 @@ Built in M8 (migration `0007_progress`). Made when a signed-in learner opens any
 | `user_id` | `TEXT NOT NULL` | Foreign key to `user.id`, **on delete cascade**. |
 | `course_id` | `TEXT NOT NULL` | Foreign key to `courses.id`, **on delete restrict**. |
 | `started_at` | `INTEGER NOT NULL` |  |
-| `last_lesson_id` | `TEXT` | For "continue where you left off". Foreign key to `lessons.id`, **on delete set null**. |
+| `last_lesson_id` | `TEXT` | The last opened lesson; "Continue" starts from it (`continueLessonId`). Foreign key to `lessons.id`, **on delete set null**. |
 | `last_activity_at` | `INTEGER NOT NULL` | Sorts My learning. |
 | `completed_at` | `INTEGER` | Set in the same batch as the passed exam and the certificate. |
 
@@ -801,7 +801,7 @@ Two rules cover almost every relation: a deleted user takes all their rows with 
 | `categories` → `course_updates` | restrict | An update always has a category | 409 `CATEGORY_IN_USE` | As for courses |
 | `courses` → `course_progress`, `exam_tries`, `certificates` | restrict | Learner history and certificates must survive | 409 `COURSE_HAS_LEARNERS` | Offers Unpublish instead |
 | `lessons` → `lesson_progress`, `quiz_attempts` | restrict | Forces a soft remove once learners exist | The service sets `removed_at` instead and returns 200 | "Lesson removed. Learners keep the points they earned." |
-| `lessons` → `course_progress.last_lesson_id` | set null | Only a pointer | n/a | "Continue" opens the next live lesson |
+| `lessons` → `course_progress.last_lesson_id` | set null | Only a pointer | n/a | "Continue" opens the first lesson not done, else the first |
 | `sections` → `exam_try_questions.section_id` | restrict | Old tries keep their section scores | Soft remove, as for lessons | Removing a section also removes its lessons, in one batch |
 | `questions` → `exam_try_questions` | restrict | Old tries keep their questions | Soft remove | Removed questions leave the pool; open tries keep their copy |
 | `exam_tries` → `exam_try_questions`, `certificates` | cascade | Only reached through a user delete | n/a | n/a |

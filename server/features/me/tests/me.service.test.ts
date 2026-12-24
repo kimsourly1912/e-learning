@@ -104,8 +104,8 @@ describe("getMeSummary", () => {
       href: mine.continueHref,
       percentDone: 33,
     });
-    // The reading's public page, not its old player address (one hop fewer).
-    expect(view.continueLearning!.href).toBe(publicLessonPath({ courseId: course.courseId, lessonId: course.documentId }));
+    // The quiz after the finished reading, at its public page, not its old player address (one hop fewer).
+    expect(view.continueLearning!.href).toBe(publicLessonPath({ courseId: course.courseId, lessonId: course.quizId }));
     expect(view.points).toEqual({ totalPoints: myLearning.points!.totalPoints, currentStreak: myLearning.points!.currentStreak });
     expect(view.points!.totalPoints).toBeGreaterThan(0);
     expect(view.points!.currentStreak).toBe(1);

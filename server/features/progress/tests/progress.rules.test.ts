@@ -93,7 +93,7 @@ describe("playerAccess", () => {
   });
 });
 
-describe("percentDone and continueLessonId", () => {
+describe("percentDone", () => {
   it("rounds down, reaches 100 only when all are done, and is 0 for no lessons", () => {
     expect(percentDone({ completed: 1, total: 3 })).toBe(33);
     expect(percentDone({ completed: 2, total: 3 })).toBe(66);
@@ -101,11 +101,40 @@ describe("percentDone and continueLessonId", () => {
     expect(percentDone({ completed: 0, total: 0 })).toBe(0);
   });
 
-  it("continues at the last lesson while visible, else the first not done, else the first", () => {
-    const lessonIds = ["a", "b", "c"];
-    expect(continueLessonId({ lessonIds, completedIds: new Set(["a"]), lastLessonId: "c" })).toBe("c");
-    expect(continueLessonId({ lessonIds, completedIds: new Set(["a"]), lastLessonId: "removed" })).toBe("b");
-    expect(continueLessonId({ lessonIds, completedIds: new Set(["a", "b", "c"]), lastLessonId: null })).toBe("a");
+});
+
+describe("continueLessonId", () => {
+  const lessonIds = ["a", "b", "c", "d"];
+  const next = (lastLessonId: string | null, ...done: string[]) =>
+    continueLessonId({ lessonIds, completedIds: new Set(done), lastLessonId });
+
+  it("stays on the last opened lesson while it is not done", () => {
+    expect(next("c")).toBe("c");
+  });
+
+  it("goes to the next lesson not done after a finished last lesson", () => {
+    expect(next("b", "b")).toBe("c");
+    // Not back to "a", skipped earlier, while one is left further on.
+    expect(next("b", "b", "c")).toBe("d");
+  });
+
+  it("wraps back to a skipped lesson once none is left further on", () => {
+    expect(next("c", "a", "c", "d")).toBe("b");
+    expect(next("d", "d")).toBe("a");
+  });
+
+  it("opens the first lesson not done when the last one was removed or there is none", () => {
+    expect(next("removed", "a")).toBe("b");
+    expect(next(null, "a")).toBe("b");
+  });
+
+  it("with everything done, stays on the last opened lesson, else opens the first", () => {
+    expect(next("c", ...lessonIds)).toBe("c");
+    expect(next("removed", ...lessonIds)).toBe("a");
+    expect(next(null, ...lessonIds)).toBe("a");
+  });
+
+  it("is null for no visible lessons", () => {
     expect(continueLessonId({ lessonIds: [], completedIds: new Set(), lastLessonId: "a" })).toBeNull();
   });
 });
