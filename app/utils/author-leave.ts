@@ -9,6 +9,7 @@ interface AuthorLeaveGuard {
   confirmLeave: () => Promise<boolean>;
   withoutPrompt: <T>(navigate: () => Promise<T>) => Promise<T>;
   followDocumentLink: (event: MouseEvent) => Promise<void>;
+  discard: () => void;
 }
 
 const key: InjectionKey<AuthorLeaveGuard> = Symbol("author-leave-guard");
@@ -63,6 +64,9 @@ export function provideAuthorLeaveGuard() {
       return () => drafts.delete(isDirty);
     },
     confirmLeave,
+    // For a move the author already agreed to lose their edits for, which may load a new document (ads on): the
+    // browser's own leave question listens past `withoutPrompt`, so the drafts have to go.
+    discard: () => drafts.clear(),
     async withoutPrompt(navigate) {
       ++allowedNavigations;
       try {

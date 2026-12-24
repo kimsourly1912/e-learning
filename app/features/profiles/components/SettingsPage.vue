@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { NICKNAME_MAX } from "#shared/profiles";
 import { DeleteAccount } from "~/features/accounts";
-import { authClient, setSignedIn } from "~/features/auth";
+import { authClient, useSignOut } from "~/features/auth";
 import { useMeSummary } from "~/features/me";
 import { useProfileForm } from "~/features/profiles/composables/useProfileForm";
 import AvatarPicker from "./AvatarPicker.vue";
@@ -16,11 +16,7 @@ const VERIFY_EMAIL_PATH = "/verify-email?returnTo=/settings";
 const { me, pending } = useMeSummary();
 const canDelete = computed(() => !pending.value && !me.value?.isAdmin);
 
-async function signOut() {
-  await authClient.signOut();
-  setSignedIn(false);
-  await navigateTo("/");
-}
+const { signOut, signingOut } = useSignOut();
 
 onMounted(load);
 </script>
@@ -64,6 +60,7 @@ onMounted(load);
         class="mt-4"
         color="neutral"
         variant="outline"
+        :loading="signingOut"
         @click="signOut"
       >
         Sign out

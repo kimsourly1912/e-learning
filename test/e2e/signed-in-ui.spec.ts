@@ -118,6 +118,32 @@ test("signed-in extras: header chip and avatar, card bar, Continue on home, asid
   await context.close();
 });
 
+test("a learner signs out from the avatar menu, and stays signed out after a reload", async ({ browser }) => {
+  const email = `ui-signout-${Date.now().toString(36)}@example.com`;
+  const password = "learner password long enough";
+  await seedLearner({ email, password });
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto(`${HOST}/sign-in?returnTo=/courses`);
+  await signIn({ page, email, password });
+  await page.waitForURL((url) => url.pathname === "/courses");
+
+  // The page is server-rendered: a press before the app runs is lost, so open the menu again if needed.
+  const signOut = page.getByRole("menuitem", { name: "Sign out" });
+  await expect(async () => {
+    await page.keyboard.press("Escape");
+    await page.getByTestId("account-menu").click({ timeout: 1_000 });
+    await signOut.click({ timeout: 3_000 });
+  }).toPass({ timeout: 30_000 });
+  await page.waitForURL((url) => url.pathname === "/");
+  const signUp = page.getByRole("link", { name: "Sign up free" });
+  await expect(signUp).toBeVisible();
+  await page.reload();
+  await expect(signUp).toBeVisible();
+  await expect(page.getByTestId("account-menu")).toHaveCount(0);
+  await context.close();
+});
+
 test("home separates a loading or unavailable catalog from a successful empty result", async ({ page, goto }) => {
   await goto("/courses", { waitUntil: "hydration" });
 
