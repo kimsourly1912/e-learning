@@ -2,6 +2,7 @@
 import { parsePlayerLessonPath } from "#shared/utils/lesson-pages";
 import { useSignedIn } from "~/features/auth";
 import { lessonHeadings } from "~/features/documents";
+import { useMeSummary } from "~/features/me";
 import { ReportCourse } from "~/features/reports";
 import DocumentLesson from "./DocumentLesson.vue";
 import LessonFrame from "./LessonFrame.vue";
@@ -16,6 +17,9 @@ import { rpcErrorCode, useRpc } from "~/utils/rpc";
 // address; a course published while this page is open loads as a new document, so the server can redirect.
 
 const route = useRoute();
+const { me, pending: summaryPending } = useMeSummary();
+// A failed summary leaves the button: the server decides who may report.
+const offersReport = computed(() => !summaryPending.value && !me.value?.isAdmin);
 const rpc = useRpc();
 const signedIn = useSignedIn();
 // The skeleton follows a hidden list, or the list would flash on every Next.
@@ -160,10 +164,11 @@ watch(() => page.value?.course.status, (status) => {
       />
     </div>
 
-    <!-- "learner" is a signed-in user who doesn't own the course: the owner gets "preview". -->
+    <!-- "learner" is a signed-in user who doesn't own the course: the owner gets "preview". Not for an admin, known
+         only once the signed-in summary (the header asks it) has answered. -->
     <template #footer>
       <ReportCourse
-        v-if="page.mode === 'learner'"
+        v-if="page.mode === 'learner' && offersReport"
         :key="page.course.id"
         class="mt-4"
         :course-id="page.course.id"

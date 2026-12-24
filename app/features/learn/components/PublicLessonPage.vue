@@ -3,6 +3,7 @@ import type { PlayerMode, PlayerSection } from "#shared/contracts/progress";
 import { parsePublicLessonPath } from "#shared/utils/lesson-pages";
 import { useAccountView, useSignedIn, useSignedInCheck } from "~/features/auth";
 import { LessonDocument, lessonHeadings } from "~/features/documents";
+import { useMeSummary } from "~/features/me";
 import { ReportCourse } from "~/features/reports";
 import LessonFrame from "./LessonFrame.vue";
 import LessonStateFailed from "./LessonStateFailed.vue";
@@ -23,6 +24,9 @@ import { rpcErrorCode, useRpc } from "~/utils/rpc";
 // lessons of another course or of courses that aren't published, and malformed ids are a 404.
 
 const route = useRoute();
+const { me, pending: summaryPending } = useMeSummary();
+// A failed summary leaves the button: the server decides who may report.
+const offersReport = computed(() => !summaryPending.value && !me.value?.isAdmin);
 const siteUrl = useRuntimeConfig().public.siteUrl;
 const rpc = useRpc();
 const toast = useToast();
@@ -309,10 +313,11 @@ useHead({ link: [{ rel: "canonical", href: () => pageUrl.value }] });
       </template>
     </template>
 
-    <!-- "learner" is a signed-in user who doesn't own the course: the owner gets "preview". -->
+    <!-- "learner" is a signed-in user who doesn't own the course: the owner gets "preview". Not for an admin, known
+         only once the signed-in summary (the header asks it) has answered. -->
     <template #footer>
       <ReportCourse
-        v-if="state?.mode === 'learner' && page.lesson.type !== 'document'"
+        v-if="state?.mode === 'learner' && page.lesson.type !== 'document' && offersReport"
         class="mt-4"
         :course-id="page.course.id"
       />

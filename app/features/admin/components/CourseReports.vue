@@ -2,6 +2,7 @@
 import { COURSE_REPORT_NOTES_SHOWN } from "#shared/contracts/admin";
 import type { AdminCourseReportGroup, AdminCourseReportListInput, AdminCourseReportListView } from "#shared/contracts/admin";
 import AdminPager from "./AdminPager.vue";
+import OpenCourseLink from "./OpenCourseLink.vue";
 import ReasonDialog from "./ReasonDialog.vue";
 import { COURSE_REPORT_REASON_LABELS } from "~/features/reports";
 import { ADMIN_ONLY, adminActionErrorMessage } from "~/features/admin/utils/messages";
@@ -224,16 +225,14 @@ async function takeDown(reason: string) {
                   data-testid="course-report-owner"
                 >{{ course.ownerName ?? "No public name" }}</NuxtLink>
               </p>
-            </div>
-            <span class="flex flex-wrap items-center gap-1">
-              <CourseStatusBadge :status="course.courseStatus" />
-              <UBadge
-                v-if="course.takenDown"
-                color="error"
-                variant="subtle"
-                label="Taken down"
+              <OpenCourseLink
+                v-if="course.state === 'published'"
+                class="mt-1"
+                :course-id="course.courseId"
+                :title="course.title"
               />
-            </span>
+            </div>
+            <CourseStatusBadge :status="course.state" />
           </div>
           <p class="text-sm tabular-nums">
             {{ countText(course.reportCount) }} · first {{ formatDay(course.firstReportedAt) }} · last {{ formatDay(course.lastReportedAt) }}<template v-if="course.lastResolvedAt !== null">
@@ -293,7 +292,7 @@ async function takeDown(reason: string) {
               @click="dismiss(course)"
             />
             <UButton
-              v-if="!course.takenDown"
+              v-if="course.state !== 'takenDown'"
               size="sm"
               color="error"
               variant="outline"

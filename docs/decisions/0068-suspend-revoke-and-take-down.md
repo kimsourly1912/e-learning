@@ -25,7 +25,9 @@ The first statement is a compare-and-set, so two admins at once can't both act: 
   author leave the catalog and the public pages. A learner who started one keeps the player, quizzes, exam and
   certificate. A restore brings the courses back.
 - **Takedown** closes a whole course to every learner, enrolled ones included. The author still edits it, sees the reason and
-  can't publish it. It is a separate fact beside `status`, so a restore puts back what was there.
+  can't publish it. It is a separate fact beside `status`, so a restore puts back what was there. The two facts stay, and
+  the admin's pages show one state the server derives from them: taken down, hidden (published, author revoked or
+  suspended), published or unpublished.
 - **An exam open at a takedown** can't be saved or submitted. The five-minute job grades the saved answers at the
   deadline as always, and it counts as one of the three tries. A pass is kept, and its certificate comes after a restore.
 - **Issued certificates stay valid.** The verify page says the course is no longer offered.
