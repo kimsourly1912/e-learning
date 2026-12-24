@@ -5,6 +5,7 @@ import { rpcErrorCode, useRpc } from "~/utils/rpc";
 import QuestionField from "./QuestionField.vue";
 import { emptyQuizDraft, toSubmitAnswers, unansweredCount } from "~/features/learn/utils/quiz-answers";
 import type { QuizDraft } from "~/features/learn/utils/quiz-answers";
+import { useKeptQuizzes } from "~/features/learn/utils/quiz-memory";
 
 // A lesson quiz (plan M9): unlimited tries, no time limit, 70% to pass. The server sends the questions with choices
 // shuffled and no answers, grades the try and says right or wrong per question with its explanation, never the
@@ -22,6 +23,7 @@ const props = defineProps<{
 const emit = defineEmits<{ completed: [] }>();
 const rpc = useRpc();
 const toast = useToast();
+const kept = useKeptQuizzes();
 
 const quiz = ref<QuizView | null>(null);
 const draft = ref<QuizDraft>({});
@@ -31,13 +33,28 @@ const loadFailed = ref(false);
 const submitting = ref(false);
 const confirmOpen = ref(false);
 
+/** Shows the kept quiz: the draft is the kept object, so every answer is kept as it is typed. */
+function show() {
+  const held = kept.value[props.lessonId];
+  if (!held) return false;
+  quiz.value = held.quiz;
+  draft.value = held.draft;
+  return true;
+}
+
+function forget() {
+  kept.value = { ...kept.value, [props.lessonId]: undefined };
+}
+
 async function load() {
   loading.value = true;
   loadFailed.value = false;
   result.value = null;
+  forget();
   try {
-    quiz.value = await rpc.quiz.get({ lessonId: props.lessonId });
-    draft.value = emptyQuizDraft(quiz.value.questions);
+    const view = await rpc.quiz.get({ lessonId: props.lessonId });
+    kept.value = { ...kept.value, [props.lessonId]: { quiz: view, draft: emptyQuizDraft(view.questions) } };
+    show();
   } catch {
     loadFailed.value = true;
   } finally {
@@ -45,7 +62,9 @@ async function load() {
   }
 }
 
-onMounted(load);
+onMounted(() => {
+  if (!show()) void load();
+});
 
 const unanswered = computed(() => (quiz.value ? unansweredCount({ questions: quiz.value.questions, draft: draft.value }) : 0));
 
@@ -61,6 +80,8 @@ async function submit() {
   try {
     const answers = toSubmitAnswers({ questions: quiz.value.questions, draft: draft.value });
     result.value = await rpc.quiz.submit({ lessonId: props.lessonId, answers });
+    // Sent: the next visit starts a new try.
+    forget();
     window.scrollTo({ top: 0, behavior: "smooth" });
     if (result.value.passed && result.value.saved) emit("completed");
   } catch (error) {

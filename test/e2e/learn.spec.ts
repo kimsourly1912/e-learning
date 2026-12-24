@@ -171,10 +171,10 @@ test("a signed-in learner's video completes at 90% from real-time heartbeats, an
   await useYouTubeStandIn(context);
   const learner = await context.newPage();
   const problems = collectProblems(learner);
-  // The reading's public page is an ad page (M16): its ad script must not reach Google from here.
+  // No lesson page has ads (decision 0083); blocked all the same, so a mistake can't reach Google from here.
   await blockGoogleAds(learner);
 
-  const lessonPath = playerLessonPath({ courseId: course.courseId, lessonId: course.videoId });
+  const lessonPath = publicLessonPath({ courseId: course.courseId, lessonId: course.videoId });
   await learner.goto(`${HOST}/sign-in?returnTo=${encodeURIComponent(lessonPath)}`);
   await signIn({ page: learner, email, password });
   await waitForPath({ page: learner, path: lessonPath });
@@ -188,10 +188,15 @@ test("a signed-in learner's video completes at 90% from real-time heartbeats, an
   await expect(learner.getByTestId("course-percent")).toContainText("1 of 2 done · 50%");
   await expect(learner.getByTestId("video-90-note")).toHaveCount(0);
 
-  // The reading opens on its public page (M16), a full page load, with Mark as complete once the learner's state loads.
+  // The reading opens on its public page with no page load (decision 0083), and Mark as complete once the learner's
+  // state loads.
   await outlineLesson({ page: learner, lessonId: course.documentId }).click();
   await waitForPath({ page: learner, path: publicLessonPath({ courseId: course.courseId, lessonId: course.documentId }) });
   await expect(learner.getByText("The reading text.")).toBeVisible();
+  await expect(outlineLesson({ page: learner, lessonId: course.videoId })).toHaveAttribute("data-completed", "true");
+  // "Continue" is the lesson opened last, not the video whose last beat left with the learner.
+  const rpc = rpcAs({ page: learner, origin: HOST });
+  await expect.poll(async () => (await rpc.learn.myLearning()).inProgress[0]?.continueLessonId).toBe(course.documentId);
   await learner.getByTestId("mark-complete").click();
   await expect(learner.getByTestId("document-done")).toBeVisible();
   await expect(learner.getByTestId("course-percent")).toContainText("2 of 2 done · 100%");
@@ -215,7 +220,7 @@ test("a visitor watches a video, gets the prompts, signs in and lands back on th
   const visitor = await context.newPage();
   const problems = collectProblems(visitor);
   await blockGoogleAds(visitor);
-  const lessonPath = playerLessonPath({ courseId: course.courseId, lessonId: course.videoId });
+  const lessonPath = publicLessonPath({ courseId: course.courseId, lessonId: course.videoId });
 
   // From the public course page, "Start learning free" opens the first lesson as a full page.
   await visitor.goto(`${HOST}${courseHref(course.courseId)}`);
@@ -265,7 +270,7 @@ test.describe("with internet", () => {
     const context = await browser.newContext();
     await useYouTubeStandIn(context);
     const visitor = await context.newPage();
-    const lessonPath = playerLessonPath({ courseId: course.courseId, lessonId: course.videoId });
+    const lessonPath = publicLessonPath({ courseId: course.courseId, lessonId: course.videoId });
 
     await visitor.goto(`${HOST}${lessonPath}`);
     await visitor.getByTestId("stand-in-play").click();
@@ -303,7 +308,7 @@ test.describe("a real unlisted YouTube video", () => {
     const context = await browser.newContext();
     const learner = await context.newPage();
     const problems = collectProblems(learner);
-    const lessonPath = playerLessonPath({ courseId: course.courseId, lessonId: course.videoId });
+    const lessonPath = publicLessonPath({ courseId: course.courseId, lessonId: course.videoId });
 
     await learner.goto(`${HOST}/sign-in?returnTo=${encodeURIComponent(lessonPath)}`);
     await signIn({ page: learner, email, password });

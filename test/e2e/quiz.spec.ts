@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { playerLessonPath } from "#shared/utils/lesson-pages";
+import { publicLessonPath } from "#shared/utils/lesson-pages";
 import { expect, test } from "./fixtures";
 import { grantAdmin, rpcAs, seedAuthor, seedLearner } from "./author-helpers";
 
@@ -123,7 +123,7 @@ test("done when: a learner fails, then passes a quiz with all six question types
     if (response.url().endsWith("/rpc/quiz/get")) quizPayloads.push(await response.text());
   });
 
-  const lessonPath = playerLessonPath({ courseId: course.courseId, lessonId: course.quizId });
+  const lessonPath = publicLessonPath({ courseId: course.courseId, lessonId: course.quizId });
   await learner.goto(`${HOST}/sign-in?returnTo=${encodeURIComponent(lessonPath)}`);
   await signIn({ page: learner, email, password });
   await learner.waitForURL((url) => url.pathname === lessonPath);
@@ -186,7 +186,7 @@ test("a visitor sees the quiz locked, with no questions sent", async ({ page, go
   const course = await publishQuizCourse({ page, goto, suffix });
   const context = await browser.newContext();
   const visitor = await context.newPage();
-  await visitor.goto(`${HOST}${playerLessonPath({ courseId: course.courseId, lessonId: course.quizId })}`);
+  await visitor.goto(`${HOST}${publicLessonPath({ courseId: course.courseId, lessonId: course.quizId })}`);
   await expect(visitor.getByText("Sign up free to take this quiz.")).toBeVisible();
   await expect(visitor.getByTestId("quiz-lesson")).toHaveCount(0);
   await expect(visitor.getByText("Which keyword reads rows?")).toHaveCount(0);

@@ -37,7 +37,7 @@ import {
 import { createQuestion, getExamPool, getLessonQuiz, removeQuestion, reorderQuestions, updateQuestion } from "./questions.service";
 import { arrangeOutline, createSection, removeSection, reorderSections, updateSection } from "./sections.service";
 
-// Course authoring and questions, plus the public catalog, course page and document lesson page (catalog.list,
+// Course authoring and questions, plus the public catalog, course page and lesson page (catalog.list,
 // course.getPublic and lesson.getPublic, open to anyone; they read published courses only). Every other procedure's policy is the one of the same name (shared/contracts and
 // server/auth/policies.ts): an author, or the admin for category writes; the handler applies it before input is validated. oRPC has already read the body by
 // then, so the RPC route caps body size and refuses uploads from anyone but the author first

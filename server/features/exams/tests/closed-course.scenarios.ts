@@ -80,7 +80,7 @@ export function defineClosedCourseTests(getDb: () => Db) {
     };
   }
 
-  const SHOWN = { catalog: true, category: true, page: true, lesson: true, redirects: [true, true], sitemap: true };
+  const SHOWN = { catalog: true, category: true, page: true, lesson: true, redirects: [true, false], sitemap: true };
   const HIDDEN = { catalog: false, category: false, page: false, lesson: false, redirects: [false, false], sitemap: false };
 
   describe("a taken-down course", () => {
@@ -185,7 +185,8 @@ export function defineClosedCourseTests(getDb: () => Db) {
       expect(await publicReads(course)).toEqual(SHOWN);
       try {
         await setOwner(values);
-        expect(await publicReads(course)).toEqual(HIDDEN);
+        // Like an unpublished course: the video's public address goes to the player, which decides who may open it (0083).
+        expect(await publicReads(course)).toEqual({ ...HIDDEN, redirects: [false, true] });
         for (const actor of [stranger, VISITOR]) {
           expect(await errorOf(openLesson({ db, files, actor, courseId, lessonId: course.videoId, now: T0 }))).toMatchObject({ code: "COURSE_NOT_FOUND" });
         }

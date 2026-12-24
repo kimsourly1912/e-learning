@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { courseHref, examPath, playerLessonPath, publicLessonPath } from "#shared/utils/lesson-pages";
+import { courseHref, examPath, publicLessonPath } from "#shared/utils/lesson-pages";
 import { expect, test } from "./fixtures";
 import { grantAdmin, rpcAs, seedAuthor, seedLearner, verifyEmailLocally } from "./author-helpers";
 import { blockGoogleAds, blockGoogleAdsByPage, withoutBlockedRequests } from "./ads-helpers";
@@ -78,7 +78,7 @@ async function publishLaunchCourse(options: PublishLaunchCourseOptions) {
     expectedVersion: reading.version,
     title: "Read this",
     durationSeconds: 60,
-    // A diagram: Mermaid draws it in the browser, under the reading page's ad CSP (M16).
+    // A diagram: Mermaid draws it in the browser, under the lesson CSP (decision 0083).
     documentBody: "The reading text.\n\n```mermaid\ngraph TD\n  A --> B\n```\n",
   });
   const quiz = await rpc.lesson.create({ type: "quiz", sectionId, title: "Check it", durationSeconds: 60 });
@@ -132,39 +132,28 @@ test("ad pages load AdSense with the response's nonce, and a move to a lesson or
     await expect(visitor.getByTestId("ad-unit"), path).toHaveCount(1);
   }
 
-  // Into the reading: its public page (M16) is an ad page too. The nonce CSP, a loader with this response's nonce, the
-  // diagram drawn under that CSP, and one ad box, after the text.
+  // Into the reading: no lesson page has ads (decision 0083). A full page load, the lesson CSP, the diagram drawn under
+  // it, and no ad script, ad box or consent link.
   await visitor.goto(`${HOST}${courseHref(course.courseId)}`, { waitUntil: "load" });
   await expect(visitor.getByTestId("ad-unit")).toHaveCount(1);
   const readingPath = publicLessonPath({ courseId: course.courseId, lessonId: course.readingId });
   const readingDocument = visitor.waitForResponse((response) => response.request().resourceType() === "document" && new URL(response.url()).pathname === readingPath);
   await visitor.getByRole("link", { name: "Start learning free" }).first().click();
   const readingCsp = (await readingDocument).headers()["content-security-policy"] ?? "";
-  const readingNonce = /script-src 'nonce-([A-Za-z0-9+/=]+)' 'strict-dynamic'/.exec(readingCsp)?.[1];
-  expect(readingNonce).toBeDefined();
+  expect(readingCsp).toContain("script-src 'self' https://www.youtube.com ");
+  expect(readingCsp).not.toContain("nonce-");
   await visitor.waitForFunction(() => (window as unknown as { useNuxtApp?: () => { isHydrating: boolean } }).useNuxtApp?.().isHydrating === false);
-  await expect(loader).toHaveCount(1);
-  expect(await loader.evaluate((element) => (element as HTMLScriptElement).nonce)).toBe(readingNonce);
   await expect(visitor.getByTestId("mermaid").locator("svg")).toBeVisible({ timeout: 30_000 });
-  await expect(visitor.getByTestId("ad-unit")).toHaveCount(1);
-  expect(await visitor.evaluate(() => {
-    const text = document.querySelector("[data-testid=lesson-document]");
-    const ad = document.querySelector("[data-testid=ad-unit]");
-    return Boolean(text && ad && text.compareDocumentPosition(ad) & Node.DOCUMENT_POSITION_FOLLOWING);
-  })).toBe(true);
+  await expectNoAds({ page: visitor, label: "reading after a course page" });
 
-  // Into the quiz (the player): a full page load (the marker on `window` is gone), the strict CSP, no ad script, no
-  // ad box.
+  // On to the quiz: the same document (the marker on `window` survives), still no ads.
   await visitor.evaluate(() => {
     (window as unknown as { marker: number }).marker = 1;
   });
-  const lessonDocument = visitor.waitForResponse((response) => response.request().resourceType() === "document" && new URL(response.url()).pathname.startsWith("/learn/"));
   await visitor.getByTestId(`outline-lesson-${course.quizId}`).click();
-  const lessonCsp = (await lessonDocument).headers()["content-security-policy"] ?? "";
-  expect(lessonCsp).toContain("script-src 'self' ");
-  expect(lessonCsp).not.toContain("nonce-");
+  await visitor.waitForURL((url) => url.pathname === publicLessonPath({ courseId: course.courseId, lessonId: course.quizId }));
   await expect(visitor.getByTestId(`outline-lesson-${course.readingId}`)).toBeVisible();
-  expect(await visitor.evaluate(() => "marker" in window)).toBe(false);
+  expect(await visitor.evaluate(() => "marker" in window)).toBe(true);
   await expectNoAds({ page: visitor, label: "quiz after a reading" });
 
   // Back to the catalog, then the header link to the leaderboard (not an ad page): each a full page load with its own
@@ -239,7 +228,7 @@ test("the privacy policy and the terms render with the strict CSP, no errors", a
   expect(problems).toEqual([]);
 });
 
-test("done when: sign up, study, pass a quiz, pass the exam and open the verify link; no ad on a quiz, the exam, verify, legal or settings page", async ({ page, goto, browser }) => {
+test("done when: sign up, study, pass a quiz, pass the exam and open the verify link; no ad on a lesson, the exam, verify, legal or settings page", async ({ page, goto, browser }) => {
   test.setTimeout(240_000);
   const suffix = `f${Date.now().toString(36)}`;
   const course = await publishLaunchCourse({ page, goto, suffix });
@@ -267,8 +256,8 @@ test("done when: sign up, study, pass a quiz, pass the exam and open the verify 
     await seedLearner({ email, password });
   }
 
-  // The visitor signs in from the reading and comes back to it. The reading is a public page with an ad box (M16); the
-  // quiz, exam and the rest below carry none.
+  // The visitor signs in from the reading and comes back to it. No page from here on
+  // carries an ad, the reading included (decision 0083).
   const lessonPath = publicLessonPath({ courseId: course.courseId, lessonId: course.readingId });
   await learner.goto(`${HOST}/sign-in?returnTo=${encodeURIComponent(lessonPath)}`);
   await signIn({ page: learner, email, password });
@@ -278,10 +267,9 @@ test("done when: sign up, study, pass a quiz, pass the exam and open the verify 
   await expect(learner.getByText("The reading text.")).toBeVisible();
   await learner.getByTestId("mark-complete").click();
   await expect(learner.getByTestId("document-done")).toBeVisible();
-  // The reading is an ad page, so it may ask Google for an ad; every request is recorded with the page that made it.
-  expect(googleRequests.every((request) => request.from === lessonPath)).toBe(true);
+  await expectNoAds({ page: learner, label: "reading" });
   await learner.getByTestId(`outline-lesson-${course.quizId}`).click();
-  await learner.waitForURL((url) => url.pathname === playerLessonPath({ courseId: course.courseId, lessonId: course.quizId }));
+  await learner.waitForURL((url) => url.pathname === publicLessonPath({ courseId: course.courseId, lessonId: course.quizId }));
   await learner.getByTestId("quiz-question-1").getByRole("radio", { name: "False" }).click();
   await learner.getByTestId("quiz-submit").click();
   await expect(learner.getByTestId("quiz-score")).toContainText("Passed: 100%");
@@ -314,8 +302,8 @@ test("done when: sign up, study, pass a quiz, pass the exam and open the verify 
     await expectNoAds({ page: learner, label: path });
   }
 
-  // No page but the reading asked for an ad: not the quiz, exam, verify, settings, legal or My learning page.
-  expect(googleRequests.filter((request) => request.from !== lessonPath)).toEqual([]);
+  // No page asked for an ad: not a lesson, the exam, verify, settings, legal or My learning page.
+  expect(googleRequests).toEqual([]);
   expect(withoutHandledConflicts(withoutBlockedRequests(problems))).toEqual([]);
   await learnerContext.close();
 });

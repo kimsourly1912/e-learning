@@ -7,7 +7,7 @@ import PdfDownloadButton from "./PdfDownloadButton.vue";
 // A document lesson in the player: the author's text as the render tree the server built from the saved Markdown
 // (decision 0046), the optional PDF, and "Mark as complete" at the end (spec "Document lessons"). The player shows
 // documents of courses that aren't published (a learner who started one finishes it here); a published course's
-// documents have their own public page (M16).
+// documents are on its public lesson page (M16).
 
 defineProps<{
   courseId: string;

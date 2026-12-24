@@ -9,7 +9,7 @@ import { runBatch } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
 import { newId } from "#server/utils/ids";
 import { quizChangedError } from "./progress.errors";
-import { completeLessonStatement, courseActivityStatement, findCourseProgress, findLessonProgress } from "./progress.repository";
+import { completeLessonStatement, courseWorkStatement, findCourseProgress, findLessonProgress } from "./progress.repository";
 import { mayRecordProgress } from "./progress.rules";
 import { savingLearnerId } from "./progress.service";
 import { insertQuizAttemptStatement } from "./quiz.repository";
@@ -80,8 +80,8 @@ export async function submitQuiz(options: SubmitQuizOptions): Promise<QuizResult
   const alreadyDone = row?.completedAt != null;
   const courseId = lesson.courseId;
   const steps: BatchStep[] = [
-    // Starts the course if needed (lesson_progress and the attempt need it) and moves "continue" here.
-    { statement: courseActivityStatement({ db, userId: learnerId, courseId, lessonId, now }) },
+    // Starts the course if needed (lesson_progress and the attempt need it); "Continue" stays in a started course.
+    { statement: courseWorkStatement({ db, userId: learnerId, courseId, lessonId, now }) },
     {
       statement: insertQuizAttemptStatement({
         db,

@@ -5,8 +5,8 @@ import { signUpPath } from "~/features/catalog/utils/links";
 
 // The course outline on the public course page. Visitors see every lesson; only quizzes show a lock, "Sign up free to
 // take this quiz." (spec sign-up prompt 1, reworded M16). The lock is only a hint: the lesson pages check the account.
-// Each lesson is a plain link to its `href` from the server, so search engines find the document lessons' public
-// pages, and a move to the player (its own CSP) is a full page load.
+// Each lesson is a plain link to its `href` from the server, so search engines find the readings, and a move onto a
+// lesson page (its own CSP) is a full page load.
 
 const props = defineProps<{
   sections: PublicSectionView[];

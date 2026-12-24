@@ -78,7 +78,7 @@ export interface CourseActivityOptions {
   db: Db;
   userId: string;
   courseId: string;
-  /** The lesson opened or finished, for "continue where you left off". */
+  /** The lesson opened or worked on, for "continue where you left off". */
   lessonId: string;
   now: number;
 }
@@ -98,6 +98,22 @@ export function courseActivityStatement(options: CourseActivityOptions) {
         lastLessonId: sql`excluded.last_lesson_id`,
         lastActivityAt: sql`max(${courseProgress.lastActivityAt}, excluded.last_activity_at)`,
       },
+    });
+}
+
+/**
+ * For work in a lesson (a heartbeat, "Mark as complete", a sent quiz): starts the course with this lesson if needed,
+ * else only moves the time forward. "Continue" stays where the learner opened last, so a late answer never takes it
+ * back to the lesson they left.
+ */
+export function courseWorkStatement(options: CourseActivityOptions) {
+  const { db, userId, courseId, lessonId, now } = options;
+  return db
+    .insert(courseProgress)
+    .values({ userId, courseId, startedAt: now, lastLessonId: lessonId, lastActivityAt: now })
+    .onConflictDoUpdate({
+      target: [courseProgress.userId, courseProgress.courseId],
+      set: { lastActivityAt: sql`max(${courseProgress.lastActivityAt}, excluded.last_activity_at)` },
     });
 }
 

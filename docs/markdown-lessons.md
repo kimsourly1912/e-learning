@@ -319,14 +319,16 @@ version: 4
 
 Document lessons move out of the player into their own server-rendered public page. Today the player (`/learn/**`) is a browser-only app with `noindex`, so search engines can't read it.
 
+**Changed Dec 24 ([decision 0083](decisions/0083-one-address-for-every-lesson.md)):** every lesson of a published course lives at `/courses/<course>/<lesson>`, no lesson page has ads, and every redirect between the two addresses is a 302.
+
 **Addresses**
 
 | Address | What it serves | Index | Ads |
 | --- | --- | --- | --- |
-| `/courses/<course>/<lesson>` | A document lesson, server-rendered as the visitor view | yes | yes |
-| `/courses/<course>/<lesson>` for a video or quiz lesson | 302 to its player address | n/a | n/a |
-| `/learn/<course>/<lesson>` | Player for video and quiz lessons (ids, M20) | no | no |
-| `/learn/<course>/<lessonId>` (old) | 301 to the new address | n/a | n/a |
+| `/courses/<course>/<lesson>` of a published course | The lesson, server-rendered as the visitor view: a reading's text, an empty box for a video, a quiz's sign-up prompt | readings only | no |
+| `/learn/<course>/<lesson>` | Player for every lesson of a draft or unpublished course | no | no |
+| `/learn/<course>/<lesson>` of a published course | 302 to its public address | n/a | n/a |
+| `/courses/<course>/<lesson>` of an unpublished course | 302 to its player address | n/a | n/a |
 
 - **Decided (M20, [decision 0054](decisions/0054-addresses-use-row-ids.md)):** every address uses the course's and lesson's ids, never a slug. `/courses/<course id>/<lesson id>` and `/learn/<course id>/<lesson id>`. An address never changes, so a rename needs no redirect. (Earlier plan: a readable course slug plus lesson slug, locked once public; superseded.)
 - **Proposed:** only lessons of published courses are public. A learner who started a course that was later unpublished still reads its documents in the player, which renders the same tree.
@@ -362,9 +364,11 @@ The public page is the same HTML for everyone (decision 0023). After the page lo
 - **Noindex stays on:** the player, the exam, the verify page, signed-in pages and catalog searches. A whole site stays noindex until `NUXT_SEARCH_INDEXING=true` (owner step at launch).
 - **Course page:** each document lesson in its outline becomes a plain link, so search engines find the lessons.
 
-**Verify:** the 301 and 302 above keep the ad boundary rule (decision 0037): a move between an ad page and the player is a full page load.
+**Verify:** a move onto a lesson from any other page is a full page load; a move between two lessons never is (decision 0083).
 
 ## Ads on document lessons
+
+**Undone Dec 24 ([decision 0083](decisions/0083-one-address-for-every-lesson.md)):** no lesson page has ads. What follows is the M16 record.
 
 Document lesson pages become ad pages; everything else about ads stays as decided in 0037 and 0039.
 

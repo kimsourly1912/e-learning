@@ -60,7 +60,7 @@ const certificate = computed(() => progress.value?.certificate ?? null);
 function refreshProgress() {
   if (course.value) void requestMeSummary({ courseIds: [course.value.id] });
 }
-// The lesson's own address from the outline (a document's public page, else the player); the player address for a
+// The lesson's own address from the outline (lessonHref); the player address for a
 // lesson the outline doesn't list, which the server sends on if it has moved.
 const startPath = computed(() => {
   if (!course.value) return null;

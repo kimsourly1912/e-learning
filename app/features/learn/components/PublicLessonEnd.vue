@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { LessonStateView } from "#shared/contracts/progress";
 import { useAccountView } from "~/features/auth";
+import LessonStateFailed from "./LessonStateFailed.vue";
 import MarkComplete from "./MarkComplete.vue";
 import SignUpPrompt from "./SignUpPrompt.vue";
 import type { PublicLessonStateStatus } from "~/features/learn/composables/usePublicLessonState";
@@ -59,23 +60,10 @@ function closeThisPrompt() {
         :preview="state.mode === 'preview'"
         @completed="emit('completed')"
       />
-      <UAlert
+      <LessonStateFailed
         v-else-if="status === 'failed'"
-        color="error"
-        variant="subtle"
-        title="Couldn't load your progress for this lesson."
-        data-testid="lesson-state-failed"
-      >
-        <template #actions>
-          <UButton
-            size="sm"
-            color="neutral"
-            variant="outline"
-            label="Try again"
-            @click="emit('retry')"
-          />
-        </template>
-      </UAlert>
+        @retry="emit('retry')"
+      />
       <LoadingSkeleton
         v-else
         label="Loading your progress"

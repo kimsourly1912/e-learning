@@ -1,9 +1,8 @@
-import { isPublicLessonPage } from "./lesson-pages";
+import { isPlayerPage } from "./player-pages";
 
-// The pages that may show ads (owner's decisions, Dec 12 and Dec 16, 2026): home, the catalog, a course page and a
-// public document lesson page (/courses/<course>/<lesson>, M16). Never the player, a quiz or the exam (/learn/**), the
-// verify page, the legal pages, or any signed-in page. A video or quiz lesson's /courses/ address is a 302 to the
-// player, sent before any page renders, so no ad script ever loads for it.
+// The pages that may show ads (owner's decisions, Dec 12 and Dec 24, 2026): home, the catalog and a course page. Never a
+// lesson page of any kind (/courses/<course>/<lesson>, /learn/**; decision 0083), the exam, the verify page, the legal
+// pages, or any signed-in page.
 // The server gives ad pages their own CSP, which AdSense needs (decision 0037). A page keeps the CSP of the document it
 // was loaded with, and a loaded ad script keeps running across client-side navigation, so moving between an ad page and
 // any other page must be a full page load, in both directions (app/plugins/ad-boundary.client.ts).
@@ -12,7 +11,7 @@ import { isPublicLessonPage } from "./lesson-pages";
 export function isAdPage(path: string) {
   const pathname = path.split(/[?#]/, 1)[0] ?? "";
   if (pathname === "/" || pathname === "/courses") return true;
-  return /^\/courses\/[^/]+$/.test(pathname) || isPublicLessonPage(pathname);
+  return /^\/courses\/[^/]+$/.test(pathname);
 }
 
 interface CrossesAdBoundaryOptions {
@@ -58,12 +57,15 @@ export interface FullLoadCheck {
 }
 
 /**
- * True when the app must load `to` as a new document instead of moving there in the browser: ads are on and the move
- * crosses the ad page boundary. Otherwise a lesson, exam or signed-in page would keep the ad page CSP and the running
- * ad script (decision 0037).
+ * True when the app must load `to` as a new document instead of moving there in the browser, because a page keeps the
+ * CSP of the document it was loaded with:
+ * - `to` is a player page and `from` is not, ads on or off: the kept CSP would block the videos (decision 0083).
+ * - ads are on and the move crosses the ad page boundary: a lesson, exam or signed-in page would keep the ad page CSP
+ *   and the running ad script (decision 0037).
  */
 export function needsFullLoad(options: FullLoadCheck) {
   const { from, to, firstLoad } = options;
-  if (firstLoad || !adsenseClient(options.adsenseClient)) return false;
-  return crossesAdBoundary({ from, to });
+  if (firstLoad) return false;
+  if (isPlayerPage(to) && !isPlayerPage(from)) return true;
+  return adsenseClient(options.adsenseClient) !== undefined && crossesAdBoundary({ from, to });
 }

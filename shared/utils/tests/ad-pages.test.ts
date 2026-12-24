@@ -2,21 +2,21 @@ import { describe, expect, it } from "vitest";
 import { adsenseSlot, crossesAdBoundary, isAdPage, needsFullLoad } from "#shared/utils/ad-pages";
 
 describe("ad pages", () => {
-  it("are home, the catalog, a course page and a public document lesson page only", () => {
+  it("are home, the catalog and a course page only", () => {
     expect(isAdPage("/")).toBe(true);
     expect(isAdPage("/?q=sql")).toBe(true);
     expect(isAdPage("/courses")).toBe(true);
     expect(isAdPage("/courses?category=data")).toBe(true);
     expect(isAdPage("/courses/intro-sql")).toBe(true);
     expect(isAdPage("/courses/intro-sql#reviews")).toBe(true);
-    expect(isAdPage("/courses/intro-sql/select-basics")).toBe(true);
-    expect(isAdPage("/courses/intro-sql/select-basics?x=1#joins")).toBe(true);
   });
 
   it("never include learning, verify, legal or signed-in pages", () => {
     for (const path of [
       "/learn/intro-sql/0190a1b2-0000-7000-8000-000000000000",
       "/learn/intro-sql/exam",
+      "/courses/intro-sql/select-basics",
+      "/courses/intro-sql/select-basics?x=1#joins",
       "/verify/abcdefghijklmnopqrstuv",
       "/privacy",
       "/terms",
@@ -38,9 +38,9 @@ describe("ad pages", () => {
     expect(crossesAdBoundary({ from: "/leaderboard", to: "/" })).toBe(true);
     expect(crossesAdBoundary({ from: "/", to: "/courses/a" })).toBe(false);
     expect(crossesAdBoundary({ from: "/my-learning", to: "/leaderboard" })).toBe(false);
-    // M16: the public lesson page and the player are on opposite sides.
-    expect(crossesAdBoundary({ from: "/courses/a/notes", to: "/learn/a/0190a1b2-0000-7000-8000-000000000000" })).toBe(true);
-    expect(crossesAdBoundary({ from: "/courses/a", to: "/courses/a/notes" })).toBe(false);
+    // Every lesson page is on the side without ads (decision 0083).
+    expect(crossesAdBoundary({ from: "/courses/a/notes", to: "/learn/a/0190a1b2-0000-7000-8000-000000000000" })).toBe(false);
+    expect(crossesAdBoundary({ from: "/courses/a", to: "/courses/a/notes" })).toBe(true);
   });
 
   it("load a new document when ads are on and the move crosses the boundary, never on the first load", () => {
@@ -51,6 +51,25 @@ describe("ad pages", () => {
     expect(needsFullLoad({ from: "/", to: "/learn/intro-sql/exam", firstLoad: true, adsenseClient: adsOn })).toBe(false);
     for (const off of ["", undefined, "ca-pub-123"]) {
       expect(needsFullLoad({ from: "/", to: "/my-learning", firstLoad: false, adsenseClient: off }), String(off)).toBe(false);
+    }
+  });
+
+  it("load a new document for a move onto a lesson page or the exam from any other page, ads on or off", () => {
+    const reading = "/courses/a/notes?x=1#joins";
+    const player = "/learn/a/0190a1b2-0000-7000-8000-000000000000";
+    const exam = "/learn/a/exam";
+    for (const adsenseClient of ["ca-pub-1234567890123456", ""]) {
+      const load = (from: string, to: string, firstLoad = false) => needsFullLoad({ from, to, firstLoad, adsenseClient });
+      for (const to of [reading, player, exam]) {
+        for (const from of ["/", "/courses", "/courses/a", "/my-learning", "/sign-in", "/leaderboard"]) {
+          expect(load(from, to), `${from} to ${to}, ads "${adsenseClient}"`).toBe(true);
+          expect(load(from, to, true), `first load of ${to}`).toBe(false);
+        }
+        for (const from of [reading, player, exam]) expect(load(from, to), `${from} to ${to}, ads "${adsenseClient}"`).toBe(false);
+        // Off a lesson page: only the ad page boundary asks for a new document.
+        expect(load(to, "/my-learning")).toBe(false);
+        expect(load(to, "/courses/a")).toBe(adsenseClient !== "");
+      }
     }
   });
 

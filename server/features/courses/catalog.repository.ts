@@ -137,27 +137,6 @@ export function listVisibleLessonsOfCourse(options: { db: Db; courseId: string }
 
 export type VisibleLessonRow = Awaited<ReturnType<typeof listVisibleLessonsOfCourse>>[number];
 
-export interface PublishedLessonAddressOptions {
-  db: Db;
-  courseId: string;
-  lessonId: string;
-}
-
-/**
- * A visible lesson of this published course (the lesson must belong to it), with its type: what the address redirects
- * need before a page renders (M16). One query. Undefined for anything else.
- */
-export function findPublishedLessonAddress(options: PublishedLessonAddressOptions) {
-  const { db, courseId, lessonId } = options;
-  return db
-    .select({ id: lessons.id, type: lessons.type })
-    .from(lessons)
-    .innerJoin(sections, eq(sections.id, lessons.sectionId))
-    .innerJoin(courses, eq(courses.id, lessons.courseId))
-    .where(and(eq(lessons.id, lessonId), eq(lessons.courseId, courseId), publishedCourse, visibleLessonSql()))
-    .get();
-}
-
 /** Published courses' ids and last change, newest publish first (the sitemap). */
 export function listPublishedCourseIds(db: Db) {
   return db

@@ -1,7 +1,9 @@
 # 0054. Course and lesson addresses use the row's id
 
 Accepted on 2026-12-18 (owner, M20). Supersedes [0020](0020-course-slug-locked-at-first-publish.md) and
-[0047](0047-lesson-slugs-lock-once-public.md).
+[0047](0047-lesson-slugs-lock-once-public.md). Its redirects are replaced by
+[0083](0083-one-address-for-every-lesson.md): every lesson of a published course lives under `/courses/`, and every
+redirect is a 302.
 
 ## Context
 

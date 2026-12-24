@@ -1,10 +1,12 @@
 import { needsFullLoad } from "#shared/utils/ad-pages";
 
-// Ad pages (home, catalog, course page) get the looser nonce CSP that AdSense needs, and every other page keeps the
-// strict hash CSP (decision 0037). A browser keeps the CSP of the document it loaded, and an ad script keeps running
-// across client-side navigation. So while ads are on, a move between an ad page and any other page loads a new
-// document from the server, which sends that page's own CSP and no ad script. Without this, a learner who starts on
-// home and clicks into a lesson, exam or Settings would keep the ad rules and the ad script there.
+// The one place that keeps a page from running with another page's rules (needsFullLoad). A browser keeps the CSP of the
+// document it loaded, and an ad script keeps running across client-side navigation, so some moves must load a new
+// document from the server, which sends that page's own CSP:
+// - onto a lesson page or the exam from any other page, ads on or off: only those pages' CSP allows the videos (decision
+//   0083). Between two lesson pages nothing reloads.
+// - while ads are on, between an ad page (home, catalog, course page; nonce CSP) and any other page (strict hash CSP),
+//   so a lesson, exam or Settings never keeps the ad rules or the ad script (decision 0037).
 // The first navigation (right after the document loaded) is never reloaded: the server already sent its CSP.
 export default defineNuxtPlugin({
   name: "ad-boundary",
@@ -17,7 +19,14 @@ export default defineNuxtPlugin({
       if (!needsFullLoad({ from: from.fullPath, to: to.fullPath, firstLoad, adsenseClient: config.public.adsenseClient })) {
         return;
       }
-      window.location.assign(`${config.app.baseURL.replace(/\/$/, "")}${to.fullPath}`);
+      const url = new URL(`${config.app.baseURL.replace(/\/$/, "")}${to.fullPath}`, window.location.origin).href;
+      if (window.location.href === url) {
+        // The browser's Back or Forward: the address has already changed. Refusing the move would make vue-router go
+        // back to the old address and cancel the load, so the move is left waiting for the new document.
+        window.location.reload();
+        return new Promise<void>(() => {});
+      }
+      window.location.assign(url);
       return false;
     });
   },

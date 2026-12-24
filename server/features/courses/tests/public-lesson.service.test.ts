@@ -1,6 +1,9 @@
+import { eq } from "drizzle-orm";
 import * as v from "valibot";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { publicLessonPageViewSchema } from "#shared/contracts/lesson";
+import { user } from "#server/db/schema/auth";
+import { courses } from "#server/db/schema/courses";
 import { createAuthorTestDb } from "#server/testing/db";
 import { createMemoryFileStore } from "#server/testing/files";
 import type { Db } from "#server/utils/db";
@@ -8,12 +11,13 @@ import { findLessonRedirect, getPublicLesson, listSitemapEntries } from "#server
 import { getCourseView, publishCourse, unpublishCourse } from "#server/features/courses/courses.service";
 import { documentSnippet } from "#server/features/courses/document.rules";
 import { createLesson, getLesson, removeLesson, updateLesson } from "#server/features/courses/lessons.service";
+import { createQuestion } from "#server/features/courses/questions.service";
 import { createSection, removeSection } from "#server/features/courses/sections.service";
 import { courseHref, examPath, playerLessonPath, publicLessonPath } from "#shared/utils/lesson-pages";
-import { authorContext, buildPublishableCourse, changeLiveCourse, errorOf } from "./fixtures";
+import { authorContext, buildPublishableCourse, changeLiveCourse, errorOf, insertEmptyLiveQuiz, NOW } from "./fixtures";
 
-// The public document lesson page (M16): published courses only, documents only, the visitor view with no learner
-// data, the outline's links and the description for the search snippet.
+// The public lesson page (M16; every type since decision 0083): published courses only, the visitor view with no learner
+// data and no quiz question, the outline's links, the description for the search snippet, and the address redirects.
 
 let db: Db;
 let files: ReturnType<typeof createMemoryFileStore>["store"];
@@ -37,6 +41,19 @@ async function publishedCourse(key = "sql") {
   return { ...course, readingId: reading.id, extraId: extra.id, version: published.version };
 }
 
+/** The built course (video "Welcome", document "Reading") with a quiz "Check" of one question after them. */
+async function buildCourseWithQuiz(options: { publish: boolean }) {
+  const context = authorContext(db);
+  const course = await buildPublishableCourse({ db, key: "quiz" });
+  const quiz = await createLesson({ ...context, input: { type: "quiz", sectionId: course.sectionId, title: "Check", durationSeconds: 120 } });
+  await createQuestion({ ...context, input: { pool: "lesson", lessonId: quiz.id, question: { type: "single", prompt: "SECRET prompt", explanation: "SECRET why", choices: [{ text: "SECRET right", correct: true }, { text: "SECRET wrong", correct: false }] } } });
+  if (options.publish) {
+    const { version } = await getCourseView({ db, actorId: "author-1", id: course.courseId });
+    await publishCourse({ ...context, input: { id: course.courseId, expectedVersion: version } });
+  }
+  return { ...course, quizId: quiz.id };
+}
+
 type Published = Awaited<ReturnType<typeof publishedCourse>>;
 
 /** The public and player addresses of the course's lessons, from the builders. */
@@ -47,7 +64,6 @@ function addressesOf(course: Published) {
     extra: publicLessonPath({ courseId, lessonId: course.extraId }),
     readingPlayer: playerLessonPath({ courseId, lessonId: course.readingId }),
     welcomePublic: publicLessonPath({ courseId, lessonId: course.videoId }),
-    welcomePlayer: playerLessonPath({ courseId, lessonId: course.videoId }),
   };
 }
 
@@ -61,16 +77,40 @@ describe("lesson.getPublic", () => {
     expect(v.is(publicLessonPageViewSchema, page)).toBe(true);
     expect(page).toMatchObject({
       course: { id: course.courseId, title: "Intro to SQL", coverUrl: null },
-      lesson: { id: course.readingId, title: "Reading", durationSeconds: 600, hasPdf: false, description: "The SELECT statement reads rows from a table." },
+      lesson: { id: course.readingId, type: "document", title: "Reading", durationSeconds: 600, video: null, hasPdf: false, description: "The SELECT statement reads rows from a table." },
       canonicalPath: at.reading,
       lessonCount: 3,
-      previous: { title: "Welcome", type: "video", href: at.welcomePlayer },
+      previous: { title: "Welcome", type: "video", href: at.welcomePublic },
       next: { title: "Extra", type: "document", href: at.extra },
     });
-    expect(page.lesson.document.nodes[0]).toEqual(["h2", { id: "section-select" }, "Select"]);
-    expect(page.sections[0]?.lessons.map((lesson) => lesson.href)).toEqual([at.welcomePlayer, at.reading, at.extra]);
+    expect(page.lesson.document?.nodes[0]).toEqual(["h2", { id: "section-select" }, "Select"]);
+    expect(page.sections[0]?.lessons.map((lesson) => lesson.href)).toEqual([at.welcomePublic, at.reading, at.extra]);
     // Nothing about a learner, a version, the Markdown or the hidden slug leaves the server.
     expect(JSON.stringify(page)).not.toMatch(/"(completed|version|documentBody|markdown|pdfKey|slug)"/);
+  });
+
+  it("serves a video with its reference, a quiz with only what the outline shows, and reads R2 for neither", async () => {
+    const course = await buildCourseWithQuiz({ publish: true });
+    const { courseId } = course;
+    const read = vi.spyOn(files, "get");
+
+    const video = await getPublicLesson({ db, files, courseId, lessonId: course.videoId });
+    expect(v.is(publicLessonPageViewSchema, video)).toBe(true);
+    // No description of its own: none is made up.
+    expect(video.lesson).toEqual({
+      id: course.videoId, type: "video", title: "Welcome", durationSeconds: 300, description: "", hasPdf: false, video: { source: "youtube", ref: "dQw4w9WgXcQ" }, document: null,
+    });
+    expect(video).toMatchObject({ canonicalPath: publicLessonPath({ courseId, lessonId: course.videoId }), previous: null, next: { title: "Reading" } });
+
+    const quiz = await getPublicLesson({ db, files, courseId, lessonId: course.quizId });
+    expect(v.is(publicLessonPageViewSchema, quiz)).toBe(true);
+    // The whole lesson, key by key: no question, choice, answer or count of them.
+    expect(quiz.lesson).toEqual({
+      id: course.quizId, type: "quiz", title: "Check", durationSeconds: 120, description: "", hasPdf: false, video: null, document: null,
+    });
+    expect(Object.keys(quiz).sort()).toEqual(["canonicalPath", "course", "lesson", "lessonCount", "next", "previous", "sections"]);
+    expect(JSON.stringify(quiz)).not.toMatch(/SECRET|question|choice|answer|correct/i);
+    expect(read).not.toHaveBeenCalled();
   });
 
   it("uses the lesson's own description when it has one", async () => {
@@ -100,13 +140,18 @@ describe("lesson.getPublic", () => {
     expect(page).toMatchObject({ lesson: { title: "Reading, renamed" }, canonicalPath: addressesOf(course).reading });
   });
 
-  it("is 404 for a draft, an unpublished course, a video or quiz lesson, a removed lesson, an unknown id and another course's lesson", async () => {
+  it("is 404 for a draft, an unpublished or taken-down course, a removed or hidden lesson, an unknown id and another course's lesson", async () => {
     const draft = await buildPublishableCourse({ db, key: "draft" });
     expect(await errorOf(getPublicLesson({ db, files, courseId: draft.courseId, lessonId: draft.documentId }))).toMatchObject({ code: "COURSE_NOT_FOUND", status: 404 });
 
     const course = await publishedCourse();
     const other = await publishedCourse("git");
-    expect(await errorOf(getPublicLesson({ db, files, courseId: course.courseId, lessonId: course.videoId }))).toMatchObject({ code: "LESSON_NOT_FOUND", status: 404 });
+    // Taken down, any type: the same answer as a draft or a missing course.
+    await db.update(courses).set({ takenDownAt: NOW, takedownReason: "Copied", takenDownBy: "admin" }).where(eq(courses.id, other.courseId));
+    for (const lessonId of [other.readingId, other.videoId]) {
+      expect(await errorOf(getPublicLesson({ db, files, courseId: other.courseId, lessonId }))).toMatchObject({ code: "COURSE_NOT_FOUND", status: 404 });
+    }
+    await db.update(courses).set({ takenDownAt: null, takedownReason: null, takenDownBy: null }).where(eq(courses.id, other.courseId));
     expect(await errorOf(getPublicLesson({ db, files, courseId: course.courseId, lessonId: MISSING }))).toMatchObject({ code: "LESSON_NOT_FOUND" });
     expect(await errorOf(getPublicLesson({ db, files, courseId: MISSING, lessonId: course.readingId }))).toMatchObject({ code: "COURSE_NOT_FOUND" });
     // A real, public lesson id under the wrong course is not found: the pair must match.
@@ -122,33 +167,85 @@ describe("lesson.getPublic", () => {
     });
     expect(await errorOf(getPublicLesson({ db, files, courseId: course.courseId, lessonId: course.extraId }))).toMatchObject({ code: "LESSON_NOT_FOUND" });
 
+    // A quiz with no question is hidden (the owner's rule, M8).
+    const emptyQuizId = await insertEmptyLiveQuiz({ db, courseId: course.courseId, sectionId: course.sectionId });
+    expect(await errorOf(getPublicLesson({ db, files, courseId: course.courseId, lessonId: emptyQuizId }))).toMatchObject({ code: "LESSON_NOT_FOUND" });
+
     const { liveVersion } = await getCourseView({ db, actorId: "author-1", id: course.courseId });
     await unpublishCourse({ ...authorContext(db), input: { id: course.courseId, expectedVersion: liveVersion } });
-    expect(await errorOf(getPublicLesson({ db, files, courseId: course.courseId, lessonId: course.readingId }))).toMatchObject({ code: "COURSE_NOT_FOUND" });
+    for (const lessonId of [course.readingId, course.videoId]) {
+      expect(await errorOf(getPublicLesson({ db, files, courseId: course.courseId, lessonId }))).toMatchObject({ code: "COURSE_NOT_FOUND" });
+    }
   });
 });
 
-describe("lesson address redirects", () => {
-  it("301s a player address of a public document, 302s a video's public address to the player, both keep the query", async () => {
-    const course = await publishedCourse();
-    const at = addressesOf(course);
-    expect(await findLessonRedirect({ db, path: `${at.readingPlayer}?ref=mail&x=1` })).toEqual({ status: 301, location: `${at.reading}?ref=mail&x=1`, cacheControl: "public, max-age=3600" });
-    expect(await findLessonRedirect({ db, path: `${at.welcomePublic}?t=30` })).toEqual({ status: 302, location: `${at.welcomePlayer}?t=30`, cacheControl: "private, no-cache" });
-    // An upper-case address redirects to the lower-case one.
-    expect(await findLessonRedirect({ db, path: at.readingPlayer.toUpperCase().replace("/LEARN/", "/learn/") })).toMatchObject({ status: 301, location: at.reading });
+type LessonKind = "reading" | "video" | "quiz";
+type Address = "courses" | "learn";
+
+const STATUSES = ["published", "unpublished", "draft", "taken down", "suspended author"] as const;
+type CourseState = (typeof STATUSES)[number];
+
+const inPlayer: Record<LessonKind, Address> = { reading: "learn", video: "learn", quiz: "learn" };
+/** Where each lesson lives; null: no address redirects, the page answers its own 404 (or the owner's preview). */
+const HOME: Record<CourseState, Record<LessonKind, Address> | null> = {
+  "published": { reading: "courses", video: "courses", quiz: "courses" },
+  "unpublished": inPlayer,
+  "suspended author": inPlayer,
+  "draft": null,
+  "taken down": null,
+};
+
+/** A course in this state with a reading, a video and a quiz. */
+async function courseInState(state: CourseState) {
+  const course = await buildCourseWithQuiz({ publish: state !== "draft" });
+  if (state === "unpublished") {
+    const { liveVersion } = await getCourseView({ db, actorId: "author-1", id: course.courseId });
+    await unpublishCourse({ ...authorContext(db), input: { id: course.courseId, expectedVersion: liveVersion } });
+  }
+  if (state === "taken down") await db.update(courses).set({ takenDownAt: NOW, takedownReason: "Copied", takenDownBy: "admin" }).where(eq(courses.id, course.courseId));
+  if (state === "suspended author") await db.update(user).set({ suspendedAt: new Date(NOW), suspendedReason: "Spam", suspendedBy: "admin" }).where(eq(user.id, "author-1"));
+  return course;
+}
+
+describe("lesson address redirects (decision 0083)", () => {
+  it.each(STATUSES)("a %s course: each lesson is sent to its one address, and never on from there", async (state) => {
+    const course = await courseInState(state);
+    const lessonIds: Record<LessonKind, string> = { reading: course.documentId, video: course.videoId, quiz: course.quizId };
+    for (const kind of ["reading", "video", "quiz"] as const) {
+      const ids = { courseId: course.courseId, lessonId: lessonIds[kind] };
+      const at: Record<Address, string> = { courses: publicLessonPath(ids), learn: playerLessonPath(ids) };
+      const home = HOME[state]?.[kind];
+      for (const asked of ["courses", "learn"] as const) {
+        const redirect = await findLessonRedirect({ db, path: `${at[asked]}?ref=mail&x=1` });
+        const label = `${state} ${kind} at /${asked}`;
+        if (home === undefined || home === asked) {
+          expect(redirect, label).toBeNull();
+          continue;
+        }
+        expect(redirect, label).toEqual({ status: 302, location: `${at[home]}?ref=mail&x=1`, cacheControl: "private, no-cache" });
+        // Followed once, it stops there: no loop.
+        expect(await findLessonRedirect({ db, path: redirect!.location }), `${label}, followed`).toBeNull();
+      }
+    }
   });
 
-  it("leaves alone what the page serves as it is, another course's lesson and malformed or slug addresses", async () => {
+  it("read upper-case ids, and send them on in lower case", async () => {
+    const course = await publishedCourse();
+    const at = addressesOf(course);
+    expect(await findLessonRedirect({ db, path: at.readingPlayer.toUpperCase().replace("/LEARN/", "/learn/") })).toMatchObject({ location: at.reading });
+    expect(await findLessonRedirect({ db, path: at.reading.toUpperCase().replace("/COURSES/", "/courses/") })).toBeNull();
+  });
+
+  it("leave alone another course's lesson, a hidden or unknown lesson, other pages and malformed or slug addresses", async () => {
     const course = await publishedCourse();
     const other = await publishedCourse("git");
-    const at = addressesOf(course);
+    const emptyQuizId = await insertEmptyLiveQuiz({ db, courseId: course.courseId, sectionId: course.sectionId });
     for (const path of [
-      at.reading,
-      at.welcomePlayer,
       examPath(course.courseId),
       courseHref(course.courseId),
       playerLessonPath({ courseId: other.courseId, lessonId: course.readingId }),
       publicLessonPath({ courseId: other.courseId, lessonId: course.videoId }),
+      publicLessonPath({ courseId: course.courseId, lessonId: emptyQuizId }),
       publicLessonPath({ courseId: course.courseId, lessonId: MISSING }),
       `/learn/course-sql/${course.readingId}`,
       `/courses/course-sql/welcome`,
@@ -156,16 +253,6 @@ describe("lesson address redirects", () => {
     ]) {
       expect(await findLessonRedirect({ db, path }), path).toBeNull();
     }
-  });
-
-  it("leaves a document of an unpublished course in the player, and never redirects a draft's lessons", async () => {
-    const course = await publishedCourse();
-    const at = addressesOf(course);
-    await unpublishCourse({ ...authorContext(db), input: { id: course.courseId, expectedVersion: course.version } });
-    expect(await findLessonRedirect({ db, path: at.readingPlayer })).toBeNull();
-    expect(await findLessonRedirect({ db, path: at.welcomePublic })).toBeNull();
-    const draft = await buildPublishableCourse({ db, key: "draft" });
-    expect(await findLessonRedirect({ db, path: playerLessonPath({ courseId: draft.courseId, lessonId: draft.documentId }) })).toBeNull();
   });
 });
 

@@ -1,7 +1,8 @@
 # 0037: Ad pages get a nonce CSP; every other page keeps the hash CSP
 
 Status: accepted (2026-12-12, M14 part A). The owner decided it. Amends [0011](0011-csp-hashes-for-inline-scripts.md).
-Amended 2026-12-16 (M16): public document lesson pages are ad pages; see "M16" below.
+Amended 2026-12-16 (M16): public document lesson pages are ad pages; see "M16" below. Undone 2026-12-24 by
+[0083](0083-one-address-for-every-lesson.md): no lesson page has ads, and they all share the player CSP.
 
 ## Context
 
@@ -49,7 +50,7 @@ the AdSense loader), and `'strict-dynamic'` turns off `'self'`, so the two can't
   added with `useHead` so that it lands in the head and gets the nonce.
 - e2e runs with a test publisher id, so the smoke test checks that Nuxt hydrates under the nonce CSP.
 
-## M16: document lessons become ad pages (owner, Dec 16)
+## M16: document lessons become ad pages (owner, Dec 16; replaced by 0083)
 
 - `isAdPage()` adds `/courses/<course>/<lesson>` (`isPublicLessonPage` in `shared/utils/lesson-pages.ts`). Only a
   document lesson of a published course renders there: a video or quiz lesson's address is a 302 to the player and a

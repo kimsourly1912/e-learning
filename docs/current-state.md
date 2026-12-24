@@ -13,7 +13,7 @@ Updated 2026-12-23. [Archive through M11](history.md).
   and non-author uploads refused before oRPC reads them (`server/utils/request-body.ts`). One error format (0015).
 - **Middleware:** `00.request-id`, `05.security-headers` (`/rpc` is `no-store`), `10.origin-check`, `15.actor`,
   `20.rate-limit` ([security.md](security.md)). CSP with hashes per page (0011); Turnstile pages and
-  `/learn/**` get their own.
+  lesson pages get their own.
 - **Utils and infra (M2):** `runBatch` with in-SQL guards (0012), ids, Cambodia day and week helpers, JSON logs,
   error and crypto helpers.
   `runJob` with fenced lock; outbox written in the batch, sent after commit, retried every 5 minutes.
@@ -31,7 +31,7 @@ Updated 2026-12-23. [Archive through M11](history.md).
 - **Points (M7):** `pointAwardSteps` returns batch steps for `lesson_done` 5, `quiz_first_pass` 20, `course_done`
   100, streak day 5 and badges; totals follow the ledger row (0024); nothing for unverified learners or authors.
   Rebuild: `scripts/rebuild-point-totals.sql` (change with any award rule).
-- **Player and progress (M8):** `/learn/<course id>/<lesson id>`, `/my-learning`. Heartbeat credit (0025);
+- **Player and progress (M8):** lesson pages (0083), `/my-learning`. Heartbeat credit (0025);
   visitors' watched videos carry over on sign-up (no points). Files through the Worker (0026).
 - **Lesson quizzes (M9):** grading beside the answer key (0027); all or nothing per question, 70% pass, first pass
   pays 20.
@@ -119,7 +119,7 @@ Rules and traps:
 
 - drizzle-orm 0.45's D1 batch crashes on raw SQL with bound parameters (0012): use query builders.
 - Keep `absoluteSessionLimit` and `readSession` if Better Auth is upgraded (it has no absolute limit).
-- A page keeps the CSP it loaded with: links to Turnstile pages, and between `/learn/**` and any other page
+- A page keeps the CSP it loaded with: links to Turnstile pages, and between lesson pages and any other page
   (`crossesPlayerBoundary`), are full page loads. Nuxt HTML streaming would break the CSP hashes (0011).
 - Any new file that reads answer keys goes in `test/unit/answer-keys.test.ts` with its reason.
 - `outbox.senders.ts` is imported directly by Worker entry points, not through the outbox `index.ts`.

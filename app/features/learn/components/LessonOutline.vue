@@ -5,11 +5,10 @@ import { crossesPlayerBoundary } from "#shared/utils/player-pages";
 import { courseHref, examPath } from "#shared/utils/lesson-pages";
 import { revealInList } from "~/features/learn/utils/reveal-in-list";
 
-// The course outline beside a lesson, in the player and on a public document page (M16): ticks for done lessons and
+// The course outline beside a lesson, in the player and on the public lesson page (M16): ticks for done lessons and
 // percent done (worked out on the server), the current lesson marked, a lock on quizzes for visitors (sign-up prompt
-// 1), and the final exam for signed-in users. Each lesson links to its `href` from the server: a move between two
-// player pages is client-side, a move between the player and a public document page (an ad page with its own CSP)
-// is a full page load. Rows never take a background on hover: only the current lesson looks selected.
+// 1), and the final exam for signed-in users. Each lesson links to its `href` from the server: a move from one
+// lesson to another is client-side, whichever address each has (decision 0083). Rows never take a background on hover: only the current lesson looks selected.
 
 const props = defineProps<{
   courseId: string;
@@ -42,13 +41,16 @@ function isFullLoad(href: string) {
   return crossesPlayerBoundary({ from: route.path, to: href });
 }
 
-// In a long course the current lesson starts out of sight: bring it into view when the list appears.
+// In a long course the current lesson starts out of sight: bring it into view when the list appears, and again when a
+// learner's progress line arrives above it and pushes the rows down.
 const list = useTemplateRef<HTMLElement>("list");
-onMounted(async () => {
+async function revealCurrent() {
   await nextTick();
   const row = list.value?.querySelector<HTMLElement>("[aria-current=page]");
   if (row) revealInList(row);
-});
+}
+onMounted(revealCurrent);
+watch(() => props.mode === "learner", revealCurrent);
 
 // 44px rows below lg, where the outline is in a dialog used by touch.
 const ROW = "flex items-start gap-2 border-l-2 px-3 py-2 text-sm hover:text-highlighted max-lg:min-h-11 max-lg:py-3";

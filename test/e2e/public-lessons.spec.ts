@@ -7,9 +7,10 @@ import { collectProblems, HOST, signIn } from "./exam-helpers";
 
 // M16 part B's "done when" on the built Worker: a visitor opens a reading by its address and reads it with no
 // sign-up, sees the sign-up card at the end, and comes back to the same reading after signing in (or up, with
-// internet); the page has its title, description and canonical link and is in /sitemap.xml; a video's public
-// address is a 302 to the player and the player stays noindex; the course page links the reading as a plain link and
-// locks only the quiz; a move from the player to a reading is a full page load.
+// internet); the page has its title, description and canonical link and is in /sitemap.xml. Every lesson of the
+// published course lives under /courses/ (decision 0083): a video and a quiz are noindex, their player address is a 302
+// there, the course page links the reading as a plain link and locks only the quiz, moves between lessons never reload
+// the page, and a move onto a lesson from any other page does.
 
 const READING_DESCRIPTION = "How to read a table, row by row.";
 
@@ -137,7 +138,7 @@ test("done when: a visitor reads a lesson by its address with no sign-up, sees t
   await context.close();
 });
 
-test("the reading is in the sitemap and linked from the course page; a video's address is a 302 to the noindex player", async ({ page, goto, request }) => {
+test("the reading is in the sitemap and linked from the course page; videos and quizzes are noindex and their player address is a 302", async ({ page, goto, request }) => {
   test.setTimeout(90_000);
   const suffix = `q${Date.now().toString(36)}`;
   const course = await publishPublicCourse({ page, goto, suffix });
@@ -153,19 +154,48 @@ test("the reading is in the sitemap and linked from the course page; a video's a
   expect(html).toContain("Sign up free to take this quiz.");
   expect(html).not.toContain("Sign up free to open");
 
-  // A video lesson's public address: a 302 to the player that no shared cache keeps, and the player stays noindex.
-  const videoRedirect = await request.get(`${HOST}${publicLessonPath({ courseId: course.courseId, lessonId: course.videoId })}?from=search`, { maxRedirects: 0 });
-  expect(videoRedirect.status()).toBe(302);
-  expect(videoRedirect.headers()["location"]).toBe(`${playerLessonPath({ courseId: course.courseId, lessonId: course.videoId })}?from=search`);
-  expect(videoRedirect.headers()["cache-control"]).toBe("private, no-cache");
-  const player = await request.get(`${HOST}${playerLessonPath({ courseId: course.courseId, lessonId: course.videoId })}`);
-  expect(player.headers()["x-robots-tag"]).toContain("noindex");
+  // A video and a quiz: in the server's HTML noindex, and neither a player nor a question. The reading stays indexable.
+  const NOINDEX = '<meta name="robots" content="noindex">';
+  for (const lessonId of [course.videoId, course.quizId]) {
+    const response = await request.get(`${HOST}${publicLessonPath({ courseId: course.courseId, lessonId })}`, { maxRedirects: 0 });
+    expect(response.status()).toBe(200);
+    const body = await response.text();
+    expect(body).toContain(NOINDEX);
+    expect(body).not.toContain("<iframe");
+    expect(body).not.toContain("A row is one record.");
+  }
+  expect(await (await request.get(`${HOST}${readingPath}`)).text()).not.toContain(NOINDEX);
 
-  // The reading's old player address: a 301 to its public page, kept an hour at most.
+  // A video at its player address: a 302 to its public page that no shared cache keeps.
+  const videoRedirect = await request.get(`${HOST}${playerLessonPath({ courseId: course.courseId, lessonId: course.videoId })}?from=search`, { maxRedirects: 0 });
+  expect(videoRedirect.status()).toBe(302);
+  expect(videoRedirect.headers()["location"]).toBe(`${publicLessonPath({ courseId: course.courseId, lessonId: course.videoId })}?from=search`);
+  expect(videoRedirect.headers()["cache-control"]).toBe("private, no-cache");
+
+  // The reading at a player address: a 302 to its public page, kept by nobody (the address changes with the course's status).
   const readingRedirect = await request.get(`${HOST}${playerLessonPath({ courseId: course.courseId, lessonId: course.readingId })}`, { maxRedirects: 0 });
-  expect(readingRedirect.status()).toBe(301);
+  expect(readingRedirect.status()).toBe(302);
   expect(readingRedirect.headers()["location"]).toBe(readingPath);
-  expect(readingRedirect.headers()["cache-control"]).toBe("public, max-age=3600");
+  expect(readingRedirect.headers()["cache-control"]).toBe("private, no-cache");
+
+  // The reading itself: the lesson CSP with the video players, no ads, and a minute in any cache.
+  const readingPage = await request.get(`${HOST}${readingPath}`);
+  const readingCsp = readingPage.headers()["content-security-policy"] ?? "";
+  expect(readingCsp).toContain("script-src 'self' https://www.youtube.com ");
+  expect(readingCsp).toContain("frame-src https://www.youtube-nocookie.com https://player.vimeo.com");
+  expect(readingCsp).not.toContain("nonce-");
+  expect(readingPage.headers()["cache-control"]).toBe("public, max-age=60");
+  expect(await readingPage.text()).not.toContain("adsbygoogle");
+
+  // Unpublished: the reading's saved address goes to the player, which decides who may open it, and doesn't come back.
+  const rpc = rpcAs({ page, origin: HOST });
+  const live = await rpc.course.get({ id: course.courseId });
+  await rpc.course.unpublish({ id: course.courseId, expectedVersion: live.liveVersion });
+  const playerPath = playerLessonPath({ courseId: course.courseId, lessonId: course.readingId });
+  const unpublished = await request.get(`${HOST}${readingPath}?from=mail`, { maxRedirects: 0 });
+  expect(unpublished.status()).toBe(302);
+  expect(unpublished.headers()["location"]).toBe(`${playerPath}?from=mail`);
+  expect((await request.get(`${HOST}${playerPath}`, { maxRedirects: 0 })).status()).toBe(200);
 
   // A lesson that doesn't exist: a 404 with no AdSense loader.
   const missing = await request.get(`${HOST}${publicLessonPath({ courseId: course.courseId, lessonId: "01890000-0000-7000-8000-000000000000" })}`);
@@ -204,30 +234,65 @@ test("renaming a published lesson keeps its address: the old link opens the same
   expect(html).toContain(`<link rel="canonical" href="${HOST}${readingPath}">`);
 });
 
-test("from the player, the outline opens a reading as a full page load, and the quiz stays in the player with no ads", async ({ page, goto, browser }) => {
+test("moves between a video, a reading and a quiz never reload the page; a move onto a lesson from another page does", async ({ page, goto, browser }) => {
   test.setTimeout(90_000);
   const suffix = `r${Date.now().toString(36)}`;
   const course = await publishPublicCourse({ page, goto, suffix });
+  const readingPath = publicLessonPath({ courseId: course.courseId, lessonId: course.readingId });
   const context = await browser.newContext();
   await context.route("https://www.youtube.com/**", (route) => route.fulfill({ status: 200, contentType: "text/javascript", body: "" }));
   const visitor = await context.newPage();
   await blockGoogleAds(visitor);
 
-  await visitor.goto(`${HOST}${playerLessonPath({ courseId: course.courseId, lessonId: course.videoId })}`);
-  await expect(visitor.getByTestId(`outline-lesson-${course.readingId}`)).toBeVisible();
-  await visitor.evaluate(() => {
+  /** A mark on `window` lives as long as the document: gone after a page load. */
+  const mark = () => visitor.evaluate(() => {
     (window as unknown as { marker: number }).marker = 1;
   });
-  const readingDocument = visitor.waitForResponse((response) => response.request().resourceType() === "document" && new URL(response.url()).pathname === publicLessonPath({ courseId: course.courseId, lessonId: course.readingId }));
-  await visitor.getByTestId(`outline-lesson-${course.readingId}`).click();
-  await readingDocument;
-  await expect(visitor.getByTestId("lesson-document")).toContainText("The reading text.");
-  expect(await visitor.evaluate(() => "marker" in window)).toBe(false);
+  const isMarked = () => visitor.evaluate(() => "marker" in window);
+  const readingDocument = () => visitor.waitForResponse((response) => response.request().resourceType() === "document" && new URL(response.url()).pathname === readingPath);
+  const expectPlayerCsp = (csp: string | undefined) => {
+    expect(csp).toContain("script-src 'self' https://www.youtube.com ");
+    expect(csp).toContain("frame-src https://www.youtube-nocookie.com https://player.vimeo.com");
+  };
 
-  // Next: the quiz, in the player (a full page load again), locked for a visitor and with no ad script.
+  // From the course page (an ad page): a new document, with the lesson CSP.
+  await visitor.goto(`${HOST}${courseHref(course.courseId)}`, { waitUntil: "load" });
+  await mark();
+  const fromCourse = readingDocument();
+  await visitor.locator(`a[href="${readingPath}"]`).first().click();
+  expectPlayerCsp((await fromCourse).headers()["content-security-policy"]);
+  await expect(visitor.getByTestId("lesson-document")).toContainText("The reading text.");
+  expect(await isMarked()).toBe(false);
+
+  // Video, reading, quiz and back: the same document all the way, with no ad script, and every address under /courses/.
+  const videoPath = publicLessonPath({ courseId: course.courseId, lessonId: course.videoId });
+  const quizPath = publicLessonPath({ courseId: course.courseId, lessonId: course.quizId });
+  await visitor.goto(`${HOST}${videoPath}`, { waitUntil: "load" });
+  await expect(visitor.getByTestId("video-player")).toBeVisible();
+  await mark();
   await visitor.getByTestId("next-lesson").click();
-  await visitor.waitForURL((url) => url.pathname === playerLessonPath({ courseId: course.courseId, lessonId: course.quizId }));
+  await visitor.waitForURL((url) => url.pathname === readingPath);
+  await expect(visitor.getByTestId("lesson-document")).toContainText("The reading text.");
+  await expect(visitor.locator("meta[name=robots]")).toHaveCount(0);
+  expect(await isMarked()).toBe(true);
+  await visitor.getByTestId(`outline-lesson-${course.quizId}`).click();
+  await visitor.waitForURL((url) => url.pathname === quizPath);
   await expect(visitor.getByTestId("sign-up-prompt")).toContainText("Sign up free to take this quiz.");
+  await expect(visitor.locator("meta[name=robots]")).toHaveAttribute("content", "noindex");
+  await expect(visitor.getByRole("heading", { name: "Check it", level: 1 })).toBeFocused();
+  await visitor.goBack();
+  await visitor.waitForURL((url) => url.pathname === readingPath);
+  await expect(visitor.getByTestId("lesson-document")).toContainText("The reading text.");
+  expect(await isMarked()).toBe(true);
   await expect(visitor.locator("script[src*=googlesyndication], ins.adsbygoogle, [data-testid=ad-unit]")).toHaveCount(0);
+
+  // The browser's Back onto a lesson from a page that is no lesson: a new document, and the reading is really there.
+  await visitor.locator("header").getByRole("link", { name: "Leaderboard", exact: true }).click();
+  await expect(visitor.getByRole("heading", { name: "Leaderboard", level: 1 })).toBeVisible();
+  const afterBack = readingDocument();
+  await visitor.goBack();
+  expectPlayerCsp((await afterBack).headers()["content-security-policy"]);
+  await expect(visitor.getByTestId("lesson-document")).toContainText("The reading text.");
+  expect(new URL(visitor.url()).pathname).toBe(readingPath);
   await context.close();
 });

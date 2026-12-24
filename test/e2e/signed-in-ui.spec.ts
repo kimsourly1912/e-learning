@@ -61,7 +61,7 @@ test("signed-in extras: header chip and avatar, card bar, Continue on home, asid
   expect(summaryCalls).toHaveLength(1);
 
   // Home: "Continue learning" opens the lesson the server says to resume, with a full page load. Both lessons are
-  // readings, so the server sends their player address on to the public page (M16, a 301).
+  // readings, so the link is their public page.
   const summary = await rpc.me.summary({ courseIds: [course.courseId] });
   if (!summary.signedIn) throw new Error("expected a signed-in summary");
   const resumeId = summary.courses[0]!.continueLessonId;

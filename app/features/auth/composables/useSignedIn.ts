@@ -32,6 +32,18 @@ export function useSignedInKnown() {
   return useState("auth:signed-in-known", () => false);
 }
 
+/**
+ * Whether the server (or a sign-in) has said who is signed in: not yet (`waiting`), it has (`answered`), or the check
+ * got no answer (`failed`: offline, a server error). `known` is true as soon as the hint is taken, and after a failed
+ * check the visitor view shows, so work that must not guess (a video that would save nothing for a learner taken for a
+ * visitor) asks this.
+ */
+export type SignedInCheck = "waiting" | "answered" | "failed";
+
+export function useSignedInCheck() {
+  return useState<SignedInCheck>("auth:signed-in-check", () => "waiting");
+}
+
 /** What to render: both views while not known yet (with the classes that let CSS pick), afterwards only one. */
 export function useAccountView() {
   const signedIn = useSignedIn();
@@ -93,6 +105,7 @@ export function writeAccountHints(hints: AccountHints) {
 export function setSignedIn(signedIn: boolean) {
   useSignedIn().value = signedIn;
   useSignedInKnown().value = true;
+  useSignedInCheck().value = "answered";
 }
 
 /** Who is signed in, asked from the server: null for a visitor, undefined when there was no answer. */
@@ -112,7 +125,18 @@ export function applySignedIn(signedIn: boolean) {
   if (import.meta.client) writeSignedInHint(signedIn);
 }
 
-/** Asks the server once (the layouts call it when they mount). A failed check leaves the visitor view. */
+/**
+ * Asks the server once (the layouts call it when they mount). With no answer, what something else already learned from
+ * the server stays; else the visitor view shows, marked as a guess (`failed`).
+ */
 export async function refreshSignedIn() {
-  applySignedIn(Boolean(await fetchSessionUser()));
+  const user = await fetchSessionUser();
+  if (user !== undefined) {
+    applySignedIn(user !== null);
+    return;
+  }
+  const check = useSignedInCheck();
+  if (check.value === "answered") return;
+  applySignedIn(false);
+  check.value = "failed";
 }

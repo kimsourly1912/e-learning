@@ -38,9 +38,9 @@ describe("lessonAddress", () => {
     }
   });
 
-  it("is the player for a video or quiz of a published course, which opens", () => {
+  it("is the public page for a video or quiz of a published course, which opens", () => {
     expect(lessonAddress({ courseId: COURSE, published: true, lesson: { id: LESSON, type: "video" } })).toEqual({
-      path: `/learn/${COURSE}/${LESSON}`,
+      path: `/courses/${COURSE}/${LESSON}`,
       live: true,
       canOpen: true,
     });

@@ -1,6 +1,7 @@
 # 0023: Public pages read through GET procedures inside the Worker, and are cached as the visitor view
 
-Status: accepted (2026-12-11, M6). Extended 2026-12-16 (M16) to public document lesson pages: see "M16" below.
+Status: accepted (2026-12-11, M6). Extended 2026-12-16 (M16) to public document lesson pages: see "M16" below, and 2026-12-24
+to every lesson type, with no ads there ([0083](0083-one-address-for-every-lesson.md)).
 
 ## Context
 
