@@ -13,6 +13,7 @@ const { report, messageFor } = useAuthorErrors();
 const courses = ref<CourseSummaryView[]>([]);
 const loading = ref(true);
 const blocked = ref<string | null>(null);
+const failure = ref<string | null>(null);
 const newCourseOpen = ref(false);
 const importOpen = ref(false);
 const newCourseForm = useTemplateRef("newCourseForm");
@@ -32,11 +33,17 @@ const countLine = computed(() => {
 
 async function load() {
   loading.value = true;
+  failure.value = null;
   try {
     courses.value = await useRpc().course.list();
   } catch (error) {
-    if (rpcErrorCode(error) === "FORBIDDEN") blocked.value = messageFor(error);
-    else await report(error);
+    const code = rpcErrorCode(error);
+    if (code === "FORBIDDEN") blocked.value = messageFor(error);
+    else {
+      // Said in place of the list, so no toast repeats it. report() still sends a signed-out author to sign in.
+      failure.value = messageFor(error);
+      if (code === "UNAUTHENTICATED") await report(error);
+    }
   } finally {
     loading.value = false;
   }
@@ -91,6 +98,17 @@ onMounted(load);
       color="warning"
       variant="subtle"
       :title="blocked"
+    />
+
+    <!-- A list that didn't load is unknown, not empty. -->
+    <UAlert
+      v-else-if="failure"
+      role="alert"
+      color="error"
+      variant="subtle"
+      :title="failure"
+      :actions="[{ label: 'Try again', color: 'neutral', variant: 'outline', onClick: load }]"
+      data-testid="author-load-error"
     />
 
     <section

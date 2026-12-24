@@ -11,7 +11,8 @@ const rpc = vi.hoisted(() => ({ course: { list: vi.fn(), create: vi.fn() } }));
 vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));
 const confirm = vi.hoisted(() => vi.fn());
 vi.mock("~/utils/confirm", () => ({ useConfirm: () => confirm }));
-mockNuxtImport("useToast", () => () => ({ add: vi.fn() }));
+const toast = vi.hoisted(() => vi.fn());
+mockNuxtImport("useToast", () => () => ({ add: toast }));
 const navigate = vi.hoisted(() => vi.fn());
 mockNuxtImport("navigateTo", () => navigate);
 
@@ -93,6 +94,23 @@ describe("the author's course list", () => {
     const empty = await openList([]);
     expect(empty.text()).toContain("No courses yet.");
     expect(newCourseButtons(empty)).toHaveLength(1);
+  });
+
+  it("says a failed load is an error, not an empty list, and Try again loads it", async () => {
+    rpc.course.list.mockRejectedValueOnce(new ORPCError("INTERNAL_SERVER_ERROR", { status: 500 }));
+    rpc.course.list.mockResolvedValueOnce([course({ title: "One" })]);
+    const wrapper = await mountSuspended(CoursesPage, { route: "/author" });
+    await flushPromises();
+    expect(wrapper.find("[data-testid=author-load-error]").exists()).toBe(true);
+    expect(wrapper.text()).not.toContain("No courses yet.");
+    expect(wrapper.text()).not.toContain("published");
+    expect(toast).not.toHaveBeenCalled();
+
+    await wrapper.findAll("button").find((button) => button.text() === "Try again")!.trigger("click");
+    await flushPromises();
+    expect(wrapper.find("[data-testid=author-load-error]").exists()).toBe(false);
+    expect(wrapper.findAll("li")).toHaveLength(1);
+    expect(wrapper.text()).toContain("1 course · 0 published");
   });
 
   it("shows no button to a refused account", async () => {
