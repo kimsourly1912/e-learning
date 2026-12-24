@@ -45,6 +45,8 @@ const TEXTS = {
   },
 };
 const texts = TEXTS[props.kind];
+// The authors share their row with the form to make one, so their cells are tighter.
+const cell = props.kind === "authors" ? "px-3 py-3" : "px-4 py-3";
 
 const page = computed(() => queryPage(route.query.page));
 const search = computed(() => queryText(route.query.q).slice(0, ADMIN_SEARCH_MAX).trim());
@@ -171,8 +173,8 @@ const open = (userId: string) => navigateTo(`/admin/users/${userId}`);
               v-for="column in texts.columns"
               :key="column"
               scope="col"
-              class="px-4 py-3 font-medium"
-              :class="column === 'Courses' ? 'text-right' : ''"
+              class="font-medium"
+              :class="[cell, column === 'Courses' ? 'text-right' : '']"
             >
               {{ column }}
             </th>
@@ -189,8 +191,8 @@ const open = (userId: string) => navigateTo(`/admin/users/${userId}`);
           >
             <th
               scope="row"
-              class="px-4 py-3 font-medium"
-              :class="kind === 'accounts' ? 'whitespace-nowrap' : 'break-words'"
+              class="font-medium"
+              :class="[cell, kind === 'accounts' ? 'whitespace-nowrap' : 'break-words']"
             >
               <NuxtLink
                 :to="`/admin/users/${user.id}`"
@@ -202,19 +204,19 @@ const open = (userId: string) => navigateTo(`/admin/users/${userId}`);
             </th>
             <td
               v-if="kind === 'authors'"
-              class="px-4 py-3 whitespace-nowrap"
+              :class="[cell, 'whitespace-nowrap']"
             >
               {{ user.email }}
             </td>
             <template v-else>
-              <td class="px-4 py-3">
+              <td :class="cell">
                 {{ user.nickname ?? "—" }}
               </td>
-              <td class="px-4 py-3">
+              <td :class="cell">
                 {{ user.publicName ?? "—" }}
               </td>
             </template>
-            <td class="px-4 py-3">
+            <td :class="cell">
               <span class="flex flex-wrap gap-1">
                 <UBadge
                   v-for="badge in userBadges(user)"
@@ -227,16 +229,16 @@ const open = (userId: string) => navigateTo(`/admin/users/${userId}`);
             </td>
             <td
               v-if="kind === 'authors'"
-              class="px-4 py-3 text-right tabular-nums"
+              :class="[cell, 'text-right tabular-nums']"
             >
               {{ user.courseCount }}
             </td>
-            <td class="px-4 py-3 whitespace-nowrap tabular-nums">
+            <td :class="[cell, 'whitespace-nowrap tabular-nums']">
               {{ formatDay(user.createdAt) }}
             </td>
             <td
               v-if="kind === 'accounts'"
-              class="px-4 py-3 text-right tabular-nums"
+              :class="[cell, 'text-right tabular-nums']"
             >
               {{ user.courseCount }}
             </td>

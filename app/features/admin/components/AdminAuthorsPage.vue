@@ -31,7 +31,7 @@ const list = useTemplateRef<{ load: () => Promise<void> }>("list");
     :items="TABS"
     @update:model-value="setView"
   />
-  <div class="mt-6 grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
+  <div class="mt-6 grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_17rem]">
     <div class="min-w-0">
       <ApplicationList
         v-if="view === 'requests'"

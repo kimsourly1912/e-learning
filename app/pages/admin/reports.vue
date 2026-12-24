@@ -9,7 +9,7 @@ useSeoMeta({ title: "Reports · Admin · E-learning", robots: "noindex" });
 </script>
 
 <template>
-  <UContainer class="max-w-4xl">
+  <div class="max-w-4xl">
     <AuthorPageHeader
       title="Reports"
       description="Courses and leaderboard nicknames that learners flagged. Dismissing keeps things as they are."
@@ -31,5 +31,5 @@ useSeoMeta({ title: "Reports · Admin · E-learning", robots: "noindex" });
       </p>
       <ReportQueue />
     </section>
-  </UContainer>
+  </div>
 </template>

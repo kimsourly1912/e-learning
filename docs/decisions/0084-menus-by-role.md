@@ -14,7 +14,7 @@ the admin's work. The owner's account is admin and author, and stays one account
   author, no "Continue learning" or streak on home, no Delete my account in settings. Courses, Author area (if an
   author), Admin and the avatar stay. Visitors, learners and authors see what they saw before.
 - **The admin area's header has View site** in place of Courses and Leaderboard, and no learner item at all.
-- **The admin area has a left menu** from 1024px, and the row of tabs below it. One list feeds both
+- **The admin area has a left menu** from 1024px, inside the header's container, and the row of tabs below it. One list feeds both
   (`app/utils/admin-pages.ts`).
 - **The menu, in order:** Overview (`/admin`), Authors (`/admin/authors`), Courses, Reports, Accounts (`/admin/users`),
   then Categories, Certificates, Audit log.

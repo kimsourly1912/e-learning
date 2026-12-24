@@ -9,7 +9,7 @@ const id = computed(() => String(route.params.id));
 </script>
 
 <template>
-  <UContainer class="max-w-2xl">
+  <div class="max-w-2xl">
     <AuthorPageHeader
       title="Application"
       :back="{ to: '/admin/authors?view=requests', label: 'Authors' }"
@@ -18,5 +18,5 @@ const id = computed(() => String(route.params.id));
       :id="id"
       :key="id"
     />
-  </UContainer>
+  </div>
 </template>

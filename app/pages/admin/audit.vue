@@ -6,11 +6,11 @@ useSeoMeta({ title: "Audit log · Admin · E-learning", robots: "noindex" });
 </script>
 
 <template>
-  <UContainer class="max-w-6xl">
+  <div>
     <AuthorPageHeader
       title="Audit log"
       description="What authors and admins did, newest first. Nothing here can be changed."
     />
     <AdminAuditPage />
-  </UContainer>
+  </div>
 </template>

@@ -6,11 +6,11 @@ useSeoMeta({ title: "Authors · Admin · E-learning", robots: "noindex" });
 </script>
 
 <template>
-  <UContainer class="max-w-6xl">
+  <div>
     <AuthorPageHeader
       title="Authors"
       description="Who was made an author, and who asks to be one."
     />
     <AdminAuthorsPage />
-  </UContainer>
+  </div>
 </template>

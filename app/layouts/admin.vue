@@ -20,9 +20,11 @@ onBeforeUnmount(overview.reset);
     <SkipLink />
     <SiteHeader area="admin" />
     <AdminSubBar class="lg:hidden" />
-    <div class="flex-1 lg:flex">
-      <!-- The border runs the page's height; the menu inside stays under the header and scrolls by itself. -->
-      <div class="hidden w-48 shrink-0 border-e border-default bg-default lg:block">
+    <!-- The header's container, so the menu starts under the logo and the page ends under the avatar (decision 0084).
+         w-full: in this column its auto margins would shrink it to what it holds. -->
+    <UContainer class="w-full flex-1 lg:flex">
+      <!-- The borders run the page's height; the menu inside stays under the header and scrolls by itself. -->
+      <div class="hidden w-48 shrink-0 border-x border-default bg-default lg:block">
         <div class="sticky top-14.25 max-h-lesson-side overflow-y-auto p-3">
           <AdminMenu />
         </div>
@@ -30,10 +32,10 @@ onBeforeUnmount(overview.reset);
       <main
         id="main-content"
         tabindex="-1"
-        class="min-w-0 flex-1 pb-16 pt-6"
+        class="min-w-0 flex-1 pb-16 pt-6 lg:ps-6"
       >
         <slot />
       </main>
-    </div>
+    </UContainer>
   </div>
 </template>
