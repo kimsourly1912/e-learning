@@ -1,5 +1,7 @@
 import { and, count, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
+import type { AdminCourseState } from "#shared/contracts/admin";
+import { isActiveAuthorSql } from "#server/auth/account-rows";
 import { courses } from "#server/db/schema/courses";
 import type { Db } from "#server/utils/db";
 
@@ -8,11 +10,21 @@ import type { Db } from "#server/utils/db";
 
 const leftDraft = ne(courses.status, "draft");
 
+/**
+ * The one place that works out AdminCourseState: the rows, the filter and its total all use it. `published` is exactly the
+ * catalog's rule (`publishedCourse`). A draft never reaches it (`leftDraft`).
+ */
+const adminCourseStateSql = sql<AdminCourseState>`case
+  when ${courses.takenDownAt} is not null then 'takenDown'
+  when ${courses.status} <> 'published' then 'unpublished'
+  when ${isActiveAuthorSql(courses.ownerId)} then 'published'
+  else 'hidden' end`;
+
 const adminCourseColumns = {
   id: courses.id,
   title: courses.title,
   ownerId: courses.ownerId,
-  status: courses.status,
+  state: adminCourseStateSql,
   takenDownAt: courses.takenDownAt,
   takedownReason: courses.takedownReason,
   version: courses.version,
@@ -22,19 +34,17 @@ export interface AdminCourseQuery {
   db: Db;
   /** Part of the title, or "" for all. */
   search: string;
-  status?: "published" | "unpublished";
-  takenDown?: boolean;
+  state?: AdminCourseState;
   ownerId?: string;
   courseId?: string;
 }
 
 function matches(options: AdminCourseQuery): SQL | undefined {
-  const { search, status, takenDown, ownerId, courseId } = options;
+  const { search, state, ownerId, courseId } = options;
   return and(
     leftDraft,
     search === "" ? undefined : sql`instr(lower(${courses.title}), lower(${search})) > 0`,
-    status === undefined ? undefined : eq(courses.status, status),
-    takenDown === undefined ? undefined : takenDown ? isNotNull(courses.takenDownAt) : isNull(courses.takenDownAt),
+    state === undefined ? undefined : sql`${adminCourseStateSql} = ${state}`,
     ownerId === undefined ? undefined : eq(courses.ownerId, ownerId),
     courseId === undefined ? undefined : eq(courses.id, courseId),
   );

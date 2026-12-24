@@ -108,19 +108,19 @@ Applications are open on staging since M28 PR 2: the checks for them are [below]
 2. Make a test learner and sign in as it in another browser. In `/admin/users`, suspend it: its next page is signed out
    and signing in says the account is suspended. Lift it: it signs in again. Both emails arrive with the reason.
 3. Make a mock course as an author and complete a lesson as a learner. In `/admin/courses`, take it down: the learner
-   gets "not found", the catalog no longer lists it, and the author sees the reason and can't publish. Restore it: the
-   learner continues.
+   gets "not found", the catalog no longer lists it, and the author sees the reason and can't publish. Its row has one
+   badge, "taken down", with the date and the reason, and no Open course. Restore it: the learner continues.
 
 ## M28 PR 2 staging checks (the owner)
 
 `AUTHOR_APPLICATIONS_OPEN` is `"true"` on staging and `"false"` in production until launch.
 
-1. As a learner with a verified email: the header shows Become an author, and `/become-an-author` shows the form. Send a
+1. As a learner with a verified email: the avatar menu shows Become an author, and `/become-an-author` shows the form. Send a
    request with the name "Angder Team", then with your own author name in capitals and with dots: both are refused. A
-   name of its own is accepted, both emails arrive, and the header link is gone while it waits. In `/admin/authors`, approve
+   name of its own is accepted, both emails arrive, and the menu item is gone while it waits. In `/admin/authors`, approve
    it (tab Requests).
-2. Signed out, or as an author, the header has no Become an author link.
-3. In production, once deployed: no header link, and `/become-an-author` says applications are closed.
+2. Signed out there is no avatar menu; as an author, the menu has no Become an author.
+3. In production, once deployed: no menu item, and `/become-an-author` says applications are closed.
 4. As a verified learner, report a mock course from its page. A second report of it is refused, and the admin gets one
    email. In `/admin/reports`, dismiss it: the learner can report again.
 5. Report it once more, take it down from the report, then restore it in `/admin/courses`.

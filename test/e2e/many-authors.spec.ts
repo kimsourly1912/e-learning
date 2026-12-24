@@ -30,11 +30,17 @@ interface ApplyOptions {
   publicName: string;
 }
 
-/** Sends a request from the header link. Cloudflare's test widget passes on its own after a moment. */
+/** Sends a request from the avatar menu's link. Cloudflare's test widget passes on its own after a moment. */
 async function apply(options: ApplyOptions) {
   const { page, publicName } = options;
   await page.goto(`${HOST}/courses`);
-  await page.getByTestId("header-apply-link").click();
+  // The page is server-rendered: a press before the app runs is lost, so open the menu again if needed.
+  const becomeAuthor = page.getByRole("menuitem", { name: "Become an author" });
+  await expect(async () => {
+    await page.keyboard.press("Escape");
+    await page.getByTestId("account-menu").click({ timeout: 1_000 });
+    await becomeAuthor.click({ timeout: 3_000 });
+  }).toPass({ timeout: 30_000 });
   await page.getByLabel("Public name").fill(publicName);
   await page.getByLabel("What will you teach?").fill("SQL for beginners");
   await expect(async () => {

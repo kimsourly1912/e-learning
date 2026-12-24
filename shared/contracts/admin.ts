@@ -151,12 +151,18 @@ export const adminUserViewSchema = v.object({
 /** The person reads the reason in an email. */
 export const adminUserActionInputSchema = v.strictObject({ userId: userIdSchema, reason: decisionReasonSchema });
 
+/**
+ * What a course is for learners, as one word worked out by the server. `takenDown`: the admin took it down, whatever its
+ * status. `hidden`: published, but its author is revoked or suspended. `published`: anyone can open it. Never a draft.
+ */
+export const ADMIN_COURSE_STATES = ["published", "unpublished", "takenDown", "hidden"] as const;
+export type AdminCourseState = (typeof ADMIN_COURSE_STATES)[number];
+
 export const adminCourseListInputSchema = v.strictObject({
   page: pageSchema,
   /** In the title. */
   search: searchSchema,
-  status: v.optional(v.picklist(["published", "unpublished"])),
-  takenDown: v.optional(v.boolean()),
+  state: v.optional(v.picklist(ADMIN_COURSE_STATES)),
   ownerId: v.optional(userIdSchema),
   /** One course, for a link from the audit log. */
   courseId: v.optional(idSchema),
@@ -168,7 +174,8 @@ export const adminCourseItemSchema = v.object({
   ownerId: v.string(),
   /** The owner's public name. */
   ownerName: v.nullable(v.string()),
-  status: v.picklist(["published", "unpublished"]),
+  state: v.picklist(ADMIN_COURSE_STATES),
+  /** When and why the admin took it down, while it is down. */
   takenDown: v.nullable(v.object({ at: v.number(), reason: v.string() })),
   /** Learners who started it. */
   learners: v.number(),
@@ -203,8 +210,7 @@ export const adminCourseReportGroupSchema = v.object({
   ownerId: v.string(),
   /** The owner's public name. */
   ownerName: v.nullable(v.string()),
-  courseStatus: v.picklist(["published", "unpublished"]),
-  takenDown: v.boolean(),
+  state: v.picklist(ADMIN_COURSE_STATES),
   /** Send it with course.takeDown. */
   courseVersion: v.number(),
   /** Send it with courseReport.dismiss. */

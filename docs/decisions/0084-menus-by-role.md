@@ -12,8 +12,14 @@ the admin's work. The owner's account is admin and author, and stays one account
 
 - **An admin account shows no learner links**, on every page: no Leaderboard, no My learning, no chip, no Become an
   author, no "Continue learning" or streak on home, no Delete my account in settings. Courses, Author area (if an
-  author), Admin and the avatar stay. Visitors, learners and authors see what they saw before.
-- **The admin area's header has View site** in place of Courses and Leaderboard, and no learner item at all.
+  author), Admin and the avatar stay. A course page gives it Manage in admin in place of Report this course, and lesson
+  pages offer it no report. Visitors, learners and authors see the same links outside the author area.
+- **The avatar opens a menu** on every page with a header, at every width: the nickname, Settings, Become an author
+  (when the account may apply, outside the author and admin areas), a line, Sign out. Become an author takes no room
+  in the header, and Sign out is no longer only on the Settings page. A failed sign-out keeps the account signed in
+  and says so; unsaved author edits ask first.
+- **The author and admin areas' header has View site** in place of Courses and Leaderboard, and no learner item at
+  all.
 - **The admin area has a left menu** from 1024px, inside the header's container, and the row of tabs below it. One list feeds both
   (`app/utils/admin-pages.ts`).
 - **The menu, in order:** Overview (`/admin`), Authors (`/admin/authors`), Courses, Reports, Accounts (`/admin/users`),

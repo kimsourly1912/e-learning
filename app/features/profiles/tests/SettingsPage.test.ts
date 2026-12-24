@@ -13,7 +13,7 @@ const account = vi.hoisted(() => ({
   summary: null as { isAdmin: boolean } | null,
   pending: false,
 }));
-vi.mock("~/features/auth", () => ({ authClient: { useSession: () => ref(account.session) }, setSignedIn: vi.fn() }));
+vi.mock("~/features/auth", () => ({ authClient: { useSession: () => ref(account.session) }, useSignOut: () => ({ signOut: vi.fn(), signingOut: ref(false) }) }));
 vi.mock("~/features/me", () => ({
   showSavedProfile: vi.fn(),
   useMeSummary: () => ({ me: computed(() => account.summary), pending: computed(() => account.pending) }),

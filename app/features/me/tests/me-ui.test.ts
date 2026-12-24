@@ -74,7 +74,7 @@ describe("SiteHeader with the summary", () => {
     await flushPromises();
     expect(wrapper.find("[data-testid=header-chip]").exists()).toBe(false);
     expect(wrapper.find("[data-testid=header-avatar]").exists()).toBe(false);
-    expect(wrapper.find("a[href='/settings']").exists()).toBe(true);
+    expect(wrapper.find("[data-testid=account-menu]").exists()).toBe(true);
   });
 
   // [who, what the summary says, the account links expected]
@@ -84,12 +84,13 @@ describe("SiteHeader with the summary", () => {
     ["an admin", { isAdmin: true }, ["/admin"]],
     ["an author and admin", { isAuthor: true, isAdmin: true }, ["/author", "/admin"]],
     ["an admin while applications are open", { isAdmin: true, applicationsOpen: true }, ["/admin"]],
-    ["a learner while applications are open", { applicationsOpen: true }, ["/my-learning", "/become-an-author"]],
+    ["a learner while applications are open", { applicationsOpen: true }, ["/my-learning"]],
     ["a learner whose request is waiting", { applicationsOpen: true, applicationStatus: "pending" }, ["/my-learning"]],
-    ["a rejected learner", { applicationsOpen: true, applicationStatus: "rejected" }, ["/my-learning", "/become-an-author"]],
+    ["a rejected learner", { applicationsOpen: true, applicationStatus: "rejected" }, ["/my-learning"]],
     ["an author while applications are open", { applicationsOpen: true, isAuthor: true }, ["/my-learning", "/author"]],
   ] as const;
-  const ACCOUNT_LINKS = ["/my-learning", "/author", "/admin", "/become-an-author"];
+  // Become an author and Settings are in the avatar's menu only (AccountMenu.test.ts).
+  const ACCOUNT_LINKS = ["/my-learning", "/author", "/admin", "/become-an-author", "/settings"];
   const accountLinks = (wrapper: VueWrapper) =>
     wrapper.findAll("a").map((link) => link.attributes("href") ?? "").filter((href) => ACCOUNT_LINKS.includes(href));
 
@@ -118,7 +119,7 @@ describe("SiteHeader with the summary", () => {
     await flushPromises();
     expect(wrapper.get("[data-testid=header-author-link]").classes()).toContain("author-only");
     expect(wrapper.get("[data-testid=header-admin-link]").classes()).toContain("admin-only");
-    expect(wrapper.get("[data-testid=header-apply-link]").classes()).toContain("apply-only");
+    expect(wrapper.find("a[href='/become-an-author']").exists()).toBe(false);
     expect(wrapper.get("[data-testid=header-learner-link]").classes()).not.toContain("author-only");
   });
 
@@ -131,6 +132,7 @@ describe("SiteHeader with the summary", () => {
 
   it.each([
     ["a learner", {}, ["Courses", "Leaderboard", "My learning"]],
+    ["a learner who may apply", { applicationsOpen: true }, ["Courses", "Leaderboard", "My learning"]],
     ["an admin and author", { isAuthor: true, isAdmin: true }, ["Courses", "Author area", "Admin"]],
   ] as const)("gives %s the same items in the menu as in the row", async (_who, change, expected) => {
     useSignedIn().value = true;
@@ -210,6 +212,30 @@ describe("SiteHeader with the summary", () => {
     const hrefs = wrapper.findAll("a").map((link) => link.attributes("href") ?? "").filter((href) => ["/", "/author", "/admin"].includes(href));
     // The logo links home too.
     expect(hrefs.slice(1)).toEqual([...expected]);
+  });
+
+  it.each([
+    ["an author", { isAdmin: false }, ["/author"]],
+    ["an admin who is an author", { isAdmin: true }, ["/author", "/admin"]],
+  ] as const)("in the author area, gives %s View site and no learner item, not even before the answer", async (_who, change, expected) => {
+    useSignedIn().value = true;
+    useSignedInKnown().value = true;
+    const answer = deferred<MeSummaryView>();
+    rpc.me.summary.mockReturnValue(answer.promise);
+    const wrapper = await mountSuspended(SiteHeader, { props: { area: "author" }, attachTo: document.body });
+    await flushPromises();
+    const learnerItems = "a[href='/courses'], a[href='/leaderboard'], a[href='/my-learning'], a[href='/become-an-author'], [data-testid=header-chip], [data-testid=header-chip-space]";
+    expect(wrapper.find(learnerItems).exists()).toBe(false);
+    expect(wrapper.get("[data-testid=header-view-site]").attributes("href")).toBe("/");
+    expect(wrapper.get("[data-testid=header-author-link]").classes()).not.toContain("author-only");
+
+    answer.resolve({ ...base, isAuthor: true, applicationsOpen: true, ...change });
+    await flushPromises();
+    expect(wrapper.find(learnerItems).exists()).toBe(false);
+    const hrefs = wrapper.findAll("a").map((link) => link.attributes("href") ?? "").filter((href) => ["/author", "/admin"].includes(href));
+    expect(hrefs).toEqual([...expected]);
+    const labels = expected.length === 2 ? ["View site", "Author area", "Admin"] : ["View site", "Author area"];
+    expect(await menuLabels(wrapper)).toEqual(labels);
   });
 
   it("keeps the hints and the <html> classes in step with the summary's answer", async () => {
