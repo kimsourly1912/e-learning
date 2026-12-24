@@ -86,15 +86,18 @@ useHead({ link: [{ rel: "canonical", href: () => pageUrl.value }] });
 
 <template>
   <UContainer v-if="course">
-    <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-      <div>
+    <!-- Three blocks: from `lg` the aside is column 2 beside the other two (rows `auto 1fr`, so a tall aside never
+         opens a gap under the title). Below `lg` the aside is `contents`: the start box follows the title, and
+         `order` puts the rest of the aside after the outline. -->
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[auto_1fr] lg:gap-y-0">
+      <div class="min-w-0">
         <NuxtLink
           :to="catalogPath({ category: course.category.slug })"
-          class="text-2xs font-medium uppercase tracking-label text-muted hover:underline"
+          class="text-2xs font-medium uppercase tracking-label text-muted break-words hover:underline"
         >
           {{ course.category.name }}
         </NuxtLink>
-        <h1 class="mt-2 text-3xl font-semibold tracking-tight">
+        <h1 class="mt-2 text-3xl font-semibold tracking-tight break-words">
           {{ course.title }}
         </h1>
         <p
@@ -106,46 +109,13 @@ useHead({ link: [{ rel: "canonical", href: () => pageUrl.value }] });
         </p>
         <p
           v-if="course.summary"
-          class="mt-3 text-base text-muted"
+          class="mt-3 text-base text-muted break-words"
         >
           {{ course.summary }}
         </p>
-
-        <CoverImage
-          v-if="course.coverUrl"
-          :src="course.coverUrl"
-          eager
-          class="mt-6 aspect-video w-full border border-default"
-        />
-
-        <section
-          v-if="course.description"
-          class="mt-8"
-        >
-          <h2 class="text-base font-semibold">
-            About this course
-          </h2>
-          <p class="mt-3 whitespace-pre-line">
-            {{ course.description }}
-          </p>
-        </section>
-
-        <section
-          v-if="course.sections.length > 0"
-          class="mt-8"
-        >
-          <h2 class="text-base font-semibold">
-            Course outline
-          </h2>
-          <PublicOutline
-            class="mt-4"
-            :sections="course.sections"
-            :signed-in="known ? signedIn : null"
-          />
-        </section>
       </div>
 
-      <aside class="space-y-4">
+      <aside class="contents lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:block lg:space-y-4">
         <section class="border border-default bg-default p-5">
           <p
             class="text-sm font-medium tabular-nums"
@@ -205,18 +175,52 @@ useHead({ link: [{ rel: "canonical", href: () => pageUrl.value }] });
             @changed="refreshProgress"
           />
         </section>
-        <!-- Signed in and not the owner: both from the summary, after the page is running. Visitors see nothing. -->
-        <ReportCourse
-          v-if="me && ownsCourse(course.id) === false"
-          :key="course.id"
-          :course-id="course.id"
-        />
-        <AccountBenefits
-          v-if="showVisitor"
-          :class="visitorClass"
-        />
-        <AdUnit />
+        <div class="order-last space-y-4">
+          <!-- Signed in and not the owner: both from the summary, after the page is running. Visitors see nothing. -->
+          <ReportCourse
+            v-if="me && ownsCourse(course.id) === false"
+            :key="course.id"
+            :course-id="course.id"
+          />
+          <AccountBenefits
+            v-if="showVisitor"
+            :class="visitorClass"
+          />
+          <AdUnit />
+        </div>
       </aside>
+
+      <div
+        class="min-w-0 space-y-8 empty:hidden"
+        :class="course.coverUrl ? 'lg:mt-6' : 'lg:mt-8'"
+      >
+        <CoverImage
+          v-if="course.coverUrl"
+          :src="course.coverUrl"
+          eager
+          class="aspect-video w-full border border-default"
+        />
+
+        <section v-if="course.description">
+          <h2 class="text-base font-semibold">
+            About this course
+          </h2>
+          <p class="mt-3 whitespace-pre-line break-words">
+            {{ course.description }}
+          </p>
+        </section>
+
+        <section v-if="course.sections.length > 0">
+          <h2 class="text-base font-semibold">
+            Course outline
+          </h2>
+          <PublicOutline
+            class="mt-4"
+            :sections="course.sections"
+            :signed-in="known ? signedIn : null"
+          />
+        </section>
+      </div>
     </div>
   </UContainer>
 </template>

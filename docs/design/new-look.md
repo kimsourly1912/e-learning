@@ -42,9 +42,11 @@ Notes from part 2:
   `catalog.list` carries no per-learner data. It needs the same signed-in browser call as the streak chip.
 - Home hero keeps one button ("Browse courses"); no second "Sign up free" button, because the header already has it.
 - Catalog categories are a `UFieldGroup` of link buttons; the search keeps its "Search" button next to the input.
-- Course page: the aside holds the facts line (`course-facts`), the exam pass mark (from `EXAM_PASS_PERCENT`), the
-  start button or "No lessons yet", then the sign-up benefits for visitors and the ad. The ad (`AdUnit`) is a white
-  bordered box on the three ad pages.
+- Course page: the start box holds the facts line (`course-facts`), the exam pass mark (from `EXAM_PASS_PERCENT`),
+  the start button or "No lessons yet", and a learner's progress and certificate. It is one copy in the aside: from
+  `lg` the right column; below `lg` it follows the title and summary (the aside is `contents`), and the rest of the
+  aside (report, sign-up benefits, ad) goes after the outline. The whole outline row opens its lesson: the one link
+  stretches over it. The ad (`AdUnit`) is a white bordered box on the three ad pages.
 Notes from part 3:
 
 - Lesson pages (the public lesson page and the player, `LessonFrame.vue`) read like a docs page, inside the 75rem
@@ -66,7 +68,7 @@ Notes from part 3:
   a green or red 2px left bar.
 - [NEW] items skipped: the "counts as watched at 90%" note on the player, the "less than a minute left" line on the
   exam (new text; the timer already turns red under a minute).
-- [NEW] items skipped (part 2): signed-in home (Continue learning, streak), progress panel in the course aside.
+- [NEW] items skipped (part 2): signed-in home (Continue learning, streak).
 
 Notes from part 4:
 
@@ -236,9 +238,10 @@ pass. Items marked [NEW] are behaviour the app doesn't have: skip them or flag t
 - **Catalog:** title search with icon, category button group and 3-column grid. An empty catalog hides the filters.
   No matches retain the filters, with Clear search keeping the category. Unavailable categories link to all courses.
   Loading uses card skeletons. Retry keeps the query, and a failed refresh keeps results for that same query.
-- **Course page:** two columns (main + 360px aside). Main: title, summary, description, outline by section (lessons
-  as rows with type icon and duration). Aside card: start/continue button, lesson count, exam rule. [NEW] progress
-  panel in the aside.
+- **Course page:** two columns from `lg` (main + 360px aside). Main: category, title, author, summary, cover,
+  description, outline by section (lessons as rows with type icon, type and duration; titles wrap). Aside: a card with
+  lesson count, exam rule, start/continue button and the progress panel. Below `lg` one column: title and summary,
+  that card, cover, description, outline, then the rest of the aside.
 - **Lesson player and reading page:** outline 15rem, text at most 40rem, "On this page" 12.5rem from `xl` (notes
   from part 3), "Mark as complete", previous/next. No ads in the player.
 - **Quiz:** one card per question, radio or checkbox rows with 1px border, UProgress for position, result list with

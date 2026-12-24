@@ -152,6 +152,25 @@ test("a visitor finds a published course by category and by title, and never a d
   expect(cover.status()).toBe(200);
   expect(cover.headers()["cache-control"]).toBe("public, max-age=3600");
   expect((await visitorContext.request.get(`${HOST}${courseHref(draft.id)}`)).status()).toBe(404);
+  // On a phone the start button is on the first screen, above the outline; a narrow one never scrolls sideways.
+  await visitor.setViewportSize({ width: 375, height: 667 });
+  await visitor.goto(`${HOST}${courseHref(course.id)}`);
+  const start = visitor.getByTestId("start-learning");
+  await expect(start).toBeInViewport({ ratio: 1 });
+  const startBox = await start.boundingBox();
+  const outlineBox = await outline.boundingBox();
+  expect(startBox!.y + startBox!.height).toBeLessThan(outlineBox!.y);
+  await visitor.setViewportSize({ width: 320, height: 568 });
+  expect(await visitor.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+
+  // The whole row opens the lesson: a press on its title, not on "Open". The click lands on the link's box over the
+  // title, so it is made by position: Playwright refuses a click on text that something else covers.
+  const lessonHref = await outline.getByRole("link", { name: "Open: Reading notes" }).getAttribute("href");
+  const lessonTitle = outline.getByText("Reading notes", { exact: true });
+  await lessonTitle.scrollIntoViewIfNeeded();
+  const titleBox = await lessonTitle.boundingBox();
+  await visitor.mouse.click(titleBox!.x + titleBox!.width / 2, titleBox!.y + titleBox!.height / 2);
+  await visitor.waitForURL(`${HOST}${lessonHref}`);
   expect(withoutBlockedRequests(problems)).toEqual([]);
   await visitorContext.close();
 
