@@ -40,6 +40,8 @@ address changed.
 - **One page shows every type.** The server renders the visitor view. A video is an empty box until it is known who
   watches: a learner's video started as a visitor's would save nothing. A quiz's questions are asked for in the browser,
   signed in only. Once shown, a player or a quiz stays until the lesson changes.
+- **Only the server says who watches.** With no answer from the session check, `learn.lessonState` is asked: it reads
+  the same session. If that fails too, the video or quiz shows "Try again". A check failing after an answer changes nothing.
 - **"Mark as complete" and a sent quiz don't move "Continue"** either, for the same reason as the heartbeat.
 - **Quiz answers are kept in memory** while the learner looks at another lesson, never in storage, and dropped after a
   sent try and when the account changes.

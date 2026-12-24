@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { PlayerMode, PlayerSection } from "#shared/contracts/progress";
 import { parsePublicLessonPath } from "#shared/utils/lesson-pages";
-import { useAccountView, useSignedIn, useSignedInConfirmed } from "~/features/auth";
+import { useAccountView, useSignedIn, useSignedInCheck } from "~/features/auth";
 import { LessonDocument, lessonHeadings } from "~/features/documents";
 import { ReportCourse } from "~/features/reports";
 import LessonFrame from "./LessonFrame.vue";
@@ -71,17 +71,17 @@ interface Watching {
 
 // Who the video or the quiz is shown to, set once per lesson: the player or the quiz then stays, whatever the state
 // does next, and the start position never changes. A visitor is one only when the server said so, never on the
-// browser's hint: a learner's video must not start as a visitor's, which saves nothing.
+// browser's hint or a check that got no answer: a learner's video must not start as a visitor's, which saves nothing.
 const signedIn = useSignedIn();
-const confirmed = useSignedInConfirmed();
+const check = useSignedInCheck();
 const watching = shallowRef<Watching | null>(null);
 onMounted(() => {
-  watch([state, confirmed, signedIn], () => {
+  watch([state, check, signedIn], () => {
     if (watching.value || type.value === "document") return;
     if (state.value) {
       const { mode, positionSeconds, completed } = state.value;
       watching.value = { mode, positionSeconds, completed };
-    } else if (type.value === "video" && confirmed.value && !signedIn.value) {
+    } else if (type.value === "video" && check.value === "answered" && !signedIn.value) {
       watching.value = { mode: "visitor", positionSeconds: 0, completed: false };
     }
   }, { immediate: true });
@@ -284,26 +284,25 @@ useHead({ link: [{ rel: "canonical", href: () => pageUrl.value }] });
         :preview="watching.mode === 'preview'"
         @completed="reload"
       />
-      <!-- Until the account check is done both views are in the HTML and the <html> class picks one (decision 0043). -->
+      <!-- Only ever for a signed-in user, or when the account check got no answer. -->
+      <LessonStateFailed
+        v-else-if="status === 'failed'"
+        @retry="reload"
+      />
+      <!-- Until the account check is done both views are in the HTML and the <html> class picks one (decision 0043).
+           With no answer from it, neither: the lesson's state says who is here. -->
       <template v-else>
         <SignUpPrompt
-          v-if="showVisitor"
+          v-if="showVisitor && check !== 'failed'"
           :class="visitorClass"
           :message="QUIZ_PROMPT"
           :return-to="page.canonicalPath"
         />
         <div
-          v-if="showMember"
-          :class="memberClass"
+          v-if="showMember || check === 'failed'"
+          :class="check === 'failed' ? undefined : memberClass"
         >
-          <LessonStateFailed
-            v-if="status === 'failed'"
-            @retry="reload"
-          />
-          <LoadingSkeleton
-            v-else
-            label="Loading the quiz"
-          >
+          <LoadingSkeleton label="Loading the quiz">
             <USkeleton class="h-32 w-full motion-reduce:animate-none" />
           </LoadingSkeleton>
         </div>

@@ -1,12 +1,13 @@
 import type { LessonStateView } from "#shared/contracts/progress";
-import { setSignedIn, useSignedIn, useSignedInKnown } from "~/features/auth";
+import { setSignedIn, useSignedIn, useSignedInCheck, useSignedInKnown } from "~/features/auth";
 import { carryOverWatchedVideos } from "~/features/learn/utils/carryover";
 import { takeClosingBeat } from "~/features/learn/utils/closing-beat";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
 // The signed-in caller's state of a public lesson page (M16): done or not, the video position, PDF allowed, the
 // outline's ticks. The page is the same cached HTML for everyone (decision 0023), so this is asked from the browser after the page loads,
-// and only once the account check says someone is signed in. It changes what is shown, never what is allowed: the
+// and only once the account check says someone is signed in, or got no answer: learn.lessonState reads the same session,
+// so its answer settles who is here. It changes what is shown, never what is allowed: the
 // server checks the session again on Mark as complete, the PDF, the heartbeat and the quiz.
 
 export type PublicLessonStateStatus = "idle" | "loading" | "ready" | "failed";
@@ -23,6 +24,7 @@ export function usePublicLessonState(options: PublicLessonStateOptions) {
   const rpc = useRpc();
   const signedIn = useSignedIn();
   const known = useSignedInKnown();
+  const check = useSignedInCheck();
   const state = ref<LessonStateView | null>(null);
   const status = ref<PublicLessonStateStatus>("idle");
   /** Counts the calls: an answer to an older one (another lesson, a sign-out) is dropped. */
@@ -41,6 +43,8 @@ export function usePublicLessonState(options: PublicLessonStateOptions) {
       if (call !== latest) return;
       state.value = answer;
       status.value = "ready";
+      // Only a session gets an answer: a check that fails later changes nothing.
+      setSignedIn(true);
     } catch (error) {
       if (call !== latest) return;
       if (rpcErrorCode(error) === "UNAUTHENTICATED") {
@@ -71,9 +75,9 @@ export function usePublicLessonState(options: PublicLessonStateOptions) {
       if (completed && !gone && signedIn.value) void load();
     });
     watch(
-      [() => known.value && signedIn.value, courseId, lessonId],
-      ([isSignedIn]) => {
-        if (isSignedIn) void load();
+      [() => (known.value && signedIn.value) || check.value === "failed", courseId, lessonId],
+      ([ask]) => {
+        if (ask) void load();
         else clear();
       },
       { immediate: true },

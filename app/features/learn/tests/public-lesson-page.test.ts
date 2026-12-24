@@ -2,7 +2,7 @@ import { mockNuxtImport, mountSuspended } from "@nuxt/test-utils/runtime";
 import { flushPromises } from "@vue/test-utils";
 import { ORPCError } from "@orpc/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setSignedIn, useSignedIn, useSignedInConfirmed, useSignedInKnown } from "~/features/auth";
+import { refreshSignedIn, setSignedIn, useSignedIn, useSignedInCheck, useSignedInKnown } from "~/features/auth";
 import VideoLesson from "~/features/learn/components/VideoLesson.vue";
 import { keepClosingBeat, takeClosingBeat } from "~/features/learn/utils/closing-beat";
 import LessonPage from "~/pages/courses/[courseId]/[lessonId].vue";
@@ -22,8 +22,9 @@ const vimeo = vi.hoisted(() => ({
 vi.mock("~/features/learn/utils/vimeo", () => ({ createVimeoPlayer: () => vimeo }));
 const { reload: reloadDocument } = vi.hoisted(() => ({ reload: vi.fn() }));
 mockNuxtImport("reloadNuxtApp", () => reloadDocument);
-// The report button asks Better Auth who is signed in.
-vi.mock("~/features/auth/utils/auth-client", () => ({ authClient: { getSession: async () => ({ data: { user: { emailVerified: true } }, error: null }) } }));
+// The account check and the report button ask Better Auth who is signed in.
+const { getSession } = vi.hoisted(() => ({ getSession: vi.fn() }));
+vi.mock("~/features/auth/utils/auth-client", () => ({ authClient: { getSession } }));
 // Mounting moves the test app from "/" to a lesson, which the ad-boundary plugin turns into a page load; a test has none.
 vi.mock("#shared/utils/ad-pages", async (importOriginal) => ({ ...(await importOriginal<typeof import("#shared/utils/ad-pages")>()), needsFullLoad: () => false }));
 vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));
@@ -85,6 +86,7 @@ afterEach(() => {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  getSession.mockResolvedValue({ data: { user: { emailVerified: true } }, error: null });
   rpc.lesson.getPublic.mockResolvedValue(view);
   useState("learn:shown-lesson").value = null;
   useState("learn:kept-quizzes").value = {};
@@ -269,7 +271,7 @@ describe("a video on the public page", () => {
     for (const known of [false, true]) {
       useSignedInKnown().value = known;
       useSignedIn().value = false;
-      useSignedInConfirmed().value = false;
+      useSignedInCheck().value = "waiting";
       const wrapper = await openAt({ route: VIDEO_PAGE, page: videoView });
       expect(iframe(wrapper).exists()).toBe(false);
       expect(wrapper.find("[data-testid=video-player]").exists()).toBe(false);
@@ -456,5 +458,71 @@ describe("moving between lessons", () => {
     rpc.lesson.getPublic.mockRejectedValue(new ORPCError("COURSE_NOT_FOUND", { status: 404 }));
     void mountSuspended(LessonPage, { route: PAGE });
     await vi.waitFor(() => expect(reloadDocument).toHaveBeenCalledWith({ path: PAGE }));
+  });
+});
+
+/** A browser that has loaded its hint and is still waiting for the account check, which then gets no answer. */
+function pageLoadWithHint(signedIn: boolean) {
+  useSignedIn().value = signedIn;
+  useSignedInKnown().value = true;
+  useSignedInCheck().value = "waiting";
+  getSession.mockResolvedValue({ data: null, error: { status: 500 } });
+}
+
+describe("when the account check gets no answer", () => {
+  it.each([true, false])("a learner (hint %s) still gets their player where they stopped, and it saves", async (hint) => {
+    pageLoadWithHint(hint);
+    await refreshSignedIn();
+    rpc.learn.lessonState.mockResolvedValue({ ...learnerState, positionSeconds: 120 });
+    rpc.progress.heartbeat.mockResolvedValue({ positionSeconds: 150, completed: false, saved: true });
+    const wrapper = await openAt({ route: VIDEO_PAGE, page: videoView });
+    expect(iframe(wrapper).attributes("src")).toContain("#t=120s");
+    vimeo.on.mock.calls.find(([name]) => name === "play")![1]();
+    await settle();
+    expect(rpc.progress.heartbeat).toHaveBeenCalledWith({ lessonId: VIDEO_ID, positionSeconds: 150 });
+  });
+
+  it("gives a visitor their player once the lesson's state says there is no session", async () => {
+    pageLoadWithHint(false);
+    await refreshSignedIn();
+    rpc.learn.lessonState.mockRejectedValue(new ORPCError("UNAUTHENTICATED", { status: 401 }));
+    const wrapper = await openAt({ route: VIDEO_PAGE, page: videoView });
+    expect(iframe(wrapper).attributes("src")).toContain("#t=0s");
+    expect(wrapper.find("[data-testid=video-90-note]").exists()).toBe(true);
+  });
+
+  it.each([["video", VIDEO_PAGE, videoView], ["quiz", QUIZ_PAGE, quizView]] as const)("shows Try again on a %s when the state fails too, never a visitor's view", async (_type, route, page) => {
+    pageLoadWithHint(false);
+    await refreshSignedIn();
+    rpc.learn.lessonState.mockRejectedValue(new ORPCError("INTERNAL_SERVER_ERROR", { status: 500 }));
+    rpc.quiz.get.mockResolvedValue(quiz);
+    const wrapper = await openAt({ route, page });
+    expect(iframe(wrapper).exists()).toBe(false);
+    expect(wrapper.find("[data-testid=sign-up-prompt]").exists()).toBe(false);
+    rpc.learn.lessonState.mockResolvedValue(learnerState);
+    await wrapper.get("[data-testid=lesson-state-failed] button").trigger("click");
+    await settle();
+    expect(wrapper.find("[data-testid=video-player], [data-testid=quiz-lesson]").exists()).toBe(true);
+  });
+
+  it("keeps a learner's player and ticks when the state answered first", async () => {
+    pageLoadWithHint(true);
+    rpc.learn.lessonState.mockResolvedValue(learnerState);
+    const wrapper = await openAt({ route: VIDEO_PAGE, page: videoView });
+    const element = iframe(wrapper).element;
+    await refreshSignedIn();
+    await settle();
+    expect(useSignedIn().value).toBe(true);
+    expect(iframe(wrapper).element).toBe(element);
+    expect(wrapper.get(`[data-testid=outline-lesson-${VIDEO_ID}]`).attributes("data-completed")).toBe("true");
+  });
+
+  it("still gives a learner the quiz's questions", async () => {
+    pageLoadWithHint(true);
+    await refreshSignedIn();
+    rpc.learn.lessonState.mockResolvedValue(learnerState);
+    rpc.quiz.get.mockResolvedValue(quiz);
+    const wrapper = await openAt({ route: QUIZ_PAGE, page: quizView });
+    expect(wrapper.find("[data-testid=quiz-question-1]").exists()).toBe(true);
   });
 });
