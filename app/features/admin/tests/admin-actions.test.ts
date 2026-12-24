@@ -1,6 +1,7 @@
 import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { ORPCError } from "@orpc/client";
 import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
+import type { VueWrapper } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AdminCourseItem, AdminUserItem, AdminUserView } from "#shared/contracts/admin";
 import { UBadge, USelect } from "#components";
@@ -236,7 +237,7 @@ describe("AdminCoursesPage", () => {
     const wrapper = await openCourses();
     const row = wrapper.get("[data-testid=course-row]");
     const cell = row.findAll("td")[1]!;
-    expect(cell.findAllComponents(UBadge).map((badge) => badge.text())).toEqual([label]);
+    expect(cell.findAllComponents(UBadge).map((badge: VueWrapper) => badge.text())).toEqual([label]);
     expect(row.text().includes("Its author is suspended or revoked.")).toBe(line !== null);
     expect(row.find("[data-testid=open-course]").exists()).toBe(state === "published");
   });
