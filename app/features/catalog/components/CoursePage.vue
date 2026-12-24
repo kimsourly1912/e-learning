@@ -176,9 +176,20 @@ useHead({ link: [{ rel: "canonical", href: () => pageUrl.value }] });
           />
         </section>
         <div class="order-last space-y-4">
-          <!-- Signed in and not the owner: both from the summary, after the page is running. Visitors see nothing. -->
+          <!-- From the summary, after the page is running: visitors see neither, so the cached HTML is theirs. An admin
+               goes to the admin's list; anyone else who doesn't own the course may report it. -->
+          <UButton
+            v-if="me?.isAdmin"
+            :to="{ path: '/admin/courses', query: { courseId: course.id } }"
+            color="neutral"
+            variant="ghost"
+            size="sm"
+            icon="i-lucide-shield"
+            label="Manage in admin"
+            data-testid="manage-in-admin"
+          />
           <ReportCourse
-            v-if="me && ownsCourse(course.id) === false"
+            v-else-if="me && ownsCourse(course.id) === false"
             :key="course.id"
             :course-id="course.id"
           />

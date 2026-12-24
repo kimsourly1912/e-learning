@@ -1,9 +1,10 @@
 import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { ORPCError } from "@orpc/client";
 import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
+import type { VueWrapper } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AdminCourseItem, AdminUserItem, AdminUserView } from "#shared/contracts/admin";
-import { USelect } from "#components";
+import { UBadge, USelect } from "#components";
 import { setSignedIn } from "~/features/auth";
 import AdminCoursesPage from "~/features/admin/components/AdminCoursesPage.vue";
 import AdminUserPage from "~/features/admin/components/AdminUserPage.vue";
@@ -42,12 +43,12 @@ const course: AdminCourseItem = {
   title: "SQL basics",
   ownerId: "user-1",
   ownerName: "Dara Teaches",
-  status: "published",
+  state: "published",
   takenDown: null,
   learners: 3,
   version: 4,
 };
-const down: AdminCourseItem = { ...course, takenDown: { at: Date.UTC(2026, 11, 20), reason: "Copied" }, version: 5 };
+const down: AdminCourseItem = { ...course, state: "takenDown", takenDown: { at: Date.UTC(2026, 11, 20), reason: "Copied" }, version: 5 };
 
 const userList = (users: AdminUserItem[]) => ({ users, page: 1, pageCount: 1, total: users.length });
 const courseList = (courses: AdminCourseItem[]) => ({ courses, page: 1, pageCount: 1, total: courses.length });
@@ -195,7 +196,8 @@ describe("the courses on an account's page", () => {
     const wrapper = await openAccount();
     expect(rpc.admin.course.list).toHaveBeenCalledWith({ page: 1, search: "", ownerId: "user-1" });
     const row = wrapper.get("[data-testid=account-course]");
-    for (const text of ["SQL basics", "published", "Taken down", "3 learners"]) expect(row.text()).toContain(text);
+    for (const text of ["SQL basics", "taken down", "3 learners"]) expect(row.text()).toContain(text);
+    expect(row.text()).not.toContain("published");
     expect(row.get("a").attributes("href")).toBe(`/admin/courses?courseId=${course.id}`);
     expect(wrapper.get("[data-testid=their-courses]").attributes("href")).toBe("/admin/courses?ownerId=user-1");
     expect(wrapper.get("[data-testid=account-courses]").text()).toContain("Drafts don't show here");
@@ -219,10 +221,50 @@ describe("the courses on an account's page", () => {
 
 describe("AdminCoursesPage", () => {
   it("asks for what the address says, and links the owner", async () => {
-    const wrapper = await openCourses("?q=sql&status=unpublished&takenDown=no&ownerId=user-1&page=2");
-    expect(rpc.admin.course.list).toHaveBeenLastCalledWith({ page: 2, search: "sql", status: "unpublished", takenDown: false, ownerId: "user-1" });
+    const wrapper = await openCourses("?q=sql&state=unpublished&ownerId=user-1&page=2");
+    expect(rpc.admin.course.list).toHaveBeenLastCalledWith({ page: 2, search: "sql", state: "unpublished", ownerId: "user-1" });
     expect(wrapper.get("[data-testid=owner-filter]").text()).toContain("Courses of Dara Teaches.");
-    expect(wrapper.get("[data-testid=course-row] a").attributes("href")).toBe("/admin/users/user-1");
+    expect(wrapper.get("[data-testid=course-row] td a").attributes("href")).toBe("/admin/users/user-1");
+  });
+
+  it.each([
+    ["published", "published", null],
+    ["unpublished", "unpublished", null],
+    ["takenDown", "taken down", null],
+    ["hidden", "hidden", "Its author is suspended or revoked."],
+  ] as const)("shows one badge for a %s course, and opens only a published one", async (state, label, line) => {
+    rpc.admin.course.list.mockResolvedValue(courseList([state === "takenDown" ? down : { ...course, state }]));
+    const wrapper = await openCourses();
+    const row = wrapper.get("[data-testid=course-row]");
+    const cell = row.findAll("td")[1]!;
+    expect(cell.findAllComponents(UBadge).map((badge: VueWrapper) => badge.text())).toEqual([label]);
+    expect(row.text().includes("Its author is suspended or revoked.")).toBe(line !== null);
+    expect(row.find("[data-testid=open-course]").exists()).toBe(state === "published");
+  });
+
+  it("opens the public page in a new tab, and names the course for a screen reader", async () => {
+    const wrapper = await openCourses();
+    const link = wrapper.get("[data-testid=open-course]");
+    expect(link.attributes()).toMatchObject({ href: `/courses/${course.id}`, target: "_blank", "aria-label": "Open course “SQL basics” in a new tab" });
+  });
+
+  it("shows when and why a course was taken down, the reason as text", async () => {
+    rpc.admin.course.list.mockResolvedValue(courseList([{ ...down, takenDown: { at: down.takenDown!.at, reason: "Copied <b>lessons</b>" } }]));
+    const wrapper = await openCourses();
+    expect(wrapper.get("[data-testid=course-row]").text()).toContain("20 December 2026");
+    const reason = wrapper.get("[data-testid=takedown-reason]");
+    expect(reason.text()).toBe("Copied <b>lessons</b>");
+    expect(reason.find("b").exists()).toBe(false);
+  });
+
+  it("keeps the status filter in the address, drops a wrong one, and follows Back", async () => {
+    const wrapper = await openCourses("?state=nonsense&page=2");
+    expect(rpc.admin.course.list).toHaveBeenLastCalledWith({ page: 2, search: "" });
+    wrapper.findComponent(USelect).vm.$emit("update:modelValue", "hidden");
+    await vi.waitFor(() => expect(rpc.admin.course.list).toHaveBeenLastCalledWith({ page: 1, search: "", state: "hidden" }));
+    expect(useRouter().currentRoute.value.query).toEqual({ state: "hidden" });
+    useRouter().back();
+    await vi.waitFor(() => expect(rpc.admin.course.list).toHaveBeenLastCalledWith({ page: 2, search: "" }));
   });
 
   it("says that drafts never show, on an empty list", async () => {
@@ -239,7 +281,9 @@ describe("AdminCoursesPage", () => {
     expect(document.body.textContent).toContain("Certificates already given stay valid.");
     await sendReason("Copied");
     expect(rpc.admin.course.takeDown).toHaveBeenCalledWith({ id: course.id, expectedVersion: 4, reason: "Copied" });
-    expect(wrapper.get("[data-testid=taken-down]").text()).toBe("Taken down 20 December 2026");
+    expect(wrapper.get("[data-testid=taken-down]").text()).toBe("taken down");
+    expect(wrapper.get("[data-testid=takedown-reason]").text()).toBe("Copied");
+    expect(wrapper.find("[data-testid=open-course]").exists()).toBe(false);
     expect(wrapper.find("[data-testid=course-restore]").exists()).toBe(true);
   });
 
@@ -252,6 +296,7 @@ describe("AdminCoursesPage", () => {
     await sendReason("Fixed");
     expect(rpc.admin.course.restore).toHaveBeenCalledWith({ id: course.id, expectedVersion: 5, reason: "Fixed" });
     expect(wrapper.find("[data-testid=taken-down]").exists()).toBe(false);
+    expect(wrapper.find("[data-testid=open-course]").exists()).toBe(true);
   });
 
   it("after a stale version reads the list again and sends the new version on the next try", async () => {

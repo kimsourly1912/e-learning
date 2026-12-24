@@ -4,6 +4,7 @@ import { ORPCError } from "@orpc/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { refreshSignedIn, setSignedIn, useSignedIn, useSignedInCheck, useSignedInKnown } from "~/features/auth";
 import VideoLesson from "~/features/learn/components/VideoLesson.vue";
+import { requestMeSummary } from "~/features/me";
 import { keepClosingBeat, takeClosingBeat } from "~/features/learn/utils/closing-beat";
 import LessonPage from "~/pages/courses/[courseId]/[lessonId].vue";
 
@@ -13,6 +14,7 @@ const rpc = vi.hoisted(() => ({
   progress: { completeDocument: vi.fn(), heartbeat: vi.fn(), carryover: vi.fn() },
   quiz: { get: vi.fn(), submit: vi.fn() },
   document: { download: vi.fn() },
+  me: { summary: vi.fn() },
 }));
 const vimeo = vi.hoisted(() => ({
   on: vi.fn(),
@@ -84,13 +86,17 @@ afterEach(() => {
   takeClosingBeat();
 });
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.resetAllMocks();
   getSession.mockResolvedValue({ data: { user: { emailVerified: true } }, error: null });
   rpc.lesson.getPublic.mockResolvedValue(view);
   useState("learn:shown-lesson").value = null;
   useState("learn:kept-quizzes").value = {};
   setSignedIn(false);
+  // The header asks the signed-in summary on a real page; it has answered here too.
+  useState("me:summary").value = { status: "idle", summary: null, courses: {} };
+  rpc.me.summary.mockResolvedValue({ signedIn: false });
+  await requestMeSummary();
 });
 
 async function open() {
@@ -397,6 +403,16 @@ describe("a quiz on the public page", () => {
     expect(wrapper.find("[data-testid=quiz-question-1]").exists()).toBe(true);
     expect(wrapper.find("[data-testid=sign-up-prompt]").exists()).toBe(false);
     expect(wrapper.find("[data-testid=report-course]").exists()).toBe(true);
+  });
+
+  it("offers an admin no course report", async () => {
+    rpc.me.summary.mockResolvedValue({ signedIn: true, isAdmin: true, isAuthor: false, applicationsOpen: false, applicationStatus: "none", courses: [], ownedCourseIds: [] });
+    await requestMeSummary();
+    signedInAs();
+    rpc.quiz.get.mockResolvedValue(quiz);
+    const wrapper = await openAt({ route: QUIZ_PAGE, page: quizView });
+    expect(wrapper.find("[data-testid=quiz-question-1]").exists()).toBe(true);
+    expect(wrapper.find("[data-testid=report-course]").exists()).toBe(false);
   });
 
   it("keeps the answers for a learner who looks at another lesson, and drops them on sign-out", async () => {

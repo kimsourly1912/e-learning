@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ADMIN_SEARCH_MAX } from "#shared/contracts/admin";
+import { ADMIN_COURSE_STATES, ADMIN_SEARCH_MAX } from "#shared/contracts/admin";
 import type { AdminCourseItem, AdminCourseListInput, AdminCourseListView } from "#shared/contracts/admin";
 import AdminPager from "./AdminPager.vue";
+import OpenCourseLink from "./OpenCourseLink.vue";
 import ReasonDialog from "./ReasonDialog.vue";
 import { ADMIN_ONLY, adminErrorMessage } from "~/features/admin/utils/messages";
 import { queryPage, queryText } from "~/features/admin/utils/query";
@@ -16,15 +17,12 @@ const route = useRoute();
 const router = useRouter();
 const toast = useToast();
 
-const STATUS_FILTERS = [
+const STATE_FILTERS = [
   { label: "Any status", value: "all" },
   { label: "Published", value: "published" },
   { label: "Unpublished", value: "unpublished" },
-];
-const TAKEDOWN_FILTERS = [
-  { label: "Taken down or not", value: "all" },
-  { label: "Taken down", value: "yes" },
-  { label: "Not taken down", value: "no" },
+  { label: "Taken down", value: "takenDown" },
+  { label: "Hidden", value: "hidden" },
 ];
 
 const TAKE_DOWN_DESCRIPTION = "Nobody but its author can open it, learners in the middle of it included. Certificates already given stay valid.";
@@ -32,15 +30,12 @@ const RESTORE_DESCRIPTION = "Learners can open it again. It returns to the catal
 
 const page = computed(() => queryPage(route.query.page));
 const search = computed(() => queryText(route.query.q).slice(0, ADMIN_SEARCH_MAX).trim());
-const status = computed(() => {
-  const value = route.query.status;
-  return value === "published" || value === "unpublished" ? value : undefined;
-});
-const takenDown = computed(() => (route.query.takenDown === "yes" ? true : route.query.takenDown === "no" ? false : undefined));
+// A wrong value shows everything.
+const state = computed(() => ADMIN_COURSE_STATES.find((value) => value === route.query.state));
 const ownerId = computed(() => queryText(route.query.ownerId) || undefined);
 // A link from the audit log. The server takes only a row id; anything else shows the whole list.
 const courseId = computed(() => (/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(queryText(route.query.courseId)) ? queryText(route.query.courseId) : undefined));
-const filtered = computed(() => !!search.value || !!status.value || takenDown.value !== undefined || !!ownerId.value || !!courseId.value);
+const filtered = computed(() => !!search.value || !!state.value || !!ownerId.value || !!courseId.value);
 
 const text = ref(search.value);
 watch(search, (value) => {
@@ -52,13 +47,8 @@ function setSearch(value: string) {
   const q = value.trim() || undefined;
   if ((q ?? "") !== search.value) void router.replace({ query: { ...route.query, q, page: undefined } });
 }
-interface FilterChange {
-  name: "status" | "takenDown";
-  value: unknown;
-}
-function setFilter(options: FilterChange) {
-  const { name, value } = options;
-  void router.push({ query: { ...route.query, [name]: value === "all" ? undefined : String(value), page: undefined } });
+function setState(value: unknown) {
+  void router.push({ query: { ...route.query, state: value === "all" ? undefined : String(value), page: undefined } });
 }
 
 const data = ref<AdminCourseListView | null>(null);
@@ -68,8 +58,7 @@ const loading = ref(true);
 const input = computed<AdminCourseListInput>(() => ({
   page: page.value,
   search: search.value,
-  status: status.value,
-  takenDown: takenDown.value,
+  state: state.value,
   ownerId: ownerId.value,
   courseId: courseId.value,
 }));
@@ -94,7 +83,7 @@ async function load() {
   }
 }
 
-watch(() => [page.value, search.value, status.value, takenDown.value, ownerId.value, courseId.value].join("\n"), () => {
+watch(() => [page.value, search.value, state.value, ownerId.value, courseId.value].join("\n"), () => {
   if (route.path === "/admin/courses") void load();
 });
 onMounted(load);
@@ -148,18 +137,11 @@ const ownerName = computed(() => data.value?.courses[0]?.ownerName ?? "one accou
         @clear="setSearch('')"
       />
       <USelect
-        :model-value="status ?? 'all'"
-        :items="STATUS_FILTERS"
+        :model-value="state ?? 'all'"
+        :items="STATE_FILTERS"
         aria-label="Filter by status"
-        class="w-full sm:w-40"
-        @update:model-value="(value: unknown) => setFilter({ name: 'status', value })"
-      />
-      <USelect
-        :model-value="takenDown === undefined ? 'all' : takenDown ? 'yes' : 'no'"
-        :items="TAKEDOWN_FILTERS"
-        aria-label="Filter by takedown"
-        class="w-full sm:w-48"
-        @update:model-value="(value: unknown) => setFilter({ name: 'takenDown', value })"
+        class="w-full sm:w-44"
+        @update:model-value="setState"
       />
       <p
         v-if="data"
@@ -248,6 +230,12 @@ const ownerName = computed(() => data.value?.courses[0]?.ownerName ?? "one accou
               class="px-4 py-3 font-medium break-words"
             >
               {{ course.title }}
+              <OpenCourseLink
+                v-if="course.state === 'published'"
+                class="mt-1"
+                :course-id="course.id"
+                :title="course.title"
+              />
             </th>
             <td class="px-4 py-3">
               <NuxtLink
@@ -258,16 +246,27 @@ const ownerName = computed(() => data.value?.courses[0]?.ownerName ?? "one accou
               </NuxtLink>
             </td>
             <td class="px-4 py-3">
-              <span class="flex flex-wrap items-center gap-1">
-                <CourseStatusBadge :status="course.status" />
-                <UBadge
-                  v-if="course.takenDown"
-                  color="error"
-                  variant="subtle"
-                  :label="`Taken down ${formatDay(course.takenDown.at)}`"
-                  data-testid="taken-down"
-                />
-              </span>
+              <!-- Capped, or a long reason would push the other columns out of the box. -->
+              <div class="min-w-40 max-w-64">
+                <CourseStatusBadge :status="course.state" />
+                <template v-if="course.takenDown">
+                  <p class="mt-1 text-xs text-muted tabular-nums">
+                    {{ formatDay(course.takenDown.at) }}
+                  </p>
+                  <p
+                    class="mt-1 whitespace-pre-line wrap-anywhere text-xs"
+                    data-testid="takedown-reason"
+                  >
+                    {{ course.takenDown.reason }}
+                  </p>
+                </template>
+                <p
+                  v-else-if="course.state === 'hidden'"
+                  class="mt-1 text-xs text-muted"
+                >
+                  Its author is suspended or revoked.
+                </p>
+              </div>
             </td>
             <td class="px-4 py-3 text-right tabular-nums">
               {{ course.learners }}

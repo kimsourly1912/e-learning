@@ -29,8 +29,7 @@ const reported: AdminCourseReportGroup = {
   title: "SQL basics",
   ownerId: "user-1",
   ownerName: "Dara Teaches",
-  courseStatus: "published",
-  takenDown: false,
+  state: "published",
   courseVersion: 4,
   reportCount: 3,
   reasons: [{ reason: "copied", count: 2 }, { reason: "other", count: 1 }],
@@ -62,6 +61,24 @@ describe("CourseReports", () => {
     expect(wrapper.text()).toContain("It is copied from someone else: 2");
     expect(wrapper.get("[data-testid=course-report-note]").text()).toBe("<img src=x onerror=alert(1)> stolen");
     expect(wrapper.find("img").exists()).toBe(false);
+  });
+
+  it.each([
+    ["published", "published"],
+    ["unpublished", "unpublished"],
+    ["takenDown", "taken down"],
+    ["hidden", "hidden"],
+  ] as const)("shows one badge for a %s course, with the link and Take down that fit", async (state, label) => {
+    rpc.admin.courseReport.list.mockResolvedValue(listOf([{ ...reported, state }]));
+    const wrapper = await open();
+    const card = wrapper.get("[data-testid=course-report]");
+    expect(card.text()).toContain(label);
+    expect(card.find("[data-testid=open-course]").exists()).toBe(state === "published");
+    if (state === "published") expect(card.get("[data-testid=open-course]").attributes()).toMatchObject({ href: `/courses/${reported.courseId}`, target: "_blank" });
+    expect(card.find("[data-testid=course-report-takedown]").exists()).toBe(state !== "takenDown");
+    // A closed card keeps them too.
+    const closed = await open("?view=closed");
+    expect(closed.find("[data-testid=open-course]").exists()).toBe(state === "published");
   });
 
   it.each([
