@@ -86,6 +86,19 @@ describe("LessonBodyEditor", () => {
     expect(wrapper.get("[data-testid=visual-editor-box]").classes()).not.toContain("opacity-0");
   });
 
+  it("leaves a lesson nobody edits as it was written, though a save would spell it another way", async () => {
+    const written = "**[a](https://example.com)**\n";
+    const wrapper = await open(written);
+    expect(wrapper.find("[data-testid=locked-note]").exists()).toBe(false);
+    expect(bodyOf(wrapper).visualDirty).toBe(false);
+    expect(wrapper.props("modelValue")).toBe(written);
+    expect(await bodyOf(wrapper).collect()).toEqual({ ok: true, markdown: written });
+
+    const editor = await tiptapOf(wrapper);
+    editor.commands.insertContentAt(editor.state.doc.content.size, { type: "paragraph", content: [{ type: "text", text: "After." }] });
+    expect(await bodyOf(wrapper).collect()).toEqual({ ok: true, markdown: "[**a**](https://example.com)\n\nAfter.\n" });
+  });
+
   it("locks a part it can't hold, says so in a polite live region, and saves that part exactly as written", async () => {
     const wrapper = await open("Before.\n\n::chart\nx\n::\n");
     const editor = await tiptapOf(wrapper);

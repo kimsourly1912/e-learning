@@ -76,10 +76,9 @@ describe("schema guard", () => {
 });
 
 describe("same-content guard", () => {
-  // Two marks over exactly the same text: Comark keeps the order the author wrote, TipTap's flat marks can't. These
-  // are locked (the visual editor would write them the other way round). Link opens outside bold, italic outside strike.
-  for (const markdown of ["~~**struck bold**~~\n", "**[bold link](https://example.com)**\n", "~~*a*~~\n"]) {
-    it(`locks ${JSON.stringify(markdown)}, which it would rewrite, and saves it unchanged`, async () => {
+  // A style the editor would give to more or less text (it can't hold a bold space at the end of a link).
+  for (const markdown of ["**[bold link ](https://example.com)**\n", "**[a](https://example.com)**[b](https://example.com)\n"]) {
+    it(`locks ${JSON.stringify(markdown)}, which it would change, and saves it unchanged`, async () => {
       const stored = (await checkMarkdown({ markdown, lessonId: LESSON })).markdown;
       expect(stored).toBe(markdown);
       expect(lockedReasons(await openDocument({ markdown: stored }))).toEqual(["the visual editor would change how it is written"]);
@@ -102,6 +101,41 @@ describe("same-content guard", () => {
       expect(opened).toEqual(reference);
     });
   }
+
+  // Styles and a link around exactly the same text: a learner sees the same in any order. TipTap has none, so a save
+  // writes one: the link outside bold, bold outside italic, italic outside strike.
+  for (const [written, saved] of [
+    ["**[a](https://example.com)**", "[**a**](https://example.com)"],
+    ["*[a](https://example.com)*", "[*a*](https://example.com)"],
+    ["~~[a](https://example.com)~~", "[~~a~~](https://example.com)"],
+    ["See **[a](https://example.com)** now", "See [**a**](https://example.com) now"],
+    ["**[a](https://example.com)**: text", "[**a**](https://example.com): text"],
+    ["~~***[a](https://example.com)***~~", "[***~~a~~***](https://example.com)"],
+    ["**[a *b*](https://example.com)**", "[**a *b***](https://example.com)"],
+    ["~~**a**~~", "**~~a~~**"],
+    ["~~*a*~~", "*~~a~~*"],
+  ] as const) {
+    it(`opens ${written} in a paragraph, a list and a table, and saves it as ${saved}`, async () => {
+      for (const block of [(line: string) => `${line}\n`, (line: string) => `- ${line}\n- x\n`, (line: string) => `| ${line} |\n| - |\n`]) {
+        const stored = (await checkMarkdown({ markdown: block(written), lessonId: LESSON })).markdown;
+        expect(stored).toContain(written);
+        const opened = await openDocument({ markdown: stored });
+        expect(opened, stored).toMatchObject({ ok: true, locked: 0 });
+        const result = await openEditAndSave(stored);
+        if (!result.ok) throw new Error(result.problems.join("; "));
+        expect(result.markdown).toContain(saved);
+        expect((await checkMarkdown({ markdown: result.markdown, lessonId: LESSON })).markdown).toBe(result.markdown);
+        // The same text, address and styles when it is opened again.
+        const again = await openDocument({ markdown: result.markdown });
+        expect(again).toMatchObject({ ok: true, locked: 0 });
+        expect(again.ok && again.content.content?.slice(0, -1)).toEqual(opened.ok && opened.content.content);
+      }
+    });
+  }
+
+  it("still locks a bold link with a setting the editor can't keep", async () => {
+    expect(lockedReasons(await openDocument({ markdown: '**[a](https://example.com "Title")**\n' }))).toEqual(['"a" has a "title" setting the visual editor can\'t keep']);
+  });
 
   it("opens the other nesting of the same marks", async () => {
     for (const markdown of ["**~~struck bold~~**\n", "[**bold link**](https://example.com)\n", "*~~a~~*\n"]) {
