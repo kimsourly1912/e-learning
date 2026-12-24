@@ -4,6 +4,7 @@ import { canonicalTableProp } from "#shared/documents/table-look";
 import { comarkToTiptap } from "./comark-to-tiptap";
 import { documentSchema } from "./extensions";
 import { keptBlockIndexes, normalizeDocument } from "./normalize-document";
+import type { LineEdges } from "./normalize-document";
 import { tiptapToComark } from "./tiptap-to-comark";
 
 // The two doors of the visual editor's conversion (M17, decision 0051; every lesson opens since decision 0053).
@@ -75,12 +76,19 @@ async function openNodes(options: OpenNodesOptions): Promise<OpenDocumentResult>
   } catch (error) {
     return { ok: false, problems: [`the editor can't hold this part (${error instanceof Error ? error.message : String(error)})`] };
   }
-  const back = await documentToMarkdown({ doc: content });
-  if (!back.ok) return back;
-  if (!sameTree({ a: nodes, b: (await parseDocumentMarkdown(back.markdown)).nodes })) {
-    return { ok: false, problems: ["the visual editor would change how it is written"] };
-  }
-  return { ok: true, content, locked: locked?.size ?? 0 };
+  const opened = { ok: true as const, content, locked: locked?.size ?? 0 };
+  const back = await tidyMarkdown({ doc: content });
+  if (back.ok && (await isWrittenAs({ nodes, markdown: back.markdown }))) return opened;
+  // A space or a line break at an edge that tidying would move: it stays as it is, unless an edit beside it needs the
+  // tidying. That must work too, or the edit couldn't be saved.
+  const kept = await writeAndReadBack({ doc: content, edges: "kept" });
+  if (kept.ok && (await isWrittenAs({ nodes, markdown: kept.markdown })) && (await writeAndReadBack({ doc: content, edges: "plain" })).ok) return opened;
+  return back.ok ? { ok: false, problems: ["the visual editor would change how it is written"] } : back;
+}
+
+async function isWrittenAs(options: { nodes: ComarkNodes; markdown: string }) {
+  const { nodes, markdown } = options;
+  return sameTree({ a: nodes, b: (await parseDocumentMarkdown(markdown)).nodes });
 }
 
 /** Markdown -> the editor's document. Every lesson opens; what can't be edited here is locked, never changed. */
@@ -147,20 +155,26 @@ function firstBlockDifference(options: FirstBlockDifferenceOptions) {
 }
 
 /**
- * The editor's document -> Markdown to save, or what has no Markdown form or wouldn't come back the same. A line break at
- * the edge of bold text in a table cell stays bold; where Markdown can't write that, the bold ends before the break.
+ * The editor's document -> Markdown to save, or what has no Markdown form or wouldn't come back the same. Spaces and line
+ * breaks at the edges are written as they are when Markdown can hold them all, and tidied when it can't (LineEdges).
  */
 export async function documentToMarkdown(options: DocumentToMarkdownOptions): Promise<DocumentToMarkdownResult> {
   const { doc } = options;
-  const written = await writeAndReadBack({ doc, plainEdges: false });
-  if (written.ok) return written;
-  const plain = await writeAndReadBack({ doc, plainEdges: true });
-  return plain.ok ? plain : written;
+  const kept = await writeAndReadBack({ doc, edges: "kept" });
+  return kept.ok ? kept : tidyMarkdown({ doc });
 }
 
-async function writeAndReadBack(options: { doc: JSONContent; plainEdges: boolean }): Promise<DocumentToMarkdownResult> {
-  const { doc: editorDoc, plainEdges } = options;
-  const doc = normalizeDocument({ doc: editorDoc, plainEdges });
+async function tidyMarkdown(options: DocumentToMarkdownOptions): Promise<DocumentToMarkdownResult> {
+  const { doc } = options;
+  const tidy = await writeAndReadBack({ doc, edges: "tidy" });
+  if (tidy.ok) return tidy;
+  const plain = await writeAndReadBack({ doc, edges: "plain" });
+  return plain.ok ? plain : tidy;
+}
+
+async function writeAndReadBack(options: { doc: JSONContent; edges: LineEdges }): Promise<DocumentToMarkdownResult> {
+  const { doc: editorDoc, edges } = options;
+  const doc = normalizeDocument({ doc: editorDoc, edges });
   const { nodes, problems } = tiptapToComark({ doc });
   if (problems.length > 0) return { ok: false, problems };
   const markdown = await writeDocumentMarkdown(nodes);
