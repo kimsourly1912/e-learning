@@ -38,49 +38,55 @@ function isOpen(needsAccount: boolean) {
       :key="sectionIndex"
       :data-testid="`outline-section-${sectionIndex}`"
     >
-      <h3 class="text-2xs font-medium uppercase tracking-label text-muted">
+      <h3 class="text-2xs font-medium uppercase tracking-label text-muted break-words">
         {{ section.title }}
       </h3>
       <ul class="mt-2 divide-y divide-default border border-default bg-default">
+        <!-- The shown link's after: box covers the row, so the whole row opens the lesson. -->
         <li
           v-for="lesson in section.lessons"
           :key="lesson.id"
-          class="flex items-center gap-3 px-4 py-3"
+          class="relative flex items-center gap-3 px-4 py-3 hover:bg-muted"
         >
           <UIcon
             :name="TYPE_ICONS[lesson.type]"
             class="size-5 shrink-0 text-muted"
             :aria-label="TYPE_LABELS[lesson.type]"
           />
-          <div class="min-w-0 flex-1">
-            <p class="truncate">
-              {{ lesson.title }}
-            </p>
-            <p class="text-xs text-dimmed">
-              {{ TYPE_LABELS[lesson.type] }} · {{ formatDuration(lesson.durationSeconds) }}
-            </p>
+          <!-- On a narrow screen the sign-up link goes under the title. -->
+          <div class="flex min-w-0 flex-1 flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-3">
+            <div class="min-w-0 self-stretch sm:flex-1">
+              <p class="break-words">
+                {{ lesson.title }}
+              </p>
+              <p class="text-xs text-muted">
+                {{ TYPE_LABELS[lesson.type] }} · {{ formatDuration(lesson.durationSeconds) }}
+              </p>
+            </div>
+            <!-- Sign-up shows Turnstile and needs its own CSP: a full page load, never client-side navigation. -->
+            <a
+              v-if="isLocked(lesson.needsAccount)"
+              :class="lesson.needsAccount && unknown ? 'visitor-only' : undefined"
+              :href="signUpPath(lesson.href)"
+              :aria-label="`Sign up free to take this quiz. ${lesson.title}`"
+              class="flex shrink-0 items-center gap-1 text-sm text-default underline after:absolute after:inset-0"
+              data-testid="lesson-locked"
+            >
+              <UIcon
+                name="i-lucide-lock"
+                class="size-4"
+              />
+              Sign up free to take this quiz.
+            </a>
           </div>
-          <!-- Sign-up shows Turnstile and needs its own CSP: a full page load, never client-side navigation. -->
-          <a
-            v-if="isLocked(lesson.needsAccount)"
-            :class="lesson.needsAccount && unknown ? 'visitor-only' : undefined"
-            :href="signUpPath(lesson.href)"
-            class="flex shrink-0 items-center gap-1 text-sm text-default underline"
-            data-testid="lesson-locked"
-          >
-            <UIcon
-              name="i-lucide-lock"
-              class="size-4"
-            />
-            Sign up free to take this quiz.
-          </a>
           <!-- A plain link: the player has its own CSP (YouTube and Vimeo), and search engines follow it to a document. -->
           <a
             v-if="isOpen(lesson.needsAccount)"
             :class="lesson.needsAccount && unknown ? 'signed-in-only' : undefined"
             :href="lesson.href"
+            :aria-label="`Open: ${lesson.title}`"
             :data-testid="`outline-open-${lesson.id}`"
-            class="shrink-0 text-sm text-default underline"
+            class="shrink-0 text-sm text-default underline after:absolute after:inset-0"
           >
             Open
           </a>
