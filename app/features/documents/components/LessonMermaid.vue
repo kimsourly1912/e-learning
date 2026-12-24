@@ -8,7 +8,11 @@ import { loadMermaid } from "~/features/documents/utils/load-mermaid";
 // Screen readers get the diagram's text as its label (an SVG of boxes and arrows reads as nothing useful).
 // A diagram that can't be drawn stays as text; only the author's preview says so (a learner can't fix it).
 
-const props = defineProps<{ source: string }>();
+const props = defineProps<{
+  source: string;
+  /** A phone gets a button that opens the drawing at its full size (the lesson page; the editor leaves it off). */
+  zoomable?: boolean;
+}>();
 
 /** Mermaid's dark theme has two texts under 4.5:1: the labels on arrows and relations, and a sequence diagram's note. */
 const DARK_CONTRAST = { edgeLabelBackground: "#505050", noteTextColor: "#cccccc" };
@@ -21,6 +25,7 @@ const stage = useTemplateRef<HTMLElement>("stage");
 const failed = ref(false);
 /** Drawn once (or failed). The author's text stands right above the drawing, so until then a plain box holds its place. */
 const settled = ref(false);
+const zoomOpen = ref(false);
 const colorMode = useColorMode();
 
 /**
@@ -60,6 +65,19 @@ function draw() {
   return queue;
 }
 
+/** Puts a copy of Mermaid's own sanitized SVG in the dialog, as wide as the diagram was drawn (its viewBox). */
+function showFullSize(element: unknown) {
+  const drawing = target.value?.querySelector("svg");
+  if (!(element instanceof HTMLElement) || !drawing) return;
+  const copy = drawing.cloneNode(true) as SVGSVGElement;
+  const width = Number(drawing.getAttribute("viewBox")?.split(/[\s,]+/)[2]);
+  if (width > 0) {
+    copy.setAttribute("width", String(width));
+    copy.style.maxWidth = "none";
+  }
+  element.replaceChildren(copy);
+}
+
 onMounted(draw);
 watch([() => props.source, () => colorMode.value], draw);
 </script>
@@ -87,6 +105,31 @@ watch([() => props.source, () => colorMode.value], draw);
     >
       Diagram: {{ source }}
     </figcaption>
+    <UModal
+      v-if="zoomable && settled && !failed"
+      v-model:open="zoomOpen"
+      title="Diagram"
+    >
+      <UButton
+        color="neutral"
+        variant="outline"
+        size="sm"
+        icon="i-lucide-maximize-2"
+        label="Open the diagram full size"
+        class="mt-2 sm:hidden"
+        data-testid="mermaid-zoom"
+      />
+      <template #body>
+        <div
+          :ref="showFullSize"
+          class="overflow-auto"
+          role="img"
+          tabindex="0"
+          :aria-label="`Diagram: ${source}`"
+          data-testid="mermaid-full"
+        />
+      </template>
+    </UModal>
     <p
       v-if="failed && authorView"
       class="mt-1 text-xs text-error"

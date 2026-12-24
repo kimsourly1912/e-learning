@@ -25,7 +25,7 @@ const safe = computed(() => safeTree(props.tree));
 
 <template>
   <div
-    class="max-w-none"
+    class="max-w-none text-base"
     data-testid="lesson-document"
   >
     <Suspense>

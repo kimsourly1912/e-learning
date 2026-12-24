@@ -120,11 +120,18 @@ test("done when: a visitor reads a lesson by its address with no sign-up, sees t
   await expect(exam).toBeInViewport({ ratio: 1 });
   expect(await visitor.evaluate(() => window.scrollY)).toBe(scrollY);
 
+  // On a phone the outline is out of the page: "Lessons" opens it in a dialog, and Escape closes it.
   await visitor.setViewportSize({ width: 375, height: 650 });
-  expect(await outline.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0);
-  await exam.scrollIntoViewIfNeeded();
-  await expect(exam).toBeInViewport({ ratio: 1 });
-  expect(await visitor.evaluate(() => window.scrollY)).toBeGreaterThan(scrollY);
+  await expect(outline).toBeHidden();
+  const open = visitor.getByTestId("open-lessons");
+  await open.click();
+  const dialog = visitor.getByRole("dialog", { name: "Lessons" });
+  const dialogExam = dialog.getByRole("link", { name: "Final exam" });
+  await dialogExam.scrollIntoViewIfNeeded();
+  await expect(dialogExam).toBeInViewport({ ratio: 1 });
+  await visitor.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(open).toBeFocused();
 
   expect(withoutBlockedRequests(problems)).toEqual([]);
   await context.close();

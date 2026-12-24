@@ -10,6 +10,8 @@ import { accountLinksOf, requestMeSummary, resetMeSummary, useMeSummary } from "
 const props = defineProps<{
   /** "author": the author pages, which show the Author area link at once. */
   area?: "learner" | "author";
+  /** Lesson pages: the header scrolls away below lg, where their own lesson bar sticks to the top instead. */
+  stickyFromLg?: boolean;
 }>();
 
 const route = useRoute();
@@ -99,7 +101,10 @@ const menuItems = computed(() => {
 </script>
 
 <template>
-  <header class="sticky top-0 z-40 border-b border-default bg-default">
+  <header
+    class="border-b border-default bg-default"
+    :class="props.stickyFromLg ? 'z-40 lg:sticky lg:top-0' : 'sticky top-0 z-40'"
+  >
     <UContainer class="flex h-14 items-center justify-between gap-2 lg:gap-4">
       <div class="flex min-w-0 items-center gap-1">
         <NuxtLink to="/" class="shrink-0 md:mr-3">

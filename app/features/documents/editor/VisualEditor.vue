@@ -302,7 +302,7 @@ const CODE_CLASSES =
  * No box: the text sits on the page as a lesson does. The left padding holds the block handle, the bottom one the toolbar.
  */
 const EDITOR_UI = {
-  base: ["min-h-96 px-0 pt-4 pb-14 outline-none sm:ps-16 sm:pe-8 [&_code]:inline", TEXT_CLASSES, TABLE_CLASSES, CODE_CLASSES],
+  base: ["min-h-96 text-base px-0 pt-4 pb-14 outline-none sm:ps-16 sm:pe-8 [&_code]:inline", TEXT_CLASSES, TABLE_CLASSES, CODE_CLASSES],
 };
 
 /** Room the sticky page header and the floating toolbar take: the line with the cursor is never scrolled under either. */
