@@ -131,7 +131,11 @@ test("the admin takes a course down for an enrolled learner, then restores it", 
   await admin.goto(`${HOST}/admin/courses?q=${encodeURIComponent(title)}`);
   await admin.getByTestId("course-takedown").click();
   await confirmWithReason({ admin, reason: "Testing a takedown." });
-  await expect(admin.getByTestId("taken-down")).toBeVisible();
+  const row = admin.getByTestId("course-row");
+  await expect(row.getByTestId("taken-down")).toHaveText("taken down");
+  await expect(row.getByTestId("takedown-reason")).toHaveText("Testing a takedown.");
+  await expect(row.getByText("published", { exact: true })).toHaveCount(0);
+  await expect(row.getByTestId("open-course")).toHaveCount(0);
 
   await test.step("the learner gets not found, and the catalog no longer lists it", async () => {
     // Addresses this browser hasn't opened yet, so nothing comes from its cache.
@@ -189,6 +193,7 @@ test("a learner reports a course, the admin takes it down from the report, and t
   const card = admin.getByTestId("course-report").filter({ hasText: title });
   await expect(card).toContainText("1 report");
   await expect(card.getByTestId("course-report-note")).toHaveText("It copies my notes.");
+  await expect(card.getByTestId("open-course")).toHaveAttribute("href", courseHref(courseId));
   await card.getByTestId("course-report-takedown").click();
   await confirmWithReason({ admin, reason: "Copied from another teacher." });
   await expect(card).toHaveCount(0);

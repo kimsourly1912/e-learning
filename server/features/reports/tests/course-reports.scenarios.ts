@@ -164,12 +164,18 @@ export function defineCourseReportTests(getDb: () => Db) {
     const view = body as unknown as { courses: Group[] };
     expect(view.courses.slice(0, 2).map((item) => item.courseId)).toEqual([older.courseId, newer.courseId]);
     expect(view.courses[0]).toMatchObject({
-      ownerId: TEST_AUTHOR_ID, courseStatus: "published", takenDown: false, courseVersion: expect.any(Number), reportCount: 3,
+      ownerId: TEST_AUTHOR_ID, state: "published", courseVersion: expect.any(Number), reportCount: 3,
       reasons: [{ reason: "spam", count: 2 }, { reason: "copied", count: 1 }],
       notes: [{ reason: "spam", note: "Second note", createdAt: 5 }, { reason: "copied", note: "First note", createdAt: 2 }],
       firstReportedAt: 2, lastReportedAt: 5, lastResolvedAt: null,
     });
     expect(JSON.stringify(body)).not.toContain("reporter-");
+    // The group's state is the course list's: a takedown, and a published course whose author can't be seen.
+    await db.update(courses).set({ takenDownAt: 5, takedownReason: "Copied", takenDownBy: boss.userId }).where(eq(courses.id, older.courseId));
+    expect(await groupOf({ actor: boss.actor, courseId: older.courseId })).toMatchObject({ state: "takenDown" });
+    await db.update(user).set({ authorStatus: "revoked" }).where(eq(user.id, TEST_AUTHOR_ID));
+    expect(await groupOf({ actor: boss.actor, courseId: newer.courseId })).toMatchObject({ state: "hidden" });
+    await db.update(user).set({ authorStatus: "active" }).where(eq(user.id, TEST_AUTHOR_ID));
     expect(await groupOf({ actor: boss.actor, courseId: older.courseId, status: "dismissed" })).toMatchObject({ reportCount: 1, lastResolvedAt: 9 });
     expect(await groupOf({ actor: boss.actor, courseId: older.courseId, status: "actioned" })).toBeUndefined();
   });

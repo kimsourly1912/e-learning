@@ -3,6 +3,7 @@
 // subqueries must hold on both drivers. All go through the real router, so policies, inputs and outputs are tested too.
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { ADMIN_COURSE_STATES, ADMIN_COURSES_PER_PAGE } from "#shared/contracts/admin";
 import { revokeAuthorStatement, suspendUserStatement } from "#server/auth/account-rows";
 import type { Actor } from "#server/auth/actor";
 import { authorFlags } from "#server/auth/actor";
@@ -23,6 +24,7 @@ import { callRpc, testContext } from "#server/testing/rpc";
 import { insertTestUser, TEST_AUTHOR_ID } from "#server/testing/users";
 import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
+import { newId } from "#server/utils/ids";
 
 const handler = createRpcHandler({ router, policies: POLICIES });
 const REASON = "Copied <b>lessons</b> from another site.";
@@ -211,13 +213,13 @@ export function defineAdminActionTests(getDb: () => Db) {
       const { courseId: id, version } = await course();
       const mails = (await emailsTo(`${TEST_AUTHOR_ID}@example.com`)).length;
       const down = await call({ path: "admin/course/takeDown", actor: admin.actor, input: { id, expectedVersion: version, reason: REASON } });
-      expect(down).toMatchObject({ status: 200, body: { id, status: "published", learners: 0, takenDown: { reason: REASON }, version: version + 1 } });
+      expect(down).toMatchObject({ status: 200, body: { id, state: "takenDown", learners: 0, takenDown: { reason: REASON }, version: version + 1 } });
       expect(await courseRow(id)).toMatchObject({ takedownReason: REASON, takenDownBy: admin.userId, status: "published" });
       for (const [path, expectedVersion, code] of [["takeDown", version + 1, "INVALID_STATE"], ["restore", version, "VERSION_CONFLICT"]] as const) {
         expect(await call({ path: `admin/course/${path}`, actor: admin.actor, input: { id, expectedVersion, reason: REASON } }), path).toMatchObject({ status: 409, body: { code } });
       }
       const back = await call({ path: "admin/course/restore", actor: admin.actor, input: { id, expectedVersion: version + 1, reason: "Fixed now." } });
-      expect(back).toMatchObject({ status: 200, body: { takenDown: null, version: version + 2 } });
+      expect(back).toMatchObject({ status: 200, body: { state: "published", takenDown: null, version: version + 2 } });
       expect(await courseRow(id)).toMatchObject({ takenDownAt: null, takedownReason: null, takenDownBy: null });
       const sent = (await emailsTo(`${TEST_AUTHOR_ID}@example.com`)).slice(mails);
       expect(sent.map((email) => email.subject).sort()).toEqual(["Your course is back", "Your course was taken down"]);
@@ -249,13 +251,73 @@ export function defineAdminActionTests(getDb: () => Db) {
         return (body as unknown as { courses: { id: string }[] }).courses.map((row) => row.id);
       };
       expect((await idsOf({})).sort()).toEqual([live.courseId, down.courseId].sort());
-      expect(await idsOf({ takenDown: true })).toEqual([down.courseId]);
-      expect(await idsOf({ takenDown: false })).toEqual([live.courseId]);
-      expect(await idsOf({ status: "unpublished" })).toEqual([]);
+      expect(await idsOf({ state: "takenDown" })).toEqual([down.courseId]);
+      expect(await idsOf({ state: "published" })).toEqual([live.courseId]);
+      // A draft never comes out, whatever the filter.
+      for (const state of [undefined, ...ADMIN_COURSE_STATES]) expect(await idsOf({ state }), String(state)).not.toContain(draft.courseId);
       expect(await idsOf({ ownerId: admin.userId })).toEqual([]);
       expect(await idsOf({ ownerId: TEST_AUTHOR_ID, page: 2 })).toEqual([]);
       expect(await idsOf({ courseId: down.courseId })).toEqual([down.courseId]);
       expect(await idsOf({ courseId: draft.courseId })).toEqual([]);
+    });
+
+    interface Listed {
+      courses: { id: string; state: string; takenDown: unknown }[];
+      pageCount: number;
+      total: number;
+    }
+
+    it("gives each course one state, and keeps a takedown over a revoked author", async () => {
+      const db = getDb();
+      const admin = await account({ isAdmin: true });
+      const tag = crypto.randomUUID().slice(0, 8);
+      const [revoked, suspended] = [await account({ authorStatus: "active" }), await account({ authorStatus: "active" })];
+      const built = [await course(), await course(), await course(), await course(), await course(), await course()];
+      const [live, closed, down, downRevoked, gone, paused] = built.map((item) => item.courseId) as [string, string, string, string, string, string];
+      for (const id of [live, closed, down, downRevoked, gone, paused]) await db.update(courses).set({ title: `State ${tag}` }).where(eq(courses.id, id));
+      for (const id of [downRevoked, gone]) await db.update(courses).set({ ownerId: revoked.userId }).where(eq(courses.id, id));
+      await db.update(courses).set({ ownerId: suspended.userId }).where(eq(courses.id, paused));
+      await db.update(courses).set({ status: "unpublished" }).where(eq(courses.id, closed));
+      for (const id of [down, downRevoked]) {
+        await call({ path: "admin/course/takeDown", actor: admin.actor, input: { id, expectedVersion: (await courseRow(id)).version, reason: REASON } });
+      }
+      await call({ path: "admin/author/revoke", actor: admin.actor, input: { userId: revoked.userId, reason: REASON } });
+      await call({ path: "admin/user/suspend", actor: admin.actor, input: { userId: suspended.userId, reason: REASON } });
+
+      async function states(state?: string) {
+        const { body } = await call({ path: "admin/course/list", actor: admin.actor, input: { search: `State ${tag}`, state } });
+        const view = body as unknown as Listed;
+        expect(view.total).toBe(view.courses.length);
+        return Object.fromEntries(view.courses.map((row) => [row.id, row.state]));
+      }
+      expect(await states()).toEqual({ [live]: "published", [closed]: "unpublished", [down]: "takenDown", [downRevoked]: "takenDown", [gone]: "hidden", [paused]: "hidden" });
+      expect(Object.keys(await states("published"))).toEqual([live]);
+      expect(Object.keys(await states("unpublished"))).toEqual([closed]);
+      expect(Object.keys(await states("takenDown")).sort()).toEqual([down, downRevoked].sort());
+      expect(Object.keys(await states("hidden")).sort()).toEqual([gone, paused].sort());
+
+      // The same rule as the Overview's "open to learners", over every course in the database.
+      const published = (await call({ path: "admin/course/list", actor: admin.actor, input: { state: "published" } })).body as unknown as Listed;
+      const stats = (await call({ path: "admin/stats/overview", actor: admin.actor })).body as unknown as { courses: { openToLearners: number } };
+      expect(published.total).toBe(stats.courses.openToLearners);
+
+      await call({ path: "admin/author/restore", actor: admin.actor, input: { userId: revoked.userId, reason: REASON } });
+      expect(await states()).toMatchObject({ [gone]: "published", [downRevoked]: "takenDown" });
+    });
+
+    it("filters by state before it pages, so the total and the second page are right", async () => {
+      const db = getDb();
+      const admin = await account({ isAdmin: true });
+      const owner = await account({ authorStatus: "revoked" });
+      const { courseId } = await course();
+      const { categoryId } = await courseRow(courseId);
+      const now = Date.now();
+      const many = Array.from({ length: ADMIN_COURSES_PER_PAGE + 1 }, (_, index) => ({ id: newId(), slug: `hidden-${newId()}`, title: `Hidden ${index}`, ownerId: owner.userId, status: "published" as const, categoryId, publishedAt: now, createdAt: now, updatedAt: now }));
+      for (const row of many) await db.insert(courses).values(row);
+      const page = async (number: number) => (await call({ path: "admin/course/list", actor: admin.actor, input: { state: "hidden", ownerId: owner.userId, page: number } })).body as unknown as Listed;
+      expect(await page(1)).toMatchObject({ total: many.length, pageCount: 2 });
+      expect((await page(2)).courses.map((row) => row.id)).toEqual([many[0]!.id]);
+      for (const row of many) await db.delete(courses).where(eq(courses.id, row.id));
     });
 
     it("the author sees the reason and edits on, but can't publish until it is restored, by the service or by the SQL itself", async () => {

@@ -35,8 +35,7 @@ async function toItems(options: { db: Db; rows: AdminCourseRow[] }): Promise<Adm
     title: row.title,
     ownerId: row.ownerId,
     ownerName: names.get(row.ownerId) ?? null,
-    // The repository reads no draft.
-    status: row.status === "published" ? "published" : "unpublished",
+    state: row.state,
     takenDown: row.takenDownAt === null ? null : { at: row.takenDownAt, reason: row.takedownReason ?? "" },
     learners: stats.byCourse.get(row.id)?.learners ?? 0,
     version: row.version,

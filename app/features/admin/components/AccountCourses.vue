@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { AdminCourseListView } from "#shared/contracts/admin";
 import { adminErrorMessage } from "~/features/admin/utils/messages";
-import { formatDay } from "~/utils/day";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
 // The courses on one account's page: the first page of the Courses list, filtered to this owner. A failure here leaves
@@ -82,13 +81,7 @@ onMounted(load);
           {{ course.title }}
         </NuxtLink>
         <span class="flex flex-wrap items-center gap-2">
-          <CourseStatusBadge :status="course.status" />
-          <UBadge
-            v-if="course.takenDown"
-            color="error"
-            variant="subtle"
-            :label="`Taken down ${formatDay(course.takenDown.at)}`"
-          />
+          <CourseStatusBadge :status="course.state" />
           <span class="text-xs text-muted tabular-nums">{{ course.learners }} {{ course.learners === 1 ? "learner" : "learners" }}</span>
         </span>
       </li>
