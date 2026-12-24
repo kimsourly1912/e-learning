@@ -66,8 +66,7 @@ html.signed-in .visitor-only {
 /* The header links that depend on the account, the same way (decision 0045): until the signed-in summary answers,
    the header renders them and the classes from the browser's hints hide the ones the account doesn't have. */
 html:not(.is-author) .author-only,
-html:not(.is-admin) .admin-only,
-html:not(.can-apply) .apply-only {
+html:not(.is-admin) .admin-only {
   display: none !important;
 }
 

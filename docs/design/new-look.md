@@ -30,7 +30,8 @@ Notes from part 1 (they change how the spec below is read):
   "New here? Create an account" and "Already have an account? Sign in" lines are centred under the form.
 - Pages that name no layout use `layouts/default.vue` (leaderboard, settings, sign in, sign up, reset, verify email).
   Author pages use `layouts/author.vue`. All layouts render `SiteHeader`.
-- Header links are `font-medium`. The header avatar is a link with `aria-label="Settings"`: the preset's round
+- Header links are `font-medium`. The header avatar is a button with `aria-label="Account"` that opens a menu
+  (`AccountMenu`: nickname, Settings, Become an author, Sign out): the preset's round
   SVG with no frame, or (until the profile loads) a user icon in a light grey square with a thin border. The preset colour and letter need the
   profile, which no layout loads yet: build it with the streak and points chip, which need the same signed-in call.
 - Pages still carry their own `py-*` padding inside the shell's `main` padding; the per-screen parts remove it.
@@ -222,11 +223,13 @@ pass. Items marked [NEW] are behaviour the app doesn't have: skip them or flag t
   - Left: logo (graduation cap with an open book under it, then the app name), drawn with `<use>` so it follows the
     app's light/dark mode, then Courses and Leaderboard links.
   - Signed out right: "Sign in" (ghost) and "Sign up free" (solid black).
-  - Signed in right: "My learning" link and a square avatar (preset avatar colour + letter) linking to /settings.
+  - Signed in right: "My learning" link and the avatar, which opens a menu (decision 0084).
     [NEW] streak flame + count and points chip before them: needs a signed-in browser call because public pages are
     cached.
   - Author right (author pages, and every page once the signed-in summary says the account is the author): "Author
-    area" link, and the avatar. A hint set before paint picks the link (decision 0045).
+    area" link, and the avatar. A hint set before paint picks the link (decision 0045). Under `/author`, as under
+    `/admin`, one "View site" link takes the place of Courses and Leaderboard, with no My learning or points chip
+    (decision 0084).
   - Admin accounts (decision 0084): no Leaderboard, My learning or points chip on any page; "Admin" link. Under
     `/admin`, one "View site" link takes the place of Courses and Leaderboard.
 - Every page gets this same header (before part 1 the leaderboard, settings and sign-in pages had none).
