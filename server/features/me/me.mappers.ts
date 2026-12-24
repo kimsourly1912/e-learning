@@ -36,6 +36,7 @@ export function toMeSummary(parts: MeSummaryParts): MeSummaryView {
         courseId: view.id,
         lessonCount: view.lessonCount,
         completedCount: view.completedCount,
+        completedLessonIds: item.completedLessonIds,
         percentDone: view.percentDone,
         examEnabled: item.examEnabled,
         examStatus: item.examEnabled ? (examStatuses.get(item.courseId) ?? "locked") : null,

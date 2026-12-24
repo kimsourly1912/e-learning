@@ -46,7 +46,8 @@ Notes from part 2:
   the start button or "No lessons yet", and a learner's progress and certificate. It is one copy in the aside: from
   `lg` the right column; below `lg` it follows the title and summary (the aside is `contents`), and the rest of the
   aside (report, sign-up benefits, ad) goes after the outline. The whole outline row opens its lesson: the one link
-  stretches over it. The ad (`AdUnit`) is a white bordered box on the three ad pages.
+  stretches over it. A learner's done lesson has the player outline's tick in place of its type icon, from
+  `completedLessonIds` in `me.summary`; its link is named "Open: <title>. Done". The ad (`AdUnit`) is a white bordered box on the three ad pages.
 Notes from part 3:
 
 - Lesson pages (the public lesson page and the player, `LessonFrame.vue`) read like a docs page, inside the 75rem
@@ -239,7 +240,8 @@ pass. Items marked [NEW] are behaviour the app doesn't have: skip them or flag t
   No matches retain the filters, with Clear search keeping the category. Unavailable categories link to all courses.
   Loading uses card skeletons. Retry keeps the query, and a failed refresh keeps results for that same query.
 - **Course page:** two columns from `lg` (main + 360px aside). Main: category, title, author, summary, cover,
-  description, outline by section (lessons as rows with type icon, type and duration; titles wrap). Aside: a card with
+  description, outline by section (lessons as rows with type icon, type and duration; titles wrap; a learner's done
+  lesson has a tick in place of the icon). Aside: a card with
   lesson count, exam rule, start/continue button and the progress panel. Below `lg` one column: title and summary,
   that card, cover, description, outline, then the rest of the aside.
 - **Lesson player and reading page:** outline 15rem, text at most 40rem, "On this page" 12.5rem from `xl` (notes

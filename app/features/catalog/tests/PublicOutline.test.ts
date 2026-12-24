@@ -66,6 +66,28 @@ describe("PublicOutline", () => {
     ]);
   });
 
+  it("ticks a done lesson and says so in its link's name, and no other", async () => {
+    const wrapper = await mountSuspended(PublicOutline, { props: { sections, signedIn: true, completedLessonIds: [VIDEO] } });
+    const found = wrapper.findAll("li");
+    expect(found.map((row) => row.attributes("data-completed"))).toEqual(["true", "false", "false"]);
+    expect(found.map(links)).toEqual([[{ ...openVideo, name: "Open: Colors and layout. Done" }], [openReading], [openQuiz]]);
+    expect(found.map((row) => row.find(".text-success").exists())).toEqual([true, false, false]);
+    expect(found[0]?.find(".text-success").classes()).toContain("size-5");
+    expect(found[0]?.text()).toContain("Video · 10m");
+    // The row says it once: the tick has no name of its own.
+    expect(found[0]?.find(".text-success").attributes("aria-label")).toBeUndefined();
+  });
+
+  it.each([
+    ["signed out", false],
+    ["not known yet", null],
+  ])("shows no tick when %s", async (_, signedIn) => {
+    const { wrapper, rows: found } = await rows(signedIn);
+    expect(found.map((row) => row.attributes("data-completed"))).toEqual(["false", "false", "false"]);
+    expect(wrapper.find(".text-success").exists()).toBe(false);
+    for (const link of found.flatMap(links)) expect(link.name).not.toContain("Done");
+  });
+
   it("keeps each row the link's containing box, and the type and time readable", async () => {
     const { wrapper, rows: found } = await rows(false);
     for (const row of found) expect(row.classes()).toContain("relative");

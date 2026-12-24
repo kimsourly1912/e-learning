@@ -4,8 +4,8 @@ import { publicLessonPath } from "#shared/utils/lesson-pages";
 import { answerTry, finishLessons, HOUR, newExamLearner, setCertificateName, T0 } from "#server/features/exams/tests/fixtures";
 import { startExam, submitExam } from "#server/features/exams/exams.service";
 import { claimCertificate } from "#server/features/exams/certificate-claim.service";
-import { completeDocument, getMyLearning, openLesson } from "#server/features/progress/progress.service";
-import { AUTHOR, buildLearnerCourse, learnerActor, newLearner, unpublish, VISITOR } from "#server/features/progress/tests/fixtures";
+import { carryOver, completeDocument, getMyLearning, openLesson } from "#server/features/progress/progress.service";
+import { AUTHOR, buildLearnerCourse, learnerActor, newLearner, removeLessonAsAuthor, unpublish, VISITOR } from "#server/features/progress/tests/fixtures";
 import type { Actor } from "#server/auth/actor";
 import { courseProgress } from "#server/db/schema/progress";
 import { isReplayOwed } from "#server/features/points";
@@ -87,6 +87,7 @@ describe("getMeSummary", () => {
         courseId: course.courseId,
         lessonCount: mine.lessonCount,
         completedCount: mine.completedCount,
+        completedLessonIds: [course.documentId],
         percentDone: mine.percentDone,
         examEnabled: true,
         examStatus: "locked",
@@ -108,6 +109,36 @@ describe("getMeSummary", () => {
     expect(view.points).toEqual({ totalPoints: myLearning.points!.totalPoints, currentStreak: myLearning.points!.currentStreak });
     expect(view.points!.totalPoints).toBeGreaterThan(0);
     expect(view.points!.currentStreak).toBe(1);
+  });
+
+  it("lists the done lessons in outline order, this learner's only, and leaves My learning as it was", async () => {
+    const course = await buildLearnerCourse({ db, key: "intro" });
+    const learner = await newLearner({ db, id: "learner-1" });
+    const other = await newLearner({ db, id: "learner-2" });
+    const files = createMemoryFileStore().store;
+    // Done in the reverse of the outline's order.
+    await openLesson({ files, db, actor: learner, courseId: course.courseId, lessonId: course.documentId, now: T0 });
+    await completeDocument({ db, actor: learner, lessonId: course.documentId, now: T0 + 1000 });
+    await carryOver({ db, actor: learner, input: { lessonIds: [course.videoId] }, now: T0 + 2000 });
+    await openLesson({ files, db, actor: other, courseId: course.courseId, lessonId: course.videoId, now: T0 });
+
+    const mine = await signedIn({ actor: learner, courseIds: [course.courseId], now: T0 + HOUR });
+    expect(mine.courses[0]).toMatchObject({ completedCount: 2, completedLessonIds: [course.videoId, course.documentId] });
+    const theirs = await signedIn({ actor: other, courseIds: [course.courseId], now: T0 + HOUR });
+    expect(theirs.courses[0]).toMatchObject({ completedCount: 0, completedLessonIds: [] });
+    const myLearning = await getMyLearning({ db, actor: learner, now: T0 + HOUR });
+    expect(myLearning.inProgress[0]).not.toHaveProperty("completedLessonIds");
+  });
+
+  it("drops a done lesson the author removed, so the ids still match the count", async () => {
+    const course = await buildLearnerCourse({ db, key: "intro" });
+    const learner = await newLearner({ db, id: "learner-1" });
+    await openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseId: course.courseId, lessonId: course.documentId, now: T0 });
+    await completeDocument({ db, actor: learner, lessonId: course.documentId, now: T0 + 1000 });
+    await removeLessonAsAuthor({ db, lessonId: course.documentId });
+
+    const view = await signedIn({ actor: learner, courseIds: [course.courseId], now: T0 + HOUR });
+    expect(view.courses[0]).toMatchObject({ lessonCount: 2, completedCount: 0, completedLessonIds: [] });
   });
 
   it("returns nothing for drafts, unknown ids, courses not started and another learner's courses", async () => {
