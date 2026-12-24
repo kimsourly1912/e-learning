@@ -91,15 +91,15 @@ Local D1 proves the largest import commits in one batch; only staging shows the 
 Applications are open on staging since M28 PR 2: the checks for them are [below](#m28-pr-2-staging-checks-the-owner).
 
 1. Make yourself the admin: `pnpm admin:grant --env staging --email <your address>`. Sign in with Google first: an admin can't use a password (decision 0068). Reload: the header shows Admin and
-   Author area, your old courses are still in `/author`, and they show your public name (set it on `/author/profile`)
+   Author area, and no Leaderboard, My learning or points chip (decision 0084); your old courses are still in `/author`, and they show your public name (set it on `/author/profile`)
    on the catalog, the course page and a certificate's verify page.
 2. Open `/admin`. Make a second account with a verified email an author under **Make an author**. Signed in as it: no
    Admin link, `/author` lists none of your courses, and the address of one of yours says it no longer exists.
 3. As a third account (a learner): `/admin` says "This page is for admins only.", and the header has no
    Author area link.
 4. `/admin/categories` adds and renames a category; `/author/reports` moves to `/admin/reports`.
-5. As the admin and author account, at about 768 px and on a phone: the header links don't overlap, and the menu holds
-   the ones that don't fit.
+5. As the admin and author account, at about 768 px and on a phone: the header links don't overlap, the menu button
+   holds the ones that don't fit, and `/admin` has a row of tabs. From 1024 px it has a menu on the left instead.
 
 ## M28 PR 1 staging checks (the owner)
 

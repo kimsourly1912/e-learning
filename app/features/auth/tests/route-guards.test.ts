@@ -92,8 +92,10 @@ describe("pages", () => {
   const middlewareOf = (path: string) => useRouter().resolve(path).matched.at(-1)?.meta.middleware;
 
   it("guards every page that needs an account, and leaves the public ones open", () => {
-    // /author/reports has no page of its own: it redirects to the admin's (M27).
-    const guarded = useRouter().getRoutes().filter((route) => /^\/(author|admin)\b/.test(route.path) && route.path !== "/author/reports");
+    // Two addresses have no page of their own, only a redirect to a guarded one: /author/reports (M27) and the one in the
+    // admin's email, /admin/applications.
+    const redirects = new Set(["/author/reports", "/admin/applications"]);
+    const guarded = useRouter().getRoutes().filter((route) => /^\/(author|admin)\b/.test(route.path) && !redirects.has(route.path));
     expect(guarded.length).toBeGreaterThanOrEqual(12);
     for (const route of guarded) expect(route.meta.middleware, route.path).toBe("signed-in");
     for (const path of ["/settings", "/my-learning", "/learn/a/exam", "/become-an-author", "/approve"]) expect(middlewareOf(path), path).toBe("signed-in");

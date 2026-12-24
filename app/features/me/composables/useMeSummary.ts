@@ -45,7 +45,7 @@ let epoch = 0;
 export function accountLinksOf(view: MeSummaryView | undefined) {
   if (!view?.signedIn) return { isAuthor: false, isAdmin: false, canApply: false };
   const { isAuthor, isAdmin, applicationsOpen, applicationStatus } = view;
-  return { isAuthor, isAdmin, canApply: applicationsOpen && !isAuthor && applicationStatus !== "pending" };
+  return { isAuthor, isAdmin, canApply: applicationsOpen && !isAuthor && !isAdmin && applicationStatus !== "pending" };
 }
 
 /** Joins the course ids of everyone asking in this tick into one call. Browser only: a server render never asks. */

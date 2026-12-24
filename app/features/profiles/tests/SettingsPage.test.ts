@@ -8,8 +8,17 @@ import SettingsPage from "~/features/profiles/components/SettingsPage.vue";
 
 const rpc = vi.hoisted(() => ({ profile: { get: vi.fn(), update: vi.fn() } }));
 vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));
-vi.mock("~/features/auth", () => ({ authClient: { useSession: () => ref({ data: null }) }, setSignedIn: vi.fn() }));
-vi.mock("~/features/me", () => ({ showSavedProfile: vi.fn() }));
+const account = vi.hoisted(() => ({
+  session: { data: null as { user: { email: string; emailVerified: boolean } } | null },
+  summary: null as { isAdmin: boolean } | null,
+  pending: false,
+}));
+vi.mock("~/features/auth", () => ({ authClient: { useSession: () => ref(account.session) }, setSignedIn: vi.fn() }));
+vi.mock("~/features/me", () => ({
+  showSavedProfile: vi.fn(),
+  useMeSummary: () => ({ me: computed(() => account.summary), pending: computed(() => account.pending) }),
+}));
+vi.mock("~/features/accounts", () => ({ DeleteAccount: defineComponent({ template: '<div data-testid="delete-account" />' }) }));
 const toast = vi.hoisted(() => ({ add: vi.fn() }));
 mockNuxtImport("useToast", () => () => toast);
 
@@ -177,4 +186,21 @@ it("turns the fields off while a save runs, so its answer overwrites nothing cho
   await flushPromises();
   expect(fields().map((field) => field.element.disabled)).toEqual([false, false, false]);
   expectForm(chosen);
+});
+
+describe("Delete my account, by account", () => {
+  afterEach(() => Object.assign(account, { session: { data: null }, summary: null, pending: false }));
+
+  it.each([
+    ["a learner", { summary: { isAdmin: false }, pending: false }, true],
+    ["an admin", { summary: { isAdmin: true }, pending: false }, false],
+    ["an account whose summary is on its way", { summary: null, pending: true }, false],
+    ["an account whose summary failed (the server still refuses an admin)", { summary: null, pending: false }, true],
+  ])("for %s", async (_who, state, shown) => {
+    Object.assign(account, state, { session: { data: { user: { email: "a@example.com", emailVerified: true } } } });
+    const page = await openSettings();
+    await flushPromises();
+    expect(page.find("[data-testid=delete-account]").exists()).toBe(shown);
+    page.unmount();
+  });
 });

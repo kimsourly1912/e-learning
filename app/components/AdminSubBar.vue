@@ -1,19 +1,14 @@
 <script setup lang="ts">
-// The white bar under the header on every admin page (M27), like AuthorSubBar. Links only: the server decides who is an
-// admin.
+import { ADMIN_PAGE_GROUPS, isAdminPageCurrent } from "~/utils/admin-pages";
+
+// The white bar under the header on every admin page below lg, like AuthorSubBar; from lg, AdminMenu takes its place
+// (decision 0084). Links only: the server decides who is an admin.
 
 const route = useRoute();
 
-// "Applications" also covers one application's page.
-const tabs = computed(() => [
-  { label: "Applications", to: "/admin", testId: "admin-tab-applications", active: route.path === "/admin" || route.path.startsWith("/admin/applications") },
-  { label: "Users", to: "/admin/users", testId: "admin-tab-users", active: route.path === "/admin/users" || route.path.startsWith("/admin/users/") },
-  { label: "Courses", to: "/admin/courses", testId: "admin-tab-courses", active: route.path === "/admin/courses" },
-  { label: "Reports", to: "/admin/reports", testId: "admin-tab-reports", active: route.path === "/admin/reports" },
-  { label: "Categories", to: "/admin/categories", testId: "admin-tab-categories", active: route.path === "/admin/categories" },
-  { label: "Certificates", to: "/admin/certificates", testId: "admin-tab-certificates", active: route.path === "/admin/certificates" },
-  { label: "Audit log", to: "/admin/audit", testId: "admin-tab-audit", active: route.path === "/admin/audit" },
-]);
+const tabs = computed(() =>
+  ADMIN_PAGE_GROUPS.flat().map((page) => ({ ...page, active: isAdminPageCurrent({ page, path: route.path }) })),
+);
 </script>
 
 <template>
@@ -34,7 +29,7 @@ const tabs = computed(() => [
             class="shrink-0 whitespace-nowrap border-b-2 py-3 text-sm font-medium"
             :class="tab.active ? 'border-inverted text-highlighted' : 'border-transparent text-muted hover:text-highlighted'"
             :aria-current="tab.active ? 'page' : undefined"
-            :data-testid="tab.testId"
+            :data-testid="`admin-tab-${tab.id}`"
           >
             {{ tab.label }}
           </NuxtLink>

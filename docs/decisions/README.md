@@ -87,3 +87,4 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0081](0081-standards-review-checklist-and-stop-hook.md) | Standards, review checklist and Stop hook | Accepted |
 | [0082](0082-tables-with-a-look.md) | Tables have a look: widths, borders, colours, dropdowns and line breaks in cells (changes 0064) | Accepted |
 | [0083](0083-one-address-for-every-lesson.md) | One address for every lesson, one CSP and no ads on lesson pages (changes 0037 and 0054) | Accepted |
+| [0084](0084-menus-by-role.md) | The header shows the account's job: no learner links for an admin, and a left menu in the admin area (changes 0045 and 0067) | Accepted |

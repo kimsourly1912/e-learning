@@ -50,7 +50,9 @@ interface OpenRequestOptions {
 
 async function openRequest(options: OpenRequestOptions) {
   const { admin, publicName } = options;
-  await admin.goto(`${HOST}/admin`);
+  // The address the email about a new request opens: a redirect to the list.
+  await admin.goto(`${HOST}/admin/applications`);
+  await admin.waitForURL((url) => url.pathname === "/admin");
   // Waiting requests come first, so a new one is on the first page.
   await admin.getByTestId("application-list").getByRole("link", { name: publicName }).click();
   await expect(admin.getByTestId("request-status")).toBeVisible();

@@ -49,7 +49,7 @@ Updated 2026-12-23. [Archive through M11](history.md).
   setup list and restore runbook. Nonce CSP on ad pages while `NUXT_PUBLIC_ADSENSE_CLIENT` is set, `noindex` unless
   `NUXT_SEARCH_INDEXING=true`, `/ads.txt`, backup Worker (`server/backup/`), `deploy-production.yml`. `/privacy`,
   `/terms`, one `AdUnit` per page. e2e never resolves Google's ad hosts. Specs: `launch.spec.ts`, `smoke.spec.ts`.
-- **Route guards:** 0060. **Header:** 0043, 0045.
+- **Route guards:** 0060. **Header:** 0043, 0045, 0084.
 - **Many authors (M27, PR #59):** [0067](decisions/0067-many-authors-and-platform-admin.md). One owner per course, an
   admin (`pnpm admin:grant`), `{server,app}/features/authors/`, `app/features/admin/`. Pages `/become-an-author`,
   `/author/profile`, `/admin`. Spec: `many-authors.spec`.

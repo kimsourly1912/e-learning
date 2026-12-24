@@ -196,7 +196,7 @@ Use these names. Each one is right in light and dark mode, so a class never need
 | Warning | `text-warning` |
 | Uppercase label (11px) | `text-2xs font-medium uppercase tracking-label text-muted` |
 | Auth card title (22px) | `text-auth-title font-semibold` |
-| Height limit for a lesson page's sticky side columns | `max-h-lesson-side` |
+| Height limit for a sticky side column under the header (lesson page, admin menu) | `max-h-lesson-side` |
 | Height limit for the lesson editor's sticky outline | `max-h-lesson-outline` |
 
 Type scale (body is `text-sm`, 14px):

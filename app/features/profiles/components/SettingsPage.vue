@@ -2,6 +2,7 @@
 import { NICKNAME_MAX } from "#shared/profiles";
 import { DeleteAccount } from "~/features/accounts";
 import { authClient, setSignedIn } from "~/features/auth";
+import { useMeSummary } from "~/features/me";
 import { useProfileForm } from "~/features/profiles/composables/useProfileForm";
 import AvatarPicker from "./AvatarPicker.vue";
 
@@ -10,6 +11,10 @@ const { schema, profile, state, loading, saving, error, conflict, nextChange, lo
 // Resending the verification link needs Turnstile, which needs its own CSP. It lives on /verify-email (a full page
 // load), so this page keeps the strict CSP and moving here from any page stays client-side.
 const VERIFY_EMAIL_PATH = "/verify-email?returnTo=/settings";
+// An admin account can't be deleted (the server refuses), so it gets no section. The header asks for the summary; the
+// section waits for the answer, so it doesn't flash, and shows if there was none.
+const { me, pending } = useMeSummary();
+const canDelete = computed(() => !pending.value && !me.value?.isAdmin);
 
 async function signOut() {
   await authClient.signOut();
@@ -181,7 +186,7 @@ onMounted(load);
     />
 
     <DeleteAccount
-      v-if="session.data?.user"
+      v-if="session.data?.user && canDelete"
       class="mt-4"
     />
   </UContainer>

@@ -226,10 +226,14 @@ pass. Items marked [NEW] are behaviour the app doesn't have: skip them or flag t
     [NEW] streak flame + count and points chip before them: needs a signed-in browser call because public pages are
     cached.
   - Author right (author pages, and every page once the signed-in summary says the account is the author): "Author
-    area" link instead of My learning, and the avatar. A hint set before paint picks the link (decision 0045).
+    area" link, and the avatar. A hint set before paint picks the link (decision 0045).
+  - Admin accounts (decision 0084): no Leaderboard, My learning or points chip on any page; "Admin" link. Under
+    `/admin`, one "View site" link takes the place of Courses and Leaderboard.
 - Every page gets this same header (before part 1 the leaderboard, settings and sign-in pages had none).
 - Author pages: a white sub-bar under the header with tabs Courses, Reports, Stats (2px black underline on
   active; no "Author" label since Dec 15, 2026; the tabs scroll sideways on a narrow screen). Keep the back links.
+- Admin pages: from `lg` (1024px) a menu on the left, sticky under the header, in two groups with a line between them;
+  below `lg` the same pages as a row of tabs (decision 0084).
 - No footer (removed Dec 15, 2026): Nothing links the legal pages. `SiteFooter` shows only the ad consent button.
 - Main: padding 24px top, 64px bottom; 16px between cards, 24px between columns.
 

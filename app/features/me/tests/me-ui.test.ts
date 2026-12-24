@@ -1,6 +1,6 @@
 import { mountSuspended } from "@nuxt/test-utils/runtime";
-import { flushPromises } from "@vue/test-utils";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SiteHeader from "~/components/SiteHeader.vue";
 import CourseCard from "~/features/catalog/components/CourseCard.vue";
 import { setSignedIn, useSignedIn, useSignedInKnown } from "~/features/auth";
@@ -10,6 +10,9 @@ import type { VueWrapper } from "@vue/test-utils";
 
 const rpc = vi.hoisted(() => ({ me: { summary: vi.fn() } }));
 vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));
+
+// A header left mounted would answer the next test's sign-in changes with its own summary calls.
+enableAutoUnmount(afterEach);
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -78,8 +81,9 @@ describe("SiteHeader with the summary", () => {
   const LINKS = [
     ["a learner", {}, ["/my-learning"]],
     ["an author, who is a learner on other courses", { isAuthor: true }, ["/my-learning", "/author"]],
-    ["an admin", { isAdmin: true }, ["/my-learning", "/admin"]],
-    ["an author and admin", { isAuthor: true, isAdmin: true }, ["/my-learning", "/author", "/admin"]],
+    ["an admin", { isAdmin: true }, ["/admin"]],
+    ["an author and admin", { isAuthor: true, isAdmin: true }, ["/author", "/admin"]],
+    ["an admin while applications are open", { isAdmin: true, applicationsOpen: true }, ["/admin"]],
     ["a learner while applications are open", { applicationsOpen: true }, ["/my-learning", "/become-an-author"]],
     ["a learner whose request is waiting", { applicationsOpen: true, applicationStatus: "pending" }, ["/my-learning"]],
     ["a rejected learner", { applicationsOpen: true, applicationStatus: "rejected" }, ["/my-learning", "/become-an-author"]],
@@ -116,6 +120,96 @@ describe("SiteHeader with the summary", () => {
     expect(wrapper.get("[data-testid=header-admin-link]").classes()).toContain("admin-only");
     expect(wrapper.get("[data-testid=header-apply-link]").classes()).toContain("apply-only");
     expect(wrapper.get("[data-testid=header-learner-link]").classes()).not.toContain("author-only");
+  });
+
+  const menuLabels = async (wrapper: VueWrapper) => {
+    await wrapper.get("[data-testid=header-menu]").trigger("click");
+    await flushPromises();
+    const items = [...document.body.querySelectorAll("[role=menuitem]")].map((item) => item.textContent?.trim());
+    return items;
+  };
+
+  it.each([
+    ["a learner", {}, ["Courses", "Leaderboard", "My learning"]],
+    ["an admin and author", { isAuthor: true, isAdmin: true }, ["Courses", "Author area", "Admin"]],
+  ] as const)("gives %s the same items in the menu as in the row", async (_who, change, expected) => {
+    useSignedIn().value = true;
+    useSignedInKnown().value = true;
+    rpc.me.summary.mockResolvedValue({ ...base, ...change });
+    const wrapper = await mountSuspended(SiteHeader, { attachTo: document.body });
+    await flushPromises();
+    expect(await menuLabels(wrapper)).toEqual([...expected]);
+  });
+
+  it("gives an admin no chip, no chip space and no Leaderboard", async () => {
+    useSignedIn().value = true;
+    useSignedInKnown().value = true;
+    rpc.me.summary.mockResolvedValue({ ...base, isAdmin: true });
+    const wrapper = await mountSuspended(SiteHeader);
+    await flushPromises();
+    expect(wrapper.find("[data-testid=header-chip]").exists()).toBe(false);
+    expect(wrapper.find("[data-testid=header-chip-space]").exists()).toBe(false);
+    expect(wrapper.find("a[href='/leaderboard']").exists()).toBe(false);
+    expect(wrapper.find("a[href='/courses']").exists()).toBe(true);
+  });
+
+  it("marks the learner items and the chip's space until the summary answers, for html.is-admin to hide", async () => {
+    useSignedIn().value = true;
+    rpc.me.summary.mockReturnValue(new Promise(() => {}));
+    const wrapper = await mountSuspended(SiteHeader);
+    await flushPromises();
+    expect(wrapper.get("a[href='/leaderboard']").classes()).toContain("not-admin");
+    expect(wrapper.get("[data-testid=header-learner-link]").classes()).toContain("not-admin");
+    expect(wrapper.get("[data-testid=header-chip-space]").classes()).toContain("not-admin");
+    expect(wrapper.get("a[href='/courses']").classes()).not.toContain("not-admin");
+  });
+
+  it("shows the learner items after an admin signs out, and clears the is-admin class", async () => {
+    setSignedIn(true);
+    rpc.me.summary.mockResolvedValueOnce({ ...base, isAdmin: true });
+    const wrapper = await mountSuspended(SiteHeader);
+    await flushPromises();
+    expect(document.documentElement.classList.contains("is-admin")).toBe(true);
+
+    rpc.me.summary.mockResolvedValueOnce({ signedIn: false });
+    setSignedIn(false);
+    await flushPromises();
+    expect(document.documentElement.classList.contains("is-admin")).toBe(false);
+    expect(wrapper.find("a[href='/leaderboard']").exists()).toBe(true);
+  });
+
+  it("shows the learner links, unmarked, right after a sign-in: the hints are the previous account's", async () => {
+    setSignedIn(false);
+    rpc.me.summary.mockResolvedValueOnce({ signedIn: false }).mockReturnValueOnce(new Promise(() => {}));
+    const wrapper = await mountSuspended(SiteHeader);
+    await flushPromises();
+    setSignedIn(true);
+    await flushPromises();
+    expect(wrapper.get("a[href='/leaderboard']").classes()).not.toContain("not-admin");
+    expect(wrapper.get("[data-testid=header-learner-link]").classes()).not.toContain("not-admin");
+  });
+
+  it.each([
+    ["an admin", { isAuthor: false }, ["/", "/admin"]],
+    ["an admin and author", { isAuthor: true }, ["/", "/author", "/admin"]],
+  ] as const)("in the admin area, gives %s View site and no learner item, not even before the answer", async (_who, change, expected) => {
+    useSignedIn().value = true;
+    useSignedInKnown().value = true;
+    const answer = deferred<MeSummaryView>();
+    rpc.me.summary.mockReturnValue(answer.promise);
+    const wrapper = await mountSuspended(SiteHeader, { props: { area: "admin" } });
+    await flushPromises();
+    const learnerItems = "a[href='/courses'], a[href='/leaderboard'], a[href='/my-learning'], a[href='/become-an-author'], [data-testid=header-chip], [data-testid=header-chip-space]";
+    expect(wrapper.find(learnerItems).exists()).toBe(false);
+    expect(wrapper.get("[data-testid=header-view-site]").attributes("href")).toBe("/");
+    expect(wrapper.get("[data-testid=header-admin-link]").classes()).not.toContain("admin-only");
+
+    answer.resolve({ ...base, isAdmin: true, ...change });
+    await flushPromises();
+    expect(wrapper.find(learnerItems).exists()).toBe(false);
+    const hrefs = wrapper.findAll("a").map((link) => link.attributes("href") ?? "").filter((href) => ["/", "/author", "/admin"].includes(href));
+    // The logo links home too.
+    expect(hrefs.slice(1)).toEqual([...expected]);
   });
 
   it("keeps the hints and the <html> classes in step with the summary's answer", async () => {
