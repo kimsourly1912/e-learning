@@ -71,6 +71,12 @@ html:not(.can-apply) .apply-only {
   display: none !important;
 }
 
+/* The learner items an admin account doesn't get (decision 0084), until the summary answers: the other way round, as
+   everyone else (a visitor too) keeps them. */
+html.is-admin .not-admin {
+  display: none !important;
+}
+
 @layer base {
   body {
     @apply bg-muted text-sm dark:bg-neutral-950;

@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 // every response, so a rule that adds `noindex` in production only shows here.
 
 interface RouteRule {
+  redirect?: string;
   ssr?: boolean;
   headers?: Record<string, string>;
 }
@@ -24,6 +25,11 @@ describe("route rules", () => {
   it("leave the course and public lesson pages indexable, cached a minute by browsers", () => {
     expect(routeRules["/courses/**"]?.headers).toEqual({ "cache-control": "public, max-age=60" });
     expect(routeRules["/courses/**"]?.ssr).not.toBe(false);
+  });
+
+  it("sends the address in the admin's email to the requests, and leaves one request's page alone", () => {
+    expect(routeRules["/admin/applications"]).toEqual({ redirect: "/admin" });
+    expect(routeRules["/admin/applications/**"]).toBeUndefined();
   });
 
   it("leaves the docs pages indexable, cached a minute by browsers", () => {

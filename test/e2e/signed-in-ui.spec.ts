@@ -152,7 +152,7 @@ test("home separates a loading or unavailable catalog from a successful empty re
   expect(requests).toBe(2);
 });
 
-test("an author's account sees My learning and Author area on learner pages from the first paint", async ({ browser }) => {
+test("an author's account sees My learning and Author area from the first paint; as an admin, no learner link", async ({ browser }) => {
   const suffix = `a${Date.now().toString(36)}`;
   const email = `ui-author-${suffix}@example.com`;
   const password = "author password long enough";
@@ -162,18 +162,29 @@ test("an author's account sees My learning and Author area on learner pages from
   await page.goto(`${HOST}/sign-in?returnTo=/courses`);
   await signIn({ page, email, password });
   await page.waitForURL((url) => url.pathname === "/courses");
+  const leaderboard = page.locator("header").getByRole("link", { name: "Leaderboard", exact: true });
+  await expect(page.getByTestId("header-author-link")).toBeVisible();
+  await expect(page.getByTestId("header-learner-link")).toBeVisible();
+  await expect(leaderboard).toBeVisible();
+  await expect(page.getByTestId("header-chip")).toBeVisible();
+  await expect(page.getByTestId("header-admin-link")).toHaveCount(0);
+
   grantAdmin({ email });
   await page.reload();
-  // The summary's answer names the author's account and keeps the hint.
+  // The summary's answer names the admin's account and keeps the hint.
   await expect(page.getByTestId("header-author-link")).toBeVisible();
   await expect(page.getByTestId("header-admin-link")).toBeVisible();
-  await expect(page.getByTestId("header-learner-link")).toBeVisible();
+  await expect(page.getByTestId("header-learner-link")).toHaveCount(0);
+  await expect(leaderboard).toHaveCount(0);
+  await expect(page.getByTestId("header-chip")).toHaveCount(0);
 
-  // Next load, with the summary held back: the hints alone show the account's links.
+  // Next load, with the summary held back: the hints alone give the same. The learner items are in the HTML, hidden.
   await page.route((url) => url.pathname.startsWith("/rpc/me/summary"), () => {});
   await page.goto(`${HOST}/courses`);
   await expect(page.getByTestId("header-author-link")).toBeVisible();
   await expect(page.getByTestId("header-admin-link")).toBeVisible();
-  await expect(page.getByTestId("header-learner-link")).toBeVisible();
+  await expect(page.getByTestId("header-learner-link")).toBeHidden();
+  await expect(leaderboard).toBeHidden();
+  await expect(page.getByTestId("header-chip-space")).toBeHidden();
   await context.close();
 });

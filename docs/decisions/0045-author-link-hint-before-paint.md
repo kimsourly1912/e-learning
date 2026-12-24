@@ -6,6 +6,8 @@ Changed by [0067](0067-many-authors-and-platform-admin.md) (M27): an author is a
 My learning shows to everyone signed in (`learner-only` is gone). The same hint now covers three links: Author area
 (`is-author`), Admin (`is-admin`) and Become an author (`can-apply`); see `ACCOUNT_HINTS` in `app/features/auth`.
 
+Changed by [0084](0084-menus-by-role.md): an admin account shows no learner link; `is-admin` also hides them.
+
 ## Decision
 
 - The header links the author's account to the author area on every page, in place of My learning. The signed-in

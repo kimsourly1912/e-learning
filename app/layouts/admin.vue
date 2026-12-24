@@ -1,13 +1,27 @@
 <script setup lang="ts">
-// The admin pages (M27): the header and their own tabs. The pages ask the server, which decides who is an admin.
+// The admin pages (M27): the header, their own menu (a column from lg, a row of tabs below it, decision 0084) and the
+// page. The pages ask the server, which decides who is an admin.
 </script>
 
 <template>
-  <div class="min-h-screen">
-    <SiteHeader />
-    <AdminSubBar />
-    <main class="pb-16 pt-6">
-      <slot />
-    </main>
+  <div class="flex min-h-screen flex-col">
+    <SkipLink />
+    <SiteHeader area="admin" />
+    <AdminSubBar class="lg:hidden" />
+    <div class="flex-1 lg:flex">
+      <!-- The border runs the page's height; the menu inside stays under the header and scrolls by itself. -->
+      <div class="hidden w-48 shrink-0 border-e border-default bg-default lg:block">
+        <div class="sticky top-14.25 max-h-lesson-side overflow-y-auto p-3">
+          <AdminMenu />
+        </div>
+      </div>
+      <main
+        id="main-content"
+        tabindex="-1"
+        class="min-w-0 flex-1 pb-16 pt-6"
+      >
+        <slot />
+      </main>
+    </div>
   </div>
 </template>

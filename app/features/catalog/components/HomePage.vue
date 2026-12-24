@@ -18,8 +18,10 @@ const { data, error, status, refresh } = await useAsyncData(
 const newest = computed(() => data.value?.courses.slice(0, NEWEST) ?? []);
 // After the page loads in the browser: the learner's own progress (nothing for a visitor; the page is cached for all).
 const { me, progressOf } = useMeCourses(() => newest.value.map((course) => course.id));
-const hasResume = computed(() => Boolean(me.value?.continueLearning));
-const hasStreak = computed(() => (me.value?.points?.currentStreak ?? 0) > 0);
+// An admin account gets no learner card or streak (decision 0084): the picture stays.
+const learner = computed(() => (me.value?.isAdmin ? null : me.value));
+const hasResume = computed(() => Boolean(learner.value?.continueLearning));
+const hasStreak = computed(() => (learner.value?.points?.currentStreak ?? 0) > 0);
 const loading = computed(() => status.value === "idle" || status.value === "pending");
 </script>
 
@@ -55,8 +57,8 @@ const loading = computed(() => status.value === "idle" || status.value === "pend
           data-testid="home-hero-image"
         >
         <ContinueLearning
-          v-if="me && (hasResume || hasStreak)"
-          :summary="me"
+          v-if="learner && (hasResume || hasStreak)"
+          :summary="learner"
           :class="hasResume ? 'w-full max-w-sm' : 'absolute bottom-4 start-4'"
         />
       </div>
