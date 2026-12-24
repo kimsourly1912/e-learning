@@ -159,7 +159,7 @@ describe("quiz procedures", () => {
     const learner = await newLearner({ db, id: "state" });
     const rpc = clientAs(learner);
     const first = await rpc.learn.lessonState({ courseId: course.courseId, lessonId: course.documentId });
-    expect(first).toMatchObject({ mode: "learner", completed: false, pdfAllowed: false, completedLessonIds: [], completedCount: 0, percentDone: 0 });
+    expect(first).toMatchObject({ mode: "learner", completed: false, positionSeconds: 0, pdfAllowed: false, completedLessonIds: [], completedCount: 0, percentDone: 0 });
     const [started] = await rpc.learn.myLearning().then((view) => view.inProgress);
     expect(started).toMatchObject({ id: course.courseId, continueLessonId: course.documentId });
 
@@ -168,6 +168,18 @@ describe("quiz procedures", () => {
     const after = await rpc.learn.lessonState({ courseId: course.courseId, lessonId: course.documentId });
     expect(after).toMatchObject({ completed: true, pdfAllowed: true, completedLessonIds: [course.documentId], completedCount: 1 });
     expect(after.lessonCount).toBeGreaterThan(1);
+  });
+
+  it("learn.lessonState: a video's credited position is the learner's own, and 0 in the owner's preview", async () => {
+    const rpc = clientAs(await newLearner({ db, id: "watcher" }));
+    const video = { courseId: course.courseId, lessonId: course.videoId };
+    expect(await rpc.learn.lessonState(video)).toMatchObject({ mode: "learner", positionSeconds: 0 });
+    // The first beat credits its margin only, whatever the browser claims.
+    const { positionSeconds } = await rpc.progress.heartbeat({ lessonId: course.videoId, positionSeconds: 200 });
+    expect(positionSeconds).toBe(5);
+    expect(await rpc.learn.lessonState(video)).toMatchObject({ positionSeconds: 5, completed: false });
+    expect(await clientAs(await newLearner({ db, id: "other-watcher" })).learn.lessonState(video)).toMatchObject({ positionSeconds: 0 });
+    expect(await clientAs(AUTHOR).learn.lessonState(video)).toMatchObject({ mode: "preview", positionSeconds: 0 });
   });
 
   it("learn.lessonState: the author previews and nothing is saved; a stranger to an unpublished course gets 404", async () => {

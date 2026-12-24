@@ -29,6 +29,7 @@ import {
   carryoverStatement,
   completeLessonStatement,
   courseActivityStatement,
+  courseWatchedStatement,
   ensureCourseStartedStatement,
   findCourseProgress,
   findLessonProgress,
@@ -106,7 +107,7 @@ interface RecordLessonVisitOptions {
 }
 
 /**
- * A learner opened a lesson (the player, or a public document page after load): pays points still owed from before
+ * A learner opened a lesson (the player, or its public page after load): pays points still owed from before
  * email verification, starts the course if needed and records the lesson for "Continue" (courseActivityStatement).
  * Returns the course's completed lesson ids and this lesson's credited video position.
  */
@@ -130,7 +131,7 @@ export interface GetLessonStateOptions {
 }
 
 /**
- * The signed-in caller's state of one lesson, asked by the public document page after it loads (M16, like me.summary
+ * The signed-in caller's state of one lesson, asked by the public lesson page after it loads (M16, like me.summary
  * in decision 0041: the page itself is the same for everyone). For a learner it is a lesson open: it starts the course
  * and updates "Continue" exactly as openLesson does (docs/markdown-lessons.md, "Changed by the spike" item 13). The
  * course owner's preview saves nothing. The same access as the player: 404 COURSE_NOT_FOUND for a course the caller may not
@@ -155,7 +156,7 @@ export async function getLessonState(options: GetLessonStateOptions) {
       ? recordLessonVisit({ db, actor, userId: learnerId, courseId: course.id, lessonId: lesson.id, now })
       : { completedIds: new Set<string>(), positionSeconds: 0 },
   ]);
-  return toLessonStateView({ mode, outline, lessonId: lesson.id, completedIds: visit.completedIds, hasPdf: pdfKey !== null });
+  return toLessonStateView({ mode, outline, lessonId: lesson.id, ...visit, hasPdf: pdfKey !== null });
 }
 
 type LessonToRecord = { preview: true } | ({ preview: false } & LearnerLesson);
@@ -193,7 +194,8 @@ export interface RecordHeartbeatOptions {
  * One heartbeat from the video player. The server credits at most the real time since the last accepted beat (up to
  * 2x for faster playback) plus a margin, keeps the highest position, and at 90% completes the lesson and pays its
  * points in the same batch. The write is a compare-and-set on last_beat_at: if another tab's beat came in between, the
- * whole batch rolls back (409 PROGRESS_CHANGED) and the player simply sends its next beat.
+ * whole batch rolls back (409 PROGRESS_CHANGED) and the player simply sends its next beat. A beat never moves "Continue"
+ * in a course already started: a video's last one may arrive after the next lesson opened (decision 0083).
  */
 export async function recordHeartbeat(options: RecordHeartbeatOptions) {
   const { db, actor, input, now } = options;
@@ -219,7 +221,7 @@ export async function recordHeartbeat(options: RecordHeartbeatOptions) {
 
   const steps: BatchStep[] = [];
   if (!started || complete) {
-    steps.push({ statement: courseActivityStatement({ db, userId, courseId: lesson.courseId, lessonId, now }) });
+    steps.push({ statement: courseWatchedStatement({ db, userId, courseId: lesson.courseId, lessonId, now }) });
   }
   steps.push({
     statement: row

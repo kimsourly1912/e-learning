@@ -3,6 +3,8 @@
 - Watch time is credited from the server's clock with a compare-and-set on `last_beat_at`, so two tabs are never paid
   twice; the client's position is only an upper bound ([0025](../../../docs/decisions/0025-heartbeat-credit-compare-and-set.md)).
   Check: `tests/progress.repository.test.ts`.
+- A heartbeat never writes `last_lesson_id` in a started course (`courseWatchedStatement`): a late one would take "Continue"
+  back ([0083](../../../docs/decisions/0083-one-address-for-every-lesson.md)). Check: `tests/scenarios.ts`.
 - A course's owner previews: take the learner id from `savingLearnerId`, and save and pay nothing when it is null.
   Check: `tests/quiz.scenarios.ts`, `tests/progress.rpc.test.ts`.
 - Completing a lesson and its points go in one batch (`pointAwardSteps`), and the completion keeps the first one.

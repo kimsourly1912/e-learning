@@ -58,7 +58,7 @@ describe("lesson addresses (decision 0054)", () => {
     }
   });
 
-  it("know a public lesson page by its shape, for the CSP and ad pages", () => {
+  it("know a public lesson page by its shape, for the CSP", () => {
     expect(isPublicLessonPage(publicLessonPath({ courseId: COURSE, lessonId: LESSON }))).toBe(true);
     expect(isPublicLessonPage(courseHref(COURSE))).toBe(false);
     expect(isPublicLessonPage(`${publicLessonPath({ courseId: COURSE, lessonId: LESSON })}/x`)).toBe(false);

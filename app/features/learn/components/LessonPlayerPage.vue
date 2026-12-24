@@ -16,8 +16,8 @@ import { rpcErrorCode, useRpc } from "~/utils/rpc";
 // The lesson player (plan M8): SPA, no ads, a CSP that allows only the YouTube and Vimeo players. Anyone can open a
 // published course's lessons; the server decides what each one gets (learn.openLesson): visitors see videos and
 // documents and a lock on quizzes, learners save progress and take quizzes (M9), the author previews and saves
-// nothing. Opening a lesson while signed in starts the course. A document of a published course has its own public
-// page (M16): the server sends its player address there, and the links here point there with a full page load.
+// nothing. Opening a lesson while signed in starts the course. A lesson that lives at its public address (lessonHref in
+// shared/utils/lesson-pages.ts) is sent there by the server, and the links here point there (decision 0083).
 
 const route = useRoute();
 const rpc = useRpc();
@@ -99,7 +99,7 @@ function closeThisPrompt() {
 const LOCKED_MESSAGE = "Sign up free to take this quiz.";
 
 // Previous and Next go to the lesson's own address from the outline: a document of a published course opens its
-// public page (an ad page with its own CSP), so that move is a full page load.
+// public page, with no page load (decision 0083).
 const listed = computed(() => (page.value?.sections ?? []).flatMap((section) => section.lessons));
 const previous = computed(() => listed.value.find((lesson) => lesson.id === page.value?.previousLessonId) ?? null);
 const next = computed(() => listed.value.find((lesson) => lesson.id === page.value?.nextLessonId) ?? null);

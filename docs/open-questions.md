@@ -47,12 +47,6 @@ keep this progress." Part B kept the count and changed the second sentence: "You
 save your progress." Recommendation: keep the count, since it tells the visitor what they would lose. If you want the
 spec's sentence alone, it is one line in `app/features/learn/components/LessonPlayerPage.vue` and one in `test/e2e/learn.spec.ts`.
 
-### Later: a saved reading link after its course is unpublished (M16 part B review)
-
-The public page of a reading then answers 404, and the 404 page has no way back for a learner who started the course
-(they can still read it in the player). Suggested fix: a link to My learning on that 404. The owner chose to leave it
-for later (Dec 16).
-
 ### Later: line numbers on body problems (M18 part A)
 
 Front matter problems carry `line`. Body problems don't: Comark keeps positions only in streaming mode and only the
@@ -158,7 +152,7 @@ prompt before copying it. Recorded in [markdown-lessons.md](markdown-lessons.md)
 
 ### Consent link and docs formatting (answered 2026-12-16, before M15)
 
-(1) "Privacy and cookie settings" shows only on pages that show ads, which after M16 includes document lesson pages.
+(1) "Privacy and cookie settings" shows only on pages that show ads, which no longer include any lesson page (decision 0083).
 Pages without ads never load Google's consent script, so a link there would do nothing. (2) Several docs files fail
 Prettier, on main too; they stay as they are in the spike PR. Later, a separate small chore formats the docs and adds
 docs to the lint check.

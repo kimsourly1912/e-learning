@@ -163,16 +163,16 @@ test("an author's lesson shows in Preview as learner, saves from the editor, and
   await expect(page.getByText("Lesson saved", { exact: true })).toBeVisible();
   await publish({ rpc, course, suffix });
 
-  // A published reading has its own public page (M16); its old player address sends the browser there with a 301
-  // that is kept an hour at most.
+  // A published reading has its own public page (M16); its player address sends the browser there with a 302
+  // that no cache keeps (decision 0083).
   const publicPath = publicLessonPath({ courseId: course.courseId, lessonId: course.lessonId });
   const learner = await learnerPage({ browser, suffix, lessonPath: publicPath });
   const problems = collectProblems(learner);
   const response = await learner.goto(`${HOST}${playerLessonPath({ courseId: course.courseId, lessonId: course.lessonId })}`, { waitUntil: "networkidle" });
   expect(new URL(learner.url()).pathname).toBe(publicPath);
   const redirect = await response?.request().redirectedFrom()?.response();
-  expect(redirect?.status()).toBe(301);
-  expect(redirect?.headers()["cache-control"]).toBe("public, max-age=3600");
+  expect(redirect?.status()).toBe(302);
+  expect(redirect?.headers()["cache-control"]).toBe("private, no-cache");
   const document = learner.getByTestId("lesson-document");
   await expect(document.getByText("The reading text.")).toBeVisible();
 
@@ -197,7 +197,7 @@ test("an author's lesson shows in Preview as learner, saves from the editor, and
   await expect(learner.locator("iframe[src*='youtube-nocookie.com/embed/dQw4w9WgXcQ']")).toBeVisible();
 
   // No hydration warning, CSP violation or script error on the page.
-  // The reading's aborted ad request logs "error: Failed to load resource: net::ERR_FAILED"; the helper takes the bare text.
+  // An aborted request (the video here) logs "error: Failed to load resource: net::ERR_FAILED"; the helper takes the bare text.
   const errorsAndWarnings = withoutBlockedRequests(problems.map((problem) => problem.replace(/^error: /, "")));
   expect(errorsAndWarnings.filter((problem) => !/youtube|favicon/i.test(problem))).toEqual([]);
 

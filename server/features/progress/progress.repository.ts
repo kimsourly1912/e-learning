@@ -101,6 +101,21 @@ export function courseActivityStatement(options: CourseActivityOptions) {
     });
 }
 
+/**
+ * A heartbeat's version: starts the course with this lesson if needed, else only moves the time forward. "Continue"
+ * stays where the learner opened last, so a late beat never takes it back to the video they left.
+ */
+export function courseWatchedStatement(options: CourseActivityOptions) {
+  const { db, userId, courseId, lessonId, now } = options;
+  return db
+    .insert(courseProgress)
+    .values({ userId, courseId, startedAt: now, lastLessonId: lessonId, lastActivityAt: now })
+    .onConflictDoUpdate({
+      target: [courseProgress.userId, courseProgress.courseId],
+      set: { lastActivityAt: sql`max(${courseProgress.lastActivityAt}, excluded.last_activity_at)` },
+    });
+}
+
 /** Starts the course if needed and changes nothing else (carryover). */
 export function ensureCourseStartedStatement(options: { db: Db; userId: string; courseId: string; now: number }) {
   const { db, userId, courseId, now } = options;

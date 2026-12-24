@@ -76,18 +76,20 @@ export interface LessonStateParts {
   outline: PlayerOutline;
   lessonId: string;
   completedIds: ReadonlySet<string>;
+  positionSeconds: number;
   /** The lesson has a PDF (the caller is signed in, so they may download it). */
   hasPdf: boolean;
 }
 
 /** The signed-in caller's state of a lesson and its course, for a public lesson page after load. */
 export function toLessonStateView(parts: LessonStateParts): LessonStateView {
-  const { mode, outline, lessonId, completedIds, hasPdf } = parts;
+  const { mode, outline, lessonId, completedIds, positionSeconds, hasPdf } = parts;
   const ids = outline.sections.flatMap((section) => section.lessons.map((lesson) => lesson.id));
   const completedLessonIds = ids.filter((id) => completedIds.has(id));
   return {
     mode,
     completed: completedIds.has(lessonId),
+    positionSeconds,
     pdfAllowed: hasPdf,
     completedLessonIds,
     lessonCount: ids.length,
@@ -119,7 +121,7 @@ export function toMyLearningCourse(parts: MyLearningCourseParts): MyLearningCour
     completedCount,
     percentDone: percentDone({ completed: completedCount, total: lessonIds.length }),
     continueLessonId: continueId,
-    // A reading of a published course opens on its public page; any other lesson in the player (no redirect hop).
+    // The lesson's own address, so no redirect hop.
     continueHref: continueLesson
       ? lessonHref({ courseId: course.id, coursePublished: course.status === "published", lesson: continueLesson })
       : null,

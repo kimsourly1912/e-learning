@@ -242,8 +242,7 @@ Lessons pay the least, because their progress is easiest to fake.
 ### Ads
 
 - Display ads (Google AdSense or similar) on the home page, catalog and course pages. **Decided (Dec 12, M14):** not on the verify page or the legal pages ([decision 0037](decisions/0037-ad-pages-get-a-nonce-csp.md)).
-- **Decided (Dec 16, M16):** public document lesson pages are ad pages too, with one ad box after the lesson text and before the Previous and Next links, never inside the text.
-- No ads in the lesson player (videos, and documents of unpublished courses), quizzes or exams.
+- **Decided (Dec 24, changes Dec 16):** no ads on any lesson page (video, reading or quiz) or in the exam. The ad box on public document lessons is gone, so a learner moves between lessons with no page load ([decision 0083](decisions/0083-one-address-for-every-lesson.md)).
 
 **Legal pages (agreed Dec 11):** a privacy policy and terms of use, written before applying for AdSense. A consent message for visitors from Europe, the UK and Switzerland, if Google's current rules require it (check before launch). **Checked (Dec 12, M14):** Google requires a Google-certified consent tool that uses IAB TCF for personalized ads there (EEA and UK since 16 Jan 2024, Switzerland since 31 Jul 2024). The owner chose Google's own European regulations message (AdSense > Privacy & messaging); the site adds only a link to reopen the choices.
 
@@ -338,7 +337,7 @@ Every rule in this section is agreed (most on Dec 11). Lines marked **known risk
 ### Privacy
 
 - **Agreed:** the leaderboard never shows an email or real name.
-- **Agreed, changed Dec 16 (M16):** ads never appear in the lesson player, quizzes or exams. Public document lesson pages show one ad box after the text.
+- **Agreed, changed Dec 24:** ads never appear on a lesson page of any type or in an exam.
 
 ## Video hosting: cost vs ad income
 

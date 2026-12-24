@@ -4,6 +4,7 @@ import { documentTreeSchema } from "#shared/documents";
 import { BADGE_IDS } from "#shared/points";
 import { COURSE_STATUSES } from "./course";
 import { contractBase } from "./base";
+import { lessonVideoSchema } from "./lesson";
 
 // The lesson player and progress (plan M8). Every learner value (user id, credited position, completion, points)
 // is decided on the server from the session; the browser only says which lesson and where its player is.
@@ -24,8 +25,8 @@ export const playerLessonSummarySchema = v.object({
   /** Done by this learner (always false for visitors and the author's preview). */
   completed: v.boolean(),
   /**
-   * Where a link to it goes (shared/utils/lesson-pages.ts lessonHref): a document of a published course opens its
-   * public page (a full page load, it has its own CSP), anything else the player.
+   * Where a link to it goes (shared/utils/lesson-pages.ts lessonHref). A move from one lesson to another is
+   * client-side, whichever address each has: all lesson pages share one CSP (decision 0083).
    */
   href: v.string(),
 });
@@ -42,7 +43,7 @@ export const playerLessonSchema = v.object({
   durationSeconds: v.number(),
   /** A visitor on a quiz: no content is sent, only the sign-up prompt. */
   locked: v.boolean(),
-  video: v.nullable(v.object({ source: v.picklist(["youtube", "vimeo", "stream"]), ref: v.string() })),
+  video: v.nullable(lessonVideoSchema),
   /** A document lesson's render tree (decision 0046, shared/documents/index.ts DocumentTree), else null. Visitors get it too (M16). */
   document: v.nullable(documentTreeSchema),
   /** The lesson has a PDF and the caller may download it (signed in). Always false for a visitor. */
@@ -75,11 +76,13 @@ export const openLessonInputSchema = v.strictObject({ courseId: idSchema, lesson
 
 export const lessonStateInputSchema = v.strictObject({ courseId: idSchema, lessonId: idSchema });
 
-/** The signed-in caller's state of one lesson, read by the public document page after load (M16). */
+/** The signed-in caller's state of one lesson, read by the public lesson page after load (M16). */
 export const lessonStateViewSchema = v.object({
   /** learner: progress is saved; preview: the author, nothing is saved (no Mark as complete). */
   mode: v.picklist(["learner", "preview"]),
   completed: v.boolean(),
+  /** Highest video position the server credited, to resume from (0 in the owner's preview and for other types). */
+  positionSeconds: v.number(),
   /** The lesson has a PDF and this caller may download it (document.download). */
   pdfAllowed: v.boolean(),
   /** Done lessons of the course, for the outline's ticks. */
@@ -177,7 +180,7 @@ export const learnContract = {
    */
   openLesson: contractBase.meta({ policy: "learn.openLesson" }).input(openLessonInputSchema).output(lessonPageViewSchema),
   /**
-   * Signed in: the caller's state of a lesson, for the public document page after load (M16). A learner's call is a
+   * Signed in: the caller's state of a lesson, for the public lesson page after load (M16). A learner's call is a
    * lesson open: it starts the course and updates "Continue", like openLesson. POST (it writes). 404 COURSE_NOT_FOUND
    * for a course the caller may not open, 404 LESSON_NOT_FOUND for an id that isn't a visible lesson of it.
    */

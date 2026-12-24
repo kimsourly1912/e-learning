@@ -1,10 +1,11 @@
 import type { LessonType } from "#shared/courses";
 
-// Course and lesson addresses (decision 0054). Every address uses the row's own id (UUID v7), never a slug, so a title
-// change never changes an address:
+// Course and lesson addresses (decisions 0054 and 0083). Every address uses the row's own id (UUID v7), never a slug, so
+// a title change never changes an address:
 // - /courses/<course id>                  the public course page
-// - /courses/<course id>/<lesson id>      the public page of a document lesson of a published course
-// - /learn/<course id>/<lesson id>        the player: videos, quizzes, and documents of a course that isn't published
+// - /courses/<course id>/<lesson id>      a lesson of a published course (until part B of 0083: documents only)
+// - /learn/<course id>/<lesson id>        the player: a draft (its owner's preview) or an unpublished course (learners who
+//                                         started it), and until part B every video and quiz
 // - /learn/<course id>/exam               the course's final exam
 // - /author/courses/<course id>/lessons/<lesson id>  the author's lesson editor
 // The server (outline links, sitemap, canonical links, redirects) and the app build every address with these, and
@@ -26,7 +27,7 @@ export function courseHref(courseId: string) {
   return `/courses/${courseId}`;
 }
 
-/** The public page of a document lesson. */
+/** The page of a lesson of a published course. */
 export function publicLessonPath(options: { courseId: string; lessonId: string }) {
   const { courseId, lessonId } = options;
   return `/courses/${courseId}/${lessonId}`;
@@ -50,7 +51,11 @@ export interface LessonHrefOptions {
   lesson: { id: string; type: LessonType };
 }
 
-/** Where a link to this lesson goes: the public page for a document of a published course, else the player. */
+/**
+ * Where this lesson lives now: `/courses/` while its course is published, else the player. Links and redirects
+ * (findLessonRedirect) both ask here, so they always agree and can't loop. The type is asked about here only, until
+ * part B's page shows videos and quizzes too (decision 0083).
+ */
 export function lessonHref(options: LessonHrefOptions) {
   const { courseId, coursePublished, lesson } = options;
   if (coursePublished && lesson.type === "document") return publicLessonPath({ courseId, lessonId: lesson.id });
@@ -100,7 +105,7 @@ export function isLessonEditorPage(path: string) {
   return parseLessonEditorPath(path) !== null;
 }
 
-/** True if `path` has the shape of a public lesson page (whatever the ids). Used for ad pages and the CSP. */
+/** True if `path` has the shape of a published course's lesson page (whatever the ids). Used for the CSP. */
 export function isPublicLessonPage(path: string) {
   return /^\/courses\/[^/]+\/[^/]+$/.test(pathnameOf(path));
 }

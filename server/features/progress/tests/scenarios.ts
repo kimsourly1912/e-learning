@@ -223,6 +223,26 @@ export function defineProgressTests(getDb: () => Db) {
     expect(await lessonRow({ db, userId, lessonId: course.videoId })).toMatchObject({ completedVia: "video", completedAt: lastBeat + 10 * SECOND });
   });
 
+  it("a video's last beat after the next lesson opened completes and pays it, and never takes Continue back", async () => {
+    const { db, course, learner, userId } = await setup();
+    const lastBeat = await watch({ db, actor: learner, course, until: 260 });
+    const opened = lastBeat + 10 * SECOND;
+    await openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseId: course.courseId, lessonId: course.documentId, now: opened });
+    // The player's closing beat, on its way while the reading opened.
+    const late = opened + SECOND;
+    expect(await beat({ db, actor: learner, lessonId: course.videoId, at: late, position: 270 })).toMatchObject({ completed: true });
+    expect((await progressRowsOf({ db, userId })).courses[0]).toMatchObject({ startedAt: T0, lastLessonId: course.documentId, lastActivityAt: late });
+    expect(await lessonRow({ db, userId, lessonId: course.videoId })).toMatchObject({ completedVia: "video", completedAt: late });
+    await beat({ db, actor: learner, lessonId: course.videoId, at: late + SECOND, position: 272 });
+    expect((await ledgerOf({ db, userId })).filter((row) => row.reason === "lesson_done")).toEqual([{ reason: "lesson_done", itemKey: course.videoId, points: 5 }]);
+  });
+
+  it("the first beat of a course not started yet starts it with that lesson", async () => {
+    const { db, course, learner, userId } = await setup();
+    await beat({ db, actor: learner, lessonId: course.videoId, at: T0, position: 0 });
+    expect((await progressRowsOf({ db, userId })).courses).toMatchObject([{ startedAt: T0, lastLessonId: course.videoId, lastActivityAt: T0 }]);
+  });
+
   it("marks a document complete once and pays once; a double click is answered as done", async () => {
     const { db, course, learner, userId } = await setup();
     await openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseId: course.courseId, lessonId: course.documentId, now: T0 });

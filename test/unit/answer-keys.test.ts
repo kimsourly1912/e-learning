@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { publicLessonPageViewSchema } from "#shared/contracts/lesson";
 
 // Correct answers never reach a learner before a submit (spec "Quizzes", security.md). The learner side reads
 // questions through repository functions that select content_json only, so a missing mapper step can't leak
@@ -117,6 +118,15 @@ function listSourceFiles(dir: string): string[] {
     .map((entry) => relative(ROOT, join(entry.parentPath, entry.name)).replaceAll("\\", "/"))
     .filter((file) => !file.includes("/tests/") && !file.includes("node_modules/") && !file.startsWith("app/.nuxt"));
 }
+
+describe("the public lesson page says nothing about a quiz's questions (decision 0083)", () => {
+  // The RPC layer sends only the keys of the output schema, so this list is all a visitor can get for a quiz. A key
+  // for its questions, choices, answers or their count doesn't belong here: signed-in users load those with quiz.get.
+  it("lesson.getPublic has these keys and no others", () => {
+    expect(Object.keys(publicLessonPageViewSchema.entries.lesson.entries)).toEqual(["id", "type", "title", "durationSeconds", "description", "hasPdf", "video", "document"]);
+    expect(Object.keys(publicLessonPageViewSchema.entries)).toEqual(["course", "lesson", "canonicalPath", "sections", "lessonCount", "previous", "next"]);
+  });
+});
 
 describe("functions that return answer keys are imported only by author code", () => {
   const files = SOURCE_DIRS.flatMap(listSourceFiles);

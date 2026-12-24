@@ -5,11 +5,10 @@ import { crossesPlayerBoundary } from "#shared/utils/player-pages";
 import { courseHref, examPath } from "#shared/utils/lesson-pages";
 import { revealInList } from "~/features/learn/utils/reveal-in-list";
 
-// The course outline beside a lesson, in the player and on a public document page (M16): ticks for done lessons and
+// The course outline beside a lesson, in the player and on the public lesson page (M16): ticks for done lessons and
 // percent done (worked out on the server), the current lesson marked, a lock on quizzes for visitors (sign-up prompt
-// 1), and the final exam for signed-in users. Each lesson links to its `href` from the server: a move between two
-// player pages is client-side, a move between the player and a public document page (an ad page with its own CSP)
-// is a full page load. Rows never take a background on hover: only the current lesson looks selected.
+// 1), and the final exam for signed-in users. Each lesson links to its `href` from the server: a move from one
+// lesson to another is client-side, whichever address each has (decision 0083). Rows never take a background on hover: only the current lesson looks selected.
 
 const props = defineProps<{
   courseId: string;

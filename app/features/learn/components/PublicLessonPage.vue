@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { PlayerSection } from "#shared/contracts/progress";
 import { parsePublicLessonPath } from "#shared/utils/lesson-pages";
-import { AdUnit, useAdSense } from "~/features/ads";
 import { LessonDocument, lessonHeadings } from "~/features/documents";
 import LessonFrame from "./LessonFrame.vue";
 import PdfDownloadButton from "./PdfDownloadButton.vue";
@@ -10,10 +9,11 @@ import { usePublicLessonState } from "~/features/learn/composables/usePublicLess
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
 // The public page of a document lesson (M16, docs/markdown-lessons.md "Public access, sign-up prompts and SEO"):
-// server-rendered from lesson.getPublic, the same HTML for everyone (decision 0023), indexable, one ad box after the
-// text. After it loads, a signed-in user's state (done, PDF, the outline's ticks) comes from learn.lessonState.
-// Missing lessons, lessons of another course or of courses that aren't published, and malformed ids are a 404. A video or quiz
-// lesson never renders here: the server sends its address to the player first (server/middleware/25.lesson-addresses.ts).
+// server-rendered from lesson.getPublic, the same HTML for everyone (decision 0023), indexable, no ads
+// (decision 0083). After it loads, a signed-in user's state (done, PDF, the outline's ticks) comes from learn.lessonState.
+// Missing lessons, lessons of another course or of courses that aren't published, and malformed ids are a 404. A lesson with
+// no document (a video or quiz) is a 404 here until part B of 0083 draws it; the server sends its address to the player
+// first (server/middleware/25.lesson-addresses.ts).
 
 const route = useRoute();
 const siteUrl = useRuntimeConfig().public.siteUrl;
@@ -38,9 +38,7 @@ const { data: page, error } = await useAsyncData(
   },
 );
 if (error.value) throw createError({ statusCode: 500, statusMessage: "Something went wrong", fatal: import.meta.client });
-if (!page.value) throw createError({ statusCode: 404, statusMessage: "Lesson not found", fatal: import.meta.client });
-// Only a lesson that exists gets the AdSense loader: a "not found" page carries no ads (as on the course page).
-useAdSense();
+if (!page.value?.lesson.document) throw createError({ statusCode: 404, statusMessage: "Lesson not found", fatal: import.meta.client });
 
 const { state, status, reload } = usePublicLessonState({ courseId: () => courseId.value, lessonId: () => lessonId.value });
 
@@ -61,7 +59,7 @@ const sections = computed<PlayerSection[]>(() => {
   }));
 });
 
-const headings = computed(() => (page.value ? lessonHeadings(page.value.lesson.document) : []));
+const headings = computed(() => (page.value?.lesson.document ? lessonHeadings(page.value.lesson.document) : []));
 
 // Previous and Next by their address, for the type and length the outline has.
 const listed = computed(() => sections.value.flatMap((section) => section.lessons));
@@ -110,7 +108,10 @@ useHead({ link: [{ rel: "canonical", href: () => pageUrl.value }] });
         :course-id="page.course.id"
         :lesson-id="page.lesson.id"
       />
-      <LessonDocument :tree="page.lesson.document" />
+      <LessonDocument
+        v-if="page.lesson.document"
+        :tree="page.lesson.document"
+      />
       <PublicLessonEnd
         :lesson-id="page.lesson.id"
         :return-to="page.canonicalPath"
@@ -120,7 +121,5 @@ useHead({ link: [{ rel: "canonical", href: () => pageUrl.value }] });
         @retry="reload"
       />
     </article>
-
-    <AdUnit />
   </LessonFrame>
 </template>

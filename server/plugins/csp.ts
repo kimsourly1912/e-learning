@@ -1,22 +1,21 @@
 import { setResponseHeader } from "h3";
 import { useRuntimeConfig } from "nitropack/runtime";
 import { isAdPage } from "#shared/utils/ad-pages";
-import { isLessonEditorPage, isPublicLessonPage } from "#shared/utils/lesson-pages";
+import { isLessonEditorPage } from "#shared/utils/lesson-pages";
 import { isPlayerPage } from "#shared/utils/player-pages";
 import { cleanPath } from "#server/utils/path";
 import { addNonce, adPageCsp, createNonce, htmlCsp, inlineScripts, nuxtScriptRegion, scriptHash, TURNSTILE_PAGES } from "#server/utils/security-headers";
 import { adsenseClient } from "#server/utils/site-config";
 
 // Sets the CSP on every rendered page.
-// - Ad pages (home, catalog, course page, public document lesson page), only while AdSense is on: a fresh nonce on Nuxt's own script tags and the
+// - Ad pages (home, catalog, course page), only while AdSense is on: a fresh nonce on Nuxt's own script tags and the
 //   nonce CSP AdSense needs (decision 0037). The nonce goes on Nuxt's own regions only (the head, before and after the
 //   app: the same regions the hash CSP covers), never on the app HTML or the body teleports, where content renders.
 //   These pages are `private, max-age=60`, so no shared cache serves one nonce to many people.
 // - Every other page: the strict CSP that allows exactly the inline scripts Nuxt wrote into it, by hash (decision 0011).
-//   Only Nuxt's own regions are hashed. The sign-up and reset-password pages also allow the Turnstile widget; the lesson
-//   player pages (/learn/**) allow the YouTube and Vimeo players; public document lesson pages (/courses/<c>/<l>, M16)
-//   allow their frames and YouTube thumbnails (a video block loads its player on click); the author's lesson editor
-//   (/author/courses/<c>/lessons/<l>, M25) allows the thumbnails only.
+//   Only Nuxt's own regions are hashed. The sign-up and reset-password pages also allow the Turnstile widget; the player
+//   pages (/learn/** and every /courses/<c>/<l>, decision 0083) allow the YouTube and Vimeo players and YouTube
+//   thumbnails; the author's lesson editor (/author/courses/<c>/lessons/<l>, M25) allows the thumbnails only.
 // Works because pages are rendered whole: if a route ever turns on Nuxt's HTML streaming, its later chunks are not
 // covered here and this must be revisited.
 /** Ad pages only: kept a minute by the visitor's browser, never by a shared cache, because each carries its own nonce. */
@@ -48,8 +47,7 @@ export default defineNitroPlugin((nitroApp) => {
     const scriptHashes = await Promise.all(inlineScripts(nuxtScriptRegion(html)).map(scriptHash));
     const turnstile = TURNSTILE_PAGES.has(path);
     const player = isPlayerPage(path);
-    const lessonPage = isPublicLessonPage(path);
     const lessonEditor = isLessonEditorPage(path);
-    setResponseHeader(event, "content-security-policy", htmlCsp({ scriptHashes, turnstile, player, lessonPage, lessonEditor }));
+    setResponseHeader(event, "content-security-policy", htmlCsp({ scriptHashes, turnstile, player, lessonEditor }));
   });
 });

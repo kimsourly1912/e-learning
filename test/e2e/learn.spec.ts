@@ -171,7 +171,7 @@ test("a signed-in learner's video completes at 90% from real-time heartbeats, an
   await useYouTubeStandIn(context);
   const learner = await context.newPage();
   const problems = collectProblems(learner);
-  // The reading's public page is an ad page (M16): its ad script must not reach Google from here.
+  // No lesson page has ads (decision 0083); blocked all the same, so a mistake can't reach Google from here.
   await blockGoogleAds(learner);
 
   const lessonPath = playerLessonPath({ courseId: course.courseId, lessonId: course.videoId });
@@ -188,7 +188,8 @@ test("a signed-in learner's video completes at 90% from real-time heartbeats, an
   await expect(learner.getByTestId("course-percent")).toContainText("1 of 2 done · 50%");
   await expect(learner.getByTestId("video-90-note")).toHaveCount(0);
 
-  // The reading opens on its public page (M16), a full page load, with Mark as complete once the learner's state loads.
+  // The reading opens on its public page with no page load (decision 0083), and Mark as complete once the learner's
+  // state loads.
   await outlineLesson({ page: learner, lessonId: course.documentId }).click();
   await waitForPath({ page: learner, path: publicLessonPath({ courseId: course.courseId, lessonId: course.documentId }) });
   await expect(learner.getByText("The reading text.")).toBeVisible();

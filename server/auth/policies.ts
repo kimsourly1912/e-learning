@@ -82,7 +82,7 @@ export const POLICIES = {
   // Account deletion (M13): the caller's own account only. The service refuses an admin, an author with a course that has left draft (M27), and a session that signed in
   // more than 24 hours ago (owner's decision, M13).
   "account.delete": signedIn,
-  // Public catalog, course pages (M6) and document lesson pages (M16): published courses only, no question data.
+  // Public catalog, course pages (M6) and lesson pages (M16, every type since 0083): published courses only, no question data.
   "catalog.list": anyone,
   "course.getPublic": anyone,
   "lesson.getPublic": anyone,

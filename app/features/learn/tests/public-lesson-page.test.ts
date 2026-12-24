@@ -11,6 +11,8 @@ const rpc = vi.hoisted(() => ({
   progress: { completeDocument: vi.fn() },
   document: { download: vi.fn() },
 }));
+// Mounting moves the test app from "/" to a lesson, which the ad-boundary plugin turns into a page load; a test has none.
+vi.mock("#shared/utils/ad-pages", async (importOriginal) => ({ ...(await importOriginal<typeof import("#shared/utils/ad-pages")>()), needsFullLoad: () => false }));
 vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));
 
 const LESSON_ID = "11111111-1111-4111-8111-111111111111";
@@ -23,8 +25,10 @@ const view = {
   course: { id: COURSE_ID, title: "SQL basics", coverUrl: null },
   lesson: {
     id: LESSON_ID,
+    type: "document",
     title: "Reading tables",
     durationSeconds: 300,
+    video: null,
     description: "How to read a table.",
     hasPdf: true,
     document: { format: 2, nodes: [["h2", { id: "section-rows" }, "Rows"], ["p", {}, "A row is one record."]] },
@@ -48,6 +52,7 @@ const view = {
 const learnerState = {
   mode: "learner",
   completed: false,
+  positionSeconds: 0,
   pdfAllowed: true,
   completedLessonIds: [VIDEO_ID],
   lessonCount: 3,
@@ -93,6 +98,13 @@ describe("public lesson page", () => {
     expect(rpc.lesson.getPublic).not.toHaveBeenCalled();
   });
 
+  it("is a 404 for a lesson with no document, until part B of decision 0083 draws videos and quizzes", async () => {
+    rpc.lesson.getPublic.mockResolvedValue({ ...view, lesson: { ...view.lesson, id: VIDEO_ID, type: "video", video: { source: "youtube", ref: "dQw4w9WgXcQ" }, document: null } });
+    mounted.push(await mountSuspended(LessonPage, { route: `/courses/${COURSE_ID}/${VIDEO_ID}` }));
+    expect(useError().value).toMatchObject({ statusCode: 404 });
+    await clearError();
+  });
+
   it("asks for the lower-case ids of an upper-case address", async () => {
     const wrapper = await mountSuspended(LessonPage, { route: PAGE.toUpperCase().replace("/COURSES/", "/courses/") });
     mounted.push(wrapper);
@@ -131,7 +143,7 @@ describe("public lesson page", () => {
     expect(again.find("[data-testid=sign-up-prompt]").exists()).toBe(false);
   });
 
-  it("links Previous and Next and the outline to each lesson's own address, the player as a full page load", async () => {
+  it("links Previous and Next and the outline to each lesson's own address", async () => {
     const wrapper = await open();
     expect(wrapper.get("[data-testid=previous-lesson]").attributes("href")).toBe(`/learn/${COURSE_ID}/${VIDEO_ID}`);
     expect(wrapper.get("[data-testid=next-lesson]").attributes("href")).toBe(`/learn/${COURSE_ID}/${QUIZ_ID}`);

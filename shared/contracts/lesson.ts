@@ -19,6 +19,9 @@ import { courseViewSchema, publicLessonViewSchema } from "./course";
 // Lessons, author-only, except lesson.getPublic (anyone, M16). The type is chosen at creation and never changes. Document bodies are Markdown (Comark
 // syntax), checked against the allowlist on every save and preview (decision 0046, shared/documents/index.ts).
 
+/** Where a video lesson plays from. Shared by the author's view, the public page and the player. */
+export const lessonVideoSchema = v.object({ source: v.picklist(["youtube", "vimeo", "stream"]), ref: v.string() });
+
 export const lessonViewSchema = v.object({
   id: v.string(),
   courseId: v.string(),
@@ -30,7 +33,7 @@ export const lessonViewSchema = v.object({
   /** Search snippet, up to 160 characters; empty means the first paragraph. */
   description: v.string(),
   durationSeconds: v.number(),
-  video: v.nullable(v.object({ source: v.picklist(["youtube", "vimeo", "stream"]), ref: v.string() })),
+  video: v.nullable(lessonVideoSchema),
   /** The stored Markdown of a document lesson (canonical form), else null. */
   documentBody: v.nullable(v.string()),
   pdfUrl: v.nullable(v.string()),
@@ -150,8 +153,9 @@ export const lessonPublicInputSchema = v.strictObject({ courseId: idSchema, less
 const lessonNeighbourSchema = v.nullable(v.object({ title: v.string(), type: v.picklist(LESSON_TYPES), href: v.string() }));
 
 /**
- * The public page of a document lesson (M16): the visitor view, the same for everyone (decision 0023). Nothing about
- * the caller: whether they finished it, may download the PDF or see ticks comes from learn.lessonState after load.
+ * The public page of a lesson (M16; every type since decision 0083): the visitor view, the same for everyone (decision
+ * 0023). Nothing about the caller: whether they finished it, may download the PDF or see ticks comes from
+ * learn.lessonState after load. A quiz holds only what the outline shows: no question, choice, answer or count.
  */
 export const publicLessonPageViewSchema = v.object({
   course: v.object({
@@ -163,14 +167,20 @@ export const publicLessonPageViewSchema = v.object({
   }),
   lesson: v.object({
     id: v.string(),
+    type: v.picklist(LESSON_TYPES),
     title: v.string(),
     durationSeconds: v.number(),
-    /** For the description meta tag: the lesson's own description, else the start of its text (at most 155 characters). */
+    /**
+     * For the description meta tag: the lesson's own description, else the start of a document's text (at most 155
+     * characters). Empty for a video or quiz without one.
+     */
     description: v.string(),
     /** The lesson has a PDF. Downloading it needs an account (document.download). */
     hasPdf: v.boolean(),
-    /** The render tree (shared/documents/index.ts DocumentTree). */
-    document: documentTreeSchema,
+    /** A video lesson's video, else null. */
+    video: v.nullable(lessonVideoSchema),
+    /** A document lesson's render tree (shared/documents/index.ts DocumentTree), else null. */
+    document: v.nullable(documentTreeSchema),
   }),
   /** The page's own address, for the canonical link: /courses/<course id>/<lesson id>. */
   canonicalPath: v.string(),
@@ -181,6 +191,7 @@ export const publicLessonPageViewSchema = v.object({
   next: lessonNeighbourSchema,
 });
 
+export type LessonVideo = v.InferOutput<typeof lessonVideoSchema>;
 export type LessonView = v.InferOutput<typeof lessonViewSchema>;
 export type LessonCreateInput = v.InferOutput<typeof lessonCreateInputSchema>;
 export type LessonUpdateInput = v.InferOutput<typeof lessonUpdateInputSchema>;
@@ -242,9 +253,9 @@ export const lessonContract = {
    */
   searchPhotos: contractBase.meta({ policy: "lesson.searchPhotos" }).input(photoSearchInputSchema).output(photoSearchViewSchema),
   /**
-   * Anyone: a document lesson of a published course by course id and lesson id, for its public page (M16). 404
-   * COURSE_NOT_FOUND for a missing, draft or unpublished course; 404 LESSON_NOT_FOUND for a missing, removed or hidden
-   * lesson, a lesson of another course, and for a video or quiz lesson (their /courses/ address is a 302 to the player before any page renders).
+   * Anyone: a lesson of a published course by course id and lesson id, for its public page (M16). A quiz's questions are
+   * not in it: signed-in users load them with quiz.get. 404 COURSE_NOT_FOUND for a missing, draft, unpublished or
+   * taken-down course; 404 LESSON_NOT_FOUND for a missing, removed or hidden lesson and a lesson of another course.
    * GET, like course.getPublic, so the server-rendered page can call it.
    */
   getPublic: contractBase

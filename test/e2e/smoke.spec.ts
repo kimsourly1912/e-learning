@@ -42,7 +42,7 @@ test("home page renders with the ad page nonce CSP and no browser errors", async
   expect(withoutBlockedRequests(problems)).toEqual([]);
 });
 
-test("only home, the catalog and course pages get the ad page CSP; learning and personal pages keep the strict CSP", async ({
+test("only home, the catalog and course pages get the ad page CSP; lesson and personal pages keep the strict CSP", async ({
   request,
 }) => {
   // A missing course renders Nuxt's error page, which keeps the strict CSP (no ads there); a real course page is checked
@@ -50,7 +50,7 @@ test("only home, the catalog and course pages get the ad page CSP; learning and 
   for (const path of ["/", "/courses", "/courses?category=none"]) {
     expect((await request.get(path)).headers()["content-security-policy"], path).toContain("'strict-dynamic'");
   }
-  for (const path of ["/learn/no-such-course/x", "/learn/no-such-course/exam", "/verify/abcdefghijklmnopqrstuv", "/sign-in", "/my-learning", "/leaderboard"]) {
+  for (const path of ["/learn/no-such-course/x", "/learn/no-such-course/exam", "/courses/no-such-course/x", "/verify/abcdefghijklmnopqrstuv", "/sign-in", "/my-learning", "/leaderboard"]) {
     const csp = (await request.get(path)).headers()["content-security-policy"] ?? "";
     expect(csp, path).toContain("script-src 'self' ");
     expect(csp, path).not.toContain("nonce-");
