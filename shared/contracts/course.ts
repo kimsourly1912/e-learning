@@ -182,8 +182,8 @@ export const publicLessonViewSchema = v.object({
   /** Only quizzes need an account (M16); videos and documents are open to visitors. */
   needsAccount: v.boolean(),
   /**
-   * Where the outline links (shared/utils/lesson-pages.ts lessonHref): a document's public page
-   * (/courses/<course id>/<lesson id>, a plain link search engines follow), else the player (/learn/<course id>/<lesson id>).
+   * Where the outline links (shared/utils/lesson-pages.ts lessonHref): the lesson's page
+   * (/courses/<course id>/<lesson id>, a plain link; search engines index the readings).
    */
   href: v.string(),
 });

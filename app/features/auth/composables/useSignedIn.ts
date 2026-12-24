@@ -32,6 +32,14 @@ export function useSignedInKnown() {
   return useState("auth:signed-in-known", () => false);
 }
 
+/**
+ * True once the server (or a sign-in) has said who is signed in. `known` is true as soon as the hint is taken, so work
+ * that must not guess (a video that would save nothing for a learner taken for a visitor) waits for this.
+ */
+export function useSignedInConfirmed() {
+  return useState("auth:signed-in-confirmed", () => false);
+}
+
 /** What to render: both views while not known yet (with the classes that let CSS pick), afterwards only one. */
 export function useAccountView() {
   const signedIn = useSignedIn();
@@ -93,6 +101,7 @@ export function writeAccountHints(hints: AccountHints) {
 export function setSignedIn(signedIn: boolean) {
   useSignedIn().value = signedIn;
   useSignedInKnown().value = true;
+  useSignedInConfirmed().value = true;
 }
 
 /** Who is signed in, asked from the server: null for a visitor, undefined when there was no answer. */

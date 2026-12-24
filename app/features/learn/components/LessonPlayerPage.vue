@@ -6,22 +6,17 @@ import { ReportCourse } from "~/features/reports";
 import DocumentLesson from "./DocumentLesson.vue";
 import LessonFrame from "./LessonFrame.vue";
 import QuizLesson from "./QuizLesson.vue";
-import SignUpPrompt from "./SignUpPrompt.vue";
 import VideoLesson from "./VideoLesson.vue";
-import { carryOverWatchedVideos } from "~/features/learn/utils/carryover";
-import { closePrompt, isPromptClosed, readWatchedVideos } from "~/features/learn/utils/visitor-memory";
 import { useLessonListHidden } from "~/features/learn/composables/useLessonListHidden";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
-// The lesson player (plan M8): SPA, no ads, a CSP that allows only the YouTube and Vimeo players. Anyone can open a
-// published course's lessons; the server decides what each one gets (learn.openLesson): visitors see videos and
-// documents and a lock on quizzes, learners save progress and take quizzes (M9), the author previews and saves
-// nothing. Opening a lesson while signed in starts the course. A lesson that lives at its public address (lessonHref in
-// shared/utils/lesson-pages.ts) is sent there by the server, and the links here point there (decision 0083).
+// The lesson player (plan M8): SPA, no ads, a CSP that allows only the YouTube and Vimeo players. It serves the lessons
+// of courses that aren't published: a learner who started one finishes it here, and the author previews a draft, which
+// saves nothing. Every lesson of a published course lives on its public page (decision 0083), where the server sends its
+// address; a course published while this page is open loads as a new document, so the server can redirect.
 
 const route = useRoute();
 const rpc = useRpc();
-const toast = useToast();
 const signedIn = useSignedIn();
 // The skeleton follows a hidden list, or the list would flash on every Next.
 const listHidden = useLessonListHidden();
@@ -55,51 +50,7 @@ watchEffect(() => {
 
 useHead({ title: () => (page.value ? `${page.value.lesson.title} · ${page.value.course.title}` : "Lesson") });
 
-// Visitor prompts: one at a time, inside the page, and once closed it stays closed on this page for this visit.
-const videoEnded = ref(false);
-const watchedTick = ref(0);
-const promptClosed = ref(false);
-
-watch(
-  () => route.path,
-  (path) => {
-    videoEnded.value = false;
-    promptClosed.value = isPromptClosed(path);
-  },
-  { immediate: true },
-);
-
-const courseVideoIds = computed(() =>
-  (page.value?.sections ?? []).flatMap((section) => section.lessons.filter((lesson) => lesson.type === "video").map((lesson) => lesson.id)),
-);
-
-const watchedCount = computed(() => {
-  void watchedTick.value;
-  if (import.meta.server || page.value?.mode !== "visitor") return 0;
-  const watched = readWatchedVideos();
-  return courseVideoIds.value.filter((id) => watched[id]).length;
-});
-
-const prompt = computed(() => {
-  if (page.value?.mode !== "visitor" || page.value.lesson.locked || promptClosed.value) return null;
-  if (videoEnded.value) return "Sign up free to save your progress and take the quiz.";
-  if (watchedCount.value > 0) {
-    const total = courseVideoIds.value.length;
-    return `You watched ${watchedCount.value} of ${total} ${total === 1 ? "video" : "videos"}. Sign up free to save your progress.`;
-  }
-  return null;
-});
-
-function closeThisPrompt() {
-  closePrompt(route.path);
-  promptClosed.value = true;
-}
-
-// Only quizzes are locked for visitors (M16, spec sign-up prompt 1).
-const LOCKED_MESSAGE = "Sign up free to take this quiz.";
-
-// Previous and Next go to the lesson's own address from the outline: a document of a published course opens its
-// public page, with no page load (decision 0083).
+// Previous and Next go to the lesson's own address from the outline.
 const listed = computed(() => (page.value?.sections ?? []).flatMap((section) => section.lessons));
 const previous = computed(() => listed.value.find((lesson) => lesson.id === page.value?.previousLessonId) ?? null);
 const next = computed(() => listed.value.find((lesson) => lesson.id === page.value?.nextLessonId) ?? null);
@@ -122,18 +73,8 @@ async function onCompleted() {
   await refresh();
 }
 
-// Videos watched before signing up or in carry over once, as done, with no points. The lesson loads lazily, so this
-// waits for the first page that arrives instead of running on mount.
-let carryOverChecked = false;
-watch(() => page.value?.mode, async (mode) => {
-  if (carryOverChecked || mode === undefined) return;
-  carryOverChecked = true;
-  if (mode !== "learner") return;
-  const carried = await carryOverWatchedVideos();
-  if (carried > 0) {
-    toast.add({ title: "Progress saved", description: `${carried} ${carried === 1 ? "video" : "videos"} you watched before signing in now count as done.` });
-    await refresh();
-  }
+watch(() => page.value?.course.status, (status) => {
+  if (status === "published") reloadNuxtApp({ path: route.fullPath });
 }, { immediate: true });
 </script>
 
@@ -166,21 +107,18 @@ watch(() => page.value?.mode, async (mode) => {
       />
     </template>
 
-    <div class="space-y-4">
-      <SignUpPrompt
-        v-if="page.lesson.locked"
-        :message="LOCKED_MESSAGE"
-        :return-to="route.fullPath"
-      />
-      <template v-else-if="page.lesson.type === 'video'">
+    <!-- A visitor opens no course that isn't published, and the only thing locked is a visitor's quiz. -->
+    <div
+      v-if="!page.lesson.locked"
+      class="space-y-4"
+    >
+      <template v-if="page.lesson.type === 'video'">
         <VideoLesson
           :key="page.lesson.id"
           :lesson="page.lesson"
           :course-id="page.course.id"
           :mode="page.mode"
           @completed="onCompleted"
-          @ended="videoEnded = true"
-          @watched="watchedTick += 1"
         />
         <p
           v-if="page.mode !== 'preview' && !page.lesson.completed"
@@ -219,14 +157,6 @@ watch(() => page.value?.mode, async (mode) => {
         :completed="page.lesson.completed"
         :preview="page.mode === 'preview'"
         @completed="onCompleted"
-      />
-
-      <SignUpPrompt
-        v-if="prompt"
-        :message="prompt"
-        :return-to="route.fullPath"
-        closable
-        @close="closeThisPrompt"
       />
     </div>
 

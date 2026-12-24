@@ -64,7 +64,6 @@ function addressesOf(course: Published) {
     extra: publicLessonPath({ courseId, lessonId: course.extraId }),
     readingPlayer: playerLessonPath({ courseId, lessonId: course.readingId }),
     welcomePublic: publicLessonPath({ courseId, lessonId: course.videoId }),
-    welcomePlayer: playerLessonPath({ courseId, lessonId: course.videoId }),
   };
 }
 
@@ -81,11 +80,11 @@ describe("lesson.getPublic", () => {
       lesson: { id: course.readingId, type: "document", title: "Reading", durationSeconds: 600, video: null, hasPdf: false, description: "The SELECT statement reads rows from a table." },
       canonicalPath: at.reading,
       lessonCount: 3,
-      previous: { title: "Welcome", type: "video", href: at.welcomePlayer },
+      previous: { title: "Welcome", type: "video", href: at.welcomePublic },
       next: { title: "Extra", type: "document", href: at.extra },
     });
     expect(page.lesson.document?.nodes[0]).toEqual(["h2", { id: "section-select" }, "Select"]);
-    expect(page.sections[0]?.lessons.map((lesson) => lesson.href)).toEqual([at.welcomePlayer, at.reading, at.extra]);
+    expect(page.sections[0]?.lessons.map((lesson) => lesson.href)).toEqual([at.welcomePublic, at.reading, at.extra]);
     // Nothing about a learner, a version, the Markdown or the hidden slug leaves the server.
     expect(JSON.stringify(page)).not.toMatch(/"(completed|version|documentBody|markdown|pdfKey|slug)"/);
   });
@@ -189,8 +188,7 @@ type CourseState = (typeof STATUSES)[number];
 const inPlayer: Record<LessonKind, Address> = { reading: "learn", video: "learn", quiz: "learn" };
 /** Where each lesson lives; null: no address redirects, the page answers its own 404 (or the owner's preview). */
 const HOME: Record<CourseState, Record<LessonKind, Address> | null> = {
-  // Part B of decision 0083: all three "courses".
-  "published": { reading: "courses", video: "learn", quiz: "learn" },
+  "published": { reading: "courses", video: "courses", quiz: "courses" },
   "unpublished": inPlayer,
   "suspended author": inPlayer,
   "draft": null,

@@ -3,9 +3,9 @@ import type { LessonType } from "#shared/courses";
 // Course and lesson addresses (decisions 0054 and 0083). Every address uses the row's own id (UUID v7), never a slug, so
 // a title change never changes an address:
 // - /courses/<course id>                  the public course page
-// - /courses/<course id>/<lesson id>      a lesson of a published course (until part B of 0083: documents only)
+// - /courses/<course id>/<lesson id>      a lesson of a published course
 // - /learn/<course id>/<lesson id>        the player: a draft (its owner's preview) or an unpublished course (learners who
-//                                         started it), and until part B every video and quiz
+//                                         started it)
 // - /learn/<course id>/exam               the course's final exam
 // - /author/courses/<course id>/lessons/<lesson id>  the author's lesson editor
 // The server (outline links, sitemap, canonical links, redirects) and the app build every address with these, and
@@ -53,12 +53,11 @@ export interface LessonHrefOptions {
 
 /**
  * Where this lesson lives now: `/courses/` while its course is published, else the player. Links and redirects
- * (findLessonRedirect) both ask here, so they always agree and can't loop. The type is asked about here only, until
- * part B's page shows videos and quizzes too (decision 0083).
+ * (findLessonRedirect) both ask here, so they always agree and can't loop.
  */
 export function lessonHref(options: LessonHrefOptions) {
   const { courseId, coursePublished, lesson } = options;
-  if (coursePublished && lesson.type === "document") return publicLessonPath({ courseId, lessonId: lesson.id });
+  if (coursePublished) return publicLessonPath({ courseId, lessonId: lesson.id });
   return playerLessonPath({ courseId, lessonId: lesson.id });
 }
 

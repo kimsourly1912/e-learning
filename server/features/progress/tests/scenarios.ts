@@ -237,6 +237,20 @@ export function defineProgressTests(getDb: () => Db) {
     expect((await ledgerOf({ db, userId })).filter((row) => row.reason === "lesson_done")).toEqual([{ reason: "lesson_done", itemKey: course.videoId, points: 5 }]);
   });
 
+  it("a late Mark as complete or quiz answer never takes Continue back", async () => {
+    for (const work of ["document", "quiz"] as const) {
+      const { db, course, learner, userId } = await setup();
+      const open = (lessonId: string, now: number) => openLesson({ files: createMemoryFileStore().store, db, actor: learner, courseId: course.courseId, lessonId, now });
+      await open(work === "document" ? course.documentId : course.quizId, T0);
+      // The learner moved on to the video before the answer arrived.
+      await open(course.videoId, T0 + SECOND);
+      const late = T0 + 2 * SECOND;
+      if (work === "document") await completeDocument({ db, actor: learner, lessonId: course.documentId, now: late });
+      else await submitQuiz({ db, actor: learner, input: { lessonId: course.quizId, answers: await quizAnswers({ db, lessonId: course.quizId }) }, now: late });
+      expect((await progressRowsOf({ db, userId })).courses[0], work).toMatchObject({ lastLessonId: course.videoId, lastActivityAt: late });
+    }
+  });
+
   it("the first beat of a course not started yet starts it with that lesson", async () => {
     const { db, course, learner, userId } = await setup();
     await beat({ db, actor: learner, lessonId: course.videoId, at: T0, position: 0 });

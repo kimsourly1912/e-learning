@@ -80,7 +80,7 @@ export function defineClosedCourseTests(getDb: () => Db) {
     };
   }
 
-  const SHOWN = { catalog: true, category: true, page: true, lesson: true, redirects: [true, true], sitemap: true };
+  const SHOWN = { catalog: true, category: true, page: true, lesson: true, redirects: [true, false], sitemap: true };
   const HIDDEN = { catalog: false, category: false, page: false, lesson: false, redirects: [false, false], sitemap: false };
 
   describe("a taken-down course", () => {

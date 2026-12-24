@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { courseHref, examPath, playerLessonPath, publicLessonPath } from "#shared/utils/lesson-pages";
+import { courseHref, examPath, publicLessonPath } from "#shared/utils/lesson-pages";
 import { expect, test } from "./fixtures";
 import { grantAdmin, rpcAs, seedAuthor, seedLearner, verifyEmailLocally } from "./author-helpers";
 import { blockGoogleAds, blockGoogleAdsByPage, withoutBlockedRequests } from "./ads-helpers";
@@ -151,7 +151,7 @@ test("ad pages load AdSense with the response's nonce, and a move to a lesson or
     (window as unknown as { marker: number }).marker = 1;
   });
   await visitor.getByTestId(`outline-lesson-${course.quizId}`).click();
-  await visitor.waitForURL((url) => url.pathname === playerLessonPath({ courseId: course.courseId, lessonId: course.quizId }));
+  await visitor.waitForURL((url) => url.pathname === publicLessonPath({ courseId: course.courseId, lessonId: course.quizId }));
   await expect(visitor.getByTestId(`outline-lesson-${course.readingId}`)).toBeVisible();
   expect(await visitor.evaluate(() => "marker" in window)).toBe(true);
   await expectNoAds({ page: visitor, label: "quiz after a reading" });
@@ -269,7 +269,7 @@ test("done when: sign up, study, pass a quiz, pass the exam and open the verify 
   await expect(learner.getByTestId("document-done")).toBeVisible();
   await expectNoAds({ page: learner, label: "reading" });
   await learner.getByTestId(`outline-lesson-${course.quizId}`).click();
-  await learner.waitForURL((url) => url.pathname === playerLessonPath({ courseId: course.courseId, lessonId: course.quizId }));
+  await learner.waitForURL((url) => url.pathname === publicLessonPath({ courseId: course.courseId, lessonId: course.quizId }));
   await learner.getByTestId("quiz-question-1").getByRole("radio", { name: "False" }).click();
   await learner.getByTestId("quiz-submit").click();
   await expect(learner.getByTestId("quiz-score")).toContainText("Passed: 100%");

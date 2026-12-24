@@ -319,16 +319,15 @@ version: 4
 
 Document lessons move out of the player into their own server-rendered public page. Today the player (`/learn/**`) is a browser-only app with `noindex`, so search engines can't read it.
 
-**Changed Dec 24 ([decision 0083](decisions/0083-one-address-for-every-lesson.md)):** every lesson of a published course lives at `/courses/<course>/<lesson>`, no lesson page has ads, and every redirect between the two addresses is a 302. The table shows part A; part B moves videos and quizzes to `/courses/` too.
+**Changed Dec 24 ([decision 0083](decisions/0083-one-address-for-every-lesson.md)):** every lesson of a published course lives at `/courses/<course>/<lesson>`, no lesson page has ads, and every redirect between the two addresses is a 302.
 
 **Addresses**
 
 | Address | What it serves | Index | Ads |
 | --- | --- | --- | --- |
-| `/courses/<course>/<lesson>` | A document lesson, server-rendered as the visitor view | yes | no |
-| `/courses/<course>/<lesson>` for a video or quiz lesson | 302 to its player address | n/a | n/a |
-| `/learn/<course>/<lesson>` | Player for video and quiz lessons, and every lesson of a draft or unpublished course | no | no |
-| `/learn/<course>/<lesson>` for a document of a published course | 302 to its public address | n/a | n/a |
+| `/courses/<course>/<lesson>` of a published course | The lesson, server-rendered as the visitor view: a reading's text, an empty box for a video, a quiz's sign-up prompt | readings only | no |
+| `/learn/<course>/<lesson>` | Player for every lesson of a draft or unpublished course | no | no |
+| `/learn/<course>/<lesson>` of a published course | 302 to its public address | n/a | n/a |
 | `/courses/<course>/<lesson>` of an unpublished course | 302 to its player address | n/a | n/a |
 
 - **Decided (M20, [decision 0054](decisions/0054-addresses-use-row-ids.md)):** every address uses the course's and lesson's ids, never a slug. `/courses/<course id>/<lesson id>` and `/learn/<course id>/<lesson id>`. An address never changes, so a rename needs no redirect. (Earlier plan: a readable course slug plus lesson slug, locked once public; superseded.)

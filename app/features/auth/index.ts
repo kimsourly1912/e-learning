@@ -11,6 +11,7 @@ export {
   setSignedIn,
   useAccountView,
   useSignedIn,
+  useSignedInConfirmed,
   useSignedInKnown,
   writeAccountHints,
   writeSignedInHint,

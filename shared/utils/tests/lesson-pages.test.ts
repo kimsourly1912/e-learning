@@ -22,8 +22,8 @@ describe("lesson addresses (decision 0054)", () => {
     const lesson = { id: LESSON };
     expect(lessonHref({ courseId: COURSE, coursePublished: true, lesson: { ...lesson, type: "document" } })).toBe(`/courses/${COURSE}/${LESSON}`);
     expect(lessonHref({ courseId: COURSE, coursePublished: false, lesson: { ...lesson, type: "document" } })).toBe(`/learn/${COURSE}/${LESSON}`);
-    expect(lessonHref({ courseId: COURSE, coursePublished: true, lesson: { ...lesson, type: "video" } })).toBe(`/learn/${COURSE}/${LESSON}`);
-    expect(lessonHref({ courseId: COURSE, coursePublished: true, lesson: { ...lesson, type: "quiz" } })).toBe(`/learn/${COURSE}/${LESSON}`);
+    expect(lessonHref({ courseId: COURSE, coursePublished: true, lesson: { ...lesson, type: "video" } })).toBe(`/courses/${COURSE}/${LESSON}`);
+    expect(lessonHref({ courseId: COURSE, coursePublished: true, lesson: { ...lesson, type: "quiz" } })).toBe(`/courses/${COURSE}/${LESSON}`);
   });
 
   it("each parser reads back what its builder makes", () => {

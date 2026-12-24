@@ -116,7 +116,7 @@ onBeforeUnmount(() => {
     />
     <p
       v-if="source === 'stream' || failed"
-      class="absolute inset-0 flex items-center justify-center p-6 text-center text-white"
+      class="absolute inset-0 flex items-center justify-center bg-black p-6 text-center text-white"
       data-testid="video-unavailable"
     >
       This video can't play right now. Reload the page or try again later.

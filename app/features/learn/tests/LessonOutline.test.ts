@@ -1,9 +1,13 @@
 import { mountSuspended } from "@nuxt/test-utils/runtime";
-import { describe, expect, it } from "vitest";
+import { flushPromises } from "@vue/test-utils";
+import { describe, expect, it, vi } from "vitest";
 import LessonOutline from "~/features/learn/components/LessonOutline.vue";
 
 // M21 part B: the outline ends with "Final exam" when the course has the exam on, "Certificate" (the course page,
 // where Get certificate is) when it is off. Visitors see neither.
+
+const { revealInList } = vi.hoisted(() => ({ revealInList: vi.fn() }));
+vi.mock("~/features/learn/utils/reveal-in-list", () => ({ revealInList }));
 
 const COURSE_ID = "0190a1b2-0000-7000-8000-00000000000c";
 
@@ -46,6 +50,15 @@ describe("LessonOutline last row", () => {
 
 describe("LessonOutline rows", () => {
   const lesson = (id: string) => ({ id, type: "video" as const, title: id, durationSeconds: 60, completed: false, needsAccount: false, href: `/learn/${COURSE_ID}/${id}` });
+
+  it("brings the current row into view again when the learner's progress line pushes it down", async () => {
+    const wrapper = await outline({ examEnabled: true, mode: "visitor" });
+    await flushPromises();
+    revealInList.mockClear();
+    await wrapper.setProps({ mode: "learner" });
+    await flushPromises();
+    expect(revealInList).toHaveBeenCalledTimes(1);
+  });
 
   it("marks only the current lesson, gives no row a hover background and keeps times readable", async () => {
     const wrapper = await mountSuspended(LessonOutline, {

@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { catalogListViewSchema } from "#shared/contracts/catalog";
 import { publicCourseViewSchema, publicLessonViewSchema, publicSectionViewSchema } from "#shared/contracts/course";
-import { playerLessonPath, publicLessonPath } from "#shared/utils/lesson-pages";
+import { publicLessonPath } from "#shared/utils/lesson-pages";
 import { authorProfiles } from "#server/db/schema/authors";
 import { courses, lessons, sections } from "#server/db/schema/courses";
 import { createAuthorTestDb } from "#server/testing/db";
@@ -181,11 +181,11 @@ describe("course.getPublic", () => {
       {
         title: "Basics",
         lessons: [
-          { id: course.videoId, type: "video", title: "Welcome", durationSeconds: 300, needsAccount: false, href: playerLessonPath({ courseId: course.courseId, lessonId: course.videoId }) },
+          { id: course.videoId, type: "video", title: "Welcome", durationSeconds: 300, needsAccount: false, href: publicLessonPath({ courseId: course.courseId, lessonId: course.videoId }) },
           { id: course.documentId, type: "document", title: "Reading", durationSeconds: 600, needsAccount: false, href: publicLessonPath({ courseId: course.courseId, lessonId: course.documentId }) },
         ],
       },
-      { title: "Practice", lessons: [{ id: quiz.id, type: "quiz", title: "Check", durationSeconds: 120, needsAccount: true, href: playerLessonPath({ courseId: course.courseId, lessonId: quiz.id }) }] },
+      { title: "Practice", lessons: [{ id: quiz.id, type: "quiz", title: "Check", durationSeconds: 120, needsAccount: true, href: publicLessonPath({ courseId: course.courseId, lessonId: quiz.id }) }] },
     ]);
   });
 

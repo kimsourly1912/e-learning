@@ -1,8 +1,8 @@
 # 0083. One address for every lesson
 
 Accepted on 2026-12-24 (owner: "Go with the picks"). Changes [0037](0037-ad-pages-get-a-nonce-csp.md) (lesson pages are
-no ad pages) and [0054](0054-addresses-use-row-ids.md) (its redirects). Built in two parts on one branch: part A is the
-server and shared code, part B the page that shows every type.
+no ad pages) and [0054](0054-addresses-use-row-ids.md) (its redirects). Built in two parts on one branch: the server and
+shared code, then the page that shows every type.
 
 ## Context
 
@@ -37,8 +37,12 @@ address changed.
   question, choice, answer or count. Signed-in users load the questions with `quiz.get`.
 - **A heartbeat never moves "Continue"** in a course already started. With no page load, a video's last beat can arrive
   after the next lesson opened. Opening a lesson moves it.
-- **Until part B**, videos and quizzes keep their `/learn/` address, behind one condition in `lessonHref`
-  (`lesson.type === "document"`). Part B deletes it.
+- **One page shows every type.** The server renders the visitor view. A video is an empty box until it is known who
+  watches: a learner's video started as a visitor's would save nothing. A quiz's questions are asked for in the browser,
+  signed in only. Once shown, a player or a quiz stays until the lesson changes.
+- **"Mark as complete" and a sent quiz don't move "Continue"** either, for the same reason as the heartbeat.
+- **Quiz answers are kept in memory** while the learner looks at another lesson, never in storage, and dropped after a
+  sent try and when the account changes.
 
 ## Alternatives
 

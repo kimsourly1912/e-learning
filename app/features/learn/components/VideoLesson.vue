@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { LessonPageView, PlayerMode } from "#shared/contracts/progress";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
+import { keepClosingBeat } from "~/features/learn/utils/closing-beat";
 import { rememberWatchedVideo } from "~/features/learn/utils/visitor-memory";
 import VideoPlayer from "./VideoPlayer.vue";
 
@@ -13,7 +14,7 @@ const BEAT_EVERY_MS = 20_000;
 const VISITOR_CHECK_EVERY_MS = 5_000;
 
 const props = defineProps<{
-  lesson: LessonPageView["lesson"];
+  lesson: Pick<LessonPageView["lesson"], "id" | "video" | "durationSeconds" | "positionSeconds" | "completed">;
   courseId: string;
   mode: PlayerMode;
 }>();
@@ -29,7 +30,7 @@ const emit = defineEmits<{
 
 const player = ref<InstanceType<typeof VideoPlayer> | null>(null);
 let timer: ReturnType<typeof setInterval> | undefined;
-let sending = false;
+let running: Promise<boolean> | null = null;
 let sendAgain = false;
 let completed = props.lesson.completed;
 let visitorWatched = false;
@@ -40,29 +41,40 @@ const startSeconds = computed(() => {
   return props.mode === "learner" && positionSeconds > 5 && positionSeconds < durationSeconds * 0.95 ? positionSeconds : 0;
 });
 
-async function sendBeat() {
-  if (sending) {
+/** Sends a beat, or one more after the one in flight. Resolves true if one of them completed the lesson. */
+function sendBeat() {
+  if (running) {
     sendAgain = true;
-    return;
+    return running;
   }
+  running = runBeats().finally(() => {
+    running = null;
+  });
+  return running;
+}
+
+async function runBeats() {
+  let completedNow = false;
+  do {
+    sendAgain = false;
+    if (await oneBeat()) completedNow = true;
+  } while (sendAgain);
+  return completedNow;
+}
+
+async function oneBeat() {
   const position = await player.value?.getPosition();
-  if (position === null || position === undefined) return;
-  sending = true;
+  if (position === null || position === undefined) return false;
   try {
     const result = await useRpc().progress.heartbeat({ lessonId: props.lesson.id, positionSeconds: position });
-    if (result.completed && !completed) {
-      completed = true;
-      emit("completed");
-    }
+    if (!result.completed || completed) return false;
+    completed = true;
+    emit("completed");
+    return true;
   } catch (error) {
     // Another tab's beat came first: nothing to do, the next beat saves. Other errors (offline) wait for the next beat too.
     if (rpcErrorCode(error) !== "PROGRESS_CHANGED") console.warn("heartbeat not saved", rpcErrorCode(error));
-  } finally {
-    sending = false;
-    if (sendAgain) {
-      sendAgain = false;
-      void sendBeat();
-    }
+    return false;
   }
 }
 
@@ -114,6 +126,8 @@ onBeforeUnmount(() => {
   window.removeEventListener("pagehide", onPageHide);
   onPageHide();
   stopTimer();
+  // A move to the next lesson: that page asks again if this beat completes the video (this component can't say).
+  if (running) keepClosingBeat(running);
 });
 </script>
 

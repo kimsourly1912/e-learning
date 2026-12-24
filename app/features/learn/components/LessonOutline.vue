@@ -41,13 +41,16 @@ function isFullLoad(href: string) {
   return crossesPlayerBoundary({ from: route.path, to: href });
 }
 
-// In a long course the current lesson starts out of sight: bring it into view when the list appears.
+// In a long course the current lesson starts out of sight: bring it into view when the list appears, and again when a
+// learner's progress line arrives above it and pushes the rows down.
 const list = useTemplateRef<HTMLElement>("list");
-onMounted(async () => {
+async function revealCurrent() {
   await nextTick();
   const row = list.value?.querySelector<HTMLElement>("[aria-current=page]");
   if (row) revealInList(row);
-});
+}
+onMounted(revealCurrent);
+watch(() => props.mode === "learner", revealCurrent);
 
 // 44px rows below lg, where the outline is in a dialog used by touch.
 const ROW = "flex items-start gap-2 border-l-2 px-3 py-2 text-sm hover:text-highlighted max-lg:min-h-11 max-lg:py-3";

@@ -47,7 +47,7 @@ Notes from part 2:
   bordered box on the three ad pages.
 Notes from part 3:
 
-- Lesson pages (the player and the public reading page, `LessonFrame.vue`) read like a docs page, inside the 75rem
+- Lesson pages (the public lesson page and the player, `LessonFrame.vue`) read like a docs page, inside the 75rem
   container: from `xl` the outline (15rem), the text and "On this page" (12.5rem), 44px apart; from `lg` the outline
   and the text, 48px apart, with "On this page" a button at the right of the course title line; below `lg` one centred
   column. The text column is at most 40rem; a video takes the text and "On this page" columns, up to 54rem. Lesson
@@ -116,7 +116,7 @@ Notes from part 6:
 
 Built in the group-1 pass (no new data or server call):
 
-- Player: "Counts as watched at 90%." under the video (learner and visitor, until the lesson is done).
+- Lesson page: "Counts as watched at 90%." under the video (learner and visitor, until the lesson is done).
 - Exam: "Less than a minute left." in the exam bar when under 60 seconds.
 - Reset password: "Back to sign in" link.
 - Author pages: the sub-bar (`AuthorSubBar.vue`, in `layouts/author.vue`) with the "Author" label and tabs Courses,

@@ -81,6 +81,15 @@ function onDrawerClick(event: MouseEvent) {
   if ((event.target as Element).closest("a")) drawerOpen.value = false;
 }
 
+// A move from another lesson puts the focus on the new title, so a screen reader and the keyboard start at the lesson.
+// Not on the first lesson of the document. The router scrolls; the focus must not.
+const shownLesson = useState<string | null>("learn:shown-lesson", () => null);
+const title = useTemplateRef<HTMLElement>("title");
+onMounted(() => {
+  if (shownLesson.value !== null && shownLesson.value !== props.lesson.id) title.value?.focus({ preventScroll: true });
+  shownLesson.value = props.lesson.id;
+});
+
 // Hiding the list from lg up: it stays hidden on the next lesson, until a full page load (useLessonListHidden).
 const listHidden = useLessonListHidden();
 const root = useTemplateRef<HTMLElement>("root");
@@ -200,7 +209,11 @@ const mainClass = computed(() => {
                 />
               </div>
             </div>
-            <h1 class="mt-1 text-3xl font-semibold tracking-tight wrap-break-word">
+            <h1
+              ref="title"
+              tabindex="-1"
+              class="mt-1 text-3xl font-semibold tracking-tight wrap-break-word"
+            >
               {{ lesson.title }}
             </h1>
             <p class="mt-2 text-sm text-muted">

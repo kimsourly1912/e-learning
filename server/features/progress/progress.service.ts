@@ -29,7 +29,7 @@ import {
   carryoverStatement,
   completeLessonStatement,
   courseActivityStatement,
-  courseWatchedStatement,
+  courseWorkStatement,
   ensureCourseStartedStatement,
   findCourseProgress,
   findLessonProgress,
@@ -221,7 +221,7 @@ export async function recordHeartbeat(options: RecordHeartbeatOptions) {
 
   const steps: BatchStep[] = [];
   if (!started || complete) {
-    steps.push({ statement: courseWatchedStatement({ db, userId, courseId: lesson.courseId, lessonId, now }) });
+    steps.push({ statement: courseWorkStatement({ db, userId, courseId: lesson.courseId, lessonId, now }) });
   }
   steps.push({
     statement: row
@@ -265,7 +265,7 @@ export async function completeDocument(options: CompleteDocumentOptions) {
     await runBatch({
       db,
       steps: [
-        { statement: courseActivityStatement({ db, userId, courseId: lesson.courseId, lessonId, now }) },
+        { statement: courseWorkStatement({ db, userId, courseId: lesson.courseId, lessonId, now }) },
         { statement: completeLessonStatement({ db, userId, courseId: lesson.courseId, lessonId, via: "document", now }), expectRows: 1 },
         ...pointAwardSteps({ db, actor, courseOwnerId: lesson.courseOwnerId, reason: "lesson_done", itemKey: lessonId, now }),
       ],
