@@ -48,12 +48,13 @@ gave you an API key.
    curl -sS https://learn.angder.app/api/v1/courses -H "Authorization: Bearer $ELEARNING_API_KEY"
    ```
 
-   200: `{ "courses": [{ "courseId", "title", "status", "version", "updateId", "editedOnSite", "createdAt", "editUrl" }],
+   200: `{ "courses": [{ "courseId", "title", "status", "version", "updateId", "editedOnSite", "archived", "createdAt", "editUrl" }],
    "nextAfter" }`. `updateId` names the course's open private update, whose title and version you see; null means there is
    none. `editedOnSite` is true when a person changed the draft or the update since the last course file, false when
    nobody did, and null for a published or unpublished course with no open update. A course file the author sent by hand
    counts as a file, not as an edit. If you keep the version of your last save, compare it too: false with a version you
-   didn't save means another file replaced yours.
+   didn't save means another file replaced yours. `archived` is true when the author put the course away: it takes no
+   replace, so stop and tell the author, and don't import it again as a new course.
 
 5. To change a course, replace it (the key must allow replace). Send the `version` and the `updateId` of your last answer
    or of the list. Leave `updateId` out when it is null. 200: `{ "courseId", "version", "updateId", "notes" }`; keep the

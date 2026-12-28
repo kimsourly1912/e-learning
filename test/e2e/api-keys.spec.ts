@@ -114,8 +114,8 @@ test("an author makes a key, sees it once, and an agent imports and replaces a d
   expect(list.headers()["cache-control"]).toBe("no-store");
   expect(await list.json()).toMatchObject({
     courses: [
-      { courseId: jsonDraft.courseId, title: jsonTitle, status: "draft", version: jsonDraft.version, updateId: null, editedOnSite: false },
-      { courseId: created.courseId, title: replacedTitle, status: "draft", version: afterReplace.version, updateId: null, editedOnSite: false },
+      { courseId: jsonDraft.courseId, title: jsonTitle, status: "draft", version: jsonDraft.version, updateId: null, editedOnSite: false, archived: false },
+      { courseId: created.courseId, title: replacedTitle, status: "draft", version: afterReplace.version, updateId: null, editedOnSite: false, archived: false },
     ],
     nextAfter: null,
   });

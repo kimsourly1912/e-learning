@@ -18,14 +18,14 @@ export function listCourseRows(options: { db: Db; ownerId: string }) {
 /**
  * One page of an owner's courses, newest first: ids are UUID v7, so their order is the order they were made in. `after` is
  * only a position, so another author's course id there gives nothing away. Only what the API's list shows (decision 0073).
- * An archived course is left out: it can't be replaced (decision 0086).
+ * An archived course is listed and marked, so a script doesn't take it for a missing one (decision 0086).
  */
 export function listCoursePageRows(options: { db: Db; ownerId: string; after?: string; limit: number }) {
   const { db, ownerId, after, limit } = options;
   return db
-    .select({ id: courses.id, title: courses.title, status: courses.status, version: courses.version, fileVersion: courses.fileVersion, createdAt: courses.createdAt })
+    .select({ id: courses.id, title: courses.title, status: courses.status, version: courses.version, fileVersion: courses.fileVersion, archivedAt: courses.archivedAt, createdAt: courses.createdAt })
     .from(courses)
-    .where(and(eq(courses.ownerId, ownerId), isNull(courses.archivedAt), after === undefined ? undefined : lt(courses.id, after)))
+    .where(and(eq(courses.ownerId, ownerId), after === undefined ? undefined : lt(courses.id, after)))
     .orderBy(desc(courses.id))
     .limit(limit)
     .all();
@@ -225,6 +225,12 @@ export interface OwnCourseOptions {
 }
 
 /**
+ * Archive and restore move the version on but change no content, so they mustn't look like a person's edit
+ * (`editedOnSite`, decision 0073): a file_version equal to the version moves with it.
+ */
+const fileVersionFollows = sql`case when ${courses.fileVersion} = ${courses.version} then ${courses.version} + 1 else ${courses.fileVersion} end`;
+
+/**
  * Archives the owner's course, unpublishing a published one in the same statement (decision 0086), so there is no moment
  * where it is both (a trigger refuses that too). Zero rows for a stale version or a course archived already.
  */
@@ -236,6 +242,7 @@ export function archiveCourseStatement(options: OwnCourseOptions & { now: number
       archivedAt: now,
       status: sql`case when ${courses.status} = 'published' then 'unpublished' else ${courses.status} end`,
       version: expectedVersion + 1,
+      fileVersion: fileVersionFollows,
       updatedAt: now,
     })
     .where(and(eq(courses.id, id), eq(courses.ownerId, ownerId), eq(courses.version, expectedVersion), isNull(courses.archivedAt)));
@@ -246,7 +253,7 @@ export function restoreArchivedCourseStatement(options: OwnCourseOptions & { now
   const { db, id, ownerId, expectedVersion, now } = options;
   return db
     .update(courses)
-    .set({ archivedAt: null, version: expectedVersion + 1, updatedAt: now })
+    .set({ archivedAt: null, version: expectedVersion + 1, fileVersion: fileVersionFollows, updatedAt: now })
     .where(and(eq(courses.id, id), eq(courses.ownerId, ownerId), eq(courses.version, expectedVersion), isNotNull(courses.archivedAt)));
 }
 

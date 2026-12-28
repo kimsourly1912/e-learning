@@ -57,6 +57,7 @@ export function toCourseListItem(parts: CourseListItemParts) {
     version: update ? update.version : row.version,
     updateId: update ? update.id : null,
     editedOnSite: editedOnSite({ status: row.status, version: row.version, fileVersion: row.fileVersion, update }),
+    archived: row.archivedAt !== null,
     createdAt: row.createdAt,
   };
 }

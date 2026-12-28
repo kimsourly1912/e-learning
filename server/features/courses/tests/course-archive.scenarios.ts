@@ -10,7 +10,7 @@ import { verifyCertificate } from "#server/features/certificates";
 import { restoreCourse as restoreAsAdmin, takeDownCourse } from "#server/features/courses/admin-courses.service";
 import { listCatalog } from "#server/features/courses/catalog.service";
 import { replaceTargetOf } from "#server/features/courses/content-target.service";
-import { replaceCourseFromFile } from "#server/features/courses/course-import.service";
+import { importCourse, replaceCourseFromFile } from "#server/features/courses/course-import.service";
 import { discardCourseUpdate, publishCourseUpdate, startCourseUpdate } from "#server/features/courses/course-updates.service";
 import {
   accountCourseDeletion,
@@ -72,6 +72,7 @@ export function defineCourseArchiveTests(getDb: () => Db) {
   const remove = async (id: string) => deleteCourse({ ...authorContext(getDb()), input: await input(id) });
   const startUpdate = async (id: string) =>
     startCourseUpdate({ ...authorContext(getDb()), input: { courseId: id, expectedVersion: (await view(id)).liveVersion } });
+  const inApi = async (id: string) => (await listCoursePage({ db: getDb(), actorId: "author-1" })).courses.find((item) => item.courseId === id);
   const auditOf = async (id: string) => {
     const rows = await getDb().select().from(auditEvents).where(eq(auditEvents.targetId, id)).orderBy(auditEvents.id).all();
     return rows.map((row) => row.action);
@@ -179,15 +180,31 @@ export function defineCourseArchiveTests(getDb: () => Db) {
       expect(await row()).toBeUndefined();
     });
 
-    it("is marked in the author's list, and left out of the API's list and its replace", async () => {
+    it("is marked in the author's list and the API's, and refuses the API's replace", async () => {
       const db = getDb();
       const { courseId } = await buildLearnerCourse({ db, key: nextKey(), publish: false });
-      const inApi = async () => (await listCoursePage({ db, actorId: "author-1" })).courses.some((item) => item.courseId === courseId);
-      expect(await inApi()).toBe(true);
+      expect(await inApi(courseId)).toMatchObject({ archived: false });
       await archive(courseId);
-      expect(await inApi()).toBe(false);
+      expect(await inApi(courseId)).toMatchObject({ archived: true });
       expect((await listCourses({ db, actorId: "author-1" })).find((item) => item.id === courseId)).toMatchObject({ archived: true });
       expect(await errorOf(replaceTargetOf({ db, actorId: "author-1", courseId }))).toMatchObject({ code: "COURSE_ARCHIVED", status: 409 });
+    });
+
+    it("isn't an edit by a person: a draft keeps its editedOnSite through an archive and a restore", async () => {
+      const db = getDb();
+      const roundTrip = async (id: string) => {
+        await archive(id);
+        const archived = await inApi(id);
+        await restore(id);
+        return [archived?.editedOnSite, (await inApi(id))?.editedOnSite];
+      };
+      const { courseId } = await importCourse({ ...authorContext(db), files: createMemoryFileStore().store, bytes: sampleZip() });
+      expect(await roundTrip(courseId)).toEqual([false, false]);
+      // Edited by a person, and then the same again: still edited.
+      await createSection({ ...authorContext(db), input: { courseId, title: "By hand" } });
+      expect(await roundTrip(courseId)).toEqual([true, true]);
+      const { courseId: withoutFile } = await buildLearnerCourse({ db, key: nextKey(), publish: false });
+      expect(await roundTrip(withoutFile)).toEqual([true, true]);
     });
   });
 

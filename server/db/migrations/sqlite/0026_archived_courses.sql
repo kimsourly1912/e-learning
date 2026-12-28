@@ -5,8 +5,8 @@
 ALTER TABLE `courses` ADD `archived_at` integer;--> statement-breakpoint
 
 -- Read-only while archived, whatever path the write takes. Archiving, restoring, the admin's takedown and restore, the
--- version and an open update's base_version still pass: they don't touch these columns.
-CREATE TRIGGER `courses_archived_read_only` BEFORE UPDATE OF `slug`, `title`, `summary`, `description`, `cover_key`, `category_id`, `access_type`, `exam_questions_per_try`, `exam_enabled`, `file_version` ON `courses`
+-- version (with file_version, which follows it) and an open update's base_version still pass: they aren't in this list.
+CREATE TRIGGER `courses_archived_read_only` BEFORE UPDATE OF `slug`, `title`, `summary`, `description`, `cover_key`, `category_id`, `access_type`, `exam_questions_per_try`, `exam_enabled` ON `courses`
 WHEN OLD.`archived_at` IS NOT NULL
 BEGIN
 	SELECT RAISE(ABORT, 'COURSE_ARCHIVED');

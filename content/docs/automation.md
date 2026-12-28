@@ -129,6 +129,7 @@ Open the run and read the last lines of its log.
 | What you see | What to do |
 | --- | --- |
 | `Stopped: someone edited this course on the site` | Copy the edits into the file. Then send it once with the replace command of the API reference. It overwrites the site's version. The next run works again |
+| `Stopped: this course is archived` | Restore it on the site, then run it again |
 | `Two or more courses have this title` | Rename or delete the other course on the site |
 | `Set ELEARNING_API_KEY first` | Add the secret with that exact name |
 | `400` | Fix the problems the message lists |

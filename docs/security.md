@@ -200,7 +200,7 @@ and the update id, [decision 0073](decisions/0073-keys-list-courses-and-name-the
   origin-exempt by exact path (another site's page can't send `Authorization` without a CORS preflight, and nothing
   answers one). No CORS headers; `cache-control: no-store`.
 - **The list** holds only the key owner's courses (the filter is in the query; `after` is only a position), and per course
-  its id, title, status, version, update id, `editedOnSite`, creation time and edit path. A test pins these fields.
+  its id, title, status, version, update id, `editedOnSite`, `archived`, creation time and edit path. A test pins these fields.
 - **A replace names what it saw:** the version and the private update's id, checked early and in the batch's guard. No id means
   the course itself, so a number from one update never writes into a later one. The 409 carries neither.
 - **JSON** goes through the same packing and picture link rules as [the Allow upload](#approve-first-then-upload); a stale replace opens

@@ -22,6 +22,11 @@ good, and one that nobody ever started could never go away.
   changes nothing: content columns of `courses`, every insert, update and delete on `sections`, `lessons` and `questions`,
   and on `course_updates`. The `update_*` tables need none: each of their writes moves `course_updates.version` on, which
   is refused. One more trigger refuses `published` together with archived, and a restore straight to published.
+- **The API's course list keeps an archived course, marked `archived`** (owner, 2026-12-28, after a review). Left out, a script
+  that looks a course up by title would find nothing and import a second copy. The scripts in the docs stop instead. The
+  Allow page (0066) hides archived courses, since there a person picks one to replace.
+- **Archive and restore aren't edits:** `file_version` moves with the version when the two were equal, so a draft from a
+  course file isn't listed as `editedOnSite` afterwards.
 - **An open update stays** and follows the live version, so nothing in it is lost by an archive and a restore.
 - **Delete permanently** takes a draft, or an archived course no learner started. The guards are in the delete itself:
   owner, version, not taken down, draft or archived. The `restrict` keys from progress, exam tries and certificates are
@@ -34,7 +39,6 @@ good, and one that nobody ever started could never go away.
 
 Agent picks, owner to confirm:
 
-- The API's course list leaves archived courses out, because a replace of one is refused. The Allow page (0066) too.
 - A taken-down course can be archived. The admin can take down and restore an archived course; it stays archived.
 - The admin's course list shows an archived course as unpublished, with no mark of its own.
 - Account deletion keeps its rule: any course that has left draft blocks it, archived or not. The message says to archive
