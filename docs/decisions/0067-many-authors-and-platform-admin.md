@@ -5,6 +5,9 @@ Status: accepted (2026-12-22, owner's choice). M27. M28 adds suspend, revoke and
 Changed by [0084](0084-menus-by-role.md): an admin account's header shows no learner link (the account is still a learner
 on other authors' courses).
 
+Changed by [0085](0085-fewer-emails.md): no emails about requests. The reason of a rejection is on the applicant's page only,
+and new requests show on `/admin`. Points 3 to 5 under "Application details" are read with this.
+
 ## Context
 
 The site had one flag, `user.is_author`, set by hand for one person, and courses had no owner: whoever had the flag

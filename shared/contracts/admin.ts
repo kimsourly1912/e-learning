@@ -148,7 +148,7 @@ export const adminUserViewSchema = v.object({
   ),
 });
 
-/** The person reads the reason in an email. */
+/** A suspend or revoke keeps the reason; a revoked author reads theirs on /become-an-author. Lifting and restoring keep none. */
 export const adminUserActionInputSchema = v.strictObject({ userId: userIdSchema, reason: decisionReasonSchema });
 
 /**
@@ -191,7 +191,7 @@ export const adminCourseListViewSchema = v.object({
   total: v.number(),
 });
 
-/** The owner reads the reason in an email, and in the author area while the course is down. */
+/** The owner reads a takedown's reason in the author area while the course is down. A restore keeps none. */
 export const adminCourseActionInputSchema = v.strictObject({ id: idSchema, expectedVersion: versionSchema, reason: decisionReasonSchema });
 
 export const ADMIN_COURSE_REPORT_STATUSES = ["open", "dismissed", "actioned"] as const;

@@ -274,6 +274,7 @@ onMounted(load);
       :description="USER_ACTIONS[pending].description"
       :confirm-label="USER_ACTIONS[pending].label"
       :danger="USER_ACTIONS[pending].danger"
+      :reason-help="USER_ACTIONS[pending].reasonHelp"
       :action="act"
       @close="pending = null"
       @stale="load"

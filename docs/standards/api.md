@@ -29,7 +29,7 @@ The oRPC contract (`shared/contracts/`, the app's API at `/rpc`) and the plain H
 ## Keys and device grants
 
 - A key does exactly its scopes: `course:import`, and `course:replace` when chosen. It never publishes or deletes ([0058](../decisions/0058-api-keys-for-course-import.md), [0073](../decisions/0073-keys-list-courses-and-name-the-update.md)). Check: `server/auth/tests/policies.test.ts`, `server/features/api-keys/tests/api-keys.rpc.test.ts`.
-- A key expires (7, 30 or 90 days); its author gets one email before a 30 or 90-day key ends ([0075](../decisions/0075-email-before-an-api-key-ends.md)). Check: `server/features/api-keys/tests/api-key-end-emails.service.test.ts`.
+- A key expires (7, 30 or 90 days); the key list marks one that ends within 7 days, and no email is sent ([0085](../decisions/0085-fewer-emails.md)). Check: `app/features/api-keys/tests/ApiKeyList.test.ts`.
 - A device upload token saves one course once, within 15 minutes, after the author allowed it ([0066](../decisions/0066-approve-first-then-upload.md)). Check: `server/http/tests/device-api.test.ts`.
 - A route without a session is limited per IP (IPv6 by /64); keys also per key. The numbers are in [Requests](../security.md#requests). Check: `server/utils/tests/rate-limit.test.ts`, `server/utils/tests/client-ip.test.ts`.
 

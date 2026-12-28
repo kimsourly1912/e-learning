@@ -5,6 +5,8 @@ Status: accepted (2026-12-23, owner's choice). M28, pull request 2.
 **Changed by 0084:** `/admin` shows the Overview: what waits, and four numbers instead of every count. `/admin/users`
 is called Accounts.
 
+**Changed by [0085](0085-fewer-emails.md):** a course's first open report emails nobody; `/admin` counts the open reports.
+
 ## Context
 
 The apply form is about to open, so people the owner doesn't know will publish courses under names they choose. The

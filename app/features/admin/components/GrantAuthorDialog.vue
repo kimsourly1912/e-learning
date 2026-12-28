@@ -40,7 +40,7 @@ async function grant() {
   <UModal
     :open="true"
     title="Make this person an author?"
-    :description="`${props.email} will publish as “${props.publicName}” and get an email.`"
+    :description="`${props.email} will publish as “${props.publicName}”.`"
     :dismissible="!busy"
     :close="!busy"
     @update:open="(open: boolean) => { if (!open) emit('close') }"

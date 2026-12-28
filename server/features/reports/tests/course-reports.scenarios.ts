@@ -1,5 +1,5 @@
 // The course report tests (M28, decision 0078), written once and run on SQLite (reports.service.test.ts) and on local D1
-// (reports.d1.test.ts): the one-open index, the first-report guard and the guarded dismiss must hold on both drivers. All go
+// (reports.d1.test.ts): the one-open index and the guarded dismiss must hold on both drivers. All go
 // through the real router, so policies, inputs and outputs are tested too.
 import { eq } from "drizzle-orm";
 import { expect, it } from "vitest";
@@ -55,11 +55,6 @@ export function defineCourseReportTests(getDb: () => Db) {
   const rowsOf = (courseId: string) => getDb().select().from(courseReports).where(eq(courseReports.courseId, courseId)).all();
   const auditOf = async (courseId: string) =>
     (await getDb().select().from(auditEvents).where(eq(auditEvents.targetId, courseId)).all()).filter((row) => row.action.startsWith("admin."));
-
-  async function emailsTo(address: string) {
-    const rows = await getDb().select().from(outboxMessages).where(eq(outboxMessages.kind, "email")).all();
-    return rows.map((row) => JSON.parse(row.payloadJson) as { to: string; subject: string; text: string; html: string }).filter((email) => email.to === address);
-  }
 
   interface GroupOptions {
     actor: Actor;
@@ -119,7 +114,7 @@ export function defineCourseReportTests(getDb: () => Db) {
     const both = await Promise.all([report(reporter, courseId), report(reporter, courseId, { reason: "copied" })]);
     expect(both.map((result) => result.status).sort()).toEqual([200, 409]);
     expect(both.find((result) => result.status === 409)!.body).toMatchObject({ code: "REPORT_ALREADY_OPEN" });
-    // The second learner's report takes the other path (no email), and the index holds there too.
+    // Another learner's open report doesn't get in the way.
     expect((await report(await learner(), courseId)).status).toBe(200);
     expect(await report(reporter, courseId)).toMatchObject({ status: 409, body: { code: "REPORT_ALREADY_OPEN" } });
     expect(await rowsOf(courseId)).toHaveLength(2);
@@ -127,24 +122,15 @@ export function defineCourseReportTests(getDb: () => Db) {
     expect((await report(reporter, courseId)).status).toBe(200);
   });
 
-  it("only the first open report emails the admins, and it names the course only", async () => {
-    const boss = await admin();
-    const { courseId } = await course();
-    const title = "<b>Bold</b> course";
-    await getDb().update(courses).set({ title }).where(eq(courses.id, courseId));
+  it("reports email nobody, and the admin's overview counts them", async () => {
+    const [boss, { courseId }] = [await admin(), await course()];
+    const open = async () => (await call({ path: "admin/stats/overview", actor: boss.actor })).body as unknown as { openCourseReports: number };
+    const [queued, before] = [await getDb().$count(outboxMessages), await open()];
     const [one, two] = [await learner(), await learner()];
-    const sent = await Promise.all([report(one, courseId, { reason: "other", note: "Secret words" }), report(two, courseId)]);
+    const sent = await Promise.all([report(one, courseId), report(two, courseId)]);
     expect(sent.map((result) => result.status)).toEqual([200, 200]);
-    const [email, ...more] = await emailsTo(boss.email);
-    expect(more).toEqual([]);
-    expect(email).toMatchObject({ subject: "A course was reported", text: expect.stringContaining(title) });
-    expect(email!.html).not.toContain("<b>Bold");
-    expect(JSON.stringify(email)).not.toMatch(/reporter-|Secret words/);
-
-    // Once they are closed, the next report is a first one again.
-    await call({ path: "admin/courseReport/dismiss", actor: boss.actor, input: { courseId, reportCount: 2 } });
-    await report(one, courseId);
-    expect(await emailsTo(boss.email)).toHaveLength(2);
+    expect(await getDb().$count(outboxMessages)).toBe(queued);
+    expect((await open()).openCourseReports).toBe(before.openCourseReports + 2);
   });
 
   it("the admin's list groups a course's reports, the longest waiting first, and never shows who reported", async () => {

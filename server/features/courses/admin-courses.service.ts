@@ -1,15 +1,12 @@
 import { ADMIN_COURSES_PER_PAGE } from "#shared/contracts/admin";
 import type { AdminCourseActionInput, AdminCourseItem, AdminCourseListInput, AdminCourseListView } from "#shared/contracts/admin";
-import { findUserEmail } from "#server/auth/account-rows";
 import type { AdminContext } from "#server/auth/admin-context";
 import { auditEventStatement } from "#server/features/audit";
 import { getPublicNames } from "#server/features/authors";
-import { outboxMessageStatement } from "#server/features/outbox";
 import { getLearningStats } from "#server/features/progress";
 import { closeCourseReportsStatement } from "#server/features/reports";
 import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
-import { courseRestoredMessage, courseTakenDownMessage } from "./admin-courses.emails";
 import {
   countAdminCourseRows,
   findAdminCourseRow,
@@ -58,7 +55,7 @@ export interface AdminCourseActionOptions extends AdminContext {
 }
 
 async function act(options: AdminCourseActionOptions & { action: "admin.course.takeDown" | "admin.course.restore" }): Promise<AdminCourseItem> {
-  const { db, actorId, requestId, siteOrigin, afterCommit, now, input, action } = options;
+  const { db, actorId, requestId, now, input, action } = options;
   const { id, expectedVersion, reason } = input;
   const takeDown = action === "admin.course.takeDown";
 
@@ -69,15 +66,9 @@ async function act(options: AdminCourseActionOptions & { action: "admin.course.t
     if (takeDown && row.takenDownAt !== null) throw invalidCourseStateError("The course is already taken down");
     if (!takeDown && row.takenDownAt === null) throw invalidCourseStateError("The course isn't taken down");
     if (row.version !== expectedVersion) throw versionConflictError(row.version);
-    return row;
   }
 
-  const course = await requireTarget();
-  // owner_id is a restrict key, so the owner's row is there.
-  const to = await findUserEmail({ db, userId: course.ownerId });
-  if (to === null) throw courseNotFoundError();
-  const message = takeDown ? courseTakenDownMessage : courseRestoredMessage;
-  const email = outboxMessageStatement({ db, message: { kind: "email", payload: message({ to, siteOrigin, course, reason }) }, now });
+  await requireTarget();
   const change = takeDown
     ? takeDownCourseStatement({ db, id, expectedVersion, reason, takenDownBy: actorId, now })
     : restoreCourseStatement({ db, id, expectedVersion, now });
@@ -92,7 +83,6 @@ async function act(options: AdminCourseActionOptions & { action: "admin.course.t
         ...(takeDown ? [{ statement: closeCourseReportsStatement({ db, courseId: id, status: "actioned", resolvedBy: actorId, now }) }] : []),
         // Never the reason: audit rows hold no typed text.
         { statement: auditEventStatement({ db, actorId, action, targetType: "course", targetId: id, requestId, now }) },
-        { statement: email.statement },
       ],
     });
   } catch (error) {
@@ -100,7 +90,6 @@ async function act(options: AdminCourseActionOptions & { action: "admin.course.t
     await requireTarget();
     throw versionConflictError();
   }
-  afterCommit([email.id]);
   const row = await findAdminCourseRow({ db, id });
   if (!row) throw courseNotFoundError();
   const [item] = await toItems({ db, rows: [row] });

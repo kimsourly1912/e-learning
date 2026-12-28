@@ -1,4 +1,7 @@
+import { API_KEY_ENDS_SOON_DAYS } from "#shared/api-keys";
 import type { ApiKeyView } from "#shared/contracts/api-key";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 // Pure helpers for the key list: what to say about a key's dates.
 
@@ -14,6 +17,12 @@ interface IsExpiredOptions {
 export function isExpired(options: IsExpiredOptions) {
   const { key, now } = options;
   return key.expiresAt <= now;
+}
+
+/** True for a key that still works but ends within API_KEY_ENDS_SOON_DAYS days: the list marks it (decision 0085). */
+export function endsSoon(options: IsExpiredOptions) {
+  const { key, now } = options;
+  return !isExpired(options) && key.expiresAt - now <= API_KEY_ENDS_SOON_DAYS * DAY_MS;
 }
 
 /** "Mon, 5 Jan 2026": a date, in the reader's language and time zone. */

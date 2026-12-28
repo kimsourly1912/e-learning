@@ -7,7 +7,7 @@ function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 }
 
-export interface LinkEmailOptions {
+interface LinkEmailOptions {
   to: string;
   subject: string;
   intro: string;
@@ -17,7 +17,7 @@ export interface LinkEmailOptions {
 }
 
 /** One paragraph, one link, one paragraph. Every value is escaped in the HTML. */
-export function linkEmail(options: LinkEmailOptions): EmailPayload {
+function linkEmail(options: LinkEmailOptions): EmailPayload {
   const { to, subject, intro, action, url, outro } = options;
   const text = `${intro}\n\n${action}:\n${url}\n\n${outro}\n`;
   const html = [

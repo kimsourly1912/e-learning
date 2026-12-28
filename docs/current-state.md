@@ -1,6 +1,6 @@
 # Current state
 
-Updated 2026-12-23. [Archive through M11](history.md).
+Updated 2026-12-28. [Archive through M11](history.md).
 
 ## Built
 
@@ -19,7 +19,7 @@ Updated 2026-12-23. [Archive through M11](history.md).
   `runJob` with fenced lock; outbox written in the batch, sent after commit, retried every 5 minutes.
 - **Auth and profiles (M3):** Better Auth used directly (0013): Google + email/password, verification, reset;
   DB sessions idle 7 d, absolute 30 d (enforced on `/api/auth/*` and `/rpc`).
-  Turnstile on sign-up and reset. Email through Cloudflare Email Sending via the outbox (0014). Profiles: nickname
+  Turnstile on sign-up and reset. Two emails only, verify and reset (0085), through Cloudflare Email Sending via the outbox (0014). Profiles: nickname
   rules, 8 animal avatars, certificate name (Latin only, locked after the first certificate, 0029).
 - **Authoring (M4, M5):** categories, courses, sections, lessons (video, document, quiz), questions (six types,
   content and answer key apart, 0021; only listed files read keys, `test/unit/answer-keys.test.ts`). Every edit takes
@@ -80,7 +80,7 @@ Updated 2026-12-23. [Archive through M11](history.md).
   Spec: `course-import`.
 - **Optional exam (M21):** [0057](decisions/0057-optional-exam-and-certificate-on-completion.md). `courses.exam_enabled`. Off: `certificate.claim` after every lesson. Spec: `optional-exam.spec.ts`.
 - **API keys (M22):** [0058](decisions/0058-api-keys-for-course-import.md). `/api/v1/courses` (list), `/import`, `/replace` (.zip or JSON;
-  0073). Email 7 days before a key ends (0075). UI: `/author/api-keys`. Spec: `api-keys.spec`.
+  0073). UI: `/author/api-keys`. Spec: `api-keys.spec`.
 - **Private updates (M23):** [0050](decisions/0050-review-private-course-updates-before-publishing.md),
   [0059](decisions/0059-private-course-updates-in-update-tables.md). A course that has left draft is edited only in its
   update: `courseUpdate.*`. UI: read-only course + Start update,
@@ -109,8 +109,7 @@ Updated 2026-12-23. [Archive through M11](history.md).
 8. M21 on staging: turn the exam off on a course, finish it, press Get certificate, open the verify link.
 9. Production's first admin: [launch.md](launch.md#the-first-admin).
 10. On staging: [M27](verification.md#m27-staging-checks-the-owner), [M28 PR 1](verification.md#m28-pr-1-staging-checks-the-owner) (Google sign-in first), [M28 PR 2](verification.md#m28-pr-2-staging-checks-the-owner),
-    [M26](verification.md#m26-staging-checks-the-owner), [key API](verification.md#key-api-staging-checks-the-owner),
-    [key email](verification.md#key-email-staging-check-the-owner).
+    [M26](verification.md#m26-staging-checks-the-owner), [key API](verification.md#key-api-staging-checks-the-owner).
 
 ## Known gaps and notes
 

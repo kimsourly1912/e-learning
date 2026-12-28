@@ -6,7 +6,7 @@ import { REAUTH_QUERY } from "~/features/auth";
 import { adminActionErrorMessage } from "~/features/admin/utils/messages";
 import { rpcErrorCode } from "~/utils/rpc";
 
-// One admin action on an account or a course (M28): what it does, a reason the person reads, and the button. The page
+// One admin action on an account or a course (M28): what it does, a reason, and the button. The page
 // mounts it for one action and takes it away when it closes. An error keeps it open with the reason typed.
 
 const props = defineProps<{
@@ -14,6 +14,8 @@ const props = defineProps<{
   description: string;
   confirmLabel: string;
   danger: boolean;
+  /** Who reads the reason, under the field. */
+  reasonHelp: string;
   /** Does the action with the reason. It throws the server's error. */
   action: (reason: string) => Promise<void>;
 }>();
@@ -75,7 +77,7 @@ async function send(event: FormSubmitEvent<v.InferOutput<typeof schema>>) {
         <UFormField
           label="Reason"
           name="reason"
-          help="They read this in an email."
+          :help="props.reasonHelp"
           :hint="`${state.reason.length}/${DECISION_REASON_MAX}`"
           :ui="{ hint: 'tabular-nums' }"
         >

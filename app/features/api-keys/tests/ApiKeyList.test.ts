@@ -49,6 +49,11 @@ describe("ApiKeyList", () => {
     expect(rows[0]!.get("[data-testid=api-key-revoke]").attributes("disabled")).toBeUndefined();
   });
 
+  it("marks a key that ends within 7 days, not a later one or one that has ended", async () => {
+    const wrapper = await mountList([key({ id: "a", expiresAt: NOW + 7 * DAY }), key({ id: "b", expiresAt: NOW + 7 * DAY + 1 }), key({ id: "c", expiresAt: NOW })]);
+    expect(wrapper.findAll("[data-testid=api-key-row]").map((row) => row.find("[data-testid=api-key-ends-soon]").exists())).toEqual([true, false, false]);
+  });
+
   it("asks to revoke the row's own key", async () => {
     const wrapper = await mountList([key({ id: "a", name: "A" }), key({ id: "b", name: "B" })]);
     await wrapper.findAll("[data-testid=api-key-revoke]")[1]!.trigger("click");

@@ -1,15 +1,13 @@
 import type { ApplicationSubmitInput, ApplicationWithdrawInput, MyApplicationView } from "#shared/contracts/author";
-import { confirmMayBecomeAuthorStatement, findAccountById, listAdminEmails } from "#server/auth/account-rows";
+import { confirmMayBecomeAuthorStatement, findAccountById, findAuthorRevocation } from "#server/auth/account-rows";
 import type { Actor } from "#server/auth/actor";
 import { requireUserId } from "#server/auth/actor";
 import { auditEventStatement } from "#server/features/audit";
-import { outboxMessageStatement } from "#server/features/outbox";
 import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
 import { isUniqueViolation } from "#server/utils/db-errors";
 import { sharedError } from "#server/utils/errors";
 import { newId } from "#server/utils/ids";
-import { applicationReceivedMessage, newApplicationMessage } from "./authors.emails";
 import {
   applicationDecidedError,
   applicationNotFoundError,
@@ -38,23 +36,26 @@ export interface ApplicantContext {
 
 export async function getMyApplication(options: ApplicantContext): Promise<MyApplicationView> {
   const { db, actor, applicationsOpen, now } = options;
-  const { application, state, reapplyAt } = await getApplicationStanding({ db, userId: requireUserId(actor), now });
+  const userId = requireUserId(actor);
+  const [{ application, state, reapplyAt }, revocation] = await Promise.all([
+    getApplicationStanding({ db, userId, now }),
+    findAuthorRevocation({ db, userId }),
+  ]);
   const mayBecomeAuthor = actor.kind === "user" && actor.emailVerified && actor.canApplyAsAuthor === true;
   return {
     applicationsOpen,
     canApply: applicationsOpen && mayBecomeAuthor && state !== "pending" && reapplyAt === null,
     reapplyAt,
     application: application ? toMyApplication(application) : null,
+    revoked: revocation,
   };
 }
 
 export interface SubmitApplicationOptions extends ApplicantContext {
   input: ApplicationSubmitInput;
   requestId: string | null;
-  siteOrigin: string;
   /** Asks Cloudflare whether the token is good. Throws when it can't ask. */
   verifyTurnstile: (token: string) => Promise<boolean>;
-  afterCommit: (ids: string[]) => void;
 }
 
 /**
@@ -63,7 +64,7 @@ export interface SubmitApplicationOptions extends ApplicantContext {
  * a refusal the learner can fix shouldn't use it up.
  */
 export async function submitApplication(options: SubmitApplicationOptions): Promise<MyApplicationView> {
-  const { db, actor, applicationsOpen, input, requestId, siteOrigin, verifyTurnstile, afterCommit, now } = options;
+  const { db, actor, applicationsOpen, input, requestId, verifyTurnstile, now } = options;
   const userId = requireUserId(actor);
   if (!applicationsOpen) throw applicationsClosedError();
 
@@ -73,23 +74,17 @@ export async function submitApplication(options: SubmitApplicationOptions): Prom
     if (!account) throw sharedError({ code: "UNAUTHENTICATED" });
     const refusal = newAuthorRefusal(account);
     if (refusal) throw newAuthorError(refusal);
-    return account;
   }
 
-  const { email } = await requireNewAuthor();
+  await requireNewAuthor();
   const { state, reapplyAt } = await getApplicationStanding({ db, userId, now });
   if (state === "pending") throw applicationPendingError();
   if (reapplyAt !== null) throw applicationWaitError(reapplyAt);
   await requirePublicName({ db, userId, publicName: input.publicName });
   if (!(await verifyTurnstile(input.turnstileToken))) throw turnstileFailedError();
 
-  const adminEmails = await listAdminEmails(db);
   const id = newId();
   const { publicName, teaches, sampleUrl = null } = input;
-  const messages = [
-    applicationReceivedMessage({ to: email, siteOrigin }),
-    ...adminEmails.map((to) => newApplicationMessage({ to, siteOrigin })),
-  ].map((payload) => outboxMessageStatement({ db, message: { kind: "email", payload }, now }));
   try {
     await runBatch({
       db,
@@ -101,7 +96,6 @@ export async function submitApplication(options: SubmitApplicationOptions): Prom
             db, actorId: userId, action: "author.application.submit", targetType: "author_application", targetId: id, requestId, now,
           }),
         },
-        ...messages.map(({ statement }) => ({ statement })),
       ],
     });
   } catch (error) {
@@ -109,7 +103,6 @@ export async function submitApplication(options: SubmitApplicationOptions): Prom
     if (isBatchGuardError(error)) await requireNewAuthor();
     throw error;
   }
-  afterCommit(messages.map((message) => message.id));
   return getMyApplication(options);
 }
 
