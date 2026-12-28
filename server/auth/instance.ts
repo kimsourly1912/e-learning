@@ -65,6 +65,7 @@ export function getAuth(event: H3Event): Auth {
     google,
     turnstileSecretKey: turnstileSecret(event),
     dev,
+    allowAdminPassword: import.meta.dev,
     queueEmail,
   });
   return instance;

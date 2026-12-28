@@ -1,4 +1,4 @@
-// Dev server data: an author who is the admin after `pnpm admin:grant --env local`, a second author, an applicant with a
+// Dev server data: an admin (scripts/dev-seed.ts grants the flag), an author, a second author, an applicant with a
 // waiting request, a learner, a suspended learner, a revoked author with a published course, the mock courses (the first
 // author's), a course that was taken down, an open course report and the audit rows of what was done. Run by `pnpm dev:seed` (server/dev/seed-task.ts,
 // registered for `nuxt dev` only, so none of this is in a deployed Worker). Safe to run again: the accounts go back
@@ -39,15 +39,17 @@ interface DevAccount {
   suspended?: boolean;
 }
 
-/** Who becomes the admin: signs in with the password, then `pnpm admin:grant --env local` (an admin can't, decision 0068). */
-export const DEV_ADMIN_EMAIL = "author@gmail.com";
+/** scripts/dev-seed.ts makes this account the admin. Its password works on the dev server only (decision 0087). */
+export const DEV_ADMIN_EMAIL = "admin@gmail.com";
+const AUTHOR_EMAIL = "author@gmail.com";
 const SECOND_AUTHOR_EMAIL = "author2@gmail.com";
 const REVOKED_AUTHOR_EMAIL = "revoked@gmail.com";
 const LEARNER_EMAIL = "learner@gmail.com";
 const SUSPENDED_EMAIL = "suspended@gmail.com";
 
 export const DEV_ACCOUNTS: readonly DevAccount[] = [
-  { role: "author, and admin after the step below", email: DEV_ADMIN_EMAIL, name: "Dev Author", authorStatus: "active" },
+  { role: "admin", email: DEV_ADMIN_EMAIL, name: "Dev Admin", authorStatus: "none" },
+  { role: "author", email: AUTHOR_EMAIL, name: "Dev Author", authorStatus: "active" },
   { role: "second author, one course taken down", email: SECOND_AUTHOR_EMAIL, name: "Second Author", authorStatus: "active" },
   { role: "applicant", email: "applicant@gmail.com", name: "Dev Applicant", authorStatus: "none", applies: true },
   { role: "learner", email: LEARNER_EMAIL, name: "Dev Learner", authorStatus: "none" },
@@ -66,7 +68,7 @@ interface ResetAccountOptions {
 
 /**
  * Makes the account or puts it back: verified email, the dev password, its role, its author profile or waiting request,
- * signed out. The role is never admin: that is `pnpm admin:grant`'s. A revoked author is left active here (seedDevData).
+ * signed out. Never admin here: only `pnpm admin:grant` sets that, which scripts/dev-seed.ts runs next. A revoked author is left active here (seedDevData).
  */
 async function resetAccount(options: ResetAccountOptions) {
   const { db, spec, now } = options;
@@ -207,7 +209,7 @@ export async function seedDevData(options: { db: Db; now: number }) {
 
   const contextOf = (email: string): AuthorContext => ({ db, actorId: ids.get(email)!, requestId: "dev-seed", now, afterCommit: () => {} });
   const seeded: { id: string; title: string; href: string; created: boolean }[] = [];
-  for (const spec of MOCK_COURSES) seeded.push(await seedCourse({ context: contextOf(DEV_ADMIN_EMAIL), spec }));
+  for (const spec of MOCK_COURSES) seeded.push(await seedCourse({ context: contextOf(AUTHOR_EMAIL), spec }));
 
   // Two courses no learner can open, for the admin's pages (M28): only the rows, written the way the admin's calls do.
   const revokedCourse = await seedCourse({ context: contextOf(REVOKED_AUTHOR_EMAIL), spec: smallCourse("Course of a revoked author") });
@@ -220,6 +222,6 @@ export async function seedDevData(options: { db: Db; now: number }) {
     password: DEV_PASSWORD,
     accounts: DEV_ACCOUNTS.map(({ role, email }) => ({ role, email })),
     courses: [...seeded, revokedCourse, takenDownCourse],
-    adminStep: `To be the admin: sign in as ${DEV_ADMIN_EMAIL}, then run: pnpm admin:grant --env local --email ${DEV_ADMIN_EMAIL}`,
+    adminEmail: DEV_ADMIN_EMAIL,
   };
 }

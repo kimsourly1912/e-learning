@@ -25,6 +25,6 @@ pnpm check                                # lint, typecheck, tests: what CI runs
 pnpm test:fast                            # tests without the slow local D1 files, while working
 ```
 
-No `.env` file is needed for local development; [.env.example](.env.example) lists the optional settings. `pnpm dev:seed` makes accounts for each role, all with password `test123456` (listed in `dev-accounts.local.md`), and a few courses; run it again to reset the accounts. To be the admin, sign in as `author@gmail.com`, then run `pnpm admin:grant --env local --email author@gmail.com`: an admin can't sign in with a password, so sign in first ([decision 0068](docs/decisions/0068-suspend-revoke-and-take-down.md)). Emails (verification, password reset) are printed in the `pnpm dev` terminal. Google sign-in is off unless you set its two values. To start over, stop the server and delete `.data/`.
+No `.env` file is needed for local development; [.env.example](.env.example) lists the optional settings. `pnpm dev:seed` makes accounts for each role, all with password `test123456` (listed in `dev-accounts.local.md`), and a few courses; run it again to reset the accounts. The admin is `admin@gmail.com`; its password works under `pnpm dev` only ([decision 0087](docs/decisions/0087-dev-admin-password.md)). Emails (verification, password reset) are printed in the `pnpm dev` terminal. Google sign-in is off unless you set its two values. To start over, stop the server and delete `.data/`.
 
 Agents: start with [AGENTS.md](AGENTS.md).

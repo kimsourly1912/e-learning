@@ -109,6 +109,11 @@ describe("the flags in the code", () => {
     expect(files.filter((file) => /is_author/.test(codeOf(file)))).toEqual([]);
   });
 
+  it("only the dev server lets an admin use a password (decision 0087)", () => {
+    const uses = files.flatMap((file) => codeOf(file).match(/allowAdminPassword:.*/g) ?? []);
+    expect(uses.map((use) => use.trim())).toEqual(["allowAdminPassword: import.meta.dev,"]);
+  });
+
   it("no server code writes is_admin, the dev seed included (M28)", () => {
     const writers = files.filter((file) => /\.set\(\{[^}]*isAdmin|\.values\(\{[^}]*isAdmin|set: \{[^}]*isAdmin|is_admin\s*=/.test(codeOf(file)));
     expect(writers.map((file) => file.slice(ROOT.length + 1))).toEqual([]);

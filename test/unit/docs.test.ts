@@ -108,7 +108,8 @@ describe("agent docs size", () => {
   ];
 
   it.each(limits)("%s is under its size target", (path, limit) => {
-    expect(statSync(join(ROOT, path)).size).toBeLessThan(limit);
+    // As git stores it: a Windows checkout adds a byte per line.
+    expect(Buffer.byteLength(readFileSync(join(ROOT, path), "utf8").replaceAll("\r\n", "\n"))).toBeLessThan(limit);
   });
 
   const lineLimits: Array<[string, number]> = [
