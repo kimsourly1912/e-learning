@@ -297,6 +297,7 @@ export function useLessonEditor(options: LessonEditorOptions) {
     editorKey: shallowReadonly(editorKey),
     filledVersion: shallowReadonly(filledVersion),
     courseStatus: shallowReadonly(gate.status),
+    archived: shallowReadonly(gate.archived),
     needsUpdate: gate.needsUpdate,
     form,
     documentBody,

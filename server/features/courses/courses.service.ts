@@ -9,16 +9,17 @@ import type { FileStore } from "#server/utils/file-store";
 import { newId } from "#server/utils/ids";
 import { countCourseRowsByOwner, countCourseRowsByStatus, listAdminCourseRowsByIds } from "./admin-courses.repository";
 import { countPublishedCourseRows } from "./catalog.repository";
-import { LIVE_CONTENT } from "./content-target";
-import { editTargetOf, readTargetOf, runContentBatch } from "./content-target.service";
+import { LIVE_CONTENT, UPDATE_CONTENT } from "./content-target";
+import { editTargetOf, readTargetOf, runContentBatch, runCourseBatch } from "./content-target.service";
 import type { CourseTarget } from "./content-target.service";
-import { followLiveVersionStatement, listCourseIdsWithUpdate, listUpdateVersions, updateCourseUpdateStatement } from "./course-updates.repository";
+import { findCourseUpdate, followLiveVersionStatement, listCourseIdsWithUpdate, listUpdateVersions, updateCourseUpdateStatement } from "./course-updates.repository";
 import type { UpdateDetailsChanges } from "./course-updates.repository";
 import {
   categoryNotFoundError,
   categoryRequiredError,
+  courseArchivedError,
   courseHasLearnersError,
-  courseNotDraftError,
+  courseNotDeletableError,
   courseNotFoundError,
   courseNotReadyError,
   courseTakenDownError,
@@ -30,18 +31,20 @@ import {
 import { toCourseListItem, toCourseSummaryView, toCourseView } from "./courses.mappers";
 import {
   listOwnedCourseIdRows,
-  deleteDraftCourseStatement,
+  archiveCourseStatement,
+  deleteCourseStatement,
   findCourse,
   insertCourseStatement,
   listCoursePageRows,
   listCourseRows,
   publishCourseStatement,
+  restoreArchivedCourseStatement,
   unpublishCourseStatement,
   updateCourseStatement,
 } from "./courses.repository";
 import type { CourseChanges, CourseRow } from "./courses.repository";
 import type { AuthorContext } from "./courses.types";
-import { lessonFileKeys } from "./document.rules";
+import { documentTreeKey, lessonFileKeys, lessonUploadKeys } from "./document.rules";
 import { fileKey, readPicture } from "./files.rules";
 import { r2DeleteSteps, readUpload, withStoredFile } from "./files.service";
 import { listLessonFilesOfCourse, listLiveLessonSummaries } from "./lessons.repository";
@@ -196,7 +199,7 @@ interface SaveCourseChangesOptions extends AuthorContext {
 async function saveCourseChanges(options: SaveCourseChangesOptions) {
   const { db, actorId, requestId, now, id, expectedVersion, changes, action, metadata, extraSteps = [], explainGuardFailure } = options;
   try {
-    await runBatch({
+    await runCourseBatch({
       db,
       steps: [
         { statement: updateCourseStatement({ db, id, expectedVersion, changes, now }), expectRows: 1 },
@@ -326,7 +329,7 @@ export interface ChangeCourseStatusOptions extends AuthorContext {
  * Publishes a draft or unpublished course. The publish rules (a category, a live lesson, questions in every quiz
  * lesson, an exam pool of at least 2 x questions per try) are checked here for a clear 409 COURSE_NOT_READY, and
  * again inside the update's SQL, so a question removed by another tab in between can't slip through. The same for a
- * course the admin took down (M28): 409 COURSE_TAKEN_DOWN. The first publish sets published_at.
+ * course the admin took down (M28): 409 COURSE_TAKEN_DOWN, and an archived one: 409 COURSE_ARCHIVED. The first publish sets published_at.
  */
 export async function publishCourse(options: ChangeCourseStatusOptions) {
   const { input, ...context } = options;
@@ -334,6 +337,7 @@ export async function publishCourse(options: ChangeCourseStatusOptions) {
   const { id, expectedVersion } = input;
   const course = await findCourse({ db, id, ownerId: actorId });
   if (!course) throw courseNotFoundError();
+  if (course.archivedAt !== null) throw courseArchivedError();
   if (!canPublish(course.status)) throw invalidCourseStateError("The course is already published");
   if (course.takenDownAt !== null) throw courseTakenDownError();
   if (course.version !== expectedVersion) throw versionConflictError(course.version);
@@ -341,7 +345,7 @@ export async function publishCourse(options: ChangeCourseStatusOptions) {
   if (before.publishProblems.length > 0) throw courseNotReadyError(before.publishProblems);
 
   try {
-    await runBatch({
+    await runCourseBatch({
       db,
       steps: [
         { statement: publishCourseStatement({ db, id, expectedVersion, now }), expectRows: 1 },
@@ -358,6 +362,7 @@ export async function publishCourse(options: ChangeCourseStatusOptions) {
     if (!isBatchGuardError(error)) throw error;
     const latest = await findCourse({ db, id, ownerId: actorId });
     if (!latest) throw courseNotFoundError();
+    if (latest.archivedAt !== null) throw courseArchivedError();
     if (!canPublish(latest.status)) throw invalidCourseStateError("The course is already published");
     if (latest.takenDownAt !== null) throw courseTakenDownError();
     if (latest.version !== expectedVersion) throw versionConflictError(latest.version);
@@ -396,7 +401,80 @@ export async function unpublishCourse(options: ChangeCourseStatusOptions) {
   return getCourseView({ db, actorId, id });
 }
 
-interface DraftDeleteOptions {
+/**
+ * Archives the author's course, whatever its status (decision 0086): out of their normal list and read-only until
+ * restored. A published one is unpublished by the same statement, so who started it can still finish. An open update stays
+ * and follows the live version. 409 INVALID_STATE when it is archived already.
+ */
+export async function archiveCourse(options: ChangeCourseStatusOptions) {
+  const { input, ...context } = options;
+  const { db, actorId, requestId, now } = context;
+  const { id, expectedVersion } = input;
+  const course = await requireAtVersion({ db, actorId, id, expectedVersion, archived: false });
+  try {
+    await runBatch({
+      db,
+      steps: [
+        { statement: archiveCourseStatement({ db, id, ownerId: actorId, expectedVersion, now }), expectRows: 1 },
+        {
+          statement: auditEventStatement({
+            db, actorId, action: "course.archive", targetType: "course", targetId: id, metadata: { unpublished: course.status === "published" }, requestId, now,
+          }),
+        },
+        { statement: followLiveVersionStatement({ db, courseId: id, fromVersion: expectedVersion }) },
+      ],
+    });
+  } catch (error) {
+    if (!isBatchGuardError(error)) throw error;
+    throw versionConflictError((await requireAtVersion({ db, actorId, id, archived: false })).version);
+  }
+  return getCourseView({ db, actorId, id });
+}
+
+/** Takes the course out of the archive, as a draft or unpublished: never straight to published. */
+export async function restoreCourse(options: ChangeCourseStatusOptions) {
+  const { input, ...context } = options;
+  const { db, actorId, requestId, now } = context;
+  const { id, expectedVersion } = input;
+  await requireAtVersion({ db, actorId, id, expectedVersion, archived: true });
+  try {
+    await runBatch({
+      db,
+      steps: [
+        { statement: restoreArchivedCourseStatement({ db, id, ownerId: actorId, expectedVersion, now }), expectRows: 1 },
+        { statement: auditEventStatement({ db, actorId, action: "course.restore", targetType: "course", targetId: id, requestId, now }) },
+        { statement: followLiveVersionStatement({ db, courseId: id, fromVersion: expectedVersion }) },
+      ],
+    });
+  } catch (error) {
+    if (!isBatchGuardError(error)) throw error;
+    throw versionConflictError((await requireAtVersion({ db, actorId, id, archived: true })).version);
+  }
+  return getCourseView({ db, actorId, id });
+}
+
+interface RequireAtVersionOptions {
+  db: Db;
+  actorId: string;
+  id: string;
+  /** Whether the change needs an archived course (restore) or one that isn't (archive). */
+  archived: boolean;
+  /** Left out after a failed guard, to read the version there is now. */
+  expectedVersion?: number;
+}
+
+async function requireAtVersion(options: RequireAtVersionOptions) {
+  const { db, actorId, id, archived, expectedVersion } = options;
+  const course = await findCourse({ db, id, ownerId: actorId });
+  if (!course) throw courseNotFoundError();
+  if ((course.archivedAt !== null) !== archived) {
+    throw invalidCourseStateError(archived ? "The course isn't archived" : "The course is already archived");
+  }
+  if (expectedVersion !== undefined && course.version !== expectedVersion) throw versionConflictError(course.version);
+  return course;
+}
+
+interface CourseDeleteOptions {
   db: Db;
   actorId: string;
   requestId: string | null;
@@ -404,14 +482,29 @@ interface DraftDeleteOptions {
   course: CourseRow;
 }
 
-/** What deleting one draft takes: the course (its content cascades), the audit row, and its files' R2 deletes. */
-async function draftDeleteSteps(options: DraftDeleteOptions) {
+/**
+ * What deleting one course takes: the course (its content, open update and reports cascade), the audit row, and the R2
+ * deletes of every file it and its open update use.
+ */
+async function courseDeleteSteps(options: CourseDeleteOptions) {
   const { db, actorId, requestId, now, course } = options;
   const { id, version: expectedVersion } = course;
-  const lessonFiles = await listLessonFilesOfCourse({ db, target: LIVE_CONTENT, courseId: id });
-  const r2 = r2DeleteSteps({ db, keys: [course.coverKey, ...lessonFiles.flatMap(lessonFileKeys)], now });
+  const [update, liveFiles, updateFiles] = await Promise.all([
+    findCourseUpdate({ db, courseId: id }),
+    listLessonFilesOfCourse({ db, target: LIVE_CONTENT, courseId: id }),
+    listLessonFilesOfCourse({ db, target: UPDATE_CONTENT, courseId: id }),
+  ]);
+  // Nothing can change these between here and the batch: an edit moves a draft's version, and an archived course takes none.
+  const updateTrees = updateFiles
+    .filter((lesson) => lesson.documentBody !== null)
+    .map((lesson) => documentTreeKey({ lessonId: lesson.id, version: lesson.version, updateId: update?.id }));
+  const r2 = r2DeleteSteps({
+    db,
+    keys: [course.coverKey, update?.coverKey, ...liveFiles.flatMap(lessonFileKeys), ...updateFiles.flatMap(lessonUploadKeys), ...updateTrees],
+    now,
+  });
   const steps: BatchStep[] = [
-    { statement: deleteDraftCourseStatement({ db, id, expectedVersion }), expectRows: 1 },
+    { statement: deleteCourseStatement({ db, id, ownerId: actorId, expectedVersion }), expectRows: 1 },
     { statement: auditEventStatement({ db, actorId, action: "course.delete", targetType: "course", targetId: id, requestId, now }) },
     ...r2.steps,
   ];
@@ -419,14 +512,15 @@ async function draftDeleteSteps(options: DraftDeleteOptions) {
 }
 
 /**
- * What deleting an author's account takes from their courses (M27, decision 0067): their drafts go in the caller's batch,
- * the same way as one deleted by hand. A course that has left draft blocks it: learners may be in it, so it needs its owner.
+ * What deleting an author's account takes from their courses (M27, decision 0067): their drafts, archived ones too, go in
+ * the caller's batch, the same way as one deleted by hand. A course that has left draft blocks it, archived or not:
+ * learners may be in it, so it needs its owner. One that nobody started can be archived and deleted first.
  */
-export async function accountCourseDeletion(options: Omit<DraftDeleteOptions, "course">) {
+export async function accountCourseDeletion(options: Omit<CourseDeleteOptions, "course">) {
   const { db, actorId } = options;
   const owned = await listCourseRows({ db, ownerId: actorId });
   if (owned.some((course) => course.status !== "draft")) return { blocked: true as const };
-  const deletes = await Promise.all(owned.map((course) => draftDeleteSteps({ ...options, course })));
+  const deletes = await Promise.all(owned.map((course) => courseDeleteSteps({ ...options, course })));
   return { blocked: false as const, steps: deletes.flatMap((item) => item.steps), ids: deletes.flatMap((item) => item.ids) };
 }
 
@@ -434,20 +528,28 @@ export interface DeleteCourseOptions extends AuthorContext {
   input: CourseVersionInput;
 }
 
+/** Why this course can't be deleted in its state, before any learner is looked at. */
+function deleteRefusal(course: CourseRow) {
+  if (course.takenDownAt !== null) return courseTakenDownError();
+  return course.status === "draft" || course.archivedAt !== null ? undefined : courseNotDeletableError();
+}
+
 /**
- * Deletes a draft course with its sections and lessons (cascade) and queues its files for deletion from R2. A
- * course that isn't a draft gets 409 INVALID_STATE; one with learner history (later milestones) 409
- * COURSE_HAS_LEARNERS from the restrict keys.
+ * Deletes a draft or an archived course for good (decision 0086) and queues its files for deletion from R2. 409
+ * INVALID_STATE for any other course, COURSE_TAKEN_DOWN while the admin holds it down (they may still need it), and
+ * COURSE_HAS_LEARNERS from the restrict keys: they are part of the delete itself, so a learner who starts at the same
+ * moment makes it fail.
  */
 export async function deleteCourse(options: DeleteCourseOptions) {
   const { db, actorId, requestId, now, afterCommit, input } = options;
   const { id, expectedVersion } = input;
   const course = await findCourse({ db, id, ownerId: actorId });
   if (!course) throw courseNotFoundError();
-  if (course.status !== "draft") throw courseNotDraftError();
+  const refusal = deleteRefusal(course);
+  if (refusal) throw refusal;
   if (course.version !== expectedVersion) throw versionConflictError(course.version);
 
-  const { steps, ids } = await draftDeleteSteps({ db, actorId, requestId, now, course });
+  const { steps, ids } = await courseDeleteSteps({ db, actorId, requestId, now, course });
   try {
     await runBatch({ db, steps });
   } catch (error) {
@@ -455,11 +557,25 @@ export async function deleteCourse(options: DeleteCourseOptions) {
     if (!isBatchGuardError(error)) throw error;
     const latest = await findCourse({ db, id, ownerId: actorId });
     if (!latest) throw courseNotFoundError();
-    if (latest.status !== "draft") throw courseNotDraftError();
-    throw versionConflictError(latest.version);
+    throw deleteRefusal(latest) ?? versionConflictError(latest.version);
   }
   afterCommit(ids);
   return { ok: true as const };
+}
+
+export interface CourseHasLearnersOptions {
+  db: Db;
+  actorId: string;
+  id: string;
+  /** Learners who ever started the course (the progress feature's count; passed in, as for a review). */
+  countLearners: (options: { db: Db; courseId: string }) => Promise<number>;
+}
+
+/** Whether a learner ever started the course, so the page can say why it can't be deleted. Only a hint: the delete decides. */
+export async function courseHasLearners(options: CourseHasLearnersOptions) {
+  const { db, actorId, id, countLearners } = options;
+  if (!(await findCourse({ db, id, ownerId: actorId }))) throw courseNotFoundError();
+  return { hasLearners: (await countLearners({ db, courseId: id })) > 0 };
 }
 
 export interface UploadCoverOptions extends AuthorContext {

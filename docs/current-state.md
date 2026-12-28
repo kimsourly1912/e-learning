@@ -1,6 +1,6 @@
 # Current state
 
-Updated 2026-12-23. [Archive through M11](history.md).
+Updated 2026-12-28. [Archive through M11](history.md).
 
 ## Built
 
@@ -19,7 +19,7 @@ Updated 2026-12-23. [Archive through M11](history.md).
   `runJob` with fenced lock; outbox written in the batch, sent after commit, retried every 5 minutes.
 - **Auth and profiles (M3):** Better Auth used directly (0013): Google + email/password, verification, reset;
   DB sessions idle 7 d, absolute 30 d (enforced on `/api/auth/*` and `/rpc`).
-  Turnstile on sign-up and reset. Email through Cloudflare Email Sending via the outbox (0014). Profiles: nickname
+  Turnstile on sign-up and reset. Email via the outbox (0014). Profiles: nickname
   rules, 8 animal avatars, certificate name (Latin only, locked after the first certificate, 0029).
 - **Authoring (M4, M5):** categories, courses, sections, lessons (video, document, quiz), questions (six types,
   content and answer key apart, 0021; only listed files read keys, `test/unit/answer-keys.test.ts`). Every edit takes
@@ -41,14 +41,14 @@ Updated 2026-12-23. [Archive through M11](history.md).
   (pdf-lib, QR) for the owner, cached in R2. Only the admin fixes a typo (0032, 0078). Failed exam saves retry every 5 s (0030).
 - **Leaderboards, badges and reports (M12):** `{server,app}/features/{leaderboard,reports}/`. Weekly (Monday 00:00
   Cambodia) and all-time boards, top 50 plus you (0035); `weekly_top_10` badges; daily cap of 20 lessons (0033);
-  points before verifying paid on verify (0034). Detail: [history.md](history.md#m12-and-m13-detail).
+  points before verifying paid on verify (0034).
 - **Account deletion, cleanup and stats (M13):** `{server,app}/features/{accounts,cleanup,stats}/`
   ([0036](decisions/0036-account-deletion-cleanup-and-stats.md)). `account.delete`, task `cleanup:daily`, `stats.overview`; `/settings` delete section, `/author/stats`.
 - **Ads, legal pages and launch (M14):** [0037](decisions/0037-ad-pages-get-a-nonce-csp.md) to
   [0039](decisions/0039-legal-pages-show-the-owners-text-and-ads-use-one-unit.md); [launch.md](launch.md) is the owner's
   setup list and restore runbook. Nonce CSP on ad pages while `NUXT_PUBLIC_ADSENSE_CLIENT` is set, `noindex` unless
   `NUXT_SEARCH_INDEXING=true`, `/ads.txt`, backup Worker (`server/backup/`), `deploy-production.yml`. `/privacy`,
-  `/terms`, one `AdUnit` per page. e2e never resolves Google's ad hosts. Specs: `launch.spec.ts`, `smoke.spec.ts`.
+  `/terms`, one `AdUnit` per page. e2e never resolves Google's ad hosts.
 - **Route guards:** 0060. **Header:** 0043, 0045, 0084.
 - **Many authors (M27, PR #59):** [0067](decisions/0067-many-authors-and-platform-admin.md). One owner per course, an
   admin (`pnpm admin:grant`), `{server,app}/features/authors/`, `app/features/admin/`. Pages `/become-an-author`,
@@ -84,15 +84,15 @@ Updated 2026-12-23. [Archive through M11](history.md).
 - **Private updates (M23):** [0050](decisions/0050-review-private-course-updates-before-publishing.md),
   [0059](decisions/0059-private-course-updates-in-update-tables.md). A course that has left draft is edited only in its
   update: `courseUpdate.*`. UI: read-only course + Start update,
-  `/author/courses/:id/review`. `course.version` is the update's; `liveVersion` for Start, Unpublish, Publish again, Delete.
-  No course-level preview yet (open-questions.md). Spec: `course-update.spec`.
+  `/author/courses/:id/review`. `course.version` is the update's; `liveVersion` for the course itself. Spec: `course-update.spec`.
 - **Approve first, then upload (M26):** [0066](decisions/0066-approve-first-then-upload.md). An AI follows `/ai.md`
   and the author allows its code at `/approve` (`{server,app}/features/device-grants/`); `/course-format` opens with the
   message to paste. Spec: `device-grant.spec`.
+- **Archive and delete (0086):** `course.archive`, `restore`, `delete`; read-only by triggers; `/author?view=archived`.
 - **Worker start:** separate files, late loads, size check (0079).
 - **Draft versions:** every edit in a draft moves `courses.version`; `file_version` is the last file's (0072).
 - **Public docs:** `/docs`, its 3 subpages, `.md`, from `content/docs/` ([0074](decisions/0074-public-docs-from-content.md)). Spec: `docs.spec`.
-- **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0025` in `server/db/migrations/sqlite/`.
+- **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0026` in `server/db/migrations/sqlite/`.
 
 ## Waiting on the owner
 

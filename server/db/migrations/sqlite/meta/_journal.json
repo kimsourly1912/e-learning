@@ -183,6 +183,13 @@
       "when": 1797993985270,
       "tag": "0025_reports_audit_names",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1798439511581,
+      "tag": "0026_archived_courses",
+      "breakpoints": true
     }
   ]
 }

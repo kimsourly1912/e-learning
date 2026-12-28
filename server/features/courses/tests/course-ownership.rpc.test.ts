@@ -10,7 +10,7 @@ import { createLesson } from "#server/features/courses/lessons.service";
 import { createQuestion } from "#server/features/courses/questions.service";
 import { createSection } from "#server/features/courses/sections.service";
 import { startCourseUpdate } from "#server/features/courses/course-updates.service";
-import { createCourse, getCourseView, listCourses, publishCourse } from "#server/features/courses/courses.service";
+import { archiveCourse, createCourse, getCourseView, listCourses, publishCourse } from "#server/features/courses/courses.service";
 import { createRpcHandler } from "#server/orpc/handler";
 import { router } from "#server/orpc/router";
 import { createAuthorTestDb } from "#server/testing/db";
@@ -48,6 +48,9 @@ const CALLS: Record<string, (ids: Ids) => unknown> = {
   "course.get": (ids) => ({ id: ids.courseId }),
   "course.update": (ids) => ({ id: ids.courseId, expectedVersion: ids.version, title: "Taken", summary: "", description: "", categoryId: ids.categoryId }),
   "course.delete": (ids) => ({ id: ids.courseId, expectedVersion: ids.liveVersion }),
+  "course.hasLearners": (ids) => ({ id: ids.courseId }),
+  "course.archive": (ids) => ({ id: ids.courseId, expectedVersion: ids.liveVersion }),
+  "course.restore": (ids) => ({ id: ids.courseId, expectedVersion: ids.liveVersion }),
   "course.uploadCover": (ids) => ({ id: ids.courseId, expectedVersion: ids.version, file: png() }),
   "course.removeCover": (ids) => ({ id: ids.courseId, expectedVersion: ids.version }),
   "course.replaceFromFile": (ids) => ({ id: ids.courseId, expectedVersion: ids.version, expectedUpdateId: ids.updateId, file: zip() }),
@@ -195,12 +198,12 @@ describe("another author's course", () => {
   });
 
   it("never answers the owner 404 to the same calls", async () => {
-    const reads = ["course.get", "courseUpdate.get", "courseUpdate.review", "lesson.get", "question.listForLesson", "question.examPool", "lesson.exportDocument", "lesson.previewDocument"];
+    const reads = ["course.get", "course.hasLearners", "courseUpdate.get", "courseUpdate.review", "lesson.get", "question.listForLesson", "question.examPool", "lesson.exportDocument", "lesson.previewDocument"];
     const ids = await victimCourse("live");
     for (const name of reads) expect([name, (await call({ name, actor: OWNER, input: CALLS[name]!(ids) })).status]).toEqual([name, 200]);
     // Writes change versions and remove things, so they run on the open update from the least to the most destructive;
     // a stale version or a wrong state (409) still proves that the owner's id was found.
-    const writes = Object.keys(CALLS).filter((name) => !reads.includes(name) && !/remove|delete|discard|publish|replace/i.test(name));
+    const writes = Object.keys(CALLS).filter((name) => !reads.includes(name) && !/remove|delete|discard|publish|replace|archive|restore/i.test(name));
     const last = Object.keys(CALLS).filter((name) => !reads.includes(name) && !writes.includes(name));
     for (const name of [...writes, ...last.filter((item) => !/\.(remove|delete|discard)$|replace|courseUpdate/.test(item))]) {
       expect([name, (await call({ name, actor: OWNER, input: CALLS[name]!(ids) })).status]).not.toEqual([name, 404]);
@@ -228,6 +231,24 @@ describe("another author's course", () => {
       input: { courseId: course.courseId, expectedVersion: course.version, sections: [{ id: course.sectionId, lessonIds: [ids.documentId, course.quizId] }] },
     })).status).toBeGreaterThanOrEqual(400);
     expect(await everything()).toEqual(before);
+  });
+
+  it.each(["draft", "live"] as const)("is read-only for its owner while archived: every edit of a %s course is 409 COURSE_ARCHIVED (decision 0086)", async (state) => {
+    const ids = await victimCourse(state);
+    await archiveCourse({ ...authorContext(db), input: { id: ids.courseId, expectedVersion: ids.liveVersion } });
+    const { version, liveVersion } = await getCourseView({ db, actorId: TEST_AUTHOR_ID, id: ids.courseId });
+    const files = createMemoryFileStore();
+    const before = await everything();
+    // Reads still work; restore and delete are what an archived course is for; the last two have nothing to undo.
+    const notEdits = ["course.get", "course.hasLearners", "courseUpdate.get", "courseUpdate.review", "lesson.get", "lesson.previewDocument", "lesson.exportDocument", "question.listForLesson", "question.examPool", "course.restore", "course.delete", "course.archive", "course.unpublish"];
+    for (const name of Object.keys(CALLS).filter((item) => !notEdits.includes(item))) {
+      expect([name, await call({ name, actor: OWNER, input: CALLS[name]!({ ...ids, version, liveVersion }), files })]).toEqual([name, { status: 409, code: "COURSE_ARCHIVED" }]);
+    }
+    for (const name of ["course.archive", "course.unpublish"]) {
+      expect([name, await call({ name, actor: OWNER, input: CALLS[name]!({ ...ids, version, liveVersion }) })]).toEqual([name, { status: 409, code: "INVALID_STATE" }]);
+    }
+    expect(await everything()).toEqual(before);
+    expect(files.files.size).toBe(0);
   });
 
   it("is not in the other author's list", async () => {

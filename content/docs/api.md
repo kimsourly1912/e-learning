@@ -423,6 +423,7 @@ Every error is JSON with `code`, `status`, `message` and `data.requestId`. A 429
 | `CATEGORY_NOT_FOUND` | 404 | The category was removed while your file was sent | Send again |
 | `VERSION_CONFLICT` | 409 | The course changed since your version, or an open `updateId` was left out | List again. See the table under Replace |
 | `COURSE_NOT_DRAFT` | 409 | The course left draft while your file was sent | List again and send with the new `version` |
+| `COURSE_ARCHIVED` | 409 | The author archived this course, so it is read-only | Restore it on its page, then list again |
 | `COURSE_HAS_LEARNERS` | 409 | Learners have used this draft, so it cannot be replaced | Tell the author |
 | `PAYLOAD_TOO_LARGE` | 413 | The course is over {{maxUpload}} | Make it smaller, for example smaller pictures |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | The `content-type` is not allowed | Send `application/zip` or `application/json` |

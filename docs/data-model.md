@@ -265,6 +265,7 @@ Only a course's owner writes it (the admin writes `categories`), through the cou
 | `exam_enabled` | `INTEGER NOT NULL DEFAULT 0` | `CHECK (exam_enabled in (0, 1))` (M21, [decision 0057](decisions/0057-optional-exam-and-certificate-on-completion.md)). 1: the certificate needs a passed final exam. 0: no exam; the certificate comes from `certificate.claim` once every visible lesson is done. New courses start at 0; migration 0017 set 1 for every course with a live exam question in a live section, and an import sets 1 only when the file has exam questions. |
 | `owner_id` | `TEXT` | Foreign key to `user.id`, **on delete restrict** (M27, migration 0020). The author who made the course; written from the session, never changed. The column is nullable, because SQLite can't add a `NOT NULL` one to a table with rows; the triggers `courses_owner_required_insert` and `courses_owner_required_update` refuse a null. |
 | `taken_down_at`, `takedown_reason`, `taken_down_by` | `INTEGER`, `TEXT`, `TEXT` | The admin's takedown (M28, migration 0024, [decision 0068](decisions/0068-suspend-revoke-and-take-down.md)). `CHECK courses_takedown`: all null, or all set with a reason of 1 to 500 characters. Separate from `status`, so a restore clears them and nothing else. `taken_down_by` is a user id as plain text, no key. |
+| `archived_at` | `INTEGER` | When its author archived it, or null (migration 0026, [decision 0086](decisions/0086-archive-and-permanent-delete.md)). Separate from `status`. Read-only while set: triggers raise `COURSE_ARCHIVED` for a change of its content columns, any write to its `sections`, `lessons`, `questions` or `course_updates` (`<table>_archived_*`), and `status = 'published'`. |
 | `published_at` | `INTEGER` | First time it was published. Never cleared by an unpublish. |
 | `version`, `created_at`, `updated_at` | `INTEGER NOT NULL` | `version` also covers the order of the course's sections. In a draft it moves on with every insert, update or delete of its sections, lessons and questions (nine triggers, `<table>_bump_draft_on_*`, migration 0022, [decision 0072](decisions/0072-a-drafts-version-counts-every-edit.md)); once the course has left draft, those triggers do nothing. |
 | `file_version` | `INTEGER` | The version right after the last course file was saved (import or replace). Null: no file ever was. In a draft, a difference from `version` means a person edited since: `editedOnSite` in the API's course list ([decision 0073](decisions/0073-keys-list-courses-and-name-the-update.md)). Says nothing once the course has left draft. |
@@ -288,7 +289,7 @@ Title search uses `instr(lower(title), lower(?)) > 0`, a full scan of a small ta
 | Column | Type | Rules |
 | --- | --- | --- |
 | `id` | `TEXT` | Primary key. |
-| `course_id` | `TEXT NOT NULL` | Foreign key to `courses.id`, **on delete cascade** (only a draft course can be deleted). |
+| `course_id` | `TEXT NOT NULL` | Foreign key to `courses.id`, **on delete cascade** (only a draft or an archived course can be deleted). |
 | `title` | `TEXT NOT NULL` |  |
 | `sort_order` | `INTEGER NOT NULL DEFAULT 0` |  |
 | `removed_at` | `INTEGER` | Set instead of deleting once learners exist. |
@@ -789,17 +790,17 @@ Two rules cover almost every relation: a deleted user takes all their rows with 
 | `user` → every learner table (profiles, progress, attempts, tries, certificates, points, stats, badges, replays, reports about them) | cascade | Agreed account deletion | `account.delete` returns `{ deleted: true }` (M13). Later verify links return 404. | Warning first, with a reminder to download certificate PDFs. Verify page: "Certificate not found". |
 | `user` → `nickname_reports.reporter_user_id` | set null | The report is still useful to you | n/a | Report shows "reporter deleted" |
 | `user` → `course_reports.reporter_user_id` (M28) | set null | As above | n/a | n/a: nobody sees the reporter |
-| `courses` → `course_reports` (M28) | cascade | Only a draft can be deleted, and learners can't report one | n/a | n/a |
+| `courses` → `course_reports` (M28) | cascade | A report is about the course; it goes with it | n/a | n/a |
 | `user` → `author_applications`, `author_profiles` (M27) | cascade | Personal data | n/a | n/a |
 | `user` → `device_grants.approved_by` (M26) | cascade | A deleted account leaves no working token | The upload answers 401 `UPLOAD_TOKEN_INVALID` | n/a |
 | `courses` → `device_grants.target_course_id` (M26) | cascade | Set null would turn an allowed update into a new draft | The upload answers 401 `UPLOAD_TOKEN_INVALID` | n/a |
-| `user` → `courses.owner_id` (M27) | restrict | A live course always has an owner | 403 `AUTHOR_HAS_COURSES` while one has left draft; drafts are deleted in the same batch | "Unpublished courses count too: learners may still be finishing them" |
+| `user` → `courses.owner_id` (M27) | restrict | A live course always has an owner | 403 `AUTHOR_HAS_COURSES` while one has left draft, archived or not; drafts are deleted in the same batch | "Unpublished courses count too: learners may still be finishing them" |
 | `user` → `session`, `account` | cascade (Better Auth) | Ends every sign-in at once | n/a | Signed out |
 | `categories` → `courses` | restrict | A course always has a category once published | 409 `CATEGORY_IN_USE` | "Move its courses to another category first" |
-| `courses` → `sections` → `lessons` → `questions` | cascade | Lets you delete a draft in one step | 204 for a draft with no learner data | Draft disappears |
+| `courses` → `sections` → `lessons` → `questions` | cascade | Lets you delete a course in one step | `course.delete` for a draft, or an archived course with no learner data | Type the title to confirm |
 | `courses` → `course_updates` → `update_sections` → `update_lessons` → `update_questions` (M23) | cascade | An update is private and disposable; publish and discard delete it | `courseUpdate.discard` returns the live course | Discard asks to confirm first |
 | `categories` → `course_updates` | restrict | An update always has a category | 409 `CATEGORY_IN_USE` | As for courses |
-| `courses` → `course_progress`, `exam_tries`, `certificates` | restrict | Learner history and certificates must survive | 409 `COURSE_HAS_LEARNERS` | Offers Unpublish instead |
+| `courses` → `course_progress`, `exam_tries`, `certificates` | restrict | Learner history and certificates must survive | 409 `COURSE_HAS_LEARNERS` | "Learners have used this course. You can keep it archived." |
 | `lessons` → `lesson_progress`, `quiz_attempts` | restrict | Forces a soft remove once learners exist | The service sets `removed_at` instead and returns 200 | "Lesson removed. Learners keep the points they earned." |
 | `lessons` → `course_progress.last_lesson_id` | set null | Only a pointer | n/a | "Continue" opens the first lesson not done, else the first |
 | `sections` → `exam_try_questions.section_id` | restrict | Old tries keep their section scores | Soft remove, as for lessons | Removing a section also removes its lessons, in one batch |

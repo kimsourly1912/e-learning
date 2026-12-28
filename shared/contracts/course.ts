@@ -30,6 +30,8 @@ export const courseSummaryViewSchema = v.object({
   /** The course has a private update in progress (M23). Title and cover here are the live ones. */
   hasUpdate: v.boolean(),
   takenDown: v.boolean(),
+  /** Put away by its author (decision 0086): shown in the Archived view only. */
+  archived: v.boolean(),
 });
 
 export const lessonSummaryViewSchema = v.object({
@@ -99,11 +101,13 @@ export const courseViewSchema = v.object({
   publishedAt: v.nullable(v.number()),
   /** The version to send with course-level edits: the update's while one is open, else the course's. */
   version: v.number(),
-  /** The live course's version: send it with publish, unpublish, delete and courseUpdate.start. */
+  /** The live course's version: send it with publish, unpublish, archive, restore, delete and courseUpdate.start. */
   liveVersion: v.number(),
   /** The open update, or null (always null for a draft). */
   update: v.nullable(courseUpdateInfoSchema),
   takenDown: courseTakenDownSchema,
+  /** When its author archived it, or null. An archived course is read-only: every edit answers 409 COURSE_ARCHIVED. */
+  archivedAt: v.nullable(v.number()),
   sections: v.array(sectionViewSchema),
 });
 
@@ -240,10 +244,23 @@ export const courseContract = {
   get: contractBase.meta({ policy: "course.get" }).input(courseGetInputSchema).output(courseViewSchema),
   create: contractBase.meta({ policy: "course.create" }).input(courseCreateInputSchema).output(courseViewSchema),
   update: contractBase.meta({ policy: "course.update" }).input(courseUpdateInputSchema).output(courseViewSchema),
+  /**
+   * For good: a draft, or an archived course no learner started. Sends `liveVersion`. 409 INVALID_STATE (any other course),
+   * COURSE_TAKEN_DOWN, COURSE_HAS_LEARNERS.
+   */
   delete: contractBase
     .meta({ policy: "course.delete" })
     .input(courseVersionInputSchema)
     .output(v.object({ ok: v.literal(true) })),
+  /** Whether a learner ever started the course: then it can be archived but never deleted. */
+  hasLearners: contractBase
+    .meta({ policy: "course.hasLearners" })
+    .input(courseGetInputSchema)
+    .output(v.object({ hasLearners: v.boolean() })),
+  /** Puts the course away and unpublishes a published one (decision 0086). Sends `liveVersion`. */
+  archive: contractBase.meta({ policy: "course.archive" }).input(courseVersionInputSchema).output(courseViewSchema),
+  /** Back from the archive as a draft or unpublished. Sends `liveVersion`. */
+  restore: contractBase.meta({ policy: "course.restore" }).input(courseVersionInputSchema).output(courseViewSchema),
   /** 400 FILE_TYPE_NOT_ALLOWED or IMAGE_TOO_MANY_PIXELS. */
   uploadCover: contractBase.meta({ policy: "course.uploadCover" }).input(courseCoverInputSchema).output(courseViewSchema),
   removeCover: contractBase.meta({ policy: "course.removeCover" }).input(courseVersionInputSchema).output(courseViewSchema),

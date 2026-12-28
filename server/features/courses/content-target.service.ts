@@ -6,7 +6,7 @@ import { LIVE_CONTENT, UPDATE_CONTENT } from "./content-target";
 import type { ContentTarget } from "./content-target";
 import { findCourseUpdate, touchOpenUpdateStatement } from "./course-updates.repository";
 import type { CourseUpdateRow } from "./course-updates.repository";
-import { courseChangedError, courseNotFoundError, updateNotStartedError, versionConflictError } from "./courses.errors";
+import { courseArchivedError, courseChangedError, courseNotFoundError, updateNotStartedError, versionConflictError } from "./courses.errors";
 import { findCourse } from "./courses.repository";
 import type { CourseRow } from "./courses.repository";
 import { findLesson } from "./lessons.repository";
@@ -34,9 +34,10 @@ export interface ReadTargetOptions {
   courseId: string;
 }
 
-/** Where an author write to this course goes. 404 COURSE_NOT_FOUND, also for another author's; 409 UPDATE_NOT_STARTED for a course without one. */
+/** Where an author write to this course goes. 404 COURSE_NOT_FOUND, also for another author's; 409 COURSE_ARCHIVED, UPDATE_NOT_STARTED for a course without one. */
 export async function editTargetOf(options: ReadTargetOptions): Promise<CourseTarget> {
   const target = await readTargetOf(options);
+  if (target.course.archivedAt !== null) throw courseArchivedError();
   if (target.course.status !== "draft" && !target.update) throw updateNotStartedError();
   return target;
 }
@@ -56,10 +57,11 @@ export async function readTargetOf(options: ReadTargetOptions): Promise<CourseTa
 
 /**
  * What a replace of this course would be checked against (M26): its open update's version and id, else the course's
- * version. 404 COURSE_NOT_FOUND, also for another author's course.
+ * version. 404 COURSE_NOT_FOUND, also for another author's course; 409 COURSE_ARCHIVED.
  */
 export async function replaceTargetOf(options: ReadTargetOptions) {
   const { course, update } = await readTargetOf(options);
+  if (course.archivedAt !== null) throw courseArchivedError();
   return update ? { version: update.version, updateId: update.id } : { version: course.version, updateId: null };
 }
 
@@ -97,6 +99,18 @@ export async function courseIdOf(options: { db: Db; actorId: string; kind: Conte
   return undefined;
 }
 
+/**
+ * Runs a batch that writes a course's content. Archived meanwhile (another tab), the database refuses the write whatever
+ * the path (triggers in migration 0026): 409 COURSE_ARCHIVED.
+ */
+export async function runCourseBatch(options: { db: Db; steps: BatchStep[] }) {
+  try {
+    await runBatch(options);
+  } catch (error) {
+    throw isTriggerAbort({ error, message: "COURSE_ARCHIVED" }) ? courseArchivedError() : error;
+  }
+}
+
 export interface RunContentBatchOptions {
   db: Db;
   target: CourseTarget;
@@ -115,7 +129,7 @@ export async function runContentBatch(options: RunContentBatchOptions) {
   const courseId = target.course.id;
   const guard: BatchStep[] = target.update ? [{ statement: touchOpenUpdateStatement({ db, courseId, now }), expectRows: 1 }] : [];
   try {
-    await runBatch({ db, steps: [...guard, ...steps] });
+    await runCourseBatch({ db, steps: [...guard, ...steps] });
   } catch (error) {
     if (isTriggerAbort({ error, message: "COURSE_UPDATE_OPEN" })) throw courseChangedError();
     if (target.update && isBatchGuardError(error) && !(await findCourseUpdate({ db, courseId }))) throw updateNotStartedError();

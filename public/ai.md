@@ -368,6 +368,7 @@ Every other error is `{ "code", "status", "message", "data": { "requestId" } }`:
 - 403 `FORBIDDEN`: the person who pressed Allow is no longer an author, or the course isn't theirs any more. Stop and tell them.
 - 409 `VERSION_CONFLICT` or `COURSE_NOT_DRAFT`: the course changed after the person pressed Allow. Tell them, then go back to
   step 3 if they still want to replace it.
+- 409 `COURSE_ARCHIVED`: the person archived this course. Tell them to restore it on its page first, then go back to step 3.
 - 409 `COURSE_HAS_LEARNERS`: this draft can't be replaced, because learners have used it. Stop and tell the person.
 - 404 `CATEGORY_NOT_FOUND`: the category was removed while the course was being saved. Send again with the same token.
 - 413 `PAYLOAD_TOO_LARGE`: over 10 MB. Use fewer or smaller pictures.

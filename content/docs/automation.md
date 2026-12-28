@@ -135,6 +135,7 @@ Open the run and read the last lines of its log.
 | `401` | The key is wrong, expired or revoked. Make a new one |
 | `403` | The key has no “Replace drafts”, or you are no longer an author |
 | `409 VERSION_CONFLICT` or `409 COURSE_NOT_DRAFT` | The course changed during the run. Run it again |
+| `409 COURSE_ARCHIVED` | The course was archived during the run. Restore it on the site, then run it again |
 | `409 COURSE_HAS_LEARNERS` | Running again gives the same answer. Make your change on the site, in the editor |
 | `429` | Too many calls. Wait, then run it again |
 | No answer | Run it again. The script lists first, so it finds a course that was saved |

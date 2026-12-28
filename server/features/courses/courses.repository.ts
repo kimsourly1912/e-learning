@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { courses } from "#server/db/schema/courses";
 import { hiddenSlugFromTitle } from "#shared/courses";
 import type { Db } from "#server/utils/db";
@@ -18,13 +18,14 @@ export function listCourseRows(options: { db: Db; ownerId: string }) {
 /**
  * One page of an owner's courses, newest first: ids are UUID v7, so their order is the order they were made in. `after` is
  * only a position, so another author's course id there gives nothing away. Only what the API's list shows (decision 0073).
+ * An archived course is left out: it can't be replaced (decision 0086).
  */
 export function listCoursePageRows(options: { db: Db; ownerId: string; after?: string; limit: number }) {
   const { db, ownerId, after, limit } = options;
   return db
     .select({ id: courses.id, title: courses.title, status: courses.status, version: courses.version, fileVersion: courses.fileVersion, createdAt: courses.createdAt })
     .from(courses)
-    .where(and(eq(courses.ownerId, ownerId), after === undefined ? undefined : lt(courses.id, after)))
+    .where(and(eq(courses.ownerId, ownerId), isNull(courses.archivedAt), after === undefined ? undefined : lt(courses.id, after)))
     .orderBy(desc(courses.id))
     .limit(limit)
     .all();
@@ -216,16 +217,52 @@ export function unpublishCourseStatement(options: { db: Db; id: string; expected
     .where(and(eq(courses.id, id), eq(courses.version, expectedVersion), eq(courses.status, "published")));
 }
 
-export interface DeleteCourseOptions {
+export interface OwnCourseOptions {
   db: Db;
   id: string;
+  ownerId: string;
   expectedVersion: number;
 }
 
-/** Deletes a draft only; sections and lessons go with it (cascade). Learner rows (later) restrict it. */
-export function deleteDraftCourseStatement(options: DeleteCourseOptions) {
-  const { db, id, expectedVersion } = options;
+/**
+ * Archives the owner's course, unpublishing a published one in the same statement (decision 0086), so there is no moment
+ * where it is both (a trigger refuses that too). Zero rows for a stale version or a course archived already.
+ */
+export function archiveCourseStatement(options: OwnCourseOptions & { now: number }) {
+  const { db, id, ownerId, expectedVersion, now } = options;
+  return db
+    .update(courses)
+    .set({
+      archivedAt: now,
+      status: sql`case when ${courses.status} = 'published' then 'unpublished' else ${courses.status} end`,
+      version: expectedVersion + 1,
+      updatedAt: now,
+    })
+    .where(and(eq(courses.id, id), eq(courses.ownerId, ownerId), eq(courses.version, expectedVersion), isNull(courses.archivedAt)));
+}
+
+/** Brings an archived course back as the draft or unpublished course it is; never published. */
+export function restoreArchivedCourseStatement(options: OwnCourseOptions & { now: number }) {
+  const { db, id, ownerId, expectedVersion, now } = options;
+  return db
+    .update(courses)
+    .set({ archivedAt: null, version: expectedVersion + 1, updatedAt: now })
+    .where(and(eq(courses.id, id), eq(courses.ownerId, ownerId), eq(courses.version, expectedVersion), isNotNull(courses.archivedAt)));
+}
+
+/**
+ * Deletes the owner's draft or archived course, unless the admin took it down. Its content, open update and reports go
+ * with it (cascade). Any learner row (progress, exam try, certificate) makes it fail: the restrict keys are the guard.
+ */
+export function deleteCourseStatement(options: OwnCourseOptions) {
+  const { db, id, ownerId, expectedVersion } = options;
   return db
     .delete(courses)
-    .where(and(eq(courses.id, id), eq(courses.version, expectedVersion), eq(courses.status, "draft")));
+    .where(and(
+      eq(courses.id, id),
+      eq(courses.ownerId, ownerId),
+      eq(courses.version, expectedVersion),
+      isNull(courses.takenDownAt),
+      or(eq(courses.status, "draft"), isNotNull(courses.archivedAt)),
+    ));
 }

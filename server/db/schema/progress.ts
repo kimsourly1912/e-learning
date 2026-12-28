@@ -15,7 +15,7 @@ export const courseProgress = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    // Restrict: a course a learner started is never deleted (only a draft can be, and learners never open drafts).
+    // Restrict: a course a learner started is never deleted; this key is the final guard (decision 0086).
     courseId: text("course_id")
       .notNull()
       .references(() => courses.id, { onDelete: "restrict" }),

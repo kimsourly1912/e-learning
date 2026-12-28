@@ -45,6 +45,7 @@ const REPLACE_ERROR_MESSAGES: Record<string, string> = {
   COURSE_NOT_DRAFT: "This course was published in another tab or window, so the draft can't be replaced. The page was reloaded: replacing a published course goes into its update.",
   UPDATE_ALREADY_OPEN: "This course already has an update in progress. The page was reloaded: try again.",
   COURSE_HAS_LEARNERS: "Learners have used this course, so its lessons can't be replaced.",
+  COURSE_ARCHIVED: "This course is archived. Restore it first. Nothing was replaced.",
   VERSION_CONFLICT: "This course changed in another tab or window. Nothing was replaced.",
 };
 

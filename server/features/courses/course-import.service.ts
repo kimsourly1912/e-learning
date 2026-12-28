@@ -41,6 +41,7 @@ import { matchCourseIds, newIdsOnly } from "./course-match.rules";
 import type { IdMatcher } from "./course-match.rules";
 import {
   categoryNotFoundError,
+  courseArchivedError,
   courseFileInvalidError,
   courseHasLearnersError,
   courseChangedError,
@@ -50,6 +51,7 @@ import {
 } from "./courses.errors";
 import { LIVE_CONTENT, UPDATE_CONTENT } from "./content-target";
 import type { ContentTarget } from "./content-target";
+import { runCourseBatch } from "./content-target.service";
 import { findCourseUpdate, markUpdateFileVersionStatement, setCourseUpdateDetailsStatement, startUpdateStatements, updateCourseUpdateStatement } from "./course-updates.repository";
 import { findCourse, insertCourseStatement, markDraftFileVersionStatement, replaceDraftCourseStatement } from "./courses.repository";
 import type { AuthorContext } from "./courses.types";
@@ -668,12 +670,13 @@ export interface ReplaceCourseOptions extends ImportCourseOptions {
  * check as an import first (400 COURSE_FILE_INVALID, nothing saved). A draft is replaced in place (replaceDraft); a
  * course that has left draft gets the file in its private update, started if none is open (replaceIntoUpdate), and
  * learners see nothing until the author publishes it. A stale version gets 409 VERSION_CONFLICT with the current
- * version (the HTTP API leaves it out). `updateId` in the answer is the update this call wrote, null for a draft.
+ * version (the HTTP API leaves it out); an archived course 409 COURSE_ARCHIVED (decision 0086). `updateId` in the answer is the update this call wrote, null for a draft.
  */
 export async function replaceCourseFromFile(options: ReplaceCourseOptions) {
   const { db, courseId, actorId } = options;
   const current = await findCourse({ db, id: courseId, ownerId: actorId });
   if (!current) throw courseNotFoundError();
+  if (current.archivedAt !== null) throw courseArchivedError();
   return current.status === "draft" ? replaceDraft(options) : replaceIntoUpdate(options);
 }
 
@@ -746,7 +749,7 @@ async function replaceDraft(options: ReplaceCourseOptions) {
   const stored: string[] = [];
   try {
     await putUploads({ files, uploads: course.uploads, stored });
-    await runBatch({ db, steps });
+    await runCourseBatch({ db, steps });
   } catch (error) {
     await deleteUploads({ files, keys: stored, requestId });
     if (isBatchGuardError(error)) {
@@ -891,7 +894,7 @@ async function replaceIntoUpdate(options: ReplaceCourseOptions) {
   const stored: string[] = [];
   try {
     await putUploads({ files, uploads: course.uploads, stored });
-    await runBatch({ db, steps });
+    await runCourseBatch({ db, steps });
   } catch (error) {
     await deleteUploads({ files, keys: stored, requestId });
     if (isBatchGuardError(error)) {

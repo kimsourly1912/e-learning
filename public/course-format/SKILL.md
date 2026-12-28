@@ -81,6 +81,8 @@ Every error is `{ "code", "status", "message", "data": { "requestId" } }`.
   longer an author. Stop and ask the author.
 - 404 `COURSE_NOT_FOUND`: the author has no course with that id. List the courses and use a listed `courseId`.
   404 `CATEGORY_NOT_FOUND`: the category was removed while your file was sent. Send again.
+- 409 `COURSE_ARCHIVED`: the author archived this course, so nothing can change it. Stop and tell the author to restore it
+  first if they want the change.
 - 409 `COURSE_HAS_LEARNERS`: learners have used this draft, so it can't be replaced. Sending again gives the same
   answer: stop and tell the author.
 - 500 `INTERNAL` or 503 `UNAVAILABLE`: wait and send again. A save may have happened, so list the courses first.

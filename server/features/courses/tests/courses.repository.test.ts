@@ -6,7 +6,7 @@ import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { Db, Statement } from "#server/utils/db";
 import { deleteCategoryStatement, updateCategoryStatement } from "#server/features/courses/categories.repository";
 import { createCategory } from "#server/features/courses/categories.service";
-import { deleteDraftCourseStatement, updateCourseStatement } from "#server/features/courses/courses.repository";
+import { archiveCourseStatement, deleteCourseStatement, restoreArchivedCourseStatement, updateCourseStatement } from "#server/features/courses/courses.repository";
 import { getCourseView } from "#server/features/courses/courses.service";
 import {
   deleteLessonStatement,
@@ -45,6 +45,29 @@ async function changesNothing(statement: Statement) {
 }
 
 describe("guarded statements", () => {
+  it("archive, restore and delete change no row for a stale version, another owner or the wrong state (decision 0086)", async () => {
+    const { courseId } = await buildCourse({ db });
+    const { version } = await getCourseView({ db, actorId: "author-1", id: courseId });
+    const own = { db, id: courseId, ownerId: "author-1", expectedVersion: version, now: NOW };
+    const other = { ...own, ownerId: "author-2" };
+    const stale = { ...own, expectedVersion: version + 1 };
+
+    expect(await changesNothing(archiveCourseStatement(other))).toBe(true);
+    expect(await changesNothing(archiveCourseStatement(stale))).toBe(true);
+    expect(await changesNothing(restoreArchivedCourseStatement(own))).toBe(true);
+    expect(await changesNothing(deleteCourseStatement(other))).toBe(true);
+    expect(await changesNothing(archiveCourseStatement(own))).toBe(false);
+
+    const archived = { ...own, expectedVersion: version + 1 };
+    expect(await changesNothing(archiveCourseStatement(archived))).toBe(true);
+    expect(await changesNothing(restoreArchivedCourseStatement({ ...archived, ownerId: "author-2" }))).toBe(true);
+    expect(await changesNothing(restoreArchivedCourseStatement({ ...archived, expectedVersion: version }))).toBe(true);
+    await db.run(sql`update courses set taken_down_at = 1, takedown_reason = 'x', taken_down_by = 'admin' where id = ${courseId}`);
+    expect(await changesNothing(deleteCourseStatement(archived))).toBe(true);
+    await db.run(sql`update courses set taken_down_at = null, takedown_reason = null, taken_down_by = null where id = ${courseId}`);
+    expect(await changesNothing(deleteCourseStatement(archived))).toBe(false);
+  });
+
   it("a stale version changes no row", async () => {
     const { courseId, sectionId, videoId } = await buildCourse({ db });
     const category = await createCategory({ ...authorContext(db), input: { name: "Data", slug: "data" } });
@@ -53,7 +76,7 @@ describe("guarded statements", () => {
     expect(await changesNothing(updateCategoryStatement({ ...stale, id: category.id, changes: { name: "X", slug: "x", sortOrder: 0 } }))).toBe(true);
     expect(await changesNothing(deleteCategoryStatement({ ...stale, id: category.id }))).toBe(true);
     expect(await changesNothing(updateCourseStatement({ ...stale, id: courseId, changes: { title: "X" } }))).toBe(true);
-    expect(await changesNothing(deleteDraftCourseStatement({ ...stale, id: courseId }))).toBe(true);
+    expect(await changesNothing(deleteCourseStatement({ ...stale, id: courseId, ownerId: "author-1" }))).toBe(true);
     expect(await changesNothing(updateSectionStatement({ target: LIVE_CONTENT, ...stale, id: sectionId, title: "X" }))).toBe(true);
     expect(await changesNothing(deleteSectionStatement({ target: LIVE_CONTENT, ...stale, id: sectionId }))).toBe(true);
     expect(await changesNothing(softRemoveSectionStatement({ ...stale, id: sectionId }))).toBe(true);
@@ -71,7 +94,7 @@ describe("guarded statements", () => {
     const category = await createCategory({ ...authorContext(db), input: { name: "Data", slug: "data" } });
     await runBatch({ db, steps: [{ statement: updateCourseStatement({ db, id: courseId, expectedVersion: version, changes: { categoryId: category.id }, now: NOW }), expectRows: 1 }] });
     await db.run(sql.raw(`update courses set status = 'published', published_at = ${NOW} where id = '${courseId}'`));
-    expect(await changesNothing(deleteDraftCourseStatement({ db, id: courseId, expectedVersion: version + 1 }))).toBe(true);
+    expect(await changesNothing(deleteCourseStatement({ db, id: courseId, ownerId: "author-1", expectedVersion: version + 1 }))).toBe(true);
   });
 
   it("order and live checks refuse another parent or a removed section", async () => {

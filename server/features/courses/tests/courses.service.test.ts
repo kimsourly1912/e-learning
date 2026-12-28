@@ -102,7 +102,7 @@ describe("courses", () => {
     expect(audit.map((event) => event.action)).toContain("course.delete");
   });
 
-  it("only a draft can be deleted (409 INVALID_STATE); a stale version gets 409", async () => {
+  it("a course that has left draft can't be deleted before it is archived (409 INVALID_STATE); a stale version gets 409", async () => {
     const context = authorContext(db);
     const category = await createCategory({ ...context, input: { name: "Data", slug: "data" } });
     const course = await createCourse({ ...context, input: { title: "SQL" } });
