@@ -79,6 +79,10 @@ export const courses = sqliteTable(
     takenDownAt: integer("taken_down_at"),
     takedownReason: text("takedown_reason"),
     takenDownBy: text("taken_down_by"),
+    // The owner put the course away (decision 0086): out of their normal list and read-only until restored. Not a status,
+    // which would need a table rebuild. Triggers in migration 0026 refuse every content write while it is set, and
+    // 'published' together with it, so an archived course is always a draft or unpublished.
+    archivedAt: integer("archived_at"),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },
@@ -253,7 +257,7 @@ export const sections = sqliteTable(
   "sections",
   {
     ...sectionColumns(),
-    // Cascade: deleting a draft course deletes its sections (only a draft can be deleted).
+    // Cascade: deleting a draft course deletes its sections.
     courseId: text("course_id")
       .notNull()
       .references(() => courses.id, { onDelete: "cascade" }),
@@ -324,7 +328,7 @@ export const questions = sqliteTable(
 export const courseUpdates = sqliteTable(
   "course_updates",
   {
-    // One update per course. Cascade: deleting a course (only a draft, which never has one) takes it along.
+    // One update per course. Cascade: deleting a course takes it along.
     courseId: text("course_id")
       .primaryKey()
       .references(() => courses.id, { onDelete: "cascade" }),

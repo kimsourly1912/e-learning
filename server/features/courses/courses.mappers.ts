@@ -34,6 +34,7 @@ export function toCourseSummaryView(options: { row: CourseRow; hasUpdate: boolea
     updatedAt: row.updatedAt,
     hasUpdate,
     takenDown: row.takenDownAt !== null,
+    archived: row.archivedAt !== null,
   };
 }
 
@@ -56,6 +57,7 @@ export function toCourseListItem(parts: CourseListItemParts) {
     version: update ? update.version : row.version,
     updateId: update ? update.id : null,
     editedOnSite: editedOnSite({ status: row.status, version: row.version, fileVersion: row.fileVersion, update }),
+    archived: row.archivedAt !== null,
     createdAt: row.createdAt,
   };
 }
@@ -115,6 +117,7 @@ export function toCourseView(parts: CourseViewParts): CourseView {
     update: update ? toCourseUpdateInfo(update) : null,
     // The table check holds the reason to the time.
     takenDown: course.takenDownAt === null ? null : { at: course.takenDownAt, reason: course.takedownReason ?? "" },
+    archivedAt: course.archivedAt,
     sections: sectionViews,
   };
 }

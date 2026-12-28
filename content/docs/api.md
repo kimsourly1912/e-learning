@@ -127,6 +127,7 @@ The answer is 200 with `courses` and `nextAfter`. When `nextAfter` is not null, 
 | `version` | The number to send in a replace |
 | `updateId` | The open private update, or null |
 | `editedOnSite` | True, false or null, explained below |
+| `archived` | True when you archived the course. It takes no replace until you restore it on its page |
 | `createdAt` | When the course was made |
 | `editUrl` | The page to open the course, a path on this site |
 
@@ -279,10 +280,16 @@ async function findCourses(title) {
 
 const body = (await readFile(process.argv[2] ?? "my-course.json", "utf8")).replace(/^\uFEFF/, "");
 const send = { method: "POST", headers: { "content-type": "application/json" }, body };
-const matches = await findCourses(JSON.parse(body).course.title.trim());
+const found = await findCourses(JSON.parse(body).course.title.trim());
+const matches = found.filter((course) => !course.archived);
 
 if (matches.length > 1) {
   console.error("Two or more courses have this title. Rename one on the site.");
+  process.exit(1);
+}
+
+if (matches.length === 0 && found.length > 0) {
+  console.error(`Stopped: this course is archived. Restore it first: ${SITE}${found[0].editUrl}`);
   process.exit(1);
 }
 
@@ -362,9 +369,12 @@ def main():
     with open(path, encoding="utf-8-sig") as file:
         text = file.read()
     body = text.encode("utf-8")
-    matches = find_courses(json.loads(text)["course"]["title"].strip())
+    found = find_courses(json.loads(text)["course"]["title"].strip())
+    matches = [course for course in found if not course["archived"]]
     if len(matches) > 1:
         sys.exit("Two or more courses have this title. Rename one on the site.")
+    if found and not matches:
+        sys.exit(f"Stopped: this course is archived. Restore it first: {SITE}{found[0]['editUrl']}")
     if not matches:
         print("Imported:", call("/api/v1/courses/import", body))
         return
@@ -423,6 +433,7 @@ Every error is JSON with `code`, `status`, `message` and `data.requestId`. A 429
 | `CATEGORY_NOT_FOUND` | 404 | The category was removed while your file was sent | Send again |
 | `VERSION_CONFLICT` | 409 | The course changed since your version, or an open `updateId` was left out | List again. See the table under Replace |
 | `COURSE_NOT_DRAFT` | 409 | The course left draft while your file was sent | List again and send with the new `version` |
+| `COURSE_ARCHIVED` | 409 | The author archived this course, so it is read-only | Restore it on its page, then list again |
 | `COURSE_HAS_LEARNERS` | 409 | Learners have used this draft, so it cannot be replaced | Tell the author |
 | `PAYLOAD_TOO_LARGE` | 413 | The course is over {{maxUpload}} | Make it smaller, for example smaller pictures |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | The `content-type` is not allowed | Send `application/zip` or `application/json` |

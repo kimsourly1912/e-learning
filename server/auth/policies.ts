@@ -176,6 +176,10 @@ export const POLICIES = {
   "course.create": author,
   "course.update": author,
   "course.delete": author,
+  // Archive, restore, and whether learners started it (decision 0086).
+  "course.archive": author,
+  "course.restore": author,
+  "course.hasLearners": author,
   "course.uploadCover": author,
   "course.removeCover": author,
   // Import a course file as a new draft (M19, decision 0056): the caller becomes its owner.

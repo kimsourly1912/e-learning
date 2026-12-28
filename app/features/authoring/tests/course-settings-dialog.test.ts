@@ -5,7 +5,7 @@ import { ref } from "vue";
 import { setSignedIn } from "~/features/auth";
 import CoursePage from "~/pages/author/courses/[id]/index.vue";
 
-// The course editor on a narrow screen: publishing, cover and delete are in the Course settings dialog, and one row above
+// The course editor on a narrow screen: publishing, cover, archive and delete are in the Course settings dialog, and one row above
 // the tabs says how far publishing is.
 
 const rpc = vi.hoisted(() => ({ course: { get: vi.fn() }, category: { list: vi.fn() } }));
@@ -42,7 +42,7 @@ afterEach(() => {
 });
 
 describe("course settings on a narrow screen", () => {
-  it("says how far a draft is, and keeps publishing, cover and delete in the dialog", async () => {
+  it("says how far a draft is, and keeps publishing, cover, archive and delete in the dialog", async () => {
     await open({});
     expect(wrapper.get("[data-testid=publishing-row]").text()).toContain("Publishing: 2 of 3 done");
     expect(wrapper.get("[data-testid=publishing-row]").text()).not.toContain("Review & publish");
@@ -50,7 +50,7 @@ describe("course settings on a narrow screen", () => {
 
     await wrapper.get("[data-testid=course-settings-open]").trigger("click");
     await flushPromises();
-    for (const text of ["Publishing", "Cover image", "Delete this draft"]) expect(dialog()?.textContent).toContain(text);
+    for (const text of ["Publishing", "Cover image", "Archive", "Delete permanently"]) expect(dialog()?.textContent).toContain(text);
   });
 
   it("closes the dialog and opens the right tab when a missing item is pressed", async () => {

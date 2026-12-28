@@ -270,6 +270,12 @@ Lessons pay the least, because their progress is easiest to fake.
   author's list with the reason; they can edit it and can't publish it, or an update of it, until the admin restores it.
 - **Decided (Dec 22, M27): categories** are one list the admin manages. Authors pick from it.
 - Create, edit, reorder, publish and unpublish courses, sections and lessons.
+- **Decided (Dec 28): archive.** The author can archive their own draft, published or unpublished course. It leaves their
+  normal list for an Archived view and is read-only until they restore it. Archiving a published course unpublishes it.
+  Restore brings it back as a draft or unpublished, never published ([decision 0086](decisions/0086-archive-and-permanent-delete.md)).
+- **Decided (Dec 28): delete permanently.** The author can delete their own draft, or an archived course no learner has
+  started (no progress, exam try or certificate), after typing its title. It can't be undone. With learners the answer is
+  "Learners have used this course. You can keep it archived." A course the admin took down can't be deleted by its author.
 - Write quiz questions and build each course's exam question pool.
 - Preview your own course as a learner. The preview saves no progress and earns nothing. **Changed Dec 22 (M27):** on other authors' courses an author is a learner like anyone: progress, points, streaks, badges, a leaderboard place and certificates.
 - **Decided (Dec 19, M22):** API keys for course import. The author makes keys for an AI agent, which then sends a
@@ -306,7 +312,7 @@ Every rule in this section is agreed (most on Dec 11). Lines marked **known risk
 - **Agreed (Dec 11):** fixing a lesson's text or swapping its video link keeps every learner's progress.
 - **Agreed (Dec 11):** adding a lesson means learners still in progress must complete it to finish. Learners who already finished keep their certificate.
 - **Agreed (Dec 11):** deleting a lesson removes it from the finish rule. Points already earned for it stay.
-- **Agreed (Dec 11):** an unpublished course disappears from the catalog. Learners already in it can still finish it.
+- **Agreed (Dec 11):** an unpublished course disappears from the catalog. Learners already in it can still finish it. The same after an archive (Dec 28).
 - **Decided (Dec 19, M23):** changes to a course that has left draft reach learners only when the author publishes its
   update, all together. Learners keep their progress, addresses, points, certificates and open exam tries: an open try
   is graded on the questions it was given, and new tries use the new pool. A lesson the update removes leaves the

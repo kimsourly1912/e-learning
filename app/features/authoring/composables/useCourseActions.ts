@@ -3,7 +3,6 @@ import { useAuthorErrors } from "~/features/authoring/composables/useAuthorError
 import type { CourseEditor } from "~/features/authoring/composables/useCourseEditor";
 import { useImportNotes } from "~/features/authoring/composables/useImportNotice";
 import { examSwitchOnRefusedMessage } from "~/features/authoring/utils/messages";
-import { useAuthorLeaveGuard } from "~/utils/author-leave";
 import { useConfirm } from "~/utils/confirm";
 import { rpcErrorCode, rpcPoolShortfall, useRpc } from "~/utils/rpc";
 
@@ -13,17 +12,15 @@ import { rpcErrorCode, rpcPoolShortfall, useRpc } from "~/utils/rpc";
  * neither runs beside a save or beside the other; the rest have their own busy flag.
  *
  * Which version a call sends: `liveVersion` for Start update, Publish, Unpublish and Publish again, which act on the
- * published course; `version` for the rest. Delete is one of the rest: only a draft can be deleted, and there both are
- * the same number.
+ * published course; `version` for the rest. Archive, restore and delete are in useCourseRemoval.
  *
- * After the question before remove cover, unpublish and delete, the checks run again: things may change while the author
+ * After the question before remove cover and unpublish, the checks run again: things may change while the author
  * reads it.
  */
 export function useCourseActions(editor: CourseEditor) {
   const { report } = useAuthorErrors();
   const toast = useToast();
   const askConfirm = useConfirm();
-  const leaveGuard = useAuthorLeaveGuard();
   const {
     courseId,
     course,
@@ -219,24 +216,6 @@ export function useCourseActions(editor: CourseEditor) {
     }
   }
 
-  async function deleteCourse() {
-    if (!course.value) return;
-    const confirmed = await askConfirm({
-      title: "Delete this draft?",
-      description: `"${course.value.title}" will be deleted with all its sections and lessons. This can't be undone.`,
-      confirmLabel: "Delete draft",
-    });
-    if (!confirmed || !course.value) return;
-    try {
-      await useRpc().course.delete({ id: courseId, expectedVersion: course.value.version });
-      const leave = async () => navigateTo("/author");
-      await (leaveGuard ? leaveGuard.withoutPrompt(leave) : leave());
-    } catch (error) {
-      const code = await report(error);
-      if (code === "VERSION_CONFLICT") await showLatestAfterConflict();
-    }
-  }
-
   return {
     savingCover,
     uploading,
@@ -254,6 +233,5 @@ export function useCourseActions(editor: CourseEditor) {
     changeStatus,
     askReplace,
     onReplaced,
-    deleteCourse,
   };
 }

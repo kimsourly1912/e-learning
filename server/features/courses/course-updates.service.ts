@@ -1,11 +1,12 @@
 import type { CourseUpdateReview, CourseUpdateWarning } from "#shared/contracts/course-update";
 import type { PublishProblem } from "#shared/courses";
 import { auditEventStatement } from "#server/features/audit";
-import { isBatchGuardError, runBatch } from "#server/utils/batch";
+import { isBatchGuardError } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
 import { newId } from "#server/utils/ids";
 import { LIVE_CONTENT, UPDATE_CONTENT } from "./content-target";
 import type { ContentTarget } from "./content-target";
+import { runCourseBatch } from "./content-target.service";
 import { changedCourseFields, changesContent, compareRows, unusedKeys } from "./course-update.rules";
 import {
   applyUpdateContentStatements,
@@ -19,6 +20,7 @@ import {
 } from "./course-updates.repository";
 import type { CourseUpdateRow } from "./course-updates.repository";
 import {
+  courseArchivedError,
   courseIsDraftError,
   courseNotFoundError,
   courseNotReadyError,
@@ -61,6 +63,13 @@ async function requireCourse(options: { db: Db; actorId: string; courseId: strin
   return course;
 }
 
+/** The same for a write: 409 COURSE_ARCHIVED for an archived course (decision 0086). */
+async function requireOpenCourse(options: { db: Db; actorId: string; courseId: string }) {
+  const course = await requireCourse(options);
+  if (course.archivedAt !== null) throw courseArchivedError();
+  return course;
+}
+
 interface RequireUpdateOptions {
   db: Db;
   courseId: string;
@@ -82,7 +91,7 @@ export async function startCourseUpdate(options: CourseUpdateOptions) {
   const { input, ...context } = options;
   const { db, actorId, requestId, now } = context;
   const { courseId, expectedVersion } = input;
-  const course = await requireCourse({ db, actorId, courseId });
+  const course = await requireOpenCourse({ db, actorId, courseId });
   const explain = async (latest: CourseRow) => {
     if (latest.status === "draft") return courseIsDraftError();
     if (await findCourseUpdate({ db, courseId })) return updateAlreadyOpenError();
@@ -94,7 +103,7 @@ export async function startCourseUpdate(options: CourseUpdateOptions) {
   const updateId = newId();
   const start = startUpdateStatements({ db, courseId, updateId, expectedVersion, now });
   try {
-    await runBatch({
+    await runCourseBatch({
       db,
       steps: [
         { statement: start.course, expectRows: 1 },
@@ -110,7 +119,7 @@ export async function startCourseUpdate(options: CourseUpdateOptions) {
     });
   } catch (error) {
     if (!isBatchGuardError(error)) throw error;
-    throw await explain(await requireCourse({ db, actorId, courseId }));
+    throw await explain(await requireOpenCourse({ db, actorId, courseId }));
   }
   return getCourseView({ db, actorId, id: courseId });
 }
@@ -280,7 +289,7 @@ export async function publishCourseUpdate(options: CourseUpdateOptions) {
   const { input, ...context } = options;
   const { db, actorId, requestId, now, afterCommit } = context;
   const { courseId, expectedVersion } = input;
-  const course = await requireCourse({ db, actorId, courseId });
+  const course = await requireOpenCourse({ db, actorId, courseId });
   const update = await requireUpdate({ db, courseId });
   if (course.takenDownAt !== null) throw courseTakenDownError();
   if (update.version !== expectedVersion || update.baseVersion !== course.version) throw versionConflictError(update.version);
@@ -295,7 +304,7 @@ export async function publishCourseUpdate(options: CourseUpdateOptions) {
   const compared = compareContent({ course, update, live, next });
   const r2 = r2DeleteSteps({ db, keys: filesFreedByPublish({ course, update, live, compared }), now });
   try {
-    await runBatch({
+    await runCourseBatch({
       db,
       steps: [
         { statement: claimUpdateForPublishStatement({ db, courseId, expectedVersion }), expectRows: 1 },
@@ -329,7 +338,7 @@ export async function publishCourseUpdate(options: CourseUpdateOptions) {
 /** Why the claim matched no row: the update is gone, moved on, or based on an older live course; else not ready. */
 async function publishFailure(options: { db: Db; actorId: string; courseId: string; expectedVersion: number }) {
   const { db, actorId, courseId, expectedVersion } = options;
-  const course = await requireCourse({ db, actorId, courseId });
+  const course = await requireOpenCourse({ db, actorId, courseId });
   const update = await findCourseUpdate({ db, courseId });
   if (!update) return updateNotFoundError();
   if (course.takenDownAt !== null) return courseTakenDownError();
@@ -347,7 +356,7 @@ export async function discardCourseUpdate(options: CourseUpdateOptions) {
   const { input, ...context } = options;
   const { db, actorId, requestId, now, afterCommit } = context;
   const { courseId, expectedVersion } = input;
-  const course = await requireCourse({ db, actorId, courseId });
+  const course = await requireOpenCourse({ db, actorId, courseId });
   const update = await requireUpdate({ db, courseId });
   if (update.version !== expectedVersion) throw versionConflictError(update.version);
 
@@ -362,7 +371,7 @@ export async function discardCourseUpdate(options: CourseUpdateOptions) {
   });
   const r2 = r2DeleteSteps({ db, keys, now });
   try {
-    await runBatch({
+    await runCourseBatch({
       db,
       steps: [
         { statement: deleteCourseUpdateStatement({ db, courseId, expectedVersion }), expectRows: 1 },

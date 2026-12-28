@@ -106,7 +106,7 @@ function sendReplace(options: SendOptions & { courseId: string; version: number 
 const sendList = (options: SendOptions = {}) => handleCourseList(apiOptions({ path: COURSE_LIST_API_PATH, ...options }));
 
 interface ListBody {
-  courses: { courseId: string; title: string; status: string; version: number; updateId: string | null; editedOnSite: boolean | null; createdAt: string; editUrl: string }[];
+  courses: { courseId: string; title: string; status: string; version: number; updateId: string | null; editedOnSite: boolean | null; archived: boolean; createdAt: string; editUrl: string }[];
   nextAfter: string | null;
 }
 
@@ -308,7 +308,7 @@ describe("GET /api/v1/courses", () => {
     const response = await sendList({ key });
     expect(response.status).toBe(200);
     expect(response.headers).toEqual({ "content-type": "application/json", "cache-control": "no-store" });
-    const item = { status: "draft", updateId: null, editedOnSite: false };
+    const item = { status: "draft", updateId: null, editedOnSite: false, archived: false };
     // toStrictEqual: a new field here must be a decision, not an accident.
     expect(response.body).toStrictEqual({
       courses: [

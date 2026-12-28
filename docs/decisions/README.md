@@ -89,3 +89,4 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0083](0083-one-address-for-every-lesson.md) | One address for every lesson, one CSP and no ads on lesson pages (changes 0037 and 0054) | Accepted |
 | [0084](0084-menus-by-role.md) | The header shows the account's job: no learner links for an admin, and a left menu in the admin area (changes 0045 and 0067) | Accepted |
 | [0085](0085-fewer-emails.md) | The app emails only to verify an address and reset a password; everything else is read in the app (replaces 0075; changes 0067, 0068, 0078) | Accepted |
+| [0086](0086-archive-and-permanent-delete.md) | An author can archive a course, and delete for good a draft or an archived course no learner started (changes 0016 and 0073) | Accepted |

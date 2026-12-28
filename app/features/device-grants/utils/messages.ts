@@ -4,7 +4,7 @@ import type { CourseView } from "#shared/contracts/course";
 
 export const CODE_GONE_MESSAGE = "This code is wrong, expired or already used. If you just pressed Allow, go back to your AI. If not, ask it for a new code.";
 export const COURSE_CHANGED_MESSAGE = "This course changed. Check it, then press Allow again.";
-export const COURSE_GONE_MESSAGE = "That course is gone. Choose again.";
+export const COURSE_GONE_MESSAGE = "That course is gone or archived. Choose again.";
 
 /** The limiter's answers and anything unexpected. */
 export function failureMessage(code: string) {

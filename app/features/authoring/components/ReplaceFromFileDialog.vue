@@ -87,7 +87,7 @@ async function submit() {
     } else if (code === "VERSION_CONFLICT") {
       conflict.value = true;
       failure.value = replaceErrorMessage(code);
-    } else if (code === "COURSE_NOT_DRAFT" || code === "UPDATE_ALREADY_OPEN") {
+    } else if (code === "COURSE_NOT_DRAFT" || code === "COURSE_ARCHIVED" || code === "UPDATE_ALREADY_OPEN") {
       failure.value = replaceErrorMessage(code);
       emit("stale");
     } else if (replaceErrorMessage(code)) {

@@ -20,7 +20,8 @@ metadata records `mode: "deleted"` or `mode: "removed"`. Soft-removed rows keep 
 undone by hand by clearing `removed_at`.
 
 A course has no `removed_at`: only a draft can be deleted (`status = 'draft'` in the delete's `where`), and learner
-rows on it give 409 `COURSE_HAS_LEARNERS`.
+rows on it give 409 `COURSE_HAS_LEARNERS`. **Changed by [0086](0086-archive-and-permanent-delete.md):** an archived course
+that no learner started can be deleted too.
 
 ## Alternatives
 

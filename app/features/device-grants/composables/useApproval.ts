@@ -83,7 +83,8 @@ export function useApproval() {
   async function loadCourses() {
     coursesFailed.value = false;
     try {
-      courses.value = await rpc.course.list();
+      // An archived course takes no save (decision 0086).
+      courses.value = (await rpc.course.list()).filter((item) => !item.archived);
     } catch (error) {
       if (await leftFor(rpcErrorCode(error))) return;
       coursesFailed.value = true;
@@ -143,7 +144,7 @@ export function useApproval() {
     const code = rpcErrorCode(error);
     if (await leftFor(code)) return;
     if (code === "DEVICE_CODE_NOT_FOUND") return askForAnotherCode();
-    if (code === "COURSE_NOT_FOUND") return forgetCourse();
+    if (code === "COURSE_NOT_FOUND" || code === "COURSE_ARCHIVED") return forgetCourse();
     if (code === "VERSION_CONFLICT") {
       // Never retried here: the author looks at the course again and presses Allow again.
       notice.value = COURSE_CHANGED_MESSAGE;

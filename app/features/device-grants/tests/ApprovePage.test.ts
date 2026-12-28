@@ -32,7 +32,7 @@ const listed: CourseSummaryView = {
   version: 4,
   updatedAt: 0,
   hasUpdate: true,
-  takenDown: false,
+  takenDown: false, archived: false,
 };
 /** course.get's version is the open update's: not the list's. */
 const full = { id: "c1", title: "SQL basics (update)", status: "published", version: 9, update: { id: "u1", version: 9, baseVersion: 4, createdAt: 0, updatedAt: 0 } } as CourseView;
@@ -265,7 +265,7 @@ describe("refusals", () => {
     await press({ wrapper, button: "allow" });
     expect(rpc.course.list).toHaveBeenCalledTimes(2);
     expect(wrapper.get("[data-testid=approve-target]").text()).toBe("New draft");
-    expect(noticeOf(wrapper)).toBe("That course is gone. Choose again.");
+    expect(noticeOf(wrapper)).toBe("That course is gone or archived. Choose again.");
   });
 
   it("loads a changed course again and waits for another press", async () => {

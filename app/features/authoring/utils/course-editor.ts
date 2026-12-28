@@ -1,6 +1,7 @@
 import type { CourseView } from "#shared/contracts/course";
 import { PUBLISH_PROBLEMS } from "#shared/courses";
 import type { PublishProblem } from "#shared/courses";
+import { authoringErrorMessage } from "~/features/authoring/utils/messages";
 
 // What the course editor works out from the course it shows. The server decides every rule again.
 
@@ -16,15 +17,31 @@ export function listPublishChecks(course: CourseView): PublishCheck[] {
     .map((problem) => ({ problem, done: !course.publishProblems.includes(problem) }));
 }
 
-/** A draft or an unpublished course shows the publish checklist. A live course has nothing to publish, and an open update
+/** A draft or an unpublished course shows the publish checklist, unless it is archived. A live course has nothing to publish, and an open update
  * is published from its banner. */
 export function needsPublishing(course: CourseView) {
-  return course.status !== "published" && !course.update;
+  return course.status !== "published" && !course.update && !course.archivedAt;
 }
 
-/** A course that has left draft with no open update can't be edited: it shows what is live, with Start update. */
+/** An archived course can't be edited (decision 0086), nor one that has left draft with no open update: it shows what is
+ * live, with Start update. */
 export function isReadOnly(course: CourseView) {
-  return course.status !== "draft" && course.update === null;
+  return !!course.archivedAt || (course.status !== "draft" && course.update === null);
+}
+
+interface DeleteRefusalOptions {
+  course: CourseView;
+  /** Null while it isn't known. */
+  hasLearners: boolean | null;
+}
+
+/** Why the server would refuse to delete this course now, or null when it wouldn't (decision 0086). */
+export function deleteRefusal(options: DeleteRefusalOptions) {
+  const { course, hasLearners } = options;
+  if (course.takenDown) return "The admin took this course down, so it can't be deleted until they restore it.";
+  if (course.status === "draft") return null;
+  if (hasLearners) return course.archivedAt ? authoringErrorMessage("COURSE_HAS_LEARNERS") : "Learners have used this course, so it can't be deleted. You can archive it.";
+  return course.archivedAt ? null : "Archive the course first. You can then delete it if no learner has started it.";
 }
 
 /**

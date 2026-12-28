@@ -40,6 +40,7 @@ const {
   editorKey,
   filledVersion,
   courseStatus,
+  archived,
   needsUpdate,
   form,
   documentBody,
@@ -161,8 +162,8 @@ onMounted(load);
             color="neutral"
             variant="subtle"
             icon="i-lucide-lock"
-            :title="`This course is ${courseStatus}, so its lessons can't be edited directly`"
-            description="Start an update on the course page, then open the lesson from there. Below is the lesson as learners see it now."
+            :title="archived ? `This course is archived, so its lessons can't be edited` : `This course is ${courseStatus}, so its lessons can't be edited directly`"
+            :description="archived ? 'Restore it on the course page first. Below is the lesson as it is saved.' : 'Start an update on the course page, then open the lesson from there. Below is the lesson as learners see it now.'"
             orientation="horizontal"
             :ui="{ icon: 'self-start' }"
             class="mb-6"

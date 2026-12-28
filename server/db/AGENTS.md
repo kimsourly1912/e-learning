@@ -10,3 +10,4 @@
   (migrations stay applied, hence the rule above); for data, `wrangler d1 time-travel restore` (D1 Time
   Travel: any minute of the last 30 days, 7 on Workers Free). Before rolling back to code older than M23,
   discard open updates (or `DELETE FROM course_updates`): the old code's edits fail on the update triggers.
+  Older than 0086: also `UPDATE courses SET archived_at = NULL`, or edits of archived courses fail on theirs.

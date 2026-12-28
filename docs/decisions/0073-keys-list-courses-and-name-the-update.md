@@ -18,10 +18,11 @@ update id) and [0072](0072-a-drafts-version-counts-every-edit.md) (versions).
 ## Decision
 
 - **`GET /api/v1/courses`** (policy `api.course.list`, scope `course:replace`; no new scope) answers
-  `{ courses: [{ courseId, title, status, version, updateId, editedOnSite, createdAt, editUrl }], nextAfter }`: the key
+  `{ courses: [{ courseId, title, status, version, updateId, editedOnSite, archived, createdAt, editUrl }], nextAfter }`: the key
   owner's own courses, newest first, 100 a page (`?after=<courseId>`). With an open update, the title, version and
   `updateId` are the update's. Never lessons, questions, answers, the summary, file keys, `file_version` or the owner's id.
-  The same checks and limits as the other key calls, on one shared count. It needs no origin exemption: it is a GET.
+  `archived` came with
+  [0086](0086-archive-and-permanent-delete.md). The same checks and limits as the other key calls, on one shared count. It needs no origin exemption: it is a GET.
 - **`editedOnSite`** compares `file_version` with `version`, for a draft or an open update: true when a person edited since the
   last course file, or when there never was one. For a course that has left draft with no open update it is null, never
   false: publishing moves the version without `file_version`, so nothing can be said. A replace there only starts a new

@@ -129,12 +129,14 @@ Open the run and read the last lines of its log.
 | What you see | What to do |
 | --- | --- |
 | `Stopped: someone edited this course on the site` | Copy the edits into the file. Then send it once with the replace command of the API reference. It overwrites the site's version. The next run works again |
+| `Stopped: this course is archived` | Restore it on the site, then run it again |
 | `Two or more courses have this title` | Rename or delete the other course on the site |
 | `Set ELEARNING_API_KEY first` | Add the secret with that exact name |
 | `400` | Fix the problems the message lists |
 | `401` | The key is wrong, expired or revoked. Make a new one |
 | `403` | The key has no “Replace drafts”, or you are no longer an author |
 | `409 VERSION_CONFLICT` or `409 COURSE_NOT_DRAFT` | The course changed during the run. Run it again |
+| `409 COURSE_ARCHIVED` | The course was archived during the run. Restore it on the site, then run it again |
 | `409 COURSE_HAS_LEARNERS` | Running again gives the same answer. Make your change on the site, in the editor |
 | `429` | Too many calls. Wait, then run it again |
 | No answer | Run it again. The script lists first, so it finds a course that was saved |

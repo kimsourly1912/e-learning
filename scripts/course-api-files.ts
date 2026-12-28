@@ -73,12 +73,13 @@ gave you an API key.
    curl -sS ${siteUrl}${COURSE_LIST_API_PATH} -H "Authorization: Bearer $${API_KEY_ENV}"
    \`\`\`
 
-   200: \`{ "courses": [{ "courseId", "title", "status", "version", "updateId", "editedOnSite", "createdAt", "editUrl" }],
+   200: \`{ "courses": [{ "courseId", "title", "status", "version", "updateId", "editedOnSite", "archived", "createdAt", "editUrl" }],
    "nextAfter" }\`. \`updateId\` names the course's open private update, whose title and version you see; null means there is
    none. \`editedOnSite\` is true when a person changed the draft or the update since the last course file, false when
    nobody did, and null for a published or unpublished course with no open update. A course file the author sent by hand
    counts as a file, not as an edit. If you keep the version of your last save, compare it too: false with a version you
-   didn't save means another file replaced yours.
+   didn't save means another file replaced yours. \`archived\` is true when the author put the course away: it takes no
+   replace, so stop and tell the author, and don't import it again as a new course.
 
 5. To change a course, replace it (the key must allow replace). Send the \`version\` and the \`updateId\` of your last answer
    or of the list. Leave \`updateId\` out when it is null. 200: \`{ "courseId", "version", "updateId", "notes" }\`; keep the
@@ -106,6 +107,8 @@ Every error is \`{ "code", "status", "message", "data": { "requestId" } }\`.
   longer an author. Stop and ask the author.
 - 404 \`COURSE_NOT_FOUND\`: the author has no course with that id. List the courses and use a listed \`courseId\`.
   404 \`CATEGORY_NOT_FOUND\`: the category was removed while your file was sent. Send again.
+- 409 \`COURSE_ARCHIVED\`: the author archived this course, so nothing can change it. Stop and tell the author to restore it
+  first if they want the change.
 - 409 \`COURSE_HAS_LEARNERS\`: learners have used this draft, so it can't be replaced. Sending again gives the same
   answer: stop and tell the author.
 - 500 \`INTERNAL\` or 503 \`UNAVAILABLE\`: wait and send again. A save may have happened, so list the courses first.
@@ -133,7 +136,7 @@ export function courseApiLlmsSection(options: CourseApiTextOptions) {
 
 - [Agent skill](${served(COURSE_API_SKILL_FILE)}): the key, the three calls, every error and what to do about it
 - POST ${siteUrl}${COURSE_IMPORT_API_PATH} with the course as the body, a .zip (\`application/zip\`) or JSON (\`application/json\`, the shape in ${siteUrl}/ai.md): 201 \`{ courseId, version, updateId, editUrl, notes }\`
-- GET ${siteUrl}${COURSE_LIST_API_PATH}: 200 \`{ courses: [{ courseId, title, status, version, updateId, editedOnSite, createdAt, editUrl }], nextAfter }\`, newest first, 100 at a time (\`?after=<nextAfter>\`)
+- GET ${siteUrl}${COURSE_LIST_API_PATH}: 200 \`{ courses: [{ courseId, title, status, version, updateId, editedOnSite, archived, createdAt, editUrl }], nextAfter }\`, newest first, 100 at a time (\`?after=<nextAfter>\`)
 - POST ${siteUrl}${COURSE_REPLACE_API_PATH}?courseId=...&expectedVersion=...&updateId=... with the .zip or JSON: 200 \`{ courseId, version, updateId, notes }\`. Leave updateId out when it is null; a published course with an open update needs it. 409 when the course or its update changed: list again, and stop if editedOnSite is true
 `;
 }

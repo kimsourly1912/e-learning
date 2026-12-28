@@ -4,16 +4,19 @@ import type { RpcContext } from "#server/orpc/context";
 import { deliverOutboxAfterCommit } from "#server/orpc/outbox";
 import { getPublicCourse, getPublicLesson, listCatalog } from "./catalog.service";
 import { createCategory, deleteCategory, listCategories, updateCategory } from "./categories.service";
-import { countCourseLearnersInProgress } from "#server/features/progress";
+import { countCourseLearners, countCourseLearnersInProgress } from "#server/features/progress";
 import { importCourse, replaceCourseFromFile } from "./course-import.service";
 import { discardCourseUpdate, getCourseUpdate, publishCourseUpdate, reviewCourseUpdate, startCourseUpdate } from "./course-updates.service";
 import {
+  archiveCourse,
+  courseHasLearners,
   createCourse,
   deleteCourse,
   getCourseView,
   listCourses,
   publishCourse,
   removeCourseCover,
+  restoreCourse,
   unpublishCourse,
   updateCourse,
   uploadCourseCover,
@@ -75,6 +78,11 @@ export const courseProcedures = {
   create: os.course.create.handler(async ({ context, input }) => createCourse({ ...authorContext(context), input })),
   update: os.course.update.handler(async ({ context, input }) => updateCourse({ ...authorContext(context), input })),
   delete: os.course.delete.handler(async ({ context, input }) => deleteCourse({ ...authorContext(context), input })),
+  // Passed in for the same reason as the review's count below.
+  hasLearners: os.course.hasLearners.handler(async ({ context, input }) =>
+    courseHasLearners({ ...authorRead(context), id: input.id, countLearners: countCourseLearners })),
+  archive: os.course.archive.handler(async ({ context, input }) => archiveCourse({ ...authorContext(context), input })),
+  restore: os.course.restore.handler(async ({ context, input }) => restoreCourse({ ...authorContext(context), input })),
   uploadCover: os.course.uploadCover.handler(async ({ context, input }) =>
     uploadCourseCover({ ...authorContext(context), files: context.files, input })),
   removeCover: os.course.removeCover.handler(async ({ context, input }) => removeCourseCover({ ...authorContext(context), input })),

@@ -18,7 +18,7 @@ export const examTries = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    // Restrict: a course with tries is never deleted (only a draft can be, and learners never open drafts).
+    // Restrict: a course with tries is never deleted (decision 0086).
     courseId: text("course_id")
       .notNull()
       .references(() => courses.id, { onDelete: "restrict" }),

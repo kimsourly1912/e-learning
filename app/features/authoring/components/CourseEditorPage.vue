@@ -3,6 +3,7 @@ import { useMediaQuery } from "@vueuse/core";
 import type { DropdownMenuItem, FormErrorEvent } from "@nuxt/ui";
 import type { PublishProblem } from "#shared/courses";
 import { useCourseActions } from "~/features/authoring/composables/useCourseActions";
+import { useCourseRemoval } from "~/features/authoring/composables/useCourseRemoval";
 import { useCourseEditor } from "~/features/authoring/composables/useCourseEditor";
 import {
   findPreviewLessonId,
@@ -27,6 +28,7 @@ import CourseReviewDialog from "./CourseReviewDialog.vue";
 import CourseSaveActions from "./CourseSaveActions.vue";
 import CourseUpdateBanner from "./CourseUpdateBanner.vue";
 import CoverPanel from "./CoverPanel.vue";
+import DeleteCourseDialog from "./DeleteCourseDialog.vue";
 import ReplaceFromFileDialog from "./ReplaceFromFileDialog.vue";
 
 // One course in the author area: tabs for the outline, the details and the final exam, and publishing, cover and
@@ -35,7 +37,7 @@ import ReplaceFromFileDialog from "./ReplaceFromFileDialog.vue";
 // "Questions per try" lives on the Final exam tab but belongs to the details form: every tab stays mounted, so switching
 // tabs keeps what was typed.
 // A course that has left draft (M23) opens read-only with Start update. While it has an open update, every tab edits
-// the update under a banner.
+// the update under a banner. An archived course (decision 0086) is read-only until it is restored.
 // The course, the form and their versions are in useCourseEditor; what changes the course besides Save, and the version
 // each call sends, in useCourseActions.
 
@@ -157,8 +159,8 @@ const {
   changeStatus,
   askReplace,
   onReplaced,
-  deleteCourse,
 } = useCourseActions(editor);
+const { archiving, deleting, deleteOpen, cannotDelete, archive, restore, deleteCourse } = useCourseRemoval({ editor, busyReason });
 const previewLessonId = computed(() => (course.value ? findPreviewLessonId(course.value) : null));
 const readOnly = computed(() => !!course.value && isReadOnly(course.value));
 
@@ -178,7 +180,7 @@ async function discardEdits() {
 /** The header's "More actions" menu: what an author needs now and then. A reason an item is off is its second line. */
 const moreActions = computed<DropdownMenuItem[][]>(() => {
   const current = course.value;
-  if (!current) return [];
+  if (!current || current.archivedAt) return [];
   const groups: DropdownMenuItem[][] = [[{
     "label": "Replace from file",
     "description": busyReason.value,
@@ -230,6 +232,14 @@ onMounted(load);
         <template #badges>
           <CourseStatusBadge :status="course.status" />
           <UBadge
+            v-if="course.archivedAt"
+            variant="subtle"
+            color="warning"
+            data-testid="archived-badge"
+          >
+            Archived
+          </UBadge>
+          <UBadge
             variant="outline"
             color="neutral"
           >
@@ -265,7 +275,7 @@ onMounted(load);
         </template>
         <template #actions>
           <UButton
-            v-if="!wide && course.update"
+            v-if="!wide && (course.update || course.archivedAt)"
             size="sm"
             color="neutral"
             variant="outline"
@@ -291,6 +301,7 @@ onMounted(load);
           />
           <!-- Not modal: its items open dialogs, which take the focus themselves. -->
           <UDropdownMenu
+            v-if="moreActions.length > 0"
             :items="moreActions"
             :modal="false"
             :content="{ align: 'end' }"
@@ -322,7 +333,7 @@ onMounted(load);
             {{ course.takenDown.reason }}
           </p>
           <p class="mt-1">
-            Only you can open it. You can still edit it, but you can't publish it until the admin restores it.
+            {{ course.archivedAt ? "Only you can open it." : "Only you can open it. You can still edit it, but you can't publish it until the admin restores it." }}
           </p>
         </template>
       </UAlert>
@@ -355,8 +366,32 @@ onMounted(load);
         />
       </div>
 
+      <UAlert
+        v-if="course.archivedAt"
+        color="warning"
+        variant="subtle"
+        icon="i-lucide-archive"
+        :title="`You archived this course on ${formatDay(course.archivedAt)}`"
+        :description="course.status === 'draft'
+          ? 'It is read-only. Restore it to edit it again.'
+          : 'It is read-only. Restore it to edit it again. It comes back unpublished, and learners who started it can still finish it.'"
+        orientation="horizontal"
+        :ui="{ icon: 'self-start' }"
+        class="mb-6"
+        data-testid="archived-notice"
+      >
+        <template #actions>
+          <UButton
+            icon="i-lucide-archive-restore"
+            label="Restore"
+            :loading="archiving"
+            data-testid="course-restore"
+            @click="restore"
+          />
+        </template>
+      </UAlert>
       <CourseUpdateBanner
-        v-if="course.update"
+        v-else-if="course.update"
         :course-id="courseId"
         :version="course.version"
         @discarded="reloadCourse"
@@ -393,7 +428,7 @@ onMounted(load);
       <!-- A narrower screen: how far publishing is, in one row, so the tabs stay near the top. While an update is open the
            banner above says it, and the settings button is with the page's actions. -->
       <div
-        v-if="!wide && !course.update"
+        v-if="!wide && !course.update && !course.archivedAt"
         class="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border border-default bg-default p-3"
         data-testid="publishing-row"
       >
@@ -547,11 +582,15 @@ onMounted(load);
               @remove="removeCover"
             />
           </section>
-          <section
-            v-if="course.status === 'draft'"
-            class="border border-error bg-default p-5"
-          >
-            <CourseDangerZone @delete="deleteCourse" />
+          <section class="border border-default bg-default p-5">
+            <CourseDangerZone
+              :course="course"
+              :cannot-delete="cannotDelete"
+              :busy-reason="busyReason"
+              :archiving="archiving"
+              @archive="archive"
+              @delete="deleteOpen = true"
+            />
           </section>
         </aside>
       </div>
@@ -561,7 +600,7 @@ onMounted(load);
         v-if="!wide"
         v-model:open="settingsOpen"
         title="Course settings"
-        :description="needsPublishing(course) ? 'Publishing and the cover image.' : 'The cover image.'"
+        :description="needsPublishing(course) ? 'Publishing, the cover image, archive and delete.' : 'The cover image, archive and delete.'"
         :content="{ onCloseAutoFocus: onSettingsClosed }"
       >
         <template #body>
@@ -598,16 +637,25 @@ onMounted(load);
                 @remove="removeCover"
               />
             </section>
-            <template v-if="course.status === 'draft'">
-              <USeparator />
-              <section>
-                <CourseDangerZone @delete="deleteCourse" />
-              </section>
-            </template>
+            <USeparator />
+            <CourseDangerZone
+              :course="course"
+              :cannot-delete="cannotDelete"
+              :busy-reason="busyReason"
+              :archiving="archiving"
+              @archive="leaveSettings(archive)"
+              @delete="leaveSettings(() => (deleteOpen = true))"
+            />
           </div>
         </template>
       </UModal>
 
+      <DeleteCourseDialog
+        v-model:open="deleteOpen"
+        :title="course.title"
+        :deleting="deleting"
+        @confirm="deleteCourse"
+      />
       <CourseReviewDialog
         v-model:open="reviewing"
         :course="course"

@@ -22,6 +22,12 @@ export async function getLearningStats(options: { db: Db; courseIds: string[] })
   return { byCourse, totalLearners: Number(totalLearners) };
 }
 
+/** How many learners ever started this course, finished ones too. */
+export async function countCourseLearners(options: { db: Db; courseId: string }) {
+  const { db, courseId } = options;
+  return Number(await countAllLearners({ db, courseIds: [courseId] }));
+}
+
 /** How many learners started this course and haven't completed it (a count only; M23 Review warnings). */
 export function countCourseLearnersInProgress(options: { db: Db; courseId: string }) {
   return countLearnersInProgress(options);

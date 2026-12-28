@@ -7,8 +7,10 @@ import { rpcErrorCode, useRpc } from "~/utils/rpc";
 import { useConfirmDiscard } from "~/utils/author-leave";
 
 // The author area's home: the author's own courses in one column, one status each. "New course" in the header opens
-// the form in a dialog. The server allows only authors; this page only explains its answer.
+// the form in a dialog. Archived ones have a view of their own (decision 0086). The server allows only authors; this page only explains its answer.
 
+const route = useRoute();
+const router = useRouter();
 const { report, messageFor } = useAuthorErrors();
 const courses = ref<CourseSummaryView[]>([]);
 const loading = ref(true);
@@ -24,10 +26,27 @@ async function updateNewCourseOpen(open: boolean) {
   if (open || !newCourseForm.value?.dirty || await askDiscard()) newCourseOpen.value = open;
 }
 
+type CourseListView = "active" | "archived";
+/** The open view, kept in the address (?view=archived). */
+const view = computed<CourseListView>(() => (route.query.view === "archived" ? "archived" : "active"));
+function setView(next: CourseListView) {
+  return router.replace({ query: { ...route.query, view: next === "active" ? undefined : next } });
+}
+const active = computed(() => courses.value.filter((course) => !course.archived));
+const archived = computed(() => courses.value.filter((course) => course.archived));
+const shown = computed(() => (view.value === "archived" ? archived.value : active.value));
+const VIEWS = [
+  { label: "Courses", value: "active" as const, icon: "i-lucide-book-open" },
+  { label: "Archived", value: "archived" as const, icon: "i-lucide-archive" },
+];
+/** Someone who never archived a course sees the plain list. */
+const showViews = computed(() => archived.value.length > 0 || view.value === "archived");
+
 const countLine = computed(() => {
-  const total = courses.value.length;
+  const total = shown.value.length;
+  if (view.value === "archived") return `${total} archived`;
   // Only what learners can open counts: a taken-down course is still "published" underneath.
-  const published = courses.value.filter((course) => course.status === "published" && !course.takenDown).length;
+  const published = shown.value.filter((course) => course.status === "published" && !course.takenDown).length;
   return `${total} ${total === 1 ? "course" : "courses"} · ${published} published`;
 });
 
@@ -117,33 +136,43 @@ onMounted(load);
       v-else
       aria-labelledby="courses-heading"
     >
+      <PageTabs
+        v-if="showViews"
+        :model-value="view"
+        :items="VIEWS"
+        class="mb-4"
+        data-testid="course-views"
+        @update:model-value="setView"
+      />
       <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
         <h2
           id="courses-heading"
           class="text-base font-semibold"
         >
-          Courses
+          {{ view === "archived" ? "Archived courses" : "Courses" }}
         </h2>
         <p
-          v-if="courses.length > 0"
+          v-if="shown.length > 0"
           class="text-xs text-muted tabular-nums"
         >
           {{ countLine }}
         </p>
       </div>
       <div
-        v-if="courses.length === 0"
+        v-if="shown.length === 0"
         class="flex flex-col items-center gap-2 border border-dashed border-default bg-default px-6 py-10 text-center"
       >
         <UIcon
-          name="i-lucide-book-open"
+          :name="view === 'archived' ? 'i-lucide-archive' : 'i-lucide-book-open'"
           class="size-8 text-muted"
         />
         <p class="font-medium">
-          No courses yet.
+          {{ view === "archived" ? "No archived courses." : courses.length > 0 ? "No active courses." : "No courses yet." }}
         </p>
         <p class="max-w-sm text-sm text-muted">
-          Start one with "New course". It begins as a draft only you can see.
+          {{ view === "archived"
+            ? "Archive a course from its page to move it here."
+            : "Start one with \"New course\". It begins as a draft only you can see." }}
         </p>
       </div>
       <ul
@@ -151,7 +180,7 @@ onMounted(load);
         class="divide-y divide-default border border-default bg-default"
       >
         <li
-          v-for="course in courses"
+          v-for="course in shown"
           :key="course.id"
           class="relative flex items-center gap-3 p-3 hover:bg-muted sm:gap-4 sm:p-4"
         >

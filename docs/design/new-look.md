@@ -100,7 +100,7 @@ Notes from part 6:
   shows the status word as before), then cards for the new-course form, categories, stats, reports and the certificate
   name fix. Course editor: details form, outline and exam on the left; aside (320px, from `lg`) with Publishing
   (the checklist, only while a draft or an unpublished course has no open update),
-  Cover image and Delete this draft; below `lg` they are in the Course settings dialog. The header's `⋯` menu has
+  Cover image, and Archive with Delete permanently (0086); below `lg` they are in the Course settings dialog. The header's `⋯` menu has
   Replace from file, Unpublish and Publish again; an open update is reviewed and discarded from its banner,
   which is on the course page only (not on the lesson or exam pages). Outline sections, quiz questions and exam sections are bordered boxes, not
   `UCard`. Stats: a white bordered table with an 11px uppercase header row. Reports: one bordered list; decisions get
@@ -113,7 +113,7 @@ Notes from part 6:
   thumbnail, one status, no address), with a header "New course" button that opens the form in a dialog. Course
   editor: Details card with Discard and Save in the first box of the aside, on every tab (below `lg`: at the right of the Details and Final exam
   headings); both stay in view while scrolling, exam pool bar, publishing checklist with icons, a
-  red-bordered "Danger zone" for deleting a draft. Lesson editor: Basics, Content and PDF cards. Below `sm` the
+  box for Archive and Delete permanently (0086). Lesson editor: Basics, Content and PDF cards. Below `sm` the
   stats table becomes one labelled card per row (values carry `data-testid="stats-value"`).
 
 ### Redesign done: [NEW] items

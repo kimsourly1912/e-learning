@@ -201,7 +201,7 @@ and the update id, [decision 0073](decisions/0073-keys-list-courses-and-name-the
   origin-exempt by exact path (another site's page can't send `Authorization` without a CORS preflight, and nothing
   answers one). No CORS headers; `cache-control: no-store`.
 - **The list** holds only the key owner's courses (the filter is in the query; `after` is only a position), and per course
-  its id, title, status, version, update id, `editedOnSite`, creation time and edit path. A test pins these fields.
+  its id, title, status, version, update id, `editedOnSite`, `archived`, creation time and edit path. A test pins these fields.
 - **A replace names what it saw:** the version and the private update's id, checked early and in the batch's guard. No id means
   the course itself, so a number from one update never writes into a later one. The 409 carries neither.
 - **JSON** goes through the same packing and picture link rules as [the Allow upload](#approve-first-then-upload); a stale replace opens
@@ -361,7 +361,7 @@ too ([decision 0031](decisions/0031-verify-page-is-noindex.md)), and no sitemap 
 Deleting an account removes all learner rows through `on delete cascade`, and cached certificate PDFs are
 deleted from R2 through the outbox. `account.delete` (M13, `signedIn`) deletes only the session's own account, needs a
 session signed in within the last 24 hours (403 `REAUTH_REQUIRED`) and refuses an admin (403 `ADMIN_ACCOUNT`, also a
-guard in the delete statement) and an author who owns a course that has left draft (403 `AUTHOR_HAS_COURSES`; the
+guard in the delete statement) and an author who owns a course that has left draft (403 `AUTHOR_HAS_COURSES`, archived or not; the
 `restrict` key on `courses.owner_id` is the final guard). An author's drafts and their files go in the same batch (M27). The same batch drops every outbox email to the address and takes the id out of older
 audit rows; the sessions end with the user row (no cookie cache). The daily cleanup job deletes expired sessions and
 verification tokens, old outbox rows, device grants a day after they ended (M26), cached PDFs whose certificate is gone and uploads no saved row points at after 7

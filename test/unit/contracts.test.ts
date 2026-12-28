@@ -20,7 +20,7 @@ const NO_MAXIMUM: Record<string, string> = {
 
 /** Last words of a procedure's name that change nothing the caller edits. */
 const READS = new Set([
-  "allTime", "check", "download", "examPool", "exportDocument", "get", "getPublic", "lessonState", "list", "listForLesson", "listMine",
+  "allTime", "check", "download", "examPool", "exportDocument", "get", "getPublic", "hasLearners", "lessonState", "list", "listForLesson", "listMine",
   "listOpen", "lookup", "mine", "myLearning", "overview", "previewDocument", "review", "searchPhotos", "summary", "verify", "weekly",
 ]);
 /** Last words that only make a new row: there is no version to have seen. */

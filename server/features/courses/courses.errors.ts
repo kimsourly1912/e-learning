@@ -44,14 +44,19 @@ export function categoryInUseError() {
   return appError({ code: "CATEGORY_IN_USE", status: 409, message: "Move its courses to another category first" });
 }
 
-/** The admin took the course down (M28): its author can edit it but not publish it until it is restored. */
+/** The admin took the course down (M28): its author can edit it but not publish or delete it until it is restored. */
 export function courseTakenDownError() {
-  return appError({ code: "COURSE_TAKEN_DOWN", status: 409, message: "This course was taken down and can't be published" });
+  return appError({ code: "COURSE_TAKEN_DOWN", status: 409, message: "This course was taken down, so it can't be published or deleted" });
 }
 
-/** Only a draft course can be deleted; a published one is unpublished instead. */
-export function courseNotDraftError() {
-  return sharedError({ code: "INVALID_STATE", message: "Only a draft course can be deleted" });
+/** Only a draft or an archived course can be deleted (decision 0086). */
+export function courseNotDeletableError() {
+  return sharedError({ code: "INVALID_STATE", message: "Only a draft or an archived course can be deleted" });
+}
+
+/** An archived course is read-only until its owner restores it (decision 0086). */
+export function courseArchivedError() {
+  return appError({ code: "COURSE_ARCHIVED", status: 409, message: "This course is archived. Restore it first" });
 }
 
 /** Only a draft can be replaced from a course file (M22): a published or unpublished course never is. */
@@ -68,7 +73,7 @@ export function courseHasLearnersError() {
   return appError({
     code: "COURSE_HAS_LEARNERS",
     status: 409,
-    message: "Learners have used this course; unpublish it instead",
+    message: "Learners have used this course. You can keep it archived.",
   });
 }
 
