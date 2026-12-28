@@ -7,14 +7,11 @@ export interface UserActionText {
   label: string;
   title: (email: string) => string;
   description: string;
-  /** Who reads the reason (decision 0085). */
-  reasonHelp: string;
+  /** Who reads the reason. Left out: the action takes none (decision 0085). */
+  reasonHelp?: string;
   done: string;
   danger: boolean;
 }
-
-/** Lifting and restoring clear the row, so their reason stays nowhere. */
-export const REASON_NOT_KEPT = "This isn't saved, and nobody else sees it.";
 
 /** A takedown, from the course list and from the reports. */
 export const TAKE_DOWN_REASON_HELP = "The author reads this on the course's page.";
@@ -32,7 +29,6 @@ export const USER_ACTIONS: Record<UserAction, UserActionText> = {
     label: "Lift suspension",
     title: (email) => `Lift the suspension of ${email}?`,
     description: "They can sign in again. Their courses return to the catalog unless their author access is revoked.",
-    reasonHelp: REASON_NOT_KEPT,
     done: "Suspension lifted",
     danger: false,
   },
@@ -48,7 +44,6 @@ export const USER_ACTIONS: Record<UserAction, UserActionText> = {
     label: "Restore author",
     title: (email) => `Restore ${email} as an author?`,
     description: "They get the author area back, and their courses return to the catalog unless the account is suspended.",
-    reasonHelp: REASON_NOT_KEPT,
     done: "Author restored",
     danger: false,
   },

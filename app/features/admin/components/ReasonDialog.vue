@@ -6,7 +6,7 @@ import { REAUTH_QUERY } from "~/features/auth";
 import { adminActionErrorMessage } from "~/features/admin/utils/messages";
 import { rpcErrorCode } from "~/utils/rpc";
 
-// One admin action on an account or a course (M28): what it does, a reason, and the button. The page
+// One admin action on an account or a course (M28): what it does, a reason if it takes one, and the button. The page
 // mounts it for one action and takes it away when it closes. An error keeps it open with the reason typed.
 
 const props = defineProps<{
@@ -14,9 +14,9 @@ const props = defineProps<{
   description: string;
   confirmLabel: string;
   danger: boolean;
-  /** Who reads the reason, under the field. */
-  reasonHelp: string;
-  /** Does the action with the reason. It throws the server's error. */
+  /** Who reads the reason, under the field. Left out: the action takes no reason, so there is no field (decision 0085). */
+  reasonHelp?: string;
+  /** Does the action, with the reason (empty when it takes none). It throws the server's error. */
   action: (reason: string) => Promise<void>;
 }>();
 const emit = defineEmits<{
@@ -27,7 +27,7 @@ const emit = defineEmits<{
 
 const route = useRoute();
 
-const schema = v.object({ reason: decisionReasonSchema });
+const schema = v.object({ reason: props.reasonHelp ? decisionReasonSchema : v.string() });
 const state = reactive({ reason: "" });
 const busy = ref(false);
 const problem = ref<string | null>(null);
@@ -75,6 +75,7 @@ async function send(event: FormSubmitEvent<v.InferOutput<typeof schema>>) {
         @submit="send"
       >
         <UFormField
+          v-if="props.reasonHelp"
           label="Reason"
           name="reason"
           :help="props.reasonHelp"

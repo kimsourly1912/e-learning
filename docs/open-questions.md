@@ -70,12 +70,6 @@ address to answer to: the legal pages still hold a placeholder for the owner's c
 needed before the public launch opens applications in production ([launch.md](launch.md#opening-author-applications)), not for
 staging. Recommendation: one contact address on the terms page, with a link to it from both places.
 
-### Should lifting and restoring still ask for a reason? (decision 0085)
-
-Lifting a suspension, restoring an author and restoring a course require a typed reason. It went only into the email, so now
-it is checked and dropped: the row is cleared, and audit rows hold no typed text. Recommendation: remove the field for these
-three. Kept for now, as the owner asked for the reasons to stay, and the dialog says it isn't saved.
-
 ### Move a course to another author (M28)
 
 A course has one owner and no way to change it. After a lost admin account is suspended

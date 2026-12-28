@@ -14,7 +14,7 @@ owner wants no email except for registering.
 - **Two emails stay:** "Verify your email" and "Reset your password". Without the reset, a forgotten password loses the
   account.
 - **The other 12 go,** with their message functions, the code that queued them and the `api-keys:end-emails` job. Each
-  action keeps its audit row, its reason and its rules.
+  action keeps its audit row and its rules, and its reason where someone reads it (see Consequences).
 - **The outbox stays.** It sends the two emails and deletes R2 files.
 - **People read the news in the app:**
 
@@ -40,7 +40,7 @@ owner wants no email except for registering.
 
 - Nobody learns anything until they open the site. An admin must look at `/admin` for new requests and reports, and an
   author must look at the key list before a key ends.
-- The reason typed to lift a suspension, restore an author or restore a course is still required but now reaches nobody:
-  the row is cleared and audit rows hold no typed text. The dialog says so. Keeping the field is an open question
-  ([open-questions.md](../open-questions.md)).
+- **Lifting a suspension, restoring an author and restoring a course no longer take a reason** (owner, 2026-12-28). It went
+  only into the email: the row is cleared and audit rows hold no typed text, so nobody would read it. Suspending, revoking
+  and taking down still need one. All six keep their audit row and the sign-in in the last 24 hours.
 - An email already in the outbox when this is deployed is still sent.

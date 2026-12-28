@@ -4,7 +4,7 @@ import type { AdminCourseItem, AdminCourseListInput, AdminCourseListView } from 
 import AdminPager from "./AdminPager.vue";
 import OpenCourseLink from "./OpenCourseLink.vue";
 import ReasonDialog from "./ReasonDialog.vue";
-import { REASON_NOT_KEPT, TAKE_DOWN_REASON_HELP } from "~/features/admin/utils/account-actions";
+import { TAKE_DOWN_REASON_HELP } from "~/features/admin/utils/account-actions";
 import { ADMIN_ONLY, adminErrorMessage } from "~/features/admin/utils/messages";
 import { queryPage, queryText } from "~/features/admin/utils/query";
 import { formatDay } from "~/utils/day";
@@ -106,8 +106,8 @@ function showRow(row: AdminCourseItem) {
 async function act(reason: string) {
   const current = pending.value;
   if (!current) return;
-  const call = { id: current.course.id, expectedVersion: current.course.version, reason };
-  const row = current.restore ? await rpc.admin.course.restore(call) : await rpc.admin.course.takeDown(call);
+  const call = { id: current.course.id, expectedVersion: current.course.version };
+  const row = current.restore ? await rpc.admin.course.restore(call) : await rpc.admin.course.takeDown({ ...call, reason });
   showRow(row);
   toast.add({ title: current.restore ? "Course restored" : "Course taken down" });
 }
@@ -307,7 +307,7 @@ const ownerName = computed(() => data.value?.courses[0]?.ownerName ?? "one accou
       :description="pending.restore ? RESTORE_DESCRIPTION : TAKE_DOWN_DESCRIPTION"
       :confirm-label="pending.restore ? 'Restore course' : 'Take down course'"
       :danger="!pending.restore"
-      :reason-help="pending.restore ? REASON_NOT_KEPT : TAKE_DOWN_REASON_HELP"
+      :reason-help="pending.restore ? undefined : TAKE_DOWN_REASON_HELP"
       :action="act"
       @close="pending = null"
       @stale="load"

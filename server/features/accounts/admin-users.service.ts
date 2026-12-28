@@ -1,5 +1,5 @@
 import { ADMIN_USERS_PER_PAGE } from "#shared/contracts/admin";
-import type { AdminUserActionInput, AdminUserListInput, AdminUserListView, AdminUserView } from "#shared/contracts/admin";
+import type { AdminUserActionInput, AdminUserListInput, AdminUserListView, AdminUserRestoreInput, AdminUserView } from "#shared/contracts/admin";
 import {
   countAdminAccounts,
   deleteUserSessionsStatement,
@@ -75,7 +75,11 @@ export interface AdminUserActionOptions extends AdminContext {
   input: AdminUserActionInput;
 }
 
-interface ActOptions extends AdminUserActionOptions {
+export interface AdminUserRestoreOptions extends AdminContext {
+  input: AdminUserRestoreInput;
+}
+
+interface ActOptions extends AdminUserRestoreOptions {
   action: "admin.user.suspend" | "admin.user.unsuspend" | "admin.author.revoke" | "admin.author.restore";
   /** Whether the account is in the state this action changes. The first step's SQL decides again. */
   applies: (account: AdminAccount) => boolean;
@@ -129,7 +133,7 @@ export async function suspendUser(options: AdminUserActionOptions) {
   });
 }
 
-export async function unsuspendUser(options: AdminUserActionOptions) {
+export async function unsuspendUser(options: AdminUserRestoreOptions) {
   const { db, input } = options;
   return act({
     ...options,
@@ -150,7 +154,7 @@ export async function revokeAuthor(options: AdminUserActionOptions) {
   });
 }
 
-export async function restoreAuthor(options: AdminUserActionOptions) {
+export async function restoreAuthor(options: AdminUserRestoreOptions) {
   const { db, input } = options;
   return act({
     ...options,

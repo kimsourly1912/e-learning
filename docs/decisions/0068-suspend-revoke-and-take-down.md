@@ -3,7 +3,7 @@
 Status: accepted (2026-12-23, owner's choice). M28.
 
 Changed by [0085](0085-fewer-emails.md): none of the six actions sends an email. A revoked author reads the reason on
-`/become-an-author`; the reason of a lift or a restore is kept nowhere.
+`/become-an-author`; a lift or a restore no longer takes a reason.
 
 ## Context
 

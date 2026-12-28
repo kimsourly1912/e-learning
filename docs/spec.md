@@ -44,7 +44,7 @@ One account can hold more than one role: the owner of the site is the admin and 
 reports go to the admin.
 
 **Decided (Dec 23, M28): the admin's actions** ([decision 0068](decisions/0068-suspend-revoke-and-take-down.md)). Each needs a
-typed reason and a sign-in in the last 24 hours. None works on an admin account. **Changed Dec 28:** no action sends an
+sign-in in the last 24 hours; suspending, revoking and taking down also need a typed reason. None works on an admin account. **Changed Dec 28:** no action sends an
 email. A revoked author reads the reason on `/become-an-author`, the owner of a taken-down course in the author area. A
 suspended person is told only that the account is suspended ([decision 0085](decisions/0085-fewer-emails.md)).
 
