@@ -3,7 +3,9 @@ import { ORPCError } from "@orpc/client";
 import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AdminApplicationView, AdminAuthorLookupView } from "#shared/contracts/admin";
+import { setSignedIn } from "~/features/auth";
 import AdminAuthorsPage from "~/features/admin/components/AdminAuthorsPage.vue";
+import GrantAuthorForm from "~/features/admin/components/GrantAuthorForm.vue";
 import ApplicationList from "~/features/admin/components/ApplicationList.vue";
 import ApplicationReview from "~/features/admin/components/ApplicationReview.vue";
 import CategoryAdmin from "~/features/admin/components/CategoryAdmin.vue";
@@ -34,6 +36,8 @@ const request: AdminApplicationView = {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  // These pages need an account (the signed-in middleware).
+  setSignedIn(true);
   document.body.innerHTML = "";
   rpc.admin.application.get.mockResolvedValue(request);
 });
@@ -190,10 +194,14 @@ describe("ApplicationList", () => {
 
   async function submitGrant() {
     const wrapper = await mountRequests();
-    const [email, publicName] = wrapper.findAll("form input");
+    await wrapper.get("[data-testid=grant-open]").trigger("click");
+    await flushPromises();
+    // The form is in a dialog, outside the page's own element.
+    const form = wrapper.getComponent(GrantAuthorForm);
+    const [email, publicName] = form.findAll("input");
     await email!.setValue("teacher@example.com");
     await publicName!.setValue("Teacher Dara");
-    await wrapper.get("form").trigger("submit");
+    await form.get("form").trigger("submit");
     await flushPromises();
     return wrapper;
   }
@@ -211,6 +219,7 @@ describe("ApplicationList", () => {
     grantButton().click();
     await flushPromises();
     expect(rpc.admin.author.grant).toHaveBeenCalledWith({ email: "teacher@example.com", publicName: "Teacher Dara" });
+    expect(inBody("grant-person")).toBeNull();
     // The open list reads again.
     expect(rpc.admin.application.list).toHaveBeenCalledTimes(2);
   });
@@ -231,8 +240,8 @@ describe("ApplicationList", () => {
   it("says when no account has the email", async () => {
     rpc.admin.application.list.mockResolvedValue(list);
     rpc.admin.author.lookup.mockRejectedValue(new ORPCError("USER_NOT_FOUND", { status: 404 }));
-    const wrapper = await submitGrant();
-    expect(wrapper.get("[data-testid=grant-problem]").text()).toContain("No account has this email.");
+    await submitGrant();
+    expect(inBody("grant-problem")?.textContent).toContain("No account has this email.");
     expect(inBody("grant-person")).toBeNull();
   });
 

@@ -38,8 +38,8 @@ The first statement is a compare-and-set, so two admins at once can't both act: 
   shows nobody's draft (0067), and no learner can see one.
 - **Admins sign in with Google only.** The server refuses email and password for an `is_admin` account with the answer a
   wrong password gets, and a reset request gets the usual "sent" with no email. The second step is Google's 2-Step
-  Verification, which the owner keeps on. No setting turns this off: in tests and local development an account signs in
-  first, then gets the flag.
+  Verification, which the owner keeps on. No setting turns this off in a deployed Worker; only the dev
+  server allows the password ([0087](0087-dev-admin-password.md)). In tests an account signs in first, then gets the flag.
 - **`pnpm admin:grant --revoke`** takes the flag back and deletes the account's sessions, for a lost admin account.
 
 ## Alternatives

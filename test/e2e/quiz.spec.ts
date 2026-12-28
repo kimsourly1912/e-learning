@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { publicLessonPath } from "#shared/utils/lesson-pages";
 import { expect, test } from "./fixtures";
 import { grantAdmin, rpcAs, seedAuthor, seedLearner } from "./author-helpers";
+import { closeLessonList, openLessonList } from "./lesson-helpers";
 
 // M9's "done when" on the built Worker: a learner fails and then passes a quiz with all six question types, and the
 // lesson ticks. The quiz payload holds no answers; the result shows right or wrong and the explanations only.
@@ -127,7 +128,8 @@ test("done when: a learner fails, then passes a quiz with all six question types
   await learner.goto(`${HOST}/sign-in?returnTo=${encodeURIComponent(lessonPath)}`);
   await signIn({ page: learner, email, password });
   await learner.waitForURL((url) => url.pathname === lessonPath);
-  await expect(learner.getByTestId("course-percent")).toContainText("0 of 1 done");
+  await expect((await openLessonList(learner)).getByTestId("course-percent")).toContainText("0 of 1 done");
+  await closeLessonList(learner);
   const question = (n: number) => learner.getByTestId(`quiz-question-${n}`);
   await expect(question(6)).toBeVisible();
 
@@ -153,7 +155,8 @@ test("done when: a learner fails, then passes a quiz with all six question types
   // Explanations after every try, right or wrong.
   await expect(question(2)).toContainText("WHERE and ORDER BY are clauses.");
   await expect(question(4)).toContainText("It is the primary key.");
-  await expect(learner.getByTestId(`outline-lesson-${course.quizId}`)).toHaveAttribute("data-completed", "false");
+  await expect((await openLessonList(learner)).getByTestId(`outline-lesson-${course.quizId}`)).toHaveAttribute("data-completed", "false");
+  await closeLessonList(learner);
 
   // Try 2: a fresh read of the quiz, all six right.
   await learner.getByTestId("quiz-retry").click();
@@ -172,7 +175,7 @@ test("done when: a learner fails, then passes a quiz with all six question types
   await expect(learner.getByTestId("quiz-score")).toContainText("Passed: 100%");
 
   // The lesson ticks, and stays passed after a reload.
-  await expect(learner.getByTestId(`outline-lesson-${course.quizId}`)).toHaveAttribute("data-completed", "true");
+  await expect((await openLessonList(learner)).getByTestId(`outline-lesson-${course.quizId}`)).toHaveAttribute("data-completed", "true");
   await expect(learner.getByTestId("course-percent")).toContainText("1 of 1 done · 100%");
   await learner.reload();
   await expect(learner.getByTestId("quiz-already-passed")).toBeVisible();

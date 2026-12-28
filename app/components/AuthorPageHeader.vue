@@ -1,16 +1,18 @@
 <script setup lang="ts">
-// The top of every author page: an optional back link, the page title with its badges, a help line and the page's
+// The top of every author and admin page: an optional back link, the page title with its badges, a help line and the page's
 // actions on the right (they drop under the title on a narrow screen).
 
 defineProps<{
   title: string;
   description?: string;
   back?: { to: string; label: string };
+  /** The admin pages: a smaller title, closer to what is under it (decision 0088). */
+  compact?: boolean;
 }>();
 </script>
 
 <template>
-  <header class="mb-6">
+  <header :class="compact ? 'mb-4' : 'mb-6'">
     <NuxtLink
       v-if="back"
       :to="back.to"
@@ -28,7 +30,10 @@ defineProps<{
     >
       <div class="min-w-0">
         <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <h1 class="text-3xl font-semibold tracking-tight break-words">
+          <h1
+            class="font-semibold tracking-tight break-words"
+            :class="compact ? 'text-xl' : 'text-3xl'"
+          >
             {{ title }}
           </h1>
           <slot name="badges" />

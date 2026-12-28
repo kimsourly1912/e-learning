@@ -5,7 +5,7 @@ Updated 2026-12-28. [Archive through M11](history.md).
 ## Built
 
 - **Stack (M1):** D1 `DB`, R2 `BLOB`. Production `learn.angder.app`, staging `staging.learn.angder.app`.
-- **Dev seed:** `pnpm dev:seed` (`server/dev/`, README).
+- **Dev seed:** `pnpm dev:seed` (`server/dev/`, README), with an admin whose password works on the dev server only (0087).
 - **App folders (0071):** every route file in `app/pages/` is thin; `pnpm lint` checks it.
 - **API (M2):** oRPC contract in `shared/contracts/` (one policy per procedure), router `server/orpc/router.ts` at
   `/rpc`. Policy runs before input validation; no policy = 403, unknown = 500. Policies `anyone`, `signedIn`,
@@ -31,7 +31,7 @@ Updated 2026-12-28. [Archive through M11](history.md).
 - **Points (M7):** `pointAwardSteps` returns batch steps for `lesson_done` 5, `quiz_first_pass` 20, `course_done`
   100, streak day 5 and badges; totals follow the ledger row (0024); nothing for unverified learners or authors.
   Rebuild: `scripts/rebuild-point-totals.sql` (change with any award rule).
-- **Player and progress (M8):** lesson pages (0083), `/my-learning`. Heartbeat credit (0025);
+- **Player and progress (M8):** lesson pages (0083, 0089), `/my-learning`. Heartbeat credit (0025);
   visitors' watched videos carry over on sign-up (no points). Files through the Worker (0026).
 - **Lesson quizzes (M9):** grading beside the answer key (0027); all or nothing per question, 70% pass, first pass
   pays 20.
@@ -49,7 +49,7 @@ Updated 2026-12-28. [Archive through M11](history.md).
   setup list and restore runbook. Nonce CSP on ad pages while `NUXT_PUBLIC_ADSENSE_CLIENT` is set, `noindex` unless
   `NUXT_SEARCH_INDEXING=true`, `/ads.txt`, backup Worker (`server/backup/`), `deploy-production.yml`. `/privacy`,
   `/terms`, one `AdUnit` per page. e2e never resolves Google's ad hosts.
-- **Route guards:** 0060. **Header:** 0043, 0045, 0084.
+- **Route guards:** 0060. **Header:** 0043, 0045, 0084. **Admin layout:** 0088.
 - **Many authors (M27, PR #59):** [0067](decisions/0067-many-authors-and-platform-admin.md). One owner per course, an
   admin (`pnpm admin:grant`), `{server,app}/features/authors/`, `app/features/admin/`. Pages `/become-an-author`,
   `/author/profile`, `/admin/authors`. Spec: `many-authors.spec`.

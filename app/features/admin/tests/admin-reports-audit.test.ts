@@ -1,9 +1,12 @@
+import { parseDate } from "@internationalized/date";
 import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { ORPCError } from "@orpc/client";
 import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AdminAuditEvent, AdminCourseReportGroup } from "#shared/contracts/admin";
+import { setSignedIn } from "~/features/auth";
 import AdminAuditPage from "~/features/admin/components/AdminAuditPage.vue";
+import { dayRangePresets } from "~/features/admin/utils/day-range";
 import CourseReports from "~/features/admin/components/CourseReports.vue";
 
 // M28 (decision 0078): the reported courses and the audit log.
@@ -42,6 +45,8 @@ const listOf = (courses: AdminCourseReportGroup[]) => ({ courses, page: 1, pageC
 
 beforeEach(() => {
   vi.resetAllMocks();
+  // These pages need an account (the signed-in middleware).
+  setSignedIn(true);
   document.body.innerHTML = "";
   rpc.admin.courseReport.list.mockResolvedValue(listOf([reported]));
 });
@@ -194,6 +199,63 @@ describe("AdminAuditPage", () => {
     expect(rpc.admin.audit.list).toHaveBeenCalledWith({ page: 2, action: "certificate.fixName", targetType: "course", from: "2026-12-01", to: undefined, actorId: "user-9", targetId: "abc" });
     expect(wrapper.find("[data-testid=audit-actor-filter]").exists()).toBe(true);
     expect(wrapper.get("[data-testid=audit-empty]").text()).toBe("Nothing matches.");
+  });
+
+  it("finds an action by typing in the list", async () => {
+    rpc.admin.audit.list.mockResolvedValue(auditOf([]));
+    const wrapper = await open();
+    await wrapper.get("[aria-label='Filter by action']").trigger("click");
+    await flushPromises();
+    const search = document.querySelector<HTMLInputElement>("input[placeholder='Search actions']")!;
+    search.value = "pdf";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    await vi.waitFor(() => expect([...document.querySelectorAll("[role=option]")].map((option) => option.textContent?.trim())).toEqual(["Removed a lesson PDF", "Uploaded a lesson PDF"]));
+  });
+
+  it("picks a range of days in one field, and clears it", async () => {
+    rpc.admin.audit.list.mockResolvedValue(auditOf([]));
+    const wrapper = await open("?from=2026-11-20&to=2026-11-21&page=2");
+    const field = wrapper.get("[data-testid=date-range]");
+    expect(field.text()).toBe("20 Nov – 21 Nov 2026");
+
+    const pick = (day: string) => {
+      const cell = document.querySelector<HTMLElement>(`[data-testid=date-range-calendar] [data-value="${day}"]:not([data-outside-view])`);
+      // A real click focuses the day first, which the calendar counts on.
+      cell!.focus();
+      cell!.click();
+      return flushPromises();
+    };
+    await field.trigger("click");
+    await flushPromises();
+    await pick("2026-11-03");
+    // Half a range asks nothing.
+    expect(rpc.admin.audit.list).toHaveBeenCalledTimes(1);
+    await pick("2026-11-09");
+    await vi.waitFor(() => expect(rpc.admin.audit.list).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, from: "2026-11-03", to: "2026-11-09" })));
+    expect(rpc.admin.audit.list).toHaveBeenCalledTimes(2);
+    expect(field.text()).toBe("3 Nov – 9 Nov 2026");
+
+    await field.trigger("click");
+    await flushPromises();
+    [...document.querySelectorAll<HTMLElement>("[data-testid=date-range-preset]")].find((button) => button.textContent?.trim() === "Any date")!.click();
+    await vi.waitFor(() => expect(rpc.admin.audit.list).toHaveBeenLastCalledWith(expect.objectContaining({ from: undefined, to: undefined })));
+    expect(field.text()).toBe("Any date");
+  });
+
+  it("offers quick choices up to today, one of them at the start of a year", () => {
+    expect(dayRangePresets(parseDate("2027-01-03"))).toEqual([
+      { label: "Any date" },
+      { label: "Today", from: "2027-01-03", to: "2027-01-03" },
+      { label: "Yesterday", from: "2027-01-02", to: "2027-01-02" },
+      { label: "Last 7 days", from: "2026-12-28", to: "2027-01-03" },
+      { label: "Last 30 days", from: "2026-12-05", to: "2027-01-03" },
+      { label: "This month", from: "2027-01-01", to: "2027-01-03" },
+    ]);
+  });
+
+  it.each([["?from=2026-11-20", "From 20 Nov 2026"], ["?to=2026-11-20", "Until 20 Nov 2026"], ["?from=2025-12-30&to=2026-01-02", "30 Dec 2025 – 2 Jan 2026"], ["?from=2026-11-20&to=2026-11-20", "20 Nov 2026"]])("names the days of %s", async (query, text) => {
+    rpc.admin.audit.list.mockResolvedValue(auditOf([]));
+    expect((await open(query)).get("[data-testid=date-range]").text()).toBe(text);
   });
 
   it("asks nothing when the first day is after the last", async () => {

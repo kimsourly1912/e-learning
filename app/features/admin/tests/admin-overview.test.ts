@@ -10,7 +10,7 @@ import { useAdminOverview } from "~/features/admin";
 import { setSignedIn } from "~/features/auth";
 import AdminOverviewPage from "~/features/admin/components/AdminOverviewPage.vue";
 
-// The counts the admin menu, the row of tabs and the Overview share (decision 0084).
+// The counts the admin menu, its small-screen button and the Overview share (decisions 0084, 0088).
 
 const rpc = vi.hoisted(() => ({ admin: { stats: { overview: vi.fn() } } }));
 vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));
@@ -85,12 +85,16 @@ describe("AdminOverviewPage", () => {
   });
 });
 
-describe.each([
-  ["the menu", AdminMenu, "admin-menu-"],
-  ["the row of tabs", AdminSubBar, "admin-tab-"],
-])("the counts in %s", (_name, component, prefix) => {
-  const mount = () => mountSuspended(component, { route: "/admin" });
-  const link = (wrapper: Awaited<ReturnType<typeof mount>>, id: string) => wrapper.get(`[data-testid=${prefix}${id}]`);
+describe("the counts in the menu", () => {
+  const mount = () => mountSuspended(AdminMenu, { route: "/admin" });
+  const link = (wrapper: Awaited<ReturnType<typeof mount>>, id: string) => wrapper.get(`[data-testid=admin-menu-${id}]`);
+
+  it("are added up on the small-screen button, and said aloud", async () => {
+    await useAdminOverview().load();
+    const button = (await mountSuspended(AdminSubBar, { route: "/admin" })).get("[data-testid=admin-pages]");
+    expect(button.text()).toBe("Overview 6 waiting");
+    expect(button.attributes("aria-label")).toBe("Admin pages, now on Overview, 6 waiting");
+  });
 
   it("shows waiting requests on Authors and both kinds of report on Reports, and says so aloud", async () => {
     await useAdminOverview().load();

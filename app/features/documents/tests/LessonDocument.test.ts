@@ -378,6 +378,32 @@ describe("LessonDocument: diagrams", () => {
     expect(wrapper.get("[data-testid=mermaid] > pre").text()).toBe("graph TD\n  C");
   });
 
+  it("opens the drawing in a dialog from the button and from a click on it, and leaves a failed one closed", async () => {
+    const drawing = '<svg viewBox="0 0 400 200"><text>Boxes</text></svg>';
+    mermaid.run.mockImplementationOnce(({ nodes }: { nodes: HTMLElement[] }) => {
+      if (nodes[0]) nodes[0].innerHTML = drawing;
+      return Promise.resolve();
+    });
+    const wrapper = await render({ document: tree(codeBlock({ code: "graph TD\n  A", language: "mermaid" })) });
+    await vi.waitFor(() => expect(wrapper.find("[data-testid=mermaid-zoom]").exists()).toBe(true));
+    const shown = () => document.querySelector("[role=dialog] [data-testid=mermaid-full] svg");
+    for (const opener of ["[data-testid=mermaid-zoom]", "[data-testid=mermaid] > pre"]) {
+      expect(shown()).toBeNull();
+      await wrapper.get(opener).trigger("click");
+      await vi.waitFor(() => expect(shown()?.getAttribute("width")).toBe("400"));
+      document.querySelector<HTMLElement>("[role=dialog] [aria-label=Close]")!.click();
+      await vi.waitFor(() => expect(shown()).toBeNull());
+    }
+
+    mermaid.run.mockRejectedValueOnce(new Error("Parse error"));
+    const failed = await render({ document: tree(codeBlock({ code: "not a diagram", language: "mermaid" })) });
+    await vi.waitFor(() => expect(mermaid.run).toHaveBeenCalledTimes(2));
+    await flushPromises();
+    expect(failed.find("[data-testid=mermaid-zoom]").exists()).toBe(false);
+    await failed.get("[data-testid=mermaid] > pre").trigger("click");
+    expect(document.querySelector("[role=dialog]")).toBeNull();
+  });
+
   it("never loads Mermaid for a page without a diagram", async () => {
     await render({ document: tree(["p", {}, "No diagram"], codeBlock({ code: "x", language: "ts" })) });
     expect(mermaid.run).not.toHaveBeenCalled();

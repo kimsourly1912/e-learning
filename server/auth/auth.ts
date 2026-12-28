@@ -105,7 +105,7 @@ const PASSWORD_PATHS = ["/sign-in/email", "/request-password-reset"];
 /**
  * Admins sign in with Google only (M28, decision 0068). For an admin's address these endpoints get an address no account
  * has, so they do, answer and take as long as for an unknown one: a wrong password's error, the "sent" answer with no
- * email. Nobody can tell from here which address is an admin's. No setting turns this off.
+ * email. Nobody can tell from here which address is an admin's. Only the dev server leaves this out (allowAdminPassword).
  */
 function adminsUseGoogleOnly(db: Db) {
   return createAuthMiddleware(async (ctx) => {
@@ -135,12 +135,14 @@ export interface CreateAuthOptions {
   turnstileVerifyUrl?: string;
   /** True only under `nuxt dev` (plain http cookies on localhost). */
   dev: boolean;
+  /** Lets an admin use a password. Only instance.ts sets it, to import.meta.dev, which is false in every build (decision 0087). */
+  allowAdminPassword?: boolean;
   /** Puts an email in the outbox. Never sends inline and never logs the payload (it holds a one-time link). */
   queueEmail: (payload: EmailPayload) => Promise<void>;
 }
 
 export function createAuth(options: CreateAuthOptions) {
-  const { db, secret, baseURL, google, turnstileSecretKey, turnstileVerifyUrl, dev, queueEmail } = options;
+  const { db, secret, baseURL, google, turnstileSecretKey, turnstileVerifyUrl, dev, allowAdminPassword = false, queueEmail } = options;
 
   async function sendVerificationEmail(data: { user: { email: string }; url: string }) {
     await queueEmail(verifyEmailMessage({ to: data.user.email, url: data.url }));
@@ -229,7 +231,7 @@ export function createAuth(options: CreateAuthOptions) {
         absoluteExpiresAt: { type: "date", required: true, input: false },
       },
     },
-    hooks: { before: adminsUseGoogleOnly(db) },
+    hooks: allowAdminPassword ? {} : { before: adminsUseGoogleOnly(db) },
     databaseHooks: {
       session: { create: { before: beforeSession } },
       user: { create: { after: makeProfile } },

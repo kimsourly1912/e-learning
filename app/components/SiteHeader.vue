@@ -12,8 +12,8 @@ import { accountLinksOf, requestMeSummary, resetMeSummary, useMeSummary } from "
 const props = defineProps<{
   /** "author" and "admin": those pages, which show their own link at once and have no learner item. */
   area?: "learner" | "author" | "admin";
-  /** Lesson pages: the header scrolls away below lg, where their own lesson bar sticks to the top instead. */
-  stickyFromLg?: boolean;
+  /** Lesson pages: the header scrolls away with the page, and their own lesson bar sticks to the top instead. */
+  scrollsAway?: boolean;
 }>();
 
 const route = useRoute();
@@ -110,7 +110,7 @@ const menuItems = computed(() => {
 <template>
   <header
     class="border-b border-default bg-default"
-    :class="props.stickyFromLg ? 'z-40 lg:sticky lg:top-0' : 'sticky top-0 z-40'"
+    :class="props.scrollsAway ? '' : 'sticky top-0 z-40'"
   >
     <UContainer class="flex h-14 items-center justify-between gap-2 lg:gap-4">
       <div class="flex min-w-0 items-center gap-1">

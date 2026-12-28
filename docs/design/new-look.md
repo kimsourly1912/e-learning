@@ -51,17 +51,17 @@ Notes from part 2:
   `completedLessonIds` in `me.summary`; its link is named "Open: <title>. Done". The ad (`AdUnit`) is a white bordered box on the three ad pages.
 Notes from part 3:
 
-- Lesson pages (the public lesson page and the player, `LessonFrame.vue`) read like a docs page, inside the 75rem
-  container: from `xl` the outline (15rem), the text and "On this page" (12.5rem), 44px apart; from `lg` the outline
-  and the text, 48px apart, with "On this page" a button at the right of the course title line; below `lg` one centred
-  column. The text column is at most 40rem; a video takes the text and "On this page" columns, up to 54rem. Lesson
-  text is 16px and sits on the page, not in a card; the video box has a 1px border; question cards stay.
-  - Outline: no card, no fill. "Lessons", the progress line and orange bar, then rows with a 2px left line. Only the
-    current lesson has the orange line, the grey background and `font-medium`; hover only makes text stronger. Sticky
-    under the header with its own scroll, the current lesson in view. It can be hidden, and stays hidden until a full
-    page load.
-  - Below `lg`: a 48px lesson bar sticks to the top ("Lessons 2 of 6", which opens the outline from the left, and "On
-    this page"); the site header scrolls away on these pages.
+- Lesson pages (the public lesson page and the player, `LessonFrame.vue`) put reading first (decision 0089), inside the
+  75rem container: the text in the middle, at most 42rem, and from `xl` "On this page" (12.5rem) on its right, with an
+  equal empty column on the left so the text stays centred. A video is centred, up to 54rem. Lesson text is 16px and
+  sits on the page, not in a card; the video box has a 1px border; question cards stay.
+  - Lesson bar: 48px, sticks to the top at every width; the site header scrolls away on these pages. "Lessons 2 of 6"
+    on the left, the lesson's title in the middle from `md`, previous and next arrows on the right from `sm`, and
+    "On this page" as a button below `xl`.
+  - Outline: in a dialog from the left that "Lessons" opens. The progress line and orange bar, then rows with a 2px
+    left line, 44px high. Only the current lesson has the orange line, the grey background and `font-medium`; hover
+    only makes text stronger. The current lesson is in view when it opens.
+  - An author's preview note is one thin line above the lesson.
   - "On this page": the h2 and h3, from two headings up, the one being read marked.
   - Previous and Next: two bordered links with the title, type and length; on a phone stacked, Next first.
 - Quiz and exam: one white bordered card per question; choices use the `card` variant of `URadioGroup` and
@@ -237,7 +237,7 @@ pass. Items marked [NEW] are behaviour the app doesn't have: skip them or flag t
   active; no "Author" label since Dec 15, 2026; the tabs scroll sideways on a narrow screen). Keep the back links.
 - Admin pages: from `lg` (1024px) a menu on the left, inside the header's container, sticky under the header, in two
   groups with a line between them;
-  below `lg` the same pages as a row of tabs (decision 0084).
+  below `lg` a button that opens the same menu (decisions 0084, 0088).
   Authors and Reports carry a count of what waits.
 - No footer (removed Dec 15, 2026): Nothing links the legal pages. `SiteFooter` shows only the ad consent button.
 - Main: padding 24px top, 64px bottom; 16px between cards, 24px between columns.
@@ -254,7 +254,7 @@ pass. Items marked [NEW] are behaviour the app doesn't have: skip them or flag t
   lesson has a tick in place of the icon). Aside: a card with
   lesson count, exam rule, start/continue button and the progress panel. Below `lg` one column: title and summary,
   that card, cover, description, outline, then the rest of the aside.
-- **Lesson player and reading page:** outline 15rem, text at most 40rem, "On this page" 12.5rem from `xl` (notes
+- **Lesson player and reading page:** lesson bar, text at most 42rem, "On this page" 12.5rem from `xl` (notes
   from part 3), "Mark as complete", previous/next. No ads in the player.
 - **Quiz:** one card per question, radio or checkbox rows with 1px border, UProgress for position, result list with
   right/wrong + explanation.

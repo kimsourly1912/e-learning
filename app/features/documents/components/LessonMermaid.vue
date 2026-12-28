@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DiagramViewer from "./DiagramViewer.vue";
 import { AUTHOR_VIEW } from "~/features/documents/utils/embeds";
 import { loadMermaid } from "~/features/documents/utils/load-mermaid";
 
@@ -10,7 +11,7 @@ import { loadMermaid } from "~/features/documents/utils/load-mermaid";
 
 const props = defineProps<{
   source: string;
-  /** A phone gets a button that opens the drawing at its full size (the lesson page; the editor leaves it off). */
+  /** A click, or the Open button, shows the drawing in a big dialog (the lesson page; the editor leaves it off). */
   zoomable?: boolean;
 }>();
 
@@ -65,17 +66,15 @@ function draw() {
   return queue;
 }
 
-/** Puts a copy of Mermaid's own sanitized SVG in the dialog, as wide as the diagram was drawn (its viewBox). */
-function showFullSize(element: unknown) {
-  const drawing = target.value?.querySelector("svg");
-  if (!(element instanceof HTMLElement) || !drawing) return;
-  const copy = drawing.cloneNode(true) as SVGSVGElement;
-  const width = Number(drawing.getAttribute("viewBox")?.split(/[\s,]+/)[2]);
-  if (width > 0) {
-    copy.setAttribute("width", String(width));
-    copy.style.maxWidth = "none";
-  }
-  element.replaceChildren(copy);
+const canOpen = computed(() => props.zoomable && settled.value && !failed.value);
+
+function currentDrawing() {
+  return target.value?.querySelector("svg");
+}
+
+/** A click on the drawing opens it; the end of a drag that selected some of its text doesn't. */
+function onDrawingClick() {
+  if (canOpen.value && getSelection()?.isCollapsed !== false) zoomOpen.value = true;
 }
 
 onMounted(draw);
@@ -87,11 +86,40 @@ watch([() => props.source, () => colorMode.value], draw);
     class="relative my-5"
     data-testid="mermaid"
   >
+    <!-- There from the start, so the button doesn't move the text when it appears. -->
+    <div
+      v-if="zoomable"
+      class="flex min-h-9 items-center justify-between gap-2 border border-b-0 border-default bg-default ps-4 pe-2"
+    >
+      <p
+        class="text-xs text-muted"
+        aria-hidden="true"
+      >
+        Diagram
+      </p>
+      <UButton
+        v-if="canOpen"
+        color="neutral"
+        variant="ghost"
+        size="xs"
+        icon="i-lucide-maximize"
+        label="Open"
+        aria-label="Open the diagram"
+        aria-haspopup="dialog"
+        data-testid="mermaid-zoom"
+        @click="zoomOpen = true"
+      />
+    </div>
+    <!-- Hidden from screen readers and not a button: the Open button does the same for the keyboard. -->
     <pre
       ref="target"
       class="overflow-x-auto border border-default p-4 text-sm"
-      :class="authorView && !settled ? 'h-60 animate-pulse overflow-y-hidden bg-elevated text-transparent motion-reduce:animate-none' : 'bg-default'"
+      :class="[
+        authorView && !settled ? 'h-60 animate-pulse overflow-y-hidden bg-elevated text-transparent motion-reduce:animate-none' : 'bg-default',
+        canOpen ? 'cursor-zoom-in' : '',
+      ]"
       aria-hidden="true"
+      @click="onDrawingClick"
     >{{ firstText }}</pre>
     <!-- Where the next drawing is made: laid out at full width, which Mermaid measures, but unseen and with no height. -->
     <div
@@ -105,31 +133,12 @@ watch([() => props.source, () => colorMode.value], draw);
     >
       Diagram: {{ source }}
     </figcaption>
-    <UModal
-      v-if="zoomable && settled && !failed"
+    <DiagramViewer
+      v-if="canOpen"
       v-model:open="zoomOpen"
-      title="Diagram"
-    >
-      <UButton
-        color="neutral"
-        variant="outline"
-        size="sm"
-        icon="i-lucide-maximize-2"
-        label="Open the diagram full size"
-        class="mt-2 sm:hidden"
-        data-testid="mermaid-zoom"
-      />
-      <template #body>
-        <div
-          :ref="showFullSize"
-          class="overflow-auto"
-          role="img"
-          tabindex="0"
-          :aria-label="`Diagram: ${source}`"
-          data-testid="mermaid-full"
-        />
-      </template>
-    </UModal>
+      :source="source"
+      :drawing="currentDrawing"
+    />
     <p
       v-if="failed && authorView"
       class="mt-1 text-xs text-error"

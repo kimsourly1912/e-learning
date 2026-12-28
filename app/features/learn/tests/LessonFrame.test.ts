@@ -1,7 +1,6 @@
 import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { flushPromises } from "@vue/test-utils";
-import { beforeEach, describe, expect, it } from "vitest";
-import { useLessonListHidden } from "~/features/learn/composables/useLessonListHidden";
+import { describe, expect, it, vi } from "vitest";
 import LessonFrame from "~/features/learn/components/LessonFrame.vue";
 
 const COURSE_ID = "0190a1b2-0000-7000-8000-00000000000c";
@@ -33,19 +32,28 @@ function frame(options: FrameOptions = {}) {
 }
 
 describe("LessonFrame", () => {
-  beforeEach(() => {
-    useLessonListHidden().value = false;
+  it("keeps the list of lessons in a dialog that the bar opens, and closes it on a choice", async () => {
+    const wrapper = await frame();
+    const row = () => document.querySelector<HTMLElement>("[role=dialog] [data-testid=outline-lesson-l1]");
+    expect(document.querySelector("[data-testid=lesson-outline]")).toBeNull();
+    expect(wrapper.get("[data-testid=open-lessons]").text()).toContain("1 of 1");
+    await wrapper.get("[data-testid=open-lessons]").trigger("click");
+    await flushPromises();
+    expect(row()).not.toBeNull();
+    row()!.click();
+    await vi.waitFor(() => expect(row()).toBeNull());
+    wrapper.unmount();
   });
 
-  it("keeps the list hidden on the next lesson", async () => {
-    const first = await frame();
-    await first.get("[data-testid=hide-lessons]").trigger("click");
-    await flushPromises();
-    first.unmount();
-    const second = await frame({ type: "video" });
-    expect(second.find("[data-testid=lesson-outline]").exists()).toBe(false);
-    expect(second.find("[data-testid=show-lessons]").exists()).toBe(true);
-    second.unmount();
+  it("moves between lessons from the bar, and disables an arrow with nowhere to go", async () => {
+    const wrapper = await frame();
+    const back = wrapper.get("[data-testid=bar-previous]");
+    expect(back.attributes("href")).toBeUndefined();
+    expect(back.attributes("disabled")).toBeDefined();
+    const next = wrapper.get("[data-testid=bar-next]");
+    expect(next.attributes("href")).toBe(`/learn/${COURSE_ID}/exam`);
+    expect(next.attributes("aria-label")).toBe("Next: Final exam");
+    wrapper.unmount();
   });
 
   it("has On this page from two headings on a reading", async () => {
@@ -61,19 +69,6 @@ describe("LessonFrame", () => {
       expect(wrapper.find("[data-testid=on-this-page-button]").exists()).toBe(false);
       wrapper.unmount();
     }
-  });
-
-  it("hides the lesson list and shows it again, moving the focus along", async () => {
-    const wrapper = await frame();
-    await wrapper.get("[data-testid=hide-lessons]").trigger("click");
-    await flushPromises();
-    expect(wrapper.find("[data-testid=lesson-outline]").exists()).toBe(false);
-    expect(document.activeElement).toBe(wrapper.get("[data-testid=show-lessons]").element);
-    await wrapper.get("[data-testid=show-lessons]").trigger("click");
-    await flushPromises();
-    expect(wrapper.find("[data-testid=lesson-outline]").exists()).toBe(true);
-    expect(document.activeElement).toBe(wrapper.get("[data-testid=hide-lessons]").element);
-    wrapper.unmount();
   });
 
   it("sends a signed-in user from the last lesson to the exam, or to the certificate with the exam off", async () => {

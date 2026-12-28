@@ -6,8 +6,9 @@ useSeoMeta({ title: "Account · Admin · E-learning", robots: "noindex" });
 </script>
 
 <template>
-  <div class="max-w-2xl">
+  <div>
     <AuthorPageHeader
+      compact
       title="Account"
       :back="{ to: '/admin/users', label: 'Accounts' }"
     />

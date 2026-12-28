@@ -45,8 +45,7 @@ const TEXTS = {
   },
 };
 const texts = TEXTS[props.kind];
-// The authors share their row with the form to make one, so their cells are tighter.
-const cell = props.kind === "authors" ? "px-3 py-3" : "px-4 py-3";
+const cell = "px-3 py-2.5";
 
 const page = computed(() => queryPage(route.query.page));
 const search = computed(() => queryText(route.query.q).slice(0, ADMIN_SEARCH_MAX).trim());
@@ -192,7 +191,7 @@ const open = (userId: string) => navigateTo(`/admin/users/${userId}`);
             <th
               scope="row"
               class="font-medium"
-              :class="[cell, kind === 'accounts' ? 'whitespace-nowrap' : 'break-words']"
+              :class="[cell, kind === 'accounts' ? 'whitespace-nowrap' : 'min-w-40 break-words']"
             >
               <NuxtLink
                 :to="`/admin/users/${user.id}`"

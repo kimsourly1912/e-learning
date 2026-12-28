@@ -86,186 +86,192 @@ onMounted(load);
       >
         <SkeletonPanel :fields="3" />
       </LoadingSkeleton>
-      <template v-if="user">
-        <section class="border border-default bg-default p-5">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 class="text-base font-semibold break-all">
-              {{ user.email }}
-            </h2>
-            <span
-              class="flex flex-wrap gap-1"
-              data-testid="user-badges"
-            >
-              <UBadge
-                v-for="badge in userBadges(user)"
-                :key="badge.label"
-                :color="badge.color"
-                :label="badge.label"
-                variant="subtle"
-              />
-            </span>
-          </div>
-          <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-2">
-            <div
-              v-for="fact in facts"
-              :key="fact.label"
-            >
-              <dt class="text-2xs font-medium uppercase tracking-label text-muted">
-                {{ fact.label }}
-              </dt>
-              <dd class="mt-1 break-words tabular-nums">
-                {{ fact.value }}
-              </dd>
-            </div>
-          </dl>
-          <div
-            v-if="user.suspendedReason"
-            class="mt-4 text-sm"
-            data-testid="suspended-reason"
-          >
-            <p class="text-2xs font-medium uppercase tracking-label text-muted">
-              Suspended {{ user.suspendedAt === null ? "" : formatDay(user.suspendedAt) }}
-            </p>
-            <p class="mt-1 whitespace-pre-line break-words">
-              {{ user.suspendedReason }}
-            </p>
-          </div>
-          <div
-            v-if="user.authorRevokedReason"
-            class="mt-4 text-sm"
-            data-testid="revoked-reason"
-          >
-            <p class="text-2xs font-medium uppercase tracking-label text-muted">
-              Why the author access was revoked
-            </p>
-            <p class="mt-1 whitespace-pre-line break-words">
-              {{ user.authorRevokedReason }}
-            </p>
-          </div>
-        </section>
-
-        <AccountCourses
-          v-if="user.courseCount > 0"
-          :user-id="user.id"
-        />
-
-        <NuxtLink
-          :to="{ path: '/admin/audit', query: { actorId: user.id } }"
-          class="block text-sm font-medium underline"
-          data-testid="their-activity"
-        >Their activity</NuxtLink>
-
-        <p
-          v-if="user.isAdmin"
-          class="text-sm text-muted"
-          data-testid="admin-account"
-        >
-          This is an admin account. Admin accounts can't be suspended or revoked, your own included.
-        </p>
-        <div
-          v-else
-          class="flex flex-wrap gap-2"
-        >
-          <UButton
-            v-for="action in userActions(user)"
-            :key="action"
-            :color="USER_ACTIONS[action].danger ? 'error' : 'neutral'"
-            variant="outline"
-            :label="USER_ACTIONS[action].label"
-            :data-testid="`action-${action}`"
-            @click="pending = action"
-          />
-        </div>
-
-        <section
-          class="border border-default bg-default p-5"
-          aria-labelledby="applications-heading"
-        >
-          <h2
-            id="applications-heading"
-            class="text-base font-semibold"
-          >
-            Author requests
-          </h2>
-          <p
-            v-if="user.applications.length === 0"
-            class="mt-1 text-sm text-muted"
-          >
-            None.
-          </p>
-          <ul
-            v-else
-            class="mt-2 divide-y divide-default"
-          >
-            <li
-              v-for="application in user.applications"
-              :key="application.id"
-              class="py-3 text-sm"
-            >
-              <div class="flex flex-wrap items-center gap-2">
-                <NuxtLink
-                  :to="`/admin/applications/${application.id}`"
-                  class="font-medium hover:underline"
-                >
-                  {{ application.publicName }}
-                </NuxtLink>
+      <div
+        v-if="user"
+        class="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]"
+      >
+        <div class="min-w-0 space-y-4">
+          <section class="border border-default bg-default p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 class="text-base font-semibold break-all">
+                {{ user.email }}
+              </h2>
+              <span
+                class="flex flex-wrap gap-1"
+                data-testid="user-badges"
+              >
                 <UBadge
-                  :color="APPLICATION_BADGES[application.status].color"
-                  :label="APPLICATION_BADGES[application.status].label"
+                  v-for="badge in userBadges(user)"
+                  :key="badge.label"
+                  :color="badge.color"
+                  :label="badge.label"
                   variant="subtle"
                 />
-                <span class="text-xs text-muted tabular-nums">Sent {{ formatDay(application.createdAt) }}</span>
-              </div>
-              <p
-                v-if="application.decisionReason"
-                class="mt-1 whitespace-pre-line break-words text-muted"
+              </span>
+            </div>
+            <dl class="mt-4 grid grid-cols-2 gap-3 text-sm">
+              <div
+                v-for="fact in facts"
+                :key="fact.label"
               >
-                {{ application.decisionReason }}
+                <dt class="text-2xs font-medium uppercase tracking-label text-muted">
+                  {{ fact.label }}
+                </dt>
+                <dd class="mt-1 break-words tabular-nums">
+                  {{ fact.value }}
+                </dd>
+              </div>
+            </dl>
+            <div
+              v-if="user.suspendedReason"
+              class="mt-4 text-sm"
+              data-testid="suspended-reason"
+            >
+              <p class="text-2xs font-medium uppercase tracking-label text-muted">
+                Suspended {{ user.suspendedAt === null ? "" : formatDay(user.suspendedAt) }}
               </p>
-            </li>
-          </ul>
-        </section>
+              <p class="mt-1 whitespace-pre-line break-words">
+                {{ user.suspendedReason }}
+              </p>
+            </div>
+            <div
+              v-if="user.authorRevokedReason"
+              class="mt-4 text-sm"
+              data-testid="revoked-reason"
+            >
+              <p class="text-2xs font-medium uppercase tracking-label text-muted">
+                Why the author access was revoked
+              </p>
+              <p class="mt-1 whitespace-pre-line break-words">
+                {{ user.authorRevokedReason }}
+              </p>
+            </div>
+            <div class="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-default pt-4">
+            <p
+              v-if="user.isAdmin"
+              class="text-sm text-muted"
+              data-testid="admin-account"
+            >
+              This is an admin account. Admin accounts can't be suspended or revoked, your own included.
+            </p>
+            <div
+              v-else
+              class="flex flex-wrap gap-2"
+            >
+              <UButton
+                v-for="action in userActions(user)"
+                :key="action"
+                :color="USER_ACTIONS[action].danger ? 'error' : 'neutral'"
+                variant="outline"
+                :label="USER_ACTIONS[action].label"
+                :data-testid="`action-${action}`"
+                @click="pending = action"
+              />
+            </div>
+            <NuxtLink
+              :to="{ path: '/admin/audit', query: { actorId: user.id } }"
+              class="text-sm font-medium underline"
+              data-testid="their-activity"
+            >Their activity</NuxtLink>
+            </div>
+          </section>
 
-        <section
-          class="border border-default bg-default p-5"
-          aria-labelledby="reports-heading"
-        >
-          <h2
-            id="reports-heading"
-            class="text-base font-semibold"
+          <AccountCourses
+            v-if="user.courseCount > 0"
+            :user-id="user.id"
+          />
+        </div>
+        <div class="min-w-0 space-y-4">
+          <section
+            class="border border-default bg-default p-5"
+            aria-labelledby="applications-heading"
           >
-            Open nickname reports
-          </h2>
-          <p
-            v-if="user.openReports.length === 0"
-            class="mt-1 text-sm text-muted"
-          >
-            None.
-          </p>
-          <template v-else>
-            <ul class="mt-2 divide-y divide-default">
+            <h2
+              id="applications-heading"
+              class="text-base font-semibold"
+            >
+              Author requests
+            </h2>
+            <p
+              v-if="user.applications.length === 0"
+              class="mt-1 text-sm text-muted"
+            >
+              None.
+            </p>
+            <ul
+              v-else
+              class="mt-2 divide-y divide-default"
+            >
               <li
-                v-for="report in user.openReports"
-                :key="report.nickname"
+                v-for="application in user.applications"
+                :key="application.id"
                 class="py-3 text-sm"
               >
-                <p class="font-medium break-words">
-                  {{ report.nickname }}
-                </p>
-                <p class="text-xs text-muted tabular-nums">
-                  {{ report.reportCount }} {{ report.reportCount === 1 ? "report" : "reports" }}, first {{ formatDay(report.firstReportedAt) }}, last {{ formatDay(report.lastReportedAt) }}
+                <div class="flex flex-wrap items-center gap-2">
+                  <NuxtLink
+                    :to="`/admin/applications/${application.id}`"
+                    class="font-medium hover:underline"
+                  >
+                    {{ application.publicName }}
+                  </NuxtLink>
+                  <UBadge
+                    :color="APPLICATION_BADGES[application.status].color"
+                    :label="APPLICATION_BADGES[application.status].label"
+                    variant="subtle"
+                  />
+                  <span class="text-xs text-muted tabular-nums">Sent {{ formatDay(application.createdAt) }}</span>
+                </div>
+                <p
+                  v-if="application.decisionReason"
+                  class="mt-1 whitespace-pre-line break-words text-muted"
+                >
+                  {{ application.decisionReason }}
                 </p>
               </li>
             </ul>
-            <NuxtLink
-              to="/admin/reports"
-              class="text-sm font-medium underline"
+          </section>
+
+          <section
+            class="border border-default bg-default p-5"
+            aria-labelledby="reports-heading"
+          >
+            <h2
+              id="reports-heading"
+              class="text-base font-semibold"
             >
-              Review reports
-            </NuxtLink>
-          </template>
-        </section>
-      </template>
+              Open nickname reports
+            </h2>
+            <p
+              v-if="user.openReports.length === 0"
+              class="mt-1 text-sm text-muted"
+            >
+              None.
+            </p>
+            <template v-else>
+              <ul class="mt-2 divide-y divide-default">
+                <li
+                  v-for="report in user.openReports"
+                  :key="report.nickname"
+                  class="py-3 text-sm"
+                >
+                  <p class="font-medium break-words">
+                    {{ report.nickname }}
+                  </p>
+                  <p class="text-xs text-muted tabular-nums">
+                    {{ report.reportCount }} {{ report.reportCount === 1 ? "report" : "reports" }}, first {{ formatDay(report.firstReportedAt) }}, last {{ formatDay(report.lastReportedAt) }}
+                  </p>
+                </li>
+              </ul>
+              <NuxtLink
+                to="/admin/reports"
+                class="text-sm font-medium underline"
+              >
+                Review reports
+              </NuxtLink>
+            </template>
+          </section>
+        </div>
+      </div>
     </template>
 
     <ReasonDialog

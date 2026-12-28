@@ -20,7 +20,7 @@ the admin's work. The owner's account is admin and author, and stays one account
   and says so; unsaved author edits ask first.
 - **The author and admin areas' header has View site** in place of Courses and Leaderboard, and no learner item at
   all.
-- **The admin area has a left menu** from 1024px, inside the header's container, and the row of tabs below it. One list feeds both
+- **The admin area has a left menu** from 1024px, inside the header's container, and a button that opens it below that ([0088](0088-admin-layout.md)). One list feeds both
   (`app/utils/admin-pages.ts`).
 - **The menu, in order:** Overview (`/admin`), Authors (`/admin/authors`), Courses, Reports, Accounts (`/admin/users`),
   then Categories, Certificates, Audit log.

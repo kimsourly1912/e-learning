@@ -169,65 +169,90 @@ onMounted(load);
       >
         <SkeletonPanel :fields="3" />
       </LoadingSkeleton>
-      <template v-if="request">
-        <section class="border border-default bg-default p-5">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 class="text-base font-semibold break-words">
-              {{ request.publicName }}
-            </h2>
-            <UBadge
-              :color="APPLICATION_BADGES[request.status].color"
-              :label="APPLICATION_BADGES[request.status].label"
-              variant="subtle"
-              data-testid="request-status"
+      <div
+        v-if="request"
+        class="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]"
+      >
+        <div class="min-w-0 space-y-4">
+          <section class="border border-default bg-default p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 class="text-base font-semibold break-words">
+                {{ request.publicName }}
+              </h2>
+              <UBadge
+                :color="APPLICATION_BADGES[request.status].color"
+                :label="APPLICATION_BADGES[request.status].label"
+                variant="subtle"
+                data-testid="request-status"
+              />
+            </div>
+            <p class="mt-1 text-xs text-muted">
+              Sent {{ formatDay(request.createdAt) }}<template v-if="request.decidedAt !== null">
+                · decided {{ formatDay(request.decidedAt) }}
+              </template>
+            </p>
+            <dl class="mt-4 space-y-3 text-sm">
+              <div>
+                <dt class="text-2xs font-medium uppercase tracking-label text-muted">
+                  What they'll teach
+                </dt>
+                <dd class="mt-1 whitespace-pre-line break-words">
+                  {{ request.teaches }}
+                </dd>
+              </div>
+              <div>
+                <dt class="text-2xs font-medium uppercase tracking-label text-muted">
+                  Sample link
+                </dt>
+                <dd class="mt-1 break-all">
+                  <a
+                    v-if="link"
+                    :href="link"
+                    target="_blank"
+                    rel="noopener noreferrer nofollow"
+                    class="underline"
+                    data-testid="sample-link"
+                  >{{ link }}</a>
+                  <span v-else>{{ request.sampleUrl ?? "None" }}</span>
+                </dd>
+              </div>
+              <div v-if="request.decisionReason">
+                <dt class="text-2xs font-medium uppercase tracking-label text-muted">
+                  Reason for rejection
+                </dt>
+                <dd class="mt-1 whitespace-pre-line break-words">
+                  {{ request.decisionReason }}
+                </dd>
+              </div>
+            </dl>
+          </section>
+
+          <div
+            v-if="request.status === 'pending'"
+            class="flex gap-2"
+          >
+            <UButton
+              icon="i-lucide-check"
+              label="Approve"
+              :disabled="busy"
+              data-testid="approve"
+              @click="startApproval"
+            />
+            <UButton
+              color="error"
+              variant="outline"
+              label="Reject"
+              :disabled="busy"
+              data-testid="reject"
+              @click="rejecting = true"
             />
           </div>
-          <p class="mt-1 text-xs text-muted">
-            Sent {{ formatDay(request.createdAt) }}<template v-if="request.decidedAt !== null">
-              · decided {{ formatDay(request.decidedAt) }}
-            </template>
-          </p>
-          <dl class="mt-4 space-y-3 text-sm">
-            <div>
-              <dt class="text-2xs font-medium uppercase tracking-label text-muted">
-                What they'll teach
-              </dt>
-              <dd class="mt-1 whitespace-pre-line break-words">
-                {{ request.teaches }}
-              </dd>
-            </div>
-            <div>
-              <dt class="text-2xs font-medium uppercase tracking-label text-muted">
-                Sample link
-              </dt>
-              <dd class="mt-1 break-all">
-                <a
-                  v-if="link"
-                  :href="link"
-                  target="_blank"
-                  rel="noopener noreferrer nofollow"
-                  class="underline"
-                  data-testid="sample-link"
-                >{{ link }}</a>
-                <span v-else>{{ request.sampleUrl ?? "None" }}</span>
-              </dd>
-            </div>
-            <div v-if="request.decisionReason">
-              <dt class="text-2xs font-medium uppercase tracking-label text-muted">
-                Reason for rejection
-              </dt>
-              <dd class="mt-1 whitespace-pre-line break-words">
-                {{ request.decisionReason }}
-              </dd>
-            </div>
-          </dl>
-        </section>
-
+        </div>
         <section class="border border-default bg-default p-5">
           <h2 class="text-base font-semibold">
             The account
           </h2>
-          <dl class="mt-3 grid gap-3 text-sm sm:grid-cols-3">
+          <dl class="mt-3 grid gap-3 text-sm sm:grid-cols-3 lg:grid-cols-1">
             <div>
               <dt class="text-2xs font-medium uppercase tracking-label text-muted">
                 Age
@@ -257,28 +282,7 @@ onMounted(load);
             </div>
           </dl>
         </section>
-
-        <div
-          v-if="request.status === 'pending'"
-          class="flex gap-2"
-        >
-          <UButton
-            icon="i-lucide-check"
-            label="Approve"
-            :disabled="busy"
-            data-testid="approve"
-            @click="startApproval"
-          />
-          <UButton
-            color="error"
-            variant="outline"
-            label="Reject"
-            :disabled="busy"
-            data-testid="reject"
-            @click="rejecting = true"
-          />
-        </div>
-      </template>
+      </div>
     </template>
 
     <UModal

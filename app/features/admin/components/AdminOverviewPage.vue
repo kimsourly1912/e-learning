@@ -46,7 +46,7 @@ const counts = computed(() => {
   />
   <div
     v-else
-    class="space-y-8"
+    class="space-y-6"
   >
     <UAlert
       v-if="failure"
@@ -60,10 +60,13 @@ const counts = computed(() => {
       v-if="!stats && !failure"
       label="Loading the overview"
     >
-      <SkeletonRows :rows="3" />
+      <SkeletonTiles
+        :count="3"
+        class="sm:grid-cols-3"
+      />
       <SkeletonTiles
         :count="4"
-        class="mt-8 grid-cols-2 sm:grid-cols-4"
+        class="mt-6 grid-cols-2 sm:grid-cols-4"
       />
     </LoadingSkeleton>
     <template v-else-if="stats">
@@ -81,7 +84,7 @@ const counts = computed(() => {
         >
           Nothing is waiting for you.
         </p>
-        <ul class="mt-3 divide-y divide-default border border-default bg-default">
+        <ul class="mt-3 grid gap-3 sm:grid-cols-3">
           <li
             v-for="row in waiting"
             :key="row.label"
@@ -89,14 +92,14 @@ const counts = computed(() => {
           >
             <NuxtLink
               :to="row.to"
-              class="flex items-center justify-between gap-3 border-s-3 p-4 text-sm hover:bg-muted"
-              :class="row.value > 0 ? 'border-secondary font-semibold' : 'border-transparent text-muted'"
+              class="flex h-full items-center justify-between gap-3 border border-default bg-default p-4 text-sm hover:border-accented"
+              :class="row.value > 0 ? 'border-s-3 border-s-secondary font-semibold' : 'text-muted'"
             >
               <span>{{ row.label }}</span>
               <span class="flex items-center gap-3">
                 <span
-                  class="tabular-nums"
-                  :class="row.value > 0 ? 'text-2xl text-highlighted' : ''"
+                  class="text-2xl font-semibold tabular-nums"
+                  :class="row.value > 0 ? 'text-highlighted' : ''"
                 >{{ row.value }}</span>
                 <UIcon
                   name="i-lucide-chevron-right"
@@ -114,7 +117,7 @@ const counts = computed(() => {
         >
           The site now
         </h2>
-        <ul class="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
+        <ul class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
           <li
             v-for="count in counts"
             :key="count.label"

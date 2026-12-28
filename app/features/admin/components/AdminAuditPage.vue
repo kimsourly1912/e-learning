@@ -3,6 +3,7 @@ import { AUDIT_TARGET_TYPES } from "#shared/audit";
 import { AUDIT_FILTER_ACTIONS } from "#shared/contracts/admin";
 import type { AdminAuditEvent, AdminAuditListInput, AdminAuditListView } from "#shared/contracts/admin";
 import AdminPager from "./AdminPager.vue";
+import DateRangeFilter from "./DateRangeFilter.vue";
 import { AUDIT_TARGET_LABELS, auditActionLabel, auditTargetLabel } from "~/features/admin/utils/audit-labels";
 import { ADMIN_ONLY, adminErrorMessage } from "~/features/admin/utils/messages";
 import { queryDate, queryPage, queryText } from "~/features/admin/utils/query";
@@ -29,7 +30,7 @@ const targetId = computed(() => queryText(route.query.targetId).trim().slice(0, 
 const filtered = computed(() => [action.value, targetType.value, from.value, to.value, actorId.value, targetId.value].some(Boolean));
 const badRange = computed(() => !!from.value && !!to.value && from.value > to.value);
 
-type FilterName = "action" | "targetType" | "from" | "to" | "actorId" | "targetId";
+type FilterName = "action" | "targetType" | "actorId" | "targetId";
 interface FilterChange {
   name: FilterName;
   value: unknown;
@@ -39,6 +40,11 @@ function setFilter(options: FilterChange) {
   const { name, value } = options;
   const next = value === "all" || !value ? undefined : String(value);
   void router.push({ query: { ...route.query, [name]: next, page: undefined } });
+}
+
+/** Both days in one step, so Back undoes the whole range. */
+function setDates(range: { from?: string; to?: string }) {
+  void router.push({ query: { ...route.query, from: range.from, to: range.to, page: undefined } });
 }
 
 const data = ref<AdminAuditListView | null>(null);
@@ -108,12 +114,14 @@ function targetPage(event: AdminAuditEvent) {
     v-else
     class="min-w-0"
   >
-    <div class="mb-3 flex flex-wrap items-end gap-2">
-      <USelect
+    <div class="mb-3 flex flex-wrap items-center gap-2">
+      <USelectMenu
         :model-value="action ?? 'all'"
         :items="ACTIONS"
+        value-key="value"
+        :search-input="{ placeholder: 'Search actions' }"
         aria-label="Filter by action"
-        class="w-full sm:w-64"
+        class="w-full sm:w-56"
         @update:model-value="(value: unknown) => setFilter({ name: 'action', value })"
       />
       <USelect
@@ -123,24 +131,12 @@ function targetPage(event: AdminAuditEvent) {
         class="w-full sm:w-44"
         @update:model-value="(value: unknown) => setFilter({ name: 'targetType', value })"
       />
-      <label class="flex items-center gap-2 text-sm text-muted">
-        From
-        <UInput
-          type="date"
-          :model-value="from ?? ''"
-          data-testid="audit-from"
-          @change="(event: Event) => setFilter({ name: 'from', value: (event.target as HTMLInputElement).value })"
-        />
-      </label>
-      <label class="flex items-center gap-2 text-sm text-muted">
-        To
-        <UInput
-          type="date"
-          :model-value="to ?? ''"
-          data-testid="audit-to"
-          @change="(event: Event) => setFilter({ name: 'to', value: (event.target as HTMLInputElement).value })"
-        />
-      </label>
+      <DateRangeFilter
+        class="w-full sm:w-auto sm:min-w-64"
+        :from="from"
+        :to="to"
+        @change="setDates"
+      />
       <p
         v-if="data"
         class="ml-auto text-xs text-muted tabular-nums"
@@ -212,7 +208,7 @@ function targetPage(event: AdminAuditEvent) {
               v-for="column in ['Time (Cambodia)', 'Action', 'By', 'Target']"
               :key="column"
               scope="col"
-              class="px-4 py-3 font-medium"
+              class="px-4 py-2.5 font-medium"
             >
               {{ column }}
             </th>
@@ -224,16 +220,16 @@ function targetPage(event: AdminAuditEvent) {
             :key="event.id"
             data-testid="audit-row"
           >
-            <td class="px-4 py-3 whitespace-nowrap tabular-nums">
+            <td class="px-4 py-2.5 whitespace-nowrap tabular-nums">
               {{ formatDayTime(event.createdAt) }}
             </td>
             <th
               scope="row"
-              class="px-4 py-3 font-medium"
+              class="px-4 py-2.5 font-medium"
             >
               {{ auditActionLabel(event.action) }}
             </th>
-            <td class="px-4 py-3">
+            <td class="px-4 py-2.5">
               <template v-if="event.actor.kind === 'account'">
                 <NuxtLink
                   :to="`/admin/users/${event.actor.userId}`"
@@ -252,7 +248,7 @@ function targetPage(event: AdminAuditEvent) {
                 {{ event.actor.kind === "deleted" ? "Deleted account" : "Owner's script" }}
               </template>
             </td>
-            <td class="px-4 py-3">
+            <td class="px-4 py-2.5">
               <p>{{ auditTargetLabel(event.targetType) }}</p>
               <p class="text-xs break-all">
                 <NuxtLink

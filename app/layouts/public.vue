@@ -6,7 +6,7 @@ import { carryOverWatchedVideos } from "~/features/learn";
 // (cached for everyone); once in the browser it asks who is signed in and swaps the account links.
 
 // A page sets this with `layoutProps` in its definePageMeta.
-defineProps<{ stickyHeaderFromLg?: boolean }>();
+defineProps<{ headerScrollsAway?: boolean }>();
 
 const signedIn = useSignedIn();
 
@@ -20,7 +20,7 @@ onMounted(async () => {
 <template>
   <div class="min-h-screen">
     <SkipLink />
-    <SiteHeader :sticky-from-lg="stickyHeaderFromLg" />
+    <SiteHeader :scrolls-away="headerScrollsAway" />
     <main
       id="main-content"
       tabindex="-1"

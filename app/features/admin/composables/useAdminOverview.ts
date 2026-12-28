@@ -1,7 +1,7 @@
 import type { AdminStatsView } from "#shared/contracts/admin";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
-// The site's counts, shared by the admin menu, the row of tabs and the Overview page. The admin layout asks when it
+// The site's counts, shared by the admin menu, its small-screen button and the Overview page. The admin layout asks when it
 // mounts and when the page changes, so a decision shows in the menu on the next page. The server decides who is an
 // admin: anyone else gets no numbers.
 

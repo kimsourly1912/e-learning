@@ -24,15 +24,15 @@ it("makes the accounts, each able to sign in unless suspended, and the courses; 
     expect.objectContaining({ title: "Course of a revoked author", created: true }),
     expect.objectContaining({ title: "Course that was taken down", created: true }),
   ]);
-  expect(first.adminStep).toContain(`pnpm admin:grant --env local --email ${DEV_ADMIN_EMAIL}`);
+  expect(first.adminEmail).toBe(DEV_ADMIN_EMAIL);
 
   const second = await seedDevData({ db, now: NOW });
-  const [firstAuthor] = await db.select().from(user).where(eq(user.email, DEV_ADMIN_EMAIL));
+  const [firstAuthor] = await db.select().from(user).where(eq(user.email, "author@gmail.com"));
   expect(second.courses).toEqual(first.courses.map((item) => ({ ...item, created: false })));
   expect(await db.select().from(courses)).toHaveLength(3);
   expect(await listCourses({ db, actorId: firstAuthor!.id })).toMatchObject([{ id: course!.id, status: "published" }]);
-  expect(await db.select().from(user)).toHaveLength(6);
-  expect(await db.select().from(account)).toHaveLength(6);
+  expect(await db.select().from(user)).toHaveLength(7);
+  expect(await db.select().from(account)).toHaveLength(7);
 
   const profiles = await db.select().from(authorProfiles);
   expect(profiles.map((row) => row.publicNameKey).sort()).toEqual(["devauthor", "revokedauthor", "secondauthor"]);
@@ -44,14 +44,15 @@ it("makes the accounts, each able to sign in unless suspended, and the courses; 
   // Learners find the first course only: the others are a revoked author's and a taken-down one (M28).
   expect((await listCatalog({ db, input: {} })).courses.map((item) => item.id)).toEqual([course!.id]);
 
-  const auth = createAuth({
+  const authOptions = {
     db,
     secret: "test-only-secret-that-is-at-least-32-characters",
     baseURL: "http://localhost:3000",
     turnstileSecretKey: "unused",
     dev: true,
     queueEmail: async () => {},
-  });
+  };
+  const auth = createAuth(authOptions);
   for (const { email, authorStatus, suspended = false } of DEV_ACCOUNTS) {
     const signIn = auth.api.signInEmail({ body: { email, password: DEV_PASSWORD } });
     if (suspended) await expect(signIn).rejects.toMatchObject({ body: { code: ACCOUNT_SUSPENDED } });
@@ -59,4 +60,11 @@ it("makes the accounts, each able to sign in unless suspended, and the courses; 
     const [row] = await db.select().from(user).where(eq(user.email, email));
     expect(row).toMatchObject({ isAdmin: false, authorStatus, authorRevokedReason: authorStatus === "revoked" ? expect.any(String) : null });
   }
+
+  // Once the script has granted the flag, the password works only where allowAdminPassword is on: the dev server (0087).
+  await db.update(user).set({ isAdmin: true }).where(eq(user.email, DEV_ADMIN_EMAIL));
+  const body = { email: DEV_ADMIN_EMAIL, password: DEV_PASSWORD };
+  await expect(auth.api.signInEmail({ body })).rejects.toMatchObject({ body: { code: "INVALID_EMAIL_OR_PASSWORD" } });
+  const devAuth = createAuth({ ...authOptions, allowAdminPassword: true });
+  expect((await devAuth.api.signInEmail({ body })).user).toMatchObject({ email: DEV_ADMIN_EMAIL });
 });
