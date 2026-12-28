@@ -117,6 +117,8 @@ onMounted(load);
       color="warning"
       variant="subtle"
       :title="blocked"
+      :actions="[{ label: 'See why', to: '/become-an-author', external: true, color: 'neutral', variant: 'outline' }]"
+      data-testid="author-area-blocked"
     />
 
     <!-- A list that didn't load is unknown, not empty. -->

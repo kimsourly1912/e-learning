@@ -1,15 +1,13 @@
 import { ADMIN_COURSES_PER_PAGE } from "#shared/contracts/admin";
-import type { AdminCourseActionInput, AdminCourseItem, AdminCourseListInput, AdminCourseListView } from "#shared/contracts/admin";
-import { findUserEmail } from "#server/auth/account-rows";
+import type { AdminCourseActionInput, AdminCourseItem, AdminCourseListInput, AdminCourseListView, AdminCourseRestoreInput } from "#shared/contracts/admin";
 import type { AdminContext } from "#server/auth/admin-context";
 import { auditEventStatement } from "#server/features/audit";
 import { getPublicNames } from "#server/features/authors";
-import { outboxMessageStatement } from "#server/features/outbox";
 import { getLearningStats } from "#server/features/progress";
 import { closeCourseReportsStatement } from "#server/features/reports";
+import type { BatchStep } from "#server/utils/batch";
 import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
-import { courseRestoredMessage, courseTakenDownMessage } from "./admin-courses.emails";
 import {
   countAdminCourseRows,
   findAdminCourseRow,
@@ -57,9 +55,19 @@ export interface AdminCourseActionOptions extends AdminContext {
   input: AdminCourseActionInput;
 }
 
-async function act(options: AdminCourseActionOptions & { action: "admin.course.takeDown" | "admin.course.restore" }): Promise<AdminCourseItem> {
-  const { db, actorId, requestId, siteOrigin, afterCommit, now, input, action } = options;
-  const { id, expectedVersion, reason } = input;
+export interface AdminCourseRestoreOptions extends AdminContext {
+  input: AdminCourseRestoreInput;
+}
+
+interface ActOptions extends AdminCourseRestoreOptions {
+  action: "admin.course.takeDown" | "admin.course.restore";
+  /** The guarded change of the course's row. */
+  change: BatchStep["statement"];
+}
+
+async function act(options: ActOptions): Promise<AdminCourseItem> {
+  const { db, actorId, requestId, now, input, action, change } = options;
+  const { id, expectedVersion } = input;
   const takeDown = action === "admin.course.takeDown";
 
   /** The course when this can be done to it now, or the refusal that says why not. */
@@ -69,18 +77,9 @@ async function act(options: AdminCourseActionOptions & { action: "admin.course.t
     if (takeDown && row.takenDownAt !== null) throw invalidCourseStateError("The course is already taken down");
     if (!takeDown && row.takenDownAt === null) throw invalidCourseStateError("The course isn't taken down");
     if (row.version !== expectedVersion) throw versionConflictError(row.version);
-    return row;
   }
 
-  const course = await requireTarget();
-  // owner_id is a restrict key, so the owner's row is there.
-  const to = await findUserEmail({ db, userId: course.ownerId });
-  if (to === null) throw courseNotFoundError();
-  const message = takeDown ? courseTakenDownMessage : courseRestoredMessage;
-  const email = outboxMessageStatement({ db, message: { kind: "email", payload: message({ to, siteOrigin, course, reason }) }, now });
-  const change = takeDown
-    ? takeDownCourseStatement({ db, id, expectedVersion, reason, takenDownBy: actorId, now })
-    : restoreCourseStatement({ db, id, expectedVersion, now });
+  await requireTarget();
   try {
     await runBatch({
       db,
@@ -92,7 +91,6 @@ async function act(options: AdminCourseActionOptions & { action: "admin.course.t
         ...(takeDown ? [{ statement: closeCourseReportsStatement({ db, courseId: id, status: "actioned", resolvedBy: actorId, now }) }] : []),
         // Never the reason: audit rows hold no typed text.
         { statement: auditEventStatement({ db, actorId, action, targetType: "course", targetId: id, requestId, now }) },
-        { statement: email.statement },
       ],
     });
   } catch (error) {
@@ -100,7 +98,6 @@ async function act(options: AdminCourseActionOptions & { action: "admin.course.t
     await requireTarget();
     throw versionConflictError();
   }
-  afterCommit([email.id]);
   const row = await findAdminCourseRow({ db, id });
   if (!row) throw courseNotFoundError();
   const [item] = await toItems({ db, rows: [row] });
@@ -109,9 +106,11 @@ async function act(options: AdminCourseActionOptions & { action: "admin.course.t
 
 /** Closes a published or unpublished course to everyone but its author, learners in the middle of it included. */
 export async function takeDownCourse(options: AdminCourseActionOptions) {
-  return act({ ...options, action: "admin.course.takeDown" });
+  const { db, actorId, now, input } = options;
+  return act({ ...options, action: "admin.course.takeDown", change: takeDownCourseStatement({ db, ...input, takenDownBy: actorId, now }) });
 }
 
-export async function restoreCourse(options: AdminCourseActionOptions) {
-  return act({ ...options, action: "admin.course.restore" });
+export async function restoreCourse(options: AdminCourseRestoreOptions) {
+  const { db, now, input } = options;
+  return act({ ...options, action: "admin.course.restore", change: restoreCourseStatement({ db, ...input, now }) });
 }

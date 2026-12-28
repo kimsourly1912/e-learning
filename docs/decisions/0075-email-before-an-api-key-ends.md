@@ -1,5 +1,8 @@
 # 0075. One email 7 days before a 30 or 90-day API key ends
 
+**Replaced by [0085](0085-fewer-emails.md) (2026-12-28):** this email and its job are gone; the key list marks a key that ends
+within 7 days. The column stays, unused.
+
 Accepted on 2026-12-22. The owner decided in the public API plan to keep the 90-day limit and to email the author 7 days before a
 key ends, for 30 and 90-day keys only. Adds to [0058](0058-api-keys-for-course-import.md). Sends through the outbox of
 [0014](0014-cloudflare-email-sending.md).

@@ -76,11 +76,6 @@ export function defineAuthorTests(getDb: () => Db) {
   const profileOf = (userId: string) => getDb().select().from(authorProfiles).where(eq(authorProfiles.userId, userId)).get();
   const auditOf = (targetId: string) => getDb().select().from(auditEvents).where(eq(auditEvents.targetId, targetId)).all();
 
-  async function emailsTo(address: string) {
-    const rows = await getDb().select().from(outboxMessages).where(eq(outboxMessages.kind, "email")).all();
-    return rows.map((row) => JSON.parse(row.payloadJson) as { to: string; subject: string; text: string; html: string }).filter((email) => email.to === address);
-  }
-
   async function pendingRequest() {
     const applicant = await account();
     expect((await submit({ actor: applicant.actor })).status).toBe(200);
@@ -100,10 +95,10 @@ export function defineAuthorTests(getDb: () => Db) {
   }
 
   describe("authorApplication.submit", () => {
-    it("saves the request and, in the same batch, an audit row without the typed text and the emails", async () => {
-      const admin = await account({ isAdmin: true });
-      const unverifiedAdmin = await account({ isAdmin: true, emailVerified: false });
+    it("saves the request and, in the same batch, an audit row without the typed text; it emails nobody", async () => {
+      await account({ isAdmin: true });
       const applicant = await account();
+      const queued = await getDb().$count(outboxMessages);
       const result = await submit({ actor: applicant.actor, input: { publicName: "  Dara   Sok " } });
       expect(result.status).toBe(200);
       const [row] = await rowsOf(applicant.userId);
@@ -111,16 +106,12 @@ export function defineAuthorTests(getDb: () => Db) {
       expect(result.body).toEqual({
         applicationsOpen: true, canApply: false, reapplyAt: null,
         application: { id: row!.id, status: "pending", publicName: "Dara Sok", teaches: FORM.teaches, sampleUrl: FORM.sampleUrl, createdAt: row!.createdAt, decidedAt: null, decisionReason: null, version: 1 },
+        revoked: null,
       });
       const [audit] = await auditOf(row!.id);
       expect(audit).toMatchObject({ action: "author.application.submit", actorId: applicant.userId, targetType: "author_application", metadataJson: "{}" });
 
-      expect(await emailsTo(applicant.email)).toMatchObject([{ subject: "We got your request to become an author" }]);
-      const toAdmin = await emailsTo(admin.email);
-      expect(toAdmin).toMatchObject([{ subject: "New author request" }]);
-      // An admin's inbox row outlives the applicant's account, so it holds nothing about them.
-      expect(JSON.stringify(toAdmin)).not.toMatch(new RegExp(`Dara|${applicant.userId}|SQL`));
-      expect(await emailsTo(unverifiedAdmin.email)).toEqual([]);
+      expect(await getDb().$count(outboxMessages)).toBe(queued);
     });
 
     it("is refused unless applications are open, whatever the page shows", async () => {
@@ -134,6 +125,16 @@ export function defineAuthorTests(getDb: () => Db) {
         context: { authorApplicationsOpen: false },
       })).body).toMatchObject({ applicationsOpen: false, canApply: false });
       expect((await call({ path: "authorApplication/mine", actor: applicant.actor })).body).toMatchObject({ applicationsOpen: true, canApply: true, application: null });
+    });
+
+    it("tells a revoked author the admin's reason, and nobody else", async () => {
+      const [revoked, other] = [await account({ authorStatus: "revoked" }), await account()];
+      await getDb().update(user).set({ authorRevokedReason: REASON }).where(eq(user.id, revoked.userId));
+      const mine = async (actor: Actor) => (await call({ path: "authorApplication/mine", actor, context: { authorApplicationsOpen: false } })).body;
+      expect(await mine(revoked.actor)).toMatchObject({ canApply: false, revoked: { reason: REASON } });
+      expect(await mine(other.actor)).toMatchObject({ revoked: null });
+      await getDb().update(user).set({ authorStatus: "active", authorRevokedReason: null }).where(eq(user.id, revoked.userId));
+      expect(await mine(revoked.actor)).toMatchObject({ revoked: null });
     });
 
     it("needs a verified account that was never an author", async () => {
@@ -281,9 +282,10 @@ export function defineAuthorTests(getDb: () => Db) {
       expect(await call({ path: "admin/application/get", actor: admin.actor, input: { id: crypto.randomUUID() } })).toMatchObject({ status: 404, body: { code: "APPLICATION_NOT_FOUND" } });
     });
 
-    it("approve: the status, the profile, the request, the audit row and the email land together", async () => {
+    it("approve: the status, the profile, the request and the audit row land together, and nothing is emailed", async () => {
       const admin = await account({ isAdmin: true });
       const { applicant, id, publicName } = await pendingRequest();
+      const queued = await getDb().$count(outboxMessages);
       const result = await call({
         path: "admin/application/approve",
         actor: admin.actor,
@@ -295,12 +297,13 @@ export function defineAuthorTests(getDb: () => Db) {
       expect(await rowsOf(applicant.userId)).toMatchObject([{ status: "approved", decidedBy: admin.userId, decidedAt: expect.any(Number), decisionReason: null }]);
       const audit = (await auditOf(id)).find((row) => row.action === "admin.application.approve");
       expect(audit).toMatchObject({ actorId: admin.userId, metadataJson: JSON.stringify({ applicantId: applicant.userId }) });
-      expect((await emailsTo(applicant.email)).map((email) => email.subject)).toContain("You are now an author");
+      expect(await getDb().$count(outboxMessages)).toBe(queued);
     });
 
-    it("reject: keeps the reason on the request and in the applicant's email, never in the audit row", async () => {
+    it("reject: keeps the reason on the request, where the applicant reads it, never in the audit row, and emails nobody", async () => {
       const admin = await account({ isAdmin: true });
       const { applicant, id } = await pendingRequest();
+      const queued = await getDb().$count(outboxMessages);
       expect(await call({
         path: "admin/application/reject",
         actor: admin.actor,
@@ -315,9 +318,10 @@ export function defineAuthorTests(getDb: () => Db) {
       expect(await statusOf(applicant.userId)).toBe("none");
       expect(await profileOf(applicant.userId)).toBeUndefined();
       expect(JSON.stringify(await auditOf(id))).not.toContain("sample lesson");
-      const email = (await emailsTo(applicant.email)).find((item) => item.text.includes("sample lesson"))!;
-      expect(email.html).toContain("&#60;b&#62;one");
-      expect(email.html).not.toContain("<b>");
+      expect((await call({ path: "authorApplication/mine", actor: applicant.actor })).body).toMatchObject({
+        canApply: false, reapplyAt: expect.any(Number), application: { status: "rejected", decisionReason: REASON },
+      });
+      expect(await getDb().$count(outboxMessages)).toBe(queued);
     });
 
     it.each(["approve", "reject"])("%s: 409 for a stale version or a closed request, 404 for an unknown one, and nothing changes", async (action) => {
@@ -388,13 +392,14 @@ export function defineAuthorTests(getDb: () => Db) {
       const admin = await account({ isAdmin: true });
       const person = await account();
       const publicName = freeName("Teacher Dara");
+      const queued = await getDb().$count(outboxMessages);
       expect(await grant(admin.actor, person.email.toUpperCase(), publicName)).toMatchObject({ status: 200, body: { publicName, closedApplication: false } });
       expect(await statusOf(person.userId)).toBe("active");
       expect(await profileOf(person.userId)).toMatchObject({ publicName, publicNameKey: publicNameKey(publicName) });
       const [audit] = await auditOf(person.userId);
       expect(audit).toMatchObject({ action: "admin.author.grant", actorId: admin.userId, targetType: "user" });
       expect(JSON.stringify(audit)).not.toMatch(/@|Teacher/);
-      expect(await emailsTo(person.email)).toMatchObject([{ subject: "You are now an author" }]);
+      expect(await getDb().$count(outboxMessages)).toBe(queued);
     });
 
     it("approves the waiting request in the same batch", async () => {
@@ -406,7 +411,7 @@ export function defineAuthorTests(getDb: () => Db) {
       expect(await profileOf(applicant.userId)).toMatchObject({ publicName });
     });
 
-    it("two grants at once: one counts, with one audit row and one email", async () => {
+    it("two grants at once: one counts, with one audit row", async () => {
       const admin = await account({ isAdmin: true });
       const person = await account();
       const results = await Promise.all([grant(admin.actor, person.email, freeName("First Name")), grant(admin.actor, person.email, freeName("Second Name"))]);
@@ -414,7 +419,6 @@ export function defineAuthorTests(getDb: () => Db) {
       const won = results.find((result) => result.status === 200)!.body as { publicName: string };
       expect(await profileOf(person.userId)).toMatchObject({ publicName: won.publicName, version: 1 });
       expect(await auditOf(person.userId)).toHaveLength(1);
-      expect(await emailsTo(person.email)).toHaveLength(1);
     });
 
     it("refuses an unknown, unverified, active or revoked account and a banned name", async () => {

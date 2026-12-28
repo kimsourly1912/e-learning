@@ -41,6 +41,11 @@ export const myApplicationViewSchema = v.object({
   reapplyAt: v.nullable(v.number()),
   /** The caller's newest request, or null. */
   application: v.nullable(myApplicationSchema),
+  /**
+   * Set while the admin has revoked the caller as an author, with the admin's reason (text: show it as text). The reason
+   * is null only for a row changed outside the app.
+   */
+  revoked: v.nullable(v.object({ reason: v.nullable(v.string()) })),
 });
 
 export const applicationWithdrawInputSchema = v.strictObject({ id: idSchema, expectedVersion: versionSchema });

@@ -106,7 +106,7 @@ Applications are open on staging since M28 PR 2: the checks for them are [below]
 1. Before anything else, sign in with Google as the admin on staging: an admin can't use a password (decision 0068). If
    it fails, stop and fix it before this reaches production.
 2. Make a test learner and sign in as it in another browser. In `/admin/users`, suspend it: its next page is signed out
-   and signing in says the account is suspended. Lift it: it signs in again. Both emails arrive with the reason.
+   and signing in says the account is suspended. Lift it: it signs in again. No email arrives.
 3. Make a mock course as an author and complete a lesson as a learner. In `/admin/courses`, take it down: the learner
    gets "not found", the catalog no longer lists it, and the author sees the reason and can't publish. Its row has one
    badge, "taken down", with the date and the reason, and no Open course. Restore it: the learner continues.
@@ -117,12 +117,12 @@ Applications are open on staging since M28 PR 2: the checks for them are [below]
 
 1. As a learner with a verified email: the avatar menu shows Become an author, and `/become-an-author` shows the form. Send a
    request with the name "Angder Team", then with your own author name in capitals and with dots: both are refused. A
-   name of its own is accepted, both emails arrive, and the menu item is gone while it waits. In `/admin/authors`, approve
+   name of its own is accepted, no email arrives, `/admin` counts the request, and the menu item is gone while it waits. In `/admin/authors`, approve
    it (tab Requests).
 2. Signed out there is no avatar menu; as an author, the menu has no Become an author.
 3. In production, once deployed: no menu item, and `/become-an-author` says applications are closed.
-4. As a verified learner, report a mock course from its page. A second report of it is refused, and the admin gets one
-   email. In `/admin/reports`, dismiss it: the learner can report again.
+4. As a verified learner, report a mock course from its page. A second report of it is refused, no email
+   arrives, and `/admin` counts it. In `/admin/reports`, dismiss it: the learner can report again.
 5. Report it once more, take it down from the report, then restore it in `/admin/courses`.
 6. In `/admin/audit`, find the dismiss, the takedown and the restore, with Cambodia times. The course's History link in
    `/admin/courses` shows the same.
@@ -152,27 +152,6 @@ in `ELEARNING_API_KEY`. The commands are in `/docs/api`.
    replace with the listed version: 200 with an `updateId`, and learners still see the published course.
 3. **JSON:** import the example of `/ai.md` ("Write it as one JSON file") with `content-type: application/json`, with two real
    https pictures. The draft shows both.
-
-## Key email staging check (the owner)
-
-For decision [0075](decisions/0075-email-before-an-api-key-ends.md). Your staging account must be an author with a verified
-email.
-
-1. Make a 30-day key on `/author/api-keys`, then get its id:
-
-   ```bash
-   pnpm wrangler d1 execute DB --env staging --remote --command "SELECT id, name FROM apikey ORDER BY created_at DESC LIMIT 1"
-   ```
-
-2. Move both its times back 24 days, so it ends in 6. Run this once only:
-
-   ```bash
-   pnpm wrangler d1 execute DB --env staging --remote --command "UPDATE apikey SET created_at = created_at - 2073600000, expires_at = expires_at - 2073600000 WHERE id = '<key id>'"
-   ```
-
-3. Wait about ten minutes (one cron fire makes the email, the next one sends it). You get one email: the date is the one on
-   the API keys page (Cambodia time), and both links open staging. Ten minutes later there is no second one.
-4. Revoke the key.
 
 ## Docs staging check (the owner)
 

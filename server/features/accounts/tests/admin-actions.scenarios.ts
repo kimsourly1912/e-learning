@@ -63,11 +63,6 @@ export function defineAdminActionTests(getDb: () => Db) {
     (await getDb().select().from(auditEvents).where(eq(auditEvents.targetId, targetId)).all()).filter((row) => row.action.startsWith("admin."));
   const outboxCount = () => getDb().$count(outboxMessages);
 
-  async function emailsTo(address: string) {
-    const rows = await getDb().select().from(outboxMessages).where(eq(outboxMessages.kind, "email")).all();
-    return rows.map((row) => JSON.parse(row.payloadJson) as { to: string; subject: string; text: string; html: string }).filter((email) => email.to === address);
-  }
-
   async function course() {
     counter += 1;
     const built = await buildLearnerCourse({ db: getDb(), key: `admin-actions-${counter}-${crypto.randomUUID().slice(0, 8)}` });
@@ -78,45 +73,41 @@ export function defineAdminActionTests(getDb: () => Db) {
     getDb().insert(session).values({ id: crypto.randomUUID(), userId, token: crypto.randomUUID(), expiresAt: new Date(Date.now() + 1e8), absoluteExpiresAt: new Date(Date.now() + 1e8), createdAt: new Date(), updatedAt: new Date() });
 
   describe("admin.user.* and admin.author.*", () => {
-    it("suspending sets the row, ends every session of that user only, and leaves an audit row without the reason and an email with it", async () => {
+    it("suspending sets the row, ends every session of that user only, and leaves an audit row without the reason", async () => {
       const [admin, target, other] = [await account({ isAdmin: true }), await account(), await account()];
       for (const userId of [target.userId, target.userId, other.userId]) await insertSession(userId);
+      const queued = await outboxCount();
       const result = await call({ path: "admin/user/suspend", actor: admin.actor, input: { userId: target.userId, reason: `  ${REASON} ` } });
       expect(result).toMatchObject({ status: 200, body: { id: target.userId, suspendedReason: REASON, suspendedAt: expect.any(Number) } });
       expect(await userRow(target.userId)).toMatchObject({ suspendedReason: REASON, suspendedBy: admin.userId });
       expect(await getDb().$count(session, eq(session.userId, target.userId))).toBe(0);
       expect(await getDb().$count(session, eq(session.userId, other.userId))).toBe(1);
       expect(await auditOf(target.userId)).toMatchObject([{ action: "admin.user.suspend", actorId: admin.userId, targetType: "user", metadataJson: "{}" }]);
-      const [email] = await emailsTo(target.email);
-      expect(email).toMatchObject({ subject: "Your account is suspended", text: expect.stringContaining(REASON) });
-      expect(email!.html).not.toContain("<b>");
+      expect(await outboxCount()).toBe(queued);
     });
 
-    it("lifting clears the row and mails the reason; a second one and a second suspension are 409 and change nothing", async () => {
+    it("lifting clears the row; a second one and a second suspension are 409 and change nothing", async () => {
       const [admin, target] = [await account({ isAdmin: true }), await account()];
       const input = { userId: target.userId, reason: REASON };
-      expect(await call({ path: "admin/user/unsuspend", actor: admin.actor, input })).toMatchObject({ status: 409, body: { code: "INVALID_STATE" } });
+      expect(await call({ path: "admin/user/unsuspend", actor: admin.actor, input: { userId: target.userId } })).toMatchObject({ status: 409, body: { code: "INVALID_STATE" } });
       expect((await call({ path: "admin/user/suspend", actor: admin.actor, input })).status).toBe(200);
-      const emails = await outboxCount();
       expect(await call({ path: "admin/user/suspend", actor: admin.actor, input })).toMatchObject({ status: 409, body: { code: "INVALID_STATE" } });
-      expect(await outboxCount()).toBe(emails);
-      expect(await call({ path: "admin/user/unsuspend", actor: admin.actor, input: { ...input, reason: "A mistake." } })).toMatchObject({ status: 200, body: { suspendedAt: null, suspendedReason: null } });
+      expect(await call({ path: "admin/user/unsuspend", actor: admin.actor, input: { userId: target.userId } })).toMatchObject({ status: 200, body: { suspendedAt: null, suspendedReason: null } });
       expect(await userRow(target.userId)).toMatchObject({ suspendedAt: null, suspendedReason: null, suspendedBy: null });
-      expect((await emailsTo(target.email)).at(-1)).toMatchObject({ subject: "Your account is open again", text: expect.stringContaining("A mistake.") });
       expect((await auditOf(target.userId)).map((row) => row.action).sort()).toEqual(["admin.user.suspend", "admin.user.unsuspend"]);
     });
 
-    it("revoking and restoring an author change the status both ways, each with its email and audit row, and keep the public name", async () => {
+    it("revoking and restoring an author change the status both ways, each with its audit row and no email, and keep the public name", async () => {
       const [admin, target] = [await account({ isAdmin: true }), await account({ authorStatus: "active", publicName: "Dara Sok" })];
+      const queued = await outboxCount();
       const input = { userId: target.userId, reason: REASON };
-      expect(await call({ path: "admin/author/restore", actor: admin.actor, input })).toMatchObject({ status: 409, body: { code: "INVALID_STATE" } });
+      expect(await call({ path: "admin/author/restore", actor: admin.actor, input: { userId: target.userId } })).toMatchObject({ status: 409, body: { code: "INVALID_STATE" } });
       expect(await call({ path: "admin/author/revoke", actor: admin.actor, input })).toMatchObject({
         status: 200, body: { authorStatus: "revoked", authorRevokedReason: REASON, publicName: "Dara Sok" },
       });
       expect(await call({ path: "admin/author/revoke", actor: admin.actor, input })).toMatchObject({ status: 409, body: { code: "INVALID_STATE" } });
-      expect(await call({ path: "admin/author/restore", actor: admin.actor, input })).toMatchObject({ status: 200, body: { authorStatus: "active", authorRevokedReason: null } });
-      expect((await emailsTo(target.email)).map((email) => email.subject).sort()).toEqual(["You are an author again", "You are no longer an author"]);
-      for (const email of await emailsTo(target.email)) expect(email.text).toContain(REASON);
+      expect(await call({ path: "admin/author/restore", actor: admin.actor, input: { userId: target.userId } })).toMatchObject({ status: 200, body: { authorStatus: "active", authorRevokedReason: null } });
+      expect(await outboxCount()).toBe(queued);
       const audit = await auditOf(target.userId);
       expect(audit.map((row) => row.action).sort()).toEqual(["admin.author.restore", "admin.author.revoke"]);
       expect(JSON.stringify(audit)).not.toContain("Copied");
@@ -139,23 +130,25 @@ export function defineAdminActionTests(getDb: () => Db) {
       expect(await outboxCount()).toBe(emails);
     });
 
-    it("two admins at once: one does it, the other gets 409, and there is one email", async () => {
+    it("two admins at once: one does it, the other gets 409, and there is one audit row", async () => {
       const [first, second, target] = [await account({ isAdmin: true }), await account({ isAdmin: true }), await account({ authorStatus: "active" })];
       const input = { userId: target.userId, reason: REASON };
       const results = await Promise.all([first, second].map(({ actor }) => call({ path: "admin/author/revoke", actor, input })));
       expect(results.map((result) => result.status).sort()).toEqual([200, 409]);
-      expect(await emailsTo(target.email)).toHaveLength(1);
+      expect(await auditOf(target.userId)).toHaveLength(1);
     });
 
-    it("needs an existing account, a reason of 1 to 500 characters, an admin, and a sign-in within 24 hours", async () => {
+    it("needs an existing account, a reason of 1 to 500 characters where someone reads it, an admin, and a sign-in within 24 hours", async () => {
       const [admin, author, target] = [await account({ isAdmin: true }), await account({ authorStatus: "active" }), await account({ authorStatus: "active" })];
       const stale = { ...admin.actor, signedInAt: Date.now() - 25 * 60 * 60 * 1000 } as Actor;
-      const input = { userId: target.userId, reason: REASON };
-      for (const path of ["admin/user/suspend", "admin/user/unsuspend", "admin/author/revoke", "admin/author/restore"]) {
+      const reasons = { "admin/user/suspend": true, "admin/user/unsuspend": false, "admin/author/revoke": true, "admin/author/restore": false };
+      for (const [path, takesReason] of Object.entries(reasons)) {
+        const input = { userId: target.userId, ...(takesReason && { reason: REASON }) };
         expect(await call({ path, actor: admin.actor, input: { ...input, userId: "nobody" } }), path).toMatchObject({ status: 404, body: { code: "USER_NOT_FOUND" } });
         expect(await call({ path, actor: stale, input }), path).toMatchObject({ status: 403, body: { code: "REAUTH_REQUIRED" } });
         expect(await call({ path, actor: author.actor, input }), path).toMatchObject({ status: 403, body: { code: "FORBIDDEN" } });
-        for (const reason of [undefined, "   ", "x".repeat(501)]) expect((await call({ path, actor: admin.actor, input: { ...input, reason } })).status, path).toBe(400);
+        // A lift and a restore take none at all.
+        for (const reason of takesReason ? [undefined, "   ", "x".repeat(501)] : [REASON]) expect((await call({ path, actor: admin.actor, input: { ...input, reason } })).status, path).toBe(400);
       }
       expect(await userRow(target.userId)).toMatchObject({ suspendedAt: null, authorStatus: "active" });
     });
@@ -208,21 +201,20 @@ export function defineAdminActionTests(getDb: () => Db) {
   });
 
   describe("admin.course.*", () => {
-    it("taking down sets the three columns, moves the version and tells the owner; restoring clears them", async () => {
+    it("taking down sets the three columns, moves the version and emails nobody; restoring clears them", async () => {
       const admin = await account({ isAdmin: true });
       const { courseId: id, version } = await course();
-      const mails = (await emailsTo(`${TEST_AUTHOR_ID}@example.com`)).length;
+      const queued = await outboxCount();
       const down = await call({ path: "admin/course/takeDown", actor: admin.actor, input: { id, expectedVersion: version, reason: REASON } });
       expect(down).toMatchObject({ status: 200, body: { id, state: "takenDown", learners: 0, takenDown: { reason: REASON }, version: version + 1 } });
       expect(await courseRow(id)).toMatchObject({ takedownReason: REASON, takenDownBy: admin.userId, status: "published" });
-      for (const [path, expectedVersion, code] of [["takeDown", version + 1, "INVALID_STATE"], ["restore", version, "VERSION_CONFLICT"]] as const) {
-        expect(await call({ path: `admin/course/${path}`, actor: admin.actor, input: { id, expectedVersion, reason: REASON } }), path).toMatchObject({ status: 409, body: { code } });
+      for (const [path, input, code] of [["takeDown", { id, expectedVersion: version + 1, reason: REASON }, "INVALID_STATE"], ["restore", { id, expectedVersion: version }, "VERSION_CONFLICT"]] as const) {
+        expect(await call({ path: `admin/course/${path}`, actor: admin.actor, input }), path).toMatchObject({ status: 409, body: { code } });
       }
-      const back = await call({ path: "admin/course/restore", actor: admin.actor, input: { id, expectedVersion: version + 1, reason: "Fixed now." } });
+      const back = await call({ path: "admin/course/restore", actor: admin.actor, input: { id, expectedVersion: version + 1 } });
       expect(back).toMatchObject({ status: 200, body: { state: "published", takenDown: null, version: version + 2 } });
       expect(await courseRow(id)).toMatchObject({ takenDownAt: null, takedownReason: null, takenDownBy: null });
-      const sent = (await emailsTo(`${TEST_AUTHOR_ID}@example.com`)).slice(mails);
-      expect(sent.map((email) => email.subject).sort()).toEqual(["Your course is back", "Your course was taken down"]);
+      expect(await outboxCount()).toBe(queued);
       const audit = await auditOf(id);
       expect(audit.map((row) => [row.action, row.metadataJson]).sort()).toEqual([["admin.course.restore", "{}"], ["admin.course.takeDown", "{}"]]);
     });
@@ -301,7 +293,7 @@ export function defineAdminActionTests(getDb: () => Db) {
       const stats = (await call({ path: "admin/stats/overview", actor: admin.actor })).body as unknown as { courses: { openToLearners: number } };
       expect(published.total).toBe(stats.courses.openToLearners);
 
-      await call({ path: "admin/author/restore", actor: admin.actor, input: { userId: revoked.userId, reason: REASON } });
+      await call({ path: "admin/author/restore", actor: admin.actor, input: { userId: revoked.userId } });
       expect(await states()).toMatchObject({ [gone]: "published", [downRevoked]: "takenDown" });
     });
 
@@ -341,7 +333,7 @@ export function defineAdminActionTests(getDb: () => Db) {
       const publish = () => runBatch({ db, steps: [{ statement: publishCourseStatement({ db, id, expectedVersion: version + 2, now: 1 }), expectRows: 1 }] });
       await expect(publish()).rejects.toSatisfy(isBatchGuardError);
 
-      expect((await call({ path: "admin/course/restore", actor: admin.actor, input: { id, expectedVersion: version + 2, reason: "Fixed." } })).status).toBe(200);
+      expect((await call({ path: "admin/course/restore", actor: admin.actor, input: { id, expectedVersion: version + 2 } })).status).toBe(200);
       expect(await asAuthor("course/publish", { id, expectedVersion: version + 3 })).toMatchObject({ status: 200, body: { status: "published", takenDown: null } });
       expect(await asAuthor("courseUpdate/publish", { courseId: id, expectedVersion: update.version })).toMatchObject({ status: 200 });
     });

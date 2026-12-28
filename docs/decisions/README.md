@@ -78,7 +78,7 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0072](0072-a-drafts-version-counts-every-edit.md) | A draft's version counts every edit, so a stale course file can't delete one | Accepted |
 | [0073](0073-keys-list-courses-and-name-the-update.md) | A Replace key lists its author's courses, and a replace names the update | Accepted |
 | [0074](0074-public-docs-from-content.md) | Public docs live in content/docs, built once, served as a page and as Markdown | Accepted |
-| [0075](0075-email-before-an-api-key-ends.md) | One email 7 days before a 30 or 90-day API key ends, remembered in the key's row | Accepted |
+| [0075](0075-email-before-an-api-key-ends.md) | One email 7 days before a 30 or 90-day API key ends, remembered in the key's row | Replaced by 0085 |
 | [0076](0076-pictures-made-small-in-the-browser.md) | Pictures are made small in the browser, the server limits their pixels, and the name carries the size | Accepted |
 | [0077](0077-server-strips-picture-metadata.md) | The server removes hidden data (GPS, camera, names) from every picture it stores, without decoding it | Accepted |
 | [0078](0078-reports-audit-log-and-author-names.md) | Course reports, a read-only audit log, author names nobody can copy; only the admin fixes a certificate name | Accepted |
@@ -88,4 +88,5 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0082](0082-tables-with-a-look.md) | Tables have a look: widths, borders, colours, dropdowns and line breaks in cells (changes 0064) | Accepted |
 | [0083](0083-one-address-for-every-lesson.md) | One address for every lesson, one CSP and no ads on lesson pages (changes 0037 and 0054) | Accepted |
 | [0084](0084-menus-by-role.md) | The header shows the account's job: no learner links for an admin, and a left menu in the admin area (changes 0045 and 0067) | Accepted |
+| [0085](0085-fewer-emails.md) | The app emails only to verify an address and reset a password; everything else is read in the app (replaces 0075; changes 0067, 0068, 0078) | Accepted |
 | [0086](0086-archive-and-permanent-delete.md) | An author can archive a course, and delete for good a draft or an archived course no learner started (changes 0016 and 0073) | Accepted |

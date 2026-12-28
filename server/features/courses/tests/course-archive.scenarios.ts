@@ -168,13 +168,13 @@ export function defineCourseArchiveTests(getDb: () => Db) {
     it("an admin's takedown and restore work on it and never publish it; the author can archive a taken-down course but not delete it", async () => {
       const db = getDb();
       const { courseId } = await buildLearnerCourse({ db, key: nextKey() });
-      const admin = { ...authorContext(db), actorId: "admin-1", siteOrigin: "http://localhost:3000" };
+      const admin = { ...authorContext(db), actorId: "admin-1" };
       const row = async () => (await db.select().from(courses).where(eq(courses.id, courseId)).get())!;
       await takeDownCourse({ ...admin, input: { id: courseId, expectedVersion: (await row()).version, reason: "Copied" } });
       expect(await errorOf(remove(courseId))).toMatchObject({ code: "COURSE_TAKEN_DOWN", status: 409 });
       await archive(courseId);
       expect(await errorOf(remove(courseId))).toMatchObject({ code: "COURSE_TAKEN_DOWN", status: 409 });
-      await restoreAsAdmin({ ...admin, input: { id: courseId, expectedVersion: (await row()).version, reason: "Checked" } });
+      await restoreAsAdmin({ ...admin, input: { id: courseId, expectedVersion: (await row()).version } });
       expect(await row()).toMatchObject({ status: "unpublished", archivedAt: expect.any(Number), takenDownAt: null });
       await remove(courseId);
       expect(await row()).toBeUndefined();

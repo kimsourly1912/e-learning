@@ -195,10 +195,15 @@ export async function countAccounts(db: Db) {
   };
 }
 
-/** Where the emails to admins go: every admin with a verified email. */
-export async function listAdminEmails(db: Db) {
-  const rows = await db.select({ email: user.email }).from(user).where(and(eq(user.isAdmin, true), eq(user.emailVerified, true))).all();
-  return rows.map((row) => row.email);
+/** Why the user is no longer an author, for that user's own page (decision 0085), or null while they aren't revoked. */
+export async function findAuthorRevocation(options: UserRowOptions) {
+  const { db, userId } = options;
+  const row = await db
+    .select({ reason: user.authorRevokedReason })
+    .from(user)
+    .where(and(eq(user.id, userId), eq(user.authorStatus, "revoked")))
+    .get();
+  return row ?? null;
 }
 
 /** newAuthorRefusal's rule (authors.rules.ts) in SQL, so a change between the read and the batch is refused too. */

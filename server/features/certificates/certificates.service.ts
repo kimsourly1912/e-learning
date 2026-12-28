@@ -149,7 +149,8 @@ export async function downloadCertificate(options: DownloadCertificateOptions) {
   return new File([new Uint8Array(bytes)], pdfFileName(row.id), { type: "application/pdf" });
 }
 
-export interface FixCertificateNameOptions extends Omit<AdminContext, "siteOrigin"> {
+export interface FixCertificateNameOptions extends AdminContext {
+  afterCommit: (outboxIds: string[]) => void;
   input: CertificateFixNameInput;
 }
 
