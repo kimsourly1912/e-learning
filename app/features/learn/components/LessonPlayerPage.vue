@@ -8,7 +8,6 @@ import DocumentLesson from "./DocumentLesson.vue";
 import LessonFrame from "./LessonFrame.vue";
 import QuizLesson from "./QuizLesson.vue";
 import VideoLesson from "./VideoLesson.vue";
-import { useLessonListHidden } from "~/features/learn/composables/useLessonListHidden";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
 // The lesson player (plan M8): SPA, no ads, a CSP that allows only the YouTube and Vimeo players. It serves the lessons
@@ -22,8 +21,6 @@ const { me, pending: summaryPending } = useMeSummary();
 const offersReport = computed(() => !summaryPending.value && !me.value?.isAdmin);
 const rpc = useRpc();
 const signedIn = useSignedIn();
-// The skeleton follows a hidden list, or the list would flash on every Next.
-const listHidden = useLessonListHidden();
 // The ids from the address (decision 0054): well-formed UUIDs, lower-cased; anything else is a 404.
 const address = computed(() => parsePlayerLessonPath(route.path));
 const courseId = computed(() => address.value?.courseId ?? "");
@@ -99,8 +96,8 @@ watch(() => page.value?.course.status, (status) => {
         color="warning"
         variant="subtle"
         icon="i-lucide-eye"
-        title="Preview as a learner"
-        description="Nothing is saved and no points are earned."
+        title="Preview: nothing is saved, no points earned."
+        :ui="{ root: 'items-center px-3 py-1.5', icon: 'size-4' }"
         data-testid="preview-banner"
       />
       <UAlert
@@ -183,44 +180,16 @@ watch(() => page.value?.course.status, (status) => {
       label="Loading the lesson"
       data-testid="lesson-loading"
     >
-      <div class="h-12 border-b border-default bg-default lg:hidden" />
-      <UContainer
-        class="grid grid-cols-1"
-        :class="listHidden ? '' : 'lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-x-12 xl:grid-cols-[15rem_minmax(0,1fr)_12.5rem] xl:gap-x-11'"
-      >
-        <div
-          class="min-w-0 pt-6 lg:row-start-1"
-          :class="listHidden ? '' : 'lg:col-start-2'"
-        >
-          <div class="mx-auto w-full max-w-160">
+      <div class="h-12 border-b border-default bg-default" />
+      <UContainer>
+        <div class="pt-6">
+          <div class="mx-auto w-full max-w-168">
             <USkeleton class="h-3 w-40 motion-reduce:animate-none" />
             <USkeleton class="mt-2 h-8 w-2/3 motion-reduce:animate-none" />
             <USkeleton class="mt-6 aspect-video w-full motion-reduce:animate-none" />
             <div class="mt-6 grid gap-3 border-t border-default pt-4 sm:grid-cols-2">
               <USkeleton class="h-20 w-full motion-reduce:animate-none" />
               <USkeleton class="h-20 w-full motion-reduce:animate-none" />
-            </div>
-          </div>
-        </div>
-        <div
-          v-if="!listHidden"
-          class="pt-6 max-lg:hidden lg:col-start-1 lg:row-start-1"
-        >
-          <USkeleton class="mb-4 h-4 w-20 motion-reduce:animate-none" />
-          <div
-            v-for="section in 2"
-            :key="section"
-            class="mb-4 space-y-3"
-          >
-            <USkeleton class="h-3 w-24 motion-reduce:animate-none" />
-            <div
-              v-for="lesson in 3"
-              :key="lesson"
-              class="flex items-center gap-2 px-3"
-            >
-              <USkeleton class="size-4 shrink-0 motion-reduce:animate-none" />
-              <USkeleton class="h-3 flex-1 motion-reduce:animate-none" />
-              <USkeleton class="h-3 w-8 motion-reduce:animate-none" />
             </div>
           </div>
         </div>

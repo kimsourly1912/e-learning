@@ -4,6 +4,7 @@ import { expect, test } from "./fixtures";
 import { blockGoogleAds, withoutBlockedRequests } from "./ads-helpers";
 import { grantAdmin, rpcAs, seedAuthor, seedLearner } from "./author-helpers";
 import { collectProblems, HOST, signIn } from "./exam-helpers";
+import { closeLessonList, openLessonList } from "./lesson-helpers";
 
 // M16 part B's "done when" on the built Worker: a visitor opens a reading by its address and reads it with no
 // sign-up, sees the sign-up card at the end, and comes back to the same reading after signing in (or up, with
@@ -106,32 +107,29 @@ test("done when: a visitor reads a lesson by its address with no sign-up, sees t
   await signIn({ page: visitor, email, password });
   await visitor.waitForURL((url) => url.pathname === readingPath);
   await expect(visitor.getByTestId("mark-complete")).toBeVisible();
-  await expect(visitor.getByTestId(`outline-lesson-${course.readingId}`)).toHaveAttribute("data-completed", "false");
   await expect(visitor.getByTestId("sign-up-prompt")).toHaveCount(0);
 
+  // The outline is out of the page (decision 0089): "Lessons" opens it in a dialog that scrolls on its own.
   const outline = visitor.getByRole("navigation", { name: "Course outline" });
-  const exam = outline.getByRole("link", { name: "Final exam" });
-  await expect(outline).toBeInViewport({ ratio: 1 });
+  await expect(outline).toHaveCount(0);
+  const dialog = await openLessonList(visitor);
+  await expect(dialog.getByTestId(`outline-lesson-${course.readingId}`)).toHaveAttribute("data-completed", "false");
+  const exam = dialog.getByRole("link", { name: "Final exam" });
   await expect(exam).not.toBeInViewport();
-  await outline.hover();
   const scrollY = await visitor.evaluate(() => window.scrollY);
-  const distance = await outline.evaluate((element) => element.scrollHeight - element.clientHeight);
-  expect(distance).toBeGreaterThan(0);
-  await visitor.mouse.wheel(0, distance);
+  await outline.hover();
+  await visitor.mouse.wheel(0, 5_000);
   await expect(exam).toBeInViewport({ ratio: 1 });
   expect(await visitor.evaluate(() => window.scrollY)).toBe(scrollY);
+  await closeLessonList(visitor);
 
-  // On a phone the outline is out of the page: "Lessons" opens it in a dialog, and Escape closes it.
+  // The same on a phone, and Escape gives the focus back to the button.
   await visitor.setViewportSize({ width: 375, height: 650 });
-  await expect(outline).toBeHidden();
   const open = visitor.getByTestId("open-lessons");
-  await open.click();
-  const dialog = visitor.getByRole("dialog", { name: "Lessons" });
-  const dialogExam = dialog.getByRole("link", { name: "Final exam" });
-  await dialogExam.scrollIntoViewIfNeeded();
-  await expect(dialogExam).toBeInViewport({ ratio: 1 });
-  await visitor.keyboard.press("Escape");
-  await expect(dialog).toHaveCount(0);
+  await openLessonList(visitor);
+  await exam.scrollIntoViewIfNeeded();
+  await expect(exam).toBeInViewport({ ratio: 1 });
+  await closeLessonList(visitor);
   await expect(open).toBeFocused();
 
   expect(withoutBlockedRequests(problems)).toEqual([]);
@@ -275,7 +273,7 @@ test("moves between a video, a reading and a quiz never reload the page; a move 
   await expect(visitor.getByTestId("lesson-document")).toContainText("The reading text.");
   await expect(visitor.locator("meta[name=robots]")).toHaveCount(0);
   expect(await isMarked()).toBe(true);
-  await visitor.getByTestId(`outline-lesson-${course.quizId}`).click();
+  await (await openLessonList(visitor)).getByTestId(`outline-lesson-${course.quizId}`).click();
   await visitor.waitForURL((url) => url.pathname === quizPath);
   await expect(visitor.getByTestId("sign-up-prompt")).toContainText("Sign up free to take this quiz.");
   await expect(visitor.locator("meta[name=robots]")).toHaveAttribute("content", "noindex");

@@ -6,13 +6,12 @@ import { crossesPlayerBoundary } from "#shared/utils/player-pages";
 import LessonOutline from "./LessonOutline.vue";
 import LessonToc from "./LessonToc.vue";
 import LessonTocButton from "./LessonTocButton.vue";
-import { useLessonListHidden } from "~/features/learn/composables/useLessonListHidden";
 import { useReadingHeading } from "~/features/learn/composables/useReadingHeading";
 import type { LessonHeading } from "~/features/documents";
 
-// The layout of a lesson page, like a docs page (docs/design/new-look.md, "Notes from part 3"), shared by the player and
-// the public reading page. From lg: the outline, the text and, from xl, "On this page". Below lg: one column under the
-// lesson bar. In the HTML the text comes first. It only draws what it is given: the pages load the data.
+// The layout of a lesson page, reading first (decision 0089), shared by the player and the public lesson page: a lesson
+// bar that sticks to the top, the text in the middle and, from xl, "On this page" on its right. The list of lessons is
+// in a dialog that the bar opens. It only draws what it is given: the pages load the data.
 
 type OutlineLesson = PlayerSection["lessons"][number];
 
@@ -74,7 +73,13 @@ const moves = computed(() => {
   ];
 });
 
-// The list of lessons below lg: a dialog from the left.
+// The same two moves as arrows in the bar. With nowhere to go the arrow stays, disabled, so the other one doesn't move.
+const arrows = computed(() => [
+  { label: "Previous", icon: "i-lucide-chevron-left", testid: "bar-previous", move: moves.value.find((move) => !move.isNext) },
+  { label: "Next", icon: "i-lucide-chevron-right", testid: "bar-next", move: moves.value.find((move) => move.isNext) },
+]);
+
+// The list of lessons: a dialog from the left.
 const drawerOpen = ref(false);
 
 function onDrawerClick(event: MouseEvent) {
@@ -90,43 +95,16 @@ onMounted(() => {
   shownLesson.value = props.lesson.id;
 });
 
-// Hiding the list from lg up: it stays hidden on the next lesson, until a full page load (useLessonListHidden).
-const listHidden = useLessonListHidden();
-const root = useTemplateRef<HTMLElement>("root");
-
-/** The button just pressed goes away, so its counterpart takes the focus. */
-async function setListHidden(hidden: boolean) {
-  listHidden.value = hidden;
-  await nextTick();
-  // Without preventScroll the focus would scroll the list back to its top.
-  root.value?.querySelector<HTMLElement>(`[data-testid=${hidden ? "show-lessons" : "hide-lessons"}]`)?.focus({ preventScroll: true });
-}
-
-const gridClass = computed(() => {
-  if (!listHidden.value) return "lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-x-12 xl:grid-cols-[15rem_minmax(0,1fr)_12.5rem] xl:gap-x-11";
-  // An empty column as wide as "On this page" keeps the text in the middle of the page.
-  return showToc.value ? "xl:grid-cols-[12.5rem_minmax(0,1fr)_12.5rem] xl:gap-x-11" : "";
-});
-
-const mainClass = computed(() => {
-  const column = listHidden.value ? (showToc.value ? "xl:col-start-2" : "") : "lg:col-start-2";
-  // A video has no headings: it takes the text's column and the one of "On this page".
-  if (isVideo.value) return [column, listHidden.value ? "" : "xl:col-span-2"];
-  return [column];
-});
 </script>
 
 <template>
-  <!-- -mt-6 takes back the layout's top padding, so the bar and the side column start right under the header. -->
-  <div
-    ref="root"
-    class="-mt-6"
-  >
+  <!-- -mt-6 takes back the layout's top padding, so the bar starts right under the header. -->
+  <div class="-mt-6">
     <div
-      class="sticky top-0 z-30 h-12 border-b border-default bg-default lg:hidden"
+      class="sticky top-0 z-30 h-12 border-b border-default bg-default"
       data-testid="lesson-bar"
     >
-      <UContainer class="flex h-full items-center justify-between gap-2">
+      <UContainer class="flex h-full items-center justify-between gap-2 md:grid md:grid-cols-[1fr_minmax(0,auto)_1fr] md:gap-4">
         <USlideover
           v-model:open="drawerOpen"
           side="left"
@@ -138,6 +116,7 @@ const mainClass = computed(() => {
             variant="ghost"
             size="sm"
             icon="i-lucide-list"
+            class="-ms-2.5 justify-self-start"
             data-testid="open-lessons"
           >
             Lessons
@@ -149,66 +128,72 @@ const mainClass = computed(() => {
                 v-bind="outline"
                 :course-id="courseId"
                 :current-lesson-id="lesson.id"
-                hide-title
               />
             </div>
           </template>
         </USlideover>
-        <LessonTocButton
-          v-if="showToc"
-          :headings="headings"
-          :current="currentHeading"
-        />
+        <p
+          class="truncate text-sm font-medium max-md:hidden"
+          data-testid="bar-title"
+        >
+          {{ lesson.title }}
+        </p>
+        <div class="flex items-center justify-end gap-1">
+          <div
+            v-if="showToc"
+            class="xl:hidden"
+          >
+            <LessonTocButton
+              :headings="headings"
+              :current="currentHeading"
+            />
+          </div>
+          <!-- A phone has no room for them: Previous and Next are at the end of the lesson. -->
+          <UButton
+            v-for="arrow in arrows"
+            :key="arrow.testid"
+            :to="arrow.move?.href"
+            :external="arrow.move ? isFullLoad(arrow.move.href) : undefined"
+            :disabled="!arrow.move"
+            :aria-label="arrow.move ? `${arrow.label}: ${arrow.move.title}` : arrow.label"
+            :title="arrow.move ? `${arrow.label}: ${arrow.move.title}` : undefined"
+            :icon="arrow.icon"
+            color="neutral"
+            variant="ghost"
+            size="sm"
+            class="max-sm:hidden"
+            :data-testid="arrow.testid"
+          />
+        </div>
       </UContainer>
     </div>
 
     <UContainer>
-      <div class="space-y-4 pt-6 empty:hidden">
+      <div class="space-y-4 pt-4 empty:hidden">
         <slot name="notices" />
       </div>
 
+      <!-- The empty left column is as wide as "On this page", so the text stays in the middle of the page. -->
       <div
         class="grid grid-cols-1"
-        :class="gridClass"
+        :class="showToc ? 'xl:grid-cols-[12.5rem_minmax(0,1fr)_12.5rem] xl:gap-x-8' : ''"
       >
         <div
-          class="min-w-0 pt-6 lg:row-start-1 [&_:is(h2,h3,h4)]:scroll-mt-16 lg:[&_:is(h2,h3,h4)]:scroll-mt-20"
-          :class="mainClass"
+          class="min-w-0 pt-6 [&_:is(h2,h3,h4)]:scroll-mt-16"
+          :class="showToc ? 'xl:col-start-2' : ''"
         >
           <div
             class="mx-auto w-full"
-            :class="isVideo ? 'max-w-216' : 'max-w-160'"
+            :class="isVideo ? 'max-w-216' : 'max-w-168'"
           >
-            <div class="flex min-h-8 items-center gap-3">
-              <UButton
-                v-if="listHidden"
-                color="neutral"
-                variant="outline"
-                size="sm"
-                icon="i-lucide-panel-left-open"
-                label="Lessons"
-                class="max-lg:hidden"
-                data-testid="show-lessons"
-                @click="setListHidden(false)"
-              />
-              <NuxtLink
-                :to="courseLink"
-                :external="isFullLoad(courseLink)"
-                class="min-w-0 text-2xs font-medium uppercase tracking-label wrap-break-word text-muted hover:underline"
-                data-testid="lesson-course-link"
-              >
-                {{ courseTitle }}
-              </NuxtLink>
-              <div
-                v-if="showToc"
-                class="ml-auto shrink-0 max-lg:hidden xl:hidden"
-              >
-                <LessonTocButton
-                  :headings="headings"
-                  :current="currentHeading"
-                />
-              </div>
-            </div>
+            <NuxtLink
+              :to="courseLink"
+              :external="isFullLoad(courseLink)"
+              class="text-2xs font-medium uppercase tracking-label wrap-break-word text-muted hover:underline"
+              data-testid="lesson-course-link"
+            >
+              {{ courseTitle }}
+            </NuxtLink>
             <h1
               ref="title"
               tabindex="-1"
@@ -256,26 +241,12 @@ const mainClass = computed(() => {
 
         <div
           v-if="showToc"
-          class="pt-6 max-xl:hidden xl:col-start-3 xl:row-start-1"
+          class="pt-6 max-xl:hidden"
         >
           <LessonToc
             :headings="headings"
             :current="currentHeading"
-            class="sticky top-20 max-h-lesson-outline overflow-y-auto"
-          />
-        </div>
-
-        <div
-          v-if="!listHidden"
-          class="max-lg:hidden lg:col-start-1 lg:row-start-1"
-        >
-          <LessonOutline
-            v-bind="outline"
-            :course-id="courseId"
-            :current-lesson-id="lesson.id"
-            hideable
-            class="sticky top-14.25 max-h-lesson-side overflow-y-auto py-6"
-            @hide="setListHidden(true)"
+            class="sticky top-18 max-h-lesson-outline overflow-y-auto"
           />
         </div>
       </div>

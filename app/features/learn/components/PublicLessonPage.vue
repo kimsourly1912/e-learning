@@ -204,8 +204,8 @@ useHead({ link: [{ rel: "canonical", href: () => pageUrl.value }] });
         color="warning"
         variant="subtle"
         icon="i-lucide-eye"
-        title="Preview as a learner"
-        description="Nothing is saved and no points are earned."
+        title="Preview: nothing is saved, no points earned."
+        :ui="{ root: 'items-center px-3 py-1.5', icon: 'size-4' }"
         data-testid="preview-banner"
       />
     </template>

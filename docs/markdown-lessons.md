@@ -215,6 +215,9 @@ problems.
   dropdown, delete. "Table layout" sets the width and the borders. The controls show for the cell you point at or are in.
 - Code: the learner's colours while typing (Shiki in the browser, as decorations, `code-colors.ts`), the file name,
   highlighted lines, a language menu and Copy. Lines don't wrap, as on the lesson page.
+- A learner opens a diagram in a big dialog with a click on it or its "Open" button (`DiagramViewer.vue`): wheel,
+  pinch, buttons and + and - zoom, a drag moves it, "Fit" shows all of it. A long one opens at its top, at a size whose
+  text can be read.
 - Diagrams: drawn first; "Edit diagram" shows the text beside the drawing (under it in a narrow editor), and the check
   names the wrong line (`check-diagram.ts`) while the last good drawing stays. Starters for a flowchart, a sequence and
   an ERD go in drawn.

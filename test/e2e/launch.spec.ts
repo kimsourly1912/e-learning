@@ -4,6 +4,7 @@ import { expect, test } from "./fixtures";
 import { grantAdmin, rpcAs, seedAuthor, seedLearner, verifyEmailLocally } from "./author-helpers";
 import { blockGoogleAds, blockGoogleAdsByPage, withoutBlockedRequests } from "./ads-helpers";
 import { answerAll, collectProblems, HOST, signIn, withoutHandledConflicts } from "./exam-helpers";
+import { closeLessonList, openLessonList } from "./lesson-helpers";
 
 // M14 part B on the built Worker. e2e:serve sets a test AdSense publisher id and ad unit id, so ad pages run with the
 // nonce CSP (decision 0037) while everything else keeps the strict CSP.
@@ -150,9 +151,11 @@ test("ad pages load AdSense with the response's nonce, and a move to a lesson or
   await visitor.evaluate(() => {
     (window as unknown as { marker: number }).marker = 1;
   });
-  await visitor.getByTestId(`outline-lesson-${course.quizId}`).click();
+  await (await openLessonList(visitor)).getByTestId(`outline-lesson-${course.quizId}`).click();
   await visitor.waitForURL((url) => url.pathname === publicLessonPath({ courseId: course.courseId, lessonId: course.quizId }));
-  await expect(visitor.getByTestId(`outline-lesson-${course.readingId}`)).toBeVisible();
+  await expect(visitor.getByRole("heading", { level: 1 })).toBeFocused();
+  await expect((await openLessonList(visitor)).getByTestId(`outline-lesson-${course.readingId}`)).toBeVisible();
+  await closeLessonList(visitor);
   expect(await visitor.evaluate(() => "marker" in window)).toBe(true);
   await expectNoAds({ page: visitor, label: "quiz after a reading" });
 
@@ -268,13 +271,13 @@ test("done when: sign up, study, pass a quiz, pass the exam and open the verify 
   await learner.getByTestId("mark-complete").click();
   await expect(learner.getByTestId("document-done")).toBeVisible();
   await expectNoAds({ page: learner, label: "reading" });
-  await learner.getByTestId(`outline-lesson-${course.quizId}`).click();
+  await (await openLessonList(learner)).getByTestId(`outline-lesson-${course.quizId}`).click();
   await learner.waitForURL((url) => url.pathname === publicLessonPath({ courseId: course.courseId, lessonId: course.quizId }));
   await learner.getByTestId("quiz-question-1").getByRole("radio", { name: "False" }).click();
   await learner.getByTestId("quiz-submit").click();
   await expect(learner.getByTestId("quiz-score")).toContainText("Passed: 100%");
   await expectNoAds({ page: learner, label: "quiz lesson" });
-  await expect(learner.getByTestId("course-percent")).toContainText("2 of 2 done · 100%");
+  await expect((await openLessonList(learner)).getByTestId("course-percent")).toContainText("2 of 2 done · 100%");
 
   // The exam: name, start, answer every question right, submit.
   await learner.getByTestId("outline-exam").click();

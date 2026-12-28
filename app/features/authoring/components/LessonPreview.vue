@@ -110,7 +110,7 @@ watch(open, (value) => {
         </p>
         <LessonDocument
           v-else-if="tree"
-          class="mx-auto max-w-160"
+          class="mx-auto max-w-168"
           :tree="tree"
           :embeds="false"
           author-view

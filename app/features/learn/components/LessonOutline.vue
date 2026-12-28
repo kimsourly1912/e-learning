@@ -5,7 +5,7 @@ import { crossesPlayerBoundary } from "#shared/utils/player-pages";
 import { courseHref, examPath } from "#shared/utils/lesson-pages";
 import { revealInList } from "~/features/learn/utils/reveal-in-list";
 
-// The course outline beside a lesson, in the player and on the public lesson page (M16): ticks for done lessons and
+// The course outline, in the dialog the lesson bar opens, in the player and on the public lesson page (M16): ticks for done lessons and
 // percent done (worked out on the server), the current lesson marked, a lock on quizzes for visitors (sign-up prompt
 // 1), and the final exam for signed-in users. Each lesson links to its `href` from the server: a move from one
 // lesson to another is client-side, whichever address each has (decision 0083). Rows never take a background on hover: only the current lesson looks selected.
@@ -20,13 +20,7 @@ const props = defineProps<{
   completedCount: number;
   lessonCount: number;
   percentDone: number;
-  /** The dialog it is shown in already says "Lessons". */
-  hideTitle?: boolean;
-  /** Offers the button that hides the list. */
-  hideable?: boolean;
 }>();
-
-const emit = defineEmits<{ hide: [] }>();
 
 const route = useRoute();
 const TYPE_ICONS = { video: "i-lucide-circle-play", document: "i-lucide-file-text", quiz: "i-lucide-list-checks" } as const;
@@ -52,8 +46,8 @@ async function revealCurrent() {
 onMounted(revealCurrent);
 watch(() => props.mode === "learner", revealCurrent);
 
-// 44px rows below lg, where the outline is in a dialog used by touch.
-const ROW = "flex items-start gap-2 border-l-2 px-3 py-2 text-sm hover:text-highlighted max-lg:min-h-11 max-lg:py-3";
+// 44px rows, for touch.
+const ROW = "flex items-start gap-2 border-l-2 min-h-11 px-3 py-3 text-sm hover:text-highlighted";
 </script>
 
 <template>
@@ -62,24 +56,6 @@ const ROW = "flex items-start gap-2 border-l-2 px-3 py-2 text-sm hover:text-high
     aria-label="Course outline"
     data-testid="lesson-outline"
   >
-    <div
-      v-if="!hideTitle"
-      class="mb-3 flex items-center justify-between gap-2"
-    >
-      <p class="text-sm font-semibold text-highlighted">
-        Lessons
-      </p>
-      <UButton
-        v-if="hideable"
-        color="neutral"
-        variant="ghost"
-        size="sm"
-        icon="i-lucide-panel-left-close"
-        aria-label="Hide the lesson list"
-        data-testid="hide-lessons"
-        @click="emit('hide')"
-      />
-    </div>
     <div
       v-if="mode === 'learner'"
       class="mb-4"

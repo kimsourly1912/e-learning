@@ -3,6 +3,7 @@ import { courseHref, playerLessonPath, publicLessonPath } from "#shared/utils/le
 import { expect, test } from "./fixtures";
 import { blockGoogleAds, withoutBlockedRequests } from "./ads-helpers";
 import { grantAdmin, rpcAs, seedAuthor, seedLearner } from "./author-helpers";
+import { closeLessonList, openLessonList } from "./lesson-helpers";
 
 // M8's "done when" on the built Worker: as a visitor you watch a video and see the prompt, sign up (or sign in), and
 // land back on the same lesson with your progress kept; a signed-in learner's video reports progress and completes
@@ -144,6 +145,7 @@ interface OutlineLessonOptions {
   lessonId: string;
 }
 
+/** A row of the list of lessons, once the list is open. */
 function outlineLesson(options: OutlineLessonOptions) {
   const { page, lessonId } = options;
   return page.getByTestId(`outline-lesson-${lessonId}`);
@@ -178,11 +180,14 @@ test("a signed-in learner's video completes at 90% from real-time heartbeats, an
   await learner.goto(`${HOST}/sign-in?returnTo=${encodeURIComponent(lessonPath)}`);
   await signIn({ page: learner, email, password });
   await waitForPath({ page: learner, path: lessonPath });
+  await openLessonList(learner);
   await expect(learner.getByTestId("course-percent")).toContainText("0 of 2 done");
+  await closeLessonList(learner);
 
   // The note says when a video counts; it goes away once the lesson is done.
   await expect(learner.getByTestId("video-90-note")).toHaveText("Counts as watched at 90%.");
   await learner.getByTestId("stand-in-play").click();
+  await openLessonList(learner);
   // The video ends after 12 s; the last beat is credited only real time, which is enough for 90%.
   await expect(outlineLesson({ page: learner, lessonId: course.videoId })).toHaveAttribute("data-completed", "true", { timeout: 30_000 });
   await expect(learner.getByTestId("course-percent")).toContainText("1 of 2 done · 50%");
@@ -193,13 +198,17 @@ test("a signed-in learner's video completes at 90% from real-time heartbeats, an
   await outlineLesson({ page: learner, lessonId: course.documentId }).click();
   await waitForPath({ page: learner, path: publicLessonPath({ courseId: course.courseId, lessonId: course.documentId }) });
   await expect(learner.getByText("The reading text.")).toBeVisible();
+  await openLessonList(learner);
   await expect(outlineLesson({ page: learner, lessonId: course.videoId })).toHaveAttribute("data-completed", "true");
+  await closeLessonList(learner);
   // "Continue" is the lesson opened last, not the video whose last beat left with the learner.
   const rpc = rpcAs({ page: learner, origin: HOST });
   await expect.poll(async () => (await rpc.learn.myLearning()).inProgress[0]?.continueLessonId).toBe(course.documentId);
   await learner.getByTestId("mark-complete").click();
   await expect(learner.getByTestId("document-done")).toBeVisible();
+  await openLessonList(learner);
   await expect(learner.getByTestId("course-percent")).toContainText("2 of 2 done · 100%");
+  await closeLessonList(learner);
 
   await learner.getByRole("link", { name: "My learning" }).click();
   await expect(learner.getByTestId(`my-course-${course.courseId}`)).toContainText("All lessons done");
@@ -240,6 +249,7 @@ test("a visitor watches a video, gets the prompts, signs in and lands back on th
   await hint.getByRole("button", { name: "Close" }).click();
   await expect(hint).toHaveCount(0);
   await visitor.reload();
+  await openLessonList(visitor);
   await expect(visitor.getByTestId("lesson-outline")).toBeVisible();
   await expect(visitor.getByTestId("sign-up-prompt")).toHaveCount(0);
 
@@ -253,8 +263,10 @@ test("a visitor watches a video, gets the prompts, signs in and lands back on th
   await visitor.goto(`${HOST}/sign-in?returnTo=${encodeURIComponent(lessonPath)}`);
   await signIn({ page: visitor, email, password });
   await waitForPath({ page: visitor, path: lessonPath });
+  await openLessonList(visitor);
   await expect(outlineLesson({ page: visitor, lessonId: course.videoId })).toHaveAttribute("data-completed", "true");
   await expect(visitor.getByTestId("course-percent")).toContainText("1 of 2 done");
+  await closeLessonList(visitor);
   expect(await visitor.evaluate(() => localStorage.getItem("elearning:watched-videos:v1"))).toBeNull();
   expect(withoutBlockedRequests(problems)).toEqual([]);
   await context.close();
@@ -287,6 +299,7 @@ test.describe("with internet", () => {
       await waitForPath({ page: visitor, path: lessonPath, timeout: 3_000 });
     }).toPass({ timeout: 30_000 });
 
+    await openLessonList(visitor);
     await expect(outlineLesson({ page: visitor, lessonId: course.videoId })).toHaveAttribute("data-completed", "true");
     await expect(visitor.getByTestId("course-percent")).toContainText("1 of 2 done");
     await context.close();
@@ -314,6 +327,7 @@ test.describe("a real unlisted YouTube video", () => {
     await signIn({ page: learner, email, password });
     await waitForPath({ page: learner, path: lessonPath });
     await learner.frameLocator("iframe[src*='youtube-nocookie.com']").locator(".ytp-large-play-button").click();
+    await openLessonList(learner);
     await expect(outlineLesson({ page: learner, lessonId: course.videoId })).toHaveAttribute("data-completed", "true", { timeout: videoSeconds * 1_000 + 60_000 });
     expect(problems.filter((problem) => problem.includes("Content Security Policy"))).toEqual([]);
     await context.close();

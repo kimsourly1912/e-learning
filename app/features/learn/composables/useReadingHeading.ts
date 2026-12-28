@@ -1,8 +1,8 @@
-// The heading being read: the last one that has passed just under the sticky header. Headings are looked up by id on
+// The heading being read: the last one that has passed just under the sticky lesson bar. Headings are looked up by id on
 // every move, because the lesson's text is drawn after the page mounts.
 
-/** A little below where a followed link puts a heading (scroll-mt-20), in px. */
-const READING_LINE = 96;
+/** A little below where a followed link puts a heading (scroll-mt-16), in px. */
+const READING_LINE = 80;
 
 export function useReadingHeading(ids: () => string[]) {
   const current = ref<string | null>(null);

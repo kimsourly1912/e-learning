@@ -190,6 +190,17 @@ test("an author's lesson shows in Preview as learner, saves from the editor, and
   await document.getByTestId("mermaid").locator("g.node").first().hover();
   await document.getByText("A note for the learner.").hover();
   await expect(document.getByText("A note for the learner.")).toBeVisible();
+  // A click on the drawing opens it in a dialog, where the wheel zooms.
+  await document.getByTestId("mermaid").locator("g.node").first().click();
+  const viewer = learner.getByRole("dialog", { name: "Diagram" });
+  await expect(viewer.getByTestId("mermaid-full").locator("svg")).toBeVisible();
+  const percent = async () => Number.parseInt(await viewer.getByTestId("diagram-percent").innerText());
+  const before = await percent();
+  await viewer.getByTestId("mermaid-full").hover();
+  await learner.mouse.wheel(0, -200);
+  await expect.poll(percent).toBeGreaterThan(before);
+  await learner.keyboard.press("Escape");
+  await expect(viewer).toHaveCount(0);
 
   // The video loads only after a click.
   await expect(learner.locator("iframe")).toHaveCount(0);

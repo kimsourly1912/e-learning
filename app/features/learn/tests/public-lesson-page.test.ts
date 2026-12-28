@@ -106,6 +106,16 @@ async function open() {
   return wrapper;
 }
 
+/** Opens the list of lessons from the bar. It is a dialog, so its rows are in the document and not in the page. */
+async function openList(wrapper: Awaited<ReturnType<typeof open>>) {
+  await wrapper.get("[data-testid=open-lessons]").trigger("click");
+  await flushPromises();
+}
+
+function inList(testId: string) {
+  return document.querySelector(`[role=dialog] [data-testid=${testId}]`);
+}
+
 async function openSignedIn(state: object = learnerState) {
   rpc.learn.lessonState.mockResolvedValue(state);
   useSignedIn().value = true;
@@ -164,9 +174,10 @@ describe("public lesson page", () => {
     const wrapper = await open();
     expect(wrapper.get("[data-testid=previous-lesson]").attributes("href")).toBe(`/courses/${COURSE_ID}/${VIDEO_ID}`);
     expect(wrapper.get("[data-testid=next-lesson]").attributes("href")).toBe(`/courses/${COURSE_ID}/${QUIZ_ID}`);
-    expect(wrapper.get(`[data-testid=outline-lesson-${LESSON_ID}]`).attributes("aria-current")).toBe("page");
-    expect(wrapper.get(`[data-testid=outline-lesson-${QUIZ_ID}]`).attributes("href")).toBe(`/courses/${COURSE_ID}/${QUIZ_ID}`);
-    expect(wrapper.find("[data-testid=outline-exam]").exists()).toBe(false);
+    await openList(wrapper);
+    expect(inList(`outline-lesson-${LESSON_ID}`)?.getAttribute("aria-current")).toBe("page");
+    expect(inList(`outline-lesson-${QUIZ_ID}`)?.getAttribute("href")).toBe(`/courses/${COURSE_ID}/${QUIZ_ID}`);
+    expect(inList("outline-exam")).toBeNull();
   });
 
   it("asks for a signed-in learner's state after load: Mark as complete, the PDF and the outline's ticks", async () => {
@@ -175,9 +186,10 @@ describe("public lesson page", () => {
     expect(wrapper.find("[data-testid=sign-up-prompt]").exists()).toBe(false);
     expect(wrapper.find("[data-testid=mark-complete]").exists()).toBe(true);
     expect(wrapper.find("[data-testid=download-pdf]").exists()).toBe(true);
-    expect(wrapper.get(`[data-testid=outline-lesson-${VIDEO_ID}]`).attributes("data-completed")).toBe("true");
-    expect(wrapper.get(`[data-testid=outline-lesson-${LESSON_ID}]`).attributes("data-completed")).toBe("false");
-    expect(wrapper.get("[data-testid=course-percent]").text()).toContain("1 of 3 done · 33%");
+    await openList(wrapper);
+    expect(inList(`outline-lesson-${VIDEO_ID}`)?.getAttribute("data-completed")).toBe("true");
+    expect(inList(`outline-lesson-${LESSON_ID}`)?.getAttribute("data-completed")).toBe("false");
+    expect(inList("course-percent")?.textContent).toContain("1 of 3 done · 33%");
   });
 
   it("marks the lesson complete through the server, then reads the state again", async () => {
@@ -189,7 +201,8 @@ describe("public lesson page", () => {
     expect(rpc.progress.completeDocument).toHaveBeenCalledWith({ lessonId: LESSON_ID });
     expect(rpc.learn.lessonState).toHaveBeenCalledTimes(2);
     expect(wrapper.find("[data-testid=document-done]").exists()).toBe(true);
-    expect(wrapper.get(`[data-testid=outline-lesson-${LESSON_ID}]`).attributes("data-completed")).toBe("true");
+    await openList(wrapper);
+    expect(inList(`outline-lesson-${LESSON_ID}`)?.getAttribute("data-completed")).toBe("true");
   });
 
   it("shows no PDF button when the server says no, even if the lesson has one", async () => {
@@ -530,7 +543,8 @@ describe("when the account check gets no answer", () => {
     await settle();
     expect(useSignedIn().value).toBe(true);
     expect(iframe(wrapper).element).toBe(element);
-    expect(wrapper.get(`[data-testid=outline-lesson-${VIDEO_ID}]`).attributes("data-completed")).toBe("true");
+    await openList(wrapper);
+    expect(inList(`outline-lesson-${VIDEO_ID}`)?.getAttribute("data-completed")).toBe("true");
   });
 
   it("still gives a learner the quiz's questions", async () => {
