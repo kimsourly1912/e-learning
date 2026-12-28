@@ -16,6 +16,8 @@ Merging deploys staging (CI does not run again after the merge: see [0055](decis
 Do these in order. Each id goes into the config by a pull request; the production deploy refuses to run while a
 placeholder is left (`node scripts/check-worker-config.ts production --deploy`).
 
+Done: steps 2, 3, 5 and 9. `elearning-production-files` is in APAC.
+
 1. **Workers Paid:** the account is already on it (decision 0002); check it is still on before launch.
 2. **D1:** `pnpm exec wrangler d1 create elearning-production`. Put its id in `wrangler.jsonc` (`env.production`) and
    in `wrangler.backup.jsonc` (`env.production`), replacing `00000000-0000-0000-0000-000000000000`.
