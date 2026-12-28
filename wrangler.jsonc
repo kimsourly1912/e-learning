@@ -2,9 +2,9 @@
 // Build for one environment with CLOUDFLARE_ENV=staging or CLOUDFLARE_ENV=production;
 // NuxtHub then keeps only that environment's bindings in .output/server/wrangler.json.
 // The top level has no bindings on purpose: a build without CLOUDFLARE_ENV can't reach real data.
-// Staging resources exist (D1 elearning-staging, R2 elearning-staging-files). Production resources are created by the
-// owner before launch, then their ids go here (docs/launch.md); the production deploy refuses to run while a placeholder
-// is left (scripts/check-worker-config.ts --deploy). The nightly backup Worker has its own config: wrangler.backup.jsonc.
+// The owner creates each environment's resources and puts their public ids here (docs/launch.md); a deploy refuses to
+// run while a placeholder is left (scripts/check-worker-config.ts --deploy). The nightly backup Worker has its own
+// config: wrangler.backup.jsonc.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "elearning",
@@ -128,8 +128,9 @@
       // Public values only. Secrets as on staging: wrangler secret put ... --env production (docs/launch.md).
       "vars": {
         "NUXT_PUBLIC_SITE_URL": "https://learn.angder.app",
-        // The production Turnstile widget's site key (owner fills in; the deploy refuses an empty one).
-        "NUXT_PUBLIC_TURNSTILE_SITE_KEY": "",
+        // The production Turnstile widget's site key (public; widget for learn.angder.app). Its secret key is the Worker
+        // secret NUXT_TURNSTILE_SECRET_KEY.
+        "NUXT_PUBLIC_TURNSTILE_SITE_KEY": "0x4AAAAAAHE_MuBWaZzq67yx",
         "NUXT_EMAIL_FROM": "no-reply@angder.app",
         // Only production is open to search engines; /verify/** still sends noindex (decision 0031).
         "NUXT_SEARCH_INDEXING": "true",
@@ -144,8 +145,7 @@
         {
           "binding": "DB",
           "database_name": "elearning-production",
-          // Placeholder: the owner puts the real id here after `wrangler d1 create elearning-production`.
-          "database_id": "00000000-0000-0000-0000-000000000000",
+          "database_id": "deed8a75-8760-4c7b-b786-c4045ad06f4d",
           "migrations_dir": "server/db/migrations/sqlite",
           "migrations_table": "_hub_migrations"
         }

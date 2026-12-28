@@ -99,7 +99,7 @@ Updated 2026-12-23. [Archive through M11](history.md).
 1. Set `E2E_YOUTUBE_VIDEO_ID` (an unlisted test video) and run it with `E2E_YOUTUBE=1` (plan M8).
 2. M11 to M13 on staging: pass an exam and scan the PDF's QR; two accounts on both boards, report and reset a
    nickname; delete a test account with a certificate and open its verify link. Review 0029 to 0036.
-3. M14: everything in [launch.md](launch.md) (ads off, M20), then one backup restore.
+3. M14: the rest of [launch.md](launch.md) (ads off, M20), then one backup restore.
 4. M15 and M16 on staging: the CPU checks (warm render under 30 ms, cold under 150 ms, preview under 300 ms). Then
    open a reading signed out by its address; see [open-questions.md](open-questions.md).
 5. M17 on staging: edit real lessons visually, compare the Markdown; try a phone and a screen reader.
