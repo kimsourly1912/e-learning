@@ -32,7 +32,7 @@ const application: MyApplication = {
   version: 3,
 };
 
-const view = (change: Partial<MyApplicationView> = {}): MyApplicationView => ({ applicationsOpen: true, canApply: true, reapplyAt: null, application: null, ...change });
+const view = (change: Partial<MyApplicationView> = {}): MyApplicationView => ({ applicationsOpen: true, canApply: true, reapplyAt: null, application: null, revoked: null, ...change });
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -77,6 +77,13 @@ describe("BecomeAuthor states", () => {
     const wrapper = await open(view({ applicationsOpen: false, canApply: false, application: rejected, reapplyAt: Date.UTC(2027, 0, 20) }));
     expect(wrapper.get("[data-testid=apply-reason]").text()).toBe("Send <i>one</i> lesson.");
     expect(wrapper.get("[data-testid=apply-again]").text()).toContain("20 January 2027");
+  });
+
+  it("shows a revoked author the admin's reason as text, also while applications are closed", async () => {
+    const wrapper = await open(view({ applicationsOpen: false, canApply: false, revoked: { reason: "Copied <b>lessons</b>." } }));
+    expect(wrapper.get("[data-testid=apply-revoked]").text()).toContain("You are no longer an author");
+    expect(wrapper.get("[data-testid=revoked-reason]").text()).toBe("Copied <b>lessons</b>.");
+    expect(wrapper.find("b").exists()).toBe(false);
   });
 
   it("says applications are closed", async () => {

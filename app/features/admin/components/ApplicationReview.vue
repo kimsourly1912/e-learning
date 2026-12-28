@@ -284,7 +284,7 @@ onMounted(load);
     <UModal
       v-model:open="approving"
       title="Approve this request?"
-      description="They become an author and can publish courses. They get an email."
+      description="They become an author and can publish courses."
     >
       <template #body>
         <UForm
@@ -335,7 +335,7 @@ onMounted(load);
     <UModal
       v-model:open="rejecting"
       title="Reject this request?"
-      description="The applicant reads the reason on their page and in an email. They may apply again in 30 days."
+      description="The applicant reads the reason on the Become an author page. They may apply again in 30 days."
     >
       <template #body>
         <UForm

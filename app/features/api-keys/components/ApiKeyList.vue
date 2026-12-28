@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import type { ApiKeyView } from "#shared/contracts/api-key";
-import { isExpired, keyDate, lastUsedText, startText } from "~/features/api-keys/utils/key-view";
+import { endsSoon, isExpired, keyDate, lastUsedText, startText } from "~/features/api-keys/utils/key-view";
 import { scopeLabel } from "~/features/api-keys/utils/messages";
 
 // The author's keys: name, first characters, scopes in words, created, expires and last used. Never the key itself (the
-// server doesn't send it). A key past its expiry that is still listed says "Expired". The server decides everything;
+// server doesn't send it). A key past its expiry that is still listed says "Expired"; one that ends within 7 days says "Ends soon". The server decides everything;
 // this only shows its answer and asks to revoke.
 
 defineProps<{ keys: readonly ApiKeyView[]; now: number; revoking?: string | null }>();
@@ -76,6 +76,14 @@ const emit = defineEmits<{ revoke: [key: ApiKeyView] }>();
             data-testid="api-key-expired"
           >
             Expired
+          </UBadge>
+          <UBadge
+            v-else-if="endsSoon({ key, now })"
+            color="warning"
+            variant="subtle"
+            data-testid="api-key-ends-soon"
+          >
+            Ends soon
           </UBadge>
         </p>
         <p

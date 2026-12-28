@@ -148,8 +148,10 @@ export const adminUserViewSchema = v.object({
   ),
 });
 
-/** The person reads the reason in an email. */
+/** Suspend and revoke. The row keeps the reason; a revoked author reads theirs on /become-an-author. */
 export const adminUserActionInputSchema = v.strictObject({ userId: userIdSchema, reason: decisionReasonSchema });
+/** Lift and restore take no reason: nobody would read it (decision 0085). */
+export const adminUserRestoreInputSchema = v.strictObject({ userId: userIdSchema });
 
 /**
  * What a course is for learners, as one word worked out by the server. `takenDown`: the admin took it down, whatever its
@@ -191,8 +193,10 @@ export const adminCourseListViewSchema = v.object({
   total: v.number(),
 });
 
-/** The owner reads the reason in an email, and in the author area while the course is down. */
+/** A takedown. The owner reads the reason in the author area while the course is down. */
 export const adminCourseActionInputSchema = v.strictObject({ id: idSchema, expectedVersion: versionSchema, reason: decisionReasonSchema });
+/** A restore takes no reason (decision 0085). */
+export const adminCourseRestoreInputSchema = v.strictObject({ id: idSchema, expectedVersion: versionSchema });
 
 export const ADMIN_COURSE_REPORT_STATUSES = ["open", "dismissed", "actioned"] as const;
 /** The list shows at most this many notes per course, newest first. */
@@ -333,10 +337,12 @@ export type AdminUserItem = v.InferOutput<typeof adminUserItemSchema>;
 export type AdminUserListView = v.InferOutput<typeof adminUserListViewSchema>;
 export type AdminUserView = v.InferOutput<typeof adminUserViewSchema>;
 export type AdminUserActionInput = v.InferOutput<typeof adminUserActionInputSchema>;
+export type AdminUserRestoreInput = v.InferOutput<typeof adminUserRestoreInputSchema>;
 export type AdminCourseListInput = v.InferOutput<typeof adminCourseListInputSchema>;
 export type AdminCourseItem = v.InferOutput<typeof adminCourseItemSchema>;
 export type AdminCourseListView = v.InferOutput<typeof adminCourseListViewSchema>;
 export type AdminCourseActionInput = v.InferOutput<typeof adminCourseActionInputSchema>;
+export type AdminCourseRestoreInput = v.InferOutput<typeof adminCourseRestoreInputSchema>;
 export type AdminApplicationItem = v.InferOutput<typeof adminApplicationItemSchema>;
 export type AdminApplicationListView = v.InferOutput<typeof adminApplicationListViewSchema>;
 export type AdminApplicationView = v.InferOutput<typeof adminApplicationViewSchema>;
@@ -373,7 +379,7 @@ export const adminContract = {
      */
     revoke: contractBase.meta({ policy: "admin.author.revoke" }).input(adminUserActionInputSchema).output(adminUserViewSchema),
     /** Errors as user.suspend; 409 INVALID_STATE unless they are a revoked author. */
-    restore: contractBase.meta({ policy: "admin.author.restore" }).input(adminUserActionInputSchema).output(adminUserViewSchema),
+    restore: contractBase.meta({ policy: "admin.author.restore" }).input(adminUserRestoreInputSchema).output(adminUserViewSchema),
   },
   user: {
     list: contractBase.meta({ policy: "admin.user.list" }).input(adminUserListInputSchema).output(adminUserListViewSchema),
@@ -385,7 +391,7 @@ export const adminContract = {
      */
     suspend: contractBase.meta({ policy: "admin.user.suspend" }).input(adminUserActionInputSchema).output(adminUserViewSchema),
     /** The same errors; 409 INVALID_STATE when not suspended. */
-    unsuspend: contractBase.meta({ policy: "admin.user.unsuspend" }).input(adminUserActionInputSchema).output(adminUserViewSchema),
+    unsuspend: contractBase.meta({ policy: "admin.user.unsuspend" }).input(adminUserRestoreInputSchema).output(adminUserViewSchema),
   },
   course: {
     list: contractBase.meta({ policy: "admin.course.list" }).input(adminCourseListInputSchema).output(adminCourseListViewSchema),
@@ -395,7 +401,7 @@ export const adminContract = {
      */
     takeDown: contractBase.meta({ policy: "admin.course.takeDown" }).input(adminCourseActionInputSchema).output(adminCourseItemSchema),
     /** The same errors; 409 INVALID_STATE when not taken down. */
-    restore: contractBase.meta({ policy: "admin.course.restore" }).input(adminCourseActionInputSchema).output(adminCourseItemSchema),
+    restore: contractBase.meta({ policy: "admin.course.restore" }).input(adminCourseRestoreInputSchema).output(adminCourseItemSchema),
   },
   courseReport: {
     list: contractBase.meta({ policy: "admin.courseReport.list" }).input(adminCourseReportListInputSchema).output(adminCourseReportListViewSchema),

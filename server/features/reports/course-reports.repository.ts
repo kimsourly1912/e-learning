@@ -32,12 +32,6 @@ export function insertCourseReportStatement(options: InsertCourseReportOptions) 
   return db.insert(courseReports).values({ id, courseId, reporterUserId, reason, note, createdAt: now });
 }
 
-/** Changes nothing, but counts the course's open reports: a guard of one row holds only right after the first one. */
-export function touchOpenCourseReportsStatement(options: OfCourseOptions) {
-  const { db, courseId } = options;
-  return db.update(courseReports).set({ status: sql`${courseReports.status}` }).where(openReportsOf(courseId));
-}
-
 export function countOpenReportsOfCourse(options: OfCourseOptions) {
   const { db, courseId } = options;
   return db.$count(courseReports, openReportsOf(courseId));

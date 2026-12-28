@@ -79,6 +79,13 @@ const openCourses = (query = "") => open({ component: AdminCoursesPage, route: `
 
 const inBody = (testId: string) => document.body.querySelector<HTMLElement>(`[data-testid=${testId}]`);
 
+/** A lift or a restore asks for no reason (decision 0085). */
+async function confirmWithoutReason() {
+  expect(document.body.querySelector("textarea")).toBeNull();
+  document.body.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
+  await flushPromises();
+}
+
 async function sendReason(reason: string) {
   const box = document.body.querySelector("textarea")!;
   box.value = reason;
@@ -156,6 +163,22 @@ describe("AdminUserPage", () => {
     expect(document.body.querySelector("textarea")).toBeNull();
     expect(wrapper.get("[data-testid=user-badges]").text()).toContain("Suspended");
     expect(wrapper.find("[data-testid=action-unsuspend]").exists()).toBe(true);
+  });
+
+  it("lifts a suspension and restores an author without asking for a reason", async () => {
+    const closed = { ...account, suspendedAt: 1, authorStatus: "revoked" };
+    rpc.admin.user.get.mockResolvedValue(closed);
+    rpc.admin.user.unsuspend.mockResolvedValue({ ...closed, suspendedAt: null });
+    rpc.admin.author.restore.mockResolvedValue(account);
+    const wrapper = await openAccount();
+    await wrapper.get("[data-testid=action-unsuspend]").trigger("click");
+    await flushPromises();
+    await confirmWithoutReason();
+    expect(rpc.admin.user.unsuspend).toHaveBeenCalledWith({ userId: "user-1" });
+    await wrapper.get("[data-testid=action-restore]").trigger("click");
+    await flushPromises();
+    await confirmWithoutReason();
+    expect(rpc.admin.author.restore).toHaveBeenCalledWith({ userId: "user-1" });
   });
 
   it("keeps the reason and links to signing in again, coming back here, when the sign-in is too old", async () => {
@@ -293,8 +316,8 @@ describe("AdminCoursesPage", () => {
     const wrapper = await openCourses();
     await wrapper.get("[data-testid=course-restore]").trigger("click");
     await flushPromises();
-    await sendReason("Fixed");
-    expect(rpc.admin.course.restore).toHaveBeenCalledWith({ id: course.id, expectedVersion: 5, reason: "Fixed" });
+    await confirmWithoutReason();
+    expect(rpc.admin.course.restore).toHaveBeenCalledWith({ id: course.id, expectedVersion: 5 });
     expect(wrapper.find("[data-testid=taken-down]").exists()).toBe(false);
     expect(wrapper.find("[data-testid=open-course]").exists()).toBe(true);
   });

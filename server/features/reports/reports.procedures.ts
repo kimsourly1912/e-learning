@@ -1,7 +1,6 @@
 import { requireUserId } from "#server/auth/actor";
 import { adminContext } from "#server/orpc/admin-context";
 import { os } from "#server/orpc/base";
-import { deliverOutboxAfterCommit } from "#server/orpc/outbox";
 import { createCourseReport, dismissCourseReports, listCourseReportsForAdmin } from "./course-reports.service";
 import { createReport, listOpenReports, resolveReport } from "./reports.service";
 
@@ -17,14 +16,7 @@ export const reportProcedures = {
 
 export const courseReportProcedures = {
   create: os.courseReport.create.handler(async ({ context, input }) =>
-    createCourseReport({
-      db: context.db,
-      actor: context.actor,
-      siteOrigin: context.siteOrigin,
-      afterCommit: (ids) => deliverOutboxAfterCommit({ context, ids }),
-      input,
-      now: Date.now(),
-    })),
+    createCourseReport({ db: context.db, actor: context.actor, input, now: Date.now() })),
 };
 
 export const adminCourseReportProcedures = {

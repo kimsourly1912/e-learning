@@ -4,6 +4,7 @@ import type { AdminCourseReportGroup, AdminCourseReportListInput, AdminCourseRep
 import AdminPager from "./AdminPager.vue";
 import OpenCourseLink from "./OpenCourseLink.vue";
 import ReasonDialog from "./ReasonDialog.vue";
+import { TAKE_DOWN_REASON_HELP } from "~/features/admin/utils/account-actions";
 import { COURSE_REPORT_REASON_LABELS } from "~/features/reports";
 import { ADMIN_ONLY, adminActionErrorMessage } from "~/features/admin/utils/messages";
 import { queryPage } from "~/features/admin/utils/query";
@@ -317,6 +318,7 @@ async function takeDown(reason: string) {
       description="Nobody but its author can open it, learners in the middle of it included. Certificates already given stay valid. This closes its open reports."
       confirm-label="Take down course"
       :danger="true"
+      :reason-help="TAKE_DOWN_REASON_HELP"
       :action="takeDown"
       @close="takingDown = null"
       @stale="load"

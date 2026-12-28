@@ -1,7 +1,6 @@
 import { adminContext } from "#server/orpc/admin-context";
 import { os } from "#server/orpc/base";
 import type { RpcContext } from "#server/orpc/context";
-import { deliverOutboxAfterCommit } from "#server/orpc/outbox";
 import { approveApplication, getApplicationForAdmin, grantAuthor, listApplicationsForAdmin, lookupAuthor, rejectApplication } from "./admin-applications.service";
 import { getMyApplication, submitApplication, withdrawApplication } from "./applications.service";
 import type { ApplicantContext } from "./applications.service";
@@ -14,19 +13,13 @@ function applicantContext(context: RpcContext): ApplicantContext {
   return { db: context.db, actor: context.actor, applicationsOpen: context.authorApplicationsOpen, now: Date.now() };
 }
 
-function afterCommit(context: RpcContext) {
-  return (ids: string[]) => deliverOutboxAfterCommit({ context, ids });
-}
-
 export const authorApplicationProcedures = {
   submit: os.authorApplication.submit.handler(async ({ context, input }) =>
     submitApplication({
       ...applicantContext(context),
       input,
       requestId: context.requestId,
-      siteOrigin: context.siteOrigin,
       verifyTurnstile: context.verifyTurnstile,
-      afterCommit: afterCommit(context),
     })),
   mine: os.authorApplication.mine.handler(async ({ context }) => getMyApplication(applicantContext(context))),
   withdraw: os.authorApplication.withdraw.handler(async ({ context, input }) => withdrawApplication({ ...applicantContext(context), input })),

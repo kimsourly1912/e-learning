@@ -35,13 +35,15 @@ async function adminSession(options: SessionForOptions) {
 
 interface ActOptions {
   admin: Page;
-  reason: string;
+  /** Left out for a lift or a restore: those dialogs ask for none. */
+  reason?: string;
 }
 
-async function confirmWithReason(options: ActOptions) {
+async function confirmAction(options: ActOptions) {
   const { admin, reason } = options;
   const dialog = admin.getByRole("dialog");
-  await dialog.getByLabel("Reason").fill(reason);
+  if (reason) await dialog.getByLabel("Reason").fill(reason);
+  else await expect(dialog.getByLabel("Reason")).toHaveCount(0);
   await dialog.getByTestId("action-confirm").click();
   await expect(dialog).toBeHidden();
 }
@@ -82,7 +84,7 @@ test("the admin suspends a signed-in learner, then lifts it", async ({ browser }
   await admin.goto(`${HOST}/admin/users?q=${encodeURIComponent(email)}`);
   await admin.getByTestId("user-table").getByRole("link", { name: email }).click();
   await admin.getByTestId("action-suspend").click();
-  await confirmWithReason({ admin, reason: "Testing a suspension." });
+  await confirmAction({ admin, reason: "Testing a suspension." });
   await expect(admin.getByTestId("suspended-reason")).toContainText("Testing a suspension.");
 
   await test.step("the learner's next page is signed out, and sign-in says why", async () => {
@@ -94,7 +96,7 @@ test("the admin suspends a signed-in learner, then lifts it", async ({ browser }
 
   await test.step("after the lift the learner signs in again", async () => {
     await admin.getByTestId("action-unsuspend").click();
-    await confirmWithReason({ admin, reason: "Sorted out." });
+    await confirmAction({ admin });
     await expect(admin.getByTestId("action-suspend")).toBeVisible();
 
     await learner.goto(`${HOST}/sign-in?returnTo=/my-learning`);
@@ -130,7 +132,7 @@ test("the admin takes a course down for an enrolled learner, then restores it", 
 
   await admin.goto(`${HOST}/admin/courses?q=${encodeURIComponent(title)}`);
   await admin.getByTestId("course-takedown").click();
-  await confirmWithReason({ admin, reason: "Testing a takedown." });
+  await confirmAction({ admin, reason: "Testing a takedown." });
   const row = admin.getByTestId("course-row");
   await expect(row.getByTestId("taken-down")).toHaveText("taken down");
   await expect(row.getByTestId("takedown-reason")).toHaveText("Testing a takedown.");
@@ -157,7 +159,7 @@ test("the admin takes a course down for an enrolled learner, then restores it", 
 
   await test.step("after the restore the learner continues", async () => {
     await admin.getByTestId("course-restore").click();
-    await confirmWithReason({ admin, reason: "Fixed." });
+    await confirmAction({ admin });
     await expect(admin.getByTestId("taken-down")).toHaveCount(0);
 
     await learner.goto(`${HOST}${playerLessonPath(ids)}`);
@@ -195,7 +197,7 @@ test("a learner reports a course, the admin takes it down from the report, and t
   await expect(card.getByTestId("course-report-note")).toHaveText("It copies my notes.");
   await expect(card.getByTestId("open-course")).toHaveAttribute("href", courseHref(courseId));
   await card.getByTestId("course-report-takedown").click();
-  await confirmWithReason({ admin, reason: "Copied from another teacher." });
+  await confirmAction({ admin, reason: "Copied from another teacher." });
   await expect(card).toHaveCount(0);
 
   await admin.goto(`${HOST}/admin/audit?targetId=${courseId}`);

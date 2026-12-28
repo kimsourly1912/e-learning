@@ -5,7 +5,7 @@ import { parse as parseYaml } from "yaml";
 import { COURSE_CHECK_MAX_BYTES } from "#server/features/lesson-format/lesson-format.rules";
 import {
   API_KEY_CALLS_PER_HOUR,
-  API_KEY_END_EMAIL_DAYS,
+  API_KEY_ENDS_SOON_DAYS,
   API_KEY_EXPIRY_DAYS,
   API_KEY_EXPIRY_DEFAULT_DAYS,
   API_KEY_MAX_ACTIVE,
@@ -133,12 +133,9 @@ describe("docs pages", () => {
     expect(markdownOf("ai-agents")).toContain(`a token that lasts ${UPLOAD_TOKEN_SECONDS / 60} minutes.`);
   });
 
-  it("say which keys get an email before they end, and when, as the code has them", () => {
-    const emailed = API_KEY_EXPIRY_DAYS.filter((days) => days > API_KEY_END_EMAIL_DAYS).join(" or ");
-    const notEmailed = API_KEY_EXPIRY_DAYS.filter((days) => days <= API_KEY_END_EMAIL_DAYS).join(" or ");
-    expect(markdownOf("automation")).toContain(`**A ${emailed}-day key:** we email you ${API_KEY_END_EMAIL_DAYS} days before it ends.`);
-    expect(markdownOf("automation")).toContain(`**A ${notEmailed}-day key:** you get no email.`);
-    expect(markdownOf("index")).toContain(`We email you before a ${emailed}-day key ends.`);
+  it("say when the key list marks a key, as the code has it, and promise no email", () => {
+    expect(markdownOf("automation")).toContain(`marks a key that ends within ${API_KEY_ENDS_SOON_DAYS} days. We don't email you`);
+    for (const id of IDS) expect(markdownOf(id), id).not.toMatch(/we email you/i);
   });
 
   it("give the message to paste in the same words as /course-format", () => {

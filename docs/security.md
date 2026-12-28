@@ -98,18 +98,19 @@ If someone else may be in the account, run the `--revoke` first: it needs only y
   a Turnstile token, and is limited to 5 a minute per IP (`RATE_LIMIT_APPLY`, fails closed). It is refused while
   `AUTHOR_APPLICATIONS_OPEN` isn't `"true"`. `authorApplication.mine` and `.withdraw` use `signedIn` and the session's user
   id. The sample link is stored as text and never fetched. `admin.application.*` and `admin.author.grant` use `admin`.
-  Reasons stay on the rows, never in audit metadata or logs.
+  Reasons stay on the rows, never in audit metadata or logs. `mine` also gives a revoked author the reason, read by the session's
+  user id ([decision 0085](decisions/0085-fewer-emails.md)).
 - **Admin actions (M28):** `admin.user.suspend`, `.unsuspend`, `admin.author.revoke`, `.restore`, `admin.course.takeDown`
   and `.restore` use `adminRecent`: an admin whose session signed in within the last 24 hours (else 403 `REAUTH_REQUIRED`).
   `admin.user.list`, `.get` and `admin.course.list` use `admin`. No action works on an admin account (403
-  `ADMIN_ACCOUNT`, also in the SQL). Each is a compare-and-set in one batch with its audit row and email. Only the admin's
+  `ADMIN_ACCOUNT`, also in the SQL). Each is a compare-and-set in one batch with its audit row. Only the admin's
   user reads answer an email address. Drafts are in no admin read
   ([decision 0068](decisions/0068-suspend-revoke-and-take-down.md)).
 - **Reports, the audit log and names (M28, [decision 0078](decisions/0078-reports-audit-log-and-author-names.md)):**
   `courseReport.create` uses `verifiedLearner` and the player's access rule (a course they can't open answers 404), refuses
   the caller's own course, and shares the limit of 5 a minute with `report.create`. A unique index keeps one open report per
   learner and course. `admin.courseReport.list` and `.dismiss`, `admin.audit.list`, `admin.stats.overview` and
-  `admin.author.lookup` use `admin`. No answer or email says who reported. The audit log is read only: no procedure edits or
+  `admin.author.lookup` use `admin`. No answer says who reported. The audit log is read only: no procedure edits or
   deletes a row, and the view leaves the metadata out. The lookup changes nothing and is the admin's only, because it says
   whether an email has an account.
 - **Author public names (M28):** one check wherever a name is set refuses banned and reserved words and a name another
@@ -210,10 +211,6 @@ and the update id, [decision 0073](decisions/0073-keys-list-courses-and-name-the
 - **Replace on a published course (M23):** with `course:replace` a key writes the course's private update, starting one
   if none is open. It can never publish or discard one: those are oRPC procedures under `author`, which a key can't
   reach. Learners see nothing until the author publishes.
-- **The email before a key ends** ([decision 0075](decisions/0075-email-before-an-api-key-ends.md)): the `api-keys:end-emails` job is
-  the one read over all owners' keys, and no route, procedure or key can start it. The address comes from the key's own
-  owner row (active author, not suspended, verified email). The email holds the key's name (body only, escaped) and end date,
-  never the key, its first characters or its hash; logs name the key id only.
 - **A leaked key:** the author revokes it on the API keys page; it can at most make drafts and, with `course:replace`,
   read the titles of all the author's courses (drafts included), overwrite drafts and write private updates the author still
   has to review and publish (or discard). The skill (`public/course-format/SKILL.md`) tells agents to read the key from `ELEARNING_API_KEY`

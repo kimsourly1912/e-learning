@@ -44,7 +44,9 @@ One account can hold more than one role: the owner of the site is the admin and 
 reports go to the admin.
 
 **Decided (Dec 23, M28): the admin's actions** ([decision 0068](decisions/0068-suspend-revoke-and-take-down.md)). Each needs a
-typed reason, which the person gets by email, and a sign-in in the last 24 hours. None works on an admin account.
+sign-in in the last 24 hours; suspending, revoking and taking down also need a typed reason. None works on an admin account. **Changed Dec 28:** no action sends an
+email. A revoked author reads the reason on `/become-an-author`, the owner of a taken-down course in the author area. A
+suspended person is told only that the account is suspended ([decision 0085](decisions/0085-fewer-emails.md)).
 
 - **Suspend an account:** it is signed out everywhere and can't sign in, its keys and uploads stop, and boards leave it out.
   Points and certificates stay. Lifting it puts everything back.
@@ -59,7 +61,7 @@ typed reason, which the person gets by email, and a sign-in in the last 24 hours
 
 - **Report a course:** a verified learner reports a course they can open, never their own, with a reason (spam, copied, harmful,
   misleading, other) and a note of up to 500 characters, which "other" needs. One open report per learner and course, and
-  at most 5 reports a minute. The admin gets an email for a course's first open report. Nobody sees who reported.
+  at most 5 reports a minute. Open reports show on `/admin`. Nobody sees who reported.
 - **The admin answers** by dismissing all of a course's reports, or by taking the course down, which closes them.
 - **Audit log:** the admin reads who did what and when, filtered by action, person, target and day. Nobody can change it.
 - **Site counts:** accounts, authors, courses, learners, certificates, waiting requests and open reports.
@@ -231,6 +233,7 @@ Lessons pay the least, because their progress is easiest to fake.
 ### Accounts and profile
 
 - **Sign-in (agreed Dec 11):** Google sign-in, plus email and password. No phone codes in v1, because each text message costs money. Facebook sign-in can come later if learners ask for it.
+- **Emails (decided Dec 28):** the app sends two: "Verify your email" and "Reset your password". Everything else is read in the app ([decision 0085](decisions/0085-fewer-emails.md)).
 - **Email verification (agreed Dec 11):** learners can study right away. They must verify their email before they earn points, show on the leaderboard or get a certificate. Google accounts count as verified. Points for lessons, quizzes and exams finished before verifying are paid when they verify; streak days are not, and the streak starts on the first learning day after verifying (agreed Dec 11).
 - **Nickname (agreed Dec 11):** 3 to 20 letters, numbers or underscores. Unique, checked against a banned word list, and can change once every 30 days. New learners get a starting nickname such as "Learner4821".
 - **Avatar (agreed Dec 11):** chosen from a set of ready-made avatars. No uploads in v1.
@@ -253,8 +256,8 @@ Lessons pay the least, because their progress is easiest to fake.
   `https` link to a sample (up to 300 characters; shown as text, never opened by the server). They can withdraw it while it
   waits. The admin approves it, or rejects it with a reason the applicant sees. After a rejection the learner can apply again 30
   days later, counted from the moment of rejection; after a withdrawal, at once. The admin can also make someone an
-  author by email, without an application. Emails go out for: request received, new request (to each admin), approved,
-  and rejected with the reason. The form is open on staging since M28, and in production from launch.
+  author by email address, without an application. **Changed Dec 28:** no emails: the applicant reads the answer on
+  `/become-an-author`, and new requests show on `/admin`. The form is open on staging since M28, and in production from launch.
 - **Decided (Dec 23, M28):** a suspended account can't apply, be approved or be made an author until the suspension is lifted.
 - **Decided (Dec 22, M27): own courses only.** Each course has one owner, the account that made it. An author sees and
   changes only their own. Approved authors publish without a review of each course.
@@ -271,7 +274,7 @@ Lessons pay the least, because their progress is easiest to fake.
 - Preview your own course as a learner. The preview saves no progress and earns nothing. **Changed Dec 22 (M27):** on other authors' courses an author is a learner like anyone: progress, points, streaks, badges, a leaderboard place and certificates.
 - **Decided (Dec 19, M22):** API keys for course import. The author makes keys for an AI agent, which then sends a
   course file to import it as a new draft or to replace a draft. Each key lasts 7, 30 or 90 days (default 30, never
-  longer), is shown once, and can be revoked at any time. A key always allows import; replacing drafts is a second
+  longer), is shown once, and can be revoked at any time. The list marks a key that ends within 7 days. A key always allows import; replacing drafts is a second
   permission, off by default. A key can't publish, delete, edit single lessons or read answers, and works only while
   its owner is the author. At most 5 keys at a time; making one needs a sign-in in the last 24 hours. Calls are limited
   to 20 a minute per IP and 30 per key. Every import and replace records which key sent it. **Changed Dec 22:** a key that

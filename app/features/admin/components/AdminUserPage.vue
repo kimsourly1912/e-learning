@@ -36,9 +36,9 @@ async function load() {
 
 const CALLS = {
   suspend: (reason: string) => rpc.admin.user.suspend({ userId, reason }),
-  unsuspend: (reason: string) => rpc.admin.user.unsuspend({ userId, reason }),
+  unsuspend: () => rpc.admin.user.unsuspend({ userId }),
   revoke: (reason: string) => rpc.admin.author.revoke({ userId, reason }),
-  restore: (reason: string) => rpc.admin.author.restore({ userId, reason }),
+  restore: () => rpc.admin.author.restore({ userId }),
 };
 
 async function act(reason: string) {
@@ -274,6 +274,7 @@ onMounted(load);
       :description="USER_ACTIONS[pending].description"
       :confirm-label="USER_ACTIONS[pending].label"
       :danger="USER_ACTIONS[pending].danger"
+      :reason-help="USER_ACTIONS[pending].reasonHelp"
       :action="act"
       @close="pending = null"
       @stale="load"

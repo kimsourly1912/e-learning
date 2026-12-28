@@ -65,17 +65,17 @@ D1 row per key and hour, checked in the route before the import). Recommendation
 
 ### Where does a suspended person write to us? (M28 PR 1)
 
-The emails about a suspension and a revoke give the reason and link to the terms, but no address to answer to: the legal
-pages still hold a placeholder for the owner's contact. Which address should they name? Undecided. It is
+Sign-in says only that the account is suspended, and `/become-an-author` gives a revoked author the reason, but neither names an
+address to answer to: the legal pages still hold a placeholder for the owner's contact. Which address should they name? Undecided. It is
 needed before the public launch opens applications in production ([launch.md](launch.md#opening-author-applications)), not for
-staging. Recommendation: one contact address on the terms page, so the emails need no change.
+staging. Recommendation: one contact address on the terms page, with a link to it from both places.
 
 ### Move a course to another author (M28)
 
 A course has one owner and no way to change it. After a lost admin account is suspended
 ([security.md](security.md#lost-admin-account)), its courses leave the catalog for that reason: nobody else can own them.
 Should the admin be able to move a course to another author? Recommendation: yes, later (not in M28 PR 2), as an admin action
-with a reason, an audit row and an email to both accounts.
+with a reason and an audit row.
 
 ## Should every list read get a limit? (S4, 2026-12-23)
 

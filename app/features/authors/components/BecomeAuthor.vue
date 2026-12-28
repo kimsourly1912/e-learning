@@ -25,12 +25,13 @@ const loadFailed = ref(false);
 const busy = ref(false);
 const notice = ref<string | null>(null);
 
-type State = "waiting" | "author" | "form" | "rejected" | "closed" | "verify" | "refused";
+type State = "waiting" | "author" | "form" | "rejected" | "closed" | "revoked" | "verify" | "refused";
 
 const state = computed<State | null>(() => {
   const current = view.value;
   if (!current) return null;
   if (current.application?.status === "pending") return "waiting";
+  if (current.revoked) return "revoked";
   if (account.value?.isAuthor) return "author";
   if (current.canApply) return "form";
   if (current.application?.status === "rejected" && current.reapplyAt !== null) return "rejected";
@@ -164,8 +165,8 @@ onMounted(load);
     >
       <template v-if="state === 'form'">
         <p class="text-sm text-muted">
-          Tell us the name learners should see and what you want to teach. An admin reads every request and emails you the
-          answer.
+          Tell us the name learners should see and what you want to teach. An admin reads every request. The
+          answer shows on this page.
         </p>
         <UForm
           :schema="schema"
@@ -231,7 +232,7 @@ onMounted(load);
           Your request is waiting
         </h2>
         <p class="mt-1 text-sm text-muted">
-          Sent {{ formatDay(view.application.createdAt) }}. An admin will read it and email you the answer.
+          Sent {{ formatDay(view.application.createdAt) }}. An admin will read it. The answer shows on this page.
         </p>
         <dl class="mt-4 space-y-3 text-sm">
           <div>
@@ -287,6 +288,22 @@ onMounted(load);
           data-testid="apply-again"
         >
           You can send a new request from {{ formatDay(view.reapplyAt) }}.
+        </p>
+      </template>
+
+      <template v-else-if="state === 'revoked'">
+        <h2 class="text-base font-semibold">
+          You are no longer an author
+        </h2>
+        <p
+          v-if="view?.revoked?.reason"
+          class="mt-2 whitespace-pre-line break-words text-sm"
+          data-testid="revoked-reason"
+        >
+          {{ view.revoked.reason }}
+        </p>
+        <p class="mt-3 text-sm text-muted">
+          Your courses are kept but left the catalog. Learners who already started one can finish it. You can still learn here.
         </p>
       </template>
 

@@ -1,21 +1,17 @@
 import { ADMIN_COURSE_REPORTS_PER_PAGE, COURSE_REPORT_NOTES_SHOWN } from "#shared/contracts/admin";
 import type { AdminCourseReportDismissInput, AdminCourseReportListInput, AdminCourseReportListView } from "#shared/contracts/admin";
 import type { CourseReportCreateInput } from "#shared/contracts/course-report";
-import { listAdminEmails } from "#server/auth/account-rows";
 import type { Actor } from "#server/auth/actor";
 import { requireUserId } from "#server/auth/actor";
 import type { AdminContext } from "#server/auth/admin-context";
 import { auditEventStatement } from "#server/features/audit";
 import { getPublicNames } from "#server/features/authors";
 import { courseNotFoundError, getAdminCourses } from "#server/features/courses";
-import { outboxMessageStatement } from "#server/features/outbox";
 import { findOpenCourse } from "#server/features/progress";
-import type { BatchStep } from "#server/utils/batch";
 import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
 import { isUniqueViolation } from "#server/utils/db-errors";
 import { newId } from "#server/utils/ids";
-import { courseReportedMessage } from "./course-reports.emails";
 import { toCourseReportGroups } from "./course-reports.mappers";
 import {
   closeCourseReportsStatement,
@@ -25,7 +21,6 @@ import {
   insertCourseReportStatement,
   listCourseReportGroups,
   listNotesOfCourses,
-  touchOpenCourseReportsStatement,
 } from "./course-reports.repository";
 import { reportAlreadyOpenError, reportOwnCourseError, reportResolvedError, reportsChangedError } from "./reports.errors";
 
@@ -35,47 +30,26 @@ import { reportAlreadyOpenError, reportOwnCourseError, reportResolvedError, repo
 export interface CreateCourseReportOptions {
   db: Db;
   actor: Actor;
-  siteOrigin: string;
-  afterCommit: (outboxIds: string[]) => void;
   input: CourseReportCreateInput;
   now: number;
 }
 
-/** Saves the report. The course's first open one also emails every admin. */
+/** Saves the report. The admin sees it on /admin and in /admin/reports. */
 export async function createCourseReport(options: CreateCourseReportOptions) {
-  const { db, actor, siteOrigin, afterCommit, input, now } = options;
+  const { db, actor, input, now } = options;
   const { courseId, reason, note = null } = input;
   const reporterUserId = requireUserId(actor);
   const found = await findOpenCourse({ db, actor, courseId });
   if (!found) throw courseNotFoundError();
   if (found.isOwner) throw reportOwnCourseError();
 
-  async function save(extra: BatchStep[]) {
-    const report = insertCourseReportStatement({ db, id: newId(), courseId, reporterUserId, reason, note, now });
-    try {
-      await runBatch({ db, steps: [{ statement: report }, ...extra] });
-    } catch (error) {
-      if (isUniqueViolation({ error, indexName: "course_reports." })) throw reportAlreadyOpenError();
-      throw error;
-    }
+  const report = insertCourseReportStatement({ db, id: newId(), courseId, reporterUserId, reason, note, now });
+  try {
+    await runBatch({ db, steps: [{ statement: report }] });
+  } catch (error) {
+    if (isUniqueViolation({ error, indexName: "course_reports." })) throw reportAlreadyOpenError();
+    throw error;
   }
-
-  if ((await countOpenReportsOfCourse({ db, courseId })) === 0) {
-    const emails = (await listAdminEmails(db)).map((to) =>
-      outboxMessageStatement({ db, message: { kind: "email", payload: courseReportedMessage({ to, siteOrigin, courseTitle: found.course.title }) }, now }));
-    try {
-      await save([
-        { statement: touchOpenCourseReportsStatement({ db, courseId }), expectRows: 1 },
-        ...emails.map(({ statement }) => ({ statement })),
-      ]);
-      afterCommit(emails.map((email) => email.id));
-      return { reported: true as const };
-    } catch (error) {
-      // Another learner's report came first and sent the emails.
-      if (!isBatchGuardError(error)) throw error;
-    }
-  }
-  await save([]);
   return { reported: true as const };
 }
 
@@ -97,7 +71,7 @@ export async function listCourseReportsForAdmin(options: { db: Db; input: AdminC
   return { courses: toCourseReportGroups({ groups, courses, names, reasons, notes }), page, pageCount: Math.max(1, Math.ceil(total / limit)), total };
 }
 
-export interface DismissCourseReportsOptions extends Omit<AdminContext, "siteOrigin" | "afterCommit"> {
+export interface DismissCourseReportsOptions extends AdminContext {
   input: AdminCourseReportDismissInput;
 }
 

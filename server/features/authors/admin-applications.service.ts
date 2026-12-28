@@ -11,14 +11,11 @@ import type {
 import { activateAuthorStatement, findAccountByEmail, findAccountById } from "#server/auth/account-rows";
 import type { AdminContext } from "#server/auth/admin-context";
 import { auditEventStatement } from "#server/features/audit";
-import { outboxMessageStatement } from "#server/features/outbox";
-import type { EmailPayload } from "#server/features/outbox";
 import { getBoardProfiles } from "#server/features/profiles";
 import { countFinishedCourses } from "#server/features/progress";
 import type { BatchStep } from "#server/utils/batch";
 import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
-import { applicationApprovedMessage, applicationRejectedMessage } from "./authors.emails";
 import {
   applicationDecidedError,
   applicationNotFoundError,
@@ -82,9 +79,9 @@ interface DecideOptions extends AdminContext {
   reason: string | null;
 }
 
-/** One decision in one batch: the request (guarded), for an approval the author and the profile, the audit row, the email. */
+/** One decision in one batch: the request (guarded), for an approval the author and the profile, the audit row. */
 async function decide(options: DecideOptions): Promise<AdminApplicationView> {
-  const { db, actorId, requestId, siteOrigin, afterCommit, now, input, status, reason } = options;
+  const { db, actorId, requestId, now, input, status, reason } = options;
   const { id, expectedVersion } = input;
   const row = await requireWaiting(options);
   const { userId } = row;
@@ -95,17 +92,13 @@ async function decide(options: DecideOptions): Promise<AdminApplicationView> {
     if (!account) throw applicationNotFoundError();
     const refusal = status === "approved" ? newAuthorRefusal(account) : null;
     if (refusal) throw newAuthorError(refusal);
-    return account;
   }
 
-  const account = await requireApplicant();
+  await requireApplicant();
 
   // The admin may type another name than the request's: it can be taken by now.
   const name = status === "approved" ? await requirePublicName({ db, userId, publicName: input.publicName ?? row.publicName }) : null;
 
-  const to = account.email;
-  const payload: EmailPayload = reason === null ? applicationApprovedMessage({ to, siteOrigin }) : applicationRejectedMessage({ to, siteOrigin, reason });
-  const email = outboxMessageStatement({ db, message: { kind: "email", payload }, now });
   const authorSteps: BatchStep[] = name ? newAuthorSteps({ db, userId, ...name, now }) : [];
   try {
     await runBatch({
@@ -126,7 +119,6 @@ async function decide(options: DecideOptions): Promise<AdminApplicationView> {
             now,
           }),
         },
-        { statement: email.statement },
       ],
     });
   } catch (error) {
@@ -137,7 +129,6 @@ async function decide(options: DecideOptions): Promise<AdminApplicationView> {
     await requireApplicant();
     throw error;
   }
-  afterCommit([email.id]);
   return getApplicationForAdmin({ db, id });
 }
 
@@ -183,7 +174,7 @@ export async function lookupAuthor(options: { db: Db; input: AdminAuthorLookupIn
 
 /** Makes an account an author by its email, without a request. A waiting request is approved in the same batch. */
 export async function grantAuthor(options: AdminContext & { input: AdminGrantAuthorInput }) {
-  const { db, actorId, requestId, siteOrigin, afterCommit, now, input } = options;
+  const { db, actorId, requestId, now, input } = options;
   const { publicName } = input;
 
   async function requireNewAuthor() {
@@ -194,11 +185,10 @@ export async function grantAuthor(options: AdminContext & { input: AdminGrantAut
     return account;
   }
 
-  const { id: userId, email: to } = await requireNewAuthor();
+  const { id: userId } = await requireNewAuthor();
   const name = await requirePublicName({ db, userId, publicName });
   const waiting = await findNewestApplication({ db, userId });
   const closedApplication = waiting?.status === "pending";
-  const email = outboxMessageStatement({ db, message: { kind: "email", payload: applicationApprovedMessage({ to, siteOrigin }) }, now });
   try {
     await runBatch({
       db,
@@ -211,7 +201,6 @@ export async function grantAuthor(options: AdminContext & { input: AdminGrantAut
             db, actorId, action: "admin.author.grant", targetType: "user", targetId: userId, metadata: { closedApplication }, requestId, now,
           }),
         },
-        { statement: email.statement },
       ],
     });
   } catch (error) {
@@ -219,6 +208,5 @@ export async function grantAuthor(options: AdminContext & { input: AdminGrantAut
     if (isBatchGuardError(error)) await requireNewAuthor();
     throw error;
   }
-  afterCommit([email.id]);
   return { publicName, closedApplication };
 }
