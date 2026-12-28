@@ -2,54 +2,51 @@
 import { ADMIN_PAGE_GROUPS, isAdminPageCurrent } from "~/utils/admin-pages";
 import { useAdminOverview } from "~/features/admin";
 
-// The white bar under the header on every admin page below lg, like AuthorSubBar; from lg, AdminMenu takes its place
-// (decision 0084). Links only: the server decides who is an admin.
+// Under the header on every admin page below lg: a button with the current page's name that opens the whole menu, so no
+// page hides off the side of a small screen (decision 0088). From lg, the menu itself shows.
 
 const route = useRoute();
 const { waiting } = useAdminOverview();
 
-const tabs = computed(() =>
-  ADMIN_PAGE_GROUPS.flat().map((page) => ({
-    ...page,
-    active: isAdminPageCurrent({ page, path: route.path }),
-    count: page.waits ? waiting.value[page.waits] : 0,
-  })),
-);
+const open = ref(false);
+const current = computed(() => ADMIN_PAGE_GROUPS.flat().find((page) => isAdminPageCurrent({ page, path: route.path })));
+const total = computed(() => waiting.value.authors + waiting.value.reports);
+const label = computed(() => current.value?.label ?? "Admin pages");
 </script>
 
 <template>
   <div class="border-b border-default bg-default">
-    <UContainer>
-      <TabScroller
-        :active="route.path"
-        class="-mb-px"
+    <UContainer class="py-2">
+      <UPopover
+        v-model:open="open"
+        :content="{ align: 'start', sideOffset: 4 }"
+        :ui="{ content: 'w-(--reka-popper-anchor-width) p-2' }"
       >
-        <nav
-          class="flex gap-6"
-          aria-label="Admin"
+        <UButton
+          block
+          color="neutral"
+          variant="outline"
+          :icon="current?.icon"
+          trailing-icon="i-lucide-chevrons-up-down"
+          :aria-label="`Admin pages, now on ${label}${total ? `, ${total} waiting` : ''}`"
+          data-testid="admin-pages"
+          :ui="{ trailingIcon: 'ms-auto' }"
         >
-          <NuxtLink
-            v-for="tab in tabs"
-            :key="tab.to"
-            :to="tab.to"
-            class="shrink-0 whitespace-nowrap border-b-2 py-3 text-sm font-medium"
-            :class="tab.active ? 'border-inverted text-highlighted' : 'border-transparent text-muted hover:text-highlighted'"
-            :aria-current="tab.active ? 'page' : undefined"
-            :aria-label="tab.count ? `${tab.label}, ${tab.count} waiting` : undefined"
-            :data-testid="`admin-tab-${tab.id}`"
-          >
-            {{ tab.label }}
-            <UBadge
-              v-if="tab.count"
-              class="ms-1 tabular-nums"
-              color="warning"
-              variant="subtle"
-              size="sm"
-              :label="String(tab.count)"
-            />
-          </NuxtLink>
-        </nav>
-      </TabScroller>
+          {{ label }}
+          <UBadge
+            v-if="total"
+            class="tabular-nums"
+            color="warning"
+            variant="subtle"
+            size="sm"
+            :label="`${total} waiting`"
+          />
+        </UButton>
+        <template #content>
+          <!-- A click on any link closes it, the current page's too. -->
+          <AdminMenu @click="open = false" />
+        </template>
+      </UPopover>
     </UContainer>
   </div>
 </template>

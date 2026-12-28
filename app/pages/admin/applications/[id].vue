@@ -9,8 +9,9 @@ const id = computed(() => String(route.params.id));
 </script>
 
 <template>
-  <div class="max-w-2xl">
+  <div>
     <AuthorPageHeader
+      compact
       title="Application"
       :back="{ to: '/admin/authors?view=requests', label: 'Authors' }"
     />

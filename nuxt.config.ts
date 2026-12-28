@@ -110,6 +110,9 @@ export default defineNuxtConfig({
         "lucide:arrow-up",
         "lucide:bold",
         "lucide:chevrons-up-down",
+        // The year buttons of UCalendar (the audit log's date filter).
+        "lucide:chevrons-left",
+        "lucide:chevrons-right",
         "lucide:code",
         "lucide:code-xml",
         "lucide:copy",

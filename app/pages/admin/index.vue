@@ -6,8 +6,9 @@ useSeoMeta({ title: "Overview · Admin · E-learning", robots: "noindex" });
 </script>
 
 <template>
-  <div class="max-w-4xl">
+  <div>
     <AuthorPageHeader
+      compact
       title="Overview"
       description="What waits for you, and the site now."
     />

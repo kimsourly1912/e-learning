@@ -90,3 +90,6 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0084](0084-menus-by-role.md) | The header shows the account's job: no learner links for an admin, and a left menu in the admin area (changes 0045 and 0067) | Accepted |
 | [0085](0085-fewer-emails.md) | The app emails only to verify an address and reset a password; everything else is read in the app (replaces 0075; changes 0067, 0068, 0078) | Accepted |
 | [0086](0086-archive-and-permanent-delete.md) | An author can archive a course, and delete for good a draft or an archived course no learner started (changes 0016 and 0073) | Accepted |
+| [0087](0087-dev-admin-password.md) | `pnpm dev:seed` makes an admin, who can use a password on the dev server only (changes 0068) | Accepted |
+| [0088](0088-admin-layout.md) | The admin area is one centred block, with a menu button instead of tabs on a small screen (changes 0084) | Accepted |
+| [0089](0089-reading-first-lesson-pages.md) | Lesson pages put the text in the middle; the list of lessons is in a dialog opened from a bar that sticks to the top | Accepted |

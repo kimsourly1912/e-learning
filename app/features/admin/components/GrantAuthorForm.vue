@@ -18,6 +18,7 @@ const toast = useToast();
 const schema = v.object({ email: emailSchema, publicName: publicNameSchema });
 const fields = reactive({ email: "", publicName: "" });
 const form = useTemplateRef("form");
+const emailInput = useTemplateRef("emailInput");
 const busy = ref(false);
 const problem = ref<string | null>(null);
 
@@ -36,6 +37,13 @@ async function lookUp(event: FormSubmitEvent<v.InferOutput<typeof schema>>) {
   } finally {
     busy.value = false;
   }
+}
+
+/** The button that opened the question was off while loading, so it can't take the focus back. */
+async function backToForm() {
+  pending.value = null;
+  await nextTick();
+  emailInput.value?.inputRef?.focus();
 }
 
 function onGranted(result: { publicName: string; closedApplication: boolean }) {
@@ -67,6 +75,7 @@ function onGranted(result: { publicName: string; closedApplication: boolean }) {
       name="email"
     >
       <UInput
+        ref="emailInput"
         v-model="fields.email"
         type="email"
         autocomplete="off"
@@ -104,7 +113,7 @@ function onGranted(result: { publicName: string; closedApplication: boolean }) {
     :email="pending.email"
     :public-name="pending.publicName"
     :person="pending.person"
-    @close="pending = null"
+    @close="backToForm"
     @granted="onGranted"
   />
 </template>

@@ -2,7 +2,7 @@
 import { ADMIN_PAGE_GROUPS, isAdminPageCurrent } from "~/utils/admin-pages";
 import { useAdminOverview } from "~/features/admin";
 
-// The column of links on the left of every admin page, from lg (decision 0084). Links only: the server decides who is an
+// The admin pages' links: a column on the left from lg, and what AdminSubBar opens below it (decisions 0084, 0088). Links only: the server decides who is an
 // admin.
 
 const route = useRoute();
@@ -15,6 +15,7 @@ const items = computed(() =>
       const count = page.waits ? waiting.value[page.waits] : 0;
       return {
         label: page.label,
+        icon: page.icon,
         to: page.to,
         active: isAdminPageCurrent({ page, path: route.path }),
         badge: count ? { label: String(count), color: "warning" as const, variant: "subtle" as const } : undefined,

@@ -8,6 +8,7 @@ useSeoMeta({ title: "Accounts · Admin · E-learning", robots: "noindex" });
 <template>
   <div>
     <AuthorPageHeader
+      compact
       title="Accounts"
       description="Every account, newest first."
     />

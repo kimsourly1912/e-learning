@@ -8,6 +8,7 @@ useSeoMeta({ title: "Courses · Admin · E-learning", robots: "noindex" });
 <template>
   <div>
     <AuthorPageHeader
+      compact
       title="Courses"
       description="Published and unpublished courses, newest first. Drafts never show here: only their author can see them."
     />

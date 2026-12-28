@@ -213,7 +213,7 @@ const ownerName = computed(() => data.value?.courses[0]?.ownerName ?? "one accou
               v-for="column in ['Title', 'Owner', 'Status', 'Learners', 'Action']"
               :key="column"
               scope="col"
-              class="px-4 py-3 font-medium"
+              class="px-4 py-2.5 font-medium"
               :class="column === 'Learners' || column === 'Action' ? 'text-right' : ''"
             >
               {{ column }}
@@ -228,7 +228,7 @@ const ownerName = computed(() => data.value?.courses[0]?.ownerName ?? "one accou
           >
             <th
               scope="row"
-              class="px-4 py-3 font-medium break-words"
+              class="px-4 py-2.5 font-medium break-words"
             >
               {{ course.title }}
               <OpenCourseLink
@@ -238,7 +238,7 @@ const ownerName = computed(() => data.value?.courses[0]?.ownerName ?? "one accou
                 :title="course.title"
               />
             </th>
-            <td class="px-4 py-3">
+            <td class="px-4 py-2.5">
               <NuxtLink
                 :to="`/admin/users/${course.ownerId}`"
                 class="hover:underline"
@@ -246,7 +246,7 @@ const ownerName = computed(() => data.value?.courses[0]?.ownerName ?? "one accou
                 {{ course.ownerName ?? "No public name" }}
               </NuxtLink>
             </td>
-            <td class="px-4 py-3">
+            <td class="px-4 py-2.5">
               <!-- Capped, or a long reason would push the other columns out of the box. -->
               <div class="min-w-40 max-w-64">
                 <CourseStatusBadge :status="course.state" />
@@ -269,10 +269,10 @@ const ownerName = computed(() => data.value?.courses[0]?.ownerName ?? "one accou
                 </p>
               </div>
             </td>
-            <td class="px-4 py-3 text-right tabular-nums">
+            <td class="px-4 py-2.5 text-right tabular-nums">
               {{ course.learners }}
             </td>
-            <td class="px-4 py-3 text-right whitespace-nowrap">
+            <td class="px-4 py-2.5 text-right whitespace-nowrap">
               <UButton
                 class="mr-1"
                 size="sm"

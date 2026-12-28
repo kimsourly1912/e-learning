@@ -18,6 +18,9 @@ export default defineAppConfig({
     select: {
       defaultVariants: { size: "lg" },
     },
+    selectMenu: {
+      defaultVariants: { size: "lg" },
+    },
     // A horizontal alert's buttons drop under the text when there is no room for both, instead of squeezing the text.
     // max-w-full lets two buttons wrap as well.
     alert: {

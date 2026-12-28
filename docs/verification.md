@@ -99,7 +99,7 @@ Applications are open on staging since M28 PR 2: the checks for them are [below]
    Author area link.
 4. `/admin/categories` adds and renames a category; `/author/reports` moves to `/admin/reports`.
 5. As the admin and author account, at about 768 px and on a phone: the header links don't overlap, the menu button
-   holds the ones that don't fit, and `/admin` has a row of tabs. From 1024 px it has a menu on the left instead.
+   holds the ones that don't fit, and `/admin` has a button that opens its menu. From 1024 px it has a menu on the left instead.
 
 ## M28 PR 1 staging checks (the owner)
 

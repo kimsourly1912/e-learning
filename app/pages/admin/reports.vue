@@ -9,8 +9,9 @@ useSeoMeta({ title: "Reports · Admin · E-learning", robots: "noindex" });
 </script>
 
 <template>
-  <div class="max-w-4xl">
+  <div>
     <AuthorPageHeader
+      compact
       title="Reports"
       description="Courses and leaderboard nicknames that learners flagged. Dismissing keeps things as they are."
     />

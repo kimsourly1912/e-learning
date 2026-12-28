@@ -128,7 +128,9 @@ the installed version (`node_modules/@nuxt/ui/dist/runtime/components/<Name>.vue
 | Button, button-styled link | `UButton` (`to=` for a link) | `<button>`, a `NuxtLink` dressed as a button |
 | Text, email, password, search | `UInput` in a `UFormField` | `<input>` |
 | Number | `UInputNumber orientation="vertical"` (up and down arrows on the right) | `<input type="number">` |
-| Choice from a list | `USelect`, `URadioGroup`, `UCheckbox(Group)`, `USwitch` | `<select>`, raw radios and checkboxes |
+| Date, range of dates | `UCalendar` in a `UPopover` (`DateRangeFilter` in admin: one field for both days) | `<input type="date">` |
+| Choice from a long list: more than 10 options, or one that grows with data (categories, courses, authors) | `USelectMenu` with `value-key="value"` and `:search-input="{ placeholder: 'Search actions' }"` (`AdminAuditPage.vue`). Its search is on by default; keep it on | a `USelect` the user has to scroll through |
+| Choice from a short, fixed list | `USelect`, `URadioGroup`, `UCheckbox(Group)`, `USwitch` | `<select>`, raw radios and checkboxes |
 | Long text / rich text | `AutoTextarea` (as tall as its text; `rows` is the least, `maxrows` the most) / `UEditor` | a bare `UTextarea`, `<textarea>`, contenteditable |
 | Form | `UForm` (see Forms) | `<form>` |
 | Error, warning, info in place | `UAlert` | a styled `<div>` or `<p>` in red |
@@ -196,14 +198,15 @@ Use these names. Each one is right in light and dark mode, so a class never need
 | Warning | `text-warning` |
 | Uppercase label (11px) | `text-2xs font-medium uppercase tracking-label text-muted` |
 | Auth card title (22px) | `text-auth-title font-semibold` |
-| Height limit for a sticky side column under the header (lesson page, admin menu) | `max-h-lesson-side` |
-| Height limit for the lesson editor's sticky outline | `max-h-lesson-outline` |
+| Height limit for a sticky side column under the header (admin menu) | `max-h-lesson-side` |
+| Height limit for a sticky outline (lesson editor, a lesson's "On this page") | `max-h-lesson-outline` |
 
 Type scale (body is `text-sm`, 14px):
 
 | Text | Classes |
 | --- | --- |
 | Page title (`h1`) | `text-3xl font-semibold tracking-tight` |
+| Admin page title (`AuthorPageHeader compact`) | `text-xl font-semibold tracking-tight` |
 | Auth page title (`h1` in `AuthCard`) | `text-auth-title font-semibold` |
 | Card or section title (`h2`) | `text-base font-semibold` |
 | Label, table header, small heading | `text-2xs font-medium uppercase tracking-label text-muted` |

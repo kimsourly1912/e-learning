@@ -8,6 +8,7 @@ useSeoMeta({ title: "Audit log · Admin · E-learning", robots: "noindex" });
 <template>
   <div>
     <AuthorPageHeader
+      compact
       title="Audit log"
       description="What authors and admins did, newest first. Nothing here can be changed."
     />

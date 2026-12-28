@@ -6,8 +6,9 @@ useSeoMeta({ title: "Categories · Admin · E-learning", robots: "noindex" });
 </script>
 
 <template>
-  <div class="max-w-3xl">
+  <div>
     <AuthorPageHeader
+      compact
       title="Categories"
       description="Group courses in the catalog. The order number sets where each category shows."
     />

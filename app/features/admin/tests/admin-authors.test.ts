@@ -54,7 +54,7 @@ describe("AdminAuthorsPage", () => {
     expect(row.get("a").text()).toBe("Dara Teaches");
     expect(row.get("a").attributes("href")).toBe("/admin/users/user-1");
     expect(wrapper.get("[data-testid=user-total]").text()).toBe("60 authors");
-    expect(wrapper.find("form").exists()).toBe(true);
+    expect(wrapper.find("[data-testid=grant-open]").exists()).toBe(true);
   });
 
   it("takes the search and the page from the address, and keeps them in the page links", async () => {
@@ -83,6 +83,6 @@ describe("AdminAuthorsPage", () => {
     const wrapper = await open();
     expect(wrapper.get("[data-testid=admin-only]").text()).toContain("This page is for admins only.");
     expect(wrapper.find("[data-testid=user-table]").exists()).toBe(false);
-    expect(wrapper.find("form").exists()).toBe(false);
+    expect(wrapper.find("[data-testid=grant-open]").exists()).toBe(false);
   });
 });
