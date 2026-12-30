@@ -15,10 +15,17 @@ export default defineAppConfig({
     input: {
       defaultVariants: { size: "lg" },
     },
+    // An open dropdown is as wide as its longest option: never narrower than its field, never wider than the screen.
     select: {
+      slots: {
+        content: "w-max min-w-(--reka-select-trigger-width) max-w-(--reka-select-content-available-width)",
+      },
       defaultVariants: { size: "lg" },
     },
     selectMenu: {
+      slots: {
+        content: "w-max min-w-(--reka-combobox-trigger-width) max-w-(--reka-combobox-content-available-width)",
+      },
       defaultVariants: { size: "lg" },
     },
     // A horizontal alert's buttons drop under the text when there is no room for both, instead of squeezing the text.

@@ -154,6 +154,19 @@ Raw HTML stays where the design or the tests need it, and nowhere else:
 Shared custom inputs live in `app/components/` (`SearchInput`) and pass attributes through to the Nuxt UI input
 inside, so `UFormField` wires them up. A component used by one feature stays in that feature's folder.
 
+### Dropdown width and long lists
+
+- **Width.** An open `USelect` or `USelectMenu` is as wide as its longest option, never narrower than its field and never
+  wider than the screen. `app.config.ts` does this for every dropdown (and `app.vue` lines it up with the field's left
+  edge), so set only the field's width (`class="w-full sm:w-56"`). Don't add `min-w-fit` from the Nuxt UI docs: it has
+  no upper limit, so a long option runs off a phone.
+- **Many options.** From about 100 options, or when the list grows with data, add `virtualize` to the `USelectMenu`
+  (`USelect` doesn't have it): only the rows in view, and a few around them, are in the page. Shorter lists don't need it.
+- **`virtualize` needs its own width.** Its rows can't widen the menu, so long options are cut again. Give it a width
+  that fits the longest option: `virtualize :ui="{ content: 'w-80' }"`. Every row must stay one line, and groups are
+  flattened into one list.
+- `virtualize` limits what is drawn, not what is loaded. A list too big to send at once needs a search on the server.
+
 ### Button choices
 
 Buttons default to size `lg` (36px, `app.config.ts`); don't pass `size` unless the design asks for a smaller one

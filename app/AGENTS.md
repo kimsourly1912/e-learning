@@ -14,6 +14,8 @@
   - Nuxt UI 4 component for every control (`UButton`, `UInput`, `USelect`, `UAlert`, `UBadge`, `UModal`, `UIcon`…),
     never `<button>`, `<select>`, `<textarea>`, `<form>`. Check props in the installed version, not memory.
   - A dropdown with more than 10 options, or one that grows with data, is a `USelectMenu` with its search, not a `USelect`.
+    Its open list already fits its longest option (`app.config.ts`); from about 100 options add `virtualize` and a
+    width ([Dropdown width and long lists](../docs/design/ui-standard.md#dropdown-width-and-long-lists)).
   - Semantic tokens only: `text-muted`, `bg-default`, `border-default`, `text-accent`, `text-error`… Never
     `text-neutral-500`, `text-orange-700`, `bg-white`, and never `dark:` (tokens already switch).
   - No arbitrary values for type, colour, spacing, radius or shadow (`text-[11px]` is `text-2xs`, `tracking-[.08em]`

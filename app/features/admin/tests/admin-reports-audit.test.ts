@@ -207,6 +207,8 @@ describe("AdminAuditPage", () => {
     await wrapper.get("[aria-label='Filter by action']").trigger("click");
     await flushPromises();
     const search = document.querySelector<HTMLInputElement>("input[placeholder='Search actions']")!;
+    // The list is as wide as its longest action, not as its field (app.config.ts).
+    expect(search.closest("[data-slot=content]")!.classList.contains("w-max")).toBe(true);
     search.value = "pdf";
     search.dispatchEvent(new Event("input", { bubbles: true }));
     await vi.waitFor(() => expect([...document.querySelectorAll("[role=option]")].map((option) => option.textContent?.trim())).toEqual(["Removed a lesson PDF", "Uploaded a lesson PDF"]));
