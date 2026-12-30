@@ -158,8 +158,11 @@ async function replaceUnverifiedOnSignUp(options: { db: Db; ctx: { path: string;
   await makeRoomForSignUp({ db, email: ctx.body.email, now: Date.now() });
 }
 
-/** What Better Auth 1.7.30's sign-up accepts, with our password length. */
-const signUpBodySchema = v.object({
+/**
+ * What Better Auth 1.7.30's sign-up accepts, with our password length. Strict: it refuses some fields only the server sets
+ * after this hook, so a body with any other field removes nothing.
+ */
+const signUpBodySchema = v.strictObject({
   name: v.string(),
   email: v.string(),
   password: v.pipe(v.string(), v.minLength(PASSWORD_MIN), v.maxLength(PASSWORD_MAX)),

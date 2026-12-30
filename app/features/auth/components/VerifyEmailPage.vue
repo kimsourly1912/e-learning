@@ -66,13 +66,24 @@ function submit(event: FormSubmitEvent<v.InferOutput<typeof emailFormSchema>>) {
       <h1 class="text-auth-title font-semibold">
         {{ linkError ? "This link didn't work" : "Verify your email" }}
       </h1>
-      <p
-        v-if="sent"
-        class="mt-6"
-        data-testid="verify-link-sent"
-      >
-        If that email has an account to verify, a new link is on its way. It works for 24 hours.
-      </p>
+      <template v-if="sent">
+        <p
+          class="mt-6"
+          data-testid="verify-link-sent"
+        >
+          If that email has an account to verify, a new link is on its way. It works for 24 hours.
+        </p>
+        <!-- The daily cleanup may have deleted the sign-up. Shown for every address, so it says nothing about this one.
+          Full page load: the sign-up page carries its own CSP (Turnstile). -->
+        <p class="mt-4 text-sm text-muted">
+          No email after a few minutes? Your sign-up may have been removed.
+          <a
+            :href="`/sign-up?returnTo=${encodeURIComponent(returnTo)}`"
+            class="font-medium text-highlighted hover:underline"
+            data-testid="sign-up-again"
+          >Sign up again</a>
+        </p>
+      </template>
       <template v-else>
         <p class="mt-2 text-muted">
           {{ linkError ? "It may be old or already used. We can send you a new one." : "We'll send a new link to finish creating your account." }}

@@ -196,6 +196,7 @@ describe("a sign-up for an address that has an account", () => {
     { name: "a password that is too long", more: { password: "x".repeat(129) } },
     { name: "no name", more: { name: undefined } },
     { name: "a field of the wrong type", more: { rememberMe: "yes" } },
+    { name: "a field only the server sets", more: { suspendedReason: "x" } },
   ])("removes nothing when Better Auth refuses the body: $name", async ({ more }) => {
     await signUp(FIRST);
     const before = await currentUser();

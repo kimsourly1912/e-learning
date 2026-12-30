@@ -16,7 +16,8 @@ way of the address's owner, and disappears.
   page then shows "Check your email" with "Send a new link".
 - The right password of an unverified account gets `EMAIL_NOT_VERIFIED` and the same button. A wrong one gets the usual
   answer.
-- `/verify-email` is open to visitors: a small form sends a new link and always answers "sent"
+- `/verify-email` is open to visitors: a small form sends a new link and always answers "sent",
+  with a "Sign up again" link for every address, because the cleanup may have deleted the sign-up
   (changes [0060](0060-route-guards-for-guest-and-signed-in-pages.md)).
 - The emailed link verifies, signs in and leads back to `returnTo`. A finished password reset proves the mailbox too: it
   marks the email verified and runs the same step as the link.

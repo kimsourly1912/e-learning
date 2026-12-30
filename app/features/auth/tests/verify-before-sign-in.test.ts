@@ -111,6 +111,15 @@ describe("/verify-email", () => {
     expect(wrapper.get("[data-testid=verify-link-sent]").text()).toContain("If that email has an account to verify");
   });
 
+  it("offers to sign up again once a link was asked for, with the way back kept", async () => {
+    const wrapper = await mountSuspended(VerifyEmailPage, { route: "/verify-email?returnTo=/settings" });
+    expect(wrapper.find("[data-testid=sign-up-again]").exists()).toBe(false);
+    await submit(wrapper);
+    const link = wrapper.get("[data-testid=sign-up-again]");
+    expect(link.text()).toBe("Sign up again");
+    expect(link.attributes("href")).toBe("/sign-up?returnTo=%2Fsettings");
+  });
+
   it("a good link shows Continue to where they were; a used one, with no session, asks to sign in", async () => {
     client.session.value = { data: { user: {} }, isPending: false };
     const signedIn = await mountSuspended(VerifyEmailPage, { route: "/verify-email?verified=1&returnTo=/settings" });
