@@ -1,19 +1,19 @@
 # E-learning: agent rules
 
 A free, English-only learning site, mainly for learners in Cambodia: courses, quizzes, a final exam, certificates,
-points and leaderboards. One author; learners never see correct answers before they submit.
+points and leaderboards. Approved authors own their courses; learners never see correct answers before they submit.
 
 Shared rules for Claude Code and Codex. `app/`, `server/`, `server/db/`, `shared/` and some feature folders have their
-own `AGENTS.md`: read it before you change a file there, if your tool has not loaded it.
+own `AGENTS.md`: read it before you change a file there, if it isn't loaded yet.
 
 ## Stack
 
-Versions are in `package.json`. TypeScript 6.0 (strict), Node >= 24.15, pnpm 12.29.
+Exact versions: `package.json`. TypeScript 6 (strict), Node 24, pnpm 12.
 
-- Nuxt 4.7, Vue 3.5, Nuxt UI 4.13, Tailwind CSS 4.3
-- NuxtHub 0.10 on Cloudflare Workers (D1, R2), wrangler 4.172, Drizzle ORM 0.45
-- oRPC 1.17, Valibot 1.6, Better Auth 1.7
-- Vitest 5.1, Playwright 1.65, ESLint 10
+- Nuxt 4, Vue 3, Nuxt UI 4, Tailwind CSS 4
+- NuxtHub 0.10 on Cloudflare Workers (D1, R2), wrangler 4, Drizzle ORM 0.45
+- oRPC 1, Valibot 1, Better Auth 1
+- Vitest 5, Playwright 1, ESLint 10
 
 ## Rules for every file
 
@@ -53,15 +53,14 @@ Versions are in `package.json`. TypeScript 6.0 (strict), Node >= 24.15, pnpm 12.
 | Tables, migrations | [data-model.md](docs/data-model.md) |
 | Security, reliability, data, API rules | [standards/](docs/standards/security.md); before a PR, [review.md](docs/checklists/review.md) |
 | A term; a file to copy | [glossary.md](docs/glossary.md), [examples.md](docs/examples.md) |
-| Exams, points, certificates, progress | that feature's AGENTS.md, once it exists |
+| Courses, exams, points, certificates, progress | that feature's `AGENTS.md` in `server/features/` |
 | Document blocks, visual lesson editor | [markdown-lessons.md](docs/markdown-lessons.md#how-to-add-a-block) ("How to add a block"), [0051](docs/decisions/0051-visual-lesson-editor.md) |
 | A past choice | [decisions/](docs/decisions/README.md) (search titles first) |
 | Tests | [verification.md](docs/verification.md) |
 
-Read long docs by section (`grep -n '^#' <doc>`, then `sed -n` the part you need); never read data-model.md,
-tech-stack.md, plan.md or current-state.md whole. Put independent reads and commands in one call, don't re-read what
-you just wrote or read, and keep output short (`2>&1 | tail -n 30`; send build and e2e logs to a file and grep it):
-every later call re-sends it.
+Read long docs by section (`grep -n '^#' <doc>`, then only that part); never read data-model.md, tech-stack.md,
+plan.md or current-state.md whole. Put independent reads in one call, don't re-read what you just wrote, and keep
+output short (`2>&1 | tail -n 30`; build and e2e logs go to a file): every later call re-sends it.
 
 ## Verify
 
@@ -76,6 +75,7 @@ is done, not after every edit ([0069](docs/decisions/0069-session-checks-by-risk
 - Then push; CI runs the rest. A milestone is finished when CI is green.
 - Never run e2e in a cloud session unless asked: the host Turnstile needs is blocked there, and CI runs it in shards.
 - On a failure, here or in CI, rerun only the failing file. Details: [verification.md](docs/verification.md).
+- Claude Code's Stop hook runs eslint and the file-reading tests on what changed: fix what it reports.
 
 A security, permission or data-integrity guard is proven only when removing it makes a test fail. Other guards need a
 test, not the removal run.
@@ -83,8 +83,8 @@ test, not the removal run.
 ## When done
 
 - Update [current-state.md](docs/current-state.md) in place: change only the lines that changed, never append
-  history. Keep it under 12 KB: a line or two per milestone under Built; details live in the code, the decisions
-  and docs/verification.md. docs/history.md is an archive of the record up to M11: don't read it whole or add to it.
+  history. Under 12 KB: a line or two per milestone under Built; details live in the code and the decisions.
+  docs/history.md is a closed archive: grep it, never add to it.
 - New decision: add `docs/decisions/NNNN-title.md` and list it in [decisions/README.md](docs/decisions/README.md).
 - A review fix leaves a rule behind: a test, a lint rule or one trap line in a feature's `AGENTS.md`
   ([0070](docs/decisions/0070-agent-docs-load-by-folder.md)).

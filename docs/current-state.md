@@ -114,13 +114,13 @@ Updated 2026-12-28. [Archive through M11](history.md).
 ## Known gaps and notes
 
 - No catalog paging.
-Rules and traps:
+
+Rules and traps (a feature's own are in its `AGENTS.md`):
 
 - drizzle-orm 0.45's D1 batch crashes on raw SQL with bound parameters (0012): use query builders.
 - Keep `absoluteSessionLimit` and `readSession` if Better Auth is upgraded (it has no absolute limit).
 - A page keeps the CSP it loaded with: links to Turnstile pages, and between lesson pages and any other page
   (`crossesPlayerBoundary`), are full page loads. Nuxt HTML streaming would break the CSP hashes (0011).
-- Any new file that reads answer keys goes in `test/unit/answer-keys.test.ts` with its reason.
 - `outbox.senders.ts` is imported directly by Worker entry points, not through the outbox `index.ts`.
 - Nuxt Icon bundles used lucide icons (`nuxt.config.ts`): add new names there.
 - `pnpm-workspace.yaml` overrides `tar` to 8.1.6 (remove once upstream moves). pnpm 12 refuses packages released
@@ -128,7 +128,6 @@ Rules and traps:
 - `profiles.certificate_name` has only a length check in SQL; `certificates.full_name` has the Latin rule.
 - e2e helpers (`test/e2e/author-helpers.ts`) write local D1 directly: a rare `SQLITE_BUSY` is covered by CI's retry.
 - e2e specs import `test` from `test/e2e/fixtures.ts`.
-- Accepted: a double quiz submit saves two tries.
 - Not in CI: Google, email, YouTube.
 - Settings hides the certificate name; document videos have no thumbnail; M18 body problems lack line numbers.
 - M16: format 1 R2 trees are unread; an M15 image with placeholder text is lost on rebuild.
