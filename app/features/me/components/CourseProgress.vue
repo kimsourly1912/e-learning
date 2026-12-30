@@ -17,7 +17,7 @@ const EXAM_LABELS = {
 const CERTIFICATE_LABELS = {
   locked: "Locked",
   needs_name: "Needs your name",
-  verify_email: "Verify your email",
+  verify_email: "Waiting",
   ready: "Ready",
   issued: "Earned",
 } as const;

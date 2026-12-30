@@ -1,7 +1,7 @@
 import type { EmailPayload } from "#server/features/outbox";
 
-// The two account emails. Plain text first; the HTML version carries the same words and one link.
-// The link is a one-time token: these payloads go to the outbox and are never logged.
+// The three account emails. Plain text first; the HTML version carries the same words and links.
+// A link can be a one-time token: these payloads go to the outbox and are never logged.
 
 function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
@@ -11,18 +11,17 @@ interface LinkEmailOptions {
   to: string;
   subject: string;
   intro: string;
-  action: string;
-  url: string;
+  links: { action: string; url: string }[];
   outro: string;
 }
 
-/** One paragraph, one link, one paragraph. Every value is escaped in the HTML. */
+/** One paragraph, the links, one paragraph. Every value is escaped in the HTML. */
 function linkEmail(options: LinkEmailOptions): EmailPayload {
-  const { to, subject, intro, action, url, outro } = options;
-  const text = `${intro}\n\n${action}:\n${url}\n\n${outro}\n`;
+  const { to, subject, intro, links, outro } = options;
+  const text = [intro, ...links.map(({ action, url }) => `${action}:\n${url}`), outro].join("\n\n") + "\n";
   const html = [
     `<p>${escapeHtml(intro)}</p>`,
-    `<p><a href="${escapeHtml(url)}">${escapeHtml(action)}</a></p>`,
+    ...links.map(({ action, url }) => `<p><a href="${escapeHtml(url)}">${escapeHtml(action)}</a></p>`),
     `<p>${escapeHtml(outro)}</p>`,
   ].join("\n");
   return { to, subject, text, html };
@@ -32,11 +31,10 @@ export function verifyEmailMessage(options: { to: string; url: string }): EmailP
   const { to, url } = options;
   return linkEmail({
     to,
-    url,
     subject: "Verify your email",
-    intro: "Thanks for signing up. Verify your email to earn points, join the leaderboard and get certificates.",
-    action: "Verify my email",
-    outro: "If you didn't sign up, you can ignore this email.",
+    intro: "Thanks for signing up. Verify your email to finish creating your account. The link works for 24 hours.",
+    links: [{ action: "Verify my email", url }],
+    outro: "If you didn't sign up, don't press the link. We'll delete the sign-up.",
   });
 }
 
@@ -44,10 +42,24 @@ export function resetPasswordMessage(options: { to: string; url: string }): Emai
   const { to, url } = options;
   return linkEmail({
     to,
-    url,
     subject: "Reset your password",
     intro: "Someone asked to reset the password for your account. The link works for one hour.",
-    action: "Choose a new password",
+    links: [{ action: "Choose a new password", url }],
     outro: "If it wasn't you, ignore this email: your password stays the same.",
+  });
+}
+
+/** To the owner of an account when someone signs up with its address. Nothing changed, so it only shows the ways in. */
+export function existingAccountMessage(options: { to: string; signInUrl: string; resetUrl: string }): EmailPayload {
+  const { to, signInUrl, resetUrl } = options;
+  return linkEmail({
+    to,
+    subject: "You already have an account",
+    intro: "Someone tried to sign up with this email address, but it already has an account. Nothing was changed.",
+    links: [
+      { action: "Sign in", url: signInUrl },
+      { action: "Reset your password", url: resetUrl },
+    ],
+    outro: "If you use Google, choose Continue with Google on the sign-in page. If it wasn't you, ignore this email.",
   });
 }

@@ -4,6 +4,7 @@ import type { BetterAuthPlugin } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { captcha } from "better-auth/plugins";
+import * as v from "valibot";
 import { account, apikey, session, user, verification } from "#server/db/schema/auth";
 import {
   API_KEY_CALLS_PER_HOUR,
@@ -14,16 +15,17 @@ import {
   API_KEY_RANDOM_LENGTH,
 } from "#shared/api-keys";
 import { ACCOUNT_SUSPENDED, PASSWORD_MAX, PASSWORD_MIN } from "#shared/auth";
+import { makeRoomForGoogle, makeRoomForSignUp } from "#server/features/accounts";
 import type { EmailPayload } from "#server/features/outbox";
 import { ensureProfile } from "#server/features/profiles";
 import type { Db } from "#server/utils/db";
 import { emailHash } from "#server/utils/email-hash";
 import { logError } from "#server/utils/log";
 import type { RateLimitOutcome } from "#server/utils/rate-limit";
-import { isAdminEmail, isSuspendedUser } from "./account-rows";
+import { isAdminEmail, isSuspendedUser, markEmailVerified } from "./account-rows";
 import { API_KEY_CONFIG_ID, API_KEY_DISABLED_PATHS } from "./api-key-config";
 import { payOnEmailVerified } from "./email-verified";
-import { resetPasswordMessage, verifyEmailMessage } from "./emails";
+import { existingAccountMessage, resetPasswordMessage, verifyEmailMessage } from "./emails";
 import { sessionHasEnded } from "./session";
 
 // Better Auth, set to the project's rules (decision 0005, decision 0013). Built by createAuth so tests can
@@ -42,8 +44,8 @@ export const CAPTCHA_ENDPOINTS = ["/sign-in/email", "/sign-up/email", "/request-
 /**
  * Better Auth has no absolute session lifetime (decision 0013). This plugin runs before every auth endpoint,
  * the internal ones (update-user, change-password, list-sessions, ...) as well as get-session, and deletes
- * the request's session once it is past absolute_expires_at, or when its user is suspended (sessionHasEnded). The
- * endpoint then finds no session and refuses.
+ * the request's session once it is past absolute_expires_at, or when its user is suspended or
+ * unverified (sessionHasEnded). The endpoint then finds no session and refuses.
  */
 export function absoluteSessionLimit() {
   const endExpiredSession = createAuthMiddleware(async (ctx) => {
@@ -53,8 +55,8 @@ export function absoluteSessionLimit() {
     if (!current) return;
 
     const { absoluteExpiresAt } = current.session as { absoluteExpiresAt?: unknown };
-    const { suspendedAt } = current.user as { suspendedAt?: unknown };
-    if (!sessionHasEnded({ absoluteExpiresAt, suspendedAt, now: Date.now() })) return;
+    const { suspendedAt, emailVerified } = current.user as { suspendedAt?: unknown; emailVerified?: unknown };
+    if (!sessionHasEnded({ absoluteExpiresAt, suspendedAt, emailVerified, now: Date.now() })) return;
     await ctx.context.internalAdapter.deleteSession(current.session.token);
   });
 
@@ -145,6 +147,27 @@ async function adminsUseGoogleOnly(options: { db: Db; ctx: { path: string; body:
   return { context: { body: { ...(ctx.body as object), email: `${crypto.randomUUID()}@unknown.invalid` } } };
 }
 
+/**
+ * A sign-up for an address whose account nobody verified replaces that account (decision 0091). Hooks run before Better
+ * Auth checks the body, so a body it will refuse must remove nothing. An address that finds an account was valid when
+ * that account was made, so the email needs no check here.
+ */
+async function replaceUnverifiedOnSignUp(options: { db: Db; ctx: { path: string; body: unknown } }) {
+  const { db, ctx } = options;
+  if (ctx.path !== "/sign-up/email" || !v.is(signUpBodySchema, ctx.body)) return;
+  await makeRoomForSignUp({ db, email: ctx.body.email, now: Date.now() });
+}
+
+/** What Better Auth 1.7.30's sign-up accepts, with our password length. */
+const signUpBodySchema = v.object({
+  name: v.string(),
+  email: v.string(),
+  password: v.pipe(v.string(), v.minLength(PASSWORD_MIN), v.maxLength(PASSWORD_MAX)),
+  image: v.optional(v.string()),
+  callbackURL: v.optional(v.string()),
+  rememberMe: v.optional(v.boolean()),
+});
+
 export interface GoogleCredentials {
   clientId: string;
   clientSecret: string;
@@ -181,6 +204,7 @@ export function createAuth(options: CreateAuthOptions) {
   const beforeEndpoint = createAuthMiddleware(async (ctx) => {
     // First, on the address as it was sent: an admin's is replaced below, and would then never reach its limit.
     await limitAccountSignIns({ ctx, accountSignInLimit });
+    await replaceUnverifiedOnSignUp({ db, ctx });
     if (!allowAdminPassword) return adminsUseGoogleOnly({ db, ctx });
   });
 
@@ -190,6 +214,35 @@ export function createAuth(options: CreateAuthOptions) {
 
   async function sendResetPassword(data: { user: { email: string }; url: string }) {
     await queueEmail(resetPasswordMessage({ to: data.user.email, url: data.url }));
+  }
+
+  /** A sign-up for an address that has an account changes nothing. Only the address's owner hears about it. */
+  async function onExistingUserSignUp(data: { user: { email: string } }) {
+    await queueEmail(existingAccountMessage({ to: data.user.email, signInUrl: `${baseURL}/sign-in`, resetUrl: `${baseURL}/reset-password` }));
+  }
+
+  /**
+   * Better Auth checks the link's user id, then marks the address verified, whichever account holds it by then. Marking
+   * this account first closes that gap: once verified it can't be replaced, and if it was just replaced the link fails.
+   */
+  async function beforeEmailVerification(unverified: { id: string }) {
+    if (await markEmailVerified({ db, userId: unverified.id, now: Date.now() })) return;
+    throw new APIError("UNAUTHORIZED", { code: "INVALID_TOKEN", message: "Invalid token" });
+  }
+
+  /** A finished reset proves the mailbox as the verification link does, so the account can be used. */
+  async function onPasswordReset(data: { user: { id: string; emailVerified: boolean } }) {
+    if (data.user.emailVerified) return;
+    if (await markEmailVerified({ db, userId: data.user.id, now: Date.now() })) await afterEmailVerification(data.user);
+  }
+
+  /**
+   * Google's side of the replacement: Better Auth calls this after it has checked Google's answer and right before it looks
+   * for an account with the address. Without it a sign-in would stop at account_not_linked. Stores no extra field.
+   */
+  async function beforeGoogleAccount(profile: { email?: string | null; emailVerified: boolean }) {
+    if (profile.email && profile.emailVerified === true) await makeRoomForGoogle({ db, email: profile.email });
+    return null;
   }
 
   async function afterEmailVerification(verified: { id: string; isAdmin?: unknown; authorStatus?: unknown }) {
@@ -229,26 +282,38 @@ export function createAuth(options: CreateAuthOptions) {
     disabledPaths: [...API_KEY_DISABLED_PATHS],
     emailAndPassword: {
       enabled: true,
-      // Learners study right away; verification gates points, the leaderboard and certificates (spec).
-      requireEmailVerification: false,
+      // Nobody signs in before the address is verified, and a sign-up answers the same for every address (decision 0091).
+      requireEmailVerification: true,
       minPasswordLength: PASSWORD_MIN,
       maxPasswordLength: PASSWORD_MAX,
       revokeSessionsOnPasswordReset: true,
       resetPasswordTokenExpiresIn: 60 * 60,
       sendResetPassword,
+      onPasswordReset,
+      onExistingUserSignUp,
     },
     emailVerification: {
       sendOnSignUp: true,
       autoSignInAfterVerification: true,
       expiresIn: 24 * 60 * 60,
       sendVerificationEmail,
+      beforeEmailVerification,
       // Pays what was earned before verifying and issues waiting certificates (M12, decision 0006).
       afterEmailVerification,
     },
-    // Google accounts come in verified (Google's email_verified claim). Implicit linking to an existing
-    // email/password account needs that account to be verified first (Better Auth's default), so nobody can
-    // pre-register a victim's email and have their Google sign-in land in that account.
-    socialProviders: google ? { google: { clientId: google.clientId, clientSecret: google.clientSecret } } : {},
+    // Google accounts come in verified (Google's email_verified claim); one that isn't gets no session until its
+    // address is verified. Google links to an existing password account only if that account is verified (Better Auth's
+    // default); an unverified one is removed first and never linked (decision 0091).
+    socialProviders: google
+      ? {
+          google: {
+            clientId: google.clientId,
+            clientSecret: google.clientSecret,
+            requireEmailVerification: true,
+            getAccountFields: (_tokens, profile) => beforeGoogleAccount(profile),
+          },
+        }
+      : {},
     // The state of a started Google sign-in is an encrypted cookie, so starting one writes no row (decision 0090).
     account: { storeStateStrategy: "cookie" },
     user: {

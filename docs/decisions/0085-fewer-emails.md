@@ -3,6 +3,7 @@
 Status: accepted (2026-12-28, owner's choice). Replaces [0075](0075-email-before-an-api-key-ends.md), and the emails of
 [0067](0067-many-authors-and-platform-admin.md), [0068](0068-suspend-revoke-and-take-down.md) and
 [0078](0078-reports-audit-log-and-author-names.md).
+[0091](0091-verify-before-sign-in.md) adds a third account email, "You already have an account".
 
 ## Context
 

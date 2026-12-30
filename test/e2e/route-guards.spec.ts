@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures";
-import { queryLocalDb, seedLearner } from "./author-helpers";
+import { seedLearner } from "./author-helpers";
 import { HOST, signIn } from "./exam-helpers";
 
 // Route guards (decision 0060): account pages send a visitor to sign in, and the sign-in pages send a signed-in user on.
@@ -9,7 +9,12 @@ test("a visitor signs in before an account page, and a signed-in user can't open
   const password = "learner password long enough";
   await seedLearner({ email, password });
 
-  for (const path of ["/my-learning", "/author/api-keys", "/verify-email", "/settings"]) {
+  // A visitor can ask for a new verification link without an account to sign in with (decision 0091).
+  await page.goto(`${HOST}/verify-email?returnTo=/settings`);
+  await expect(page.getByRole("heading", { name: "Verify your email" })).toBeVisible();
+  await expect(page.getByLabel("Email")).toBeVisible();
+
+  for (const path of ["/my-learning", "/author/api-keys", "/settings"]) {
     await page.goto(`${HOST}${path}`);
     await page.waitForURL((url) => url.pathname === "/sign-in" && Boolean(url.searchParams.get("returnTo")?.startsWith(path)));
   }
@@ -25,10 +30,7 @@ test("a visitor signs in before an account page, and a signed-in user can't open
   await page.goto(`${HOST}/sign-in`);
   await page.waitForURL((url) => url.pathname === "/");
 
-  // Still open: resending the link while unverified, and signing in again.
-  queryLocalDb(`update user set email_verified = 0 where email = '${email}'`);
-  await page.goto(`${HOST}/verify-email?returnTo=/settings`);
-  await expect(page.getByRole("heading", { name: "Verify your email" })).toBeVisible();
+  // Still open: signing in again.
   await page.goto(`${HOST}/sign-in?returnTo=/settings&reauth=1`);
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
 });

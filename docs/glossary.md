@@ -6,7 +6,7 @@ One word for one thing. Product rules are in [spec.md](spec.md); "author" there 
 ## People
 
 - **Visitor**: not signed in. Actor `kind: "visitor"`.
-- **Learner**: any account. Actor `kind: "user"`; `verifiedLearner` also has a verified email.
+- **Learner**: any account. Actor `kind: "user"`; `verifiedLearner` also has a verified email (everyone signed in has, 0091).
 - **Author**: an approved account that makes courses. `user.author_status = 'active'` (`none`, `active`, `revoked`).
 - **Owner** (of a course): the one author it belongs to. `courses.owner_id`. In AGENTS.md and decisions, "the owner" also means the person who owns the site.
 - **Admin**: runs the site. `user.is_admin`. Sees no other author's drafts.

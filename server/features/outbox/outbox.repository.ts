@@ -38,6 +38,17 @@ export function countAccountEmailStatement(options: CountAccountEmailOptions) {
     });
 }
 
+/** How many account emails were queued to this address on this day. */
+export async function countAccountEmails(options: { db: Db; addressHash: string; day: string }) {
+  const { db, addressHash, day } = options;
+  const row = await db
+    .select({ queued: accountEmailCounts.queued })
+    .from(accountEmailCounts)
+    .where(and(eq(accountEmailCounts.addressHash, addressHash), eq(accountEmailCounts.day, day)))
+    .get();
+  return row?.queued ?? 0;
+}
+
 export function deleteAccountEmailCountsBeforeStatement(options: { db: Db; day: string }) {
   const { db, day } = options;
   return db.delete(accountEmailCounts).where(lt(accountEmailCounts.day, day));

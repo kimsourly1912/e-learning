@@ -5,7 +5,7 @@ import type { Auth } from "#server/auth/auth";
 import { readSession, sessionHasEnded } from "#server/auth/session";
 import { session, user } from "#server/db/schema/auth";
 import type { EmailPayload } from "#server/features/outbox";
-import { createTestAuth, TEST_AUTH_BASE_URL } from "#server/testing/auth";
+import { createTestAuth, signUpVerified, TEST_AUTH_BASE_URL } from "#server/testing/auth";
 import { createTestDb } from "#server/testing/db";
 import type { Db } from "#server/utils/db";
 import { ACCOUNT_SUSPENDED } from "#shared/auth";
@@ -21,7 +21,6 @@ let emails: EmailPayload[];
 let userId: string;
 let signUpHeaders: Headers;
 
-const cookieOf = (headers: Headers) => new Headers({ cookie: headers.getSetCookie().map((value) => value.split(";")[0]).join("; ") });
 const suspend = () => db.update(user).set({ suspendedAt: new Date(), suspendedReason: "Spam", suspendedBy: "admin" }).where(eq(user.id, userId));
 const makeAdmin = () => db.update(user).set({ isAdmin: true }).where(eq(user.id, userId));
 const actorNow = () => actorFromHeaders({ auth, headers: signUpHeaders, now: Date.now() });
@@ -58,9 +57,7 @@ beforeEach(async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({ success: true })));
-  const { headers, response } = await auth.api.signUpEmail({ body: { email: EMAIL, password: PASSWORD, name: "Person" }, returnHeaders: true });
-  userId = response.user.id;
-  signUpHeaders = cookieOf(headers);
+  ({ userId, headers: signUpHeaders } = await signUpVerified({ auth, email: EMAIL, password: PASSWORD }));
   emails.length = 0;
   return () => vi.unstubAllGlobals();
 });
@@ -109,11 +106,12 @@ describe("a suspended user", () => {
     expect((await signIn()).status).toBe(200);
   });
 
-  it("sessionHasEnded lets only a null suspended_at live: a missing field ends the session", () => {
-    const live = { absoluteExpiresAt: new Date(2000), now: 1000 };
+  it("sessionHasEnded lets only a null suspended_at and a verified email live: a missing field ends the session", () => {
+    const live = { absoluteExpiresAt: new Date(2000), emailVerified: true, now: 1000 };
     expect(sessionHasEnded({ ...live, suspendedAt: null })).toBe(false);
     for (const suspendedAt of [new Date(500), undefined, 0, ""]) expect(sessionHasEnded({ ...live, suspendedAt }), String(suspendedAt)).toBe(true);
-    for (const absoluteExpiresAt of [new Date(1000), null, undefined, "soon"]) expect(sessionHasEnded({ now: 1000, suspendedAt: null, absoluteExpiresAt }), String(absoluteExpiresAt)).toBe(true);
+    for (const absoluteExpiresAt of [new Date(1000), null, undefined, "soon"]) expect(sessionHasEnded({ ...live, suspendedAt: null, absoluteExpiresAt }), String(absoluteExpiresAt)).toBe(true);
+    for (const emailVerified of [false, undefined, null, 1, "true"]) expect(sessionHasEnded({ ...live, suspendedAt: null, emailVerified }), String(emailVerified)).toBe(true);
   });
 });
 

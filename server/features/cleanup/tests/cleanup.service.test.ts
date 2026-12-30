@@ -2,7 +2,7 @@
 // small pages (so the sweeps cross page boundaries).
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { session, verification } from "#server/db/schema/auth";
+import { session, user, verification } from "#server/db/schema/auth";
 import { courses, lessons } from "#server/db/schema/courses";
 import { deviceGrants } from "#server/db/schema/device-grants";
 import { outboxMessages } from "#server/db/schema/outbox";
@@ -66,7 +66,7 @@ async function ids<T extends { id: string }>(rows: Promise<T[]>) {
 
 describe("daily cleanup", () => {
   it("deletes expired sessions and verification tokens, and keeps live ones", async () => {
-    await insertTestUser({ db, id: "cleanup-user" });
+    await insertTestUser({ db, id: "cleanup-user", emailVerified: true });
     await addSession({ id: "live", expiresAt: NOW + DAY, absoluteExpiresAt: NOW + 10 * DAY });
     await addSession({ id: "idle-ended", expiresAt: NOW - 1, absoluteExpiresAt: NOW + 10 * DAY });
     await addSession({ id: "absolute-ended", expiresAt: NOW + DAY, absoluteExpiresAt: NOW });
@@ -79,6 +79,19 @@ describe("daily cleanup", () => {
     await runDailyCleanup({ db, files: createMemoryFileStore().store, now: NOW });
     expect(await ids(db.select({ id: session.id }).from(session).all())).toEqual(["live"]);
     expect(await ids(db.select({ id: verification.id }).from(verification).all())).toEqual(["fresh"]);
+  });
+
+  it("deletes accounts nobody verified and logs how many, never an address (decision 0091)", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    await insertTestUser({ db, id: "unverified" });
+    await insertTestUser({ db, id: "verified", emailVerified: true });
+    const result = await runDailyCleanup({ db, files: createMemoryFileStore().store, now: Date.now() + DAY });
+    expect(result).toMatchObject({ unverifiedAccountsDeleted: 1, unverifiedAccountsSkipped: 0 });
+    expect(await ids(db.select({ id: user.id }).from(user).all())).not.toContain("unverified");
+    const logged = JSON.stringify([...log.mock.calls, ...info.mock.calls]);
+    expect(logged).toContain("unverifiedAccountsDeleted");
+    expect(logged).not.toContain("@example.com");
   });
 
   it("deletes sent outbox rows after 7 days and dead ones after 30, and never a pending one", async () => {
@@ -96,7 +109,7 @@ describe("daily cleanup", () => {
   });
 
   it("deletes device grants a day after their token, or a code never collected, expired (M26)", async () => {
-    await insertTestUser({ db, id: "cleanup-user" });
+    await insertTestUser({ db, id: "cleanup-user", emailVerified: true });
     const grant = (id: string) => ({ id, deviceCodeHash: `hash-${id}`, userCode: "BCDFGHJK", createdIpHash: "ip", createdAt: T0 });
     const approved = { approvedBy: "cleanup-user", codeExpiresAt: NOW - 3 * DAY };
     await db.insert(deviceGrants).values([
@@ -172,7 +185,7 @@ describe("daily cleanup", () => {
     const { store } = createMemoryFileStore();
     await store.put(`covers/${newId()}/${newId()}.png`, new Uint8Array([1]), "image/png");
     const later = Date.now() + 8 * DAY;
-    expect(await runDailyCleanup({ db, files: store, now: later })).toEqual({ stalePdfsDeleted: 0, unsavedUploadsDeleted: 1 });
-    expect(await runDailyCleanup({ db, files: store, now: later })).toEqual({ stalePdfsDeleted: 0, unsavedUploadsDeleted: 0 });
+    expect(await runDailyCleanup({ db, files: store, now: later })).toEqual({ stalePdfsDeleted: 0, unsavedUploadsDeleted: 1, unverifiedAccountsDeleted: 0, unverifiedAccountsSkipped: 0 });
+    expect(await runDailyCleanup({ db, files: store, now: later })).toEqual({ stalePdfsDeleted: 0, unsavedUploadsDeleted: 0, unverifiedAccountsDeleted: 0, unverifiedAccountsSkipped: 0 });
   });
 });

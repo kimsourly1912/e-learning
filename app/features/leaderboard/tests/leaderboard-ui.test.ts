@@ -54,12 +54,6 @@ describe("PlaceCard", () => {
     expect(wrapper.get("[data-testid=place-rank]").text()).toContain("25 points");
   });
 
-  it("asks an unverified learner to verify, before anything else", async () => {
-    const wrapper = await mountSuspended(PlaceCard, { props: { me: { ...base, emailVerified: false, hidden: true }, scope: "all time" } });
-    expect(wrapper.find("[data-testid=place-unverified]").exists()).toBe(true);
-    expect(wrapper.find("[data-testid=place-hidden]").exists()).toBe(false);
-  });
-
   it("tells a hidden learner they are hidden and links to settings", async () => {
     const wrapper = await mountSuspended(PlaceCard, { props: { me: { ...base, hidden: true, points: 30 }, scope: "this week" } });
     expect(wrapper.get("[data-testid=place-hidden]").text()).toContain("hidden");
@@ -71,12 +65,10 @@ describe("PlaceCard", () => {
     expect(wrapper.get("[data-testid=place-none]").text()).toContain("Earn points to join");
   });
 
-  it("links a verified learner to My learning, and an unverified one only to settings", async () => {
+  it("links to My learning", async () => {
     const verified = await mountSuspended(PlaceCard, { props: { me: { ...base, points: 25, rank: 2 }, scope: "this week" } });
     expect(verified.get("[data-testid=place-continue]").attributes("href")).toBe("/my-learning");
     expect(verified.get("[data-testid=place-continue]").text()).toBe("Continue learning");
-    const unverified = await mountSuspended(PlaceCard, { props: { me: { ...base, emailVerified: false }, scope: "this week" } });
-    expect(unverified.find("[data-testid=place-continue]").exists()).toBe(false);
   });
 });
 
@@ -89,13 +81,7 @@ describe("MyPoints", () => {
     expect(wrapper.get("[data-testid=points-week]").text()).toBe("30");
     expect(wrapper.get("[data-testid=points-streak]").text()).toBe("1 day");
     expect(wrapper.get("[data-testid=points-longest]").text()).toBe("4 days");
-    expect(wrapper.find("[data-testid=points-unverified]").exists()).toBe(false);
     expect(wrapper.find("[data-testid=badges-empty]").exists()).toBe(true);
-  });
-
-  it("explains that earlier work is paid at verification", async () => {
-    const wrapper = await mountSuspended(MyPoints, { props: { points: { ...points, emailVerified: false } } });
-    expect(wrapper.get("[data-testid=points-unverified]").text()).toContain("paid when you verify");
   });
 
   it("shows a card for each badge, with the week of a weekly badge", async () => {

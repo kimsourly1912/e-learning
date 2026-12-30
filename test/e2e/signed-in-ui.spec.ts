@@ -1,6 +1,6 @@
 import { courseHref, publicLessonPath } from "#shared/utils/lesson-pages";
 import { expect, test } from "./fixtures";
-import { grantAdmin, rpcAs, seedAuthor, seedLearner, verifyEmailLocally } from "./author-helpers";
+import { grantAdmin, rpcAs, seedAuthor, seedLearner } from "./author-helpers";
 import { HOST, publishExamCourse, signIn } from "./exam-helpers";
 
 // Redesign group 2, part B: what the signed-in summary shows. A visitor sees none of it; a learner who started a
@@ -33,7 +33,6 @@ test("signed-in extras: header chip and avatar, card bar, Continue on home, asid
   const email = `ui-learner-${suffix}@example.com`;
   const password = "learner password long enough";
   await seedLearner({ email, password });
-  verifyEmailLocally(email);
   const context = await browser.newContext();
   const learner = await context.newPage();
   await learner.goto(`${HOST}/sign-in?returnTo=/my-learning`);

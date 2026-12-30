@@ -14,8 +14,7 @@ vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typ
 const turnstile = vi.hoisted(() => ({ token: { value: "token-1" as string | null }, failed: { value: false }, reset: vi.fn() }));
 vi.mock("~/features/auth/composables/useTurnstile", () => ({ useTurnstile: () => turnstile }));
 
-const getSession = vi.hoisted(() => vi.fn());
-vi.mock("~/features/auth/utils/auth-client", () => ({ authClient: { getSession, useSession: () => ({ value: { data: null } }) } }));
+vi.mock("~/features/auth/utils/auth-client", () => ({ authClient: { useSession: () => ({ value: { data: null } }) } }));
 
 const confirm = vi.hoisted(() => vi.fn());
 vi.mock("~/utils/confirm", () => ({ useConfirm: () => confirm }));
@@ -38,7 +37,6 @@ beforeEach(() => {
   vi.resetAllMocks();
   turnstile.token.value = "token-1";
   rpc.me.summary.mockResolvedValue({ signedIn: true, isAuthor: false, isAdmin: false, applicationsOpen: true, applicationStatus: "none", courses: [], ownedCourseIds: [], points: null, profile: null, continueLearning: null, reapplyAt: null });
-  getSession.mockResolvedValue({ data: { user: { emailVerified: true } }, error: null });
 });
 
 async function open(answer: MyApplicationView) {
@@ -89,12 +87,6 @@ describe("BecomeAuthor states", () => {
   it("says applications are closed", async () => {
     const wrapper = await open(view({ applicationsOpen: false, canApply: false }));
     expect(wrapper.get("[data-testid=apply-closed]").text()).toContain("Applications are closed");
-  });
-
-  it("sends an unverified account to verify, by a full page load", async () => {
-    getSession.mockResolvedValue({ data: { user: { emailVerified: false } }, error: null });
-    const wrapper = await open(view({ canApply: false }));
-    expect(wrapper.get("[data-testid=apply-verify] a").attributes("href")).toBe("/verify-email?returnTo=/become-an-author");
   });
 
   it("sends an author to the author area", async () => {

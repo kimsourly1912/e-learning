@@ -1,6 +1,6 @@
 # Current state
 
-Updated 2026-12-30. [Archive through M11](history.md).
+Updated 2026-12-30. [Archive](history.md).
 
 ## Built
 
@@ -15,11 +15,11 @@ Updated 2026-12-30. [Archive through M11](history.md).
   `20.rate-limit` ([security.md](security.md)). CSP with hashes per page (0011); Turnstile pages and
   lesson pages get their own.
 - **Utils and infra (M2):** `runBatch` with in-SQL guards (0012), ids, Cambodia day and week helpers, JSON logs,
-  error and crypto helpers.
-  `runJob` with fenced lock; outbox written in the batch, sent after commit, retried every 5 minutes.
+  error and crypto helpers. `runJob` with fenced lock; outbox written in the batch, sent after commit, retried.
 - **Auth and profiles (M3):** Better Auth used directly (0013): Google + email/password, verification, reset;
   DB sessions idle 7 d, absolute 30 d (enforced on `/api/auth/*` and `/rpc`).
-  Turnstile on sign-in, sign-up, reset; limits per IP and account (0090). Two emails, verify and reset (0085), 5 a day. Profiles: nickname
+  Verify before the first sign-in; unverified accounts are replaced, or deleted after 24 h (0091).
+  Turnstile on sign-in, sign-up, reset; limits per IP and account, 5 emails a day (0090). Profiles: nickname
   rules, 8 animal avatars, certificate name (Latin only, locked after the first certificate, 0029).
 - **Authoring (M4, M5):** categories, courses, sections, lessons (video, document, quiz), questions (six types,
   content and answer key apart, 0021; only listed files read keys, `test/unit/answer-keys.test.ts`). Every edit takes
@@ -29,7 +29,7 @@ Updated 2026-12-30. [Archive through M11](history.md).
 - **Public pages (M6):** `/`, `/courses` (category, search 0022), `/courses/<course id>`; SSR as visitor,
   `public, max-age=60` (0023).
 - **Points (M7):** `pointAwardSteps` returns batch steps for `lesson_done` 5, `quiz_first_pass` 20, `course_done`
-  100, streak day 5 and badges; totals follow the ledger row (0024); nothing for unverified learners or authors.
+  100, streak day 5 and badges; totals follow the ledger row (0024); nothing for a course's owner.
   Rebuild: `scripts/rebuild-point-totals.sql` (change with any award rule).
 - **Player and progress (M8):** lesson pages (0083, 0089), `/my-learning`. Heartbeat credit (0025);
   visitors' watched videos carry over on sign-up (no points). Files through the Worker (0026).
@@ -41,7 +41,7 @@ Updated 2026-12-30. [Archive through M11](history.md).
   (pdf-lib, QR) for the owner, cached in R2. Only the admin fixes a typo (0032, 0078). Failed exam saves retry every 5 s (0030).
 - **Leaderboards, badges and reports (M12):** `{server,app}/features/{leaderboard,reports}/`. Weekly (Monday 00:00
   Cambodia) and all-time boards, top 50 plus you (0035); `weekly_top_10` badges; daily cap of 20 lessons (0033);
-  points before verifying paid on verify (0034).
+  verify replay (0034), for old accounts only.
 - **Account deletion, cleanup and stats (M13):** `{server,app}/features/{accounts,cleanup,stats}/`
   ([0036](decisions/0036-account-deletion-cleanup-and-stats.md)). `account.delete`, task `cleanup:daily`, `stats.overview`; `/settings` delete section, `/author/stats`.
 - **Ads, legal pages and launch (M14):** [0037](decisions/0037-ad-pages-get-a-nonce-csp.md) to
@@ -109,7 +109,7 @@ Updated 2026-12-30. [Archive through M11](history.md).
 8. M21 on staging: turn the exam off on a course, finish it, press Get certificate, open the verify link.
 9. Production's first admin: [launch.md](launch.md#the-first-admin).
 10. On staging: [M27](verification.md#m27-staging-checks-the-owner), [M28 PR 1](verification.md#m28-pr-1-staging-checks-the-owner) (Google sign-in first), [M28 PR 2](verification.md#m28-pr-2-staging-checks-the-owner),
-    [M26](verification.md#m26-staging-checks-the-owner), [key API](verification.md#key-api-staging-checks-the-owner).
+    [M26](verification.md#m26-staging-checks-the-owner), [key API](verification.md#key-api-staging-checks-the-owner), [0091](verification.md#0091-staging-checks-the-owner).
 
 ## Known gaps and notes
 
@@ -118,7 +118,7 @@ Rules and traps:
 
 - drizzle-orm 0.45's D1 batch crashes on raw SQL with bound parameters (0012): use query builders.
 - Keep `absoluteSessionLimit` and `readSession` if Better Auth is upgraded (it has no absolute limit).
-- A page keeps the CSP it loaded with: moves onto Turnstile or lesson pages are full page loads (`needsFullLoad`). Nuxt HTML streaming would break the CSP hashes (0011).
+- A page keeps the CSP it loaded with: moves onto Turnstile or lesson pages are full page loads (`needsFullLoad`). Nuxt HTML streaming breaks CSP hashes (0011).
 - Any new file that reads answer keys goes in `test/unit/answer-keys.test.ts` with its reason.
 - `outbox.senders.ts` is imported directly by Worker entry points, not through the outbox `index.ts`.
 - Nuxt Icon bundles used lucide icons (`nuxt.config.ts`): add new names there.

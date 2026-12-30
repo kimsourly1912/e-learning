@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
 import type { AnyColumn, SQL, SQLWrapper } from "drizzle-orm";
 import { session, user, verification } from "#server/db/schema/auth";
 import type { Db } from "#server/utils/db";
@@ -290,6 +290,59 @@ export function restoreAuthorStatement(options: UserRowOptions) {
 export function deleteUserStatement(options: UserRowOptions) {
   const { db, userId } = options;
   return db.delete(user).where(and(eq(user.id, userId), eq(user.isAdmin, false)));
+}
+
+/** The address's account while its email is unverified, or null. */
+export async function findUnverifiedAccount(options: { db: Db; email: string }) {
+  const { db, email } = options;
+  const row = await db
+    .select({ userId: user.id, email: user.email })
+    .from(user)
+    .where(and(eq(user.email, email.toLowerCase()), eq(user.emailVerified, false)))
+    .get();
+  return row ?? null;
+}
+
+export interface ListUnverifiedAccountsOptions {
+  db: Db;
+  createdUntil: number;
+  /** The last id of the page before, or "". */
+  afterId: string;
+  limit: number;
+}
+
+/** Unverified accounts made up to `createdUntil`, by id. Includes the ones the removal refuses, so they can be counted. */
+export function listUnverifiedAccounts(options: ListUnverifiedAccountsOptions) {
+  const { db, createdUntil, afterId, limit } = options;
+  return db
+    .select({ userId: user.id, email: user.email })
+    .from(user)
+    .where(and(eq(user.emailVerified, false), lte(user.createdAt, new Date(createdUntil)), gt(user.id, afterId)))
+    .orderBy(asc(user.id))
+    .limit(limit)
+    .all();
+}
+
+/**
+ * Deletes an account nobody verified (decision 0091). Zero rows (the caller guards) once it is verified, and always for an
+ * admin, a suspended account (deleting it would lift the suspension) and anyone who was made an author.
+ */
+export function deleteUnverifiedUserStatement(options: UserRowOptions) {
+  const { db, userId } = options;
+  return db
+    .delete(user)
+    .where(and(eq(user.id, userId), eq(user.emailVerified, false), eq(user.isAdmin, false), isNull(user.suspendedAt), eq(user.authorStatus, "none")));
+}
+
+/** Marks this account's email verified (again changes nothing). False when the account is gone. */
+export async function markEmailVerified(options: UserRowOptions & { now: number }) {
+  const { db, userId, now } = options;
+  const rows = await db
+    .update(user)
+    .set({ emailVerified: true, updatedAt: new Date(now) })
+    .where(eq(user.id, userId))
+    .returning({ id: user.id });
+  return rows.length === 1;
 }
 
 /**

@@ -4,7 +4,7 @@ import { hashPassword } from "better-auth/crypto";
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import type { ContractRouterClient } from "@orpc/contract";
-import type { Page } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
 import type { contract } from "#shared/contracts";
 
 // Helpers for the e2e tests. No API sets `is_admin` or makes the first author (on purpose), so the author (and a ready,
@@ -49,11 +49,49 @@ export async function seedLearner(options: SeedLearnerOptions) {
   await seedUser({ email, password, isAuthor: false });
 }
 
-/** Marks an account's email as verified (a real sign-up leaves it unverified, and certificates wait for a verified email). */
-export function verifyEmailLocally(email: string) {
+/** Cloudflare's published dummy token: its test secret accepts it. */
+const DUMMY_TURNSTILE_TOKEN = "XXXX.DUMMY.TOKEN.XXXX";
+
+interface SignUpVerifiedOptions {
+  request: APIRequestContext;
+  origin: string;
+  email: string;
+  password: string;
+  /** More fields for the sign-up body. */
+  data?: Record<string, unknown>;
+}
+
+/**
+ * A real sign-up through the API, then verified in the database, because nobody can sign in before that (decision 0091).
+ * The server checks the Turnstile token with Cloudflare, so this needs internet (CI has it). Opening the emailed link
+ * itself is verify-email.spec.ts and learn.spec.ts.
+ */
+export async function signUpVerified(options: SignUpVerifiedOptions) {
+  const { request, origin, email, password, data = {} } = options;
+  const response = await request.post(`${origin}/api/auth/sign-up/email`, {
+    headers: { origin, "content-type": "application/json", "x-captcha-response": DUMMY_TURNSTILE_TOKEN },
+    data: { email, password, name: "Learner", ...data },
+  });
+  if (response.status() !== 200) throw new Error(`The sign-up answered ${response.status()}`);
   const db = openLocalDb();
   try {
-    db.prepare("update user set email_verified = 1 where email = ?").run(email);
+    const { changes } = db.prepare("update user set email_verified = 1 where email = ?").run(email);
+    if (Number(changes) !== 1) throw new Error(`No account to verify: ${email}`);
+  } finally {
+    db.close();
+  }
+}
+
+/** The link in the newest verification email to this address, from the outbox (nothing is really sent here). */
+export function emailedVerifyLink(email: string) {
+  const db = openLocalDb();
+  try {
+    const row = db
+      .prepare("select payload_json as payload from outbox_messages where kind = 'email' and json_extract(payload_json, '$.to') = ? and json_extract(payload_json, '$.subject') = 'Verify your email' order by created_at desc limit 1")
+      .get(email) as { payload: string } | undefined;
+    const link = /https?:\/\/\S+/.exec((JSON.parse(row?.payload ?? "{}") as { text?: string }).text ?? "")?.[0];
+    if (!link) throw new Error(`No verification email to ${email}`);
+    return link;
   } finally {
     db.close();
   }

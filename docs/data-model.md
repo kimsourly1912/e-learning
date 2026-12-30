@@ -151,10 +151,10 @@ Better Auth owns `user`, `session`, `account`, `verification` and, from M22, the
 
 | Table | What the app uses |
 | --- | --- |
-| `user` | `id`, `email`, `emailVerified` (gate for points, leaderboard and certificates), `name` (from Google, never shown publicly). Added fields (M27, [decision 0067](decisions/0067-many-authors-and-platform-admin.md)), all `input: false` so sign-up and profile updates can't set them: `is_admin INTEGER NOT NULL DEFAULT 0` (0 or 1), `author_status TEXT NOT NULL DEFAULT 'none'` (`none`, `active`, `revoked`), and `suspended_at`, `suspended_reason`, `suspended_by` (set together by the admin's suspend, M28; `CHECK` all null, or at and by set), and `author_revoked_reason TEXT` (migration 0024, [decision 0068](decisions/0068-suspend-revoke-and-take-down.md); `CHECK` null, or 1 to 500 characters and `author_status = 'revoked'`). `suspended_by` is plain text, so it survives a delete. The old `is_author` column is still in the table, unused and not in the Drizzle schema: SQLite can't drop it without rebuilding `user`. |
+| `user` | `id`, `email`, `emailVerified` (gate for signing in, [decision 0091](decisions/0091-verify-before-sign-in.md), and for points, leaderboard and certificates; the daily job deletes an account still unverified after 24 hours), `name` (from Google, never shown publicly). Added fields (M27, [decision 0067](decisions/0067-many-authors-and-platform-admin.md)), all `input: false` so sign-up and profile updates can't set them: `is_admin INTEGER NOT NULL DEFAULT 0` (0 or 1), `author_status TEXT NOT NULL DEFAULT 'none'` (`none`, `active`, `revoked`), and `suspended_at`, `suspended_reason`, `suspended_by` (set together by the admin's suspend, M28; `CHECK` all null, or at and by set), and `author_revoked_reason TEXT` (migration 0024, [decision 0068](decisions/0068-suspend-revoke-and-take-down.md); `CHECK` null, or 1 to 500 characters and `author_status = 'revoked'`). `suspended_by` is plain text, so it survives a delete. The old `is_author` column is still in the table, unused and not in the Drizzle schema: SQLite can't drop it without rebuilding `user`. |
 | `session` | Database sessions in HttpOnly cookies (agreed). One added field: `absolute_expires_at` (30 days from sign-in), because Better Auth 1.7 has no absolute lifetime ([decision 0013](decisions/0013-better-auth-direct-with-absolute-session-limit.md)). Its `user_id` key cascades, so deleting a user ends every session at once. |
 | `account` | Google and email/password logins. Cascades with the user. |
-| `verification` | Email verification and password reset tokens. Cleaned up by the daily job. |
+| `verification` | Password reset tokens (verification links are signed and have no row). Cleaned up by the daily job. |
 | `apikey` | API keys for course import (M22, [decision 0058](decisions/0058-api-keys-for-course-import.md)), the `@better-auth/api-key` plugin's table in snake_case (every column its schema names, though refill, quota and metadata are unused). `key` holds the SHA-256 hash (base64url), never the key: `apikey_key_unique` on it. `reference_id` -> `user.id` on delete cascade (`apikey_reference_id_idx`), so a deleted user's keys go. `start` keeps the first 8 characters for the list. `permissions` is JSON (`{"course":["import","replace"]}`), set only by server calls: `CHECK (permissions IS NULL OR json_valid(permissions))`. `expires_at` is nullable in the plugin's schema, but `CHECK (expires_at IS NOT NULL)` makes every key expire (7, 30 or 90 days). `request_count` and `last_request` hold the per-key limit (30 calls); `last_request` is shown as last used. Revoke deletes the row; the plugin deletes an expired key on its next use. Migration 0018. `end_email_at` (`INTEGER`, nullable, migration 0023) is ours, not the plugin's: unused since the email before a key's end was removed ([decision 0085](decisions/0085-fewer-emails.md)). Nothing reads or writes it. |
 
 ### `profiles`
@@ -731,7 +731,7 @@ One row per scheduled job: its lock and its last run. Used by `runJob` (`server/
 
 #### `outbox_messages`
 
-Verification and reset emails (the only two, decision 0085), and R2 deletes. Written in the
+Verification, reset and "You already have an account" emails (decisions 0085 and 0091), and R2 deletes. Written in the
 same batch as the change, delivered after commit, at least once.
 
 | Column | Type | Rules |
@@ -753,7 +753,7 @@ after `sent_at` and dead rows 30 days after `created_at`; an account deletion de
 
 #### `account_email_counts`
 
-How many verification and reset emails were queued to one address on one day (migration 0027,
+How many account emails were queued to one address on one day (migration 0027,
 [decision 0090](decisions/0090-one-front-door.md)). Counted in the same batch as the outbox row. The daily cleanup job
 deletes past days. Its own table, because an account deletion deletes the outbox rows.
 
@@ -836,7 +836,7 @@ The service enforces these with guarded updates (`where status = :from`); zero r
 
 You agreed to these on Dec 11, 2026 (the two M7 items in the M7 build). These choices change what learners see or what the privacy policy must say.
 
-- **Points earned before email verification:** paid out when the learner verifies. The service replays their finished lessons, first quiz passes and passed exams through the normal award batch; the ledger key keeps it safe to run twice. The points land in the week they verify. Streak days are not paid back.
+- **Points earned before email verification** (nobody can study before verifying since [decision 0091](decisions/0091-verify-before-sign-in.md); this stays for older accounts): paid out when the learner verifies. The service replays their finished lessons, first quiz passes and passed exams through the normal award batch; the ledger key keeps it safe to run twice. The points land in the week they verify. Streak days are not paid back.
 - **Before verification nothing is written (M7):** no ledger row, totals, streak or badge for an unverified learner. The streak starts on the first learning day after verifying, so streak days are exactly the `streak_day` ledger rows.
 - **First lesson badge (M7):** the first finished lesson of any kind, so `lesson_done` or `quiz_first_pass`.
 - **Weekly top 10 badge:** awarded once, the first time, like the other badges. `user_badges.week_start` records that week.

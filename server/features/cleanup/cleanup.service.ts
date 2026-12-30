@@ -1,4 +1,5 @@
 import { deleteExpiredSessionsStatement, deleteExpiredVerificationsStatement } from "#server/auth/account-rows";
+import { deleteOldUnverifiedAccounts } from "#server/features/accounts";
 import { deleteStaleCertificatePdfs } from "#server/features/certificates";
 import { deleteUnsavedUploads } from "#server/features/courses";
 import { deleteOldDeviceGrants } from "#server/features/device-grants";
@@ -21,10 +22,13 @@ export interface DailyCleanupOptions {
 export interface DailyCleanupResult {
   stalePdfsDeleted: number;
   unsavedUploadsDeleted: number;
+  unverifiedAccountsDeleted: number;
+  /** Old unverified accounts the removal refuses: an admin, a suspended account, an author, a course owner. */
+  unverifiedAccountsSkipped: number;
 }
 
 /**
- * Deletes expired sessions and verification tokens, old sent and dead outbox messages, device
+ * Deletes expired sessions and verification tokens, accounts nobody verified within 24 hours (decision 0091), old sent and dead outbox messages, device
  * grants a day after they ended (M26), cached PDFs of certificates
  * that no longer exist and uploads nothing saved points at. A failed step doesn't stop the others; the job fails
  * afterwards (so job_runs records it and the next fire retries the day).
@@ -32,7 +36,7 @@ export interface DailyCleanupResult {
 export async function runDailyCleanup(options: DailyCleanupOptions): Promise<DailyCleanupResult> {
   const { db, files, now } = options;
   const failures: string[] = [];
-  const result: DailyCleanupResult = { stalePdfsDeleted: 0, unsavedUploadsDeleted: 0 };
+  const result: DailyCleanupResult = { stalePdfsDeleted: 0, unsavedUploadsDeleted: 0, unverifiedAccountsDeleted: 0, unverifiedAccountsSkipped: 0 };
 
   interface StepOptions {
     name: string;
@@ -57,6 +61,14 @@ export async function runDailyCleanup(options: DailyCleanupOptions): Promise<Dai
       steps: [{ statement: deleteExpiredSessionsStatement({ db, now }) }, { statement: deleteExpiredVerificationsStatement({ db, now }) }],
     });
   },
+  });
+  await step({
+    name: "unverified-accounts",
+    run: async () => {
+      const { deleted, skipped } = await deleteOldUnverifiedAccounts({ db, now });
+      result.unverifiedAccountsDeleted = deleted;
+      result.unverifiedAccountsSkipped = skipped;
+    },
   });
   await step({
     name: "outbox",

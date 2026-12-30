@@ -55,14 +55,19 @@ If someone else may be in the account, run the `--revoke` first: it needs only y
   [decision 0068](decisions/0068-suspend-revoke-and-take-down.md)): `databaseHooks.session.create.before` refuses a new
   session of any provider (403 `ACCOUNT_SUSPENDED`; Google comes back with `?error=ACCOUNT_SUSPENDED`), `readSession` treats
   an existing one as a visitor, and so do Better Auth's own endpoints.
+- A session of a user whose email isn't verified is over in the same places ([decision 0091](decisions/0091-verify-before-sign-in.md)).
 - A password reset ends every session of that user. Deleting a user cascades to `session`.
 
 ## Sign-up and sign-in
 
-- Google, and email with password (8 to 128 characters). Learners study before verifying; verification gates
-  points, the leaderboard and certificates (`verifiedLearner` policy). Google accounts come in verified.
-- Google links to an existing email account only if that account is verified, so pre-registering someone's
-  email can't capture their Google sign-in.
+- Google, and email with password (8 to 128 characters). Nobody signs in before the email is verified, by the emailed link
+  or a finished password reset ([decision 0091](decisions/0091-verify-before-sign-in.md)). Points, the leaderboard and
+  certificates check `emailVerified` again (`verifiedLearner` policy). Google accounts come in verified.
+- Sign-up answers the same for a new and an existing address; an account it can't replace changes nothing, and its address
+  gets "You already have an account".
+- A sign-up, or a Google sign-in with an address Google has verified, removes the address's unverified account first
+  (`removeUnverifiedAccount`): its password, links and reset tokens stop working. A sign-up removes nothing when the
+  address has had its emails for today. Google links only to a verified account.
 - **Admins use Google only (M28).** A `hooks.before` refuses email sign-in for an `is_admin` account with the answer a wrong
   password gets, and answers its reset request with the usual "sent" and no email, so neither tells who the admin is.
   There is no switch for tests or development: an account signs in first, then gets the flag. The second step is Google's
@@ -76,7 +81,7 @@ If someone else may be in the account, run the `--revoke` first: it needs only y
 - After the Turnstile check, a password sign-in counts against its account: 10 per 60 s (`RATE_LIMIT_ACCOUNT`), whatever IP it
   comes from, keyed by the SHA-256 of the trimmed, lowercased email. Over it: 429, the same with or without an account
   ([decision 0090](decisions/0090-one-front-door.md)).
-- At most 5 account emails (verification and reset together) are queued a Cambodia day to one address
+- At most 5 account emails (verification, reset and "You already have an account" together) are queued a Cambodia day to one address
   (`queueAccountEmail`). The caller gets the usual "sent" answer.
 - The state of a started Google sign-in is an encrypted cookie (HttpOnly, Secure outside dev, SameSite=Lax), not a row. A callback
   with a missing or different state is refused.
@@ -388,6 +393,10 @@ days ([decision 0036](decisions/0036-account-deletion-cleanup-and-stats.md)). Ni
 within 30 days ([decision 0008](decisions/0008-backups-kept-30-days.md)), even while backups are failing. Backups are
 encrypted for the owner's offline key, in a bucket only the backup Worker can reach
 ([decision 0038](decisions/0038-nightly-encrypted-backup-worker.md)).
+
+The same job deletes accounts whose email is still unverified after 24 hours, so one can live up to about 48 hours
+([decision 0091](decisions/0091-verify-before-sign-in.md)). The delete statement itself skips a verified account, an admin, a suspended
+account and anyone who was made an author; `courses.owner_id` refuses a course owner. The log has two counts, no address.
 
 ## Secrets
 

@@ -73,10 +73,10 @@ describe("guest", () => {
     expect(navigate).toHaveBeenCalledWith("/learn/a/b", { external: true, replace: true });
   });
 
-  it("loads the sign-in page fully for a visitor who opens /verify-email", async () => {
+  it("opens /verify-email for a visitor, who can ask for a new link there", async () => {
     answer(visitor);
     await run({ middleware: guest, address: "/verify-email" });
-    expect(navigate).toHaveBeenCalledWith(expect.stringMatching(/^\/sign-in\?/), { external: true, replace: true });
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it("trusts the server over a stale hint, so there is no redirect loop", async () => {

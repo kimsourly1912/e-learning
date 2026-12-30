@@ -3,7 +3,7 @@ import type { FormSubmitEvent } from "@nuxt/ui";
 import * as v from "valibot";
 import { PUBLIC_NAME_MAX, SAMPLE_URL_MAX, TEACHES_MAX, publicNameSchema, sampleUrlSchema, teachesSchema } from "#shared/authors";
 import type { MyApplicationView } from "#shared/contracts/author";
-import { fetchSessionUser, useTurnstile } from "~/features/auth";
+import { useTurnstile } from "~/features/auth";
 import { requestMeSummary } from "~/features/me";
 import { useConfirm } from "~/utils/confirm";
 import { formatDay } from "~/utils/day";
@@ -20,12 +20,12 @@ const toast = useToast();
 
 const view = ref<MyApplicationView | null>(null);
 /** Only asked when the server offers neither the form nor a waiting request: why not? */
-const account = ref<{ isAuthor: boolean; emailVerified: boolean } | null>(null);
+const account = ref<{ isAuthor: boolean } | null>(null);
 const loadFailed = ref(false);
 const busy = ref(false);
 const notice = ref<string | null>(null);
 
-type State = "waiting" | "author" | "form" | "rejected" | "closed" | "revoked" | "verify" | "refused";
+type State = "waiting" | "author" | "form" | "rejected" | "closed" | "revoked" | "refused";
 
 const state = computed<State | null>(() => {
   const current = view.value;
@@ -36,7 +36,6 @@ const state = computed<State | null>(() => {
   if (current.canApply) return "form";
   if (current.application?.status === "rejected" && current.reapplyAt !== null) return "rejected";
   if (!current.applicationsOpen) return "closed";
-  if (account.value && !account.value.emailVerified) return "verify";
   return "refused";
 });
 
@@ -57,8 +56,8 @@ async function signIn() {
 
 async function show(next: MyApplicationView) {
   if (next.application?.status !== "pending" && !next.canApply) {
-    const [summary, user] = await Promise.all([rpc.me.summary({ courseIds: [] }), fetchSessionUser()]);
-    account.value = { isAuthor: summary.signedIn && summary.isAuthor, emailVerified: user?.emailVerified !== false };
+    const summary = await rpc.me.summary({ courseIds: [] });
+    account.value = { isAuthor: summary.signedIn && summary.isAuthor };
   } else account.value = null;
   view.value = next;
 }
@@ -314,21 +313,6 @@ onMounted(load);
         <p class="mt-1 text-sm text-muted">
           We aren't taking new authors right now.
         </p>
-      </template>
-
-      <template v-else-if="state === 'verify'">
-        <h2 class="text-base font-semibold">
-          Verify your email first
-        </h2>
-        <p class="mt-1 text-sm text-muted">
-          Open the link we emailed you, then come back to this page.
-        </p>
-        <UButton
-          class="mt-4"
-          to="/verify-email?returnTo=/become-an-author"
-          external
-          label="Send the link again"
-        />
       </template>
 
       <template v-else-if="state === 'author'">

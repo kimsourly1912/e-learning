@@ -2,9 +2,9 @@ import type { BrowserContext, Page } from "@playwright/test";
 import { courseHref, playerLessonPath, publicLessonPath } from "#shared/utils/lesson-pages";
 import { expect, test } from "./fixtures";
 import { blockGoogleAds, withoutBlockedRequests } from "./ads-helpers";
-import { grantAdmin, rpcAs, seedAuthor, seedLearner } from "./author-helpers";
+import { emailedVerifyLink, grantAdmin, rpcAs, seedAuthor, seedLearner } from "./author-helpers";
 import { closeLessonList, openLessonList } from "./lesson-helpers";
-import { collectProblems, signIn } from "./exam-helpers";
+import { collectProblems, signIn, signUpOnPage } from "./exam-helpers";
 
 // M8's "done when" on the built Worker: as a visitor you watch a video and see the prompt, sign up (or sign in), and
 // land back on the same lesson with your progress kept; a signed-in learner's video reports progress and completes
@@ -252,7 +252,7 @@ test("a visitor watches a video, gets the prompts, signs in and lands back on th
 test.describe("with internet", () => {
   test.skip(!process.env.E2E_NETWORK, "needs internet for Turnstile siteverify (CI sets E2E_NETWORK=1)");
 
-  test("done when: a visitor watches, sees the prompt, signs up and lands back on the same lesson with progress kept", async ({ page, goto, browser }) => {
+  test("done when: a visitor watches, sees the prompt, signs up, opens the emailed link in a new tab and lands back on the same lesson with progress kept", async ({ page, goto, browser }) => {
     test.setTimeout(150_000);
     const suffix = `s${Date.now().toString(36)}`;
     const course = await publishCourse({ page, goto, suffix, videoRef: "ccccccccccc", videoSeconds: VIDEO_SECONDS });
@@ -268,17 +268,17 @@ test.describe("with internet", () => {
     await prompt.getByTestId("prompt-sign-up").click();
     await waitForPath({ page: visitor, path: "/sign-up" });
 
-    await visitor.getByLabel("Email").fill(`signup-${suffix}@example.com`);
-    await visitor.getByLabel("Password").fill("sign up password long enough");
-    // Cloudflare's test widget passes on its own after a moment; until then the form asks to complete the check.
-    await expect(async () => {
-      if (new URL(visitor.url()).pathname === "/sign-up") await visitor.getByRole("button", { name: "Sign up", exact: true }).click({ timeout: 2_000 });
-      await waitForPath({ page: visitor, path: lessonPath, timeout: 3_000 });
-    }).toPass({ timeout: 30_000 });
+    const email = `signup-${suffix}@example.com`;
+    await signUpOnPage({ page: visitor, email, password: "sign up password long enough" });
 
-    await openLessonList(visitor);
-    await expect(outlineLesson({ page: visitor, lessonId: course.videoId })).toHaveAttribute("data-completed", "true");
-    await expect(visitor.getByTestId("course-percent")).toContainText("1 of 2 done");
+    // The emailed link opens in a new tab of the same browser, which holds the watched list.
+    const tab = await context.newPage();
+    await tab.goto(emailedVerifyLink(email));
+    await tab.getByRole("link", { name: "Continue", exact: true }).click();
+    await waitForPath({ page: tab, path: lessonPath });
+    await openLessonList(tab);
+    await expect(outlineLesson({ page: tab, lessonId: course.videoId })).toHaveAttribute("data-completed", "true");
+    await expect(tab.getByTestId("course-percent")).toContainText("1 of 2 done");
     await context.close();
   });
 });
