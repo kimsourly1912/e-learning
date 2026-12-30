@@ -1,10 +1,10 @@
 # E-learning: agent rules
 
 A free, English-only learning site, mainly for learners in Cambodia: courses, quizzes, a final exam, certificates,
-points and leaderboards. One author; learners never see correct answers before they submit.
+points and leaderboards. Learners never see correct answers before they submit.
 
-Shared rules for Claude Code and Codex. `app/`, `server/`, `server/db/`, `shared/` and some feature folders have their
-own `AGENTS.md`: read it before you change a file there, if your tool has not loaded it.
+For Claude Code and Codex. `app/`, `server/`, `server/db/`, `shared/` and some feature folders have their own
+`AGENTS.md`: read it before you change a file there, if not loaded.
 
 ## Stack
 
@@ -20,6 +20,8 @@ Versions are in `package.json`. TypeScript 6.0 (strict), Node >= 24.15, pnpm 12.
 "Check" names what fails when a rule is broken; "review" means no tool checks it yet.
 
 - Security first: the server decides every rule. Never trust ids, roles or scores sent by the client. Check: `server/orpc/tests/rpc.test.ts` (policies); else review.
+- Work alone. Before any subagent, workflow or agent team, even from a skill: tell the owner how many, that it can
+  use up the usage limit, and a cheaper way; wait for a yes. Check: `.claude/settings.json`.
 - Don't guess: if the spec or docs don't answer it, add it to [docs/open-questions.md](docs/open-questions.md) and ask. Check: review.
 - Functions only, no classes. Check: `pnpm lint` (`no-restricted-syntax`).
 - More than one input: one options interface, destructured in the body. Check: `pnpm lint` (`no-restricted-syntax`,
@@ -53,8 +55,8 @@ Versions are in `package.json`. TypeScript 6.0 (strict), Node >= 24.15, pnpm 12.
 | Tables, migrations | [data-model.md](docs/data-model.md) |
 | Security, reliability, data, API rules | [standards/](docs/standards/security.md); before a PR, [review.md](docs/checklists/review.md) |
 | A term; a file to copy | [glossary.md](docs/glossary.md), [examples.md](docs/examples.md) |
-| Exams, points, certificates, progress | that feature's AGENTS.md, once it exists |
-| Document blocks, visual lesson editor | [markdown-lessons.md](docs/markdown-lessons.md#how-to-add-a-block) ("How to add a block"), [0051](docs/decisions/0051-visual-lesson-editor.md) |
+| Exams, points, certificates, progress | that feature's AGENTS.md |
+| Document blocks, visual lesson editor | [markdown-lessons.md](docs/markdown-lessons.md#how-to-add-a-block), [0051](docs/decisions/0051-visual-lesson-editor.md) |
 | A past choice | [decisions/](docs/decisions/README.md) (search titles first) |
 | Tests | [verification.md](docs/verification.md) |
 
@@ -74,8 +76,8 @@ is done, not after every edit ([0069](docs/decisions/0069-session-checks-by-risk
 - Server, data, auth, shared code (`shared/`, composables and utils used across features) or config and dependencies:
   the same, then `pnpm test:fast` once, just before pushing.
 - Then push; CI runs the rest. A milestone is finished when CI is green.
-- Never run e2e in a cloud session unless asked: the host Turnstile needs is blocked there, and CI runs it in shards.
-- On a failure, here or in CI, rerun only the failing file. Details: [verification.md](docs/verification.md).
+- Never run e2e in a cloud session unless asked: the host Turnstile needs is blocked there.
+- On a failure, rerun only the failing file.
 
 A security, permission or data-integrity guard is proven only when removing it makes a test fail. Other guards need a
 test, not the removal run.
@@ -84,7 +86,7 @@ test, not the removal run.
 
 - Update [current-state.md](docs/current-state.md) in place: change only the lines that changed, never append
   history. Keep it under 12 KB: a line or two per milestone under Built; details live in the code, the decisions
-  and docs/verification.md. docs/history.md is an archive of the record up to M11: don't read it whole or add to it.
+  and docs/verification.md. Don't read or extend docs/history.md (old archive).
 - New decision: add `docs/decisions/NNNN-title.md` and list it in [decisions/README.md](docs/decisions/README.md).
 - A review fix leaves a rule behind: a test, a lint rule or one trap line in a feature's `AGENTS.md`
   ([0070](docs/decisions/0070-agent-docs-load-by-folder.md)).
