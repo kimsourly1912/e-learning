@@ -197,7 +197,7 @@ function findStaleNames(options: FindStaleNamesOptions) {
 
 /** Top-level bullets with no "Check:". */
 function findRulesWithoutCheck(markdown: string) {
-  const bullets = markdown.replaceAll("\r\n", "\n").split(/\n(?=- |\n|#)/).filter((block) => block.startsWith("- "));
+  const bullets = markdown.replaceAll("\r\n", "\n").split(/\n(?=- |\n\S|#)/).filter((block) => block.startsWith("- "));
   return bullets.filter((bullet) => !/\bChecks?:/.test(bullet)).map((bullet) => bullet.split("\n")[0]);
 }
 
@@ -205,9 +205,7 @@ describe("agent docs content", () => {
   const files = listRepoFiles(ROOT);
   const scripts = Object.keys(JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).scripts);
   const checkedDocs = [...agentDocs, ...markdownFiles.map(repoPath).filter((path) => /^docs\/(?:standards|checklists)\//.test(path))];
-  /** Not done yet (decision 0070). Remove it from here once every rule in it names its check. */
-  const WITHOUT_CHECKS = ["app/AGENTS.md"];
-  const ruleDocs = agentDocs.filter((path) => path !== "AGENTS.md" && !WITHOUT_CHECKS.includes(path));
+  const ruleDocs = agentDocs.filter((path) => path !== "AGENTS.md");
 
   it.each(checkedDocs)("%s names only files and scripts that exist", (doc) => {
     expect(findStaleNames({ doc, markdown: readFileSync(join(ROOT, doc), "utf8"), files, scripts })).toEqual([]);
@@ -215,10 +213,6 @@ describe("agent docs content", () => {
 
   it.each(ruleDocs)("%s: every rule names its check", (doc) => {
     expect(findRulesWithoutCheck(readFileSync(join(ROOT, doc), "utf8"))).toEqual([]);
-  });
-
-  it("every exception is still needed", () => {
-    for (const doc of WITHOUT_CHECKS) expect(findRulesWithoutCheck(readFileSync(join(ROOT, doc), "utf8"))).not.toEqual([]);
   });
 
   it("the checks themselves catch violations", () => {
@@ -231,6 +225,6 @@ describe("agent docs content", () => {
       "pnpm nope <x>",
       "scripts/old.ts",
     ]);
-    expect(findRulesWithoutCheck("# T\n\n- One.\n  Check: review.\n- Two,\n  more.\n- Three. Check: review.\n\nText.\n")).toEqual(["- Two,"]);
+    expect(findRulesWithoutCheck("# T\n\n- One.\n  Check: review.\n- Two,\n  more.\n- Three:\n  - a\n\n  Check: review.\n\nText. Check: no.\n")).toEqual(["- Two,"]);
   });
 });

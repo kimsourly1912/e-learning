@@ -20,7 +20,7 @@ behind them, and nothing said which.
   3. Folder files: an `AGENTS.md` per folder with its own rules, and a sibling `CLAUDE.md` that is exactly `@AGENTS.md`.
   4. Standards and reference: docs read for a task, from the table in the root map.
 - Every rule line names what checks it: a test, a lint rule, or "review". `test/unit/docs.test.ts` fails a
-  nested `AGENTS.md` rule without one; only `app/AGENTS.md` is still excepted.
+  nested `AGENTS.md` rule without one.
 - Every review fix leaves a rule behind: a test, a lint rule or one trap line in a feature `AGENTS.md`.
 
 ## Alternatives
