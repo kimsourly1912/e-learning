@@ -34,7 +34,7 @@ afterEach(() => {
 
 /** Signs up, makes the account the author, and returns its cookie header. */
 async function signUpAuthor(email = "author@example.com") {
-  const { userId, headers } = await signUpVerified({ auth, email, password: PASSWORD });
+  const { userId, headers } = await signUpVerified({ auth, db, email, password: PASSWORD });
   await db.update(user).set({ authorStatus: "active" }).where(eq(user.id, userId));
   return { userId, cookie: headers.get("cookie") ?? "" };
 }

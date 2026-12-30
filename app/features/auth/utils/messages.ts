@@ -8,7 +8,7 @@ const SUSPENDED = "This account is suspended.";
 const MESSAGES: Record<string, string> = {
   [ACCOUNT_SUSPENDED]: SUSPENDED,
   INVALID_EMAIL_OR_PASSWORD: "That email and password don't match.",
-  EMAIL_NOT_VERIFIED: "Your email isn't verified yet. Open the link we sent you, or send a new one.",
+  EMAIL_NOT_VERIFIED: "Your account isn't finished yet. Use Forgot password to choose a password.",
   PASSWORD_TOO_SHORT: "Use at least 8 characters.",
   PASSWORD_TOO_LONG: "Use at most 128 characters.",
   INVALID_TOKEN: "This link is no longer valid. Ask for a new one.",
@@ -29,8 +29,8 @@ const GOOGLE_MESSAGES: Record<string, string> = {
   // An unverified account is replaced, not linked (decision 0091), so this is left for the few that can't be.
   account_not_linked:
     "This email already has an account that Google can't open yet. Reset its password, then Google sign-in will work.",
-  // Google itself hasn't verified the address. Better Auth sent our own link.
-  email_not_verified: "Your email isn't verified yet. Open the link we sent you, then sign in.",
+  // Google itself hasn't verified the address, so we emailed our own link.
+  email_not_verified: "Your email isn't verified yet. Open the link we sent you and choose a password.",
   access_denied: "Google sign-in was cancelled.",
   [ACCOUNT_SUSPENDED]: SUSPENDED,
 };

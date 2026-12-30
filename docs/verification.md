@@ -143,19 +143,21 @@ not production.
 3. Signed in as a second author, allow a code: the draft is that author's, the course list on `/approve` holds only
    their own courses, and you don't see the draft in yours.
 
-## 0091 staging checks (the owner)
+## 0092 staging checks (the owner)
 
-1. Watch a video signed out, sign up with a new address from its page: "Check your email", still signed out. Try to sign in:
-   the message says to verify, with **Send a new link**. Open the emailed link in a new tab: signed in, **Continue** goes back
-   to the lesson and the video is done.
-2. Open `/verify-email` signed out and ask for a link for an address with no account: it says sent, and no email comes.
-3. Sign up twice with one address and two passwords, then open the first email's link (it fails) and the second's (it
-   works). Only the second password signs in.
-4. Sign up without opening the link, then reset the password: you can sign in.
-5. Sign up with the address of an account you use: the same page, the email "You already have an account", and the old
+1. Watch a video signed out, then sign up from its page with a new address: only the email is asked, then "Check your email",
+   still signed out. Open the emailed link in a new tab: "Choose your password". In another browser `/sign-in` still
+   doesn't know the account.
+2. Save a password: signed in, back on the lesson, and the video is done.
+3. Open the same link again: "This link didn't work", with a form for a new one.
+4. Sign up twice with one new address: two emails. Save a password with either link; the other one no longer works.
+5. Open `/verify-email` signed out and ask for a link for an address with no account: it says sent, and no email comes.
+6. Sign up, don't open the link, use **Forgot password** instead: after the reset you can sign in.
+7. Sign up with the address of an account you use: the same page, the email "You already have an account", and the old
    password still works.
-6. Sign up with a Gmail address and don't open the link, then **Continue with Google** with it: signed in, no error.
-7. The day after, the `cleanup:daily` log has `unverifiedAccountsDeleted` and `unverifiedAccountsSkipped`.
+8. Sign up with a Gmail address and don't open the link, then **Continue with Google** with it: signed in, no error.
+9. A link emailed before the deploy leads to "This link didn't work", and the new link it sends works.
+10. The day after, the `cleanup:daily` log has `unverifiedAccountsDeleted` and `unverifiedAccountsSkipped`.
 
 ## Key API staging checks (the owner)
 

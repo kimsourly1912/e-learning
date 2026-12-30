@@ -2,9 +2,9 @@
 // delete must roll the whole batch back on both drivers.
 import { eq } from "drizzle-orm";
 import { expect, it } from "vitest";
-import { markEmailVerified } from "#server/auth/account-rows";
+import { chooseLinkSteps, verifyByPasswordSteps } from "#server/auth/account-rows";
 import { auditEvents } from "#server/db/schema/audit";
-import { user, verification } from "#server/db/schema/auth";
+import { account as logins, user, verification } from "#server/db/schema/auth";
 import { courses } from "#server/db/schema/courses";
 import { outboxMessages } from "#server/db/schema/outbox";
 import { profiles } from "#server/db/schema/profiles";
@@ -14,6 +14,7 @@ import { createCourse } from "#server/features/courses/courses.service";
 import { authorContext } from "#server/features/courses/tests/fixtures";
 import { getMyProfile } from "#server/features/profiles";
 import { insertTestUser } from "#server/testing/users";
+import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -69,9 +70,41 @@ export function defineUnverifiedAccountTests(getDb: () => Db) {
   it("keeps everything when the verification lands between the read and the removal", async () => {
     const db = getDb();
     const account = await newAccount({ db });
-    await markEmailVerified({ db, userId: account.userId, now: NOW });
+    await runBatch({ db, steps: verifyByPasswordSteps({ db, userId: account.userId, now: NOW }) });
     expect(await removeUnverifiedAccount({ db, ...account })).toBe(false);
-    expect(await rowsOf({ db, userId: account.userId })).toEqual(ALL);
+    // The saved password itself ended the links.
+    expect(await rowsOf({ db, userId: account.userId })).toEqual({ ...ALL, resets: 0 });
+  });
+
+  it("a saved password verifies its own account only, and is then its only login", async () => {
+    const db = getDb();
+    const account = await newAccount({ db });
+    const other = await newAccount({ db });
+    const at = new Date(NOW);
+    for (const { userId } of [account, other]) {
+      for (const providerId of ["credential", "google"]) await db.insert(logins).values({ id: `${providerId}-${userId}`, accountId: userId, providerId, userId, createdAt: at, updatedAt: at });
+    }
+    await runBatch({ db, steps: verifyByPasswordSteps({ db, userId: account.userId, now: NOW }) });
+    const stateOf = async (userId: string) => ({
+      verified: (await db.select({ verified: user.emailVerified }).from(user).where(eq(user.id, userId)).get())?.verified,
+      logins: (await db.select({ provider: logins.providerId }).from(logins).where(eq(logins.userId, userId)).all()).map((row) => row.provider).sort(),
+    });
+    expect(await stateOf(account.userId)).toEqual({ verified: true, logins: ["credential"] });
+    expect(await stateOf(other.userId)).toEqual({ verified: false, logins: ["credential", "google"] });
+    await expect(runBatch({ db, steps: verifyByPasswordSteps({ db, userId: "gone", now: NOW }) })).rejects.toSatisfy(isBatchGuardError);
+  });
+
+  it("a link is written only while its account is unverified and not an admin's", async () => {
+    const db = getDb();
+    const link = (userId: string) => runBatch({ db, steps: chooseLinkSteps({ db, userId, token: crypto.randomUUID(), now: NOW, expiresAt: NOW + DAY }) });
+    const waiting = await newAccount({ db });
+    await link(waiting.userId);
+    expect(await rowsOf({ db, userId: waiting.userId })).toEqual({ ...ALL, resets: 2 });
+    for (const values of [{ emailVerified: true }, { isAdmin: true }]) {
+      const { userId } = await newAccount({ db, values });
+      await expect(link(userId)).rejects.toSatisfy(isBatchGuardError);
+      expect(await rowsOf({ db, userId })).toEqual(ALL);
+    }
   });
 
   it("the daily step deletes at 24 hours, skips the ones it must keep, and may run twice", async () => {

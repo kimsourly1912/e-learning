@@ -1,9 +1,8 @@
 import type { useTurnstile } from "./useTurnstile";
 import { authClient } from "~/features/auth/utils/auth-client";
-import { verifyEmailCallback } from "~/features/auth/utils/guest-pages";
 import { authErrorMessage } from "~/features/auth/utils/messages";
 
-// "Send a new link", on the sign-up, sign-in and verify pages (decision 0091). The server answers the same whether or not
+// "Send a new link", on the sign-up and verify pages (decision 0092). The server answers the same whether or not
 // the address has an account waiting, so `sent` says nothing about it.
 
 export interface UseVerifyLinkOptions {
@@ -28,7 +27,7 @@ export function useVerifyLink(options: UseVerifyLinkOptions) {
     sendError.value = null;
     const result = await authClient.sendVerificationEmail({
       email,
-      callbackURL: verifyEmailCallback(returnTo()),
+      callbackURL: returnTo(),
       fetchOptions: { headers: { "x-captcha-response": turnstile.token.value } },
     });
     sending.value = false;

@@ -1,22 +1,47 @@
 <script setup lang="ts">
 import type { FormSubmitEvent } from "@nuxt/ui";
 import type * as v from "valibot";
-import { requestResetSchema as emailFormSchema } from "#shared/auth";
+import { emailFormSchema, PASSWORD_MIN, setPasswordSchema } from "#shared/auth";
 import { safeReturnPath } from "#shared/utils/return-path";
 import { needsFullPageLoad } from "#shared/utils/player-pages";
 import AuthCard from "./AuthCard.vue";
+import { setSignedIn } from "~/features/auth/composables/useSignedIn";
 import { useTurnstile } from "~/features/auth/composables/useTurnstile";
 import { useVerifyLink } from "~/features/auth/composables/useVerifyLink";
 import { authClient } from "~/features/auth/utils/auth-client";
+import { authErrorMessage } from "~/features/auth/utils/messages";
 
-// Better Auth verifies the emailed link at /api/auth/verify-email, signs in and sends the learner here with
-// ?verified=1, and ?error=... if the link was bad or old. Without a good link the page is a form that sends a new one:
-// nobody is signed in before the address is verified (decision 0091), so it asks for the address.
+// The emailed link of a new account lands here with ?token=..., or ?error=... if it is old or used (decision 0092). Opening it
+// changes nothing: saving the password verifies the address and signs in. Without a good link the page is a form that sends a
+// new one.
 const route = useRoute();
 const returnTo = computed(() => safeReturnPath(route.query.returnTo));
-const linkError = computed(() => typeof route.query.error === "string");
-const verified = computed(() => Boolean(route.query.verified) && !linkError.value);
-const session = authClient.useSession();
+/** The link was used or expired, or its account was deleted, after this page opened. */
+const DEAD_LINK_CODES = new Set(["INVALID_TOKEN", "USER_NOT_FOUND"]);
+/** Set when the server refused the token at the save. */
+const refused = ref(false);
+const linkError = computed(() => refused.value || typeof route.query.error === "string");
+const token = computed(() => (typeof route.query.token === "string" && !linkError.value ? route.query.token : null));
+
+const passwordState = reactive({ newPassword: "" });
+const saving = ref(false);
+const saveError = ref<string | null>(null);
+
+async function savePassword(event: FormSubmitEvent<v.InferOutput<typeof setPasswordSchema>>) {
+  if (!token.value) return;
+  saving.value = true;
+  saveError.value = null;
+  const result = await authClient.resetPassword({ newPassword: event.data.newPassword, token: token.value });
+  if (result.error) {
+    saving.value = false;
+    if (result.error.code && DEAD_LINK_CODES.has(result.error.code)) refused.value = true;
+    else saveError.value = authErrorMessage(result.error);
+    return;
+  }
+  setSignedIn(true);
+  // This page has Turnstile's CSP, so a lesson page, which has its own, must load fully.
+  await navigateTo(returnTo.value, { external: needsFullPageLoad(returnTo.value) });
+}
 
 const state = reactive({ email: "" });
 const turnstileElement = ref<HTMLElement | null>(null);
@@ -30,36 +55,45 @@ function submit(event: FormSubmitEvent<v.InferOutput<typeof emailFormSchema>>) {
 
 <template>
   <AuthCard>
-    <template v-if="verified">
+    <template v-if="token">
       <h1 class="text-auth-title font-semibold">
-        Your email is verified
+        Choose your password
       </h1>
-      <!-- Opening a used link again signs nobody in, so this waits for the session. -->
-      <template v-if="!session.isPending">
-        <template v-if="session.data?.user">
-          <p class="mt-2 text-muted">
-            Your account is ready and you're signed in.
-          </p>
-          <UButton
-            class="mt-6"
-            :to="returnTo"
-            :external="needsFullPageLoad(returnTo)"
-          >
-            Continue
-          </UButton>
-        </template>
-        <template v-else>
-          <p class="mt-2 text-muted">
-            Your account is ready. Sign in to continue.
-          </p>
-          <UButton
-            class="mt-6"
-            :to="{ path: '/sign-in', query: { returnTo } }"
-          >
-            Sign in
-          </UButton>
-        </template>
-      </template>
+      <p class="mt-2 text-muted">
+        Saving it verifies your email and signs you in.
+      </p>
+      <UForm
+        :schema="setPasswordSchema"
+        :state="passwordState"
+        class="mt-6 space-y-4"
+        @submit="savePassword"
+      >
+        <UFormField
+          label="Password"
+          name="newPassword"
+          :help="`At least ${PASSWORD_MIN} characters.`"
+        >
+          <UInput
+            v-model="passwordState.newPassword"
+            type="password"
+            autocomplete="new-password"
+            class="w-full"
+          />
+        </UFormField>
+        <UAlert
+          v-if="saveError"
+          color="error"
+          variant="subtle"
+          :title="saveError"
+        />
+        <UButton
+          type="submit"
+          block
+          :loading="saving"
+        >
+          Save password
+        </UButton>
+      </UForm>
     </template>
 
     <template v-else>
@@ -127,6 +161,18 @@ function submit(event: FormSubmitEvent<v.InferOutput<typeof emailFormSchema>>) {
             Send a new link
           </UButton>
         </UForm>
+        <p
+          v-if="linkError"
+          class="mt-6 text-sm text-muted"
+        >
+          Chose your password already?
+          <NuxtLink
+            :to="{ path: '/sign-in', query: { returnTo } }"
+            class="font-medium text-highlighted hover:underline"
+          >
+            Sign in
+          </NuxtLink>
+        </p>
       </template>
     </template>
   </AuthCard>

@@ -11,7 +11,7 @@ import { session, user, verification } from "#server/db/schema/auth";
 import { accountEmailCounts, outboxMessages } from "#server/db/schema/outbox";
 import { queueAccountEmail } from "#server/features/outbox";
 import type { EmailPayload } from "#server/features/outbox";
-import { signUpVerified } from "#server/testing/auth";
+import { collectEmails, signUpVerified } from "#server/testing/auth";
 import { createTestDb } from "#server/testing/db";
 import { insertTestAuthor } from "#server/testing/users";
 import { emailHash } from "#server/utils/email-hash";
@@ -39,7 +39,7 @@ function makeAuth(overrides: Partial<CreateAuthOptions> = {}) {
     dev: overrides.dev ?? true,
     google: { clientId: "google-client", clientSecret: "google-secret" },
     accountSignInLimit: overrides.accountSignInLimit ?? (async () => "allow"),
-    queueEmail: overrides.queueEmail ?? (async (payload) => { emails.push(payload); }),
+    queueEmail: overrides.queueEmail ?? collectEmails({ db, emails }),
   });
 }
 
@@ -54,10 +54,10 @@ interface SignUpOptions {
   body?: Record<string, unknown>;
 }
 
-/** A new learner who opened the emailed link: their session. */
+/** A new learner who chose a password with the emailed link: their session. */
 async function signUp(options: SignUpOptions = {}) {
   const { email = "learner@example.com", body = {} } = options;
-  return (await signUpVerified({ auth, email, password: PASSWORD, body })).headers;
+  return (await signUpVerified({ auth, db, email, password: PASSWORD, body })).headers;
 }
 
 interface AuthRequestOptions {
@@ -115,7 +115,7 @@ afterEach(() => {
 });
 
 describe("sign-up", () => {
-  it("makes the user, their profile and a verification email; the user is not an author", async () => {
+  it("makes the user, their profile and an email with a link to choose the password; the user is not an author", async () => {
     const headers = await signUp();
     const actor = await actorFromHeaders({ auth, headers, now: Date.now() });
     expect(actor).toMatchObject({ kind: "user", emailVerified: true, isAdmin: false, isAuthor: false });
@@ -124,10 +124,10 @@ describe("sign-up", () => {
     expect(profile?.nickname).toMatch(/^Learner\d{4}$/);
 
     expect(emails).toHaveLength(1);
-    expect(emails[0]).toMatchObject({ to: "learner@example.com", subject: "Verify your email" });
-    expect(emails[0]?.text).toContain(`${BASE_URL}/api/auth/verify-email?token=`);
+    expect(emails[0]).toMatchObject({ to: "learner@example.com", subject: "Choose your password" });
+    expect(emails[0]?.text).toContain(`${BASE_URL}/api/auth/reset-password/choose-`);
     expect(emails[0]?.text).toContain("The link works for 24 hours.");
-    expect(emails[0]?.text).toContain("If you didn't sign up, don't press the link. We'll delete the sign-up.");
+    expect(emails[0]?.text).toContain("If you didn't sign up, don't choose a password. We'll delete the sign-up.");
   });
 
   it("is_admin and author_status can't be set by sign-up", async () => {
@@ -160,13 +160,13 @@ describe("sign-up", () => {
     await completeDocument({ db, actor, lessonId: course.documentId, now: Date.now() });
     expect(await db.select().from(pointEvents).all()).toEqual([]);
 
-    const link = new URL(/https?:\/\/\S+/.exec(emails[0]?.text ?? "")![0]);
-    const verify = () => auth.handler(new Request(`${BASE_URL}${link.pathname}${link.search}`, { headers: { origin: BASE_URL } }));
+    const token = /reset-password\/([^?]+)/.exec(emails[0]?.text ?? "")![1];
+    const verify = () => postJson({ path: "/reset-password", body: { token, newPassword: PASSWORD } });
     const answer = await verify();
-    expect(answer.status).toBeLessThan(400);
+    expect(answer.status).toBe(200);
     expect(await actorFromHeaders({ auth, headers: cookieHeaders(answer.headers), now: Date.now() })).toMatchObject({ userId, emailVerified: true });
-    // A second click on the link (the token is single-use or already spent) pays nothing more.
-    await verify();
+    // The link works once, so a second save pays nothing more.
+    expect((await verify()).status).toBe(400);
 
     const rows = await db.select({ userId: pointEvents.userId, reason: pointEvents.reason, itemKey: pointEvents.itemKey, points: pointEvents.points }).from(pointEvents).all();
     expect(rows).toEqual([{ userId: actor.userId, reason: "lesson_done", itemKey: course.documentId, points: 5 }]);
@@ -174,7 +174,7 @@ describe("sign-up", () => {
 
   it("a password reset request queues the reset email", async () => {
     await signUp();
-    emails = [];
+    emails.length = 0;
     await auth.api.requestPasswordReset({ body: { email: "learner@example.com", redirectTo: "/reset-password" } });
     expect(emails).toHaveLength(1);
     expect(emails[0]).toMatchObject({ subject: "Reset your password" });
@@ -311,7 +311,7 @@ describe("Turnstile", () => {
 
   it("resending the verification email needs a token too", async () => {
     await signUp();
-    emails = [];
+    emails.length = 0;
     const response = await postJson({ path: "/send-verification-email", body: { email: "learner@example.com" } });
     expect(response.status).toBe(400);
     expect(emails).toHaveLength(0);
@@ -448,7 +448,7 @@ describe("account emails a day", () => {
 
   it("the sixth of the day to one address isn't queued, verification and reset together, and the answer stays the same", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ success: true })));
-    auth = makeAuth({ queueEmail: async (payload) => { await queueAccountEmail({ db, payload, now: Date.now() }); } });
+    auth = makeAuth({ queueEmail: async (queued) => { await queueAccountEmail({ db, ...queued, now: Date.now() }); } });
     await signUp();
     const answers = [];
     for (let index = 0; index < 5; index += 1) {

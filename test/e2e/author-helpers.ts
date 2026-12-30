@@ -62,35 +62,36 @@ interface SignUpVerifiedOptions {
 }
 
 /**
- * A real sign-up through the API, then verified in the database, because nobody can sign in before that (decision 0091).
- * The server checks the Turnstile token with Cloudflare, so this needs internet (CI has it). Opening the emailed link
- * itself is verify-email.spec.ts and learn.spec.ts.
+ * A real sign-up through the API, then the password saved with the emailed link's token (decision 0092). The server checks the
+ * Turnstile token with Cloudflare, so this needs internet (CI has it). The save signs in, so it uses a plain fetch: `request`
+ * can share its cookies with a page, and the tests sign in themselves. The page the link opens is verify-email.spec.ts and
+ * learn.spec.ts.
  */
 export async function signUpVerified(options: SignUpVerifiedOptions) {
   const { request, origin, email, password, data = {} } = options;
   const response = await request.post(`${origin}/api/auth/sign-up/email`, {
     headers: { origin, "content-type": "application/json", "x-captcha-response": DUMMY_TURNSTILE_TOKEN },
-    data: { email, password, name: "Learner", ...data },
+    data: { email, name: "Learner", ...data },
   });
   if (response.status() !== 200) throw new Error(`The sign-up answered ${response.status()}`);
-  const db = openLocalDb();
-  try {
-    const { changes } = db.prepare("update user set email_verified = 1 where email = ?").run(email);
-    if (Number(changes) !== 1) throw new Error(`No account to verify: ${email}`);
-  } finally {
-    db.close();
-  }
+  const token = new URL(emailedPasswordLink(email)).pathname.split("/").at(-1);
+  const saved = await fetch(`${origin}/api/auth/reset-password`, {
+    method: "POST",
+    headers: { origin, "content-type": "application/json" },
+    body: JSON.stringify({ token, newPassword: password }),
+  });
+  if (saved.status !== 200) throw new Error(`Saving the password answered ${saved.status}`);
 }
 
-/** The link in the newest verification email to this address, from the outbox (nothing is really sent here). */
-export function emailedVerifyLink(email: string) {
+/** The link in the newest "Choose your password" email to this address, from the outbox (nothing is really sent here). */
+export function emailedPasswordLink(email: string) {
   const db = openLocalDb();
   try {
     const row = db
-      .prepare("select payload_json as payload from outbox_messages where kind = 'email' and json_extract(payload_json, '$.to') = ? and json_extract(payload_json, '$.subject') = 'Verify your email' order by created_at desc limit 1")
+      .prepare("select payload_json as payload from outbox_messages where kind = 'email' and json_extract(payload_json, '$.to') = ? and json_extract(payload_json, '$.subject') = 'Choose your password' order by created_at desc limit 1")
       .get(email) as { payload: string } | undefined;
     const link = /https?:\/\/\S+/.exec((JSON.parse(row?.payload ?? "{}") as { text?: string }).text ?? "")?.[0];
-    if (!link) throw new Error(`No verification email to ${email}`);
+    if (!link) throw new Error(`No link emailed to ${email}`);
     return link;
   } finally {
     db.close();

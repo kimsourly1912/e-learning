@@ -7,7 +7,6 @@ import { needsFullPageLoad } from "#shared/utils/player-pages";
 import AuthCard from "./AuthCard.vue";
 import { setSignedIn } from "~/features/auth/composables/useSignedIn";
 import { useTurnstile } from "~/features/auth/composables/useTurnstile";
-import { useVerifyLink } from "~/features/auth/composables/useVerifyLink";
 import { authClient } from "~/features/auth/utils/auth-client";
 import { REAUTH_QUERY } from "~/features/auth/utils/guest-pages";
 import { authErrorMessage, googleSignInErrorMessage } from "~/features/auth/utils/messages";
@@ -29,9 +28,6 @@ const error = ref<string | null>(googleSignInErrorMessage(route.query.error));
 // For the password only: Google sign-in needs no token.
 const turnstileElement = ref<HTMLElement | null>(null);
 const turnstile = useTurnstile(turnstileElement);
-/** Set when the password was right but nobody verified the address yet (decision 0091). */
-const unverifiedEmail = ref<string | null>(null);
-const { sendLink, resetLink, sending, sent, sendError } = useVerifyLink({ turnstile, returnTo: () => returnTo.value });
 
 async function signInWithEmail(event: FormSubmitEvent<v.InferOutput<typeof signInSchema>>) {
   if (!turnstile.token.value) {
@@ -40,8 +36,6 @@ async function signInWithEmail(event: FormSubmitEvent<v.InferOutput<typeof signI
   }
   busy.value = true;
   error.value = null;
-  unverifiedEmail.value = null;
-  resetLink();
   const result = await authClient.signIn.email({
     email: event.data.email,
     password: event.data.password,
@@ -51,7 +45,6 @@ async function signInWithEmail(event: FormSubmitEvent<v.InferOutput<typeof signI
   turnstile.reset();
   if (result.error) {
     error.value = authErrorMessage(result.error);
-    if (result.error.code === "EMAIL_NOT_VERIFIED") unverifiedEmail.value = event.data.email;
     return;
   }
   setSignedIn(true);
@@ -145,25 +138,6 @@ async function signInWithGoogle() {
         variant="subtle"
         :title="error"
       />
-      <template v-if="unverifiedEmail">
-        <UAlert
-          v-if="sendError"
-          color="error"
-          variant="subtle"
-          :title="sendError"
-        />
-        <UButton
-          block
-          color="neutral"
-          variant="outline"
-          :loading="sending"
-          :disabled="sent"
-          data-testid="send-verify-link"
-          @click="sendLink(unverifiedEmail)"
-        >
-          {{ sent ? "Email sent" : "Send a new link" }}
-        </UButton>
-      </template>
       <UButton
         type="submit"
         block

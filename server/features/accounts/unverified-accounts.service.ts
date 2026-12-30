@@ -5,14 +5,14 @@ import {
   listUnverifiedAccounts,
 } from "#server/auth/account-rows";
 import { forgetUserInAuditStatement } from "#server/features/audit";
-import { hasAccountEmailsLeft, outboxEmailsToStatement } from "#server/features/outbox";
+import { outboxEmailsToStatement } from "#server/features/outbox";
 import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
 import { isForeignKeyViolation } from "#server/utils/db-errors";
 import { UNVERIFIED_ACCOUNTS_PER_PAGE, UNVERIFIED_ACCOUNTS_PER_RUN, unverifiedCutoff } from "./accounts.rules";
 
-// Accounts whose email nobody verified (decision 0091). They can't sign in; a new sign-up or a Google sign-in for the
-// same address replaces them, and the daily cleanup deletes the rest. All three use the one removal below.
+// Accounts whose email nobody verified (decision 0091). They can't sign in; a Google sign-in for the same
+// address replaces them, and the daily cleanup deletes the rest. Both use the one removal below.
 
 export interface RemoveUnverifiedAccountOptions {
   db: Db;
@@ -43,18 +43,6 @@ export async function removeUnverifiedAccount(options: RemoveUnverifiedAccountOp
     if (isBatchGuardError(error) || isForeignKeyViolation(error)) return false;
     throw error;
   }
-}
-
-/**
- * Before a sign-up: removes the address's unverified account, so the sign-up makes a new one with its own password. When
- * the address has had its emails for today it removes nothing: no new link could be sent, and the last one must keep
- * working.
- */
-export async function makeRoomForSignUp(options: { db: Db; email: string; now: number }) {
-  const { db, email, now } = options;
-  const existing = await findUnverifiedAccount({ db, email });
-  if (!existing || !(await hasAccountEmailsLeft({ db, email, now }))) return;
-  await removeUnverifiedAccount({ db, ...existing });
 }
 
 /** Before a Google sign-in with this Google-verified address. No email is needed, so the daily limit doesn't matter. */

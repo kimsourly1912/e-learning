@@ -1,20 +1,19 @@
 <script setup lang="ts">
 import type { FormSubmitEvent } from "@nuxt/ui";
 import type * as v from "valibot";
-import { PASSWORD_MIN, signUpSchema } from "#shared/auth";
+import { emailFormSchema } from "#shared/auth";
 import { safeReturnPath } from "#shared/utils/return-path";
 import AuthCard from "./AuthCard.vue";
 import { useTurnstile } from "~/features/auth/composables/useTurnstile";
 import { useVerifyLink } from "~/features/auth/composables/useVerifyLink";
 import { authClient } from "~/features/auth/utils/auth-client";
-import { verifyEmailCallback } from "~/features/auth/utils/guest-pages";
 import { authErrorMessage } from "~/features/auth/utils/messages";
 
 const route = useRoute();
 // Only a path on this site; anything else returns to the home page.
 const returnTo = computed(() => safeReturnPath(route.query.returnTo));
 
-const state = reactive({ email: "", password: "" });
+const state = reactive({ email: "" });
 const busy = ref(false);
 const error = ref<string | null>(null);
 const turnstileElement = ref<HTMLElement | null>(null);
@@ -23,20 +22,19 @@ const { sendLink, resetLink, sending, sent, sendError } = useVerifyLink({ turnst
 /** The address of a finished sign-up. The server answers the same for an address that has an account already. */
 const signedUpEmail = ref<string | null>(null);
 
-async function signUpWithEmail(event: FormSubmitEvent<v.InferOutput<typeof signUpSchema>>) {
+async function signUpWithEmail(event: FormSubmitEvent<v.InferOutput<typeof emailFormSchema>>) {
   if (!turnstile.token.value) {
     error.value = "Please complete the check above.";
     return;
   }
   busy.value = true;
   error.value = null;
-  const result = await authClient.signUp.email({
-    email: event.data.email,
-    password: event.data.password,
-    // Required by Better Auth, never shown: learners appear by nickname only.
-    name: "Learner",
-    callbackURL: verifyEmailCallback(returnTo.value),
-    fetchOptions: { headers: { "x-captcha-response": turnstile.token.value } },
+  // Not signUp.email: its type asks for a password, and the emailed link is where one is chosen (decision 0092).
+  const result = await authClient.$fetch("/sign-up/email", {
+    method: "POST",
+    // The name is required by Better Auth, never shown: learners appear by nickname only.
+    body: { email: event.data.email, name: "Learner", callbackURL: returnTo.value },
+    headers: { "x-captcha-response": turnstile.token.value },
   });
   busy.value = false;
   turnstile.reset();
@@ -45,7 +43,6 @@ async function signUpWithEmail(event: FormSubmitEvent<v.InferOutput<typeof signU
     return;
   }
   resetLink();
-  state.password = "";
   signedUpEmail.value = event.data.email;
 }
 
@@ -74,8 +71,8 @@ async function signUpWithGoogle() {
         Check your email
       </h1>
       <p class="mt-2 text-muted">
-        We sent an email to <span class="break-words font-medium text-highlighted">{{ signedUpEmail }}</span>. Open the link in it to finish creating
-        your account. It works for 24 hours.
+        We sent an email to <span class="break-words font-medium text-highlighted">{{ signedUpEmail }}</span>. Open the link in it to choose
+        your password. It works for 24 hours.
       </p>
       <p class="mt-4 text-sm text-muted">
         No email after a few minutes? Look in your spam folder, or send a new link.
@@ -141,7 +138,7 @@ async function signUpWithGoogle() {
       />
 
       <UForm
-        :schema="signUpSchema"
+        :schema="emailFormSchema"
         :state="state"
         class="space-y-4"
         novalidate
@@ -155,18 +152,6 @@ async function signUpWithGoogle() {
             v-model="state.email"
             type="email"
             autocomplete="email"
-            class="w-full"
-          />
-        </UFormField>
-        <UFormField
-          label="Password"
-          name="password"
-          :help="`At least ${PASSWORD_MIN} characters.`"
-        >
-          <UInput
-            v-model="state.password"
-            type="password"
-            autocomplete="new-password"
             class="w-full"
           />
         </UFormField>

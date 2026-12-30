@@ -1,9 +1,10 @@
 import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
 import type { AnyColumn, SQL, SQLWrapper } from "drizzle-orm";
-import { session, user, verification } from "#server/db/schema/auth";
+import { account, session, user, verification } from "#server/db/schema/auth";
+import type { BatchStep } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
 
-// The only app code, besides Better Auth itself, that touches the user, session and verification tables (security.md
+// The only app code, besides Better Auth itself, that touches the user, session, account and verification tables (security.md
 // "Auth": features never read them). Account deletion (plan M13) and the daily cleanup job call these.
 
 export interface UserRowOptions {
@@ -334,20 +335,55 @@ export function deleteUnverifiedUserStatement(options: UserRowOptions) {
     .where(and(eq(user.id, userId), eq(user.emailVerified, false), eq(user.isAdmin, false), isNull(user.suspendedAt), eq(user.authorStatus, "none")));
 }
 
-/** Marks this account's email verified (again changes nothing). False when the account is gone. */
-export async function markEmailVerified(options: UserRowOptions & { now: number }) {
-  const { db, userId, now } = options;
-  const rows = await db
-    .update(user)
-    .set({ emailVerified: true, updatedAt: new Date(now) })
-    .where(eq(user.id, userId))
-    .returning({ id: user.id });
-  return rows.length === 1;
+export interface ChooseLinkStepsOptions extends UserRowOptions {
+  token: string;
+  now: number;
+  expiresAt: number;
 }
 
 /**
- * The user's pending password reset tokens: Better Auth stores them with the user id as the value (identifier
- * `reset-password:<token>`). Account deletion removes them in its batch, so no row keeps the id until the daily job.
+ * The writes of a "choose your password" link (decision 0092): a row like Better Auth's password reset token. The guard lets
+ * nothing through once the account is verified, or for an admin, who signs in with Google only. The account's age starts
+ * again, so the daily cleanup doesn't delete it while its newest link still works.
+ */
+export function chooseLinkSteps(options: ChooseLinkStepsOptions): BatchStep[] {
+  const { db, userId, token, now, expiresAt } = options;
+  const at = new Date(now);
+  return [
+    {
+      statement: db.update(user).set({ createdAt: at }).where(and(eq(user.id, userId), eq(user.emailVerified, false), eq(user.isAdmin, false))),
+      expectRows: 1,
+    },
+    {
+      statement: db.insert(verification).values({
+        id: crypto.randomUUID(),
+        identifier: `reset-password:${token}`,
+        value: userId,
+        expiresAt: new Date(expiresAt),
+        createdAt: at,
+        updatedAt: at,
+      }),
+    },
+  ];
+}
+
+/**
+ * Marks the account verified after its password was saved with an emailed link. The guard stops it when the account is gone.
+ * Ends its other links, and leaves the password as its only login; Google can be linked after it.
+ */
+export function verifyByPasswordSteps(options: UserRowOptions & { now: number }): BatchStep[] {
+  const { db, userId, now } = options;
+  return [
+    { statement: db.update(user).set({ emailVerified: true, updatedAt: new Date(now) }).where(eq(user.id, userId)), expectRows: 1 },
+    { statement: deleteUserVerificationsStatement({ db, userId }) },
+    { statement: db.delete(account).where(and(eq(account.userId, userId), ne(account.providerId, "credential"))) },
+  ];
+}
+
+/**
+ * The user's open password links, reset and "choose your password": the user id is the value (identifier
+ * `reset-password:<token>`). A saved password ends them all. Account deletion removes them in its batch, so no row keeps the
+ * id until the daily job.
  */
 export function deleteUserVerificationsStatement(options: UserRowOptions) {
   const { db, userId } = options;
@@ -366,7 +402,7 @@ export function deleteExpiredSessionsStatement(options: ExpiredRowsOptions) {
   return db.delete(session).where(or(lte(session.expiresAt, at), lte(session.absoluteExpiresAt, at)));
 }
 
-/** Email verification and password reset tokens past their expiry. */
+/** Tokens of password links past their expiry. */
 export function deleteExpiredVerificationsStatement(options: ExpiredRowsOptions) {
   const { db, now } = options;
   return db.delete(verification).where(lte(verification.expiresAt, new Date(now)));

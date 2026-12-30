@@ -1,44 +1,45 @@
-import { mountSuspended } from "@nuxt/test-utils/runtime";
+import { mockNuxtImport, mountSuspended } from "@nuxt/test-utils/runtime";
 import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
 import type { VueWrapper } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ref } from "vue";
-import SignInPage from "~/features/auth/components/SignInPage.vue";
 import SignUpPage from "~/features/auth/components/SignUpPage.vue";
 import VerifyEmailPage from "~/features/auth/components/VerifyEmailPage.vue";
+import { useSignedIn } from "~/features/auth/composables/useSignedIn";
 
-// Verify before sign-in (decision 0091): "Check your email" after a sign-up, and "Send a new link" on the three pages.
+// A new account from the visitor's side (decisions 0091 and 0092): sign-up asks for the email only, "Check your email" with
+// "Send a new link", and the emailed link's page, where the password is chosen.
 
-const client = vi.hoisted(() => ({ signUp: vi.fn(), signIn: vi.fn(), send: vi.fn(), session: { value: { data: null as object | null, isPending: false } } }));
+const client = vi.hoisted(() => ({ signUp: vi.fn(), send: vi.fn(), save: vi.fn() }));
 vi.mock("~/features/auth/utils/auth-client", () => ({
   authClient: {
-    signUp: { email: client.signUp },
-    signIn: { email: client.signIn, social: vi.fn() },
+    $fetch: client.signUp,
+    resetPassword: client.save,
+    signIn: { social: vi.fn() },
     sendVerificationEmail: client.send,
     getSession: async () => ({ data: null, error: null }),
-    useSession: () => ref(client.session.value),
   },
 }));
 vi.mock("#shared/utils/ad-pages", async (importOriginal) => ({ ...(await importOriginal<typeof import("#shared/utils/ad-pages")>()), needsFullLoad: () => false }));
 const turnstile = { token: ref<string | null>(null), failed: ref(false), reset: vi.fn() };
 vi.mock("~/features/auth/composables/useTurnstile", () => ({ useTurnstile: () => turnstile }));
 
+const navigate = vi.hoisted(() => vi.fn());
+mockNuxtImport("navigateTo", () => navigate);
+
 enableAutoUnmount(afterEach);
 
 const EMAIL = "dara@example.com";
-const LINK = { email: EMAIL, callbackURL: "/verify-email?verified=1&returnTo=%2Fsettings", fetchOptions: { headers: { "x-captcha-response": "token" } } };
+const LINK = { email: EMAIL, callbackURL: "/settings", fetchOptions: { headers: { "x-captcha-response": "token" } } };
 
 beforeEach(() => {
   vi.clearAllMocks();
   turnstile.token.value = "token";
-  client.session.value = { data: null, isPending: false };
   client.send.mockResolvedValue({ error: null });
 });
 
 async function submit(wrapper: VueWrapper) {
   await wrapper.get("input[type=email]").setValue(EMAIL);
-  const password = wrapper.find("input[type=password]");
-  if (password.exists()) await password.setValue("password long enough");
   await wrapper.get("form").trigger("submit");
   await flushPromises();
 }
@@ -55,7 +56,11 @@ describe("after a sign-up", () => {
 
   it("stays on the page and says to check the email, with the address", async () => {
     const wrapper = await signedUp();
-    expect(client.signUp).toHaveBeenCalledWith(expect.objectContaining({ email: EMAIL, callbackURL: LINK.callbackURL }));
+    expect(client.signUp).toHaveBeenCalledExactlyOnceWith("/sign-up/email", {
+      method: "POST",
+      body: { email: EMAIL, name: "Learner", callbackURL: "/settings" },
+      headers: { "x-captcha-response": "token" },
+    });
     expect(wrapper.get("h1").text()).toBe("Check your email");
     expect(wrapper.text()).toContain(EMAIL);
     expect(wrapper.find("form").exists()).toBe(false);
@@ -75,35 +80,16 @@ describe("after a sign-up", () => {
     expect(button(wrapper, "Email sent")!.attributes("disabled")).toBeDefined();
   });
 
-  it("goes back to the form for another address, without the password", async () => {
+  it("goes back to the form for another address, which asks for no password", async () => {
     const wrapper = await signedUp();
     await button(wrapper, "Use another email")!.trigger("click");
-    expect((wrapper.get("input[type=password]").element as HTMLInputElement).value).toBe("");
-  });
-});
-
-describe("sign-in", () => {
-  it("offers a new link for an unverified account", async () => {
-    client.signIn.mockResolvedValue({ error: { code: "EMAIL_NOT_VERIFIED", status: 403 } });
-    const wrapper = await mountSuspended(SignInPage, { route: "/sign-in?returnTo=/settings" });
-    await submit(wrapper);
-    expect(wrapper.text()).toContain("Your email isn't verified yet.");
-    await wrapper.get("[data-testid=send-verify-link]").trigger("click");
-    await flushPromises();
-    expect(client.send).toHaveBeenCalledExactlyOnceWith(LINK);
-  });
-
-  it("says only that they don't match for a wrong password", async () => {
-    client.signIn.mockResolvedValue({ error: { code: "INVALID_EMAIL_OR_PASSWORD", status: 401 } });
-    const wrapper = await mountSuspended(SignInPage, { route: "/sign-in" });
-    await submit(wrapper);
-    expect(wrapper.text()).toContain("That email and password don't match.");
-    expect(wrapper.find("[data-testid=send-verify-link]").exists()).toBe(false);
+    expect(wrapper.find("input[type=email]").exists()).toBe(true);
+    expect(wrapper.find("input[type=password]").exists()).toBe(false);
   });
 });
 
 describe("/verify-email", () => {
-  it.each([["/verify-email?returnTo=/settings", "Verify your email"], ["/verify-email?verified=1&returnTo=/settings&error=TOKEN_EXPIRED", "This link didn't work"]])("%s asks for the address and answers sent", async (route, title) => {
+  it.each([["/verify-email?returnTo=/settings", "Verify your email"], ["/verify-email?returnTo=/settings&error=INVALID_TOKEN", "This link didn't work"]])("%s asks for the address and answers sent", async (route, title) => {
     const wrapper = await mountSuspended(VerifyEmailPage, { route });
     expect(wrapper.get("h1").text()).toBe(title);
     await submit(wrapper);
@@ -120,14 +106,38 @@ describe("/verify-email", () => {
     expect(link.attributes("href")).toBe("/sign-up?returnTo=%2Fsettings");
   });
 
-  it("a good link shows Continue to where they were; a used one, with no session, asks to sign in", async () => {
-    client.session.value = { data: { user: {} }, isPending: false };
-    const signedIn = await mountSuspended(VerifyEmailPage, { route: "/verify-email?verified=1&returnTo=/settings" });
-    expect(signedIn.get("a").text()).toBe("Continue");
-    expect(signedIn.get("a").attributes("href")).toBe("/settings");
-    client.session.value = { data: null, isPending: false };
-    const visitor = await mountSuspended(VerifyEmailPage, { route: "/verify-email?verified=1&returnTo=/settings" });
-    expect(visitor.get("a").text()).toBe("Sign in");
-    expect(visitor.get("a").attributes("href")).toContain("/sign-in?returnTo=");
+  const LINK_PAGE = "/verify-email?returnTo=/settings&token=choose-1";
+
+  async function saved(answer: { error: object | null }) {
+    client.save.mockResolvedValue(answer);
+    const wrapper = await mountSuspended(VerifyEmailPage, { route: LINK_PAGE });
+    expect(wrapper.get("h1").text()).toBe("Choose your password");
+    expect(client.save).not.toHaveBeenCalled();
+    await wrapper.get("input[type=password]").setValue("password long enough");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    return wrapper;
+  }
+
+  it("a good link asks for a password, and saving it goes back to where they were, signed in", async () => {
+    await saved({ error: null });
+    expect(client.save).toHaveBeenCalledExactlyOnceWith({ newPassword: "password long enough", token: "choose-1" });
+    expect(navigate).toHaveBeenCalledExactlyOnceWith("/settings", { external: false });
+    expect(useSignedIn().value).toBe(true);
+  });
+
+  it.each(["INVALID_TOKEN", "USER_NOT_FOUND"])("a link that died since it was opened (%s) offers a new one", async (code) => {
+    const wrapper = await saved({ error: { code, status: 400 } });
+    expect(navigate).not.toHaveBeenCalled();
+    expect(wrapper.get("h1").text()).toBe("This link didn't work");
+    await submit(wrapper);
+    expect(client.send).toHaveBeenCalledExactlyOnceWith(LINK);
+  });
+
+  it("any other refusal stays on the form with its reason", async () => {
+    const wrapper = await saved({ error: { code: "ACCOUNT_SUSPENDED", status: 403 } });
+    expect(navigate).not.toHaveBeenCalled();
+    expect(wrapper.get("h1").text()).toBe("Choose your password");
+    expect(wrapper.text()).toContain("This account is suspended.");
   });
 });

@@ -57,7 +57,7 @@ beforeEach(async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({ success: true })));
-  ({ userId, headers: signUpHeaders } = await signUpVerified({ auth, email: EMAIL, password: PASSWORD }));
+  ({ userId, headers: signUpHeaders } = await signUpVerified({ auth, db, email: EMAIL, password: PASSWORD }));
   emails.length = 0;
   return () => vi.unstubAllGlobals();
 });

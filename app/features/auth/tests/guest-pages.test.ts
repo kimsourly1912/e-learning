@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { guestPageRedirect, verifyEmailCallback } from "~/features/auth/utils/guest-pages";
+import { guestPageRedirect } from "~/features/auth/utils/guest-pages";
 
 const learner = { id: "learner" };
 
@@ -33,10 +33,10 @@ describe("guestPageRedirect", () => {
     expect(redirect({ address: "/reset-password?error=INVALID_TOKEN", user: learner })).toBeNull();
   });
 
-  it("opens the emailed verification link's answer whoever is signed in", () => {
+  it("opens a new account's emailed link whoever is signed in", () => {
     for (const user of [null, learner]) {
-      expect(redirect({ address: verifyEmailCallback("/settings"), user })).toBeNull();
-      expect(redirect({ address: "/verify-email?returnTo=/&error=TOKEN_EXPIRED", user })).toBeNull();
+      expect(redirect({ address: "/verify-email?returnTo=/settings&token=choose-1", user })).toBeNull();
+      expect(redirect({ address: "/verify-email?returnTo=/&error=INVALID_TOKEN", user })).toBeNull();
     }
   });
 });

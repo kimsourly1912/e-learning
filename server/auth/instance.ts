@@ -2,7 +2,6 @@ import { db } from "hub:db";
 import type { H3Event } from "h3";
 import { useRuntimeConfig } from "nitropack/runtime";
 import { deliverOutbox, queueAccountEmail } from "#server/features/outbox";
-import type { EmailPayload } from "#server/features/outbox";
 import { createOutboxSenders } from "#server/features/outbox/outbox.senders";
 import { logError } from "#server/utils/log";
 import { getBinding } from "#server/utils/platform";
@@ -11,7 +10,7 @@ import type { RateLimitBinding } from "#server/utils/rate-limit";
 import { actorFromHeaders } from "./actor";
 import type { Actor } from "./actor";
 import { createAuth } from "./auth";
-import type { Auth } from "./auth";
+import type { Auth, QueueEmailOptions } from "./auth";
 import { authRequestScope } from "./request-scope";
 
 // The Worker's one Better Auth instance, built on first use from runtime config (Worker vars and secrets).
@@ -37,9 +36,10 @@ export function authSecret(event: H3Event) {
 const outboxSenders = createOutboxSenders({ dev: import.meta.dev });
 let instance: Auth | undefined;
 
-async function queueEmail(payload: EmailPayload) {
+async function queueEmail(options: QueueEmailOptions) {
+  const { payload, alongside } = options;
   const now = Date.now();
-  const id = await queueAccountEmail({ db, payload, now });
+  const id = await queueAccountEmail({ db, payload, now, alongside });
   if (id === null) return;
 
   // Inside the auth route: send now, after the response. Otherwise outbox:deliver sends it within 5 minutes.
