@@ -1,6 +1,7 @@
 import { mockNuxtImport, mountSuspended } from "@nuxt/test-utils/runtime";
 import { flushPromises } from "@vue/test-utils";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { ref } from "vue";
 import SignInPage from "~/features/auth/components/SignInPage.vue";
 import { applySignedIn, readAccountHints, readSignedInHint, writeAccountHints } from "~/features/auth";
 
@@ -8,6 +9,11 @@ import { applySignedIn, readAccountHints, readSignedInHint, writeAccountHints } 
 vi.unmock("~/features/auth/utils/auth-client");
 const navigate = vi.hoisted(() => vi.fn());
 mockNuxtImport("navigateTo", () => navigate);
+// Mounting moves the test app from "/" to the sign-in page, which the ad-boundary plugin turns into a page load.
+vi.mock("#shared/utils/ad-pages", async (importOriginal) => ({ ...(await importOriginal<typeof import("#shared/utils/ad-pages")>()), needsFullLoad: () => false }));
+vi.mock("~/features/auth/composables/useTurnstile", () => ({
+  useTurnstile: () => ({ token: ref("token"), failed: ref(false), reset: vi.fn() }),
+}));
 const fetchMock = vi.fn<typeof fetch>();
 
 const learner = { id: "u1", email: "dara@example.com", emailVerified: true, isAdmin: false, authorStatus: "none" };

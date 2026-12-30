@@ -3,6 +3,7 @@ import { courseHref } from "#shared/utils/lesson-pages";
 import { expect, test } from "./fixtures";
 import { blockGoogleAds, withoutBlockedRequests } from "./ads-helpers";
 import { grantAdmin, rpcAs, seedAuthor } from "./author-helpers";
+import { collectProblems, signIn } from "./exam-helpers";
 
 // M6's "done when" on the built Worker: a visitor finds a published course by category and by title, opens its
 // server-rendered page (outline with locks, what an account gets, "Start learning free"), sees the cover, and never
@@ -13,15 +14,6 @@ const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
   "base64",
 );
-
-function collectProblems(page: Page) {
-  const problems: string[] = [];
-  page.on("console", (message) => {
-    if (message.type() === "error") problems.push(message.text());
-  });
-  page.on("pageerror", (error) => problems.push(error.message));
-  return problems;
-}
 
 interface SignInAsAuthorOptions {
   page: Page;
@@ -35,9 +27,7 @@ async function signInAsAuthor(options: SignInAsAuthorOptions) {
   const password = "author password long enough";
   await seedAuthor({ email, password });
   await goto("/sign-in?returnTo=/author", { waitUntil: "hydration" });
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await signIn({ page, email, password });
   // "**/author" would also match /sign-in?returnTo=/author, before the session exists.
   await page.waitForURL((url) => url.pathname === "/author");
   return rpcAs({ page, origin: HOST });

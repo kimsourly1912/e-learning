@@ -3,7 +3,7 @@ import { applySignedIn, fetchSessionUser } from "~/features/auth/composables/use
 import { canOpenArea } from "~/features/auth/utils/areas";
 import type { AccountArea } from "~/features/auth/utils/areas";
 
-// The admin and author areas' guard (decision 0091): a visitor signs in first, and an account that can't open the area
+// The admin and author areas' guard (decision 0094): a visitor signs in first, and an account that can't open the area
 // gets the error page, never the area with a message in it. Not the protection: the server checks every request.
 
 /** Shows the "Access denied" error page (app/error.vue). */

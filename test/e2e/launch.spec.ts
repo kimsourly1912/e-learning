@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { courseHref, examPath, publicLessonPath } from "#shared/utils/lesson-pages";
 import { expect, test } from "./fixtures";
-import { grantAdmin, rpcAs, seedAuthor, seedLearner, verifyEmailLocally } from "./author-helpers";
+import { grantAdmin, rpcAs, seedAuthor, seedLearner, signUpVerified } from "./author-helpers";
 import { blockGoogleAds, blockGoogleAdsByPage, withoutBlockedRequests } from "./ads-helpers";
 import { answerAll, collectProblems, HOST, signIn, withoutHandledConflicts } from "./exam-helpers";
 import { closeLessonList, openLessonList } from "./lesson-helpers";
@@ -13,8 +13,6 @@ import { closeLessonList, openLessonList } from "./lesson-helpers";
 // - One flow: sign up, study, pass a quiz, pass the exam, open the verify link ("Valid"); in the whole flow, and on
 //   settings and the legal pages, no ad script and no request to Google's ad hosts.
 // Requests to Google are aborted, so the tests stay offline.
-
-const DUMMY_TURNSTILE_TOKEN = "XXXX.DUMMY.TOKEN.XXXX";
 
 interface ConsentStub {
   revocations: number;
@@ -241,20 +239,12 @@ test("done when: sign up, study, pass a quiz, pass the exam and open the verify 
   const problems = collectProblems(learner);
   const googleRequests = await blockGoogleAdsByPage(learner);
 
-  // Sign up. Turnstile's test secret still calls Cloudflare, so the real sign-up runs only with internet (CI sets
-  // E2E_NETWORK=1); without it a seeded learner stands in, and the rest of the flow is the same.
+  // Sign up. Turnstile's test secret still calls Cloudflare, so the real sign-up runs only where CI sets
+  // E2E_NETWORK=1; without it a seeded learner stands in, and the rest of the flow is the same.
   const email = `launch-learner-${suffix}@example.com`;
   const password = "learner password long enough";
   if (process.env.E2E_NETWORK) {
-    const signUp = await learnerContext.request.post(`${HOST}/api/auth/sign-up/email`, {
-      headers: { origin: HOST, "content-type": "application/json", "x-captcha-response": DUMMY_TURNSTILE_TOKEN },
-      data: { email, password, name: "Launch Learner" },
-    });
-    expect(signUp.status()).toBe(200);
-    // The verification email isn't sent here: certificates wait for a verified email, so verify it the way a click would.
-    verifyEmailLocally(email);
-    // Signing up also signs in, and /sign-in opens for a visitor only (decision 0060).
-    await learnerContext.clearCookies();
+    await signUpVerified({ request: learnerContext.request, origin: HOST, email, password });
   } else {
     await seedLearner({ email, password });
   }

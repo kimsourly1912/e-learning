@@ -81,6 +81,7 @@ Each backend feature folder has the same files; see [server/AGENTS.md](../server
 | `BLOB` | Private R2 bucket: course covers, lesson PDFs, lesson images, cached certificate PDFs. Reached through the `FileStore` in the RPC context (`server/utils/blob-file-store.ts`; tests use `server/testing/files.ts`) | `wrangler.jsonc`, per environment |
 | `RATE_LIMIT_RPC` | Workers rate limiter for `/rpc/*` (per user or IP) | `wrangler.jsonc`, per environment |
 | `RATE_LIMIT_AUTH` | Workers rate limiter for password and email auth endpoints (per IP) | `wrangler.jsonc`, per environment |
+| `RATE_LIMIT_AUTH_OTHER`, `RATE_LIMIT_ACCOUNT` | Workers rate limiters for every other auth POST (per IP) and for password sign-ins (per account) | `wrangler.jsonc`, per environment |
 | `EMAIL` | Cloudflare Email Sending (`send_email`), account emails ([decision 0014](decisions/0014-cloudflare-email-sending.md)) | `wrangler.jsonc`, per environment |
 | `NUXT_PUBLIC_TURNSTILE_SITE_KEY`, `NUXT_EMAIL_FROM` | Turnstile widget key, email sender address | `wrangler.jsonc` vars |
 | `NUXT_BETTER_AUTH_SECRET`, `NUXT_GOOGLE_CLIENT_ID`, `NUXT_GOOGLE_CLIENT_SECRET`, `NUXT_TURNSTILE_SECRET_KEY` | Auth secrets | Worker secrets (never in the repo) |
@@ -118,7 +119,8 @@ before the new code, so each one must work with the code still live.
 - **Outbox:** a write that must email or delete an R2 file adds `outboxMessageStatement` to its batch, then calls
   `deliverOutboxAfterCommit` (`server/orpc/outbox.ts`). The `outbox:deliver` task retries every 5 minutes.
   Under `nuxt dev`, emails print to the console; elsewhere they go through the `EMAIL` binding. Better Auth's
-  emails (verification, password reset) use the same outbox, sent after the auth response.
+  emails (choose a password, password reset, "You already have an account") use the same outbox through `queueAccountEmail` (at most 5 a day to one address), sent after the auth response.
+- **Worker entry:** `server/worker-entry.ts` is Nitro's own entry with the body size check in front ([decision 0090](decisions/0090-one-front-door.md)).
 
 ## Auth
 

@@ -20,7 +20,13 @@ const rpc = useRpc();
 const route = useRoute();
 const router = useRouter();
 
-const ACTIONS = [
+/** A group's title has no value. */
+interface ActionItem {
+  label: string;
+  value?: string;
+  type?: "label";
+}
+const ACTIONS: ActionItem[][] = [
   [{ label: "Any action", value: "all" }],
   ...auditActionGroups(AUDIT_FILTER_ACTIONS).map(({ label, items }) => [{ label, type: "label" as const }, ...items]),
 ];

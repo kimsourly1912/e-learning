@@ -2,15 +2,19 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { actorFromHeaders } from "#server/auth/actor";
 import { createAuth, SESSION_ABSOLUTE_MS, SESSION_IDLE_SECONDS } from "#server/auth/auth";
-import type { Auth } from "#server/auth/auth";
+import type { Auth, CreateAuthOptions } from "#server/auth/auth";
 import { pointEvents } from "#server/db/schema/points";
 import { profiles } from "#server/db/schema/profiles";
 import { completeDocument, openLesson } from "#server/features/progress/progress.service";
 import { buildLearnerCourse } from "#server/features/progress/tests/fixtures";
-import { session, user } from "#server/db/schema/auth";
+import { session, user, verification } from "#server/db/schema/auth";
+import { accountEmailCounts, outboxMessages } from "#server/db/schema/outbox";
+import { queueAccountEmail } from "#server/features/outbox";
 import type { EmailPayload } from "#server/features/outbox";
+import { collectEmails, signUpVerified } from "#server/testing/auth";
 import { createTestDb } from "#server/testing/db";
 import { insertTestAuthor } from "#server/testing/users";
+import { emailHash } from "#server/utils/email-hash";
 import type { Db } from "#server/utils/db";
 import { createMemoryFileStore } from "#server/testing/files";
 
@@ -25,15 +29,17 @@ let db: Db;
 let auth: Auth;
 let emails: EmailPayload[];
 
-function makeAuth(overrides: { turnstileSecretKey?: string } = {}) {
+function makeAuth(overrides: Partial<CreateAuthOptions> = {}) {
   return createAuth({
     db,
     secret: "test-secret-test-secret-test-secret-123",
     baseURL: BASE_URL,
     turnstileSecretKey: overrides.turnstileSecretKey ?? "turnstile-test-secret",
     turnstileVerifyUrl: "https://turnstile.test/siteverify",
-    dev: true,
-    queueEmail: async (payload) => { emails.push(payload); },
+    dev: overrides.dev ?? true,
+    google: { clientId: "google-client", clientSecret: "google-secret" },
+    accountSignInLimit: overrides.accountSignInLimit ?? (async () => "allow"),
+    queueEmail: overrides.queueEmail ?? collectEmails({ db, emails }),
   });
 }
 
@@ -48,13 +54,10 @@ interface SignUpOptions {
   body?: Record<string, unknown>;
 }
 
+/** A new learner who chose a password with the emailed link: their session. */
 async function signUp(options: SignUpOptions = {}) {
   const { email = "learner@example.com", body = {} } = options;
-  const { headers } = await auth.api.signUpEmail({
-    body: { email, password: PASSWORD, name: "Learner", ...body },
-    returnHeaders: true,
-  });
-  return cookieHeaders(headers);
+  return (await signUpVerified({ auth, db, email, password: PASSWORD, body })).headers;
 }
 
 interface AuthRequestOptions {
@@ -112,17 +115,19 @@ afterEach(() => {
 });
 
 describe("sign-up", () => {
-  it("makes the user, their profile and a verification email; the user is not an author", async () => {
+  it("makes the user, their profile and an email with a link to choose the password; the user is not an author", async () => {
     const headers = await signUp();
     const actor = await actorFromHeaders({ auth, headers, now: Date.now() });
-    expect(actor).toMatchObject({ kind: "user", emailVerified: false, isAdmin: false, isAuthor: false });
+    expect(actor).toMatchObject({ kind: "user", emailVerified: true, isAdmin: false, isAuthor: false });
 
     const profile = await db.select().from(profiles).get();
     expect(profile?.nickname).toMatch(/^Learner\d{4}$/);
 
     expect(emails).toHaveLength(1);
-    expect(emails[0]).toMatchObject({ to: "learner@example.com", subject: "Verify your email" });
-    expect(emails[0]?.text).toContain(`${BASE_URL}/api/auth/verify-email?token=`);
+    expect(emails[0]).toMatchObject({ to: "learner@example.com", subject: "Choose your password" });
+    expect(emails[0]?.text).toContain(`${BASE_URL}/api/auth/reset-password/choose-`);
+    expect(emails[0]?.text).toContain("The link works for 24 hours.");
+    expect(emails[0]?.text).toContain("If you didn't sign up, don't choose a password. We'll delete the sign-up.");
   });
 
   it("is_admin and author_status can't be set by sign-up", async () => {
@@ -145,22 +150,23 @@ describe("sign-up", () => {
     expect(await actorFromHeaders({ auth, headers, now: Date.now() })).toMatchObject({ isAdmin: true, isAuthor: false, canApplyAsAuthor: false });
   });
 
-  it("verifying the email pays the lesson finished before it, once, with no streak day", async () => {
-    const headers = await signUp();
-    const actor = await actorFromHeaders({ auth, headers, now: Date.now() });
-    if (actor.kind !== "user") throw new Error("expected a user");
+  it("verifying the email pays a lesson finished before it, once, with no streak day", async () => {
+    // Nobody can learn before verifying any more (decision 0091): this is an account from before that.
+    const { user: { id: userId } } = await auth.api.signUpEmail({ body: { email: "learner@example.com", password: PASSWORD, name: "Learner" } });
+    const actor = { kind: "user" as const, userId, emailVerified: false, isAdmin: false, isAuthor: false };
     await insertTestAuthor({ db });
     const course = await buildLearnerCourse({ db, key: "verify-replay" });
     await openLesson({ files: createMemoryFileStore().store, db, actor, courseId: course.courseId, lessonId: course.documentId, now: Date.now() });
     await completeDocument({ db, actor, lessonId: course.documentId, now: Date.now() });
     expect(await db.select().from(pointEvents).all()).toEqual([]);
 
-    const link = new URL(/https?:\/\/\S+/.exec(emails[0]?.text ?? "")![0]);
-    const verify = () => auth.handler(new Request(`${BASE_URL}${link.pathname}${link.search}`, { headers: { origin: BASE_URL } }));
-    expect((await verify()).status).toBeLessThan(400);
-    expect(await actorFromHeaders({ auth, headers, now: Date.now() })).toMatchObject({ emailVerified: true });
-    // A second click on the link (the token is single-use or already spent) pays nothing more.
-    await verify();
+    const token = /reset-password\/([^?]+)/.exec(emails[0]?.text ?? "")![1];
+    const verify = () => postJson({ path: "/reset-password", body: { token, newPassword: PASSWORD } });
+    const answer = await verify();
+    expect(answer.status).toBe(200);
+    expect(await actorFromHeaders({ auth, headers: cookieHeaders(answer.headers), now: Date.now() })).toMatchObject({ userId, emailVerified: true });
+    // The link works once, so a second save pays nothing more.
+    expect((await verify()).status).toBe(400);
 
     const rows = await db.select({ userId: pointEvents.userId, reason: pointEvents.reason, itemKey: pointEvents.itemKey, points: pointEvents.points }).from(pointEvents).all();
     expect(rows).toEqual([{ userId: actor.userId, reason: "lesson_done", itemKey: course.documentId, points: 5 }]);
@@ -168,7 +174,7 @@ describe("sign-up", () => {
 
   it("a password reset request queues the reset email", async () => {
     await signUp();
-    emails = [];
+    emails.length = 0;
     await auth.api.requestPasswordReset({ body: { email: "learner@example.com", redirectTo: "/reset-password" } });
     expect(emails).toHaveLength(1);
     expect(emails[0]).toMatchObject({ subject: "Reset your password" });
@@ -202,10 +208,8 @@ describe("session limits", () => {
   });
 
   it("session cookies are HttpOnly", async () => {
-    const { headers } = await auth.api.signUpEmail({
-      body: { email: "c@example.com", password: PASSWORD, name: "C" },
-      returnHeaders: true,
-    });
+    await signUp({ email: "c@example.com" });
+    const { headers } = await auth.api.signInEmail({ body: { email: "c@example.com", password: PASSWORD }, returnHeaders: true });
     const tokenCookie = headers.getSetCookie().find((cookie) => cookie.includes("session_token"));
     expect(tokenCookie).toMatch(/HttpOnly/i);
   });
@@ -307,7 +311,7 @@ describe("Turnstile", () => {
 
   it("resending the verification email needs a token too", async () => {
     await signUp();
-    emails = [];
+    emails.length = 0;
     const response = await postJson({ path: "/send-verification-email", body: { email: "learner@example.com" } });
     expect(response.status).toBe(400);
     expect(emails).toHaveLength(0);
@@ -318,5 +322,147 @@ describe("Turnstile", () => {
     const response = await postJson({ path: "/sign-up/email", body: signUpBody, headers: { "x-captcha-response": "any" } });
     expect(response.status).toBe(500);
     expect(await db.select().from(user).all()).toHaveLength(0);
+  });
+});
+
+describe("Google sign-in state", () => {
+  const start = () => postJson({ path: "/sign-in/social", body: { provider: "google", callbackURL: "/settings", errorCallbackURL: "/sign-in" } });
+  const callback = (options: { state: string; cookie?: string }) => {
+    const { state, cookie = "" } = options;
+    return auth.handler(new Request(`${BASE_URL}/api/auth/callback/google?code=code&state=${state}`, { headers: { cookie } }));
+  };
+  const stateOf = async (response: Response) => new URL(((await response.json()) as { url: string }).url).searchParams.get("state")!;
+
+  it("starting a sign-in writes no row, and the state cookie has the app's cookie attributes", async () => {
+    auth = makeAuth({ dev: false });
+    const response = await start();
+    expect(response.status).toBe(200);
+    expect(await db.select().from(verification).all()).toEqual([]);
+    const cookies = response.headers.getSetCookie();
+    expect(cookies).toHaveLength(1);
+    expect(cookies[0]).toMatch(/^__Secure-better-auth\.oauth_state=/);
+    for (const attribute of [/; HttpOnly/i, /; Secure/i, /; SameSite=Lax/i]) expect(cookies[0]).toMatch(attribute);
+  });
+
+  it("a callback goes on to Google only with the state of the same browser's cookie", async () => {
+    const google = vi.fn(async () => Response.json({ error: "invalid_grant" }, { status: 400 }));
+    vi.stubGlobal("fetch", google);
+    const response = await start();
+    const cookie = cookieHeaders(response.headers).get("cookie")!;
+    const state = await stateOf(response);
+
+    const refused = [{ state }, { state: "another-state", cookie }, { state: "", cookie }];
+    for (const attempt of refused) {
+      const answer = await callback(attempt);
+      expect(answer.status).toBe(302);
+      expect(answer.headers.get("location")).toMatch(/[?&]error=state_(mismatch|not_found)/);
+    }
+    expect(google).not.toHaveBeenCalled();
+
+    await callback({ state, cookie });
+    expect(google).toHaveBeenCalled();
+    expect(await db.select().from(session).all()).toEqual([]);
+  });
+});
+
+describe("password sign-in limits", () => {
+  interface SignInOptions {
+    email?: string;
+    password?: string;
+    ip?: string;
+  }
+
+  function signIn(options: SignInOptions = {}) {
+    const { email = "learner@example.com", password = PASSWORD, ip = "203.0.113.1" } = options;
+    return postJson({ path: "/sign-in/email", body: { email, password }, headers: { "x-captcha-response": "good", "cf-connecting-ip": ip } });
+  }
+
+  /** RATE_LIMIT_ACCOUNT's 10 a minute, without the minute. */
+  function tenPerAccount() {
+    const counts = new Map<string, number>();
+    const limit = vi.fn(async (key: string) => {
+      const count = (counts.get(key) ?? 0) + 1;
+      counts.set(key, count);
+      return count > 10 ? ("limited" as const) : ("allow" as const);
+    });
+    return { counts, limit };
+  }
+
+  beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ success: true })));
+  });
+
+  it("needs a Turnstile token, and a try without one doesn't count against the account", async () => {
+    const { limit } = tenPerAccount();
+    auth = makeAuth({ accountSignInLimit: limit });
+    await signUp();
+    const response = await postJson({ path: "/sign-in/email", body: { email: "learner@example.com", password: PASSWORD } });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: "MISSING_RESPONSE" });
+    expect(limit).not.toHaveBeenCalled();
+    expect((await signIn()).status).toBe(200);
+  });
+
+  it("the 11th try for one account is refused from another IP and in another spelling, and another account isn't", async () => {
+    const { counts, limit } = tenPerAccount();
+    auth = makeAuth({ accountSignInLimit: limit });
+    await signUp();
+    await signUp({ email: "other@example.com" });
+    for (let index = 0; index < 10; index += 1) expect((await signIn({ password: "a wrong password", ip: `203.0.113.${index}` })).status).toBe(401);
+
+    const refused = await signIn({ email: "Learner@Example.com", ip: "198.51.100.9" });
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get("retry-after")).toBe("60");
+    expect(refused.headers.getSetCookie()).toEqual([]);
+    expect((await signIn({ email: "other@example.com" })).status).toBe(200);
+    expect([...counts.keys()]).toEqual([await emailHash("learner@example.com"), await emailHash("other@example.com")]);
+    expect([...counts.keys()].join()).not.toContain("@");
+  });
+
+  it("answers the same over the limit for an account, an admin's and an address with no account", async () => {
+    auth = makeAuth({ accountSignInLimit: tenPerAccount().limit });
+    await signUp();
+    await signUp({ email: "admin@example.com" });
+    await db.update(user).set({ isAdmin: true }).where(eq(user.email, "admin@example.com"));
+    const answers = [];
+    for (const email of ["learner@example.com", "admin@example.com", "nobody@example.com"]) {
+      for (let index = 0; index < 10; index += 1) await signIn({ email, password: "a wrong password" });
+      const response = await signIn({ email, password: "a wrong password" });
+      answers.push({ status: response.status, body: await response.json() });
+    }
+    expect(answers[0]).toMatchObject({ status: 429, body: { code: "RATE_LIMITED" } });
+    expect(answers[1]).toEqual(answers[0]);
+    expect(answers[2]).toEqual(answers[0]);
+  });
+
+  it("refuses with 503 when the limiter can't answer", async () => {
+    auth = makeAuth({ accountSignInLimit: async () => "unavailable" });
+    await signUp();
+    expect((await signIn()).status).toBe(503);
+  });
+});
+
+describe("account emails a day", () => {
+  const askReset = (email = "learner@example.com") =>
+    postJson({ path: "/request-password-reset", body: { email, redirectTo: "/reset-password" }, headers: { "x-captcha-response": "good" } });
+
+  it("the sixth of the day to one address isn't queued, verification and reset together, and the answer stays the same", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ success: true })));
+    auth = makeAuth({ queueEmail: async (queued) => { await queueAccountEmail({ db, ...queued, now: Date.now() }); } });
+    await signUp();
+    const answers = [];
+    for (let index = 0; index < 5; index += 1) {
+      const response = await askReset();
+      answers.push({ status: response.status, body: await response.json() });
+    }
+    expect(await db.$count(outboxMessages)).toBe(5);
+    expect(answers[4]).toEqual(answers[0]);
+    expect(await db.select().from(accountEmailCounts).all()).toEqual([{ addressHash: await emailHash("learner@example.com"), day: "2026-12-01", queued: 5 }]);
+
+    await signUp({ email: "other@example.com" });
+    expect(await db.$count(outboxMessages)).toBe(6);
+    vi.setSystemTime(START + DAY);
+    await askReset();
+    expect(await db.$count(outboxMessages)).toBe(7);
   });
 });

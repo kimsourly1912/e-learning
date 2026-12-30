@@ -5,9 +5,12 @@ import { needsFullLoad } from "#shared/utils/ad-pages";
 // document from the server, which sends that page's own CSP:
 // - onto a lesson page or the exam from any other page, ads on or off: only those pages' CSP allows the videos (decision
 //   0083). Between two lesson pages nothing reloads.
+// - onto a page with the Turnstile check (sign-in, sign-up, ...) from any other page: only those pages' CSP allows it
+//   (decision 0090).
 // - while ads are on, between an ad page (home, catalog, course page; nonce CSP) and any other page (strict hash CSP),
 //   so a lesson, exam or Settings never keeps the ad rules or the ad script (decision 0037).
-// The first navigation (right after the document loaded) is never reloaded: the server already sent its CSP.
+// The first navigation (right after the document loaded) is never reloaded: the server already sent its CSP. A middleware
+// that redirects during it must ask for a full load itself (`external`).
 export default defineNuxtPlugin({
   name: "ad-boundary",
   setup() {

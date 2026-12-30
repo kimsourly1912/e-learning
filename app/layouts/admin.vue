@@ -13,7 +13,7 @@ watch(() => route.path, (path) => {
   if (path.startsWith("/admin")) void overview.load();
 });
 // The admin guard let this account in, but it changed since: another account signed in from another tab, or it is no longer an
-// admin. Out of the area, to the same error page (decision 0091).
+// admin. Out of the area, to the same error page (decision 0094).
 watch(overview.failure, (failure) => {
   if (failure === "FORBIDDEN") showError(accessDenied());
 });

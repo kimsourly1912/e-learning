@@ -1,25 +1,25 @@
 # Current state
 
-Updated 2026-12-28. [Archive through M11](history.md).
+Updated 2026-12-30. [Archive](history.md).
 
 ## Built
 
 - **Stack (M1):** D1 `DB`, R2 `BLOB`. Production `learn.angder.app`, staging `staging.learn.angder.app`.
-- **Dev seed:** `pnpm dev:seed` (`server/dev/`, README), with an admin whose password works on the dev server only (0087).
-- **App folders (0071):** every route file in `app/pages/` is thin; `pnpm lint` checks it.
+- **Dev seed:** `pnpm dev:seed` (`server/dev/`, README), with an admin for the dev server only (0087).
+- **App folders (0071):** route files in `app/pages/` are thin (`pnpm lint`).
 - **API (M2):** oRPC contract in `shared/contracts/` (one policy per procedure), router `server/orpc/router.ts` at
   `/rpc`. Policy runs before input validation; no policy = 403, unknown = 500. Policies `anyone`, `signedIn`,
-  `verifiedLearner`, `author`, `admin` (`server/auth/policies.ts`). Only public reads are GET (decision 0023). Bodies capped
-  and non-author uploads refused before oRPC reads them (`server/utils/request-body.ts`). One error format (0015).
+  `verifiedLearner`, `author`, `admin` (`server/auth/policies.ts`). Only public reads are GET (decision 0023). Body sizes
+  checked before Nitro reads them (`server/worker-entry.ts`, 0090); non-author uploads refused. One error format (0015).
 - **Middleware:** `00.request-id`, `05.security-headers` (`/rpc` is `no-store`), `10.origin-check`, `15.actor`,
   `20.rate-limit` ([security.md](security.md)). CSP with hashes per page (0011); Turnstile pages and
   lesson pages get their own.
 - **Utils and infra (M2):** `runBatch` with in-SQL guards (0012), ids, Cambodia day and week helpers, JSON logs,
-  error and crypto helpers.
-  `runJob` with fenced lock; outbox written in the batch, sent after commit, retried every 5 minutes.
-- **Auth and profiles (M3):** Better Auth used directly (0013): Google + email/password, verification, reset;
+  error and crypto helpers. `runJob` with fenced lock; outbox written in the batch, sent after commit, retried.
+- **Auth and profiles (M3):** Better Auth used directly (0013): Google + email/password, reset;
   DB sessions idle 7 d, absolute 30 d (enforced on `/api/auth/*` and `/rpc`).
-  Turnstile on sign-up and reset. Two emails only, verify and reset (0085), via the outbox (0014). Profiles: nickname
+  Verify before sign-in (0091): the emailed link is where the password is chosen (0092).
+  Turnstile on sign-in, sign-up, reset; limits per IP and account, 5 emails a day (0090). Profiles: nickname
   rules, 8 animal avatars, certificate name (Latin only, locked after the first certificate, 0029).
 - **Authoring (M4, M5):** categories, courses, sections, lessons (video, document, quiz), questions (six types,
   content and answer key apart, 0021; only listed files read keys, `test/unit/answer-keys.test.ts`). Every edit takes
@@ -29,7 +29,7 @@ Updated 2026-12-28. [Archive through M11](history.md).
 - **Public pages (M6):** `/`, `/courses` (category, search 0022), `/courses/<course id>`; SSR as visitor,
   `public, max-age=60` (0023).
 - **Points (M7):** `pointAwardSteps` returns batch steps for `lesson_done` 5, `quiz_first_pass` 20, `course_done`
-  100, streak day 5 and badges; totals follow the ledger row (0024); nothing for unverified learners or authors.
+  100, streak day 5 and badges; totals follow the ledger row (0024); nothing for a course's owner.
   Rebuild: `scripts/rebuild-point-totals.sql` (change with any award rule).
 - **Player and progress (M8):** lesson pages (0083, 0089), `/my-learning`. Heartbeat credit (0025);
   visitors' watched videos carry over on sign-up (no points). Files through the Worker (0026).
@@ -41,7 +41,7 @@ Updated 2026-12-28. [Archive through M11](history.md).
   (pdf-lib, QR) for the owner, cached in R2. Only the admin fixes a typo (0032, 0078). Failed exam saves retry every 5 s (0030).
 - **Leaderboards, badges and reports (M12):** `{server,app}/features/{leaderboard,reports}/`. Weekly (Monday 00:00
   Cambodia) and all-time boards, top 50 plus you (0035); `weekly_top_10` badges; daily cap of 20 lessons (0033);
-  points before verifying paid on verify (0034).
+  verify replay (0034), for old accounts only.
 - **Account deletion, cleanup and stats (M13):** `{server,app}/features/{accounts,cleanup,stats}/`
   ([0036](decisions/0036-account-deletion-cleanup-and-stats.md)). `account.delete`, task `cleanup:daily`, `stats.overview`; `/settings` delete section, `/author/stats`.
 - **Ads, legal pages and launch (M14):** [0037](decisions/0037-ad-pages-get-a-nonce-csp.md) to
@@ -49,7 +49,7 @@ Updated 2026-12-28. [Archive through M11](history.md).
   setup list and restore runbook. Nonce CSP on ad pages while `NUXT_PUBLIC_ADSENSE_CLIENT` is set, `noindex` unless
   `NUXT_SEARCH_INDEXING=true`, `/ads.txt`, backup Worker (`server/backup/`), `deploy-production.yml`. `/privacy`,
   `/terms`, one `AdUnit` per page. e2e never resolves Google's ad hosts.
-- **Guards:** 0060, 0091. **Header:** 0043, 0045, 0084. **Admin:** 0088, 0090, author cards and review queue.
+- **Guards:** 0060, 0094. **Header:** 0043, 0045, 0084. **Admin:** 0088, 0093, author cards and review queue.
 - **Many authors (M27, PR #59):** [0067](decisions/0067-many-authors-and-platform-admin.md). One owner per course, an
   admin (`pnpm admin:grant`), `{server,app}/features/authors/`, `app/features/admin/`. Pages `/become-an-author`,
   `/author/profile`, `/admin/authors`. Spec: `many-authors.spec`.
@@ -92,7 +92,7 @@ Updated 2026-12-28. [Archive through M11](history.md).
 - **Worker start:** separate files, late loads, size check (0079).
 - **Draft versions:** every edit in a draft moves `courses.version`; `file_version` is the last file's (0072).
 - **Public docs:** `/docs`, its 3 subpages, `.md`, from `content/docs/` ([0074](decisions/0074-public-docs-from-content.md)). Spec: `docs.spec`.
-- **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0026` in `server/db/migrations/sqlite/`.
+- **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0027` in `server/db/migrations/sqlite/`.
 
 ## Waiting on the owner
 
@@ -109,7 +109,7 @@ Updated 2026-12-28. [Archive through M11](history.md).
 8. M21 on staging: turn the exam off on a course, finish it, press Get certificate, open the verify link.
 9. Production's first admin: [launch.md](launch.md#the-first-admin).
 10. On staging: [M27](verification.md#m27-staging-checks-the-owner), [M28 PR 1](verification.md#m28-pr-1-staging-checks-the-owner) (Google sign-in first), [M28 PR 2](verification.md#m28-pr-2-staging-checks-the-owner),
-    [M26](verification.md#m26-staging-checks-the-owner), [key API](verification.md#key-api-staging-checks-the-owner).
+    [M26](verification.md#m26-staging-checks-the-owner), [key API](verification.md#key-api-staging-checks-the-owner), [0092](verification.md#0092-staging-checks-the-owner).
 
 ## Known gaps and notes
 
@@ -119,11 +119,10 @@ Rules and traps (a feature's own are in its `AGENTS.md`):
 
 - drizzle-orm 0.45's D1 batch crashes on raw SQL with bound parameters (0012): use query builders.
 - Keep `absoluteSessionLimit` and `readSession` if Better Auth is upgraded (it has no absolute limit).
-- A page keeps the CSP it loaded with: links to Turnstile pages, and between lesson pages and any other page
-  (`crossesPlayerBoundary`), are full page loads. Nuxt HTML streaming would break the CSP hashes (0011).
+- A page keeps the CSP it loaded with: moves onto Turnstile or lesson pages are full page loads (`needsFullLoad`). Nuxt HTML streaming breaks CSP hashes (0011).
 - `outbox.senders.ts` is imported directly by Worker entry points, not through the outbox `index.ts`.
 - Nuxt Icon bundles used lucide icons (`nuxt.config.ts`): add new names there.
-- `pnpm-workspace.yaml` overrides `tar` to 8.1.6 (remove once upstream moves). pnpm 12 refuses packages released
+- `pnpm-workspace.yaml` overrides `tar` and `node-forge` (remove once upstream moves). pnpm 12 refuses packages released
   less than a day ago; don't add `minimumReleaseAgeExclude` entries.
 - `profiles.certificate_name` has only a length check in SQL; `certificates.full_name` has the Latin rule.
 - e2e helpers (`test/e2e/author-helpers.ts`) write local D1 directly: a rare `SQLITE_BUSY` is covered by CI's retry.

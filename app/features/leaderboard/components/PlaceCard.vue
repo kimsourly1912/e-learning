@@ -15,21 +15,7 @@ defineProps<{ me: NonNullable<BoardMe>; scope: "this week" | "all time" }>();
     <h2 class="text-2xs font-medium uppercase tracking-label text-muted">
       Your place, {{ scope }}
     </h2>
-    <template v-if="!me.emailVerified">
-      <p
-        class="mt-1 font-medium"
-        data-testid="place-unverified"
-      >
-        Verify your email to earn points and join the leaderboard.
-      </p>
-      <UButton
-        to="/settings"
-        class="mt-3"
-        size="sm"
-        label="Verify in settings"
-      />
-    </template>
-    <template v-else-if="me.hidden">
+    <template v-if="me.hidden">
       <p
         class="mt-1 font-medium"
         data-testid="place-hidden"
@@ -63,7 +49,6 @@ defineProps<{ me: NonNullable<BoardMe>; scope: "this week" | "all time" }>();
       Earn points to join. Finish a lesson to get on the board.
     </p>
     <UButton
-      v-if="me.emailVerified"
       to="/my-learning"
       class="mt-3"
       size="sm"

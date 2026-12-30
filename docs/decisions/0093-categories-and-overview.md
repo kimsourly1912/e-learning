@@ -1,4 +1,4 @@
-# 0090. Categories are cards sorted in a dialog, and the Overview lists work, not boxes
+# 0093. Categories are cards sorted in a dialog, and the Overview lists work, not boxes
 
 Accepted on 2026-12-30 (the owner asked for both redesigns and approved the plan).
 

@@ -1,8 +1,9 @@
 import { apiKey } from "@better-auth/api-key";
 import { betterAuth } from "better-auth";
-import type { BetterAuthPlugin } from "better-auth";
+import type { BetterAuthPlugin, User } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
+import { setSessionCookie } from "better-auth/cookies";
 import { captcha } from "better-auth/plugins";
 import { account, apikey, session, user, verification } from "#server/db/schema/auth";
 import {
@@ -14,14 +15,20 @@ import {
   API_KEY_RANDOM_LENGTH,
 } from "#shared/api-keys";
 import { ACCOUNT_SUSPENDED, PASSWORD_MAX, PASSWORD_MIN } from "#shared/auth";
+import { safeReturnPath } from "#shared/utils/return-path";
+import { makeRoomForGoogle } from "#server/features/accounts";
 import type { EmailPayload } from "#server/features/outbox";
 import { ensureProfile } from "#server/features/profiles";
+import { isBatchGuardError, runBatch } from "#server/utils/batch";
+import type { BatchStep } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
+import { emailHash } from "#server/utils/email-hash";
 import { logError } from "#server/utils/log";
-import { isAdminEmail, isSuspendedUser } from "./account-rows";
+import type { RateLimitOutcome } from "#server/utils/rate-limit";
+import { chooseLinkSteps, deleteUserVerificationsStatement, isAdminEmail, isSuspendedUser, verifyByPasswordSteps } from "./account-rows";
 import { API_KEY_CONFIG_ID, API_KEY_DISABLED_PATHS } from "./api-key-config";
 import { payOnEmailVerified } from "./email-verified";
-import { resetPasswordMessage, verifyEmailMessage } from "./emails";
+import { choosePasswordMessage, existingAccountMessage, resetPasswordMessage } from "./emails";
 import { sessionHasEnded } from "./session";
 
 // Better Auth, set to the project's rules (decision 0005, decision 0013). Built by createAuth so tests can
@@ -34,14 +41,14 @@ export const SESSION_REFRESH_SECONDS = 24 * 60 * 60;
 /** Absolute limit: a session ends this long after sign-in, however much it is used. */
 export const SESSION_ABSOLUTE_MS = 30 * 24 * 60 * 60 * 1000;
 
-/** Auth endpoints that need a Turnstile token (header x-captcha-response): they create accounts or send mail. */
-export const CAPTCHA_ENDPOINTS = ["/sign-up/email", "/request-password-reset", "/send-verification-email"];
+/** Auth endpoints that need a Turnstile token (header x-captcha-response): they check a password, create accounts or send mail. */
+export const CAPTCHA_ENDPOINTS = ["/sign-in/email", "/sign-up/email", "/request-password-reset", "/send-verification-email"];
 
 /**
  * Better Auth has no absolute session lifetime (decision 0013). This plugin runs before every auth endpoint,
  * the internal ones (update-user, change-password, list-sessions, ...) as well as get-session, and deletes
- * the request's session once it is past absolute_expires_at, or when its user is suspended (sessionHasEnded). The
- * endpoint then finds no session and refuses.
+ * the request's session once it is past absolute_expires_at, or when its user is suspended or
+ * unverified (sessionHasEnded). The endpoint then finds no session and refuses.
  */
 export function absoluteSessionLimit() {
   const endExpiredSession = createAuthMiddleware(async (ctx) => {
@@ -51,8 +58,8 @@ export function absoluteSessionLimit() {
     if (!current) return;
 
     const { absoluteExpiresAt } = current.session as { absoluteExpiresAt?: unknown };
-    const { suspendedAt } = current.user as { suspendedAt?: unknown };
-    if (!sessionHasEnded({ absoluteExpiresAt, suspendedAt, now: Date.now() })) return;
+    const { suspendedAt, emailVerified } = current.user as { suspendedAt?: unknown; emailVerified?: unknown };
+    if (!sessionHasEnded({ absoluteExpiresAt, suspendedAt, emailVerified, now: Date.now() })) return;
     await ctx.context.internalAdapter.deleteSession(current.session.token);
   });
 
@@ -99,6 +106,34 @@ function courseImportApiKeys() {
   });
 }
 
+/** The email in an auth request's body, or null. */
+function bodyEmail(body: unknown) {
+  const email = (body as { email?: unknown } | undefined)?.email;
+  return typeof email === "string" ? email : null;
+}
+
+interface LimitAccountSignInsOptions {
+  ctx: { path: string; body: unknown };
+  accountSignInLimit: CreateAuthOptions["accountSignInLimit"];
+}
+
+/**
+ * Counts a password sign-in against its account, whoever sends it, after the Turnstile check (which runs before every
+ * hook). The answer is the same with and without an account behind the email.
+ */
+async function limitAccountSignIns(options: LimitAccountSignInsOptions) {
+  const { ctx, accountSignInLimit } = options;
+  if (ctx.path !== "/sign-in/email") return;
+  const email = bodyEmail(ctx.body);
+  // Better Auth refuses a body without an email itself.
+  if (email === null) return;
+  const outcome = await accountSignInLimit(await emailHash(email));
+  if (outcome === "limited") {
+    throw new APIError("TOO_MANY_REQUESTS", { code: "RATE_LIMITED", message: "Too many requests, try again in a minute" }, { "retry-after": "60" });
+  }
+  if (outcome === "unavailable") throw new APIError("SERVICE_UNAVAILABLE", { code: "UNAVAILABLE", message: "Try again later" });
+}
+
 /** The two endpoints that turn a password, or a mailbox, into a way in. */
 const PASSWORD_PATHS = ["/sign-in/email", "/request-password-reset"];
 
@@ -107,18 +142,48 @@ const PASSWORD_PATHS = ["/sign-in/email", "/request-password-reset"];
  * has, so they do, answer and take as long as for an unknown one: a wrong password's error, the "sent" answer with no
  * email. Nobody can tell from here which address is an admin's. Only the dev server leaves this out (allowAdminPassword).
  */
-function adminsUseGoogleOnly(db: Db) {
-  return createAuthMiddleware(async (ctx) => {
-    if (!PASSWORD_PATHS.includes(ctx.path)) return;
-    const email = (ctx.body as { email?: unknown } | undefined)?.email;
-    if (typeof email !== "string" || !(await isAdminEmail({ db, email }))) return;
-    return { context: { body: { ...ctx.body, email: `${crypto.randomUUID()}@unknown.invalid` } } };
-  });
+async function adminsUseGoogleOnly(options: { db: Db; ctx: { path: string; body: unknown } }) {
+  const { db, ctx } = options;
+  if (!PASSWORD_PATHS.includes(ctx.path)) return;
+  const email = bodyEmail(ctx.body);
+  if (email === null || !(await isAdminEmail({ db, email }))) return;
+  return { context: { body: { ...(ctx.body as object), email: `${crypto.randomUUID()}@unknown.invalid` } } };
 }
+
+/**
+ * No password from a sign-up request is ever stored (decision 0092): whatever the client sent, the account gets a random one
+ * nobody sees. Its owner chooses the password with the emailed link.
+ */
+function ignoreSignUpPassword(ctx: { path: string; body: unknown }) {
+  if (ctx.path !== "/sign-up/email") return;
+  return { context: { body: { ...(ctx.body as object), password: crypto.randomUUID() } } };
+}
+
+/**
+ * Starts the token of every "choose your password" link, so a save with one can sign in. A password reset link's token has no
+ * "-" in it, and a reset signs nobody in.
+ */
+const CHOOSE_TOKEN_PREFIX = "choose-";
+/** How long a "choose your password" link works. */
+const CHOOSE_LINK_MS = 24 * HOUR_MS;
+
+/**
+ * Better Auth's own verification endpoint. Every link of this app leads to choosing a password (decision 0092), so nothing
+ * needs it and it is off. server/routes/api/auth/verify-email.get.ts answers its address.
+ */
+const VERIFY_LINK_PATH = "/verify-email";
+
+type SavedPasswordUser = User & { isAdmin?: unknown; authorStatus?: unknown };
 
 export interface GoogleCredentials {
   clientId: string;
   clientSecret: string;
+}
+
+export interface QueueEmailOptions {
+  payload: EmailPayload;
+  /** Writes that belong to the email: all of them happen with it, or none when it isn't queued. */
+  alongside?: BatchStep[];
 }
 
 export interface CreateAuthOptions {
@@ -137,26 +202,119 @@ export interface CreateAuthOptions {
   dev: boolean;
   /** Lets an admin use a password. Only instance.ts sets it, to import.meta.dev, which is false in every build (decision 0087). */
   allowAdminPassword?: boolean;
+  /**
+   * Counts one password sign-in for an account, by the hash of its email, and says if it may go on. Required, so no
+   * caller can leave the limit out by accident.
+   */
+  accountSignInLimit: (emailHash: string) => Promise<RateLimitOutcome>;
   /** Puts an email in the outbox. Never sends inline and never logs the payload (it holds a one-time link). */
-  queueEmail: (payload: EmailPayload) => Promise<void>;
+  queueEmail: (options: QueueEmailOptions) => Promise<void>;
 }
 
 export function createAuth(options: CreateAuthOptions) {
-  const { db, secret, baseURL, google, turnstileSecretKey, turnstileVerifyUrl, dev, allowAdminPassword = false, queueEmail } = options;
+  const { db, secret, baseURL, google, turnstileSecretKey, turnstileVerifyUrl, dev, allowAdminPassword = false, accountSignInLimit, queueEmail } = options;
 
-  async function sendVerificationEmail(data: { user: { email: string }; url: string }) {
-    await queueEmail(verifyEmailMessage({ to: data.user.email, url: data.url }));
+  const beforeEndpoint = createAuthMiddleware(async (ctx) => {
+    // First, on the address as it was sent: an admin's is replaced below, and would then never reach its limit.
+    await limitAccountSignIns({ ctx, accountSignInLimit });
+    if (ctx.path === "/sign-up/email") return ignoreSignUpPassword(ctx);
+    if (!allowAdminPassword) return adminsUseGoogleOnly({ db, ctx });
+  });
+
+  /**
+   * Emails a "choose your password" link. It is a password reset token with a longer life, so Better Auth's reset endpoints
+   * serve it: opening the link only leads to the page, saving the password uses the token up. The token's row is written
+   * with the email, or not at all.
+   */
+  async function sendChooseLink(options: { user: { id: string; email: string }; returnTo: unknown }) {
+    const { user: owner, returnTo } = options;
+    const now = Date.now();
+    const token = `${CHOOSE_TOKEN_PREFIX}${crypto.randomUUID()}`;
+    const page = `/verify-email?returnTo=${encodeURIComponent(safeReturnPath(returnTo))}`;
+    const url = `${baseURL}/api/auth/reset-password/${token}?callbackURL=${encodeURIComponent(page)}`;
+    await queueEmail({
+      payload: choosePasswordMessage({ to: owner.email, url }),
+      alongside: chooseLinkSteps({ db, userId: owner.id, token, now, expiresAt: now + CHOOSE_LINK_MS }),
+    });
+  }
+
+  /**
+   * Called for a new sign-up, "Send a new link" and a new Google account Google hasn't verified. Better Auth's own link and
+   * token are dropped (VERIFY_LINK_PATH); only the callback address in it is ours.
+   */
+  async function sendVerificationEmail(data: { user: { id: string; email: string }; url: string }) {
+    await sendChooseLink({ user: data.user, returnTo: new URL(data.url).searchParams.get("callbackURL") });
   }
 
   async function sendResetPassword(data: { user: { email: string }; url: string }) {
-    await queueEmail(resetPasswordMessage({ to: data.user.email, url: data.url }));
+    await queueEmail({ payload: resetPasswordMessage({ to: data.user.email, url: data.url }) });
   }
 
+  /**
+   * A sign-up for an address that has an account. Nobody verified it: one more link. Verified: nothing changes, and only the
+   * address's owner hears about it.
+   */
+  async function existingUserSignUp(options: { user: { id: string; email: string; emailVerified: boolean }; request?: Request }) {
+    const { user: owner, request } = options;
+    if (!owner.emailVerified) {
+      const body = (await request?.json().catch(() => null)) as { callbackURL?: unknown } | null | undefined;
+      return sendChooseLink({ user: owner, returnTo: body?.callbackURL });
+    }
+    await queueEmail({ payload: existingAccountMessage({ to: owner.email, signInUrl: `${baseURL}/sign-in`, resetUrl: `${baseURL}/reset-password` }) });
+  }
+
+  /** Requests whose saved password just verified an account, with its user, for signInAfterChoosing. */
+  const verifiedBy = new WeakMap<Request, SavedPasswordUser>();
+
+  /**
+   * Better Auth has saved the new password and ended the sessions. A finished save proves the mailbox, so it verifies the
+   * account, and it ends the account's other links.
+   */
+  async function passwordSaved(options: { user: SavedPasswordUser; request?: Request }) {
+    const { user: owner, request } = options;
+    if (owner.emailVerified) {
+      await deleteUserVerificationsStatement({ db, userId: owner.id });
+      return;
+    }
+    try {
+      await runBatch({ db, steps: verifyByPasswordSteps({ db, userId: owner.id, now: Date.now() }) });
+    } catch (error) {
+      // The account was replaced or deleted at the same moment.
+      if (isBatchGuardError(error)) throw new APIError("BAD_REQUEST", { code: "INVALID_TOKEN", message: "Invalid token" });
+      throw error;
+    }
+    await afterEmailVerification(owner);
+    if (request) verifiedBy.set(request, owner);
+  }
+
+  /**
+   * Better Auth's reset makes no session. The person who just chose the first password with the emailed link gets one, through
+   * beforeSession like every other sign-in.
+   */
+  const signInAfterChoosing = createAuthMiddleware(async (ctx) => {
+    if (ctx.path !== "/reset-password" || !ctx.request) return;
+    const owner = verifiedBy.get(ctx.request);
+    const { token } = ctx.body as { token?: unknown };
+    if (!owner || typeof token !== "string" || !token.startsWith(CHOOSE_TOKEN_PREFIX)) return;
+    const created = await ctx.context.internalAdapter.createSession(owner.id);
+    await setSessionCookie(ctx, { session: created, user: { ...owner, emailVerified: true } });
+  });
+
+  /**
+   * Google's side of the replacement: Better Auth calls this after it has checked Google's answer and right before it looks
+   * for an account with the address. Without it a sign-in would stop at account_not_linked. Stores no extra field.
+   */
+  async function beforeGoogleAccount(profile: { email?: string | null; emailVerified: boolean }) {
+    if (profile.email && profile.emailVerified === true) await makeRoomForGoogle({ db, email: profile.email });
+    return null;
+  }
+
+  /** Pays what was earned before verifying and issues waiting certificates (M12, decision 0006). */
   async function afterEmailVerification(verified: { id: string; isAdmin?: unknown; authorStatus?: unknown }) {
     await payOnEmailVerified({ db, user: verified, now: Date.now() });
   }
 
-  /** Every new session passes here, whatever the sign-in method: email, Google, or the link that verifies an email. */
+  /** Every new session passes here, whatever the sign-in method: email, Google, or a password chosen with the emailed link. */
   async function beforeSession(data: Record<string, unknown> & { userId: string }) {
     // Better Auth answers this as a 403, or on Google's way back as ?error=ACCOUNT_SUSPENDED. The caller has proved who
     // they are by now, so it tells a stranger nothing.
@@ -186,29 +344,38 @@ export function createAuth(options: CreateAuthOptions) {
     // Rate limits are Workers rate-limit bindings in server/middleware/20.rate-limit.ts, shared by every
     // isolate. Better Auth's own limiter keeps counts in one isolate's memory, so it is off.
     rateLimit: { enabled: false },
-    disabledPaths: [...API_KEY_DISABLED_PATHS],
+    disabledPaths: [...API_KEY_DISABLED_PATHS, VERIFY_LINK_PATH],
     emailAndPassword: {
       enabled: true,
-      // Learners study right away; verification gates points, the leaderboard and certificates (spec).
-      requireEmailVerification: false,
+      // Nobody signs in before the address is verified, and a sign-up answers the same for every address (decision 0091).
+      requireEmailVerification: true,
       minPasswordLength: PASSWORD_MIN,
       maxPasswordLength: PASSWORD_MAX,
       revokeSessionsOnPasswordReset: true,
       resetPasswordTokenExpiresIn: 60 * 60,
       sendResetPassword,
+      onPasswordReset: ({ user: owner }, request) => passwordSaved({ user: owner, request }),
+      onExistingUserSignUp: ({ user: owner }, request) => existingUserSignUp({ user: owner, request }),
     },
     emailVerification: {
       sendOnSignUp: true,
-      autoSignInAfterVerification: true,
-      expiresIn: 24 * 60 * 60,
       sendVerificationEmail,
-      // Pays what was earned before verifying and issues waiting certificates (M12, decision 0006).
-      afterEmailVerification,
     },
-    // Google accounts come in verified (Google's email_verified claim). Implicit linking to an existing
-    // email/password account needs that account to be verified first (Better Auth's default), so nobody can
-    // pre-register a victim's email and have their Google sign-in land in that account.
-    socialProviders: google ? { google: { clientId: google.clientId, clientSecret: google.clientSecret } } : {},
+    // Google accounts come in verified (Google's email_verified claim); one that isn't gets no session until its
+    // address is verified. Google links to an existing password account only if that account is verified (Better Auth's
+    // default); an unverified one is removed first and never linked (decision 0091).
+    socialProviders: google
+      ? {
+          google: {
+            clientId: google.clientId,
+            clientSecret: google.clientSecret,
+            requireEmailVerification: true,
+            getAccountFields: (_tokens, profile) => beforeGoogleAccount(profile),
+          },
+        }
+      : {},
+    // The state of a started Google sign-in is an encrypted cookie, so starting one writes no row (decision 0090).
+    account: { storeStateStrategy: "cookie" },
     user: {
       additionalFields: {
         // M27 (decision 0067). input: false makes sign-up and user updates refuse or drop them: is_admin is set only by
@@ -231,7 +398,7 @@ export function createAuth(options: CreateAuthOptions) {
         absoluteExpiresAt: { type: "date", required: true, input: false },
       },
     },
-    hooks: allowAdminPassword ? {} : { before: adminsUseGoogleOnly(db) },
+    hooks: { before: beforeEndpoint, after: signInAfterChoosing },
     databaseHooks: {
       session: { create: { before: beforeSession } },
       user: { create: { after: makeProfile } },

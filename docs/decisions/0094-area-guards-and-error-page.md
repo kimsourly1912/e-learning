@@ -1,4 +1,4 @@
-# 0091. The admin and author areas open only for their accounts; anyone else gets the error page
+# 0094. The admin and author areas open only for their accounts; anyone else gets the error page
 
 Accepted on 2026-12-30 (the owner asked for an error page and a blocked route). Changes
 [0060](0060-route-guards-for-guest-and-signed-in-pages.md), which let any signed-in account into `/author` and `/admin`.

@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { seedAuthor } from "./author-helpers";
+import { isFromTurnstile, signIn } from "./exam-helpers";
 
 // The cover editor on the built Worker, under its real CSP: an author crops a tall picture, zooms, moves it with the
 // keyboard and saves, and the stored cover is that 16:9 part. Then the same from the Course settings dialog on a narrow
@@ -69,7 +70,7 @@ test("an author crops a cover, also in the settings dialog on a narrow screen", 
   test.setTimeout(90_000);
   const violations: string[] = [];
   page.on("console", (message) => {
-    if (message.text().includes("Content Security Policy")) violations.push(message.text());
+    if (message.text().includes("Content Security Policy") && !isFromTurnstile(message)) violations.push(message.text());
   });
   const suffix = Date.now().toString(36);
   const email = `cover-${suffix}@example.com`;
@@ -78,9 +79,7 @@ test("an author crops a cover, also in the settings dialog on a narrow screen", 
 
   await page.setViewportSize({ width: 1280, height: 800 });
   await goto("/sign-in?returnTo=/author", { waitUntil: "hydration" });
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await signIn({ page, email, password });
   await page.waitForURL("**/author");
   await page.getByRole("button", { name: "New course", exact: true }).click();
   await page.getByLabel("New course title").fill(`Cover ${suffix}`);

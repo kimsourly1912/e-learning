@@ -9,7 +9,7 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0003](0003-certificate-pdf-in-worker.md) | Certificate PDF built in the Worker | Accepted |
 | [0004](0004-no-durable-objects-or-queues.md) | No Durable Objects and no queues in v1 | Accepted |
 | [0005](0005-better-auth-database-sessions.md) | Better Auth with database sessions | Accepted |
-| [0006](0006-points-paid-on-email-verification.md) | Points earned before email verification are paid on verification | Accepted |
+| [0006](0006-points-paid-on-email-verification.md) | Points earned before email verification are paid on verification | Accepted; studying before verifying replaced by 0091 |
 | [0007](0007-weekly-top-10-badge-once.md) | The weekly top 10 badge is awarded once | Accepted |
 | [0008](0008-backups-kept-30-days.md) | Nightly backups are kept 30 days | Accepted |
 | [0009](0009-certificate-pdf-with-pdf-lib.md) | Certificate PDF with pdf-lib, proven by the M1 spike | Accepted |
@@ -93,5 +93,8 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0087](0087-dev-admin-password.md) | `pnpm dev:seed` makes an admin, who can use a password on the dev server only (changes 0068) | Accepted |
 | [0088](0088-admin-layout.md) | The admin area is one centred block, with a menu button instead of tabs on a small screen (changes 0084) | Accepted |
 | [0089](0089-reading-first-lesson-pages.md) | Lesson pages put the text in the middle; the list of lessons is in a dialog opened from a bar that sticks to the top | Accepted |
-| [0090](0090-categories-and-overview.md) | Categories are cards sorted in a dialog, with course counts for the admin only; the Overview lists what waits and the newest activity | Accepted |
-| [0091](0091-area-guards-and-error-page.md) | The admin and author areas open only for their accounts; anyone else gets the error page (changes 0060) | Accepted |
+| [0090](0090-one-front-door.md) | Every auth POST has a limit, password sign-in needs Turnstile, and a body's size is checked before Nitro reads it | Accepted |
+| [0091](0091-verify-before-sign-in.md) | The email is verified before the first sign-in; a new sign-up or Google replaces an unverified account; the rest go after 24 hours (replaces part of 0006; changes 0060, 0085) | Accepted; the link and the sign-up that replaces changed by 0092 |
+| [0092](0092-password-chosen-with-the-emailed-link.md) | A new account's password is chosen with the emailed link, and saving it verifies and signs in (replaces parts of 0091; changes 0060) | Accepted |
+| [0093](0093-categories-and-overview.md) | Categories are cards sorted in a dialog, with course counts for the admin only; the Overview lists what waits and the newest activity | Accepted |
+| [0094](0094-area-guards-and-error-page.md) | The admin and author areas open only for their accounts; anyone else gets the error page (changes 0060) | Accepted |

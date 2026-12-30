@@ -11,5 +11,6 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // No answer (offline, server error): open the page, which shows its own error.
   if (user === undefined) return;
   applySignedIn(user !== null);
-  if (!user) return navigateTo({ path: "/sign-in", query: { returnTo: to.fullPath } }, { replace: true });
+  // The browser may hold this page's CSP already, and the sign-in page needs its own (Turnstile).
+  if (!user) return navigateTo({ path: "/sign-in", query: { returnTo: to.fullPath } }, { external: true, replace: true });
 });

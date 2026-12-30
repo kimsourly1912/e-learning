@@ -403,7 +403,7 @@ A feature-level `AGENTS.md` is added only where the feature has traps an agent w
 | Tenancy | Many cafes, `tenant_id` on rows, Better Auth organizations, branches | One site, no tenants. Learner rows scoped by `userId` | One author, public learners |
 | Roles | Platform, tenant and branch roles with many permissions | Visitor, Learner, Author, with a short list of named policies | Much smaller surface |
 | Sessions | 90-day sessions refreshed daily | Short idle timeout and absolute lifetime (Decision 5) | Your auth standard |
-| Sign-in | Google, two-factor, email verification off | Google + email/password, email verification required for points, leaderboard and certificate | Spec |
+| Sign-in | Google, two-factor, email verification off | Google + email/password, email verification required to sign in (0091) | Spec |
 | Function style | Positional parameters, e.g. `(db, tenantId, id)`; a few classes for errors and helpers | One options interface per function, no classes (errors made with factory functions) | Your code style rule |
 | Agent instructions | One root `AGENTS.md`, nested instruction files not allowed | Short root `AGENTS.md` plus scoped `AGENTS.md` in `app/`, `server/` and risky features | Fewer tokens per task |
 | Decisions log | One 930 KB `decisions.md` plus an index | One short file per decision in `docs/decisions/` | Agents can read one decision at a time |

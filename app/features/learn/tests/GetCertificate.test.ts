@@ -57,12 +57,6 @@ describe("GetCertificate states", () => {
     expect(wrapper.emitted("changed")).toHaveLength(1);
   });
 
-  it("verify_email: asks to verify the email, with no button", async () => {
-    const wrapper = await mountPanel({ state: "verify_email" });
-    expect(wrapper.get("[data-testid=get-certificate-verify-email]").text()).toContain("Verify your email");
-    expect(wrapper.find("[data-testid=get-certificate-button]").exists()).toBe(false);
-  });
-
   it("ready: shows Get certificate", async () => {
     const wrapper = await mountPanel({ state: "ready" });
     expect(wrapper.get("[data-testid=get-certificate-button]").text()).toBe("Get certificate");

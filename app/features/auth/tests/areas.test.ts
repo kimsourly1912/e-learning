@@ -37,7 +37,7 @@ describe("after a sign-in", () => {
     expect(googleCallbackPath("/settings")).toBe("/settings");
     const { path, query } = useRouter().resolve(googleCallbackPath("/admin/users?page=2"));
     expect(path).toBe("/sign-in");
-    expect(guestPageRedirect({ path, query, user: { emailVerified: true, ...admin } })).toBe("/admin/users?page=2");
-    expect(guestPageRedirect({ path, query, user: { emailVerified: true, ...learner } })).toBe("/");
+    expect(guestPageRedirect({ path, query, user: admin })).toBe("/admin/users?page=2");
+    expect(guestPageRedirect({ path, query, user: learner })).toBe("/");
   });
 });

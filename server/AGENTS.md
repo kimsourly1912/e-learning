@@ -35,6 +35,8 @@
 - Jobs: a task in `server/tasks/`, its cron in `server/scheduled-tasks.ts` and `wrangler.jsonc`, run through
   `runJob`. Every job must be safe to run twice. Check: `server/tests/scheduled-tasks.test.ts` (crons);
   that a new job is repeatable: its own test.
+- A test that needs a signed-in user calls `signUpVerified` (`server/testing/auth.ts`): a sign-up alone makes no session
+  and its password is ignored (0092), and `insertTestUser` makes an unverified one. e2e: `signUpVerified` in `test/e2e/author-helpers.ts`. Check: review.
 - Tests: service tests on SQLite from the real migrations (`createTestDb`); one test per guard. Batch or
   guard SQL that may differ on D1 also runs on `createLocalD1Db`. Check: review.
 

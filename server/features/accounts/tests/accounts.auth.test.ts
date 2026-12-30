@@ -2,15 +2,14 @@
 // deleting the account ends every session at once.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { actorFromHeaders } from "#server/auth/actor";
-import { createAuth } from "#server/auth/auth";
 import type { Auth } from "#server/auth/auth";
 import { session } from "#server/db/schema/auth";
 import { deleteAccount } from "#server/features/accounts/accounts.service";
 import { errorOf } from "#server/features/courses/tests/fixtures";
+import { createTestAuth, signUpVerified } from "#server/testing/auth";
 import { createAuthorTestDb } from "#server/testing/db";
 import type { Db } from "#server/utils/db";
 
-const BASE_URL = "http://localhost:3000";
 const START = Date.parse("2026-12-01T00:00:00Z");
 const HOUR = 60 * 60 * 1000;
 const PASSWORD = "correct horse battery";
@@ -23,8 +22,7 @@ function cookieHeaders(response: Headers) {
 }
 
 async function signUp(email: string) {
-  const { headers } = await auth.api.signUpEmail({ body: { email, password: PASSWORD, name: "Learner" }, returnHeaders: true });
-  return cookieHeaders(headers);
+  return (await signUpVerified({ auth, db, email, password: PASSWORD })).headers;
 }
 
 async function signIn(email: string) {
@@ -36,15 +34,7 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(START);
   ({ db } = await createAuthorTestDb());
-  auth = createAuth({
-    db,
-    secret: "test-secret-test-secret-test-secret-123",
-    baseURL: BASE_URL,
-    turnstileSecretKey: "turnstile-test-secret",
-    turnstileVerifyUrl: "https://turnstile.test/siteverify",
-    dev: true,
-    queueEmail: async () => {},
-  });
+  auth = createTestAuth({ db });
 });
 
 afterEach(() => {

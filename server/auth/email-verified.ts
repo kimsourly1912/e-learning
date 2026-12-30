@@ -7,13 +7,13 @@ import type { Actor } from "./actor";
 
 export interface PayOnEmailVerifiedOptions {
   db: Db;
-  /** The user Better Auth just marked verified (its own row, read on the server). */
+  /** The user just marked verified (its own row, read on the server). */
   user: { id: string; isAdmin?: unknown; authorStatus?: unknown };
   now: number;
 }
 
 /**
- * Runs after Better Auth marks an email verified (emailVerification.afterEmailVerification): pays what the learner
+ * Runs after an email is verified by a password saved with an emailed link (decision 0092): pays what the learner
  * earned before verifying, at each award's own value and with no streak day (decision 0006), and issues every
  * certificate that waited for the email. Both are safe to run twice. Each part logs its own failure and never fails
  * the verification: a waiting certificate is still issued by the learner's next exam page read.

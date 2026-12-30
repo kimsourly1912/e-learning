@@ -30,7 +30,7 @@ const issuedId = computed(() => earnedId.value ?? (props.state === "issued" ? pr
 const CLAIM_MESSAGES: Record<string, string> = {
   CERTIFICATE_LESSONS_LEFT: "You have lessons left to finish first.",
   CERTIFICATE_NAME_REQUIRED: "Type your full name for the certificate first.",
-  EMAIL_NOT_VERIFIED: "Verify your email first. Open the link we sent you, or send a new one from Settings.",
+  EMAIL_NOT_VERIFIED: "Verify your email first.",
   CERTIFICATE_NEEDS_EXAM: "The author turned on a final exam for this course. Pass it to get the certificate.",
   COURSE_NOT_FOUND: "This course is no longer available.",
   UNAUTHENTICATED: "Your session ended. Sign in again.",
@@ -106,26 +106,6 @@ async function claim() {
       <CertificateNameForm
         :current="null"
         @saved="emit('changed')"
-      />
-    </div>
-
-    <div
-      v-else-if="state === 'verify_email'"
-      class="mt-2 space-y-3"
-    >
-      <UAlert
-        color="warning"
-        variant="subtle"
-        icon="i-lucide-mail"
-        title="Verify your email to get the certificate."
-        description="Open the link we sent you (or send a new one from Settings), then come back to this page."
-        data-testid="get-certificate-verify-email"
-      />
-      <UButton
-        color="neutral"
-        variant="outline"
-        label="I verified my email"
-        @click="emit('changed')"
       />
     </div>
 

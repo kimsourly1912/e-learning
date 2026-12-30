@@ -238,6 +238,12 @@ export default defineNuxtConfig({
     nitro: { tasks: { "dev:seed": { handler: "~~/server/dev/seed-task.ts" } } },
   },
 
+  // The built Worker's entry: Nitro's own, with the body size check in front (decision 0090). Builds only: `nuxt dev` runs
+  // Nitro's dev server, which has another entry.
+  $production: {
+    nitro: { entry: fileURLToPath(new URL("./server/worker-entry.ts", import.meta.url)) },
+  },
+
   // Component tests (Vitest "nuxt" project) load Nuxt without the server. NuxtHub's database setup copies the
   // migrations folder on every load, and two loads at once race on it, so it is off in test mode.
   $test: {

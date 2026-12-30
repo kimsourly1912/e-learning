@@ -1,7 +1,7 @@
 import type { LocationQuery } from "vue-router";
 import { safeReturnPath } from "#shared/utils/return-path";
 
-// The two areas only some accounts can open (decision 0091). Display only: the server checks every request.
+// The two areas only some accounts can open (decision 0094). Display only: the server checks every request.
 
 export type AccountArea = "admin" | "author";
 

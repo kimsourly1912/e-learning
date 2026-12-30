@@ -56,14 +56,24 @@ If someone else may be in the account, run the `--revoke` first: it needs only y
   [decision 0068](decisions/0068-suspend-revoke-and-take-down.md)): `databaseHooks.session.create.before` refuses a new
   session of any provider (403 `ACCOUNT_SUSPENDED`; Google comes back with `?error=ACCOUNT_SUSPENDED`), `readSession` treats
   an existing one as a visitor, and so do Better Auth's own endpoints.
+- A session of a user whose email isn't verified is over in the same places ([decision 0091](decisions/0091-verify-before-sign-in.md)).
 - A password reset ends every session of that user. Deleting a user cascades to `session`.
 
 ## Sign-up and sign-in
 
-- Google, and email with password (8 to 128 characters). Learners study before verifying; verification gates
-  points, the leaderboard and certificates (`verifiedLearner` policy). Google accounts come in verified.
-- Google links to an existing email account only if that account is verified, so pre-registering someone's
-  email can't capture their Google sign-in.
+- Google, and email with password (8 to 128 characters). Nobody signs in before the email is verified
+  ([decision 0091](decisions/0091-verify-before-sign-in.md)). Points, the leaderboard and
+  certificates check `emailVerified` again (`verifiedLearner` policy). Google accounts come in verified.
+- **Only the person who opened the emailed link chooses a new account's password**
+  ([decision 0092](decisions/0092-password-chosen-with-the-emailed-link.md)). Sign-up takes the email; a password in the
+  request is ignored and the account gets a random one. Opening the link changes nothing. Saving the password verifies the
+  email and signs in. It is then the account's only password, and every other session and open password link ends. A finished password
+  reset verifies too, but signs nobody in. The link lives 24 hours, a reset link 1 hour; both are Better Auth reset tokens.
+- Better Auth's `/verify-email` is off (`disabledPaths`): nothing needs it.
+- Sign-up and "Send a new link" answer the same for a new, an unverified and a verified address. An unverified one gets one
+  more link, a verified one's sign-up only the email "You already have an account".
+- A Google sign-in with an address Google has verified removes the address's unverified account first
+  (`removeUnverifiedAccount`), with its links. Google links only to a verified account.
 - **Admins use Google only (M28).** A `hooks.before` refuses email sign-in for an `is_admin` account with the answer a wrong
   password gets, and answers its reset request with the usual "sent" and no email, so neither tells who the admin is.
   Only `nuxt dev` skips this (`allowAdminPassword` is `import.meta.dev`, false in every build;
@@ -72,12 +82,19 @@ If someone else may be in the account, run the `--revoke` first: it needs only y
 - A suspended account hears so only after the right password; a wrong one gets the usual answer.
 - `is_admin`, `author_status` and the suspension fields have `input: false`: sign-up drops them, and `profile.update` refuses unknown keys
   (`v.strictObject`).
-- Turnstile on sign-up, password reset requests and resending the verification email (Better Auth's captcha
+- Turnstile on password sign-in, sign-up, password reset requests and sending a new link (Better Auth's captcha
   plugin, header `x-captcha-response`).
-  A missing secret key refuses those requests; it never turns the check off.
+  A missing secret key refuses those requests; it never turns the check off. Google sign-in needs no token.
+- After the Turnstile check, a password sign-in counts against its account: 10 per 60 s (`RATE_LIMIT_ACCOUNT`), whatever IP it
+  comes from, keyed by the SHA-256 of the trimmed, lowercased email. Over it: 429, the same with or without an account
+  ([decision 0090](decisions/0090-one-front-door.md)).
+- At most 5 account emails (choose a password, reset and "You already have an account" together) are queued a Cambodia day to one address
+  (`queueAccountEmail`), and over it no link is made either. The caller gets the usual "sent" answer.
+- The state of a started Google sign-in is an encrypted cookie (HttpOnly, Secure outside dev, SameSite=Lax), not a row. A callback
+  with a missing or different state is refused.
 - Return paths after sign-in and sign-up go through `safeReturnPath` (`shared/utils/return-path.ts`): a path
   on this site only, else `/`. Better Auth also checks its `callbackURL` against `trustedOrigins`.
-- Verification and reset links are one-time tokens in the outbox only; never logged.
+- "Choose your password" and reset links are one-time tokens in the outbox only; never logged.
 
 ## Access policies
 
@@ -262,6 +279,18 @@ allows it, and it gets a token that saves one draft.
 
 ## Requests
 
+Before Nitro reads a request, `server/worker-entry.ts` checks its body's size from the headers (`bodySizeRefusal`,
+[decision 0090](decisions/0090-one-front-door.md)). `nuxt dev` runs without it.
+
+| Path | Largest body |
+| --- | --- |
+| `/rpc/*` | JSON 2 MiB, multipart 10 MiB plus 512 KiB |
+| Course import, replace, upload and both format checks | The limit their handler has |
+| `/api/auth/*` and every other path | 16 KB |
+
+Over it: 413 `PAYLOAD_TOO_LARGE`. A POST, PUT, PATCH or DELETE with a body but no valid `Content-Length`: 411
+`LENGTH_REQUIRED`. The refused body is thrown away as it arrives, so the client gets the answer.
+
 Worker middleware runs in file order (`server/middleware/`):
 
 | File | What it does |
@@ -270,7 +299,7 @@ Worker middleware runs in file order (`server/middleware/`):
 | `05.security-headers` | `nosniff`, `Referrer-Policy`, `X-Frame-Options: DENY`, `COOP`, `Permissions-Policy`, HSTS (not in dev), `default-src 'none'` CSP for non-HTML, `Cache-Control: private, no-store` on `/rpc` |
 | `10.origin-check` | POST, PUT, PATCH and DELETE must carry an `Origin` whose host is the request's host, else 403 (CSRF guard). No `Origin` is refused too. Exceptions by exact path (`ORIGIN_EXEMPT_POSTS`): `POST /api/lesson-format/v1/check` and `POST /api/course-format/v1/check`, which store nothing and read no cookie ([decisions 0052](decisions/0052-public-lesson-format-v1.md) and [0056](decisions/0056-course-file-v1-and-draft-import.md)), and `POST /api/v1/courses/import` and `/replace`, which read only an API key from `Authorization` ([decision 0058](decisions/0058-api-keys-for-course-import.md)), and `POST /api/v1/device/code`, `/api/v1/device/token` and `/api/v1/courses/upload`, which read no cookie either ([decision 0066](decisions/0066-approve-first-then-upload.md)) |
 | `15.actor` | `/rpc/*`: reads the session cookie into the actor once (used by the rate limit and every procedure) |
-| `20.rate-limit` | `/rpc/*`: 300 requests per 60 s per user when signed in, else per client IP (`RATE_LIMIT_RPC`). Generous because Cambodian mobile carriers share one IP among many people. `quiz.submit` also counts against 10 per 60 s per learner (`RATE_LIMIT_QUIZ`), because every try is stored (M9). `exam.saveAnswer` also counts against 60 per 60 s per learner (`RATE_LIMIT_EXAM`, [decision 0030](decisions/0030-exam-answer-saves-have-a-per-learner-limit.md)). `report.create` and `courseReport.create` together also count against 5 per 60 s per learner (`RATE_LIMIT_REPORT`, M12, M28). `authorApplication.submit` also counts against 5 per 60 s per client IP (`RATE_LIMIT_APPLY`, M27). Password and email auth endpoints (sign-in, sign-up, password reset, resend verification): 20 per 60 s per client IP (`RATE_LIMIT_AUTH`). The public lesson format check: 20 per 60 s per client IP (`RATE_LIMIT_FORMAT`, M18). The public course format check: 5 per 60 s per client IP (`RATE_LIMIT_COURSE_FORMAT`, M19). The course import API: 20 per 60 s per client IP over its three paths (`RATE_LIMIT_API`, M22), shared with the device upload. Device codes: 5 per 60 s per client IP (`RATE_LIMIT_DEVICE`, M26); polls: 300 per 60 s per client IP, counted apart in `RATE_LIMIT_RPC`. `deviceGrant.*` also counts against 10 per 60 s per user (`RATE_LIMIT_DEVICE_APPROVE`). Else 429 |
+| `20.rate-limit` | `/rpc/*`: 300 requests per 60 s per user when signed in, else per client IP (`RATE_LIMIT_RPC`). Generous because Cambodian mobile carriers share one IP among many people. `quiz.submit` also counts against 10 per 60 s per learner (`RATE_LIMIT_QUIZ`), because every try is stored (M9). `exam.saveAnswer` also counts against 60 per 60 s per learner (`RATE_LIMIT_EXAM`, [decision 0030](decisions/0030-exam-answer-saves-have-a-per-learner-limit.md)). `report.create` and `courseReport.create` together also count against 5 per 60 s per learner (`RATE_LIMIT_REPORT`, M12, M28). `authorApplication.submit` also counts against 5 per 60 s per client IP (`RATE_LIMIT_APPLY`, M27). Password and email auth endpoints (sign-in, sign-up, password reset, resend verification): 20 per 60 s per client IP (`RATE_LIMIT_AUTH`). Every other POST under `/api/auth`: 60 per 60 s per client IP (`RATE_LIMIT_AUTH_OTHER`), a default that needs no list; only sign-out has no limit, so nobody is kept signed in by others on the same IP. The public lesson format check: 20 per 60 s per client IP (`RATE_LIMIT_FORMAT`, M18). The public course format check: 5 per 60 s per client IP (`RATE_LIMIT_COURSE_FORMAT`, M19). The course import API: 20 per 60 s per client IP over its three paths (`RATE_LIMIT_API`, M22), shared with the device upload. Device codes: 5 per 60 s per client IP (`RATE_LIMIT_DEVICE`, M26); polls: 300 per 60 s per client IP, counted apart in `RATE_LIMIT_RPC`. `deviceGrant.*` also counts against 10 per 60 s per user (`RATE_LIMIT_DEVICE_APPROVE`). Else 429 |
 | `25.lesson-addresses` | GET and HEAD on lesson pages: a 302 to the one address the lesson has now ([decision 0083](decisions/0083-one-address-for-every-lesson.md)) |
 
 - Under `nuxt dev` there are no bindings and nothing is limited.
@@ -279,10 +308,10 @@ Worker middleware runs in file order (`server/middleware/`):
 - `RATE_LIMIT_RPC` missing or failing: logged, and calls pass, so one limiter error can't break every API call.
 - `RATE_LIMIT_QUIZ`, `RATE_LIMIT_EXAM` and `RATE_LIMIT_REPORT` missing or failing: logged, and the calls pass, like `RATE_LIMIT_RPC`.
 - `RATE_LIMIT_AUTH` missing or failing: auth requests are refused with 503 `UNAVAILABLE`; there the limit is
-  the protection. `RATE_LIMIT_FORMAT` and `RATE_LIMIT_COURSE_FORMAT` the same: the format checks need no account, so the limit is
+  the protection. `RATE_LIMIT_AUTH_OTHER` and `RATE_LIMIT_ACCOUNT` the same. `RATE_LIMIT_FORMAT` and `RATE_LIMIT_COURSE_FORMAT` the same: the format checks need no account, so the limit is
   their only cost guard. `RATE_LIMIT_API` the same: it runs before the key is looked up.
   `RATE_LIMIT_APPLY`, `RATE_LIMIT_DEVICE`, `RATE_LIMIT_DEVICE_APPROVE` and the poll's use of `RATE_LIMIT_RPC` the same (M26, M27).
-- CI checks the built Worker config keeps all eleven limiters, `DB`, `EMAIL` and the crons
+- CI checks the built Worker config keeps all thirteen limiters, `DB`, `EMAIL` and the crons
   (`scripts/check-worker-config.ts`).
 
 ## Errors
@@ -290,7 +319,7 @@ Worker middleware runs in file order (`server/middleware/`):
 - Shared codes in `server/utils/errors.ts` (`VALIDATION_FAILED`, `UNAUTHENTICATED`, `FORBIDDEN`,
   `EMAIL_NOT_VERIFIED`, `REAUTH_REQUIRED`, `NOT_FOUND`, `VERSION_CONFLICT`, `INVALID_STATE`, `RATE_LIMITED`, `INTERNAL`,
   `UNAVAILABLE`), made with factory functions. The RPC route also sends `PAYLOAD_TOO_LARGE` (413) for an
-  oversized body. Services throw them; `server/orpc/errors.ts` is the only place
+  oversized body, and the Worker entry sends it and `LENGTH_REQUIRED` (411) for any path. Services throw them; `server/orpc/errors.ts` is the only place
   they become HTTP.
 - One format for every API error: `{ code, status, message, data: { requestId } }`, also for the origin check,
   rate limits and unknown RPC paths (`sendApiError`; [decision 0015](decisions/0015-one-api-error-format.md)).
@@ -304,7 +333,7 @@ Worker middleware runs in file order (`server/middleware/`):
 | Pages | CSP |
 | --- | --- |
 | Every page (M2 default) | Strict: `script-src 'self'` plus the SHA-256 hash of each inline script Nuxt wrote into that page ([decision 0011](decisions/0011-csp-hashes-for-inline-scripts.md)); `object-src 'none'`, `base-uri 'none'`, `frame-src 'none'`, `frame-ancestors 'none'`, `form-action 'self'`; inline styles allowed |
-| Sign-up, reset password, verify email, become an author | Strict, plus `https://challenges.cloudflare.com` in `script-src` and `frame-src` for Turnstile. Links to these pages are full page loads, because a page keeps the CSP it was loaded with. Settings has no Turnstile: it links to verify email to resend the link, so moving to settings stays client-side |
+| Sign-in, sign-up, reset password, verify email, become an author | Strict, plus `https://challenges.cloudflare.com` in `script-src` and `frame-src` for Turnstile. A move onto one of these pages is a full page load (`needsFullLoad`), because a page keeps the CSP it was loaded with. Settings has no Turnstile: it links to verify email to resend the link, so moving to settings stays client-side |
 | Every lesson page (`/courses/<course>/<lesson>`, `/learn/**`) and the exam | Strict, plus `https://www.youtube.com` in `script-src` (the IFrame API) and `frame-src https://www.youtube-nocookie.com https://player.vimeo.com`. The Vimeo SDK gets an iframe the app made, so it needs no `connect-src`. Also `https://i.ytimg.com` in `img-src` for thumbnails. A move onto one of these pages from any other page is a full page load (`needsFullLoad`), between two of them never. No ads ([decision 0083](decisions/0083-one-address-for-every-lesson.md)) |
 | Settings, author area | Strict. No ads |
 | The author's lesson editor (`/author/courses/<course id>/lessons/<lesson id>`, M25) | Strict, plus `https://i.ytimg.com` in `img-src` for video thumbnails ([decision 0065](decisions/0065-editor-page-like-the-lesson.md)) |
@@ -334,7 +363,7 @@ too ([decision 0031](decisions/0031-verify-page-is-noindex.md)), and no sitemap 
   holds can live longer: a public cover or image up to an hour, also after an unpublish or a takedown. A file only a course's open
   update points at (M23) is the author's alone until the update is published. A document image is
   queued for deletion when a save drops it from the lesson's text.
-- Request bodies on `/rpc/*` are capped before oRPC reads them: JSON at 2 MiB, multipart uploads at 10 MiB plus
+- Request bodies on `/rpc/*` are checked again before oRPC reads them: JSON at 2 MiB, multipart uploads at 10 MiB plus
   512 KiB, checked against `Content-Length` and again while streaming; over the cap is 413 `PAYLOAD_TOO_LARGE`.
   A multipart upload from anyone but an author is refused (401 or 403) before its body is read
   (`server/utils/request-body.ts`).
@@ -380,6 +409,10 @@ days ([decision 0036](decisions/0036-account-deletion-cleanup-and-stats.md)). Ni
 within 30 days ([decision 0008](decisions/0008-backups-kept-30-days.md)), even while backups are failing. Backups are
 encrypted for the owner's offline key, in a bucket only the backup Worker can reach
 ([decision 0038](decisions/0038-nightly-encrypted-backup-worker.md)).
+
+The same job deletes accounts still unverified 24 hours after their newest link was made, so one can live up to about 48 hours
+([decision 0091](decisions/0091-verify-before-sign-in.md)). The delete statement itself skips a verified account, an admin, a suspended
+account and anyone who was made an author; `courses.owner_id` refuses a course owner. The log has two counts, no address.
 
 ## Secrets
 

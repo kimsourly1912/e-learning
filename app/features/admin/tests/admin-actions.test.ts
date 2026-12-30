@@ -303,7 +303,7 @@ describe("AdminCoursesPage", () => {
     (await openMenu(wrapper)).find((item) => item.textContent?.trim() === "Take down")!.click();
     await vi.waitFor(() => expect(document.body.querySelector("textarea")).not.toBeNull());
   }
-  const badges = (wrapper: Wrapper) => (wrapper.findComponent(PageTabs).props("items") as { badge?: number }[]).map((tab) => tab.badge);
+  const badges = (wrapper: Wrapper) => (wrapper.findComponent(PageTabs).props() as { items: { badge?: number }[] }).items.map((tab) => tab.badge);
 
   it("offers a taken-down course its history only, beside Restore", async () => {
     rpc.admin.course.list.mockResolvedValue(courseList([down]));

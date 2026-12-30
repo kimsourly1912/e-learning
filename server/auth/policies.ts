@@ -94,8 +94,8 @@ export const POLICIES = {
   // (server/routes/api/course-format/v1/check.post.ts): asked for a visitor, stores nothing, rate limited per IP.
   "courseFormat.check": anyone,
   // Lesson player and progress (M8). Visitors open videos and documents (M16); quizzes come back locked. Everything
-  // that reads or writes a learner's own progress, or a document's PDF, needs an account. An unverified
-  // learner keeps progress too; only points wait for verification (pointAwardSteps).
+  // that reads or writes a learner's own progress, or a document's PDF, needs an account.
+  // Nobody unverified has a session (decision 0091); pointAwardSteps still checks.
   "learn.openLesson": anyone,
   "learn.myLearning": signedIn,
   "learn.lessonState": signedIn,
@@ -106,8 +106,8 @@ export const POLICIES = {
   // Lesson quizzes (M9): graded on the server; same access as the lesson page. The course owner's preview saves nothing.
   "quiz.get": signedIn,
   "quiz.submit": signedIn,
-  // Final exam (M10): signed in, the same course access as the player. An unverified learner may take it; the
-  // certificate waits for a verified email (spec "Accounts and profile"). The course owner's preview takes no tries.
+  // Final exam (M10): signed in, the same course access as the player. The
+  // certificate still checks for a verified email itself. The course owner's preview takes no tries.
   "exam.get": signedIn,
   "exam.start": signedIn,
   "exam.saveAnswer": signedIn,

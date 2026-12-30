@@ -4,12 +4,12 @@ import { hashPassword } from "better-auth/crypto";
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import type { ContractRouterClient } from "@orpc/contract";
-import type { Page } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
 import type { contract } from "#shared/contracts";
 
 // Helpers for the e2e tests. No API sets `is_admin` or makes the first author (on purpose), so the author (and a ready,
-// verified learner) is written straight into the Worker's local D1 (the same files `pnpm e2e:serve` uses). Signing in with a password needs no
-// Turnstile or network.
+// verified learner) is written straight into the Worker's local D1 (the same files `pnpm e2e:serve` uses). Signing in with a
+// password is `signIn` in exam-helpers.ts.
 
 interface SeedAuthorOptions {
   email: string;
@@ -43,17 +43,56 @@ interface SeedLearnerOptions {
   password: string;
 }
 
-/** A verified learner with a password (no Turnstile needed to sign in). */
+/** A verified learner with a password (sign in with `signIn` in exam-helpers.ts). */
 export async function seedLearner(options: SeedLearnerOptions) {
   const { email, password } = options;
   await seedUser({ email, password, isAuthor: false });
 }
 
-/** Marks an account's email as verified (a real sign-up leaves it unverified, and certificates wait for a verified email). */
-export function verifyEmailLocally(email: string) {
+/** Cloudflare's published dummy token: its test secret accepts it. */
+const DUMMY_TURNSTILE_TOKEN = "XXXX.DUMMY.TOKEN.XXXX";
+
+interface SignUpVerifiedOptions {
+  request: APIRequestContext;
+  origin: string;
+  email: string;
+  password: string;
+  /** More fields for the sign-up body. */
+  data?: Record<string, unknown>;
+}
+
+/**
+ * A real sign-up through the API, then the password saved with the emailed link's token (decision 0092). The server checks the
+ * Turnstile token with Cloudflare, so this needs internet (CI has it). The save signs in, so it uses a plain fetch: `request`
+ * can share its cookies with a page, and the tests sign in themselves. The page the link opens is verify-email.spec.ts and
+ * learn.spec.ts.
+ */
+export async function signUpVerified(options: SignUpVerifiedOptions) {
+  const { request, origin, email, password, data = {} } = options;
+  const response = await request.post(`${origin}/api/auth/sign-up/email`, {
+    headers: { origin, "content-type": "application/json", "x-captcha-response": DUMMY_TURNSTILE_TOKEN },
+    data: { email, name: "Learner", ...data },
+  });
+  if (response.status() !== 200) throw new Error(`The sign-up answered ${response.status()}`);
+  const token = new URL(emailedPasswordLink(email)).pathname.split("/").at(-1);
+  const saved = await fetch(`${origin}/api/auth/reset-password`, {
+    method: "POST",
+    headers: { origin, "content-type": "application/json" },
+    body: JSON.stringify({ token, newPassword: password }),
+  });
+  if (saved.status !== 200) throw new Error(`Saving the password answered ${saved.status}`);
+}
+
+/** The link in the newest "Choose your password" email to this address, from the outbox (nothing is really sent here). */
+export function emailedPasswordLink(email: string) {
   const db = openLocalDb();
   try {
-    db.prepare("update user set email_verified = 1 where email = ?").run(email);
+    const row = db
+      .prepare("select payload_json as payload from outbox_messages where kind = 'email' and json_extract(payload_json, '$.to') = ? and json_extract(payload_json, '$.subject') = 'Choose your password' order by created_at desc limit 1")
+      .get(email) as { payload: string } | undefined;
+    const link = /https?:\/\/\S+/.exec((JSON.parse(row?.payload ?? "{}") as { text?: string }).text ?? "")?.[0];
+    if (!link) throw new Error(`No link emailed to ${email}`);
+    return link;
   } finally {
     db.close();
   }

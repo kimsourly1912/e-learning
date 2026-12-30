@@ -15,6 +15,7 @@ import type { RateLimitBinding, RateLimitBindingName } from "#server/utils/rate-
 // - authorApplication.submit: also RATE_LIMIT_APPLY, keyed by client IP, 5 a minute (M27), failing closed.
 // - Password and email auth endpoints: RATE_LIMIT_AUTH, keyed by client IP, strict. A missing or failing
 //   limiter refuses the request (503): there the limit is the protection.
+// - Every other POST under /api/auth except sign-out: RATE_LIMIT_AUTH_OTHER, keyed by client IP, 60 a minute, failing closed.
 // - The public lesson format check (M18): RATE_LIMIT_FORMAT, keyed by client IP, 20 a minute. Fails closed (503) like
 //   the auth limit: no account is needed, so the limit is the only cost guard.
 // - The public course format check (M19): RATE_LIMIT_COURSE_FORMAT, keyed by client IP, 5 a minute, failing closed.

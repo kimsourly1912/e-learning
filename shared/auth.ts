@@ -17,7 +17,7 @@ export const emailSchema = v.pipe(
   v.email("Enter a valid email address"),
 );
 
-/** A new password (sign-up, reset). */
+/** A new password (a new account, a reset). */
 export const newPasswordSchema = v.pipe(
   v.string(),
   v.minLength(PASSWORD_MIN, `Use at least ${PASSWORD_MIN} characters`),
@@ -28,6 +28,6 @@ export const newPasswordSchema = v.pipe(
 export const currentPasswordSchema = v.pipe(v.string(), v.nonEmpty("Enter your password"));
 
 export const signInSchema = v.object({ email: emailSchema, password: currentPasswordSchema });
-export const signUpSchema = v.object({ email: emailSchema, password: newPasswordSchema });
-export const requestResetSchema = v.object({ email: emailSchema });
+/** Every form that asks for an email to send a link to: sign-up, "Send a new link" and a password reset. */
+export const emailFormSchema = v.object({ email: emailSchema });
 export const setPasswordSchema = v.object({ newPassword: newPasswordSchema });

@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures";
 import { grantAdmin, rpcAs, seedAuthor } from "./author-helpers";
+import { signIn } from "./exam-helpers";
 
 // M5's "done when" on the built Worker: write a quiz question in the question editor, fill the exam pool, publish
 // the course, and unpublish it again. Seed the existing pool through the real API.
@@ -16,9 +17,7 @@ test("an author writes questions, publishes a course and unpublishes it", async 
   await seedAuthor({ email, password });
 
   await goto("/sign-in?returnTo=/author", { waitUntil: "hydration" });
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await signIn({ page, email, password });
   await page.waitForURL("**/author");
 
   await page.getByRole("button", { name: "New course", exact: true }).click();

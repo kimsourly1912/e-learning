@@ -31,7 +31,8 @@ staging build, Worker config check, `wrangler dev` and local D1. The jobs named 
 those results; the main ruleset requires these two names. Each e2e shard installs only Chromium's headless shell (what headless tests use) and caches it by Playwright version.
 On a machine whose preinstalled Chromium differs from the Playwright version, set `PLAYWRIGHT_CHROMIUM_PATH` to
 that browser. The certificate test (`test/e2e/certificate.spec.ts`) renders the PDF with `pdftoppm` (poppler-utils) and reads its QR with `jsqr`; CI checks for it and installs it if the runner image lacks it. The account flow test (`test/e2e/account.spec.ts`) needs Turnstile's siteverify over the network,
-so it runs only with `E2E_NETWORK=1` (set in CI), as does the lesson player's sign-up test.
+so it runs only with `E2E_NETWORK=1` (set in CI), as does the lesson player's sign-up test. Password sign-in needs the same check, so
+every spec that signs in (`signIn` in `test/e2e/exam-helpers.ts`) needs internet too.
 
 Every spec imports `test` and `expect` from `test/e2e/fixtures.ts`, which gives each test (and each retry) its own
 `cf-connecting-ip`. The auth endpoints allow 20 POSTs a minute per client IP, and the suite signs in about 30 times, so
@@ -141,6 +142,22 @@ not production.
    been run).
 3. Signed in as a second author, allow a code: the draft is that author's, the course list on `/approve` holds only
    their own courses, and you don't see the draft in yours.
+
+## 0092 staging checks (the owner)
+
+1. Watch a video signed out, then sign up from its page with a new address: only the email is asked, then "Check your email",
+   still signed out. Open the emailed link in a new tab: "Choose your password". In another browser `/sign-in` still
+   doesn't know the account.
+2. Save a password: signed in, back on the lesson, and the video is done.
+3. Open the same link again: "This link didn't work", with a form for a new one.
+4. Sign up twice with one new address: two emails. Save a password with either link; the other one no longer works.
+5. Open `/verify-email` signed out and ask for a link for an address with no account: it says sent, and no email comes.
+6. Sign up, don't open the link, use **Forgot password** instead: after the reset you can sign in.
+7. Sign up with the address of an account you use: the same page, the email "You already have an account", and the old
+   password still works.
+8. Sign up with a Gmail address and don't open the link, then **Continue with Google** with it: signed in, no error.
+9. A link emailed before the deploy leads to "This link didn't work", and the new link it sends works.
+10. The day after, the `cleanup:daily` log has `unverifiedAccountsDeleted` and `unverifiedAccountsSkipped`.
 
 ## Key API staging checks (the owner)
 

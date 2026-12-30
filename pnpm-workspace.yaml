@@ -8,7 +8,7 @@ allowBuilds:
 # (nitropack > @vercel/nft > @mapbox/node-pre-gyp > tar) and never ships in the Worker.
 # Remove this once @mapbox/node-pre-gyp depends on tar 8 itself.
 overrides:
-  tar: 8.1.6
-  # node-forge < 1.5.0 has high-severity advisories. Only the local dev server uses it (nitropack > listhen).
-  # Remove this once listhen depends on 1.5.0 or newer itself.
-  node-forge: 1.5.0
+  tar: 8.2.3
+  # node-forge has had high-severity advisories. Only the local dev server uses it (nitropack > listhen).
+  # Remove this once listhen depends on 1.6.0 or newer itself.
+  node-forge: 1.6.0

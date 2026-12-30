@@ -435,6 +435,7 @@ Every error is JSON with `code`, `status`, `message` and `data.requestId`. A 429
 | `COURSE_NOT_DRAFT` | 409 | The course left draft while your file was sent | List again and send with the new `version` |
 | `COURSE_ARCHIVED` | 409 | The author archived this course, so it is read-only | Restore it on its page, then list again |
 | `COURSE_HAS_LEARNERS` | 409 | Learners have used this draft, so it cannot be replaced | Tell the author |
+| `LENGTH_REQUIRED` | 411 | The request has a body but no valid `Content-Length` | Send the file with its length, not as a stream. `curl --data-binary @file` does |
 | `PAYLOAD_TOO_LARGE` | 413 | The course is over {{maxUpload}} | Make it smaller, for example smaller pictures |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | The `content-type` is not allowed | Send `application/zip` or `application/json` |
 | `RATE_LIMITED` | 429 | Too many calls | Wait the seconds in `retry-after` |
