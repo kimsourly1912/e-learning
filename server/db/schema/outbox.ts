@@ -32,7 +32,7 @@ export const outboxMessages = sqliteTable(
   ],
 );
 
-// How many account emails (verify and reset together) were queued to one address on one Cambodia day (decision 0090).
+// How many account emails, of every kind, were queued to one address on one Cambodia day (decision 0090).
 // Holds the address's hash only, no user: it outlives an account deletion until the daily cleanup, so deleting an
 // account doesn't start its address's count again.
 export const accountEmailCounts = sqliteTable(

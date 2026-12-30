@@ -119,7 +119,7 @@ before the new code, so each one must work with the code still live.
 - **Outbox:** a write that must email or delete an R2 file adds `outboxMessageStatement` to its batch, then calls
   `deliverOutboxAfterCommit` (`server/orpc/outbox.ts`). The `outbox:deliver` task retries every 5 minutes.
   Under `nuxt dev`, emails print to the console; elsewhere they go through the `EMAIL` binding. Better Auth's
-  emails (verification, password reset) use the same outbox through `queueAccountEmail` (at most 5 a day to one address), sent after the auth response.
+  emails (verification, password reset, "You already have an account") use the same outbox through `queueAccountEmail` (at most 5 a day to one address), sent after the auth response.
 - **Worker entry:** `server/worker-entry.ts` is Nitro's own entry with the body size check in front ([decision 0090](decisions/0090-one-front-door.md)).
 
 ## Auth

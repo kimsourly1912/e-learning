@@ -8,9 +8,6 @@ import AvatarPicker from "./AvatarPicker.vue";
 
 const session = authClient.useSession();
 const { schema, profile, state, loading, saving, error, conflict, nextChange, load, save, loadLatest } = useProfileForm();
-// Resending the verification link needs Turnstile, which needs its own CSP. It lives on /verify-email (a full page
-// load), so this page keeps the strict CSP and moving here from any page stays client-side.
-const VERIFY_EMAIL_PATH = "/verify-email?returnTo=/settings";
 // An admin account can't be deleted (the server refuses), so it gets no section. The header asks for the summary; the
 // section waits for the answer, so it doesn't flash, and shows if there was none.
 const { me, pending } = useMeSummary();
@@ -37,25 +34,6 @@ onMounted(load);
       <p class="mt-1 font-medium">
         {{ session.data.user.email }}
       </p>
-      <div
-        v-if="!session.data.user.emailVerified"
-        class="mt-4"
-      >
-        <UAlert
-          color="warning"
-          variant="subtle"
-          title="Verify your email to earn points, join the leaderboard and get certificates."
-        />
-        <UButton
-          class="mt-3"
-          size="sm"
-          variant="outline"
-          :to="VERIFY_EMAIL_PATH"
-          external
-          label="Send the link again"
-          data-testid="resend-link"
-        />
-      </div>
       <UButton
         class="mt-4"
         color="neutral"

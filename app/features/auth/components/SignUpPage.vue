@@ -3,16 +3,14 @@ import type { FormSubmitEvent } from "@nuxt/ui";
 import type * as v from "valibot";
 import { PASSWORD_MIN, signUpSchema } from "#shared/auth";
 import { safeReturnPath } from "#shared/utils/return-path";
-import { needsFullPageLoad } from "#shared/utils/player-pages";
 import AuthCard from "./AuthCard.vue";
-import { setSignedIn } from "~/features/auth/composables/useSignedIn";
 import { useTurnstile } from "~/features/auth/composables/useTurnstile";
+import { useVerifyLink } from "~/features/auth/composables/useVerifyLink";
 import { authClient } from "~/features/auth/utils/auth-client";
 import { verifyEmailCallback } from "~/features/auth/utils/guest-pages";
 import { authErrorMessage } from "~/features/auth/utils/messages";
 
 const route = useRoute();
-const toast = useToast();
 // Only a path on this site; anything else returns to the home page.
 const returnTo = computed(() => safeReturnPath(route.query.returnTo));
 
@@ -21,6 +19,9 @@ const busy = ref(false);
 const error = ref<string | null>(null);
 const turnstileElement = ref<HTMLElement | null>(null);
 const turnstile = useTurnstile(turnstileElement);
+const { sendLink, resetLink, sending, sent, sendError } = useVerifyLink({ turnstile, returnTo: () => returnTo.value });
+/** The address of a finished sign-up. The server answers the same for an address that has an account already. */
+const signedUpEmail = ref<string | null>(null);
 
 async function signUpWithEmail(event: FormSubmitEvent<v.InferOutput<typeof signUpSchema>>) {
   if (!turnstile.token.value) {
@@ -43,10 +44,9 @@ async function signUpWithEmail(event: FormSubmitEvent<v.InferOutput<typeof signU
     error.value = authErrorMessage(result.error);
     return;
   }
-  setSignedIn(true);
-  toast.add({ title: "Welcome!", description: "We sent you an email. Verify it to earn points and certificates." });
-  // Learners study right away; back to where they were. A Turnstile or lesson page needs its own CSP, so it loads fully.
-  await navigateTo(returnTo.value, { external: needsFullPageLoad(returnTo.value) });
+  resetLink();
+  state.password = "";
+  signedUpEmail.value = event.data.email;
 }
 
 async function signUpWithGoogle() {
@@ -66,89 +66,141 @@ async function signUpWithGoogle() {
 
 <template>
   <AuthCard>
-    <h1 class="text-auth-title font-semibold">
-      Create your free account
-    </h1>
-    <p class="mt-2 text-muted">
-      Save your progress, earn points and get certificates.
-    </p>
-
-    <UButton
-      class="mt-8"
-      block
-      color="neutral"
-      variant="outline"
-      :loading="busy"
-      @click="signUpWithGoogle"
+    <div
+      v-if="signedUpEmail"
+      data-testid="check-your-email"
     >
-      Continue with Google
-    </UButton>
-
-    <USeparator
-      class="my-6"
-      label="or"
-    />
-
-    <UForm
-      :schema="signUpSchema"
-      :state="state"
-      class="space-y-4"
-      novalidate
-      @submit="signUpWithEmail"
-    >
-      <UFormField
-        label="Email"
-        name="email"
-      >
-        <UInput
-          v-model="state.email"
-          type="email"
-          autocomplete="email"
-          class="w-full"
-        />
-      </UFormField>
-      <UFormField
-        label="Password"
-        name="password"
-        :help="`At least ${PASSWORD_MIN} characters.`"
-      >
-        <UInput
-          v-model="state.password"
-          type="password"
-          autocomplete="new-password"
-          class="w-full"
-        />
-      </UFormField>
-      <div ref="turnstileElement" />
+      <h1 class="text-auth-title font-semibold">
+        Check your email
+      </h1>
+      <p class="mt-2 text-muted">
+        We sent an email to <span class="break-words font-medium text-highlighted">{{ signedUpEmail }}</span>. Open the link in it to finish creating
+        your account. It works for 24 hours.
+      </p>
+      <p class="mt-4 text-sm text-muted">
+        No email after a few minutes? Look in your spam folder, or send a new link.
+      </p>
+      <div
+        ref="turnstileElement"
+        class="mt-4"
+      />
       <UAlert
         v-if="turnstile.failed.value"
+        class="mt-4"
         color="warning"
         variant="subtle"
         title="The check didn't load. Reload the page and try again."
       />
       <UAlert
-        v-if="error"
+        v-if="sendError"
+        class="mt-4"
         color="error"
         variant="subtle"
-        :title="error"
+        :title="sendError"
       />
-      <UButton
-        type="submit"
-        block
-        :loading="busy"
-      >
-        Sign up
-      </UButton>
-    </UForm>
+      <div class="mt-4 flex flex-wrap gap-3">
+        <UButton
+          :loading="sending"
+          :disabled="sent"
+          @click="sendLink(signedUpEmail)"
+        >
+          {{ sent ? "Email sent" : "Send a new link" }}
+        </UButton>
+        <UButton
+          color="neutral"
+          variant="ghost"
+          @click="signedUpEmail = null"
+        >
+          Use another email
+        </UButton>
+      </div>
+    </div>
 
-    <p class="mt-6 text-center text-muted">
-      Already have an account?
-      <NuxtLink
-        :to="{ path: '/sign-in', query: { returnTo } }"
-        class="font-medium text-highlighted hover:underline"
+    <template v-else>
+      <h1 class="text-auth-title font-semibold">
+        Create your free account
+      </h1>
+      <p class="mt-2 text-muted">
+        Save your progress, earn points and get certificates.
+      </p>
+
+      <UButton
+        class="mt-8"
+        block
+        color="neutral"
+        variant="outline"
+        :loading="busy"
+        @click="signUpWithGoogle"
       >
-        Sign in
-      </NuxtLink>
-    </p>
+        Continue with Google
+      </UButton>
+
+      <USeparator
+        class="my-6"
+        label="or"
+      />
+
+      <UForm
+        :schema="signUpSchema"
+        :state="state"
+        class="space-y-4"
+        novalidate
+        @submit="signUpWithEmail"
+      >
+        <UFormField
+          label="Email"
+          name="email"
+        >
+          <UInput
+            v-model="state.email"
+            type="email"
+            autocomplete="email"
+            class="w-full"
+          />
+        </UFormField>
+        <UFormField
+          label="Password"
+          name="password"
+          :help="`At least ${PASSWORD_MIN} characters.`"
+        >
+          <UInput
+            v-model="state.password"
+            type="password"
+            autocomplete="new-password"
+            class="w-full"
+          />
+        </UFormField>
+        <div ref="turnstileElement" />
+        <UAlert
+          v-if="turnstile.failed.value"
+          color="warning"
+          variant="subtle"
+          title="The check didn't load. Reload the page and try again."
+        />
+        <UAlert
+          v-if="error"
+          color="error"
+          variant="subtle"
+          :title="error"
+        />
+        <UButton
+          type="submit"
+          block
+          :loading="busy"
+        >
+          Sign up
+        </UButton>
+      </UForm>
+
+      <p class="mt-6 text-center text-muted">
+        Already have an account?
+        <NuxtLink
+          :to="{ path: '/sign-in', query: { returnTo } }"
+          class="font-medium text-highlighted hover:underline"
+        >
+          Sign in
+        </NuxtLink>
+      </p>
+    </template>
   </AuthCard>
 </template>

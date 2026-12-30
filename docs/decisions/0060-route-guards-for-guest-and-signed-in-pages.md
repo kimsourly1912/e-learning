@@ -2,6 +2,8 @@
 
 Accepted on 2026-12-21 (asked by the owner). Builds on [0043](0043-signed-in-hint-before-paint.md).
 
+**Changed by [0091](0091-verify-before-sign-in.md):** `/verify-email` is open to visitors, who ask for a new link there.
+
 ## Decision
 
 Two named route middlewares, set on each page with `definePageMeta`. They run in the browser only.

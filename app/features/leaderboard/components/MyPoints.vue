@@ -9,23 +9,6 @@ defineProps<{ points: MyPoints }>();
 
 <template>
   <div data-testid="my-points">
-    <UAlert
-      v-if="!points.emailVerified"
-      color="warning"
-      variant="subtle"
-      title="Verify your email. What you finished before is paid when you verify."
-      data-testid="points-unverified"
-    >
-      <template #actions>
-        <UButton
-          to="/settings"
-          size="xs"
-          color="warning"
-          variant="outline"
-          label="Verify in settings"
-        />
-      </template>
-    </UAlert>
     <dl class="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
       <div class="border border-default bg-default p-4">
         <dt class="text-2xs font-medium uppercase tracking-label text-muted">

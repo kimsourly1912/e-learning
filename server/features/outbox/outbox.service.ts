@@ -7,6 +7,7 @@ import { logError, logInfo, safeErrorMessage } from "#server/utils/log";
 import { cambodiaLocalDate } from "#server/utils/time";
 import {
   claimMessageStatement,
+  countAccountEmails,
   countAccountEmailStatement,
   deleteAccountEmailCountsBeforeStatement,
   deleteEmailsToStatement,
@@ -56,7 +57,7 @@ export interface QueueAccountEmailOptions {
 }
 
 /**
- * Queues a verification or reset email, at most ACCOUNT_EMAILS_PER_DAY a day to one address. The count and the message
+ * Queues an account email (verification, reset, "you already have an account"), at most ACCOUNT_EMAILS_PER_DAY a day to one address. The count and the message
  * are one batch, so two requests at once can't pass the limit. Over it, nothing is queued and this returns null: the
  * caller answers as if it was sent, so nobody learns which addresses have an account.
  */
@@ -73,6 +74,13 @@ export async function queueAccountEmail(options: QueueAccountEmailOptions): Prom
     return null;
   }
   return id;
+}
+
+/** Whether queueAccountEmail would still queue an email to this address today. A sign-up asks before it replaces an account. */
+export async function hasAccountEmailsLeft(options: { db: Db; email: string; now: number }) {
+  const { db, email, now } = options;
+  const queued = await countAccountEmails({ db, addressHash: await emailHash(email), day: cambodiaLocalDate(now) });
+  return queued < ACCOUNT_EMAILS_PER_DAY;
 }
 
 interface SendOptions {

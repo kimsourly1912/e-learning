@@ -17,7 +17,7 @@ export interface GuestPageVisit {
   path: string;
   query: LocationQuery;
   /** Who is signed in, as the server answered; null for a visitor. */
-  user: { emailVerified: boolean } | null;
+  user: object | null;
 }
 
 /** The path to send this visit to, or null to open the page. */
@@ -26,14 +26,9 @@ export function guestPageRedirect(options: GuestPageVisit): string | null {
   const path = options.path.toLowerCase().replace(/\/+$/, "");
   const home = safeReturnPath(query.returnTo);
 
-  if (path === "/verify-email") {
-    // The email link's answer, good or bad. It can open in a browser that isn't signed in.
-    if (query.verified || query.error) return null;
-    if (!user) return `/sign-in?returnTo=${encodeURIComponent(`/verify-email?returnTo=${encodeURIComponent(home)}`)}`;
-    return user.emailVerified ? home : null;
-  }
-
   if (!user) return null;
+  // The email link's answer, good or bad: a good one has just signed them in.
+  if (path === "/verify-email" && (query.verified || query.error)) return null;
   if (path === "/sign-in" && query.reauth) return null;
   // The emailed reset link works whoever is signed in here.
   if (path === "/reset-password" && (query.reauth || query.token || query.error)) return null;

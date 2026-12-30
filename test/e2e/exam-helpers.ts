@@ -50,6 +50,16 @@ export async function signIn(options: SignInOptions) {
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
 }
 
+/** Fills in the open sign-up page and submits it, up to "Check your email". Needs internet, as signIn does. */
+export async function signUpOnPage(options: SignInOptions) {
+  const { page, email, password } = options;
+  await expect(page.locator("input[name='cf-turnstile-response']")).toHaveValue(/.+/, { timeout: 20_000 });
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Sign up", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+}
+
 interface PublishExamCourseOptions {
   page: Page;
   goto: (url: string, options: { waitUntil: "hydration" }) => Promise<unknown>;

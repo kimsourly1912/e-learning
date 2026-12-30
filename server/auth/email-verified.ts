@@ -13,7 +13,7 @@ export interface PayOnEmailVerifiedOptions {
 }
 
 /**
- * Runs after Better Auth marks an email verified (emailVerification.afterEmailVerification): pays what the learner
+ * Runs after an email is verified, by the link or a finished password reset (decision 0091): pays what the learner
  * earned before verifying, at each award's own value and with no streak day (decision 0006), and issues every
  * certificate that waited for the email. Both are safe to run twice. Each part logs its own failure and never fails
  * the verification: a waiting certificate is still issued by the learner's next exam page read.

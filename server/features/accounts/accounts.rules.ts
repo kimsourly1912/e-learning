@@ -14,3 +14,14 @@ export function isRecentSignIn(options: IsRecentSignInOptions) {
   if (signedInAt === undefined || !Number.isFinite(signedInAt)) return false;
   return signedInAt <= now && now - signedInAt < RECENT_SIGN_IN_MS;
 }
+
+/** An account nobody verified is deleted by the first daily cleanup after this long (owner's decision, 0091). */
+export const UNVERIFIED_KEEP_MS = 24 * 60 * 60 * 1000;
+export const UNVERIFIED_ACCOUNTS_PER_PAGE = 100;
+/** A whole number of pages. Each deletion is one D1 batch, so a run stays far below D1's queries per invocation. */
+export const UNVERIFIED_ACCOUNTS_PER_RUN = 500;
+
+/** Unverified accounts made at or before this time are old enough to delete. */
+export function unverifiedCutoff(now: number) {
+  return now - UNVERIFIED_KEEP_MS;
+}

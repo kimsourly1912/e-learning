@@ -11,6 +11,7 @@ import { session, user, verification } from "#server/db/schema/auth";
 import { accountEmailCounts, outboxMessages } from "#server/db/schema/outbox";
 import { queueAccountEmail } from "#server/features/outbox";
 import type { EmailPayload } from "#server/features/outbox";
+import { signUpVerified } from "#server/testing/auth";
 import { createTestDb } from "#server/testing/db";
 import { insertTestAuthor } from "#server/testing/users";
 import { emailHash } from "#server/utils/email-hash";
@@ -53,13 +54,10 @@ interface SignUpOptions {
   body?: Record<string, unknown>;
 }
 
+/** A new learner who opened the emailed link: their session. */
 async function signUp(options: SignUpOptions = {}) {
   const { email = "learner@example.com", body = {} } = options;
-  const { headers } = await auth.api.signUpEmail({
-    body: { email, password: PASSWORD, name: "Learner", ...body },
-    returnHeaders: true,
-  });
-  return cookieHeaders(headers);
+  return (await signUpVerified({ auth, email, password: PASSWORD, body })).headers;
 }
 
 interface AuthRequestOptions {
@@ -120,7 +118,7 @@ describe("sign-up", () => {
   it("makes the user, their profile and a verification email; the user is not an author", async () => {
     const headers = await signUp();
     const actor = await actorFromHeaders({ auth, headers, now: Date.now() });
-    expect(actor).toMatchObject({ kind: "user", emailVerified: false, isAdmin: false, isAuthor: false });
+    expect(actor).toMatchObject({ kind: "user", emailVerified: true, isAdmin: false, isAuthor: false });
 
     const profile = await db.select().from(profiles).get();
     expect(profile?.nickname).toMatch(/^Learner\d{4}$/);
@@ -128,6 +126,8 @@ describe("sign-up", () => {
     expect(emails).toHaveLength(1);
     expect(emails[0]).toMatchObject({ to: "learner@example.com", subject: "Verify your email" });
     expect(emails[0]?.text).toContain(`${BASE_URL}/api/auth/verify-email?token=`);
+    expect(emails[0]?.text).toContain("The link works for 24 hours.");
+    expect(emails[0]?.text).toContain("If you didn't sign up, don't press the link. We'll delete the sign-up.");
   });
 
   it("is_admin and author_status can't be set by sign-up", async () => {
@@ -150,10 +150,10 @@ describe("sign-up", () => {
     expect(await actorFromHeaders({ auth, headers, now: Date.now() })).toMatchObject({ isAdmin: true, isAuthor: false, canApplyAsAuthor: false });
   });
 
-  it("verifying the email pays the lesson finished before it, once, with no streak day", async () => {
-    const headers = await signUp();
-    const actor = await actorFromHeaders({ auth, headers, now: Date.now() });
-    if (actor.kind !== "user") throw new Error("expected a user");
+  it("verifying the email pays a lesson finished before it, once, with no streak day", async () => {
+    // Nobody can learn before verifying any more (decision 0091): this is an account from before that.
+    const { user: { id: userId } } = await auth.api.signUpEmail({ body: { email: "learner@example.com", password: PASSWORD, name: "Learner" } });
+    const actor = { kind: "user" as const, userId, emailVerified: false, isAdmin: false, isAuthor: false };
     await insertTestAuthor({ db });
     const course = await buildLearnerCourse({ db, key: "verify-replay" });
     await openLesson({ files: createMemoryFileStore().store, db, actor, courseId: course.courseId, lessonId: course.documentId, now: Date.now() });
@@ -162,8 +162,9 @@ describe("sign-up", () => {
 
     const link = new URL(/https?:\/\/\S+/.exec(emails[0]?.text ?? "")![0]);
     const verify = () => auth.handler(new Request(`${BASE_URL}${link.pathname}${link.search}`, { headers: { origin: BASE_URL } }));
-    expect((await verify()).status).toBeLessThan(400);
-    expect(await actorFromHeaders({ auth, headers, now: Date.now() })).toMatchObject({ emailVerified: true });
+    const answer = await verify();
+    expect(answer.status).toBeLessThan(400);
+    expect(await actorFromHeaders({ auth, headers: cookieHeaders(answer.headers), now: Date.now() })).toMatchObject({ userId, emailVerified: true });
     // A second click on the link (the token is single-use or already spent) pays nothing more.
     await verify();
 
@@ -207,10 +208,8 @@ describe("session limits", () => {
   });
 
   it("session cookies are HttpOnly", async () => {
-    const { headers } = await auth.api.signUpEmail({
-      body: { email: "c@example.com", password: PASSWORD, name: "C" },
-      returnHeaders: true,
-    });
+    await signUp({ email: "c@example.com" });
+    const { headers } = await auth.api.signInEmail({ body: { email: "c@example.com", password: PASSWORD }, returnHeaders: true });
     const tokenCookie = headers.getSetCookie().find((cookie) => cookie.includes("session_token"));
     expect(tokenCookie).toMatch(/HttpOnly/i);
   });

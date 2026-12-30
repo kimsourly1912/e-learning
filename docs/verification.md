@@ -143,6 +143,20 @@ not production.
 3. Signed in as a second author, allow a code: the draft is that author's, the course list on `/approve` holds only
    their own courses, and you don't see the draft in yours.
 
+## 0091 staging checks (the owner)
+
+1. Watch a video signed out, sign up with a new address from its page: "Check your email", still signed out. Try to sign in:
+   the message says to verify, with **Send a new link**. Open the emailed link in a new tab: signed in, **Continue** goes back
+   to the lesson and the video is done.
+2. Open `/verify-email` signed out and ask for a link for an address with no account: it says sent, and no email comes.
+3. Sign up twice with one address and two passwords, then open the first email's link (it fails) and the second's (it
+   works). Only the second password signs in.
+4. Sign up without opening the link, then reset the password: you can sign in.
+5. Sign up with the address of an account you use: the same page, the email "You already have an account", and the old
+   password still works.
+6. Sign up with a Gmail address and don't open the link, then **Continue with Google** with it: signed in, no error.
+7. The day after, the `cleanup:daily` log has `unverifiedAccountsDeleted` and `unverifiedAccountsSkipped`.
+
 ## Key API staging checks (the owner)
 
 For decision [0073](decisions/0073-keys-list-courses-and-name-the-update.md). Make a key with Replace drafts on staging and put it

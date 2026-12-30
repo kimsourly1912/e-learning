@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { courseHref } from "#shared/utils/lesson-pages";
 import { expect, test } from "./fixtures";
-import { rpcAs, seedLearner, verifyEmailLocally } from "./author-helpers";
+import { rpcAs, seedLearner } from "./author-helpers";
 import { HOST, publishExamCourse, signIn } from "./exam-helpers";
 
 // The signed-in summary (redesign group 2, part A) on the built Worker: a visitor gets a "signed out" answer, a learner
@@ -24,7 +24,6 @@ test("me.summary: a visitor is signed out; a learner sees their progress, streak
   const email = `me-learner-${suffix}@example.com`;
   const password = "learner password long enough";
   await seedLearner({ email, password });
-  verifyEmailLocally(email);
   const context = await browser.newContext();
   const learner = await context.newPage();
   await learner.goto(`${HOST}/sign-in?returnTo=/my-learning`);

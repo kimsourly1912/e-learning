@@ -10,8 +10,6 @@ import ReportCourseDialog from "~/features/reports/components/ReportCourseDialog
 
 const rpc = vi.hoisted(() => ({ courseReport: { create: vi.fn() } }));
 vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));
-const session = vi.hoisted(() => ({ fetchSessionUser: vi.fn() }));
-vi.mock("~/features/auth", () => session);
 
 enableAutoUnmount(afterEach);
 
@@ -21,7 +19,6 @@ const inBody = (testId: string) => document.body.querySelector<HTMLElement>(`[da
 beforeEach(() => {
   vi.resetAllMocks();
   document.body.innerHTML = "";
-  session.fetchSessionUser.mockResolvedValue({ emailVerified: true });
 });
 
 describe("ReportCourse", () => {
@@ -31,24 +28,11 @@ describe("ReportCourse", () => {
     return wrapper;
   }
 
-  it("offers the button to a verified learner", async () => {
+  it("offers the button", async () => {
     const wrapper = await mount();
     expect(wrapper.find("[data-testid=report-course-open]").exists()).toBe(true);
   });
 
-  it("shows the verify-email line instead to an unverified one", async () => {
-    session.fetchSessionUser.mockResolvedValue({ emailVerified: false });
-    const wrapper = await mount();
-    expect(wrapper.find("[data-testid=report-course-open]").exists()).toBe(false);
-    expect(wrapper.get("[data-testid=report-course-unverified]").text()).toContain("Verify your email");
-    expect(wrapper.get("a").attributes("href")).toContain("/verify-email?returnTo=");
-  });
-
-  it("shows nothing to a visitor", async () => {
-    session.fetchSessionUser.mockResolvedValue(null);
-    const wrapper = await mount();
-    expect(wrapper.find("[data-testid=report-course]").exists()).toBe(false);
-  });
 });
 
 describe("ReportCourseDialog", () => {

@@ -6,7 +6,7 @@ import { apiKeyActor, bearerApiKey } from "#server/auth/api-key-actor";
 import { API_KEY_CONFIG_ID, API_KEY_DISABLED_PATHS } from "#server/auth/api-key-config";
 import type { Auth } from "#server/auth/auth";
 import { apikey, user } from "#server/db/schema/auth";
-import { createTestAuth, TEST_AUTH_BASE_URL } from "#server/testing/auth";
+import { createTestAuth, signUpVerified, TEST_AUTH_BASE_URL } from "#server/testing/auth";
 import { createTestDb } from "#server/testing/db";
 import type { Db } from "#server/utils/db";
 import { API_KEY_CALLS_PER_HOUR } from "#shared/api-keys";
@@ -34,10 +34,9 @@ afterEach(() => {
 
 /** Signs up, makes the account the author, and returns its cookie header. */
 async function signUpAuthor(email = "author@example.com") {
-  const { headers, response } = await auth.api.signUpEmail({ body: { email, password: PASSWORD, name: "Author" }, returnHeaders: true });
-  await db.update(user).set({ authorStatus: "active" }).where(eq(user.id, response.user.id));
-  const cookie = headers.getSetCookie().map((value) => value.split(";")[0]).join("; ");
-  return { userId: response.user.id, cookie };
+  const { userId, headers } = await signUpVerified({ auth, email, password: PASSWORD });
+  await db.update(user).set({ authorStatus: "active" }).where(eq(user.id, userId));
+  return { userId, cookie: headers.get("cookie") ?? "" };
 }
 
 async function makeKey(options: { userId: string; actions?: string[]; days?: number }) {

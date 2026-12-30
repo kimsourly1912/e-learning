@@ -8,8 +8,7 @@ const SUSPENDED = "This account is suspended.";
 const MESSAGES: Record<string, string> = {
   [ACCOUNT_SUSPENDED]: SUSPENDED,
   INVALID_EMAIL_OR_PASSWORD: "That email and password don't match.",
-  USER_ALREADY_EXISTS: "An account with this email already exists. Sign in instead.",
-  USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: "An account with this email already exists. Sign in instead.",
+  EMAIL_NOT_VERIFIED: "Your email isn't verified yet. Open the link we sent you, or send a new one.",
   PASSWORD_TOO_SHORT: "Use at least 8 characters.",
   PASSWORD_TOO_LONG: "Use at most 128 characters.",
   INVALID_TOKEN: "This link is no longer valid. Ask for a new one.",
@@ -27,11 +26,11 @@ export function authErrorMessage(error: { code?: string; status?: number } | nul
 
 // Better Auth sends a failed Google sign-in back to the sign-in page with ?error=<code>.
 const GOOGLE_MESSAGES: Record<string, string> = {
-  // Google's email matches an email/password account that isn't verified yet. Better Auth won't link them,
-  // so nobody can sign up with someone else's email and later take over their Google sign-in.
+  // An unverified account is replaced, not linked (decision 0091), so this is left for the few that can't be.
   account_not_linked:
-    "This email already has an account that signs in with a password and isn't verified yet. Sign in with your "
-    + "password (or reset it), verify your email in Settings, then Google sign-in will work.",
+    "This email already has an account that Google can't open yet. Reset its password, then Google sign-in will work.",
+  // Google itself hasn't verified the address. Better Auth sent our own link.
+  email_not_verified: "Your email isn't verified yet. Open the link we sent you, then sign in.",
   access_denied: "Google sign-in was cancelled.",
   [ACCOUNT_SUSPENDED]: SUSPENDED,
 };

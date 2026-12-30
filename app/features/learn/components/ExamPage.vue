@@ -218,15 +218,6 @@ const needsName = computed(() => view.value?.status === "ready" && (view.value.c
               </div>
             </div>
             <UAlert
-              v-else-if="view.certificatePending === 'verify_email'"
-              color="warning"
-              variant="subtle"
-              icon="i-lucide-mail"
-              title="You passed. Verify your email to get the certificate."
-              description="Open the link we sent you (or send a new one from Settings), then come back to this page."
-              data-testid="exam-pending"
-            />
-            <UAlert
               v-else-if="view.certificatePending === 'finish_lessons'"
               color="warning"
               variant="subtle"
