@@ -2,7 +2,7 @@
 
 Copied from the Claude Doc on Dec 11, 2026. This file is now the copy agents read.
 
-The v1 database has 21 app tables on top of Better Auth's 4, all in one D1 database. Course content is owned by the author and is never hard-deleted once learners have used it. Everything a learner owns hangs off their user row and is deleted with it.
+The database has 29 app tables on top of Better Auth's 5, all in one D1 database. Course content is owned by the author and is never hard-deleted once learners have used it. Everything a learner owns hangs off their user row and is deleted with it.
 
 ## At a glance
 
@@ -54,7 +54,8 @@ erDiagram
 
   user {
     text id PK
-    int is_author "added field"
+    text author_status "added field"
+    int is_admin "added field"
   }
   profiles {
     text user_id PK,FK
@@ -236,7 +237,7 @@ day after its token (or a code that never got one) expired.
 
 ## Course content
 
-Only a course's owner writes it (the admin writes `categories`), through the courses feature (M4, migration `0003_course_content`). Slugs are lowercase letters, numbers and single hyphens (`CHECK` on both tables). Titles and category names are 1 to 120 (names 1 to 60) characters after trimming, by `CHECK`. Every `version` is `CHECK (version >= 1)`. A course is never hard-deleted once a learner has touched it: `restrict` keys from progress, tries and certificates stop the delete, so you unpublish instead.
+Only a course's owner writes it (the admin writes `categories`), through the courses feature (M4, migration `0003_course_content`). Slugs are lowercase letters, numbers and single hyphens (`CHECK` on both tables). Titles and category names are 1 to 120 (names 1 to 60) characters after trimming, by `CHECK`. Every `version` is `CHECK (version >= 1)`. A course is never hard-deleted once a learner has touched it: `restrict` keys from progress, tries and certificates stop the delete, so its author unpublishes or archives it instead.
 
 ### `categories`
 
@@ -367,7 +368,7 @@ Stored shapes (built by `questions.rules.ts`, [decision 0021](decisions/0021-que
 | `matching` | `{ left: [{ id: "l1", text }], right: [{ id: "r1", text }] }`, right column stored shuffled | `{ pairs: [["l1", "r3"]] }` |
 | `ordering` | `{ items: [{ id: "i1", text }] }`, stored shuffled | `{ order: ["i3", "i1"] }` |
 
-Why two answer columns: the learner repository selects `content_json` only, so a missing mapper step can't leak answers. `test/unit/answer-keys.test.ts` fails if any repository other than `questions.repository.ts` (author only) names `answer_key_json` or selects whole question rows.
+Why two answer columns: the learner repository selects `content_json` only, so a missing mapper step can't leak answers. `test/unit/answer-keys.test.ts` fails if a repository outside its short allow list (author only, or grading on the server) names `answer_key_json` or selects whole question rows.
 
 ### Private course updates: `course_updates`, `update_sections`, `update_lessons`, `update_questions`
 
@@ -667,7 +668,7 @@ The same batch then pays the `streak_day` award with `item_key = :today`, which 
 - **My rank:** 1 + the count of visible rows that week with more points, or the same points reached earlier. A range read on the same index.
 - **All-time:** the same two queries on `learner_stats`.
 - **Last week's top 3:** the weekly query with last week's key and limit 3. No snapshot table, so hiding or deleting takes effect there at once too (agreed).
-- **Monday job** (Sunday 17:00 UTC): gives `weekly_top_10` to last week's visible top 10, through `runJob`. A second run changes nothing because of the badge key.
+- **Monday job** (from Monday 00:05 Cambodia, Sunday 17:05 UTC): gives `weekly_top_10` to last week's visible top 10, through `runJob`. A second run changes nothing because of the badge key.
 
 Points are paid only to learners with a verified email (agreed). That check is in the service; the database can't see Better Auth's flag at insert time.
 
@@ -788,26 +789,26 @@ Two rules cover almost every relation: a deleted user takes all their rows with 
 | Parent → child | On delete | Why | API | UI |
 | --- | --- | --- | --- | --- |
 | `user` → every learner table (profiles, progress, attempts, tries, certificates, points, stats, badges, replays, reports about them) | cascade | Agreed account deletion | `account.delete` returns `{ deleted: true }` (M13). Later verify links return 404. | Warning first, with a reminder to download certificate PDFs. Verify page: "Certificate not found". |
-| `user` → `nickname_reports.reporter_user_id` | set null | The report is still useful to you | n/a | Report shows "reporter deleted" |
+| `user` → `nickname_reports.reporter_user_id` | set null | The report is still useful to the admin | n/a | n/a: the queue never shows the reporter |
 | `user` → `course_reports.reporter_user_id` (M28) | set null | As above | n/a | n/a: nobody sees the reporter |
 | `courses` → `course_reports` (M28) | cascade | A report is about the course; it goes with it | n/a | n/a |
 | `user` → `author_applications`, `author_profiles` (M27) | cascade | Personal data | n/a | n/a |
 | `user` → `device_grants.approved_by` (M26) | cascade | A deleted account leaves no working token | The upload answers 401 `UPLOAD_TOKEN_INVALID` | n/a |
 | `courses` → `device_grants.target_course_id` (M26) | cascade | Set null would turn an allowed update into a new draft | The upload answers 401 `UPLOAD_TOKEN_INVALID` | n/a |
-| `user` → `courses.owner_id` (M27) | restrict | A live course always has an owner | 403 `AUTHOR_HAS_COURSES` while one has left draft, archived or not; drafts are deleted in the same batch | "Unpublished courses count too: learners may still be finishing them" |
+| `user` → `courses.owner_id` (M27) | restrict | A live course always has an owner | 403 `AUTHOR_HAS_COURSES` while one has left draft, archived or not; drafts are deleted in the same batch | "You own a course that learners may be taking, so this account can't be deleted…" |
 | `user` → `session`, `account` | cascade (Better Auth) | Ends every sign-in at once | n/a | Signed out |
 | `categories` → `courses` | restrict | A course always has a category once published | 409 `CATEGORY_IN_USE` | "Move its courses to another category first" |
 | `courses` → `sections` → `lessons` → `questions` | cascade | Lets you delete a course in one step | `course.delete` for a draft, or an archived course with no learner data | Type the title to confirm |
 | `courses` → `course_updates` → `update_sections` → `update_lessons` → `update_questions` (M23) | cascade | An update is private and disposable; publish and discard delete it | `courseUpdate.discard` returns the live course | Discard asks to confirm first |
 | `categories` → `course_updates` | restrict | An update always has a category | 409 `CATEGORY_IN_USE` | As for courses |
 | `courses` → `course_progress`, `exam_tries`, `certificates` | restrict | Learner history and certificates must survive | 409 `COURSE_HAS_LEARNERS` | "Learners have used this course. You can keep it archived." |
-| `lessons` → `lesson_progress`, `quiz_attempts` | restrict | Forces a soft remove once learners exist | The service sets `removed_at` instead and returns 200 | "Lesson removed. Learners keep the points they earned." |
+| `lessons` → `lesson_progress`, `quiz_attempts` | restrict | Forces a soft remove once learners exist | The service sets `removed_at` instead and returns 200 | Asks to confirm first ("Remove this lesson?") |
 | `lessons` → `course_progress.last_lesson_id` | set null | Only a pointer | n/a | "Continue" opens the first lesson not done, else the first |
 | `sections` → `exam_try_questions.section_id` | restrict | Old tries keep their section scores | Soft remove, as for lessons | Removing a section also removes its lessons, in one batch |
 | `questions` → `exam_try_questions` | restrict | Old tries keep their questions | Soft remove | Removed questions leave the pool; open tries keep their copy |
 | `exam_tries` → `exam_try_questions`, `certificates` | cascade | Only reached through a user delete | n/a | n/a |
 | `course_progress` → `lesson_progress` | cascade | Only reached through a user delete | n/a | n/a |
-| `point_events.item_key` → lesson or course | no foreign key | Earned points stay after a remove (agreed) | n/a | Points history shows "removed lesson" |
+| `point_events.item_key` → lesson or course | no foreign key | Earned points stay after a remove (agreed) | n/a | n/a: no screen lists single awards |
 
 ### States that only move one way
 
@@ -839,7 +840,7 @@ You agreed to these on Dec 11, 2026 (the two M7 items in the M7 build). These ch
 
 - **Certificate name lock (M11):** after the learner's first certificate only the admin's typo fix (M28) changes the name; the fix also updates the profile name while it still holds the old one, and leaves other certificates as issued. A trigger on `profiles` enforces it.
 - **Leaderboards, reports and the lesson cap (M12, owner's decisions):** at most 20 lessons of any kind a Cambodia day per learner (`lesson_done` and quiz lessons' `quiz_first_pass`, M12 review), checked inside the ledger insert; lessons past it count as done and are never paid ([decision 0033](decisions/0033-daily-lesson-points-cap.md)). The verify replay pays at each award's value with no streak, and any late certificate pays no streak day ([decision 0034](decisions/0034-verify-replay-and-late-certificates-pay-no-streak-day.md)). A nickname reset lets the learner change it at once; one decision closes all open reports of that nickname; visitors see both boards (top 50); reporting needs a verified email, 5 a minute (`RATE_LIMIT_REPORT`). The Monday job runs on the 5-minute cron from Sunday 17:05 UTC (Monday 00:05 Cambodia), once per week by its run key, so a failed run is retried.
-- **Account deletion, cleanup and stats (M13, owner's decisions):** see [decision 0036](decisions/0036-account-deletion-cleanup-and-stats.md): deletion needs a sign-in within 24 hours and refuses the author; no table keeps the user's id (audit rows included); cleanup keeps sent outbox rows 7 days, dead ones 30, unsaved uploads 7; stats count per course and in total, all time.
+- **Account deletion, cleanup and stats (M13, owner's decisions):** see [decision 0036](decisions/0036-account-deletion-cleanup-and-stats.md): deletion needs a sign-in within 24 hours and refuses an admin and, since M27, an author who owns a course that has left draft; no table keeps the user's id (audit rows included); cleanup keeps sent outbox rows 7 days, dead ones 30, unsaved uploads 7; stats count per course and in total, all time.
 - **Exam answer saves (M11):** `exam.saveAnswer` has its own limit of 60 a minute per learner (`RATE_LIMIT_EXAM`), see [decision 0030](decisions/0030-exam-answer-saves-have-a-per-learner-limit.md).
 
 ## Defaults I picked
@@ -858,7 +859,7 @@ Small choices the spec doesn't decide. Each is easy to change before the first m
 | Exam rules | 70%, 60 s per question, 3 tries, 24 h, 30 s grace live in code; only questions per try is per course | They are product-wide rules, and each try copies the ones it used |
 | Paid access | `access_type` allows `paid` in the check, the service refuses it | Avoids a table rebuild later; SQLite can't change a check in place |
 | Avatars | Preset ids listed in code, no table | No uploads in v1 (agreed) |
-| Document lessons | Editor JSON, rendered and sanitized on the server | Safer than storing HTML |
+| Document lessons | Markdown checked by an allowlist, sent to learners as a render tree ([decision 0046](decisions/0046-markdown-document-lessons.md)) | Safer than storing HTML |
 | Profile row | Made at sign-up, re-made on read if missing | Better Auth's hook runs outside our batch |
 
 ## Check during the first build step
