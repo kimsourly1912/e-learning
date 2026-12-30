@@ -3,7 +3,7 @@ import LessonEditorPage from "~/features/authoring/components/LessonEditorPage.v
 
 // One lesson in the author area: its text or questions, its settings and its files. See LessonEditorPage.vue.
 
-definePageMeta({ layout: "lesson-editor", middleware: "signed-in" });
+definePageMeta({ layout: "lesson-editor", middleware: "author" });
 useSeoMeta({ title: "Edit lesson · E-learning", robots: "noindex" });
 </script>
 

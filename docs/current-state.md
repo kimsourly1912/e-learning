@@ -5,8 +5,8 @@ Updated 2026-12-30. [Archive](history.md).
 ## Built
 
 - **Stack (M1):** D1 `DB`, R2 `BLOB`. Production `learn.angder.app`, staging `staging.learn.angder.app`.
-- **Dev seed:** `pnpm dev:seed` (`server/dev/`, README), with an admin whose password works on the dev server only (0087).
-- **App folders (0071):** every route file in `app/pages/` is thin; `pnpm lint` checks it.
+- **Dev seed:** `pnpm dev:seed` (`server/dev/`, README), with an admin for the dev server only (0087).
+- **App folders (0071):** route files in `app/pages/` are thin (`pnpm lint`).
 - **API (M2):** oRPC contract in `shared/contracts/` (one policy per procedure), router `server/orpc/router.ts` at
   `/rpc`. Policy runs before input validation; no policy = 403, unknown = 500. Policies `anyone`, `signedIn`,
   `verifiedLearner`, `author`, `admin` (`server/auth/policies.ts`). Only public reads are GET (decision 0023). Body sizes
@@ -49,12 +49,12 @@ Updated 2026-12-30. [Archive](history.md).
   setup list and restore runbook. Nonce CSP on ad pages while `NUXT_PUBLIC_ADSENSE_CLIENT` is set, `noindex` unless
   `NUXT_SEARCH_INDEXING=true`, `/ads.txt`, backup Worker (`server/backup/`), `deploy-production.yml`. `/privacy`,
   `/terms`, one `AdUnit` per page. e2e never resolves Google's ad hosts.
-- **Route guards:** 0060. **Header:** 0043, 0045, 0084. **Admin layout:** 0088.
+- **Guards:** 0060, 0094. **Header:** 0043, 0045, 0084. **Admin:** 0088, 0093, author cards and review queue.
 - **Many authors (M27, PR #59):** [0067](decisions/0067-many-authors-and-platform-admin.md). One owner per course, an
   admin (`pnpm admin:grant`), `{server,app}/features/authors/`, `app/features/admin/`. Pages `/become-an-author`,
   `/author/profile`, `/admin/authors`. Spec: `many-authors.spec`.
-- **M28 (#85, #86):** suspend, revoke, take down (0068); course reports, a read-only audit log, author names nobody can
-  copy ([0078](decisions/0078-reports-audit-log-and-author-names.md)). `/admin`, `/admin/{users,courses,reports,
+- **M28 (#85, #86):** suspend, revoke, take down (0068); course reports, audit feed (10 per page), unique author names
+  ([0078](decisions/0078-reports-audit-log-and-author-names.md)). `/admin`, `/admin/{users,courses,reports,
   certificates,audit}`. Applications open on staging only. Spec: `admin-actions.spec`.
 - **Redesign:** dark mode (0042), `me.summary` (0041).
 - **Author editor:** URL tabs, leave warnings (0049), publish review, reorder (0048). `author.spec`, `publish.spec`.
@@ -114,12 +114,12 @@ Updated 2026-12-30. [Archive](history.md).
 ## Known gaps and notes
 
 - No catalog paging.
-Rules and traps:
+
+Rules and traps (a feature's own are in its `AGENTS.md`):
 
 - drizzle-orm 0.45's D1 batch crashes on raw SQL with bound parameters (0012): use query builders.
 - Keep `absoluteSessionLimit` and `readSession` if Better Auth is upgraded (it has no absolute limit).
 - A page keeps the CSP it loaded with: moves onto Turnstile or lesson pages are full page loads (`needsFullLoad`). Nuxt HTML streaming breaks CSP hashes (0011).
-- Any new file that reads answer keys goes in `test/unit/answer-keys.test.ts` with its reason.
 - `outbox.senders.ts` is imported directly by Worker entry points, not through the outbox `index.ts`.
 - Nuxt Icon bundles used lucide icons (`nuxt.config.ts`): add new names there.
 - `pnpm-workspace.yaml` overrides `tar` and `node-forge` (remove once upstream moves). pnpm 12 refuses packages released
@@ -127,7 +127,6 @@ Rules and traps:
 - `profiles.certificate_name` has only a length check in SQL; `certificates.full_name` has the Latin rule.
 - e2e helpers (`test/e2e/author-helpers.ts`) write local D1 directly: a rare `SQLITE_BUSY` is covered by CI's retry.
 - e2e specs import `test` from `test/e2e/fixtures.ts`.
-- Accepted: a double quiz submit saves two tries.
 - Not in CI: Google, email, YouTube.
 - Settings hides the certificate name; document videos have no thumbnail; M18 body problems lack line numbers.
 - M16: format 1 R2 trees are unread; an M15 image with placeholder text is lost on rebuild.

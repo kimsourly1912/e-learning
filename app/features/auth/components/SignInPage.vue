@@ -5,7 +5,8 @@ import { signInSchema } from "#shared/auth";
 import { safeReturnPath } from "#shared/utils/return-path";
 import { needsFullPageLoad } from "#shared/utils/player-pages";
 import AuthCard from "./AuthCard.vue";
-import { setSignedIn } from "~/features/auth/composables/useSignedIn";
+import { applySignedIn, fetchSessionUser, useSignedIn } from "~/features/auth/composables/useSignedIn";
+import { googleCallbackPath, landingPath } from "~/features/auth/utils/areas";
 import { useTurnstile } from "~/features/auth/composables/useTurnstile";
 import { authClient } from "~/features/auth/utils/auth-client";
 import { REAUTH_QUERY } from "~/features/auth/utils/guest-pages";
@@ -22,6 +23,7 @@ const reauthQuery = computed(() => (route.query.reauth ? new URLSearchParams(REA
 const resetHref = computed(() => (reauthQuery.value ? `/reset-password?${reauthQuery.value}` : "/reset-password"));
 
 const state = reactive({ email: "", password: "" });
+const signedIn = useSignedIn();
 const busy = ref(false);
 // Set when Better Auth sends a failed Google sign-in back here (?error=account_not_linked, ...).
 const error = ref<string | null>(googleSignInErrorMessage(route.query.error));
@@ -41,22 +43,28 @@ async function signInWithEmail(event: FormSubmitEvent<v.InferOutput<typeof signI
     password: event.data.password,
     fetchOptions: { headers: { "x-captcha-response": turnstile.token.value } },
   });
-  busy.value = false;
   turnstile.reset();
   if (result.error) {
+    busy.value = false;
     error.value = authErrorMessage(result.error);
     return;
   }
-  setSignedIn(true);
+  // Signing in again can be another account. What this tab holds is the first one's, so it is dropped, hints included, and
+  // the next page loads fully.
+  const again = signedIn.value;
+  if (again) applySignedIn(false);
+  applySignedIn(true);
+  const target = landingPath({ returnTo: returnTo.value, user: await fetchSessionUser() ?? undefined });
+  busy.value = false;
   // A Turnstile page (verify-email, for example) or a lesson page needs its own CSP, so it must load fully.
-  await navigateTo(returnTo.value, { external: needsFullPageLoad(returnTo.value) });
+  await navigateTo(target, { external: again || needsFullPageLoad(target) });
 }
 
 async function signInWithGoogle() {
   busy.value = true;
   const result = await authClient.signIn.social({
     provider: "google",
-    callbackURL: returnTo.value,
+    callbackURL: googleCallbackPath(returnTo.value),
     // Better Auth adds ?error=<code> to this URL when Google sign-in fails.
     errorCallbackURL: withReturn("/sign-in") + (reauthQuery.value && `&${reauthQuery.value}`),
   });

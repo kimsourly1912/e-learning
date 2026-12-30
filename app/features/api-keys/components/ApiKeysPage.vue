@@ -75,10 +75,10 @@ onMounted(load);
 </script>
 
 <template>
-  <UContainer class="max-w-5xl">
+  <UContainer>
     <AuthorPageHeader
+      compact
       title="API keys"
-      :back="{ to: '/author', label: 'Author area' }"
       :description="`Let an AI agent send course files to your drafts. A key can't publish, delete or read answers. You can have ${API_KEY_MAX_ACTIVE} keys.`"
     >
       <template
@@ -95,7 +95,7 @@ onMounted(load);
       </template>
     </AuthorPageHeader>
 
-    <p class="-mt-3 mb-6 text-sm">
+    <p class="-mt-2 mb-4 text-sm">
       <NuxtLink
         :to="API_KEY_GUIDE_PATH"
         class="inline-flex items-center gap-1 underline"

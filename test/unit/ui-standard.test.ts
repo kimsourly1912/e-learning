@@ -77,6 +77,26 @@ export function usesNativeDialog(source: string) {
   return NATIVE_DIALOG.test(source.replace(/\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, ""));
 }
 
+/** Wording: dates print through ~/utils/day. The others name a calendar day, or match the certificate's PDF. */
+const DATE_FORMATS = /\bDateTimeFormat\b|\.toLocale(?:Date|Time)String\(|\.toLocaleString\(\s*(?:undefined|\))/;
+const DATE_FORMAT_FILES = new Set([
+  "app/utils/day.ts",
+  "app/features/admin/utils/day-range.ts",
+  "app/features/certificates/utils/format.ts",
+  "app/features/leaderboard/utils/badges.ts",
+]);
+
+describe("dates print the same everywhere", () => {
+  const files = readdirSync(APP_DIR, { withFileTypes: true, recursive: true })
+    .filter((entry) => entry.isFile() && /\.(?:vue|ts)$/.test(entry.name))
+    .map((entry) => relative(ROOT, join(entry.parentPath, entry.name)).replaceAll("\\", "/"));
+
+  it("with formatDay and formatDayTime (~/utils/day), not a format of their own", () => {
+    const own = files.filter((file) => DATE_FORMATS.test(readFileSync(join(ROOT, file), "utf8")));
+    expect(own.toSorted()).toEqual([...DATE_FORMAT_FILES].toSorted());
+  });
+});
+
 describe("no browser confirm, alert or prompt in the app", () => {
   const files = readdirSync(APP_DIR, { withFileTypes: true, recursive: true })
     .filter((entry) => entry.isFile() && /\.(?:vue|ts)$/.test(entry.name) && !entry.parentPath.includes("tests"))

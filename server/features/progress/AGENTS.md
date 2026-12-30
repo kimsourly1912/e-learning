@@ -12,7 +12,7 @@
 - Carryover marks videos done and pays no points. Check: `tests/progress.service.test.ts`.
 - A draft is open only to its owner; an unpublished course only to learners who started it; anything else is 404.
   Check: `tests/progress.rules.test.ts`.
-- Every repository function on learner rows takes `userId`; a count for stats goes on the list in
-  `test/unit/architecture.test.ts` with its reason.
+- Every repository function on learner rows takes `userId`; a count for stats goes on the test's list with its reason.
+  Check: `test/unit/architecture.test.ts`.
 - Every quiz try is stored, so `quiz.submit` has its own rate limit; a double submit saves two tries, which is
   accepted. Check: `server/utils/tests/rate-limit.test.ts`.

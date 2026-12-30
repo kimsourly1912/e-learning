@@ -76,7 +76,7 @@ describe("AuthorProfileForm", () => {
     rpc.authorProfile.update.mockImplementation(async (input) => ({ publicName: input.publicName, bio: input.bio, version: 2, nextPublicNameChangeAt: locked }));
     const wrapper = await open();
     expect(name(wrapper).disabled).toBe(true);
-    expect(wrapper.text()).toContain("You can change your name again on 20 January 2027.");
+    expect(wrapper.text()).toContain("You can change your name again on 20 Jan 2027.");
     expect(wrapper.text()).toContain("at most once every 30 days");
     await wrapper.get("textarea").setValue("I teach SQL.");
     await save(wrapper);
@@ -91,7 +91,7 @@ describe("AuthorProfileForm", () => {
     const wrapper = await open();
     await wrapper.get("input").setValue("Another Name");
     await save(wrapper);
-    expect(wrapper.get("[data-testid=profile-notice]").text()).toContain("You can change your name again on 20 January 2027.");
+    expect(wrapper.get("[data-testid=profile-notice]").text()).toContain("You can change your name again on 20 Jan 2027.");
     expect(name(wrapper).value).toBe("Dara Sok");
     expect(name(wrapper).disabled).toBe(true);
     vi.useRealTimers();

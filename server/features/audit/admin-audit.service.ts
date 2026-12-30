@@ -3,7 +3,7 @@ import { ADMIN_AUDIT_PER_PAGE } from "#shared/contracts/admin";
 import type { AdminAuditEvent, AdminAuditListInput, AdminAuditListView } from "#shared/contracts/admin";
 import { listAccountEmails } from "#server/auth/account-rows";
 import { getPublicNames } from "#server/features/authors";
-import { getAdminCourses } from "#server/features/courses";
+import { getAdminCourses, getCategoryNames } from "#server/features/courses";
 import type { Db } from "#server/utils/db";
 import { cambodiaDayEnd, cambodiaDayStart } from "#server/utils/time";
 import { countAuditEvents, listAuditEvents } from "./audit.repository";
@@ -38,12 +38,19 @@ export async function listAuditForAdmin(options: { db: Db; input: AdminAuditList
 
   const actorIds = [...new Set(rows.flatMap((row) => row.actorId ?? []))];
   const targetIds = (type: string) => [...new Set(rows.filter((row) => row.targetType === type).map((row) => row.targetId))];
-  const [emails, names, courses] = await Promise.all([
-    listAccountEmails({ db, userIds: [...new Set([...actorIds, ...targetIds("user")])] }),
-    getPublicNames({ db, userIds: actorIds }),
+  const userIds = [...new Set([...actorIds, ...targetIds("user")])];
+  const [emails, names, courses, categories] = await Promise.all([
+    listAccountEmails({ db, userIds }),
+    getPublicNames({ db, userIds }),
     getAdminCourses({ db, ids: targetIds("course") }),
+    getCategoryNames({ db, ids: targetIds("category").filter((id) => id !== "all") }),
   ]);
   const canOpen: Record<string, ReadonlyMap<string, unknown>> = { user: emails, course: courses };
+  const targetNames = new Map<string, ReadonlyMap<string, string>>([
+    ["user", names],
+    ["category", categories],
+    ["course", new Map([...courses].map(([id, course]) => [id, course.title]))],
+  ]);
   return {
     events: rows.map((row) => ({
       id: row.id,
@@ -52,6 +59,7 @@ export async function listAuditForAdmin(options: { db: Db; input: AdminAuditList
       actor: toActor({ row, emails, names }),
       targetType: row.targetType,
       targetId: row.targetId,
+      targetName: targetNames.get(row.targetType)?.get(row.targetId) ?? null,
       canOpenTarget: canOpen[row.targetType]?.has(row.targetId) ?? false,
     })),
     page,

@@ -82,7 +82,7 @@ test("the admin suspends a signed-in learner, then lifts it", async ({ browser }
   const learner = await sessionFor({ browser, email });
 
   await admin.goto(`${HOST}/admin/users?q=${encodeURIComponent(email)}`);
-  await admin.getByTestId("user-table").getByRole("link", { name: email }).click();
+  await admin.getByTestId("user-directory").getByRole("link", { name: email }).click();
   await admin.getByTestId("action-suspend").click();
   await confirmAction({ admin, reason: "Testing a suspension." });
   await expect(admin.getByTestId("suspended-reason")).toContainText("Testing a suspension.");
@@ -131,7 +131,8 @@ test("the admin takes a course down for an enrolled learner, then restores it", 
   await expect(await catalogCards()).toHaveCount(1);
 
   await admin.goto(`${HOST}/admin/courses?q=${encodeURIComponent(title)}`);
-  await admin.getByTestId("course-takedown").click();
+  await admin.getByTestId("course-menu").click();
+  await admin.getByRole("menuitem", { name: "Take down" }).click();
   await confirmAction({ admin, reason: "Testing a takedown." });
   const row = admin.getByTestId("course-row");
   await expect(row.getByTestId("taken-down")).toHaveText("taken down");
@@ -201,7 +202,7 @@ test("a learner reports a course, the admin takes it down from the report, and t
   await expect(card).toHaveCount(0);
 
   await admin.goto(`${HOST}/admin/audit?targetId=${courseId}`);
-  await expect(admin.getByTestId("audit-table")).toContainText("Took a course down");
+  await expect(admin.getByTestId("audit-feed")).toContainText("Took a course down");
 });
 
 test("a second author can't take a look-alike of the first author's name", async ({ browser }) => {
@@ -245,5 +246,5 @@ test("the grant dialog shows the person before the admin makes them an author", 
   await dialog.getByTestId("grant-confirm").click();
   await expect(dialog).toBeHidden();
   await admin.goto(`${HOST}/admin/users?q=${encodeURIComponent(email)}`);
-  await expect(admin.getByTestId("user-table")).toContainText(`Granted ${suffix}`);
+  await expect(admin.getByTestId("user-directory")).toContainText(`Granted ${suffix}`);
 });

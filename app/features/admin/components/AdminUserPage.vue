@@ -20,6 +20,8 @@ const userId = String(route.params.id);
 const user = ref<AdminUserView | null>(null);
 const blocked = ref(false);
 const problem = ref<string | null>(null);
+/** No such account: trying again can't help. */
+const missing = ref(false);
 const pending = ref<UserAction | null>(null);
 
 async function load() {
@@ -30,7 +32,10 @@ async function load() {
     const code = rpcErrorCode(error);
     if (code === "UNAUTHENTICATED") await navigateTo({ path: "/sign-in", query: { returnTo: route.fullPath } });
     else if (code === "FORBIDDEN") blocked.value = true;
-    else problem.value = adminActionErrorMessage(code);
+    else {
+      missing.value = code === "USER_NOT_FOUND";
+      problem.value = adminActionErrorMessage(code);
+    }
   }
 }
 
@@ -77,6 +82,7 @@ onMounted(load);
         color="warning"
         variant="subtle"
         :title="problem"
+        :actions="missing ? [{ label: 'All accounts', color: 'neutral', variant: 'outline', to: '/admin/users' }] : [{ label: 'Try again', color: 'neutral', variant: 'outline', onClick: load }]"
         role="alert"
         data-testid="user-problem"
       />
@@ -194,8 +200,9 @@ onMounted(load);
             </h2>
             <p
               v-if="user.applications.length === 0"
-              class="mt-1 text-sm text-muted"
+              class="mt-1 flex items-center gap-2 text-sm text-muted"
             >
+              <AdminEmptyIllustration scene="requests" compact />
               None.
             </p>
             <ul
@@ -243,8 +250,9 @@ onMounted(load);
             </h2>
             <p
               v-if="user.openReports.length === 0"
-              class="mt-1 text-sm text-muted"
+              class="mt-1 flex items-center gap-2 text-sm text-muted"
             >
+              <AdminEmptyIllustration scene="reports" compact />
               None.
             </p>
             <template v-else>
@@ -263,7 +271,7 @@ onMounted(load);
                 </li>
               </ul>
               <NuxtLink
-                to="/admin/reports"
+                to="/admin/reports?tab=nicknames"
                 class="text-sm font-medium underline"
               >
                 Review reports

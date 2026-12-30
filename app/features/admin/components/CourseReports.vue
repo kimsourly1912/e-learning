@@ -2,6 +2,7 @@
 import { COURSE_REPORT_NOTES_SHOWN } from "#shared/contracts/admin";
 import type { AdminCourseReportGroup, AdminCourseReportListInput, AdminCourseReportListView } from "#shared/contracts/admin";
 import AdminPager from "./AdminPager.vue";
+import ListEmpty from "./ListEmpty.vue";
 import OpenCourseLink from "./OpenCourseLink.vue";
 import ReasonDialog from "./ReasonDialog.vue";
 import { TAKE_DOWN_REASON_HELP } from "~/features/admin/utils/account-actions";
@@ -16,31 +17,36 @@ import { rpcErrorCode, useRpc } from "~/utils/rpc";
 // ended them. A dismiss sends the number of reports shown, so one that came since isn't closed unread; a takedown sends
 // the course's version. Notes are learners' own words: shown as text, never as HTML. Who reported is never sent here.
 
+/** A decision went through, or someone else's did: the counts around the list are old. */
+const emit = defineEmits<{ decided: [] }>();
+
 const rpc = useRpc();
 const route = useRoute();
 const router = useRouter();
 const askConfirm = useConfirm();
 const toast = useToast();
 
-const VIEWS = [
+const STATUSES = [
   { label: "Open", value: "open" },
-  { label: "Closed", value: "closed" },
-];
-const OUTCOMES = [
   { label: "Dismissed", value: "dismissed" },
   { label: "Course taken down", value: "actioned" },
 ];
+const EMPTY = {
+  open: "No open course reports.",
+  dismissed: "No course report was dismissed yet.",
+  actioned: "No course was taken down over a report yet.",
+};
+/** A card shows this many notes until it is asked for the rest. */
+const NOTES_FIRST = 3;
 
 const view = computed(() => (route.query.view === "closed" ? "closed" : "open"));
 const outcome = computed(() => (route.query.outcome === "actioned" ? "actioned" : "dismissed"));
 const status = computed(() => (view.value === "open" ? "open" : outcome.value));
 const page = computed(() => queryPage(route.query.page));
 
-function setView(value: unknown) {
-  void router.push({ query: { ...route.query, view: value === "closed" ? "closed" : undefined, outcome: undefined, page: undefined } });
-}
-function setOutcome(value: unknown) {
-  void router.push({ query: { ...route.query, outcome: value === "actioned" ? "actioned" : undefined, page: undefined } });
+function setStatus(value: unknown) {
+  const query = value === "open" ? {} : { view: "closed", outcome: value === "actioned" ? "actioned" : undefined };
+  void router.push({ query: { ...route.query, view: undefined, outcome: undefined, page: undefined, ...query } });
 }
 
 const data = ref<AdminCourseReportListView | null>(null);
@@ -82,6 +88,17 @@ watch(() => [status.value, page.value].join("\n"), () => {
 });
 onMounted(load);
 
+/** Courses whose notes are all shown. */
+const expanded = ref<string[]>([]);
+const notesOf = (course: AdminCourseReportGroup) => (expanded.value.includes(course.courseId) ? course.notes : course.notes.slice(0, NOTES_FIRST));
+
+/** One day when they all came on it. */
+function reportedOn(course: AdminCourseReportGroup) {
+  const first = formatDay(course.firstReportedAt);
+  const last = formatDay(course.lastReportedAt);
+  return first === last ? first : `${first} to ${last}`;
+}
+
 const countText = (count: number) => `${count} ${count === 1 ? "report" : "reports"}`;
 
 async function dismiss(course: AdminCourseReportGroup) {
@@ -99,12 +116,16 @@ async function dismiss(course: AdminCourseReportGroup) {
   try {
     const { closedCount } = await rpc.admin.courseReport.dismiss({ courseId: course.courseId, reportCount: course.reportCount });
     toast.add({ title: `${countText(closedCount)} dismissed` });
+    emit("decided");
     await load();
   } catch (error) {
     const code = rpcErrorCode(error);
     if (code === "UNAUTHENTICATED") return void (await navigateTo({ path: "/sign-in", query: { returnTo: route.fullPath } }));
     notice.value = adminActionErrorMessage(code);
-    if (code === "REPORTS_CHANGED" || code === "REPORT_RESOLVED") await load();
+    if (code === "REPORTS_CHANGED" || code === "REPORT_RESOLVED" || code === "COURSE_NOT_FOUND") {
+      emit("decided");
+      await load();
+    }
   } finally {
     busyId.value = null;
   }
@@ -123,19 +144,30 @@ async function takeDown(reason: string) {
   notice.value = null;
   await rpc.admin.course.takeDown({ id: course.courseId, expectedVersion: course.courseVersion, reason });
   toast.add({ title: "Course taken down" });
+  emit("decided");
   await load();
 }
 </script>
 
 <template>
   <section aria-labelledby="course-reports-heading">
-    <div class="mb-3 flex flex-wrap items-center gap-2">
-      <h2
-        id="course-reports-heading"
-        class="mr-auto text-base font-semibold"
-      >
-        Courses
-      </h2>
+    <h2
+      id="course-reports-heading"
+      class="sr-only"
+    >
+      Course reports
+    </h2>
+    <div
+      v-if="!blocked"
+      class="mb-3 flex flex-wrap items-center justify-between gap-2"
+    >
+      <USelect
+        :model-value="status"
+        :items="STATUSES"
+        aria-label="Filter course reports"
+        class="w-full sm:w-48"
+        @update:model-value="setStatus"
+      />
       <p
         v-if="data"
         class="text-xs text-muted tabular-nums"
@@ -143,21 +175,6 @@ async function takeDown(reason: string) {
       >
         {{ data.total }} {{ data.total === 1 ? "course" : "courses" }}
       </p>
-      <USelect
-        v-if="view === 'closed'"
-        :model-value="outcome"
-        :items="OUTCOMES"
-        aria-label="How they were closed"
-        class="w-48"
-        @update:model-value="setOutcome"
-      />
-      <USelect
-        :model-value="view"
-        :items="VIEWS"
-        aria-label="Open or closed course reports"
-        class="w-32"
-        @update:model-value="setView"
-      />
     </div>
 
     <UAlert
@@ -194,114 +211,143 @@ async function takeDown(reason: string) {
           badge
         />
       </LoadingSkeleton>
-      <p
+      <ListEmpty
         v-else-if="data && data.courses.length === 0"
-        class="border border-dashed border-default bg-default px-6 py-10 text-center text-muted"
-        data-testid="course-reports-empty"
+        testid="course-reports-empty"
+        scene="reports"
+        :page="data.page"
+        :done="status === 'open'"
       >
-        {{ data.page > 1 ? "Nothing on this page." : view === "open" ? "No open course reports." : "Nothing here yet." }}
-      </p>
+        {{ EMPTY[status] }}
+      </ListEmpty>
       <ul
         v-else-if="data"
-        class="divide-y divide-default border border-default bg-default"
+        class="space-y-4"
         aria-label="Course reports"
         data-testid="course-reports"
       >
         <li
           v-for="course in data.courses"
           :key="course.courseId"
-          class="space-y-3 p-4"
+          class="border border-default bg-default"
           data-testid="course-report"
         >
-          <div class="flex flex-wrap items-start justify-between gap-2">
-            <div class="min-w-0">
-              <h3 class="font-medium break-words">
-                {{ course.title }}
-              </h3>
-              <p class="text-sm text-muted">
-                By
-                <NuxtLink
-                  :to="`/admin/users/${course.ownerId}`"
-                  class="underline"
-                  data-testid="course-report-owner"
-                >{{ course.ownerName ?? "No public name" }}</NuxtLink>
-              </p>
-              <OpenCourseLink
-                v-if="course.state === 'published'"
-                class="mt-1"
-                :course-id="course.courseId"
-                :title="course.title"
+          <div class="space-y-4 p-4">
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0">
+                <h3 class="font-semibold wrap-anywhere">
+                  {{ course.title }}
+                </h3>
+                <p class="mt-0.5 text-sm text-muted wrap-anywhere">
+                  By
+                  <NuxtLink
+                    :to="`/admin/users/${course.ownerId}`"
+                    class="underline"
+                    data-testid="course-report-owner"
+                  >{{ course.ownerName ?? "No public name" }}</NuxtLink>
+                </p>
+              </div>
+              <CourseStatusBadge
+                class="shrink-0"
+                :status="course.state"
               />
             </div>
-            <CourseStatusBadge :status="course.state" />
-          </div>
-          <p class="text-sm tabular-nums">
-            {{ countText(course.reportCount) }} · first {{ formatDay(course.firstReportedAt) }} · last {{ formatDay(course.lastReportedAt) }}<template v-if="course.lastResolvedAt !== null">
-              · closed {{ formatDay(course.lastResolvedAt) }}
-            </template>
-          </p>
-          <ul
-            class="flex flex-wrap gap-1"
-            aria-label="Reasons"
-          >
-            <li
-              v-for="reason in course.reasons"
-              :key="reason.reason"
-            >
-              <UBadge
-                color="neutral"
-                variant="subtle"
-                class="tabular-nums"
-                :label="`${COURSE_REPORT_REASON_LABELS[reason.reason]}: ${reason.count}`"
-              />
-            </li>
-          </ul>
-          <div v-if="course.notes.length > 0">
-            <p class="text-2xs font-medium uppercase tracking-label text-muted">
-              {{ course.notes.length === COURSE_REPORT_NOTES_SHOWN ? `Newest ${COURSE_REPORT_NOTES_SHOWN} notes` : "Notes" }}
-            </p>
-            <ul class="mt-1 space-y-2">
-              <li
-                v-for="(note, index) in course.notes"
-                :key="index"
-                class="border-l-2 border-default pl-3 text-sm"
+            <div>
+              <p class="text-sm tabular-nums">
+                <span class="font-medium">{{ countText(course.reportCount) }}</span>
+                <span class="text-muted"> · {{ reportedOn(course) }}<template v-if="course.lastResolvedAt !== null"> · closed {{ formatDay(course.lastResolvedAt) }}</template></span>
+              </p>
+              <ul
+                class="mt-2 flex flex-wrap gap-1"
+                aria-label="Reasons"
               >
-                <p
-                  class="whitespace-pre-line break-words"
-                  data-testid="course-report-note"
+                <li
+                  v-for="reason in course.reasons"
+                  :key="reason.reason"
                 >
-                  {{ note.note }}
-                </p>
-                <p class="text-xs text-muted tabular-nums">
-                  {{ COURSE_REPORT_REASON_LABELS[note.reason] }} · {{ formatDay(note.createdAt) }}
-                </p>
-              </li>
-            </ul>
+                  <UBadge
+                    color="neutral"
+                    variant="subtle"
+                    class="tabular-nums"
+                    :label="`${COURSE_REPORT_REASON_LABELS[reason.reason]}: ${reason.count}`"
+                  />
+                </li>
+              </ul>
+            </div>
+            <p
+              v-if="course.notes.length === 0"
+              class="text-sm text-muted"
+              data-testid="course-report-no-notes"
+            >
+              Nobody left a note.
+            </p>
+            <div v-else>
+              <p class="text-2xs font-medium uppercase tracking-label text-muted">
+                {{ course.notes.length === COURSE_REPORT_NOTES_SHOWN ? `Newest ${COURSE_REPORT_NOTES_SHOWN} notes` : "Notes" }}
+              </p>
+              <ul class="mt-2 space-y-3">
+                <li
+                  v-for="(note, index) in notesOf(course)"
+                  :key="index"
+                  class="border-l-2 border-default pl-3 text-sm"
+                >
+                  <p
+                    class="whitespace-pre-line wrap-anywhere"
+                    data-testid="course-report-note"
+                  >
+                    {{ note.note }}
+                  </p>
+                  <p class="mt-0.5 text-xs text-muted tabular-nums">
+                    {{ COURSE_REPORT_REASON_LABELS[note.reason] }} · {{ formatDay(note.createdAt) }}
+                  </p>
+                </li>
+              </ul>
+              <UButton
+                v-if="notesOf(course).length < course.notes.length"
+                class="mt-2 p-0"
+                size="sm"
+                color="neutral"
+                variant="link"
+                :label="`Show all ${course.notes.length} notes`"
+                data-testid="course-report-more"
+                @click="expanded.push(course.courseId)"
+              />
+            </div>
           </div>
           <div
-            v-if="view === 'open'"
-            class="flex flex-wrap gap-2"
+            v-if="view === 'open' || course.state === 'published'"
+            class="flex flex-wrap items-center gap-2 border-t border-default px-4 py-3"
           >
-            <UButton
-              size="sm"
-              color="neutral"
-              variant="outline"
-              label="Dismiss"
-              :loading="busyId === course.courseId"
-              :disabled="busyId !== null"
-              data-testid="course-report-dismiss"
-              @click="dismiss(course)"
+            <OpenCourseLink
+              v-if="course.state === 'published'"
+              :course-id="course.courseId"
+              :title="course.title"
             />
-            <UButton
-              v-if="course.state !== 'takenDown'"
-              size="sm"
-              color="error"
-              variant="outline"
-              label="Take down"
-              :disabled="busyId !== null"
-              data-testid="course-report-takedown"
-              @click="takingDown = course"
-            />
+            <div
+              v-if="view === 'open'"
+              class="ml-auto flex gap-2"
+            >
+              <UButton
+                size="sm"
+                color="neutral"
+                variant="outline"
+                label="Dismiss"
+                :loading="busyId === course.courseId"
+                :disabled="busyId !== null"
+                data-testid="course-report-dismiss"
+                @click="dismiss(course)"
+              />
+              <UButton
+                v-if="course.state !== 'takenDown'"
+                size="sm"
+                color="error"
+                variant="outline"
+                label="Take down"
+                :disabled="busyId !== null"
+                data-testid="course-report-takedown"
+                @click="takingDown = course"
+              />
+            </div>
           </div>
         </li>
       </ul>

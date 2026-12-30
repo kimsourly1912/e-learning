@@ -10,14 +10,14 @@ import { useSignedIn } from "~/features/auth/composables/useSignedIn";
 // A new account from the visitor's side (decisions 0091 and 0092): sign-up asks for the email only, "Check your email" with
 // "Send a new link", and the emailed link's page, where the password is chosen.
 
-const client = vi.hoisted(() => ({ signUp: vi.fn(), send: vi.fn(), save: vi.fn() }));
+const client = vi.hoisted(() => ({ signUp: vi.fn(), send: vi.fn(), save: vi.fn(), session: vi.fn() }));
 vi.mock("~/features/auth/utils/auth-client", () => ({
   authClient: {
     $fetch: client.signUp,
     resetPassword: client.save,
     signIn: { social: vi.fn() },
     sendVerificationEmail: client.send,
-    getSession: async () => ({ data: null, error: null }),
+    getSession: client.session,
   },
 }));
 vi.mock("#shared/utils/ad-pages", async (importOriginal) => ({ ...(await importOriginal<typeof import("#shared/utils/ad-pages")>()), needsFullLoad: () => false }));
@@ -34,6 +34,7 @@ const LINK = { email: EMAIL, callbackURL: "/settings", fetchOptions: { headers: 
 
 beforeEach(() => {
   vi.clearAllMocks();
+  client.session.mockResolvedValue({ data: null, error: null });
   turnstile.token.value = "token";
   client.send.mockResolvedValue({ error: null });
 });
@@ -108,9 +109,10 @@ describe("/verify-email", () => {
 
   const LINK_PAGE = "/verify-email?returnTo=/settings&token=choose-1";
 
-  async function saved(answer: { error: object | null }) {
-    client.save.mockResolvedValue(answer);
-    const wrapper = await mountSuspended(VerifyEmailPage, { route: LINK_PAGE });
+  async function saved(options: { error: object | null; route?: string }) {
+    const { error, route = LINK_PAGE } = options;
+    client.save.mockResolvedValue({ error });
+    const wrapper = await mountSuspended(VerifyEmailPage, { route });
     expect(wrapper.get("h1").text()).toBe("Choose your password");
     expect(client.save).not.toHaveBeenCalled();
     await wrapper.get("input[type=password]").setValue("password long enough");
@@ -124,6 +126,17 @@ describe("/verify-email", () => {
     expect(client.save).toHaveBeenCalledExactlyOnceWith({ newPassword: "password long enough", token: "choose-1" });
     expect(navigate).toHaveBeenCalledExactlyOnceWith("/settings", { external: false });
     expect(useSignedIn().value).toBe(true);
+  });
+
+  it("a new account goes home, not to an area it can't open", async () => {
+    await saved({ error: null, route: "/verify-email?returnTo=/admin/users&token=choose-1" });
+    expect(navigate).toHaveBeenCalledExactlyOnceWith("/", { external: false });
+  });
+
+  it("loads the next page fully when another account was signed in here", async () => {
+    client.session.mockResolvedValue({ data: { user: { id: "admin", isAdmin: true } }, error: null });
+    await saved({ error: null });
+    expect(navigate).toHaveBeenCalledExactlyOnceWith("/settings", { external: true });
   });
 
   it.each(["INVALID_TOKEN", "USER_NOT_FOUND"])("a link that died since it was opened (%s) offers a new one", async (code) => {

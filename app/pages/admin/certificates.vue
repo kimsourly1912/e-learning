@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { FixCertificateName } from "~/features/certificates";
 
-definePageMeta({ layout: "admin", middleware: "signed-in" });
+definePageMeta({ layout: "admin", middleware: "admin" });
 useSeoMeta({ title: "Certificates · Admin · E-learning", robots: "noindex" });
 </script>
 

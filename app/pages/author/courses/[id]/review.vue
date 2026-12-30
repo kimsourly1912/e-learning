@@ -3,7 +3,7 @@ import CourseUpdateReviewPage from "~/features/authoring/components/CourseUpdate
 
 // The course update review page. See CourseUpdateReviewPage.vue.
 
-definePageMeta({ layout: "author", middleware: "signed-in" });
+definePageMeta({ layout: "author", middleware: "author" });
 useSeoMeta({ title: "Review update · E-learning", robots: "noindex" });
 </script>
 

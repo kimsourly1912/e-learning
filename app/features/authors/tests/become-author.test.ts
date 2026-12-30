@@ -74,7 +74,7 @@ describe("BecomeAuthor states", () => {
     const rejected = { ...application, status: "rejected" as const, decidedAt: Date.UTC(2026, 11, 21), decisionReason: "Send <i>one</i> lesson." };
     const wrapper = await open(view({ applicationsOpen: false, canApply: false, application: rejected, reapplyAt: Date.UTC(2027, 0, 20) }));
     expect(wrapper.get("[data-testid=apply-reason]").text()).toBe("Send <i>one</i> lesson.");
-    expect(wrapper.get("[data-testid=apply-again]").text()).toContain("20 January 2027");
+    expect(wrapper.get("[data-testid=apply-again]").text()).toContain("20 Jan 2027");
   });
 
   it("shows a revoked author the admin's reason as text, also while applications are closed", async () => {

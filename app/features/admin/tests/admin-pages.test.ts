@@ -8,11 +8,9 @@ import AdminAuthorsPage from "~/features/admin/components/AdminAuthorsPage.vue";
 import GrantAuthorForm from "~/features/admin/components/GrantAuthorForm.vue";
 import ApplicationList from "~/features/admin/components/ApplicationList.vue";
 import ApplicationReview from "~/features/admin/components/ApplicationReview.vue";
-import CategoryAdmin from "~/features/admin/components/CategoryAdmin.vue";
 
 const rpc = vi.hoisted(() => ({
   admin: { application: { list: vi.fn(), get: vi.fn(), approve: vi.fn(), reject: vi.fn() }, author: { grant: vi.fn(), lookup: vi.fn() } },
-  category: { list: vi.fn() },
   me: { summary: vi.fn() },
 }));
 vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));
@@ -160,12 +158,18 @@ describe("ApplicationList", () => {
     return wrapper;
   }
 
-  it("lists requests with the waiting count and links to each", async () => {
-    rpc.admin.application.list.mockResolvedValue(list);
+  it("shows what is waiting separately from past requests and links to each", async () => {
+    const approved = { ...list.applications[0]!, id: "approved-1", status: "approved", publicName: "Samnang", decidedAt: request.createdAt };
+    rpc.admin.application.list.mockResolvedValue({ ...list, applications: [...list.applications, approved] });
     const wrapper = await mountList();
     expect(rpc.admin.application.list).toHaveBeenCalledWith({ page: 1 });
     expect(wrapper.get("[data-testid=pending-count]").text()).toBe("1 waiting");
-    expect(wrapper.get("[data-testid=application-list] a").attributes("href")).toBe(`/admin/applications/${request.id}`);
+    const pending = wrapper.get("[aria-label='Awaiting review'] a");
+    expect(pending.attributes("href")).toBe(`/admin/applications/${request.id}`);
+    expect(pending.text()).toContain("Review request");
+    const past = wrapper.get("[aria-label='Past requests'] a");
+    expect(past.attributes("href")).toBe("/admin/applications/approved-1");
+    expect(past.text()).toContain("View request");
   });
 
   it("keeps the tab in the address of its page links", async () => {
@@ -257,15 +261,5 @@ describe("ApplicationList", () => {
     grantButton().click();
     await flushPromises();
     expect(inBody("grant-dialog-problem")?.textContent).toContain(message);
-  });
-});
-
-describe("CategoryAdmin", () => {
-  it("shows the message, and reads no list, for an account the server refuses", async () => {
-    rpc.admin.application.list.mockRejectedValue(forbidden());
-    const wrapper = await mountSuspended(CategoryAdmin);
-    await flushPromises();
-    expect(wrapper.find("[data-testid=admin-only]").exists()).toBe(true);
-    expect(rpc.category.list).not.toHaveBeenCalled();
   });
 });

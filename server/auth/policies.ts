@@ -164,11 +164,13 @@ export const POLICIES = {
   "admin.courseReport.dismiss": admin,
   "admin.certificate.fixName": adminRecent,
   "admin.audit.list": admin,
+  "admin.category.list": admin,
   "admin.stats.overview": admin,
   // Categories (M4): one list the admin manages; authors pick from it (M27).
   "category.list": signedIn,
   "category.create": admin,
   "category.update": admin,
+  "category.reorder": admin,
   "category.delete": admin,
   // Course authoring (M4): an author, on their own courses only.
   "course.list": author,

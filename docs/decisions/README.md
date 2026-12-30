@@ -96,3 +96,5 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0090](0090-one-front-door.md) | Every auth POST has a limit, password sign-in needs Turnstile, and a body's size is checked before Nitro reads it | Accepted |
 | [0091](0091-verify-before-sign-in.md) | The email is verified before the first sign-in; a new sign-up or Google replaces an unverified account; the rest go after 24 hours (replaces part of 0006; changes 0060, 0085) | Accepted; the link and the sign-up that replaces changed by 0092 |
 | [0092](0092-password-chosen-with-the-emailed-link.md) | A new account's password is chosen with the emailed link, and saving it verifies and signs in (replaces parts of 0091; changes 0060) | Accepted |
+| [0093](0093-categories-and-overview.md) | Categories are cards sorted in a dialog, with course counts for the admin only; the Overview lists what waits and the newest activity | Accepted |
+| [0094](0094-area-guards-and-error-page.md) | The admin and author areas open only for their accounts; anyone else gets the error page (changes 0060) | Accepted |

@@ -6,6 +6,7 @@ import { COURSE_REPORT_REASONS } from "#shared/course-reports";
 import { idSchema } from "#shared/courses";
 import { APPLICATION_STATUSES } from "./author";
 import { contractBase } from "./base";
+import { adminCategoryItemSchema } from "./category";
 import { certificateFixNameInputSchema, certificateFixNameResultSchema } from "./certificate";
 
 // The platform admin's calls (M27, decision 0067). Being admin gives no way into another author's course. No call here,
@@ -15,7 +16,7 @@ export const ADMIN_APPLICATIONS_PER_PAGE = 25;
 export const ADMIN_USERS_PER_PAGE = 25;
 export const ADMIN_COURSES_PER_PAGE = 25;
 export const ADMIN_COURSE_REPORTS_PER_PAGE = 50;
-export const ADMIN_AUDIT_PER_PAGE = 50;
+export const ADMIN_AUDIT_PER_PAGE = 10;
 export const ADMIN_SEARCH_MAX = 100;
 
 /** The longest address mail can be sent to (RFC 5321). */
@@ -191,6 +192,8 @@ export const adminCourseListViewSchema = v.object({
   page: v.number(),
   pageCount: v.number(),
   total: v.number(),
+  /** Courses in each state that match the search, the owner and the course asked for, whatever the state asked for. */
+  counts: v.object({ published: v.number(), unpublished: v.number(), takenDown: v.number(), hidden: v.number() }),
 });
 
 /** A takedown. The owner reads the reason in the author area while the course is down. */
@@ -285,6 +288,8 @@ export const adminAuditEventSchema = v.object({
   ]),
   targetType: v.string(),
   targetId: v.string(),
+  /** A current display name for a category, visible course, or public author profile. */
+  targetName: v.nullable(v.string()),
   /** The admin pages can open the target: an account that exists, or a course that exists and has left draft. */
   canOpenTarget: v.boolean(),
 });
@@ -402,6 +407,10 @@ export const adminContract = {
     takeDown: contractBase.meta({ policy: "admin.course.takeDown" }).input(adminCourseActionInputSchema).output(adminCourseItemSchema),
     /** The same errors; 409 INVALID_STATE when not taken down. */
     restore: contractBase.meta({ policy: "admin.course.restore" }).input(adminCourseRestoreInputSchema).output(adminCourseItemSchema),
+  },
+  category: {
+    /** The category list with how many courses use each. Writes are in the category contract. */
+    list: contractBase.meta({ policy: "admin.category.list" }).output(v.array(adminCategoryItemSchema)),
   },
   courseReport: {
     list: contractBase.meta({ policy: "admin.courseReport.list" }).input(adminCourseReportListInputSchema).output(adminCourseReportListViewSchema),

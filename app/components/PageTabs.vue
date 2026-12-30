@@ -2,7 +2,7 @@
 // The tabs that switch what a page shows (course editor, leaderboard): `UTabs` in the page's look, in a `TabScroller`
 // so names are never cut short on a narrow screen. The page draws the content itself from the model.
 
-defineProps<{ items: { label: string; value: T; icon?: string }[] }>();
+defineProps<{ items: { label: string; value: T; icon?: string; badge?: number }[] }>();
 const model = defineModel<T>({ required: true });
 </script>
 

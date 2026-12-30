@@ -56,10 +56,11 @@ export function listAdminCourseRows(options: AdminCourseQuery & { limit: number;
   return db.select(adminCourseColumns).from(courses).where(matches(options)).orderBy(desc(courses.id)).limit(limit).offset(offset).all();
 }
 
-export async function countAdminCourseRows(options: AdminCourseQuery) {
+/** How many courses match in each state. A state with none has no row. */
+export function countAdminCourseRowsByState(options: Omit<AdminCourseQuery, "state">) {
   const { db } = options;
-  const row = await db.select({ total: count() }).from(courses).where(matches(options)).get();
-  return Number(row?.total ?? 0);
+  // "group by 1": by the first column, the state.
+  return db.select({ state: adminCourseStateSql, courses: count() }).from(courses).where(matches(options)).groupBy(sql`1`).all();
 }
 
 export function findAdminCourseRow(options: { db: Db; id: string }) {

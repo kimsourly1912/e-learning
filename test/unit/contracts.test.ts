@@ -37,6 +37,7 @@ const NO_VERSION: Record<string, string> = {
   "admin.courseReport.dismiss": "reportCount is its version: nothing closes unless as many reports are open as the admin saw",
   "apiKey.revoke": "deletes the caller's own key; a key is never edited",
   "authorApplication.submit": "makes a new request; the table allows one waiting per user",
+  "category.reorder": "takes expectedVersion for each category in the list; one stale version refuses the whole order",
   "certificate.claim": "makes the certificate once: unique per learner and course",
   "deviceGrant.approve": "target.expectedVersion holds the course's version; the code itself is answered once",
   "deviceGrant.deny": "a code is answered once: the update runs only while it waits",

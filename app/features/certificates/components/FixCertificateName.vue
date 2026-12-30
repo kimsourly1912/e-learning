@@ -129,10 +129,11 @@ async function fix(event: FormSubmitEvent<v.InferOutput<typeof schema>>) {
     </p>
     <p
       v-else-if="lookupState === 'missing'"
-      class="text-sm text-error"
+      class="flex items-center gap-2 text-sm text-error"
       role="alert"
       data-testid="fix-missing"
     >
+      <AdminEmptyIllustration scene="certificates" marker="search" compact />
       No certificate found with that id.
     </p>
     <p

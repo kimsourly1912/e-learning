@@ -1,5 +1,6 @@
 import { API_KEY_ENDS_SOON_DAYS } from "#shared/api-keys";
 import type { ApiKeyView } from "#shared/contracts/api-key";
+import { formatDay } from "~/utils/day";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -25,14 +26,9 @@ export function endsSoon(options: IsExpiredOptions) {
   return !isExpired(options) && key.expiresAt - now <= API_KEY_ENDS_SOON_DAYS * DAY_MS;
 }
 
-/** "Mon, 5 Jan 2026": a date, in the reader's language and time zone. */
-export function keyDate(timestamp: number) {
-  return new Date(timestamp).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
-}
-
 /** When the key was last allowed to make a call, or "Never" while it hasn't been used. */
 export function lastUsedText(key: Pick<ApiKeyView, "lastUsedAt">) {
-  return key.lastUsedAt === null ? "Never" : keyDate(key.lastUsedAt);
+  return key.lastUsedAt === null ? "Never" : formatDay(key.lastUsedAt);
 }
 
 /** The key's first characters, shown as a hint ("el_ab12cd34…"), or a dash if the row has none. */

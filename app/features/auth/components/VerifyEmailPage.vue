@@ -5,9 +5,10 @@ import { emailFormSchema, PASSWORD_MIN, setPasswordSchema } from "#shared/auth";
 import { safeReturnPath } from "#shared/utils/return-path";
 import { needsFullPageLoad } from "#shared/utils/player-pages";
 import AuthCard from "./AuthCard.vue";
-import { setSignedIn } from "~/features/auth/composables/useSignedIn";
+import { applySignedIn, useSignedIn } from "~/features/auth/composables/useSignedIn";
 import { useTurnstile } from "~/features/auth/composables/useTurnstile";
 import { useVerifyLink } from "~/features/auth/composables/useVerifyLink";
+import { landingPath } from "~/features/auth/utils/areas";
 import { authClient } from "~/features/auth/utils/auth-client";
 import { authErrorMessage } from "~/features/auth/utils/messages";
 
@@ -24,6 +25,7 @@ const linkError = computed(() => refused.value || typeof route.query.error === "
 const token = computed(() => (typeof route.query.token === "string" && !linkError.value ? route.query.token : null));
 
 const passwordState = reactive({ newPassword: "" });
+const signedIn = useSignedIn();
 const saving = ref(false);
 const saveError = ref<string | null>(null);
 
@@ -38,9 +40,15 @@ async function savePassword(event: FormSubmitEvent<v.InferOutput<typeof setPassw
     else saveError.value = authErrorMessage(result.error);
     return;
   }
-  setSignedIn(true);
+  // The link works while another account is signed in here. What this tab holds is that one's, so it is dropped, hints
+  // included, and the next page loads fully (as in SignInPage.vue).
+  const again = signedIn.value;
+  if (again) applySignedIn(false);
+  applySignedIn(true);
+  // A new account can open neither area.
+  const target = landingPath({ returnTo: returnTo.value, user: {} });
   // This page has Turnstile's CSP, so a lesson page, which has its own, must load fully.
-  await navigateTo(returnTo.value, { external: needsFullPageLoad(returnTo.value) });
+  await navigateTo(target, { external: again || needsFullPageLoad(target) });
 }
 
 const state = reactive({ email: "" });

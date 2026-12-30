@@ -142,7 +142,9 @@ test("a learner has no Import course button", async ({ page, goto }) => {
   await seedLearner({ email, password: PASSWORD });
   await goto("/sign-in?returnTo=/author", { waitUntil: "hydration" });
   await signIn({ page, email, password: PASSWORD });
-  await expect(page.getByText("This area is for authors only.")).toBeVisible();
+  await page.waitForURL((url) => url.pathname === "/");
+  await page.goto(`${HOST}/author`);
+  await expect(page.getByRole("heading", { name: "Access denied" })).toBeVisible();
   await expect(page.getByTestId("course-import-open")).toHaveCount(0);
 });
 

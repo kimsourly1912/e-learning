@@ -22,7 +22,8 @@ them from the session's user row on every request. A missing flag counts as "not
 - **`is_admin`** has no route and no procedure. `pnpm admin:grant --env <local|staging|production> --email <address>` sets it
   for an existing account with a verified email that isn't suspended, and writes an audit row; `--revoke` clears it and deletes
   the account's sessions together. Staging and production go through wrangler.
-- **Admin is not a master key:** an admin's powers are the `admin.*` policies and the category writes. Another author's
+- **Admin is not a master key:** an admin's powers are the `admin.*` policies, the category writes and the nickname report
+  queue (`report.listOpen`, `report.resolve`). Another author's
   course answers 404 to an admin too ([decision 0067](decisions/0067-many-authors-and-platform-admin.md)).
 - **Suspended** (`user.suspended_at`, M28) is not a role: it takes every way in away, whatever the role. An admin can't be
   suspended.
@@ -75,8 +76,9 @@ If someone else may be in the account, run the `--revoke` first: it needs only y
   (`removeUnverifiedAccount`), with its links. Google links only to a verified account.
 - **Admins use Google only (M28).** A `hooks.before` refuses email sign-in for an `is_admin` account with the answer a wrong
   password gets, and answers its reset request with the usual "sent" and no email, so neither tells who the admin is.
-  There is no switch for tests or development: an account signs in first, then gets the flag. The second step is Google's
-  2-Step Verification. Better Auth 1.7.30's two-factor plugin doesn't ask after a Google sign-in.
+  Only `nuxt dev` skips this (`allowAdminPassword` is `import.meta.dev`, false in every build;
+  [decision 0087](decisions/0087-dev-admin-password.md)), so never put a dev server on a public address. The second step is
+  Google's 2-Step Verification. Better Auth 1.7.30's two-factor plugin doesn't ask after a Google sign-in.
 - A suspended account hears so only after the right password; a wrong one gets the usual answer.
 - `is_admin`, `author_status` and the suspension fields have `input: false`: sign-up drops them, and `profile.update` refuses unknown keys
   (`v.strictObject`).
@@ -96,8 +98,8 @@ If someone else may be in the account, run the `--revoke` first: it needs only y
 
 ## Access policies
 
-- Each oRPC procedure names exactly one policy from `server/auth/policies.ts` (for example `lesson.readDocument`),
-  in its contract's meta: `contractBase.meta({ policy: "lesson.readDocument" })` in `shared/contracts/<feature>.ts`.
+- Each oRPC procedure names exactly one policy from `server/auth/policies.ts` (for example `quiz.submit`),
+  in its contract's meta: `contractBase.meta({ policy: "quiz.submit" })` in `shared/contracts/<feature>.ts`.
 - The RPC handler (`server/orpc/handler.ts`) applies the policy to every call before the procedure's middlewares
   and input validation run, so no procedure can skip it.
 - **Default deny:** a procedure with no policy is refused (403 `FORBIDDEN`). A test walks the whole router and
@@ -121,7 +123,7 @@ If someone else may be in the account, run the `--revoke` first: it needs only y
   and `.restore` use `adminRecent`: an admin whose session signed in within the last 24 hours (else 403 `REAUTH_REQUIRED`).
   `admin.user.list`, `.get` and `admin.course.list` use `admin`. No action works on an admin account (403
   `ADMIN_ACCOUNT`, also in the SQL). Each is a compare-and-set in one batch with its audit row. Only the admin's
-  user reads answer an email address. Drafts are in no admin read
+  user reads and the audit log (its actor) answer an email address. Drafts are in no admin read
   ([decision 0068](decisions/0068-suspend-revoke-and-take-down.md)).
 - **Reports, the audit log and names (M28, [decision 0078](decisions/0078-reports-audit-log-and-author-names.md)):**
   `courseReport.create` uses `verifiedLearner` and the player's access rule (a course they can't open answers 404), refuses
@@ -137,9 +139,11 @@ If someone else may be in the account, run the `--revoke` first: it needs only y
   player, quiz, exam start, save and submit, and certificate claim. A course whose owner isn't an active, unsuspended
   author leaves the catalog and public pages, and stays open to learners who started it. Both rules are in the SQL
   that finds the course. `course.publish` and `courseUpdate.publish` refuse a taken-down course in their first statement.
-- **Categories (M27):** `category.list` uses `signedIn`; create, update and delete use `admin`.
-- **Public reads (M6, M16):** `catalog.list`, `course.getPublic` and `lesson.getPublic` use `anyone`, read published
-  courses only, and are the only GET procedures; oRPC refuses GET for every other procedure, so writes keep the origin check
+- **Categories (M27):** `category.list` uses `signedIn`; create, update, reorder and delete use `admin`. So does
+  `admin.category.list`: it adds how many courses use each category, drafts too, which no other account may learn.
+- **Public reads (M6, M16):** `catalog.list`, `course.getPublic` and `lesson.getPublic` use `anyone` and read published
+  courses only. They, `certificate.verify` and the two leaderboards are the only GET procedures; oRPC refuses GET for every
+  other one, so writes keep the origin check
   ([decision 0023](decisions/0023-public-pages-read-through-get-procedures.md)).
 - **Public lesson format check (M18):** a plain HTTP route, not oRPC. Its policy `lessonFormat.check` (`anyone`) is
   asked for a visitor and the route never reads the session, so the same file gets the same answer from everyone. It
@@ -186,6 +190,11 @@ If someone else may be in the account, run the `--revoke` first: it needs only y
   and questions except the publish batch; publish checks the reviewed version, the live version and the publish rules
   in its first SQL statement ([decision 0059](decisions/0059-private-course-updates-in-update-tables.md)).
 
+- **Archive and delete ([decision 0086](decisions/0086-archive-and-permanent-delete.md)):** `course.archive`, `.restore`, `.delete`
+  and `.hasLearners` use `author`, on the caller's own courses. Triggers refuse every content write to an archived course and
+  publishing it. A delete takes a draft or an archived course; the `restrict` keys refuse one that learners started, and a
+  taken-down course can't be deleted.
+
 - **Account deletion and stats (M13):** `account.delete` uses `signedIn` (rules under [Account deletion](#account-deletion));
   `stats.overview` uses `author` and returns counts only, for the author's own courses, no learner ids.
 
@@ -223,7 +232,7 @@ and the update id, [decision 0073](decisions/0073-keys-list-courses-and-name-the
   the course itself, so a number from one update never writes into a later one. The 409 carries neither.
 - **JSON** goes through the same packing and picture link rules as [the Allow upload](#approve-first-then-upload); a stale replace opens
   no link.
-- **Limits:** `RATE_LIMIT_API` per IP before the key is read (one count for the three paths, fails closed), and 30 calls per key in
+- **Limits:** `RATE_LIMIT_API` per IP before the key is read (one count for the three paths, fails closed), and 30 calls an hour per key in
   the key's row.
 - **Replace on a published course (M23):** with `course:replace` a key writes the course's private update, starting one
   if none is open. It can never publish or discard one: those are oRPC procedures under `author`, which a key can't
@@ -290,7 +299,8 @@ Worker middleware runs in file order (`server/middleware/`):
 | `05.security-headers` | `nosniff`, `Referrer-Policy`, `X-Frame-Options: DENY`, `COOP`, `Permissions-Policy`, HSTS (not in dev), `default-src 'none'` CSP for non-HTML, `Cache-Control: private, no-store` on `/rpc` |
 | `10.origin-check` | POST, PUT, PATCH and DELETE must carry an `Origin` whose host is the request's host, else 403 (CSRF guard). No `Origin` is refused too. Exceptions by exact path (`ORIGIN_EXEMPT_POSTS`): `POST /api/lesson-format/v1/check` and `POST /api/course-format/v1/check`, which store nothing and read no cookie ([decisions 0052](decisions/0052-public-lesson-format-v1.md) and [0056](decisions/0056-course-file-v1-and-draft-import.md)), and `POST /api/v1/courses/import` and `/replace`, which read only an API key from `Authorization` ([decision 0058](decisions/0058-api-keys-for-course-import.md)), and `POST /api/v1/device/code`, `/api/v1/device/token` and `/api/v1/courses/upload`, which read no cookie either ([decision 0066](decisions/0066-approve-first-then-upload.md)) |
 | `15.actor` | `/rpc/*`: reads the session cookie into the actor once (used by the rate limit and every procedure) |
-| `20.rate-limit` | `/rpc/*`: 300 requests per 60 s per user when signed in, else per client IP (`RATE_LIMIT_RPC`). Generous because Cambodian mobile carriers share one IP among many people. `quiz.submit` also counts against 10 per 60 s per learner (`RATE_LIMIT_QUIZ`), because every try is stored (M9). `exam.saveAnswer` also counts against 60 per 60 s per learner (`RATE_LIMIT_EXAM`, [decision 0030](decisions/0030-exam-answer-saves-have-a-per-learner-limit.md)). `report.create` also counts against 5 per 60 s per learner (`RATE_LIMIT_REPORT`, M12). Password and email auth endpoints (sign-in, sign-up, password reset, resend verification): 20 per 60 s per client IP (`RATE_LIMIT_AUTH`). Every other POST under `/api/auth`: 60 per 60 s per client IP (`RATE_LIMIT_AUTH_OTHER`), a default that needs no list; only sign-out has no limit, so nobody is kept signed in by others on the same IP. The public lesson format check: 20 per 60 s per client IP (`RATE_LIMIT_FORMAT`, M18). The public course format check: 5 per 60 s per client IP (`RATE_LIMIT_COURSE_FORMAT`, M19). The course import API: 20 per 60 s per client IP on both paths (`RATE_LIMIT_API`, M22), shared with the device upload. Device codes: 5 per 60 s per client IP (`RATE_LIMIT_DEVICE`, M26); polls: 300 per 60 s per client IP, counted apart in `RATE_LIMIT_RPC`. `deviceGrant.*` also counts against 10 per 60 s per user (`RATE_LIMIT_DEVICE_APPROVE`). Else 429 |
+| `20.rate-limit` | `/rpc/*`: 300 requests per 60 s per user when signed in, else per client IP (`RATE_LIMIT_RPC`). Generous because Cambodian mobile carriers share one IP among many people. `quiz.submit` also counts against 10 per 60 s per learner (`RATE_LIMIT_QUIZ`), because every try is stored (M9). `exam.saveAnswer` also counts against 60 per 60 s per learner (`RATE_LIMIT_EXAM`, [decision 0030](decisions/0030-exam-answer-saves-have-a-per-learner-limit.md)). `report.create` and `courseReport.create` together also count against 5 per 60 s per learner (`RATE_LIMIT_REPORT`, M12, M28). `authorApplication.submit` also counts against 5 per 60 s per client IP (`RATE_LIMIT_APPLY`, M27). Password and email auth endpoints (sign-in, sign-up, password reset, resend verification): 20 per 60 s per client IP (`RATE_LIMIT_AUTH`). Every other POST under `/api/auth`: 60 per 60 s per client IP (`RATE_LIMIT_AUTH_OTHER`), a default that needs no list; only sign-out has no limit, so nobody is kept signed in by others on the same IP. The public lesson format check: 20 per 60 s per client IP (`RATE_LIMIT_FORMAT`, M18). The public course format check: 5 per 60 s per client IP (`RATE_LIMIT_COURSE_FORMAT`, M19). The course import API: 20 per 60 s per client IP over its three paths (`RATE_LIMIT_API`, M22), shared with the device upload. Device codes: 5 per 60 s per client IP (`RATE_LIMIT_DEVICE`, M26); polls: 300 per 60 s per client IP, counted apart in `RATE_LIMIT_RPC`. `deviceGrant.*` also counts against 10 per 60 s per user (`RATE_LIMIT_DEVICE_APPROVE`). Else 429 |
+| `25.lesson-addresses` | GET and HEAD on lesson pages: a 302 to the one address the lesson has now ([decision 0083](decisions/0083-one-address-for-every-lesson.md)) |
 
 - Under `nuxt dev` there are no bindings and nothing is limited.
 - "Client IP" is `clientIpKey` (`server/utils/client-ip.ts`): an IPv6 address counts as its /64 network, because one connection
@@ -300,14 +310,14 @@ Worker middleware runs in file order (`server/middleware/`):
 - `RATE_LIMIT_AUTH` missing or failing: auth requests are refused with 503 `UNAVAILABLE`; there the limit is
   the protection. `RATE_LIMIT_AUTH_OTHER` and `RATE_LIMIT_ACCOUNT` the same. `RATE_LIMIT_FORMAT` and `RATE_LIMIT_COURSE_FORMAT` the same: the format checks need no account, so the limit is
   their only cost guard. `RATE_LIMIT_API` the same: it runs before the key is looked up.
-  `RATE_LIMIT_DEVICE`, `RATE_LIMIT_DEVICE_APPROVE` and the poll's use of `RATE_LIMIT_RPC` the same (M26).
+  `RATE_LIMIT_APPLY`, `RATE_LIMIT_DEVICE`, `RATE_LIMIT_DEVICE_APPROVE` and the poll's use of `RATE_LIMIT_RPC` the same (M26, M27).
 - CI checks the built Worker config keeps all thirteen limiters, `DB`, `EMAIL` and the crons
   (`scripts/check-worker-config.ts`).
 
 ## Errors
 
 - Shared codes in `server/utils/errors.ts` (`VALIDATION_FAILED`, `UNAUTHENTICATED`, `FORBIDDEN`,
-  `EMAIL_NOT_VERIFIED`, `NOT_FOUND`, `VERSION_CONFLICT`, `INVALID_STATE`, `RATE_LIMITED`, `INTERNAL`,
+  `EMAIL_NOT_VERIFIED`, `REAUTH_REQUIRED`, `NOT_FOUND`, `VERSION_CONFLICT`, `INVALID_STATE`, `RATE_LIMITED`, `INTERNAL`,
   `UNAVAILABLE`), made with factory functions. The RPC route also sends `PAYLOAD_TOO_LARGE` (413) for an
   oversized body, and the Worker entry sends it and `LENGTH_REQUIRED` (411) for any path. Services throw them; `server/orpc/errors.ts` is the only place
   they become HTTP.
@@ -349,7 +359,8 @@ too ([decision 0031](decisions/0031-verify-page-is-noindex.md)), and no sitemap 
   from the lesson row, never from the client ([decision 0026](decisions/0026-learner-files-through-the-worker.md)).
   Visitors get no PDF (401); document text and its images are public for published courses (M16).
 - A file key is `<folder>/<ownerId>/<uuid>.<ext>`, a picture's with `-<width>x<height>` after the id (older ones have none), and is served only while a row still points at it, so a
-  replaced or removed file stops being served at once even before the outbox deletes it. A file only a course's open
+  replaced or removed file stops being served at once even before the outbox deletes it. A copy a browser or shared cache already
+  holds can live longer: a public cover or image up to an hour, also after an unpublish or a takedown. A file only a course's open
   update points at (M23) is the author's alone until the update is published. A document image is
   queued for deletion when a save drops it from the lesson's text.
 - Request bodies on `/rpc/*` are checked again before oRPC reads them: JSON at 2 MiB, multipart uploads at 10 MiB plus

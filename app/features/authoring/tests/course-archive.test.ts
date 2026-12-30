@@ -70,7 +70,7 @@ describe("archive and restore", () => {
     await flushPromises();
     expect(confirm.mock.calls[0]![0].description).toContain("Learners who started it can still finish it");
     expect(rpc.course.archive).toHaveBeenCalledWith({ id: COURSE_ID, expectedVersion: 2 });
-    expect(wrapper.get("[data-testid=archived-notice]").text()).toContain("You archived this course on 20 December 2026");
+    expect(wrapper.get("[data-testid=archived-notice]").text()).toContain("You archived this course on 20 Dec 2026");
     for (const gone of ["course-archive", "course-more-actions", "publishing", "start-update", "update-banner"]) expect(wrapper.find(`[data-testid=${gone}]`).exists(), gone).toBe(false);
     expect(wrapper.findAll("button").some((button) => button.text() === "Save")).toBe(false);
   });
@@ -149,14 +149,13 @@ describe("the course list", () => {
     rpc.course.list.mockResolvedValue([item("Kept", false), item("Away", true)]);
     const wrapper = await openList("/author");
     expect(wrapper.findAll("li a").map((link) => link.text())).toEqual(["Kept"]);
-    expect(wrapper.text()).toContain("1 course · 0 published");
+    expect(wrapper.findAll("[role=tab]").map((tab) => tab.text().replace(/\s/g, ""))).toEqual(["All1", "Drafts1", "Archived1"]);
     wrapper.unmount();
     const archived = await openList("/author?view=archived");
     expect(archived.findAll("li a").map((link) => link.text())).toEqual(["Away"]);
-    expect(archived.text()).toContain("1 archived");
   });
 
-  it("shows no views until something is archived", async () => {
+  it("shows no views while they would all hold the same courses", async () => {
     rpc.course.list.mockResolvedValue([item("Kept", false)]);
     const wrapper = await openList("/author");
     expect(wrapper.find("[data-testid=course-views]").exists()).toBe(false);

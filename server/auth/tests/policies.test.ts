@@ -40,9 +40,9 @@ describe("access rules", () => {
     const names = Object.entries(POLICIES).filter(([, check]) => check === admin).map(([name]) => name);
     expect(names.sort()).toEqual([
       "admin.application.approve", "admin.application.get", "admin.application.list", "admin.application.reject", "admin.audit.list",
-      "admin.author.grant", "admin.author.lookup", "admin.course.list", "admin.courseReport.dismiss", "admin.courseReport.list", "admin.stats.overview",
+      "admin.author.grant", "admin.author.lookup", "admin.category.list", "admin.course.list", "admin.courseReport.dismiss", "admin.courseReport.list", "admin.stats.overview",
       "admin.user.get", "admin.user.list",
-      "category.create", "category.delete", "category.update", "report.listOpen", "report.resolve",
+      "category.create", "category.delete", "category.reorder", "category.update", "report.listOpen", "report.resolve",
     ]);
   });
 

@@ -155,6 +155,9 @@ describe("author procedures over RPC", () => {
   it("writes quiz and exam questions and publishes, then unpublishes (M5 done check)", async () => {
     const { client } = clientFor();
     await expect(client.category.create({ name: "Data", slug: "data" })).rejects.toMatchObject({ code: "FORBIDDEN", status: 403 });
+    // The counts take in other authors' drafts: the admin's list only.
+    await expect(client.admin.category.list()).rejects.toMatchObject({ code: "FORBIDDEN", status: 403 });
+    expect(await client.category.list()).toEqual([]);
     const category = await clientFor({ files: createMemoryFileStore(), actor: siteAdmin }).client.category.create({ name: "Data", slug: "data" });
     const course = await client.course.create({ title: "Intro to SQL" });
     const withSection = await client.section.create({ courseId: course.id, title: "Basics" });

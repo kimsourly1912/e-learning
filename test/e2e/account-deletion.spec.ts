@@ -109,14 +109,15 @@ test("the author sees the stats page; a learner and a visitor are refused", asyn
   const row = page.getByTestId("stats-row").filter({ hasText: `Exam course ${suffix}` });
   await expect(row).toBeVisible();
   await expect(row).toContainText("published");
-  // One learner, one lesson done, no try closed: the pass rate is a dash.
-  await expect(row.getByTestId("stats-value")).toHaveText(["1", "1", "—", "0 / 0", "0"]);
+  // One learner, one lesson done, no try closed yet.
+  await expect(row.getByTestId("stats-value")).toHaveText(["1", "1", "0"]);
+  await expect(row.getByTestId("stats-tries")).toHaveText("No finished exam tries yet");
   await expect(page.getByTestId("stats-totals")).toBeVisible();
   await expect(page.getByText("Learners who deleted their account are not counted.")).toBeVisible();
 
-  // A learner on the page gets the message, and the API answers 403.
+  // A learner gets the error page, and the API answers 403.
   await learner.goto(`${HOST}/author/stats`);
-  await expect(learner.getByText("This area is for authors only.")).toBeVisible();
+  await expect(learner.getByRole("heading", { name: "Access denied" })).toBeVisible();
   await expect(rpcAs({ page: learner, origin: HOST }).stats.overview()).rejects.toMatchObject({ code: "FORBIDDEN", status: 403 });
   expect(authorProblems).toEqual([]);
   await learnerContext.close();

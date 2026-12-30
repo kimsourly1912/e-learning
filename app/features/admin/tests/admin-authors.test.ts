@@ -48,11 +48,11 @@ describe("AdminAuthorsPage", () => {
     const wrapper = await open();
     expect(rpc.admin.user.list).toHaveBeenCalledWith({ page: 1, search: "", filter: "author" });
     expect(rpc.admin.application.list).not.toHaveBeenCalled();
-    expect(wrapper.findAll("th[scope=col]").map((cell) => cell.text())).toEqual(["Public name", "Email", "Status", "Courses", "Joined"]);
-    const row = wrapper.get("[data-testid=user-row]");
-    for (const text of ["dara@example.com", "Revoked author", "2", "1 December 2026"]) expect(row.text()).toContain(text);
-    expect(row.get("a").text()).toBe("Dara Teaches");
-    expect(row.get("a").attributes("href")).toBe("/admin/users/user-1");
+    const card = wrapper.get("[data-testid=author-directory] [data-testid=user-row] a");
+    for (const text of ["Dara Teaches", "dara@example.com", "Revoked author", "2 courses", "Joined 1 Dec 2026"]) {
+      expect(card.text()).toContain(text);
+    }
+    expect(card.attributes("href")).toBe("/admin/users/user-1");
     expect(wrapper.get("[data-testid=user-total]").text()).toBe("60 authors");
     expect(wrapper.find("[data-testid=grant-open]").exists()).toBe(true);
   });
@@ -71,7 +71,7 @@ describe("AdminAuthorsPage", () => {
     await flushPromises();
     expect(useRouter().currentRoute.value.query).toEqual({ view: "requests" });
     expect(rpc.admin.user.list).toHaveBeenCalledTimes(1);
-    expect(wrapper.find("[data-testid=user-table]").exists()).toBe(false);
+    expect(wrapper.find("[data-testid=author-directory]").exists()).toBe(false);
 
     wrapper.findComponent(PageTabs).vm.$emit("update:modelValue", "all");
     await vi.waitFor(() => expect(rpc.admin.user.list).toHaveBeenLastCalledWith({ page: 1, search: "", filter: "author" }));
@@ -82,7 +82,7 @@ describe("AdminAuthorsPage", () => {
     rpc.admin.user.list.mockRejectedValue(new ORPCError("FORBIDDEN", { status: 403 }));
     const wrapper = await open();
     expect(wrapper.get("[data-testid=admin-only]").text()).toContain("This page is for admins only.");
-    expect(wrapper.find("[data-testid=user-table]").exists()).toBe(false);
+    expect(wrapper.find("[data-testid=author-directory]").exists()).toBe(false);
     expect(wrapper.find("[data-testid=grant-open]").exists()).toBe(false);
   });
 });

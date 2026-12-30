@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import AdminAuditPage from "~/features/admin/components/AdminAuditPage.vue";
 
-definePageMeta({ layout: "admin", middleware: "signed-in" });
+definePageMeta({ layout: "admin", middleware: "admin" });
 useSeoMeta({ title: "Audit log · Admin · E-learning", robots: "noindex" });
 </script>
 
@@ -10,7 +10,7 @@ useSeoMeta({ title: "Audit log · Admin · E-learning", robots: "noindex" });
     <AuthorPageHeader
       compact
       title="Audit log"
-      description="What authors and admins did, newest first. Nothing here can be changed."
+      description="What admins and authors did, newest first."
     />
     <AdminAuditPage />
   </div>

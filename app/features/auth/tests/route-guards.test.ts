@@ -1,11 +1,15 @@
 import { mockNuxtImport } from "@nuxt/test-utils/runtime";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import admin from "~/middleware/admin";
+import author from "~/middleware/author";
 import guest from "~/middleware/guest";
 import signedIn from "~/middleware/signed-in";
 import { readSignedInHint, writeSignedInHint } from "~/features/auth";
 
 const navigate = vi.hoisted(() => vi.fn());
 mockNuxtImport("navigateTo", () => navigate);
+const abort = vi.hoisted(() => vi.fn());
+mockNuxtImport("abortNavigation", () => abort);
 
 const getSession = vi.hoisted(() => vi.fn());
 vi.mock("~/features/auth/utils/auth-client", () => ({ authClient: { getSession } }));
@@ -17,18 +21,20 @@ const noAnswer = { data: null, error: { status: 500 } };
 interface RunOptions {
   middleware: typeof guest;
   address: string;
+  from?: string;
 }
 
 async function run(options: RunOptions) {
-  const { middleware, address } = options;
-  const to = useRouter().resolve(address);
-  await middleware(to as never, to as never);
+  const { middleware, address, from = address } = options;
+  const { resolve } = useRouter();
+  await middleware(resolve(address) as never, resolve(from) as never);
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
   useState("auth:signed-in").value = false;
   useState("auth:signed-in-known").value = false;
+  useState("auth:opened-area").value = null;
   writeSignedInHint(false);
 });
 
@@ -56,6 +62,51 @@ describe("signed-in", () => {
   it("opens the page when the check gets no answer", async () => {
     answer(noAnswer);
     await run({ middleware: signedIn, address: "/settings" });
+    expect(navigate).not.toHaveBeenCalled();
+  });
+});
+
+describe("the admin and author areas", () => {
+  const account = (fields: object) => ({ data: { user: { emailVerified: true, isAdmin: false, authorStatus: "none", ...fields } }, error: null });
+  const areas = [
+    { middleware: admin, address: "/admin/reports", next: "/admin/audit", allowed: { isAdmin: true }, other: { authorStatus: "active" } },
+    { middleware: author, address: "/author/stats", next: "/author", allowed: { authorStatus: "active" }, other: { isAdmin: true } },
+  ];
+
+  it.each(areas)("$address shows a learner, and the other area's account, the 403 error page", async ({ middleware, address, other }) => {
+    // The hint of the account that signed out must not matter.
+    writeSignedInHint(true);
+    for (const fields of [{}, other]) {
+      abort.mockClear();
+      answer(account(fields));
+      await run({ middleware, address });
+      expect(abort).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ status: 403, fatal: true }));
+    }
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it.each(areas)("$address sends a visitor to sign in, then back, even with a stale hint", async ({ middleware, address }) => {
+    writeSignedInHint(true);
+    answer(visitor);
+    await run({ middleware, address });
+    expect(navigate).toHaveBeenCalledWith({ path: "/sign-in", query: { returnTo: address } }, { replace: true });
+    expect(abort).not.toHaveBeenCalled();
+  });
+
+  it.each(areas)("$address opens for its account, asks once inside, and again after leaving", async ({ middleware, address, next, allowed }) => {
+    answer(account(allowed));
+    await run({ middleware, address });
+    await run({ middleware, address: next, from: address });
+    expect(getSession).toHaveBeenCalledOnce();
+    answer(account({}));
+    await run({ middleware, address, from: "/" });
+    expect(abort).toHaveBeenCalledOnce();
+  });
+
+  it("opens the page when the check gets no answer", async () => {
+    answer(noAnswer);
+    await run({ middleware: admin, address: "/admin" });
+    expect(abort).not.toHaveBeenCalled();
     expect(navigate).not.toHaveBeenCalled();
   });
 });
@@ -103,8 +154,8 @@ describe("pages", () => {
     const redirects = new Set(["/author/reports", "/admin/applications"]);
     const guarded = useRouter().getRoutes().filter((route) => /^\/(author|admin)\b/.test(route.path) && !redirects.has(route.path));
     expect(guarded.length).toBeGreaterThanOrEqual(13);
-    for (const route of guarded) expect(route.meta.middleware, route.path).toBe("signed-in");
-    for (const path of ["/admin", "/admin/authors", "/settings", "/my-learning", "/learn/a/exam", "/become-an-author", "/approve"]) expect(middlewareOf(path), path).toBe("signed-in");
+    for (const route of guarded) expect(route.meta.middleware, route.path).toBe(route.path.split("/")[1]);
+    for (const path of ["/settings", "/my-learning", "/learn/a/exam", "/become-an-author", "/approve"]) expect(middlewareOf(path), path).toBe("signed-in");
     for (const path of ["/sign-in", "/sign-up", "/reset-password", "/verify-email"]) expect(middlewareOf(path), path).toBe("guest");
     for (const path of ["/", "/courses", "/leaderboard", "/learn/a/b"]) expect(middlewareOf(path), path).toBeUndefined();
   });

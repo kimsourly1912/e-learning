@@ -4,3 +4,4 @@ export { default as CertificateDownloadButton } from "./components/CertificateDo
 export { default as FixCertificateName } from "./components/FixCertificateName.vue";
 export { default as MyCertificates } from "./components/MyCertificates.vue";
 export { verifyPath } from "./utils/certificate-link";
+export { formatIssuedOn } from "./utils/format";

@@ -1,42 +1,50 @@
 <script setup lang="ts">
 import { ADMIN_USER_FILTERS } from "#shared/contracts/admin";
 import AccountList from "./AccountList.vue";
+import { useAdminOverview } from "~/features/admin/composables/useAdminOverview";
 
-// Every account (M28). The filter is in the address, with the search and the page of the list.
+// Every account (M28). The filter is a row of tabs that say how many accounts each holds (the counts of the Overview). It
+// is in the address, with the search and the page of the list.
 
 const route = useRoute();
 const router = useRouter();
+const { stats } = useAdminOverview();
 
 type Filter = (typeof ADMIN_USER_FILTERS)[number];
-const FILTERS = [
-  { label: "All accounts", value: "all" },
-  { label: "Admins", value: "admin" },
-  { label: "Authors (revoked too)", value: "author" },
-  { label: "Suspended", value: "suspended" },
-];
 
 const filter = computed<Filter | undefined>(() => ADMIN_USER_FILTERS.find((value) => value === route.query.filter));
+const tabs = computed(() => {
+  const counts = stats.value?.accounts;
+  return [
+    { label: "All", value: "all", badge: counts?.total },
+    { label: "Admins", value: "admin", badge: counts?.admins },
+    // Revoked ones too, as in the list.
+    { label: "Authors", value: "author", badge: counts && counts.activeAuthors + counts.revokedAuthors },
+    { label: "Suspended", value: "suspended", badge: counts?.suspended },
+  ];
+});
 
-/** A choice starts at the first page and adds a history entry. */
-function setFilter(value: unknown) {
-  const next = value === "all" ? undefined : String(value);
-  void router.push({ query: { ...route.query, filter: next, page: undefined } });
+/** A choice keeps the search, starts at the first page and adds a history entry. */
+function setFilter(value: string) {
+  if (value !== (filter.value ?? "all")) void router.push({ query: { ...route.query, filter: value === "all" ? undefined : value, page: undefined } });
 }
+
+const refused = ref(false);
 </script>
 
 <template>
-  <AccountList
-    kind="accounts"
-    :filter="filter"
-  >
-    <template #filters>
-      <USelect
-        :model-value="filter ?? 'all'"
-        :items="FILTERS"
-        aria-label="Filter accounts"
-        class="w-full sm:w-56"
-        @update:model-value="setFilter"
-      />
-    </template>
-  </AccountList>
+  <div>
+    <PageTabs
+      v-if="!refused"
+      class="mb-4"
+      :model-value="filter ?? 'all'"
+      :items="tabs"
+      @update:model-value="setFilter"
+    />
+    <AccountList
+      kind="accounts"
+      :filter="filter"
+      @refused="refused = true"
+    />
+  </div>
 </template>

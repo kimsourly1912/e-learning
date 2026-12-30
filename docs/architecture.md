@@ -55,9 +55,9 @@ reads and writes only its own feature's tables; another feature's data comes thr
 
 | Routes | Mode | Why |
 | --- | --- | --- |
-| Home, catalog, course page, `/verify/<id>`, legal pages | Server-rendered, cached briefly | Search engines, ads, fast first view |
-| Lesson player, quiz, exam, profile, settings | SPA, no ads | Personal data, strict CSP |
-| Author area (`/author/**`, `ssr: false` in `nuxt.config.ts`) | SPA | Only one user |
+| Home, catalog, course page, public lesson pages (`/courses/<course id>/<lesson id>`, 0083), `/docs`, `/verify/<id>`, legal pages | Server-rendered, cached briefly | Search engines, ads, fast first view |
+| Lesson player and exam (`/learn/**`), `/my-learning`, settings, leaderboard, sign-in pages | SPA, no ads | Personal data, strict CSP |
+| Author and admin areas (`/author/**`, `/admin/**`) | SPA | Personal data, no search results |
 
 ## Folder layout
 

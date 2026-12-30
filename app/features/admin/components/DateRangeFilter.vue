@@ -51,9 +51,10 @@ function onRange(value: PickedRange) {
 <template>
   <UPopover
     v-model:open="open"
-    :content="{ align: 'start', sideOffset: 4 }"
+    :content="{ align: 'center', sideOffset: 4 }"
   >
     <UButton
+      class="w-full"
       color="neutral"
       variant="outline"
       icon="i-lucide-calendar"

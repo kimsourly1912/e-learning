@@ -1,19 +1,19 @@
 # E-learning: agent rules
 
 A free, English-only learning site, mainly for learners in Cambodia: courses, quizzes, a final exam, certificates,
-points and leaderboards. Learners never see correct answers before they submit.
+points and leaderboards. Approved authors own their courses; learners never see correct answers before they submit.
 
 For Claude Code and Codex. `app/`, `server/`, `server/db/`, `shared/` and some feature folders have their own
 `AGENTS.md`: read it before you change a file there, if not loaded.
 
 ## Stack
 
-Versions are in `package.json`. TypeScript 6.0 (strict), Node >= 24.15, pnpm 12.29.
+Exact versions: `package.json`. TypeScript 6 (strict), Node 24, pnpm 12.
 
-- Nuxt 4.7, Vue 3.5, Nuxt UI 4.13, Tailwind CSS 4.3
-- NuxtHub 0.10 on Cloudflare Workers (D1, R2), wrangler 4.172, Drizzle ORM 0.45
-- oRPC 1.17, Valibot 1.6, Better Auth 1.7
-- Vitest 5.1, Playwright 1.65, ESLint 10
+- Nuxt 4, Vue 3, Nuxt UI 4, Tailwind CSS 4
+- NuxtHub 0.10 on Cloudflare Workers (D1, R2), wrangler 4, Drizzle ORM 0.45
+- oRPC 1, Valibot 1, Better Auth 1
+- Vitest 5, Playwright 1, ESLint 10
 
 ## Rules for every file
 
@@ -45,25 +45,24 @@ Versions are in `package.json`. TypeScript 6.0 (strict), Node >= 24.15, pnpm 12.
 
 | Task | Read |
 | --- | --- |
-| Where things are, what is built | [current-state.md](docs/current-state.md) (its Next and Waiting sections first; grep the rest), [README.md](docs/README.md) |
+| Where things are, what is built | [current-state.md](docs/current-state.md) (Next and Waiting first; grep the rest), [README.md](docs/README.md) |
 | New feature | [feature-standard.md](docs/feature-standard.md), [architecture.md](docs/architecture.md) |
 | A milestone | that milestone's section in [plan.md](docs/plan.md) |
 | Product rules | [spec.md](docs/spec.md) |
-| Any UI: components, Tailwind, forms | [ui-standard.md](docs/design/ui-standard.md) (always, before writing a template) |
-| A screen's design, the redesign | [new-look.md](docs/design/new-look.md) (its Status and notes first) |
+| Any UI: components, Tailwind, forms | [ui-standard.md](docs/design/ui-standard.md) (before any template) |
+| A screen's design, the redesign | [new-look.md](docs/design/new-look.md) (Status and notes first) |
 | Auth, roles, policies | [security.md](docs/security.md) |
 | Tables, migrations | [data-model.md](docs/data-model.md) |
 | Security, reliability, data, API rules | [standards/](docs/standards/security.md); before a PR, [review.md](docs/checklists/review.md) |
 | A term; a file to copy | [glossary.md](docs/glossary.md), [examples.md](docs/examples.md) |
-| Exams, points, certificates, progress | that feature's AGENTS.md |
+| Courses, exams, points, certificates, progress | its `AGENTS.md` in `server/features/` |
 | Document blocks, visual lesson editor | [markdown-lessons.md](docs/markdown-lessons.md#how-to-add-a-block), [0051](docs/decisions/0051-visual-lesson-editor.md) |
 | A past choice | [decisions/](docs/decisions/README.md) (search titles first) |
 | Tests | [verification.md](docs/verification.md) |
 
-Read long docs by section (`grep -n '^#' <doc>`, then `sed -n` the part you need); never read data-model.md,
-tech-stack.md, plan.md or current-state.md whole. Put independent reads and commands in one call, don't re-read what
-you just wrote or read, and keep output short (`2>&1 | tail -n 30`; send build and e2e logs to a file and grep it):
-every later call re-sends it.
+Read long docs by section (`grep -n '^#' <doc>`, then only that part); never read data-model.md, tech-stack.md,
+plan.md or current-state.md whole. Put independent reads in one call, don't re-read what you just wrote, and keep
+output short (`2>&1 | tail -n 30`; build and e2e logs go to a file): every later call re-sends it.
 
 ## Verify
 
@@ -78,6 +77,7 @@ is done, not after every edit ([0069](docs/decisions/0069-session-checks-by-risk
 - Then push; CI runs the rest. A milestone is finished when CI is green.
 - Never run e2e in a cloud session unless asked: the host Turnstile needs is blocked there.
 - On a failure, rerun only the failing file.
+- Claude Code's Stop hook runs eslint and the file-reading tests: fix what it reports.
 
 A security, permission or data-integrity guard is proven only when removing it makes a test fail. Other guards need a
 test, not the removal run.
@@ -85,8 +85,8 @@ test, not the removal run.
 ## When done
 
 - Update [current-state.md](docs/current-state.md) in place: change only the lines that changed, never append
-  history. Keep it under 12 KB: a line or two per milestone under Built; details live in the code, the decisions
-  and docs/verification.md. Don't read or extend docs/history.md (old archive).
+  history. Under 12 KB: a line or two per milestone under Built; details live in the code and the decisions.
+  Don't read or extend docs/history.md (old archive).
 - New decision: add `docs/decisions/NNNN-title.md` and list it in [decisions/README.md](docs/decisions/README.md).
 - A review fix leaves a rule behind: a test, a lint rule or one trap line in a feature's `AGENTS.md`
   ([0070](docs/decisions/0070-agent-docs-load-by-folder.md)).

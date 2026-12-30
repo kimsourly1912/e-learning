@@ -15,10 +15,17 @@ export default defineAppConfig({
     input: {
       defaultVariants: { size: "lg" },
     },
+    // An open dropdown is as wide as its longest option: never narrower than its field, never wider than the screen.
     select: {
+      slots: {
+        content: "w-max min-w-(--reka-select-trigger-width) max-w-(--reka-select-content-available-width)",
+      },
       defaultVariants: { size: "lg" },
     },
     selectMenu: {
+      slots: {
+        content: "w-max min-w-(--reka-combobox-trigger-width) max-w-(--reka-combobox-content-available-width)",
+      },
       defaultVariants: { size: "lg" },
     },
     // A horizontal alert's buttons drop under the text when there is no room for both, instead of squeezing the text.
@@ -39,7 +46,8 @@ export default defineAppConfig({
       slots: {
         // shrink-0: long content scrolls in the body and never squeezes the header or footer out of their padding.
         header: "shrink-0 items-start gap-3",
-        footer: "shrink-0",
+        // Buttons that don't fit beside each other go under each other, never past the edge.
+        footer: "shrink-0 flex-wrap",
         wrapper: "min-w-0 flex-1 self-center",
         close: "static shrink-0",
       },

@@ -4,6 +4,7 @@ import type * as v from "valibot";
 import { emailFormSchema } from "#shared/auth";
 import { safeReturnPath } from "#shared/utils/return-path";
 import AuthCard from "./AuthCard.vue";
+import { googleCallbackPath } from "~/features/auth/utils/areas";
 import { useTurnstile } from "~/features/auth/composables/useTurnstile";
 import { useVerifyLink } from "~/features/auth/composables/useVerifyLink";
 import { authClient } from "~/features/auth/utils/auth-client";
@@ -50,7 +51,7 @@ async function signUpWithGoogle() {
   busy.value = true;
   const result = await authClient.signIn.social({
     provider: "google",
-    callbackURL: returnTo.value,
+    callbackURL: googleCallbackPath(returnTo.value),
     // A failed Google sign-in lands on the sign-in page, which explains Better Auth's ?error=<code>.
     errorCallbackURL: `/sign-in?returnTo=${encodeURIComponent(returnTo.value)}`,
   });

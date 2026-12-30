@@ -125,13 +125,23 @@ test("one author can't open another's course, and a learner sees no admin data",
     await expect(second.getByText(`Private ${suffix}`)).toHaveCount(0);
   });
 
-  await test.step("a learner on the admin pages sees the message and no data", async () => {
+  await test.step("a learner on the admin pages gets the error page, not the admin area", async () => {
     const learner = await sessionFor({ browser, email: `many-learner-${suffix}@example.com` });
     await expect(rpcAs({ page: learner, origin: HOST }).admin.application.list({ page: 1 })).rejects.toMatchObject({ status: 403 });
     for (const path of ["/admin", "/admin/authors", "/admin/categories"]) {
       await learner.goto(`${HOST}${path}`);
-      await expect(learner.getByTestId("admin-only")).toHaveText("This page is for admins only.");
+      await expect(learner.getByRole("heading", { name: "Access denied" })).toBeVisible();
+      await expect(learner.getByRole("link", { name: "Audit log" })).toHaveCount(0);
     }
-    await expect(learner.getByTestId("application-list")).toHaveCount(0);
+  });
+
+  await test.step("a learner who signs in with an admin address left behind goes home", async () => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await page.goto(`${HOST}/admin/reports`);
+    await page.waitForURL(/\/sign-in\?returnTo=/);
+    await signIn({ page, email: `many-learner-${suffix}@example.com`, password: PASSWORD });
+    await page.waitForURL((url) => url.pathname === "/");
+    await context.close();
   });
 });

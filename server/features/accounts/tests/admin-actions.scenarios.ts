@@ -255,6 +255,7 @@ export function defineAdminActionTests(getDb: () => Db) {
 
     interface Listed {
       courses: { id: string; state: string; takenDown: unknown }[];
+      counts: Record<string, number>;
       pageCount: number;
       total: number;
     }
@@ -276,10 +277,13 @@ export function defineAdminActionTests(getDb: () => Db) {
       await call({ path: "admin/author/revoke", actor: admin.actor, input: { userId: revoked.userId, reason: REASON } });
       await call({ path: "admin/user/suspend", actor: admin.actor, input: { userId: suspended.userId, reason: REASON } });
 
+      let counts = { published: 1, unpublished: 1, takenDown: 2, hidden: 2 };
       async function states(state?: string) {
         const { body } = await call({ path: "admin/course/list", actor: admin.actor, input: { search: `State ${tag}`, state } });
         const view = body as unknown as Listed;
         expect(view.total).toBe(view.courses.length);
+        // The tabs' counts follow the search, not the open tab.
+        expect(view.counts).toEqual(counts);
         return Object.fromEntries(view.courses.map((row) => [row.id, row.state]));
       }
       expect(await states()).toEqual({ [live]: "published", [closed]: "unpublished", [down]: "takenDown", [downRevoked]: "takenDown", [gone]: "hidden", [paused]: "hidden" });
@@ -294,6 +298,7 @@ export function defineAdminActionTests(getDb: () => Db) {
       expect(published.total).toBe(stats.courses.openToLearners);
 
       await call({ path: "admin/author/restore", actor: admin.actor, input: { userId: revoked.userId } });
+      counts = { published: 2, unpublished: 1, takenDown: 2, hidden: 1 };
       expect(await states()).toMatchObject({ [gone]: "published", [downRevoked]: "takenDown" });
     });
 

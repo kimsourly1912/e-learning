@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { CategoryAdmin } from "~/features/admin";
+import AdminCategoriesPage from "~/features/admin/components/AdminCategoriesPage.vue";
 
-definePageMeta({ layout: "admin", middleware: "signed-in" });
+definePageMeta({ layout: "admin", middleware: "admin" });
 useSeoMeta({ title: "Categories · Admin · E-learning", robots: "noindex" });
 </script>
 
@@ -10,8 +10,8 @@ useSeoMeta({ title: "Categories · Admin · E-learning", robots: "noindex" });
     <AuthorPageHeader
       compact
       title="Categories"
-      description="Group courses in the catalog. The order number sets where each category shows."
+      description="Groups of courses in the catalog."
     />
-    <CategoryAdmin />
+    <AdminCategoriesPage />
   </div>
 </template>

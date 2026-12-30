@@ -103,18 +103,15 @@ Notes from part 6:
   Cover image, and Archive with Delete permanently (0086); below `lg` they are in the Course settings dialog. The header's `⋯` menu has
   Replace from file, Unpublish and Publish again; an open update is reviewed and discarded from its banner,
   which is on the course page only (not on the lesson or exam pages). Outline sections, quiz questions and exam sections are bordered boxes, not
-  `UCard`. Stats: a white bordered table with an 11px uppercase header row. Reports: one bordered list; decisions get
+  `UCard`. Stats: a card per course. Reports: one bordered list; decisions get
   a green 2px left bar.
-- The courses list and the stats table stay native markup, not `UTable`: the e2e and unit tests read their rows and
-  `data-testid` values, and `UTable` would change that markup.
 - Avatar picker: round avatars with no frame; the chosen one has a round ring (changed Dec 15, 2026).
 - Second pass (Dec 15, 2026): every author page starts with `AuthorPageHeader` (back link, title, badges, help line,
   actions) and loads with skeletons shaped like each page (`LoadingSkeleton`). Author home is one column at every size: the courses (whole row is the link, cover
   thumbnail, one status, no address), with a header "New course" button that opens the form in a dialog. Course
   editor: Details card with Discard and Save in the first box of the aside, on every tab (below `lg`: at the right of the Details and Final exam
   headings); both stay in view while scrolling, exam pool bar, publishing checklist with icons, a
-  box for Archive and Delete permanently (0086). Lesson editor: Basics, Content and PDF cards. Below `sm` the
-  stats table becomes one labelled card per row (values carry `data-testid="stats-value"`).
+  box for Archive and Delete permanently (0086). Lesson editor: Basics, Content and PDF cards.
 
 ### Redesign done: [NEW] items
 
@@ -125,7 +122,8 @@ Built in the group-1 pass (no new data or server call):
 - Reset password: "Back to sign in" link.
 - Author pages: the sub-bar (`AuthorSubBar.vue`, in `layouts/author.vue`) with the "Author" label and tabs Courses,
   Reports, Stats.
-- Author stats: three number tiles (Learners, Lesson completions, Pass rate) from the totals, above the table.
+- Author stats: four number tiles from the totals, above a card per course with learners (the most first); courses nobody
+  started are only named.
 - Leaderboard "Your place": "Continue learning" button to My learning (verified learners).
 
 Built in group 2 (part A server call `me.summary`, part B the UI, all from that one call):

@@ -5,6 +5,7 @@ import { avatarIdSchema, nicknameSchema } from "#shared/profiles";
 import type { AvatarId } from "#shared/profiles";
 import { showSavedProfile } from "~/features/me";
 import { profileErrorMessage } from "~/features/profiles/utils/messages";
+import { formatDay } from "~/utils/day";
 import { rpcErrorCode, rpcRequestId, useRpc } from "~/utils/rpc";
 
 // Same field schemas the server uses, for early messages only; the server decides.
@@ -131,7 +132,7 @@ export function useProfileForm() {
 
   const nextChange = computed(() => {
     const at = profile.value?.nextNicknameChangeAt;
-    return at ? new Date(at).toLocaleDateString() : null;
+    return at ? formatDay(at) : null;
   });
 
   return {

@@ -1,11 +1,11 @@
-import type { CategoryView } from "#shared/contracts/category";
+import type { AdminCategoryItem, CategoryView } from "#shared/contracts/category";
 import type { CourseSummaryView, CourseView, SectionView } from "#shared/contracts/course";
 import type { LessonExportDocumentView, LessonView } from "#shared/contracts/lesson";
 import type { QuestionView } from "#shared/contracts/question";
 import type { PublishProblem } from "#shared/courses";
 import { LESSON_FORMAT, minutesFromSeconds, writeLessonFile } from "#shared/documents/lesson-file";
 import { examPoolMinimum } from "#shared/questions";
-import type { CategoryRow } from "./categories.repository";
+import type { CategoryCountRow, CategoryRow } from "./categories.repository";
 import { editedOnSite } from "./course-update.rules";
 import type { CourseUpdateRow, listUpdateVersions } from "./course-updates.repository";
 import type { CourseRow, listCoursePageRows } from "./courses.repository";
@@ -19,6 +19,10 @@ import type { SectionRow } from "./sections.repository";
 
 export function toCategoryView(row: CategoryRow): CategoryView {
   return { id: row.id, name: row.name, slug: row.slug, sortOrder: row.sortOrder, version: row.version };
+}
+
+export function toAdminCategoryItem(row: CategoryCountRow): AdminCategoryItem {
+  return { ...toCategoryView(row), courseCount: row.courseCount };
 }
 
 export function toCourseSummaryView(options: { row: CourseRow; hasUpdate: boolean }): CourseSummaryView {

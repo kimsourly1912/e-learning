@@ -3,7 +3,7 @@ import { os } from "#server/orpc/base";
 import type { RpcContext } from "#server/orpc/context";
 import { deliverOutboxAfterCommit } from "#server/orpc/outbox";
 import { getPublicCourse, getPublicLesson, listCatalog } from "./catalog.service";
-import { createCategory, deleteCategory, listCategories, updateCategory } from "./categories.service";
+import { createCategory, deleteCategory, listCategories, reorderCategories, updateCategory } from "./categories.service";
 import { countCourseLearners, countCourseLearnersInProgress } from "#server/features/progress";
 import { importCourse, replaceCourseFromFile } from "./course-import.service";
 import { discardCourseUpdate, getCourseUpdate, publishCourseUpdate, reviewCourseUpdate, startCourseUpdate } from "./course-updates.service";
@@ -69,6 +69,7 @@ export const categoryProcedures = {
   list: os.category.list.handler(async ({ context }) => listCategories({ db: context.db })),
   create: os.category.create.handler(async ({ context, input }) => createCategory({ ...authorContext(context), input })),
   update: os.category.update.handler(async ({ context, input }) => updateCategory({ ...authorContext(context), input })),
+  reorder: os.category.reorder.handler(async ({ context, input }) => reorderCategories({ ...authorContext(context), input })),
   delete: os.category.delete.handler(async ({ context, input }) => deleteCategory({ ...authorContext(context), input })),
 };
 

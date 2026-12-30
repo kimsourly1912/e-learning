@@ -1,17 +1,17 @@
 <script setup lang="ts">
 import { AuthorProfileForm } from "~/features/authors";
 
-definePageMeta({ layout: "author", middleware: "signed-in" });
+definePageMeta({ layout: "author", middleware: "author" });
 useSeoMeta({ title: "Author profile · E-learning", robots: "noindex" });
 </script>
 
 <template>
-  <UContainer class="max-w-2xl">
+  <UContainer>
     <AuthorPageHeader
+      compact
       title="Public profile"
-      :back="{ to: '/author', label: 'Author area' }"
       description="What learners see about you."
     />
-    <AuthorProfileForm />
+    <AuthorProfileForm class="max-w-2xl" />
   </UContainer>
 </template>

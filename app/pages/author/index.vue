@@ -3,7 +3,7 @@ import AuthorCoursesPage from "~/features/authoring/components/AuthorCoursesPage
 
 // The author area's home. See AuthorCoursesPage.vue.
 
-definePageMeta({ layout: "author", middleware: "signed-in" });
+definePageMeta({ layout: "author", middleware: "author" });
 useSeoMeta({ title: "Author · E-learning", robots: "noindex" });
 </script>
 

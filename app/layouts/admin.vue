@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useAdminOverview } from "~/features/admin";
+import { accessDenied } from "~/features/auth";
 
 // The admin pages (M27): the header, their own menu (a column from lg, a button that opens it below, decision 0088) and the
 // page. The pages ask the server, which decides who is an admin.
@@ -10,6 +11,11 @@ const overview = useAdminOverview();
 onMounted(overview.load);
 watch(() => route.path, (path) => {
   if (path.startsWith("/admin")) void overview.load();
+});
+// The admin guard let this account in, but it changed since: another account signed in from another tab, or it is no longer an
+// admin. Out of the area, to the same error page (decision 0094).
+watch(overview.failure, (failure) => {
+  if (failure === "FORBIDDEN") showError(accessDenied());
 });
 // The next account to open the admin area in this tab starts with no numbers.
 onBeforeUnmount(overview.reset);

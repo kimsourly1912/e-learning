@@ -3,7 +3,7 @@ import { adminAuthorStatusProcedures, adminUserProcedures } from "#server/featur
 import { apiKeyProcedures } from "#server/features/api-keys/api-keys.procedures";
 import { adminAuditProcedures } from "#server/features/audit/audit.procedures";
 import { adminProcedures, authorApplicationProcedures, authorProfileProcedures } from "#server/features/authors/authors.procedures";
-import { adminCourseProcedures } from "#server/features/courses/admin-courses.procedures";
+import { adminCategoryProcedures, adminCourseProcedures } from "#server/features/courses/admin-courses.procedures";
 import {
   catalogProcedures,
   categoryProcedures,
@@ -37,6 +37,7 @@ export const router = os.router({
     audit: adminAuditProcedures,
     certificate: adminCertificateProcedures,
     course: adminCourseProcedures,
+    category: adminCategoryProcedures,
     courseReport: adminCourseReportProcedures,
     stats: adminStatsProcedures,
     user: adminUserProcedures,
