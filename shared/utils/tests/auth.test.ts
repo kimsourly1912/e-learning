@@ -1,6 +1,6 @@
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
-import { PASSWORD_MAX, PASSWORD_MIN, signInSchema, signUpSchema } from "#shared/auth";
+import { PASSWORD_MAX, PASSWORD_MIN, setPasswordSchema, signInSchema } from "#shared/auth";
 
 interface FirstMessageOptions {
   schema: v.GenericSchema;
@@ -15,7 +15,7 @@ function firstMessage(options: FirstMessageOptions) {
 
 describe("auth form schemas", () => {
   it("trims the email and keeps the password as typed", () => {
-    expect(v.parse(signUpSchema, { email: "  a@b.co ", password: " secret12 " })).toEqual({ email: "a@b.co", password: " secret12 " });
+    expect(v.parse(signInSchema, { email: "  a@b.co ", password: " secret12 " })).toEqual({ email: "a@b.co", password: " secret12 " });
   });
 
   it("names what is wrong with the email", () => {
@@ -24,8 +24,8 @@ describe("auth form schemas", () => {
   });
 
   it("holds a new password to Better Auth's limits, but only asks sign-in for any password", () => {
-    expect(firstMessage({ schema: signUpSchema, input: { email: "a@b.co", password: "x".repeat(PASSWORD_MIN - 1) } })).toBe(`Use at least ${PASSWORD_MIN} characters`);
-    expect(firstMessage({ schema: signUpSchema, input: { email: "a@b.co", password: "x".repeat(PASSWORD_MAX + 1) } })).toBe(`Use at most ${PASSWORD_MAX} characters`);
+    expect(firstMessage({ schema: setPasswordSchema, input: { newPassword: "x".repeat(PASSWORD_MIN - 1) } })).toBe(`Use at least ${PASSWORD_MIN} characters`);
+    expect(firstMessage({ schema: setPasswordSchema, input: { newPassword: "x".repeat(PASSWORD_MAX + 1) } })).toBe(`Use at most ${PASSWORD_MAX} characters`);
     expect(firstMessage({ schema: signInSchema, input: { email: "a@b.co", password: "short" } })).toBeNull();
     expect(firstMessage({ schema: signInSchema, input: { email: "a@b.co", password: "" } })).toBe("Enter your password");
   });

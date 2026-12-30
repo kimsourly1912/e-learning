@@ -7,11 +7,6 @@ import { safeReturnPath } from "#shared/utils/return-path";
 /** /sign-in and /reset-password open for a signed-in user who must sign in again (REAUTH_REQUIRED). */
 export const REAUTH_QUERY = { reauth: "1" } as const;
 
-/** Where the verification email's link lands: `verified` marks it, so the page can say that it worked. */
-export function verifyEmailCallback(returnTo: string) {
-  return `/verify-email?verified=1&returnTo=${encodeURIComponent(returnTo)}`;
-}
-
 export interface GuestPageVisit {
   /** The page's path ("/sign-in"). */
   path: string;
@@ -27,8 +22,8 @@ export function guestPageRedirect(options: GuestPageVisit): string | null {
   const home = safeReturnPath(query.returnTo);
 
   if (!user) return null;
-  // The email link's answer, good or bad: a good one has just signed them in.
-  if (path === "/verify-email" && (query.verified || query.error)) return null;
+  // The emailed "choose your password" link, good or bad, works whoever is signed in here.
+  if (path === "/verify-email" && (query.token || query.error)) return null;
   if (path === "/sign-in" && query.reauth) return null;
   // The emailed reset link works whoever is signed in here.
   if (path === "/reset-password" && (query.reauth || query.token || query.error)) return null;

@@ -60,14 +60,19 @@ If someone else may be in the account, run the `--revoke` first: it needs only y
 
 ## Sign-up and sign-in
 
-- Google, and email with password (8 to 128 characters). Nobody signs in before the email is verified, by the emailed link
-  or a finished password reset ([decision 0091](decisions/0091-verify-before-sign-in.md)). Points, the leaderboard and
+- Google, and email with password (8 to 128 characters). Nobody signs in before the email is verified
+  ([decision 0091](decisions/0091-verify-before-sign-in.md)). Points, the leaderboard and
   certificates check `emailVerified` again (`verifiedLearner` policy). Google accounts come in verified.
-- Sign-up answers the same for a new and an existing address; an account it can't replace changes nothing, and its address
-  gets "You already have an account".
-- A sign-up, or a Google sign-in with an address Google has verified, removes the address's unverified account first
-  (`removeUnverifiedAccount`): its password, links and reset tokens stop working. A sign-up removes nothing when the
-  address has had its emails for today. Google links only to a verified account.
+- **Only the person who opened the emailed link chooses a new account's password**
+  ([decision 0092](decisions/0092-password-chosen-with-the-emailed-link.md)). Sign-up takes the email; a password in the
+  request is ignored and the account gets a random one. Opening the link changes nothing. Saving the password verifies the
+  email and signs in. It is then the account's only password, and every other session and open password link ends. A finished password
+  reset verifies too, but signs nobody in. The link lives 24 hours, a reset link 1 hour; both are Better Auth reset tokens.
+- Better Auth's `/verify-email` is off (`disabledPaths`): nothing needs it.
+- Sign-up and "Send a new link" answer the same for a new, an unverified and a verified address. An unverified one gets one
+  more link, a verified one's sign-up only the email "You already have an account".
+- A Google sign-in with an address Google has verified removes the address's unverified account first
+  (`removeUnverifiedAccount`), with its links. Google links only to a verified account.
 - **Admins use Google only (M28).** A `hooks.before` refuses email sign-in for an `is_admin` account with the answer a wrong
   password gets, and answers its reset request with the usual "sent" and no email, so neither tells who the admin is.
   There is no switch for tests or development: an account signs in first, then gets the flag. The second step is Google's
@@ -75,19 +80,19 @@ If someone else may be in the account, run the `--revoke` first: it needs only y
 - A suspended account hears so only after the right password; a wrong one gets the usual answer.
 - `is_admin`, `author_status` and the suspension fields have `input: false`: sign-up drops them, and `profile.update` refuses unknown keys
   (`v.strictObject`).
-- Turnstile on password sign-in, sign-up, password reset requests and resending the verification email (Better Auth's captcha
+- Turnstile on password sign-in, sign-up, password reset requests and sending a new link (Better Auth's captcha
   plugin, header `x-captcha-response`).
   A missing secret key refuses those requests; it never turns the check off. Google sign-in needs no token.
 - After the Turnstile check, a password sign-in counts against its account: 10 per 60 s (`RATE_LIMIT_ACCOUNT`), whatever IP it
   comes from, keyed by the SHA-256 of the trimmed, lowercased email. Over it: 429, the same with or without an account
   ([decision 0090](decisions/0090-one-front-door.md)).
-- At most 5 account emails (verification, reset and "You already have an account" together) are queued a Cambodia day to one address
-  (`queueAccountEmail`). The caller gets the usual "sent" answer.
+- At most 5 account emails (choose a password, reset and "You already have an account" together) are queued a Cambodia day to one address
+  (`queueAccountEmail`), and over it no link is made either. The caller gets the usual "sent" answer.
 - The state of a started Google sign-in is an encrypted cookie (HttpOnly, Secure outside dev, SameSite=Lax), not a row. A callback
   with a missing or different state is refused.
 - Return paths after sign-in and sign-up go through `safeReturnPath` (`shared/utils/return-path.ts`): a path
   on this site only, else `/`. Better Auth also checks its `callbackURL` against `trustedOrigins`.
-- Verification and reset links are one-time tokens in the outbox only; never logged.
+- "Choose your password" and reset links are one-time tokens in the outbox only; never logged.
 
 ## Access policies
 
@@ -394,7 +399,7 @@ within 30 days ([decision 0008](decisions/0008-backups-kept-30-days.md)), even w
 encrypted for the owner's offline key, in a bucket only the backup Worker can reach
 ([decision 0038](decisions/0038-nightly-encrypted-backup-worker.md)).
 
-The same job deletes accounts whose email is still unverified after 24 hours, so one can live up to about 48 hours
+The same job deletes accounts still unverified 24 hours after their newest link was made, so one can live up to about 48 hours
 ([decision 0091](decisions/0091-verify-before-sign-in.md)). The delete statement itself skips a verified account, an admin, a suspended
 account and anyone who was made an author; `courses.owner_id` refuses a course owner. The log has two counts, no address.
 

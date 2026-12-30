@@ -3,6 +3,10 @@
 Accepted on 2026-12-30 (the owner set the rules; "agent pick" marks the rest). Replaces the part of
 [0006](0006-points-paid-on-email-verification.md) that lets learners study before verifying.
 
+**Changed by [0092](0092-password-chosen-with-the-emailed-link.md):** the emailed link leads to "Choose your password", and
+saving it verifies and signs in. A repeated sign-up sends one more link to the same account. The sign-in page has no
+"Send a new link". Google's replacement and the cleanup stay as written here.
+
 ## Context
 
 An email address belongs to the person who can read its mail. A sign-up nobody verified can't be used, can't stand in the

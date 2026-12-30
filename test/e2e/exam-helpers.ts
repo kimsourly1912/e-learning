@@ -51,13 +51,21 @@ export async function signIn(options: SignInOptions) {
 }
 
 /** Fills in the open sign-up page and submits it, up to "Check your email". Needs internet, as signIn does. */
-export async function signUpOnPage(options: SignInOptions) {
-  const { page, email, password } = options;
+export async function signUpOnPage(options: Pick<SignInOptions, "page" | "email">) {
+  const { page, email } = options;
   await expect(page.locator("input[name='cf-turnstile-response']")).toHaveValue(/.+/, { timeout: 20_000 });
   await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign up", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+}
+
+/** Opens the emailed link and saves the account's first password, which signs in and goes back to where the sign-up began. */
+export async function choosePasswordOnPage(options: { page: Page; link: string; password: string }) {
+  const { page, link, password } = options;
+  await page.goto(link);
+  await expect(page.getByRole("heading", { name: "Choose your password" })).toBeVisible();
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Save password", exact: true }).click();
 }
 
 interface PublishExamCourseOptions {

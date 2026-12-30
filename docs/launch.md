@@ -52,7 +52,7 @@ next one when it starts waiting. The first deploy creates the `learn.angder.app`
 
 No page can make an admin. After production is live:
 
-1. Sign up on `https://learn.angder.app` and open the link in the verification email.
+1. Sign up on `https://learn.angder.app` and choose a password with the emailed link.
 2. On your computer, logged in to Cloudflare (`pnpm exec wrangler login`):
    `pnpm admin:grant --env production --email <your address>`.
 3. Reload the site, open `/admin` and, under **Make an author**, grant yourself author with the public name learners

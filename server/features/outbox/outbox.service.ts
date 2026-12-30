@@ -1,5 +1,6 @@
 import * as v from "valibot";
 import { isBatchGuardError, runBatch } from "#server/utils/batch";
+import type { BatchStep } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
 import { emailHash } from "#server/utils/email-hash";
 import { newId } from "#server/utils/ids";
@@ -7,7 +8,6 @@ import { logError, logInfo, safeErrorMessage } from "#server/utils/log";
 import { cambodiaLocalDate } from "#server/utils/time";
 import {
   claimMessageStatement,
-  countAccountEmails,
   countAccountEmailStatement,
   deleteAccountEmailCountsBeforeStatement,
   deleteEmailsToStatement,
@@ -54,33 +54,29 @@ export interface QueueAccountEmailOptions {
   db: Db;
   payload: EmailPayload;
   now: number;
+  /** Writes that belong to the email, in its batch: none of them happens when it isn't queued. */
+  alongside?: BatchStep[];
 }
 
 /**
- * Queues an account email (verification, reset, "you already have an account"), at most ACCOUNT_EMAILS_PER_DAY a day to one address. The count and the message
- * are one batch, so two requests at once can't pass the limit. Over it, nothing is queued and this returns null: the
- * caller answers as if it was sent, so nobody learns which addresses have an account.
+ * Queues an account email (choose a password, reset, "you already have an account"), at most ACCOUNT_EMAILS_PER_DAY a day to
+ * one address. The count, the message and `alongside` are one batch, so two requests at once can't pass the limit. Over it,
+ * or when a guard of `alongside` fails, nothing is written and this returns null: the caller answers as if it was sent, so
+ * nobody learns which addresses have an account.
  */
 export async function queueAccountEmail(options: QueueAccountEmailOptions): Promise<string | null> {
-  const { db, payload, now } = options;
+  const { db, payload, now, alongside = [] } = options;
   const addressHash = await emailHash(payload.to);
   const { id, statement } = outboxMessageStatement({ db, message: { kind: "email", payload }, now });
   const count = countAccountEmailStatement({ db, addressHash, day: cambodiaLocalDate(now), max: ACCOUNT_EMAILS_PER_DAY });
   try {
-    await runBatch({ db, steps: [{ statement: count, expectRows: 1 }, { statement }] });
+    await runBatch({ db, steps: [{ statement: count, expectRows: 1 }, { statement }, ...alongside] });
   } catch (error) {
     if (!isBatchGuardError(error)) throw error;
-    logInfo({ message: "account email not queued: daily limit for its address" });
+    logInfo({ message: "account email not queued: daily limit for its address, or its account changed" });
     return null;
   }
   return id;
-}
-
-/** Whether queueAccountEmail would still queue an email to this address today. A sign-up asks before it replaces an account. */
-export async function hasAccountEmailsLeft(options: { db: Db; email: string; now: number }) {
-  const { db, email, now } = options;
-  const queued = await countAccountEmails({ db, addressHash: await emailHash(email), day: cambodiaLocalDate(now) });
-  return queued < ACCOUNT_EMAILS_PER_DAY;
 }
 
 interface SendOptions {

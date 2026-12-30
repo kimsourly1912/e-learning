@@ -27,14 +27,14 @@ function linkEmail(options: LinkEmailOptions): EmailPayload {
   return { to, subject, text, html };
 }
 
-export function verifyEmailMessage(options: { to: string; url: string }): EmailPayload {
+export function choosePasswordMessage(options: { to: string; url: string }): EmailPayload {
   const { to, url } = options;
   return linkEmail({
     to,
-    subject: "Verify your email",
-    intro: "Thanks for signing up. Verify your email to finish creating your account. The link works for 24 hours.",
-    links: [{ action: "Verify my email", url }],
-    outro: "If you didn't sign up, don't press the link. We'll delete the sign-up.",
+    subject: "Choose your password",
+    intro: "Thanks for signing up. Choose a password to finish creating your account. The link works for 24 hours.",
+    links: [{ action: "Choose my password", url }],
+    outro: "If you didn't sign up, don't choose a password. We'll delete the sign-up.",
   });
 }
 

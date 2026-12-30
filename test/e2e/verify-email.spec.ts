@@ -1,26 +1,41 @@
 import { expect, test } from "./fixtures";
-import { emailedVerifyLink } from "./author-helpers";
-import { HOST, signIn, signUpOnPage } from "./exam-helpers";
+import { emailedPasswordLink, queryLocalDb } from "./author-helpers";
+import { choosePasswordOnPage, HOST, signUpOnPage } from "./exam-helpers";
 
-// Verify before sign-in (decision 0091) on the built Worker. The link is read from the outbox: no email is really sent.
-test.skip(!process.env.E2E_NETWORK, "needs internet for Turnstile siteverify (CI sets E2E_NETWORK=1)");
+// A new account's password is chosen with the emailed link (decision 0092), on the built Worker. The link is read from the
+// outbox: no email is really sent.
 
-test("sign up, check your email, can't sign in yet, open the link and be back signed in", async ({ page }) => {
+test("sign up with an email only, open the link, choose a password and be back signed in; the used link offers a new one", async ({ page, browser }) => {
+  test.skip(!process.env.E2E_NETWORK, "needs internet for Turnstile siteverify (CI sets E2E_NETWORK=1)");
   const email = `verify-${Date.now().toString(36)}@example.com`;
-  const password = "e2e password long enough";
+  const verified = () => queryLocalDb<{ verified: number }>(`select email_verified as verified from user where email = '${email}'`);
 
   await page.goto(`${HOST}/sign-up?returnTo=/settings`);
-  await signUpOnPage({ page, email, password });
+  await expect(page.getByLabel("Password")).toHaveCount(0);
+  await signUpOnPage({ page, email });
   await expect(page.getByTestId("check-your-email")).toContainText(email);
   expect(new URL(page.url()).pathname).toBe("/sign-up");
 
-  await page.goto(`${HOST}/sign-in?returnTo=/settings`);
-  await signIn({ page, email, password });
-  await expect(page.getByTestId("send-verify-link")).toBeVisible();
+  // Opening the link alone, as a mail scanner does, changes nothing.
+  const link = emailedPasswordLink(email);
+  await page.goto(link);
+  await expect(page.getByRole("heading", { name: "Choose your password" })).toBeVisible();
+  expect(verified()).toEqual([{ verified: 0 }]);
 
-  await page.goto(emailedVerifyLink(email));
-  await expect(page.getByRole("heading", { name: "Your email is verified" })).toBeVisible();
-  await page.getByRole("link", { name: "Continue", exact: true }).click();
+  await choosePasswordOnPage({ page, link, password: "e2e password long enough" });
   await page.waitForURL((url) => url.pathname === "/settings");
   await expect(page.getByText(email)).toBeVisible();
+  expect(verified()).toEqual([{ verified: 1 }]);
+
+  const visitor = await (await browser.newContext()).newPage();
+  await visitor.goto(link);
+  await expect(visitor.getByRole("heading", { name: "This link didn't work" })).toBeVisible();
+  await expect(visitor.getByRole("button", { name: "Send a new link" })).toBeVisible();
+  await visitor.context().close();
+});
+
+test("the address of Better Auth's own verification link leads to the page that sends a new one", async ({ page }) => {
+  await page.goto(`${HOST}/api/auth/verify-email?token=old&callbackURL=%2Fverify-email%3Fverified%3D1`);
+  await expect(page.getByRole("heading", { name: "This link didn't work" })).toBeVisible();
+  await expect(page.getByLabel("Email")).toBeVisible();
 });

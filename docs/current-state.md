@@ -16,9 +16,9 @@ Updated 2026-12-30. [Archive](history.md).
   lesson pages get their own.
 - **Utils and infra (M2):** `runBatch` with in-SQL guards (0012), ids, Cambodia day and week helpers, JSON logs,
   error and crypto helpers. `runJob` with fenced lock; outbox written in the batch, sent after commit, retried.
-- **Auth and profiles (M3):** Better Auth used directly (0013): Google + email/password, verification, reset;
+- **Auth and profiles (M3):** Better Auth used directly (0013): Google + email/password, reset;
   DB sessions idle 7 d, absolute 30 d (enforced on `/api/auth/*` and `/rpc`).
-  Verify before the first sign-in; unverified accounts are replaced, or deleted after 24 h (0091).
+  Verify before sign-in (0091): the emailed link is where the password is chosen (0092).
   Turnstile on sign-in, sign-up, reset; limits per IP and account, 5 emails a day (0090). Profiles: nickname
   rules, 8 animal avatars, certificate name (Latin only, locked after the first certificate, 0029).
 - **Authoring (M4, M5):** categories, courses, sections, lessons (video, document, quiz), questions (six types,
@@ -109,7 +109,7 @@ Updated 2026-12-30. [Archive](history.md).
 8. M21 on staging: turn the exam off on a course, finish it, press Get certificate, open the verify link.
 9. Production's first admin: [launch.md](launch.md#the-first-admin).
 10. On staging: [M27](verification.md#m27-staging-checks-the-owner), [M28 PR 1](verification.md#m28-pr-1-staging-checks-the-owner) (Google sign-in first), [M28 PR 2](verification.md#m28-pr-2-staging-checks-the-owner),
-    [M26](verification.md#m26-staging-checks-the-owner), [key API](verification.md#key-api-staging-checks-the-owner), [0091](verification.md#0091-staging-checks-the-owner).
+    [M26](verification.md#m26-staging-checks-the-owner), [key API](verification.md#key-api-staging-checks-the-owner), [0092](verification.md#0092-staging-checks-the-owner).
 
 ## Known gaps and notes
 

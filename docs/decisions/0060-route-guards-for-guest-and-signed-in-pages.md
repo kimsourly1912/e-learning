@@ -2,7 +2,8 @@
 
 Accepted on 2026-12-21 (asked by the owner). Builds on [0043](0043-signed-in-hint-before-paint.md).
 
-**Changed by [0091](0091-verify-before-sign-in.md):** `/verify-email` is open to visitors, who ask for a new link there.
+**Changed by [0091](0091-verify-before-sign-in.md):** `/verify-email` is open to visitors, who ask for a new link there. Since
+[0092](0092-password-chosen-with-the-emailed-link.md) it opens for anyone with a `token` or an `error`.
 
 ## Decision
 

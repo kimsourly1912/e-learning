@@ -22,7 +22,7 @@ function cookieHeaders(response: Headers) {
 }
 
 async function signUp(email: string) {
-  return (await signUpVerified({ auth, email, password: PASSWORD })).headers;
+  return (await signUpVerified({ auth, db, email, password: PASSWORD })).headers;
 }
 
 async function signIn(email: string) {

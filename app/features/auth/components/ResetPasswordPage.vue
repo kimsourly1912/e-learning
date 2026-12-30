@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { FormSubmitEvent } from "@nuxt/ui";
 import type * as v from "valibot";
-import { PASSWORD_MIN, requestResetSchema, setPasswordSchema } from "#shared/auth";
+import { emailFormSchema, PASSWORD_MIN, setPasswordSchema } from "#shared/auth";
 import AuthCard from "./AuthCard.vue";
 import { useTurnstile } from "~/features/auth/composables/useTurnstile";
 import { authClient } from "~/features/auth/utils/auth-client";
@@ -24,7 +24,7 @@ const error = ref<string | null>(null);
 const turnstileElement = ref<HTMLElement | null>(null);
 const turnstile = useTurnstile(turnstileElement);
 
-async function requestLink(event: FormSubmitEvent<v.InferOutput<typeof requestResetSchema>>) {
+async function requestLink(event: FormSubmitEvent<v.InferOutput<typeof emailFormSchema>>) {
   if (!turnstile.token.value) {
     error.value = "Please complete the check above.";
     return;
@@ -125,7 +125,7 @@ async function setPassword(event: FormSubmitEvent<v.InferOutput<typeof setPasswo
       </p>
       <UForm
         v-else
-        :schema="requestResetSchema"
+        :schema="emailFormSchema"
         :state="requestState"
         class="mt-6 space-y-4"
         novalidate
