@@ -6,6 +6,7 @@ import { safeReturnPath } from "#shared/utils/return-path";
 import { needsFullPageLoad } from "#shared/utils/player-pages";
 import AuthCard from "./AuthCard.vue";
 import { setSignedIn } from "~/features/auth/composables/useSignedIn";
+import { googleCallbackPath, landingPath } from "~/features/auth/utils/areas";
 import { useTurnstile } from "~/features/auth/composables/useTurnstile";
 import { authClient } from "~/features/auth/utils/auth-client";
 import { verifyEmailCallback } from "~/features/auth/utils/guest-pages";
@@ -46,14 +47,16 @@ async function signUpWithEmail(event: FormSubmitEvent<v.InferOutput<typeof signU
   setSignedIn(true);
   toast.add({ title: "Welcome!", description: "We sent you an email. Verify it to earn points and certificates." });
   // Learners study right away; back to where they were. A Turnstile or lesson page needs its own CSP, so it loads fully.
-  await navigateTo(returnTo.value, { external: needsFullPageLoad(returnTo.value) });
+  // A new account can open neither area.
+  const target = landingPath({ returnTo: returnTo.value, user: {} });
+  await navigateTo(target, { external: needsFullPageLoad(target) });
 }
 
 async function signUpWithGoogle() {
   busy.value = true;
   const result = await authClient.signIn.social({
     provider: "google",
-    callbackURL: returnTo.value,
+    callbackURL: googleCallbackPath(returnTo.value),
     // A failed Google sign-in lands on the sign-in page, which explains Better Auth's ?error=<code>.
     errorCallbackURL: `/sign-in?returnTo=${encodeURIComponent(returnTo.value)}`,
   });

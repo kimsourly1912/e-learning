@@ -131,7 +131,8 @@ test("the admin takes a course down for an enrolled learner, then restores it", 
   await expect(await catalogCards()).toHaveCount(1);
 
   await admin.goto(`${HOST}/admin/courses?q=${encodeURIComponent(title)}`);
-  await admin.getByTestId("course-takedown").click();
+  await admin.getByTestId("course-menu").click();
+  await admin.getByRole("menuitem", { name: "Take down" }).click();
   await confirmAction({ admin, reason: "Testing a takedown." });
   const row = admin.getByTestId("course-row");
   await expect(row.getByTestId("taken-down")).toHaveText("taken down");
@@ -201,7 +202,7 @@ test("a learner reports a course, the admin takes it down from the report, and t
   await expect(card).toHaveCount(0);
 
   await admin.goto(`${HOST}/admin/audit?targetId=${courseId}`);
-  await expect(admin.getByTestId("audit-table")).toContainText("Took a course down");
+  await expect(admin.getByTestId("audit-feed")).toContainText("Took a course down");
 });
 
 test("a second author can't take a look-alike of the first author's name", async ({ browser }) => {

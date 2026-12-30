@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import AdminUserPage from "~/features/admin/components/AdminUserPage.vue";
 
-definePageMeta({ layout: "admin", middleware: "signed-in" });
+definePageMeta({ layout: "admin", middleware: "admin" });
 useSeoMeta({ title: "Account · Admin · E-learning", robots: "noindex" });
 </script>
 

@@ -130,7 +130,7 @@ function onSent() {
         v-if="isWeekly && weeklyBoard"
         class="mt-4 text-sm text-muted"
       >
-        The week started on Monday {{ formatWeekStart(weeklyBoard.weekStart) }} and resets every Monday at 00:00 Cambodia time.
+        The week started on Monday {{ formatWeekStart(weeklyBoard.weekStart) }} and resets every Monday at 12:00 AM, Cambodia time.
       </p>
 
       <section class="mt-4" :aria-label="isWeekly ? 'Weekly rankings' : 'All-time rankings'">

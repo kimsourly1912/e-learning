@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { StatsOverview } from "#shared/contracts/stats";
 import { useAuthorErrors } from "~/features/authoring";
-import AuthorStatsTable from "./AuthorStatsTable.vue";
+import AuthorStatsCards from "./AuthorStatsCards.vue";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
 // Author stats (plan M13). The author area is SPA (routeRules); the server allows only the author, this page only
@@ -33,10 +33,10 @@ onMounted(load);
 </script>
 
 <template>
-  <UContainer class="max-w-5xl">
+  <UContainer>
     <AuthorPageHeader
+      compact
       title="Stats"
-      :back="{ to: '/author', label: 'Author area' }"
       description="All-time numbers. Learners who deleted their account are not counted."
     />
 
@@ -46,31 +46,25 @@ onMounted(load);
       data-testid="stats-loading"
     >
       <SkeletonTiles
-        :count="3"
-        class="mb-4 grid-cols-1 sm:grid-cols-3"
+        :count="4"
+        class="mb-6 grid-cols-2 lg:grid-cols-4"
       />
-      <div class="border border-default bg-default">
-        <div class="flex gap-4 border-b border-default bg-muted px-4 py-3 max-sm:hidden">
-          <USkeleton class="h-3 w-1/3 motion-reduce:animate-none" />
-          <USkeleton
-            v-for="column in 3"
-            :key="column"
-            class="ms-auto h-3 w-16 motion-reduce:animate-none"
-          />
-        </div>
-        <div class="divide-y divide-default">
-          <div
-            v-for="row in 3"
-            :key="row"
-            class="flex items-center gap-4 px-4 py-3"
-          >
-            <USkeleton class="h-4 w-1/3 motion-reduce:animate-none" />
+      <USkeleton class="mb-3 h-5 w-24 motion-reduce:animate-none" />
+      <div class="grid gap-4 md:grid-cols-2">
+        <div
+          v-for="card in 2"
+          :key="card"
+          class="space-y-4 border border-default bg-default p-4"
+        >
+          <USkeleton class="h-5 w-1/2 motion-reduce:animate-none" />
+          <div class="grid grid-cols-3 gap-3">
             <USkeleton
-              v-for="column in 3"
-              :key="column"
-              class="ms-auto h-4 w-10 motion-reduce:animate-none"
+              v-for="number in 3"
+              :key="number"
+              class="h-10 motion-reduce:animate-none"
             />
           </div>
+          <USkeleton class="h-6 motion-reduce:animate-none" />
         </div>
       </div>
     </LoadingSkeleton>
@@ -98,7 +92,7 @@ onMounted(load);
         Try again
       </UButton>
     </div>
-    <AuthorStatsTable
+    <AuthorStatsCards
       v-else-if="stats"
       :stats="stats"
     />

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ApiKeyView } from "#shared/contracts/api-key";
-import { endsSoon, isExpired, keyDate, lastUsedText, startText } from "~/features/api-keys/utils/key-view";
+import { endsSoon, isExpired, lastUsedText, startText } from "~/features/api-keys/utils/key-view";
+import { formatDay } from "~/utils/day";
 import { scopeLabel } from "~/features/api-keys/utils/messages";
 
 // The author's keys: name, first characters, scopes in words, created, expires and last used. Never the key itself (the
@@ -62,13 +63,13 @@ const emit = defineEmits<{ revoke: [key: ApiKeyView] }>();
           class="text-sm"
           data-testid="api-key-created"
         >
-          <span class="text-muted md:hidden">Created </span>{{ keyDate(key.createdAt) }}
+          <span class="text-muted md:hidden">Created </span>{{ formatDay(key.createdAt) }}
         </p>
         <p
           class="flex flex-wrap items-center gap-2 text-sm"
           data-testid="api-key-expires"
         >
-          <span><span class="text-muted md:hidden">Expires </span>{{ keyDate(key.expiresAt) }}</span>
+          <span><span class="text-muted md:hidden">Expires </span>{{ formatDay(key.expiresAt) }}</span>
           <UBadge
             v-if="isExpired({ key, now })"
             color="error"

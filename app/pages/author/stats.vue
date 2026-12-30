@@ -3,7 +3,7 @@ import AuthorStatsPage from "~/features/stats/components/AuthorStatsPage.vue";
 
 // The author stats page. See AuthorStatsPage.vue.
 
-definePageMeta({ layout: "author", middleware: "signed-in" });
+definePageMeta({ layout: "author", middleware: "author" });
 useSeoMeta({ title: "Stats · E-learning", robots: "noindex" });
 </script>
 

@@ -7,7 +7,7 @@ import CoursesPage from "~/pages/author/index.vue";
 // The author's course list: one status per course, a count of what learners can open, and one "New course" button whose
 // dialog never loses a typed title without asking.
 
-const rpc = vi.hoisted(() => ({ course: { list: vi.fn(), create: vi.fn() } }));
+const rpc = vi.hoisted(() => ({ course: { list: vi.fn(), create: vi.fn() }, stats: { overview: vi.fn() } }));
 vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));
 const confirm = vi.hoisted(() => vi.fn());
 vi.mock("~/utils/confirm", () => ({ useConfirm: () => confirm }));
@@ -24,6 +24,8 @@ enableAutoUnmount(afterEach);
 
 beforeEach(() => {
   vi.resetAllMocks();
+  query = "";
+  rpc.stats.overview.mockResolvedValue({ courses: [] });
 });
 
 interface CourseOptions {
@@ -38,9 +40,12 @@ function course(options: CourseOptions) {
   return { id: `id-of-${title}`, title, status, takenDown, hasUpdate, coverUrl: null, updatedAt: 1 };
 }
 
+/** The list at an address like "?view=draft". */
+let query = "";
+
 async function openList(courses: ReturnType<typeof course>[]) {
   rpc.course.list.mockResolvedValue(courses);
-  const wrapper = await mountSuspended(CoursesPage, { route: "/author", attachTo: document.body });
+  const wrapper = await mountSuspended(CoursesPage, { route: `/author${query}`, attachTo: document.body });
   await flushPromises();
   return wrapper;
 }
@@ -50,6 +55,8 @@ type Page = Awaited<ReturnType<typeof openList>>;
 const newCourseButtons = (wrapper: Page) => wrapper.findAll("button").filter((button) => button.text() === "New course");
 const dialog = () => document.body.querySelector<HTMLElement>("[role=dialog]");
 const titleInput = () => dialog()!.querySelector<HTMLInputElement>("input")!;
+
+const tabsOf = (wrapper: Page) => wrapper.findAll("[role=tab]").map((tab) => tab.text().replace(/\s/g, ""));
 
 async function openDialog(wrapper: Page) {
   const button = newCourseButtons(wrapper)[0]!;
@@ -77,16 +84,49 @@ describe("the author's course list", () => {
       course({ title: "Hidden", status: "unpublished" }),
       course({ title: "Down", status: "published", takenDown: true, hasUpdate: true }),
     ]);
-    const rows = wrapper.findAll("li").map((row) => row.text().replace(/\s/g, ""));
-    expect(rows).toEqual(["Draftdraft", "LiveUpdateinprogresspublished", "Hiddenunpublished", "DownUpdateinprogressTakendown"]);
+    const badges = wrapper.findAll("li").map((card) => card.get("div").text().replace(/\s/g, ""));
+    expect(badges).toEqual(["draft", "publishedUpdateinprogress", "unpublished", "TakendownUpdateinprogress"]);
+    expect(wrapper.findAll("li h2").map((title) => title.text())).toEqual(["Draft", "Live", "Hidden", "Down"]);
     expect(wrapper.text()).not.toContain("/courses/");
-    for (const row of wrapper.findAll("li")) expect(row.findAll("a")).toHaveLength(1);
+    // Only a course learners can open has a page to view.
+    expect(wrapper.findAll("[data-testid=course-view-page]").map((link) => link.attributes("href"))).toEqual(["/courses/id-of-Live"]);
   });
 
   it("counts as published only what learners can open", async () => {
     const live = ["a", "b", "c", "d", "e"].map((title) => course({ title, status: "published" }));
     const wrapper = await openList([...live, course({ title: "f", status: "published", takenDown: true })]);
-    expect(wrapper.text()).toContain("6 courses · 5 published");
+    expect(tabsOf(wrapper)).toEqual(["All6", "Published5", "Takendown1"]);
+  });
+
+  it("filters by the tab and the search in the address", async () => {
+    query = "?view=draft&q=web";
+    const courses = [course({ title: "Web basics", status: "published" }), course({ title: "Web extra" }), course({ title: "Cooking" })];
+    const wrapper = await openList(courses);
+    expect(wrapper.findAll("li h2").map((title) => title.text())).toEqual(["Web extra"]);
+    wrapper.unmount();
+    query = "?q=zzz";
+    const none = await openList(courses);
+    expect(none.text()).toContain("No course matches.");
+  });
+
+  it("shows the search only once there are many courses", async () => {
+    const many = ["a", "b", "c", "d", "e", "f", "g"].map((title) => course({ title }));
+    const few = await openList(many.slice(1));
+    expect(few.find("input[type=search]").exists()).toBe(false);
+    few.unmount();
+    expect((await openList(many)).find("input[type=search]").exists()).toBe(true);
+  });
+
+  it("shows how many learners a course has, and only the course when that can't be read", async () => {
+    rpc.stats.overview.mockResolvedValue({ courses: [{ courseId: "id-of-Live", learners: 1 }] });
+    const wrapper = await openList([course({ title: "Live", status: "published" }), course({ title: "Draft" })]);
+    expect(wrapper.findAll("[data-testid=course-learners]").map((line) => line.text())).toEqual(["1 learner"]);
+    wrapper.unmount();
+    rpc.stats.overview.mockRejectedValue(new ORPCError("INTERNAL_SERVER_ERROR", { status: 500 }));
+    const failed = await openList([course({ title: "Live", status: "published" })]);
+    expect(failed.findAll("li")).toHaveLength(1);
+    expect(failed.find("[data-testid=course-learners]").exists()).toBe(false);
+    expect(toast).not.toHaveBeenCalled();
   });
 
   it("has exactly one New course button, with courses and without", async () => {
@@ -110,7 +150,6 @@ describe("the author's course list", () => {
     await flushPromises();
     expect(wrapper.find("[data-testid=author-load-error]").exists()).toBe(false);
     expect(wrapper.findAll("li")).toHaveLength(1);
-    expect(wrapper.text()).toContain("1 course · 0 published");
   });
 
   it("shows no button to a refused account", async () => {

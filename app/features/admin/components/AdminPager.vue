@@ -1,38 +1,63 @@
 <script setup lang="ts">
-// Previous and Next under an admin list. The page is in the address, so each one is a link.
+import { useMediaQuery } from "@vueuse/core";
+
+// The pages under an admin list: Previous, the numbers near this page with the first and the last, and Next. The page
+// is in the address, so each one is a link.
 
 const props = defineProps<{ page: number; pageCount: number }>();
 const route = useRoute();
+/** A phone shows no neighbours of the page, and arrows without words. */
+const wide = useMediaQuery("(min-width: 40rem)");
 
 const to = (page: number) => ({ path: route.path, query: { ...route.query, page: page > 1 ? page : undefined } });
 </script>
 
 <template>
-  <nav
+  <UPagination
     v-if="props.pageCount > 1 || props.page > 1"
-    class="mt-3 flex items-center justify-between gap-2"
+    as="nav"
+    class="mt-4"
     aria-label="Pages"
+    :page="props.page"
+    :total="Math.max(1, props.pageCount)"
+    :items-per-page="1"
+    :sibling-count="wide ? 1 : 0"
+    :to="to"
+    :show-controls="false"
+    show-edges
+    size="sm"
+    variant="ghost"
+    active-color="neutral"
+    :ui="{ list: 'justify-center', item: 'min-w-7 justify-center tabular-nums', ellipsis: 'text-muted' }"
+    data-testid="pager"
   >
-    <UButton
-      color="neutral"
-      variant="outline"
-      size="sm"
-      label="Previous"
-      :disabled="props.page <= 1"
-      :to="to(props.page - 1)"
-      data-testid="page-previous"
-    />
-    <p class="text-xs text-muted tabular-nums">
-      Page {{ props.page }} of {{ Math.max(1, props.pageCount) }}
-    </p>
-    <UButton
-      color="neutral"
-      variant="outline"
-      size="sm"
-      label="Next"
-      :disabled="props.page >= props.pageCount"
-      :to="to(props.page + 1)"
-      data-testid="page-next"
-    />
-  </nav>
+    <template #prev>
+      <UButton
+        color="neutral"
+        variant="outline"
+        size="sm"
+        icon="i-lucide-chevron-left"
+        :label="wide ? 'Previous' : undefined"
+        aria-label="Previous page"
+        class="me-1"
+        :disabled="props.page <= 1"
+        :to="props.page > 1 ? to(props.page - 1) : undefined"
+        data-testid="page-previous"
+      />
+    </template>
+    <template #next>
+      <UButton
+        color="neutral"
+        variant="outline"
+        size="sm"
+        trailing-icon="i-lucide-chevron-right"
+        :label="wide ? 'Next' : undefined"
+        aria-label="Next page"
+        class="ms-1"
+        :disabled="props.page >= props.pageCount"
+        :to="props.page < props.pageCount ? to(props.page + 1) : undefined"
+        data-testid="page-next"
+      />
+    </template>
+  </UPagination>
 </template>

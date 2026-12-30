@@ -9,7 +9,7 @@ import type { BatchStep } from "#server/utils/batch";
 import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
 import {
-  countAdminCourseRows,
+  countAdminCourseRowsByState,
   findAdminCourseRow,
   listAdminCourseRows,
   restoreCourseStatement,
@@ -42,13 +42,16 @@ async function toItems(options: { db: Db; rows: AdminCourseRow[] }): Promise<Adm
 
 export async function listCoursesForAdmin(options: { db: Db; input: AdminCourseListInput }): Promise<AdminCourseListView> {
   const { db, input } = options;
-  const { page, ...filters } = input;
+  const { page, state, ...filters } = input;
   const limit = ADMIN_COURSES_PER_PAGE;
-  const [rows, total] = await Promise.all([
-    listAdminCourseRows({ db, ...filters, limit, offset: (page - 1) * limit }),
-    countAdminCourseRows({ db, ...filters }),
+  const [rows, stateRows] = await Promise.all([
+    listAdminCourseRows({ db, ...filters, state, limit, offset: (page - 1) * limit }),
+    countAdminCourseRowsByState({ db, ...filters }),
   ]);
-  return { courses: await toItems({ db, rows }), page, pageCount: Math.max(1, Math.ceil(total / limit)), total };
+  const counts = { published: 0, unpublished: 0, takenDown: 0, hidden: 0 };
+  for (const row of stateRows) counts[row.state] = row.courses;
+  const total = state ? counts[state] : counts.published + counts.unpublished + counts.takenDown + counts.hidden;
+  return { courses: await toItems({ db, rows }), page, pageCount: Math.max(1, Math.ceil(total / limit)), total, counts };
 }
 
 export interface AdminCourseActionOptions extends AdminContext {

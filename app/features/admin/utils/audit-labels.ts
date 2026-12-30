@@ -24,6 +24,7 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction | (typeof RETIRED_AUDIT_ACT
   "author.publicName.change": "Changed a public name",
   "category.create": "Created a category",
   "category.delete": "Deleted a category",
+  "category.reorder": "Reordered categories",
   "category.update": "Changed a category",
   "certificate.fixName": "Fixed a certificate name (by the course's author)",
   "course.archive": "Archived a course",
@@ -61,8 +62,42 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction | (typeof RETIRED_AUDIT_ACT
   "section.update": "Changed a section",
 };
 
+const SERIOUS: ReadonlySet<string> = new Set<AuditAction>([
+  "account.delete",
+  "admin.author.revoke",
+  "admin.course.takeDown",
+  "admin.revoke",
+  "admin.user.suspend",
+  "category.delete",
+  "course.delete",
+]);
+
+/** Someone lost access or something is gone: the only rows in colour. */
+export function isSeriousAction(action: string) {
+  return SERIOUS.has(action);
+}
+
+/** Where an action sits in the filter's list. The first match wins, so `admin.course.` comes under Courses. */
+const GROUPS: readonly { label: string; starts: RegExp }[] = [
+  { label: "Courses", starts: /^(admin\.course\.|course\.|courseUpdate\.|outline\.|section\.)/ },
+  { label: "Lessons and questions", starts: /^(lesson|question)\./ },
+  { label: "Categories", starts: /^category\./ },
+  { label: "Accounts and authors", starts: /^(account|apiKey|author|admin\.(application|author|user|grant|revoke))(\.|$)/ },
+  { label: "Reports and certificates", starts: /./ },
+];
+
+/** The filter's actions under headings, each list by its label. */
+export function auditActionGroups<T extends string>(actions: readonly T[]) {
+  const groups = GROUPS.map(({ label }) => ({ label, items: [] as { label: string; value: T }[] }));
+  for (const value of actions) {
+    groups[GROUPS.findIndex(({ starts }) => starts.test(value))]!.items.push({ label: auditActionLabel(value), value });
+  }
+  for (const { items } of groups) items.sort((a, b) => a.label.localeCompare(b.label));
+  return groups;
+}
+
 export const AUDIT_TARGET_LABELS: Record<AuditTargetType, string> = {
-  account: "Account",
+  account: "Account deletion",
   api_key: "API key",
   author_application: "Author request",
   category: "Category",
@@ -72,14 +107,10 @@ export const AUDIT_TARGET_LABELS: Record<AuditTargetType, string> = {
   nickname_report: "Nickname report",
   question: "Question",
   section: "Section",
-  user: "User",
+  user: "Account",
 };
 
 /** The server sends strings: an action it knows and this page doesn't yet shows as it is. */
 export function auditActionLabel(action: string) {
   return Object.hasOwn(AUDIT_ACTION_LABELS, action) ? AUDIT_ACTION_LABELS[action as keyof typeof AUDIT_ACTION_LABELS] : action;
-}
-
-export function auditTargetLabel(targetType: string) {
-  return Object.hasOwn(AUDIT_TARGET_LABELS, targetType) ? AUDIT_TARGET_LABELS[targetType as AuditTargetType] : targetType;
 }

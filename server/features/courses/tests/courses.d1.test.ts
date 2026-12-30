@@ -7,7 +7,7 @@ import { createMemoryFileStore } from "#server/testing/files";
 import type { Db } from "#server/utils/db";
 import { newId } from "#server/utils/ids";
 import { getPublicCourse, listCatalog } from "#server/features/courses/catalog.service";
-import { createCategory, deleteCategory } from "#server/features/courses/categories.service";
+import { createCategory, deleteCategory, listCategoriesForAdmin, reorderCategories } from "#server/features/courses/categories.service";
 import { COURSE_PAGE_SIZE, createCourse, deleteCourse, getCourseView, listCoursePage, listCourses, publishCourse, unpublishCourse, updateCourse, uploadCourseCover } from "#server/features/courses/courses.service";
 import { createLesson, getLesson, moveLesson, removeLesson, reorderLessons, updateLesson } from "#server/features/courses/lessons.service";
 import { createQuestion, removeQuestion, reorderQuestions } from "#server/features/courses/questions.service";
@@ -76,6 +76,19 @@ describe("course authoring on local D1", { timeout: 60_000 }, () => {
     // An exact last page has no next one.
     const exact = await listCoursePage({ db, actorId: "paging-author", after: made[COURSE_PAGE_SIZE]!.id });
     expect([exact.courses.length, exact.nextAfter]).toEqual([COURSE_PAGE_SIZE, null]);
+  });
+
+  it("reorders categories in one statement, refuses a stale version, and counts a course and its update once", async () => {
+    const context = authorContext(db);
+    await createCategory({ ...context, input: { name: "Order one", slug: "order-one" } });
+    await createCategory({ ...context, input: { name: "Order two", slug: "order-two" } });
+    const before = await listCategoriesForAdmin({ db });
+    // "Paging" holds every course of the test above, three of them with an open update.
+    expect(before.find((category) => category.slug === "paging")?.courseCount).toBe(2 * COURSE_PAGE_SIZE + 5);
+    const order = before.toReversed().map(({ id, version }) => ({ id, expectedVersion: version }));
+    const after = await reorderCategories({ ...context, input: { categories: order } });
+    expect(after.map(({ id }) => id)).toEqual(order.map(({ id }) => id));
+    expect(await errorOf(reorderCategories({ ...context, input: { categories: order } }))).toMatchObject({ code: "VERSION_CONFLICT" });
   });
 
   it("maps a duplicate category, a used category and stale versions; courses with the same title both save (decision 0054)", async () => {

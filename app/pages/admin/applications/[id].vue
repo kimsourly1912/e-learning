@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ApplicationReview } from "~/features/admin";
 
-definePageMeta({ layout: "admin", middleware: "signed-in" });
+definePageMeta({ layout: "admin", middleware: "admin" });
 useSeoMeta({ title: "Application · Admin · E-learning", robots: "noindex" });
 
 const route = useRoute();

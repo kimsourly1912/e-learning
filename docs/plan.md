@@ -772,7 +772,7 @@ Goal: the admin can act on a bad account or course, and the apply form opens. De
 - **Scope:**
   - Course reports: verified learners, a reason from a short list, one open report per learner and course. The admin
     reports page shows both kinds.
-  - Reading the audit log: filters for action, actor, target and date, 50 a page. Site stats for the admin.
+  - Reading the audit log: filters for action, actor, target and date, ten per page. Site stats for the admin.
   - `admin.certificate.fixName` (`adminRecent`) replaces the course owner's fix.
   - Author public names: refused when equal to another author's name ignoring case, spaces and punctuation, or when it
     holds a reserved word (Angder, official, admin, support, staff, team, moderator, Claude), beside today's word

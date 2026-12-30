@@ -93,3 +93,5 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0087](0087-dev-admin-password.md) | `pnpm dev:seed` makes an admin, who can use a password on the dev server only (changes 0068) | Accepted |
 | [0088](0088-admin-layout.md) | The admin area is one centred block, with a menu button instead of tabs on a small screen (changes 0084) | Accepted |
 | [0089](0089-reading-first-lesson-pages.md) | Lesson pages put the text in the middle; the list of lessons is in a dialog opened from a bar that sticks to the top | Accepted |
+| [0090](0090-categories-and-overview.md) | Categories are cards sorted in a dialog, with course counts for the admin only; the Overview lists what waits and the newest activity | Accepted |
+| [0091](0091-area-guards-and-error-page.md) | The admin and author areas open only for their accounts; anyone else gets the error page (changes 0060) | Accepted |

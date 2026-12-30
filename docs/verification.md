@@ -95,7 +95,7 @@ Applications are open on staging since M28 PR 2: the checks for them are [below]
    on the catalog, the course page and a certificate's verify page.
 2. Open `/admin/authors`. Make a second account with a verified email an author under **Make an author**. Signed in as it: no
    Admin link, `/author` lists none of your courses, and the address of one of yours says it no longer exists.
-3. As a third account (a learner): `/admin` says "This page is for admins only.", and the header has no
+3. As a third account (a learner): `/admin` shows the "Access denied" error page, and the header has no
    Author area link.
 4. `/admin/categories` adds and renames a category; `/author/reports` moves to `/admin/reports`.
 5. As the admin and author account, at about 768 px and on a phone: the header links don't overlap, the menu button

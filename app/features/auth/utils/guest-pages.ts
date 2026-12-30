@@ -1,5 +1,7 @@
 import type { LocationQuery } from "vue-router";
 import { safeReturnPath } from "#shared/utils/return-path";
+import { landingPath } from "./areas";
+import type { AreaAccount } from "./areas";
 
 // Which signed-in people the pages for visitors still let in (decision 0060). Everyone else is sent on by the `guest`
 // route middleware. Display only: the server checks every request.
@@ -17,14 +19,14 @@ export interface GuestPageVisit {
   path: string;
   query: LocationQuery;
   /** Who is signed in, as the server answered; null for a visitor. */
-  user: { emailVerified: boolean } | null;
+  user: ({ emailVerified: boolean } & AreaAccount) | null;
 }
 
 /** The path to send this visit to, or null to open the page. */
 export function guestPageRedirect(options: GuestPageVisit): string | null {
   const { query, user } = options;
   const path = options.path.toLowerCase().replace(/\/+$/, "");
-  const home = safeReturnPath(query.returnTo);
+  const home = user ? landingPath({ returnTo: query.returnTo, user }) : safeReturnPath(query.returnTo);
 
   if (path === "/verify-email") {
     // The email link's answer, good or bad. It can open in a browser that isn't signed in.

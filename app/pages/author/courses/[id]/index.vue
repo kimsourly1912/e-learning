@@ -3,7 +3,7 @@ import CourseEditorPage from "~/features/authoring/components/CourseEditorPage.v
 
 // One course in the author area: outline, details, final exam and publishing. See CourseEditorPage.vue.
 
-definePageMeta({ layout: "author", middleware: "signed-in" });
+definePageMeta({ layout: "author", middleware: "author" });
 useSeoMeta({ title: "Edit course · E-learning", robots: "noindex" });
 </script>
 

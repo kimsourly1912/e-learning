@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { OpenReport } from "#shared/contracts/report";
+import { formatDay } from "~/utils/day";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
-import { formatReportedOn } from "~/features/reports/utils/format";
 import { reportErrorMessage } from "~/features/reports/utils/messages";
 
 // The admin's review queue (plan M12; spec "Leaderboard"): open reports grouped by nickname, oldest first. Dismiss says
@@ -11,18 +11,24 @@ import { reportErrorMessage } from "~/features/reports/utils/messages";
 // freed), so it asks first, naming the nickname. The server sends at most 100 groups: when the list empties after
 // decisions, it is read again, so more waiting reports show without a reload.
 
+/** A decision went through, or someone else's did: the counts around the queue are old. */
+const emit = defineEmits<{ decided: [] }>();
+
 const rpc = useRpc();
 const route = useRoute();
 
 type Decision = { reportId: string; nickname: string; text: string };
 
-const reports = ref<OpenReport[]>([]);
+/** Null until the first answer. */
+const reports = ref<OpenReport[] | null>(null);
 const decisions = ref<Decision[]>([]);
 const loading = ref(true);
 const blocked = ref<string | null>(null);
 const busyId = ref<string | null>(null);
 const busyAction = ref<"dismiss" | "reset" | null>(null);
 const problem = ref<string | null>(null);
+/** Why the queue couldn't be read. What was read before, and what was decided, stay. */
+const loadProblem = ref<string | null>(null);
 const resetTarget = ref<OpenReport | null>(null);
 
 const confirmOpen = computed({
@@ -39,16 +45,25 @@ async function confirmReset() {
 }
 
 async function load() {
+  loading.value = true;
+  loadProblem.value = null;
   try {
     reports.value = (await rpc.report.listOpen()).reports;
-    blocked.value = null;
   } catch (caught) {
     const code = rpcErrorCode(caught);
     if (code === "UNAUTHENTICATED") await navigateTo({ path: "/sign-in", query: { returnTo: route.fullPath } });
-    else blocked.value = reportErrorMessage(code === "FORBIDDEN" ? code : "UNKNOWN");
+    else if (code === "FORBIDDEN") blocked.value = reportErrorMessage(code);
+    else loadProblem.value = "The nickname reports could not be loaded.";
   } finally {
     loading.value = false;
   }
+}
+
+/** One day when they all came on it. */
+function reportedOn(report: OpenReport) {
+  const first = formatDay(report.firstReportedAt);
+  const last = formatDay(report.lastReportedAt);
+  return first === last ? first : `${first} to ${last}`;
 }
 
 interface DecideOptions {
@@ -70,14 +85,18 @@ async function decide(options: DecideOptions) {
       nickname: report.nickname,
       text: result.newNickname ? `Reset: ${report.nickname} is now ${result.newNickname}. ${closed}.` : `Dismissed: ${report.nickname} stays. ${closed}.`,
     });
-    reports.value = reports.value.filter((item) => item.reportId !== report.reportId);
+    emit("decided");
+    reports.value = (reports.value ?? []).filter((item) => item.reportId !== report.reportId);
     if (reports.value.length === 0) await load();
   } catch (caught) {
     const code = rpcErrorCode(caught);
     problem.value = reportErrorMessage(code);
     if (code === "UNAUTHENTICATED") await navigateTo({ path: "/sign-in", query: { returnTo: route.fullPath } });
     // Another decision got there first: show what is true now.
-    else if (["REPORT_RESOLVED", "REPORT_NOT_FOUND", "NICKNAME_CHANGED"].includes(code)) await load();
+    else if (["REPORT_RESOLVED", "REPORT_NOT_FOUND", "NICKNAME_CHANGED"].includes(code)) {
+      emit("decided");
+      await load();
+    }
   } finally {
     busyId.value = null;
     busyAction.value = null;
@@ -90,7 +109,7 @@ onMounted(load);
 <template>
   <div>
     <LoadingSkeleton
-      v-if="loading"
+      v-if="loading && !reports"
       label="Loading reports"
       class="divide-y divide-default border border-default bg-default"
       data-testid="reports-loading"
@@ -121,34 +140,43 @@ onMounted(load);
         color="error"
         variant="subtle"
         :title="problem"
+        role="alert"
         data-testid="reports-problem"
+      />
+      <UAlert
+        v-if="loadProblem"
+        class="mb-4"
+        color="error"
+        variant="subtle"
+        :title="loadProblem"
+        :actions="[{ label: 'Try again', color: 'neutral', variant: 'outline', onClick: load }]"
+        role="alert"
+        data-testid="reports-load-problem"
       />
       <ul
         v-if="decisions.length > 0"
         class="mb-4 space-y-2"
+        aria-live="polite"
         data-testid="report-decisions"
       >
         <li
           v-for="decision in decisions"
           :key="decision.reportId"
-          class="border-l-2 border-success bg-default p-3 text-sm"
+          class="border-l-2 border-success bg-default p-3 text-sm wrap-anywhere"
         >
           {{ decision.text }}
         </li>
       </ul>
       <div
-        v-if="reports.length === 0"
+        v-if="reports?.length === 0 && !loadProblem"
         class="flex flex-col items-center gap-2 border border-dashed border-default bg-default px-6 py-10 text-center text-muted"
         data-testid="reports-empty"
       >
-        <UIcon
-          name="i-lucide-circle-check"
-          class="size-8 text-success"
-        />
-        <p>No open reports.</p>
+        <AdminEmptyIllustration scene="nicknames" marker="check" />
+        <p>No open nickname reports.</p>
       </div>
       <ul
-        v-else
+        v-else-if="reports?.length"
         class="divide-y divide-default border border-default bg-default"
         data-testid="report-queue"
       >
@@ -164,7 +192,7 @@ onMounted(load);
             </p>
             <p class="text-sm text-muted">
               {{ report.reportCount }} {{ report.reportCount === 1 ? "report" : "reports" }} ·
-              first {{ formatReportedOn(report.firstReportedAt) }} · last {{ formatReportedOn(report.lastReportedAt) }}
+              {{ reportedOn(report) }}
             </p>
             <p
               v-if="!report.stillInUse"
@@ -176,6 +204,7 @@ onMounted(load);
           <div class="flex gap-2 max-sm:w-full">
           <UButton
             class="max-sm:flex-1 max-sm:justify-center"
+            size="sm"
             color="neutral"
             variant="outline"
             label="Dismiss"
@@ -186,7 +215,9 @@ onMounted(load);
           />
           <UButton
             class="max-sm:flex-1 max-sm:justify-center"
+            size="sm"
             color="error"
+            variant="outline"
             label="Reset nickname"
             :disabled="busyId !== null || !report.stillInUse"
             :loading="busyId === report.reportId && busyAction === 'reset'"

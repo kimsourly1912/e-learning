@@ -153,6 +153,30 @@ describe("ReportQueue", () => {
     expect(wrapper.find("[data-testid=reports-empty]").exists()).toBe(true);
   });
 
+  it("offers Try again when the queue can't be read, and doesn't call it empty", async () => {
+    rpc.report.listOpen.mockRejectedValueOnce(new ORPCError("INTERNAL_SERVER_ERROR", { status: 500 })).mockResolvedValue({ reports: [group] });
+    const wrapper = await mountSuspended(ReportQueue);
+    await flushPromises();
+    expect(wrapper.find("[data-testid=reports-empty]").exists()).toBe(false);
+    await wrapper.get("[data-testid=reports-load-problem] button").trigger("click");
+    await flushPromises();
+    expect(wrapper.find("[data-testid=report-Rude_Name]").exists()).toBe(true);
+    expect(wrapper.find("[data-testid=reports-load-problem]").exists()).toBe(false);
+  });
+
+  it("keeps what was decided when the read after it fails", async () => {
+    rpc.report.listOpen.mockResolvedValueOnce({ reports: [group] }).mockRejectedValue(new ORPCError("INTERNAL_SERVER_ERROR", { status: 500 }));
+    rpc.report.resolve.mockResolvedValue({ status: "dismissed", resolvedCount: 1, newNickname: null });
+    const wrapper = await mountSuspended(ReportQueue);
+    await flushPromises();
+    await wrapper.get("[data-testid=report-dismiss]").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("[data-testid=report-decisions]").text()).toContain("Dismissed");
+    expect(wrapper.find("[data-testid=reports-load-problem]").exists()).toBe(true);
+    expect(wrapper.find("[data-testid=reports-empty]").exists()).toBe(false);
+    expect(wrapper.emitted("decided")).toHaveLength(1);
+  });
+
   it("explains to anyone but the author that the area is the author's", async () => {
     rpc.report.listOpen.mockRejectedValue(new ORPCError("FORBIDDEN", { status: 403 }));
     const wrapper = await mountSuspended(ReportQueue);

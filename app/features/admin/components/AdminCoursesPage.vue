@@ -2,29 +2,39 @@
 import { ADMIN_COURSE_STATES, ADMIN_SEARCH_MAX } from "#shared/contracts/admin";
 import type { AdminCourseItem, AdminCourseListInput, AdminCourseListView } from "#shared/contracts/admin";
 import AdminPager from "./AdminPager.vue";
-import OpenCourseLink from "./OpenCourseLink.vue";
+import CourseRow from "./CourseRow.vue";
+import CourseTile from "./CourseTile.vue";
 import ReasonDialog from "./ReasonDialog.vue";
+import ListEmpty from "./ListEmpty.vue";
+import ResetFilters from "./ResetFilters.vue";
+import { useCourseView } from "~/features/admin/composables/useCourseView";
 import { TAKE_DOWN_REASON_HELP } from "~/features/admin/utils/account-actions";
 import { ADMIN_ONLY, adminErrorMessage } from "~/features/admin/utils/messages";
 import { queryPage, queryText } from "~/features/admin/utils/query";
-import { formatDay } from "~/utils/day";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
-// Courses that left draft, newest first, 25 a page, with the takedown and its undo (M28). The search, the filters, the
-// owner and the page are in the address. A takedown and a restore send the version the list showed.
+// Courses that left draft, newest first, 25 a page, with the takedown and its undo (M28). The status is a row of tabs with
+// counts. The search, the status, the owner and the page are in the address. A takedown and a restore send the version the list showed.
 
 const rpc = useRpc();
 const route = useRoute();
 const router = useRouter();
 const toast = useToast();
 
-const STATE_FILTERS = [
-  { label: "Any status", value: "all" },
-  { label: "Published", value: "published" },
-  { label: "Unpublished", value: "unpublished" },
-  { label: "Taken down", value: "takenDown" },
-  { label: "Hidden", value: "hidden" },
-];
+/** Each status: its tab, and its word in "No … course". */
+const STATES = {
+  published: { label: "Published", word: "published" },
+  unpublished: { label: "Unpublished", word: "unpublished" },
+  takenDown: { label: "Taken down", word: "taken-down" },
+  hidden: { label: "Hidden", word: "hidden" },
+} as const;
+
+const GRID = "grid gap-4 sm:grid-cols-2 xl:grid-cols-3";
+const VIEWS = [
+  { value: "grid", label: "Show as cards", icon: "i-lucide-layout-grid" },
+  { value: "list", label: "Show as a list", icon: "i-lucide-list" },
+] as const;
+const { view, setView } = useCourseView();
 
 const TAKE_DOWN_DESCRIPTION = "Nobody but its author can open it, learners in the middle of it included. Certificates already given stay valid.";
 const RESTORE_DESCRIPTION = "Learners can open it again. It returns to the catalog if it is published and its author is active.";
@@ -48,8 +58,8 @@ function setSearch(value: string) {
   const q = value.trim() || undefined;
   if ((q ?? "") !== search.value) void router.replace({ query: { ...route.query, q, page: undefined } });
 }
-function setState(value: unknown) {
-  void router.push({ query: { ...route.query, state: value === "all" ? undefined : String(value), page: undefined } });
+function setState(value: string) {
+  if (value !== (state.value ?? "all")) void router.push({ query: { ...route.query, state: value === "all" ? undefined : value, page: undefined } });
 }
 
 const data = ref<AdminCourseListView | null>(null);
@@ -64,21 +74,46 @@ const input = computed<AdminCourseListInput>(() => ({
   courseId: courseId.value,
 }));
 
+const tabs = computed(() => {
+  const counts = data.value?.counts;
+  return [
+    { label: "All", value: "all", badge: counts && ADMIN_COURSE_STATES.reduce((sum, value) => sum + counts[value], 0) },
+    ...ADMIN_COURSE_STATES.map((value) => ({ label: STATES[value].label, value, badge: counts?.[value] })),
+  ];
+});
+
+/** Says what was looked for: "No hidden course matches “sql”." */
+const emptyText = computed(() => {
+  if (!filtered.value) return "No courses yet.";
+  const what = state.value ? `${STATES[state.value].word} course` : "course";
+  if (search.value) return `No ${what} matches “${search.value}”.`;
+  return ownerId.value || courseId.value ? `No ${what} matches.` : `No ${what} now.`;
+});
+
+/** The question the rows on screen answer. */
+let shown = "";
 let asked = 0;
 
 async function load() {
   const request = ++asked;
+  const question = JSON.stringify(input.value);
   loading.value = true;
   problem.value = null;
   try {
     const answer = await rpc.admin.course.list(input.value);
-    if (request === asked) data.value = answer;
+    if (request !== asked) return;
+    data.value = answer;
+    shown = question;
   } catch (error) {
     if (request !== asked) return;
     const code = rpcErrorCode(error);
     if (code === "UNAUTHENTICATED") await navigateTo({ path: "/sign-in", query: { returnTo: route.fullPath } });
     else if (code === "FORBIDDEN") blocked.value = true;
-    else problem.value = adminErrorMessage(code);
+    else {
+      problem.value = adminErrorMessage(code);
+      // Rows of another search or status must not stand under this one.
+      if (shown !== question) data.value = null;
+    }
   } finally {
     if (request === asked) loading.value = false;
   }
@@ -99,8 +134,16 @@ watch(data, (value) => {
   if (latest && pending.value) pending.value = { ...pending.value, course: latest };
 });
 
+/** The row stays where it is, even under a tab it no longer belongs to, so the admin sees what happened. The counts follow. */
 function showRow(row: AdminCourseItem) {
-  if (data.value) data.value = { ...data.value, courses: data.value.courses.map((course) => (course.id === row.id ? row : course)) };
+  if (!data.value) return;
+  const before = data.value.courses.find((course) => course.id === row.id);
+  const counts = { ...data.value.counts };
+  if (before) {
+    counts[before.state] -= 1;
+    counts[row.state] += 1;
+  }
+  data.value = { ...data.value, counts, courses: data.value.courses.map((course) => (course.id === row.id ? row : course)) };
 }
 
 async function act(reason: string) {
@@ -127,6 +170,12 @@ const ownerName = computed(() => data.value?.courses[0]?.ownerName ?? "one accou
     v-else
     class="min-w-0"
   >
+    <PageTabs
+      class="mb-4"
+      :model-value="state ?? 'all'"
+      :items="tabs"
+      @update:model-value="setState"
+    />
     <div class="mb-3 flex flex-wrap items-center gap-2">
       <SearchInput
         v-model="text"
@@ -137,19 +186,32 @@ const ownerName = computed(() => data.value?.courses[0]?.ownerName ?? "one accou
         @search="setSearch"
         @clear="setSearch('')"
       />
-      <USelect
-        :model-value="state ?? 'all'"
-        :items="STATE_FILTERS"
-        aria-label="Filter by status"
-        class="w-full sm:w-44"
-        @update:model-value="setState"
+      <ResetFilters
+        v-if="filtered"
+        data-testid="reset-filters"
       />
-      <p
-        v-if="data"
-        class="ml-auto text-xs text-muted tabular-nums"
-      >
-        {{ data.total }} {{ data.total === 1 ? "course" : "courses" }}
-      </p>
+      <div class="ml-auto flex items-center gap-3">
+        <p
+          v-if="data"
+          class="text-xs text-muted tabular-nums"
+        >
+          {{ data.total }} {{ data.total === 1 ? "course" : "courses" }}
+        </p>
+        <UFieldGroup>
+          <UButton
+            v-for="option in VIEWS"
+            :key="option.value"
+            size="xs"
+            color="neutral"
+            :variant="view === option.value ? 'solid' : 'outline'"
+            :icon="option.icon"
+            :aria-label="option.label"
+            :aria-pressed="view === option.value"
+            :data-testid="`course-view-${option.value}`"
+            @click="setView(option.value)"
+          />
+        </UFieldGroup>
+      </div>
     </div>
     <p
       v-if="ownerId"
@@ -186,115 +248,54 @@ const ownerName = computed(() => data.value?.courses[0]?.ownerName ?? "one accou
       label="Loading courses"
     >
       <SkeletonRows
+        v-if="view === 'list'"
         :rows="5"
-        badge
+        :actions="1"
       />
-    </LoadingSkeleton>
-    <p
-      v-else-if="data && data.courses.length === 0"
-      class="border border-dashed border-default bg-default px-6 py-10 text-center text-muted"
-      data-testid="course-empty"
-    >
-      {{ filtered ? "No course matches." : data.page > 1 ? "Nothing on this page." : "No courses yet." }}
-      Drafts never show here: only their author can see them.
-    </p>
-    <div
-      v-else-if="data"
-      class="overflow-x-auto border border-default bg-default"
-    >
-      <table
-        class="w-full text-left text-sm"
-        aria-label="Courses"
-        data-testid="course-table"
+      <div
+        v-else
+        :class="GRID"
       >
-        <thead class="border-b border-default bg-muted text-2xs font-medium uppercase tracking-label text-muted">
-          <tr>
-            <th
-              v-for="column in ['Title', 'Owner', 'Status', 'Learners', 'Action']"
-              :key="column"
-              scope="col"
-              class="px-4 py-2.5 font-medium"
-              :class="column === 'Learners' || column === 'Action' ? 'text-right' : ''"
-            >
-              {{ column }}
-            </th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-default">
-          <tr
-            v-for="course in data.courses"
-            :key="course.id"
-            data-testid="course-row"
-          >
-            <th
-              scope="row"
-              class="px-4 py-2.5 font-medium break-words"
-            >
-              {{ course.title }}
-              <OpenCourseLink
-                v-if="course.state === 'published'"
-                class="mt-1"
-                :course-id="course.id"
-                :title="course.title"
-              />
-            </th>
-            <td class="px-4 py-2.5">
-              <NuxtLink
-                :to="`/admin/users/${course.ownerId}`"
-                class="hover:underline"
-              >
-                {{ course.ownerName ?? "No public name" }}
-              </NuxtLink>
-            </td>
-            <td class="px-4 py-2.5">
-              <!-- Capped, or a long reason would push the other columns out of the box. -->
-              <div class="min-w-40 max-w-64">
-                <CourseStatusBadge :status="course.state" />
-                <template v-if="course.takenDown">
-                  <p class="mt-1 text-xs text-muted tabular-nums">
-                    {{ formatDay(course.takenDown.at) }}
-                  </p>
-                  <p
-                    class="mt-1 whitespace-pre-line wrap-anywhere text-xs"
-                    data-testid="takedown-reason"
-                  >
-                    {{ course.takenDown.reason }}
-                  </p>
-                </template>
-                <p
-                  v-else-if="course.state === 'hidden'"
-                  class="mt-1 text-xs text-muted"
-                >
-                  Its author is suspended or revoked.
-                </p>
-              </div>
-            </td>
-            <td class="px-4 py-2.5 text-right tabular-nums">
-              {{ course.learners }}
-            </td>
-            <td class="px-4 py-2.5 text-right whitespace-nowrap">
-              <UButton
-                class="mr-1"
-                size="sm"
-                color="neutral"
-                variant="ghost"
-                label="History"
-                :to="{ path: '/admin/audit', query: { targetId: course.id } }"
-                data-testid="course-history"
-              />
-              <UButton
-                size="sm"
-                :color="course.takenDown ? 'neutral' : 'error'"
-                variant="outline"
-                :label="course.takenDown ? 'Restore' : 'Take down'"
-                :data-testid="course.takenDown ? 'course-restore' : 'course-takedown'"
-                @click="pending = { course, restore: !!course.takenDown }"
-              />
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+        <div
+          v-for="tile in 6"
+          :key="tile"
+          class="flex min-h-44 flex-col border border-default bg-default p-4"
+        >
+          <USkeleton class="h-5 w-20 motion-reduce:animate-none" />
+          <USkeleton class="mt-4 h-4 w-3/4 motion-reduce:animate-none" />
+          <USkeleton class="mt-2 h-3 w-1/2 motion-reduce:animate-none" />
+          <USkeleton class="mt-auto h-6 w-1/3 motion-reduce:animate-none" />
+        </div>
+      </div>
+    </LoadingSkeleton>
+    <ListEmpty
+      v-else-if="data && data.courses.length === 0"
+      testid="course-empty"
+      scene="courses"
+      :page="data.page"
+      :filtered="filtered"
+    >
+      {{ emptyText }}
+      Drafts never show here: only their author can see them.
+    </ListEmpty>
+    <!-- The old rows stay, dimmed, while the next ones are on their way. -->
+    <ul
+      v-else-if="data"
+      class="transition-opacity motion-reduce:transition-none"
+      :class="[view === 'list' ? 'divide-y divide-default border border-default bg-default' : GRID, loading ? 'opacity-60' : '']"
+      :aria-busy="loading"
+      aria-label="Courses"
+      data-testid="course-list"
+    >
+      <component
+        :is="view === 'list' ? CourseRow : CourseTile"
+        v-for="course in data.courses"
+        :key="course.id"
+        :course="course"
+        @take-down="pending = { course, restore: false }"
+        @restore="pending = { course, restore: true }"
+      />
+    </ul>
     <AdminPager
       v-if="data"
       :page="data.page"

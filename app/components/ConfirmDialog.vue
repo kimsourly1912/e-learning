@@ -20,11 +20,14 @@ const emit = defineEmits<{ close: [confirmed: boolean] }>();
     :title="title"
     :description="description"
     :close="false"
-    :ui="{ footer: 'justify-end' }"  >
+    :ui="{ footer: 'flex-col-reverse items-stretch gap-2 sm:flex-row sm:items-center sm:justify-end' }"
+  >
+    <!-- On a phone the buttons stack at full width, the action on top: the two labels don't fit beside each other. -->
     <template #footer>
       <UButton
         color="neutral"
         variant="outline"
+        class="justify-center"
         :label="cancelLabel"
         data-testid="confirm-cancel"
         @click="emit('close', false)"
@@ -32,6 +35,7 @@ const emit = defineEmits<{ close: [confirmed: boolean] }>();
       <UButton
         :color="danger ? 'error' : 'primary'"
         :icon="icon"
+        class="justify-center"
         :label="confirmLabel"
         data-testid="confirm-accept"
         @click="emit('close', true)"

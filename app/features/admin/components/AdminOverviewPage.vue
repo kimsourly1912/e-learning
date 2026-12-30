@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import RecentActivity from "./RecentActivity.vue";
 import { useAdminOverview } from "~/features/admin/composables/useAdminOverview";
 import { ADMIN_ONLY, adminErrorMessage } from "~/features/admin/utils/messages";
 
-// What waits for the admin, then the site in four numbers. The admin layout asks for the counts; the server decides who
+// What waits for the admin, the site in four numbers and the newest activity. The numbers come first on a wide screen. The admin layout asks for the counts; the server decides who
 // is an admin, and a refused account is told so here, with no number.
 
 const route = useRoute();
@@ -14,24 +15,25 @@ watch(failure, (code) => {
 
 const refused = computed(() => failure.value === "FORBIDDEN" || failure.value === "UNAUTHENTICATED");
 
+/** Only what has something waiting. */
 const waiting = computed(() => {
   const current = stats.value;
   if (!current) return [];
   return [
-    { label: "Author requests", value: current.pendingApplications, to: "/admin/authors?view=requests" },
-    { label: "Course reports", value: current.openCourseReports, to: "/admin/reports" },
-    { label: "Nickname reports", value: current.openNicknameReports, to: "/admin/reports" },
-  ];
+    { label: "Author requests", value: current.pendingApplications, one: "author request", many: "author requests", icon: "i-lucide-user-plus", to: "/admin/authors?view=requests" },
+    { label: "Course reports", value: current.openCourseReports, one: "course report", many: "course reports", icon: "i-lucide-flag", to: "/admin/reports" },
+    { label: "Nickname reports", value: current.openNicknameReports, one: "nickname report", many: "nickname reports", icon: "i-lucide-message-square-warning", to: "/admin/reports?tab=nicknames" },
+  ].filter((row) => row.value > 0);
 });
 
 const counts = computed(() => {
   const current = stats.value;
   if (!current) return [];
   return [
-    { label: "Active authors", value: current.accounts.activeAuthors },
-    { label: "Published courses", value: current.courses.openToLearners },
-    { label: "Learners", value: current.learners },
-    { label: "Certificates", value: current.certificates },
+    { label: "Active authors", value: current.accounts.activeAuthors, icon: "i-lucide-square-pen", to: "/admin/authors" },
+    { label: "Published courses", value: current.courses.openToLearners, icon: "i-lucide-book-open", to: "/admin/courses?state=published" },
+    { label: "Learners", value: current.learners, icon: "i-lucide-users", to: "/admin/users" },
+    { label: "Certificates", value: current.certificates, icon: "i-lucide-award", to: "/admin/certificates" },
   ];
 });
 </script>
@@ -61,15 +63,18 @@ const counts = computed(() => {
       label="Loading the overview"
     >
       <SkeletonTiles
-        :count="3"
-        class="sm:grid-cols-3"
-      />
-      <SkeletonTiles
         :count="4"
-        class="mt-6 grid-cols-2 sm:grid-cols-4"
+        class="grid-cols-2 sm:grid-cols-4"
+      />
+      <SkeletonRows
+        :rows="3"
+        class="mt-6"
       />
     </LoadingSkeleton>
-    <template v-else-if="stats">
+    <div
+      v-else-if="stats"
+      class="grid gap-6 lg:grid-cols-2"
+    >
       <section aria-labelledby="waiting-heading">
         <h2
           id="waiting-heading"
@@ -78,61 +83,76 @@ const counts = computed(() => {
           Waiting for you
         </h2>
         <p
-          v-if="waiting.every((row) => row.value === 0)"
-          class="mt-1 text-sm text-muted"
+          v-if="waiting.length === 0"
+          class="mt-3 flex items-center gap-3 border border-default bg-default p-4 text-sm"
           data-testid="nothing-waiting"
         >
-          Nothing is waiting for you.
+          <AdminEmptyIllustration scene="inbox" marker="check" compact />
+          You're all caught up.
         </p>
-        <ul class="mt-3 grid gap-3 sm:grid-cols-3">
+        <ul
+          v-else
+          class="mt-3 divide-y divide-default border border-default bg-default"
+        >
           <li
             v-for="row in waiting"
             :key="row.label"
+            class="flex items-center gap-3 p-4 text-sm"
             :data-testid="`stat-${row.label}`"
           >
-            <NuxtLink
+            <UIcon
+              :name="row.icon"
+              class="size-5 shrink-0 text-accent"
+            />
+            <p class="min-w-0 flex-1 font-medium tabular-nums">
+              {{ row.value }} {{ row.value === 1 ? row.one : row.many }} to review
+            </p>
+            <UButton
               :to="row.to"
-              class="flex h-full items-center justify-between gap-3 border border-default bg-default p-4 text-sm hover:border-accented"
-              :class="row.value > 0 ? 'border-s-3 border-s-secondary font-semibold' : 'text-muted'"
-            >
-              <span>{{ row.label }}</span>
-              <span class="flex items-center gap-3">
-                <span
-                  class="text-2xl font-semibold tabular-nums"
-                  :class="row.value > 0 ? 'text-highlighted' : ''"
-                >{{ row.value }}</span>
-                <UIcon
-                  name="i-lucide-chevron-right"
-                  class="size-4 shrink-0 text-muted"
-                />
-              </span>
-            </NuxtLink>
+              size="sm"
+              color="neutral"
+              variant="outline"
+              label="Review"
+              :aria-label="`Review ${row.many}`"
+            />
           </li>
         </ul>
       </section>
-      <section aria-labelledby="site-heading">
+      <section
+        aria-labelledby="site-heading"
+        class="lg:order-first lg:col-span-2"
+      >
         <h2
           id="site-heading"
           class="text-base font-semibold"
         >
           The site now
         </h2>
-        <ul class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <!-- The 1px gaps over the border colour are the lines between the four. -->
+        <ul class="mt-3 grid grid-cols-2 gap-px border border-default bg-border sm:grid-cols-4">
           <li
             v-for="count in counts"
             :key="count.label"
-            class="border border-default bg-default p-4"
+            class="bg-default"
             :data-testid="`stat-${count.label}`"
           >
-            <p class="text-2xs font-medium uppercase tracking-label text-muted">
-              {{ count.label }}
-            </p>
-            <p class="mt-1 text-2xl font-semibold tabular-nums">
-              {{ count.value }}
-            </p>
+            <NuxtLink
+              :to="count.to"
+              class="flex h-full items-center gap-3 p-4 hover:bg-muted"
+            >
+              <UIcon
+                :name="count.icon"
+                class="size-5 shrink-0 text-muted"
+              />
+              <span class="min-w-0">
+                <span class="block text-xl font-semibold tabular-nums">{{ count.value }}</span>
+                <span class="block text-xs text-muted">{{ count.label }}</span>
+              </span>
+            </NuxtLink>
           </li>
         </ul>
       </section>
-    </template>
+      <RecentActivity />
+    </div>
   </div>
 </template>

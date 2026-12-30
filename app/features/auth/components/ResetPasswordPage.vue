@@ -3,6 +3,7 @@ import type { FormSubmitEvent } from "@nuxt/ui";
 import type * as v from "valibot";
 import { PASSWORD_MIN, requestResetSchema, setPasswordSchema } from "#shared/auth";
 import AuthCard from "./AuthCard.vue";
+import { refreshSignedIn } from "~/features/auth/composables/useSignedIn";
 import { useTurnstile } from "~/features/auth/composables/useTurnstile";
 import { authClient } from "~/features/auth/utils/auth-client";
 import { REAUTH_QUERY } from "~/features/auth/utils/guest-pages";
@@ -49,8 +50,13 @@ async function setPassword(event: FormSubmitEvent<v.InferOutput<typeof setPasswo
   error.value = null;
   const result = await authClient.resetPassword({ newPassword: event.data.newPassword, token: token.value });
   busy.value = false;
-  if (result.error) error.value = authErrorMessage(result.error);
-  else done.value = true;
+  if (result.error) {
+    error.value = authErrorMessage(result.error);
+    return;
+  }
+  done.value = true;
+  // The new password ended every session of its account, this browser's too if it was that account's.
+  await refreshSignedIn();
 }
 </script>
 

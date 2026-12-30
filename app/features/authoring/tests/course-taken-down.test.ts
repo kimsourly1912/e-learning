@@ -57,7 +57,7 @@ describe("a taken-down course in the author area", () => {
   it("shows the date and the reason, and turns Publish off", async () => {
     const wrapper = await openCourse(view);
     const notice = wrapper.get("[data-testid=taken-down-notice]").text();
-    expect(notice).toContain("20 December 2026");
+    expect(notice).toContain("20 Dec 2026");
     expect(notice).toContain("Copied from a book");
     expect(notice).toContain("you can't publish it until the admin restores it");
     const publish = wrapper.findAll("button").filter((button) => button.text().includes("Review & publish"));

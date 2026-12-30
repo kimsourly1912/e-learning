@@ -137,7 +137,7 @@ test("done when: the boards order two learners (a tie goes to the first), a hidd
     await second.page.getByTestId("report-confirm").click();
     await expect(secondRow.getByTestId("board-report")).toHaveText("Reported");
 
-    await page.goto(`${HOST}/admin/reports`);
+    await page.goto(`${HOST}/admin/reports?tab=nicknames`);
     const queued = page.getByTestId(`report-${third.nickname}`);
     await expect(queued).toContainText("2 reports");
     await queued.getByTestId("report-reset").click();

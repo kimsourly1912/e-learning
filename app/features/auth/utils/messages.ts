@@ -3,10 +3,14 @@ import { ACCOUNT_SUSPENDED } from "#shared/auth";
 // Messages for Better Auth's error codes. Anything else gets a generic message; the server never
 // says whether an email has an account on the password reset form.
 
+/** Our own code, for a request that got no answer (auth-client.ts). */
+export const NO_ANSWER = "NO_ANSWER";
+
 const SUSPENDED = "This account is suspended.";
 
 const MESSAGES: Record<string, string> = {
   [ACCOUNT_SUSPENDED]: SUSPENDED,
+  [NO_ANSWER]: "We couldn't reach the server. Check your connection and try again.",
   INVALID_EMAIL_OR_PASSWORD: "That email and password don't match.",
   USER_ALREADY_EXISTS: "An account with this email already exists. Sign in instead.",
   USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: "An account with this email already exists. Sign in instead.",

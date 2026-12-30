@@ -3,9 +3,13 @@ import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { ORPCError } from "@orpc/client";
 import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AUDIT_FILTER_ACTIONS } from "#shared/contracts/admin";
 import type { AdminAuditEvent, AdminCourseReportGroup } from "#shared/contracts/admin";
 import { setSignedIn } from "~/features/auth";
 import AdminAuditPage from "~/features/admin/components/AdminAuditPage.vue";
+import { auditDays } from "~/features/admin/utils/audit-feed";
+import { auditActionGroups } from "~/features/admin/utils/audit-labels";
+import AdminReportsPage from "~/features/admin/components/AdminReportsPage.vue";
 import { dayRangePresets } from "~/features/admin/utils/day-range";
 import CourseReports from "~/features/admin/components/CourseReports.vue";
 
@@ -16,7 +20,9 @@ const rpc = vi.hoisted(() => ({
     courseReport: { list: vi.fn(), dismiss: vi.fn() },
     course: { takeDown: vi.fn() },
     audit: { list: vi.fn() },
+    stats: { overview: vi.fn() },
   },
+  report: { listOpen: vi.fn() },
 }));
 vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));
 const confirm = vi.hoisted(() => vi.fn());
@@ -144,11 +150,68 @@ describe("CourseReports", () => {
     expect(wrapper.get("[data-testid=course-reports-empty]").text()).toContain("No open course reports.");
   });
 
+  it("leads back from a page whose last course was dealt with", async () => {
+    rpc.admin.courseReport.list.mockResolvedValue({ ...listOf([]), page: 2 });
+    const wrapper = await open("?view=closed&page=2");
+    expect(wrapper.get("[data-testid=course-reports-empty]").text()).toBe("Nothing on this page.");
+    expect(wrapper.get("[data-testid=first-page]").attributes("href")).toBe("/admin/reports?view=closed");
+  });
+
+  it("shows 3 notes until asked for the rest, and says when there is none", async () => {
+    const notes = Array.from({ length: 5 }, (_, n) => ({ reason: "other" as const, note: `Note ${n}`, createdAt: n }));
+    rpc.admin.courseReport.list.mockResolvedValue(listOf([{ ...reported, notes }, { ...reported, courseId: "c2", notes: [] }]));
+    const wrapper = await open();
+    expect(wrapper.findAll("[data-testid=course-report-note]")).toHaveLength(3);
+    await wrapper.get("[data-testid=course-report-more]").trigger("click");
+    expect(wrapper.findAll("[data-testid=course-report-note]")).toHaveLength(5);
+    expect(wrapper.find("[data-testid=course-report-more]").exists()).toBe(false);
+    expect(wrapper.findAll("[data-testid=course-report-no-notes]")).toHaveLength(1);
+  });
+
+  it("shows an error with Try again", async () => {
+    rpc.admin.courseReport.list.mockRejectedValueOnce(failure("INTERNAL_SERVER_ERROR", 500));
+    const wrapper = await open();
+    expect(wrapper.find("[data-testid=course-reports-empty]").exists()).toBe(false);
+    await wrapper.findAll("button").find((button) => button.text() === "Try again")!.trigger("click");
+    await flushPromises();
+    expect(wrapper.find("[data-testid=course-report]").exists()).toBe(true);
+  });
+
   it("shows only 'admins only' on the server's 403", async () => {
     rpc.admin.courseReport.list.mockRejectedValue(failure("FORBIDDEN", 403));
     const wrapper = await open();
     expect(wrapper.find("[data-testid=admin-only]").exists()).toBe(true);
     expect(inBody("course-reports")).toBeNull();
+  });
+});
+
+describe("AdminReportsPage", () => {
+  async function open(query = "") {
+    const wrapper = await mountSuspended(AdminReportsPage, { route: `/admin/reports${query}`, attachTo: document.body });
+    await flushPromises();
+    return wrapper;
+  }
+
+  it("opens on courses, and on nicknames from the address, reading only the open tab", async () => {
+    rpc.report.listOpen.mockResolvedValue({ reports: [] });
+    const wrapper = await open();
+    expect(wrapper.find("[data-testid=course-report]").exists()).toBe(true);
+    expect(rpc.report.listOpen).not.toHaveBeenCalled();
+    wrapper.unmount();
+    rpc.admin.courseReport.list.mockClear();
+    const nicknames = await open("?tab=nicknames");
+    expect(nicknames.find("[data-testid=reports-empty]").exists()).toBe(true);
+    expect(rpc.admin.courseReport.list).not.toHaveBeenCalled();
+  });
+
+  it("reads the counts again after a decision, so the tabs and the menu are right", async () => {
+    confirm.mockResolvedValue(true);
+    rpc.admin.courseReport.dismiss.mockResolvedValue({ closedCount: 3 });
+    const wrapper = await open();
+    expect(rpc.admin.stats.overview).not.toHaveBeenCalled();
+    await wrapper.get("[data-testid=course-report-dismiss]").trigger("click");
+    await flushPromises();
+    expect(rpc.admin.stats.overview).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -160,6 +223,7 @@ const event: AdminAuditEvent = {
   actor: { kind: "account", userId: "user-9", email: "boss@example.com", publicName: "Boss" },
   targetType: "course",
   targetId: "0190a1b2-0000-7000-8000-00000000000c",
+  targetName: "Intro to SQL",
   canOpenTarget: true,
 };
 const auditOf = (events: AdminAuditEvent[]) => ({ events, page: 1, pageCount: 1, total: events.length });
@@ -174,22 +238,93 @@ describe("AdminAuditPage", () => {
   it("shows the Cambodia time, plain words, the actor and a link to the target", async () => {
     rpc.admin.audit.list.mockResolvedValue(auditOf([event]));
     const wrapper = await open();
-    const row = wrapper.get("[data-testid=audit-row]").text();
-    expect(row).toContain("24 Dec 2026, 03:30");
+    const group = wrapper.get("[data-testid=audit-feed] ol[aria-label='24 Dec 2026']");
+    const entry = group.get("[data-testid=audit-row]");
+    expect(entry.get("time").text()).toBe("3:30:00 AM");
+    expect(entry.get("time").attributes("datetime")).toBe("2026-12-23T20:30:00.000Z");
+    const row = entry.text();
     expect(row).toContain("Took a course down");
-    expect(row).toContain("boss@example.com");
-    expect(row).toContain("Boss");
-    expect(wrapper.get("[data-testid=audit-target-link]").attributes("href")).toBe(`/admin/courses?courseId=${event.targetId}`);
+    expect(entry.get("[data-testid=audit-actor]").text()).toBe("by Boss");
+    expect(row).not.toContain("boss@example.com");
+    expect(row).not.toContain(event.targetId);
+    const target = entry.get("[data-testid=audit-target-link]");
+    expect(target.text()).toBe("Intro to SQL");
+    expect(target.attributes("href")).toBe(`/admin/courses?courseId=${event.targetId}`);
+  });
+
+  it("shows the event range for the current page and separates Cambodia dates", async () => {
+    const earlier = { ...event, id: "e2", createdAt: Date.UTC(2026, 11, 23, 16, 59) };
+    rpc.admin.audit.list.mockResolvedValue({ ...auditOf([event, earlier]), page: 2, pageCount: 2, total: 12 });
+    const wrapper = await open("?page=2");
+    expect(wrapper.get("[data-testid=audit-total]").text()).toBe("Showing 11–12 of 12 events");
+    expect(wrapper.findAll("[data-testid=audit-feed] h2").map((heading) => heading.text())).toEqual(["24 Dec 2026", "23 Dec 2026"]);
+    expect(wrapper.get("[data-testid=page-previous]").attributes("href")).toBe("/admin/audit");
+  });
+
+  it("folds repeats of one action into one row that opens to every time, and counts every event", async () => {
+    const question = { ...event, action: "question.create", targetType: "question", targetName: null, canOpenTarget: false };
+    rpc.admin.audit.list.mockResolvedValue(auditOf([
+      question,
+      { ...question, id: "e2", targetId: "other-question", createdAt: question.createdAt - 1000 },
+      { ...question, id: "e3", targetId: "third-question", createdAt: question.createdAt - 61_000 },
+    ]));
+    const wrapper = await open();
+    const row = wrapper.get("[data-testid=audit-row]");
+    expect(wrapper.findAll("[data-testid=audit-row]")).toHaveLength(1);
+    expect(wrapper.get("[data-testid=audit-total]").text()).toBe("3 events");
+    const repeats = row.get("[data-testid=audit-repeats]");
+    expect(repeats.text()).toBe("3 times");
+    expect(row.findAll("time")).toHaveLength(1);
+    await repeats.trigger("click");
+    expect(repeats.attributes("aria-expanded")).toBe("true");
+    expect(row.findAll("ul time").map((time) => time.text())).toEqual(["3:30:00 AM", "3:29:59 AM", "3:28:59 AM"]);
+  });
+
+  const deletedActor: AdminAuditEvent["actor"] = { kind: "deleted" };
+  it.each([
+    ["another course", {}, { targetId: "other-course" }],
+    ["another person", {}, { actor: { kind: "account", userId: "u2", email: "two@example.com", publicName: null } as const }],
+    ["another action", {}, { action: "admin.course.restore" }],
+    ["work much earlier", {}, { createdAt: event.createdAt - 11 * 60_000 }],
+    ["deleted accounts, who may be two people", { actor: deletedActor }, { actor: deletedActor }],
+  ])("keeps %s in a row of its own", (_name, first, second) => {
+    const events = [{ ...event, ...first }, { ...event, id: "e2", ...second }];
+    expect(auditDays({ events, now: event.createdAt })[0]!.entries).toHaveLength(2);
+  });
+
+  it("says a category without a name was deleted since", async () => {
+    const category = { ...event, targetType: "category", targetName: null, canOpenTarget: false };
+    rpc.admin.audit.list.mockResolvedValue(auditOf([{ ...category, action: "category.create" }, { ...category, id: "e2", action: "category.reorder", targetId: "all" }]));
+    const rows = (await open()).findAll("[data-testid=audit-row]");
+    expect(rows[0]!.text()).toContain("(deleted since)");
+    expect(rows[1]!.text()).not.toContain("(deleted since)");
+  });
+
+  it("calls the last two Cambodia days Today and Yesterday", () => {
+    // 3:30 AM on 24 Dec in Cambodia.
+    const events = [0, 1, 2].map((days) => ({ ...event, id: `d${days}`, createdAt: event.createdAt - days * 86_400_000 }));
+    expect(auditDays({ events, now: event.createdAt }).map(({ name, date }) => [name, date])).toEqual([["Today", "24 Dec 2026"], ["Yesterday", "23 Dec 2026"], [null, "22 Dec 2026"]]);
+  });
+
+  it("puts every action in the filter once, under a heading", () => {
+    const groups = auditActionGroups(AUDIT_FILTER_ACTIONS);
+    expect(groups.flatMap(({ items }) => items.map(({ value }) => value)).sort()).toEqual([...AUDIT_FILTER_ACTIONS].sort());
+    const last = groups.at(-1)!;
+    expect(last.items.map(({ value }) => value).sort()).toEqual(["admin.certificate.fixName", "admin.courseReport.dismiss", "certificate.fixName", "report.dismiss", "report.reset"]);
   });
 
   it("names a deleted account and the script, and links no target that can't be opened", async () => {
     rpc.admin.audit.list.mockResolvedValue(auditOf([
-      { ...event, id: "e1", actor: { kind: "deleted" }, canOpenTarget: false },
-      { ...event, id: "e2", actor: { kind: "script" }, action: "admin.grant", targetType: "user", targetId: "u1", canOpenTarget: false },
+      { ...event, id: "e1", actor: { kind: "deleted" }, targetName: null, canOpenTarget: false },
+      { ...event, id: "e2", actor: { kind: "script" }, action: "admin.grant", targetType: "user", targetId: "u1", targetName: null, canOpenTarget: false },
+      { ...event, id: "e3", action: "question.create", targetType: "question", targetName: null, canOpenTarget: false },
     ]));
     const wrapper = await open();
     expect(wrapper.text()).toContain("Deleted account");
     expect(wrapper.text()).toContain("Owner's script");
+    expect(wrapper.text()).toContain("Added a question");
+    expect(wrapper.text()).not.toContain(event.targetId);
+    expect(wrapper.find("[data-testid=audit-target-details]").exists()).toBe(false);
     expect(wrapper.find("[data-testid=audit-target-link]").exists()).toBe(false);
   });
 
@@ -199,6 +334,17 @@ describe("AdminAuditPage", () => {
     expect(rpc.admin.audit.list).toHaveBeenCalledWith({ page: 2, action: "certificate.fixName", targetType: "course", from: "2026-12-01", to: undefined, actorId: "user-9", targetId: "abc" });
     expect(wrapper.find("[data-testid=audit-actor-filter]").exists()).toBe(true);
     expect(wrapper.get("[data-testid=audit-empty]").text()).toBe("Nothing matches.");
+  });
+
+  it("resets every filter and the page in one step, from the bar or the empty box, and shows the button only then", async () => {
+    rpc.admin.audit.list.mockResolvedValue(auditOf([]));
+    const wrapper = await open("?page=2&action=certificate.fixName&targetType=course&from=2026-12-01&to=2026-12-02&actorId=user-9&targetId=abc");
+    expect(wrapper.findAll("button").filter((button) => button.text() === "Reset filters")).toHaveLength(2);
+    await wrapper.get("[data-testid=reset-filters]").trigger("click");
+    await vi.waitFor(() => expect(rpc.admin.audit.list).toHaveBeenLastCalledWith({ page: 1 }));
+    await flushPromises();
+    expect(useRouter().currentRoute.value.fullPath).toBe("/admin/audit");
+    expect(wrapper.text()).not.toContain("Reset filters");
   });
 
   it("finds an action by typing in the list", async () => {

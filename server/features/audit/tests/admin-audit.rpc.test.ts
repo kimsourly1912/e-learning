@@ -7,6 +7,7 @@ import { POLICIES } from "#server/auth/policies";
 import { auditEvents } from "#server/db/schema/audit";
 import { user } from "#server/db/schema/auth";
 import { authorProfiles } from "#server/db/schema/authors";
+import { categories } from "#server/db/schema/courses";
 import { forgetUserInAuditStatement } from "#server/features/audit";
 import { buildLearnerCourse, newLearner } from "#server/features/progress/tests/fixtures";
 import { createRpcHandler } from "#server/orpc/handler";
@@ -40,15 +41,15 @@ async function list(input: object = {}) {
 const ids = async (input: object) => (await list(input)).events.map((event) => event.id);
 
 describe("admin.audit.list", () => {
-  it("shows newest first, 50 a page, and no metadata", async () => {
-    for (let n = 0; n < 51; n += 1) await write(`e${String(n).padStart(2, "0")}`, { createdAt: T0 + n, metadataJson: "{\"secret\":\"value\"}" });
+  it("shows newest first, ten per page, and no metadata", async () => {
+    for (let n = 0; n < 21; n += 1) await write(`e${String(n).padStart(2, "0")}`, { createdAt: T0 + n, metadataJson: "{\"secret\":\"value\"}" });
     const first = await list();
-    expect(first).toMatchObject({ page: 1, pageCount: 2, total: 51 });
-    expect(first.events).toHaveLength(50);
-    expect(first.events[0]!.id).toBe("e50");
+    expect(first).toMatchObject({ page: 1, pageCount: 3, total: 21 });
+    expect(first.events.map((event) => event.id)).toEqual(["e20", "e19", "e18", "e17", "e16", "e15", "e14", "e13", "e12", "e11"]);
     expect(JSON.stringify(first)).not.toMatch(/secret|metadata/);
-    expect(await ids({ page: 2 })).toEqual(["e00"]);
-    expect(await ids({ page: 3 })).toEqual([]);
+    expect(await ids({ page: 2 })).toEqual(["e10", "e09", "e08", "e07", "e06", "e05", "e04", "e03", "e02", "e01"]);
+    expect(await ids({ page: 3 })).toEqual(["e00"]);
+    expect(await ids({ page: 4 })).toEqual([]);
   });
 
   it("filters by action, actor, target and both together", async () => {
@@ -100,13 +101,28 @@ describe("admin.audit.list", () => {
     expect(events[2]).toMatchObject({ targetId: "deleted-user", canOpenTarget: false });
   });
 
-  it("says which user and course targets the admin pages can open", async () => {
+  it("names supported targets without exposing a draft title or an account's email", async () => {
     const live = await buildLearnerCourse({ db, key: "audit-live" });
     const draft = await buildLearnerCourse({ db, key: "audit-draft", publish: false });
+    await insertTestUser({ db, id: "target-author" });
+    await db.insert(authorProfiles).values({ userId: "target-author", publicName: "Dara Sok", publicNameKey: "darasok", updatedAt: T0 });
+    await db.insert(categories).values({ id: "cat-target", name: "Web development", slug: "web-development", createdAt: T0, updatedAt: T0 });
     await db.delete(auditEvents);
-    const targets = [["user", "admin-1", true], ["user", "gone", false], ["course", live.courseId, true], ["course", draft.courseId, false], ["course", "gone", false], ["certificate", live.courseId, false]] as const;
+    const targets = [
+      ["user", "target-author", true, "Dara Sok"],
+      ["user", "gone", false, null],
+      ["course", live.courseId, true, "Intro to SQL"],
+      ["course", draft.courseId, false, null],
+      ["course", "gone", false, null],
+      ["certificate", live.courseId, false, null],
+      ["category", "cat-target", false, "Web development"],
+      ["category", "removed-category", false, null],
+      ["question", "question-id", false, null],
+    ] as const;
     for (const [index, [targetType, targetId]] of targets.entries()) await write(`e${index}`, { targetType, targetId, createdAt: T0 - index });
-    expect((await list()).events.map((event) => event.canOpenTarget)).toEqual(targets.map(([, , canOpen]) => canOpen));
+    const { events } = await list();
+    expect(events.map(({ canOpenTarget, targetName }) => [canOpenTarget, targetName])).toEqual(targets.map(([, , canOpen, name]) => [canOpen, name]));
+    expect(JSON.stringify(events)).not.toContain("target-author@example.com");
   });
 
   it("refuses unknown filters and dates, and everyone who isn't admin", async () => {

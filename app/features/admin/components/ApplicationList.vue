@@ -15,6 +15,13 @@ const rpc = useRpc();
 const route = useRoute();
 
 const data = ref<AdminApplicationListView | null>(null);
+const groups = computed(() => {
+  const applications = data.value?.applications ?? [];
+  return [
+    { label: "Awaiting review", pending: true, items: applications.filter((application) => application.status === "pending") },
+    { label: "Past requests", pending: false, items: applications.filter((application) => application.status !== "pending") },
+  ].filter((group) => group.items.length > 0);
+});
 const blocked = ref(false);
 const problem = ref<string | null>(null);
 const loading = ref(true);
@@ -73,7 +80,7 @@ defineExpose({ load });
         id="requests-heading"
         class="text-base font-semibold"
       >
-        Requests
+        Review queue
       </h2>
       <p
         v-if="data"
@@ -100,44 +107,65 @@ defineExpose({ load });
         badge
       />
     </LoadingSkeleton>
-    <p
+    <div
       v-else-if="data && data.applications.length === 0"
-      class="border border-dashed border-default bg-default px-6 py-10 text-center text-muted"
+      class="flex flex-col items-center gap-3 border border-dashed border-default bg-default px-6 py-10 text-center text-muted"
     >
-      {{ data.page > 1 ? "Nothing on this page." : "No requests yet." }}
-    </p>
-    <ul
+      <AdminEmptyIllustration scene="requests" />
+      <p>{{ data.page > 1 ? "Nothing on this page." : "No requests yet." }}</p>
+    </div>
+    <div
       v-else-if="data"
-      class="divide-y divide-default border border-default bg-default"
+      class="space-y-4 transition-opacity motion-reduce:transition-none"
+      :class="loading ? 'opacity-60' : ''"
+      :aria-busy="loading"
       data-testid="application-list"
     >
-      <li
-        v-for="application in data.applications"
-        :key="application.id"
-        class="relative flex items-center gap-3 p-4 hover:bg-muted"
+      <div
+        v-for="group in groups"
+        :key="group.label"
       >
-        <div class="min-w-0 flex-1">
-          <NuxtLink
-            :to="`/admin/applications/${application.id}`"
-            class="font-medium break-words after:absolute after:inset-0 hover:underline"
+        <h3
+          v-if="groups.length > 1 || !group.pending"
+          class="mb-2 text-2xs font-medium uppercase tracking-label text-muted"
+        >
+          {{ group.label }}
+        </h3>
+        <ul
+          :aria-label="group.label"
+          class="divide-y divide-default border border-default bg-default"
+        >
+          <li
+            v-for="application in group.items"
+            :key="application.id"
           >
-            {{ application.publicName }}
-          </NuxtLink>
-          <p class="text-xs text-muted">
-            Sent {{ formatDay(application.createdAt) }}
-          </p>
-        </div>
-        <UBadge
-          :color="APPLICATION_BADGES[application.status].color"
-          :label="APPLICATION_BADGES[application.status].label"
-          variant="subtle"
-        />
-        <UIcon
-          name="i-lucide-chevron-right"
-          class="size-4 shrink-0 text-muted"
-        />
-      </li>
-    </ul>
+            <NuxtLink
+              :to="`/admin/applications/${application.id}`"
+              class="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 border-s-2 px-4 py-3 hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary sm:grid-cols-[minmax(0,1fr)_auto_auto]"
+              :class="group.pending ? 'border-s-secondary' : 'border-s-transparent'"
+            >
+              <div class="col-span-2 min-w-0 sm:col-span-1">
+                <p class="font-semibold wrap-anywhere text-highlighted">{{ application.publicName }}</p>
+                <p class="mt-0.5 text-xs text-muted tabular-nums">Sent {{ formatDay(application.createdAt) }}</p>
+              </div>
+              <UBadge
+                :color="APPLICATION_BADGES[application.status].color"
+                :label="APPLICATION_BADGES[application.status].label"
+                variant="subtle"
+                class="justify-self-start"
+              />
+              <span
+                class="inline-flex items-center gap-1.5 text-xs font-medium"
+                :class="group.pending ? 'text-accent' : 'text-muted group-hover:text-highlighted'"
+              >
+                {{ group.pending ? "Review request" : "View request" }}
+                <UIcon name="i-lucide-arrow-right" class="size-4" aria-hidden="true" />
+              </span>
+            </NuxtLink>
+          </li>
+        </ul>
+      </div>
+    </div>
     <AdminPager
       v-if="data"
       :page="data.page"

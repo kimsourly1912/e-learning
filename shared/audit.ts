@@ -23,6 +23,7 @@ export const AUDIT_ACTIONS = [
   "author.publicName.change",
   "category.create",
   "category.delete",
+  "category.reorder",
   "category.update",
   "course.archive",
   "course.cover.remove",

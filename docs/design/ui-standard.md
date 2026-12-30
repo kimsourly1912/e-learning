@@ -84,7 +84,7 @@ UForm validates asynchronously. In a component test, `await wrapper.get("form").
   `alert` or `prompt`. Name the thing in the description and the action on the button ("Remove lesson").
 - Narrow screens: `app.config.ts` handles these for every screen, so don't repeat them. A `UAlert` with
   `orientation="horizontal"` drops its buttons under the text when both don't fit, a `UModal`'s close button sits
-  beside the title (never on top of it), and inline code in a lesson wraps.
+  beside the title (never on top of it), its footer's buttons wrap, and inline code in a lesson wraps.
 
 ## UI states
 
@@ -104,6 +104,9 @@ Each screen that loads or saves handles these. The file named is one that does.
 
 ## Wording
 
+- Dates and times: `formatDay` ("30 Dec 2026") and `formatDayTime` ("30 Dec 2026, 2:38 PM") from `~/utils/day`, always
+  Cambodia time and AM/PM. The audit log alone adds seconds (`formatDayTimeSeconds`). Never `toLocaleDateString` or a 24-hour clock. Only a certificate's issue date has a long
+  month, like its PDF. Check: `test/unit/ui-standard.test.ts`.
 - Plain words that say what happened and what to do: `app/features/profiles/utils/messages.ts`.
 - Still true if the network drops: a call with no answer may have worked. Say "we couldn't confirm", not "it failed":
   `app/features/api-keys/utils/messages.ts`.
@@ -131,6 +134,8 @@ the installed version (`node_modules/@nuxt/ui/dist/runtime/components/<Name>.vue
 | Date, range of dates | `UCalendar` in a `UPopover` (`DateRangeFilter` in admin: one field for both days) | `<input type="date">` |
 | Choice from a long list: more than 10 options, or one that grows with data (categories, courses, authors) | `USelectMenu` with `value-key="value"` and `:search-input="{ placeholder: 'Search actions' }"` (`AdminAuditPage.vue`). Its search is on by default; keep it on | a `USelect` the user has to scroll through |
 | Choice from a short, fixed list | `USelect`, `URadioGroup`, `UCheckbox(Group)`, `USwitch` | `<select>`, raw radios and checkboxes |
+| Filters above a list | the filter controls, then `ResetFilters` (admin) while one is set, and again in the "nothing matches" box | making people clear them one by one |
+| An empty admin list | `ListEmpty` (admin): why it is empty, with Reset filters or a way back from a page past the end | a bare "Nothing here" |
 | Long text / rich text | `AutoTextarea` (as tall as its text; `rows` is the least, `maxrows` the most) / `UEditor` | a bare `UTextarea`, `<textarea>`, contenteditable |
 | Form | `UForm` (see Forms) | `<form>` |
 | Error, warning, info in place | `UAlert` | a styled `<div>` or `<p>` in red |

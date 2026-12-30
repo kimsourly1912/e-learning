@@ -49,12 +49,12 @@ Updated 2026-12-28. [Archive through M11](history.md).
   setup list and restore runbook. Nonce CSP on ad pages while `NUXT_PUBLIC_ADSENSE_CLIENT` is set, `noindex` unless
   `NUXT_SEARCH_INDEXING=true`, `/ads.txt`, backup Worker (`server/backup/`), `deploy-production.yml`. `/privacy`,
   `/terms`, one `AdUnit` per page. e2e never resolves Google's ad hosts.
-- **Route guards:** 0060. **Header:** 0043, 0045, 0084. **Admin layout:** 0088.
+- **Guards:** 0060, 0091. **Header:** 0043, 0045, 0084. **Admin:** 0088, 0090, author cards and review queue.
 - **Many authors (M27, PR #59):** [0067](decisions/0067-many-authors-and-platform-admin.md). One owner per course, an
   admin (`pnpm admin:grant`), `{server,app}/features/authors/`, `app/features/admin/`. Pages `/become-an-author`,
   `/author/profile`, `/admin/authors`. Spec: `many-authors.spec`.
-- **M28 (#85, #86):** suspend, revoke, take down (0068); course reports, a read-only audit log, author names nobody can
-  copy ([0078](decisions/0078-reports-audit-log-and-author-names.md)). `/admin`, `/admin/{users,courses,reports,
+- **M28 (#85, #86):** suspend, revoke, take down (0068); course reports, audit feed (10 per page), unique author names
+  ([0078](decisions/0078-reports-audit-log-and-author-names.md)). `/admin`, `/admin/{users,courses,reports,
   certificates,audit}`. Applications open on staging only. Spec: `admin-actions.spec`.
 - **Redesign:** dark mode (0042), `me.summary` (0041).
 - **Author editor:** URL tabs, leave warnings (0049), publish review, reorder (0048). `author.spec`, `publish.spec`.

@@ -122,7 +122,8 @@ If someone else may be in the account, run the `--revoke` first: it needs only y
   player, quiz, exam start, save and submit, and certificate claim. A course whose owner isn't an active, unsuspended
   author leaves the catalog and public pages, and stays open to learners who started it. Both rules are in the SQL
   that finds the course. `course.publish` and `courseUpdate.publish` refuse a taken-down course in their first statement.
-- **Categories (M27):** `category.list` uses `signedIn`; create, update and delete use `admin`.
+- **Categories (M27):** `category.list` uses `signedIn`; create, update, reorder and delete use `admin`. So does
+  `admin.category.list`: it adds how many courses use each category, drafts too, which no other account may learn.
 - **Public reads (M6, M16):** `catalog.list`, `course.getPublic` and `lesson.getPublic` use `anyone` and read published
   courses only. They, `certificate.verify` and the two leaderboards are the only GET procedures; oRPC refuses GET for every
   other one, so writes keep the origin check

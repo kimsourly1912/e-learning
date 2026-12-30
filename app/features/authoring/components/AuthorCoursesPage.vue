@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import type { CourseSummaryView } from "#shared/contracts/course";
+import AuthorCourseCard from "./AuthorCourseCard.vue";
 import ImportCourseDialog from "./ImportCourseDialog.vue";
 import NewCourseForm from "./NewCourseForm.vue";
 import { useAuthorErrors } from "~/features/authoring/composables/useAuthorErrors";
+import { coursesInView, courseTabs, toCourseListView } from "~/features/authoring/utils/course-list";
+import type { CourseListView } from "~/features/authoring/utils/course-list";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 import { useConfirmDiscard } from "~/utils/author-leave";
 
-// The author area's home: the author's own courses in one column, one status each. "New course" in the header opens
-// the form in a dialog. Archived ones have a view of their own (decision 0086). The server allows only authors; this page only explains its answer.
+// The author area's home: the author's own courses as cards, one status each, under tabs by status. "New course" in the
+// header opens the form in a dialog. Archived ones are only in a tab of their own (decision 0086). The server allows only authors; this page only explains its answer.
 
 const route = useRoute();
 const router = useRouter();
@@ -26,35 +29,60 @@ async function updateNewCourseOpen(open: boolean) {
   if (open || !newCourseForm.value?.dirty || await askDiscard()) newCourseOpen.value = open;
 }
 
-type CourseListView = "active" | "archived";
-/** The open view, kept in the address (?view=archived). */
-const view = computed<CourseListView>(() => (route.query.view === "archived" ? "archived" : "active"));
-function setView(next: CourseListView) {
-  return router.replace({ query: { ...route.query, view: next === "active" ? undefined : next } });
-}
-const active = computed(() => courses.value.filter((course) => !course.archived));
-const archived = computed(() => courses.value.filter((course) => course.archived));
-const shown = computed(() => (view.value === "archived" ? archived.value : active.value));
-const VIEWS = [
-  { label: "Courses", value: "active" as const, icon: "i-lucide-book-open" },
-  { label: "Archived", value: "archived" as const, icon: "i-lucide-archive" },
-];
-/** Someone who never archived a course sees the plain list. */
-const showViews = computed(() => archived.value.length > 0 || view.value === "archived");
-
-const countLine = computed(() => {
-  const total = shown.value.length;
-  if (view.value === "archived") return `${total} archived`;
-  // Only what learners can open counts: a taken-down course is still "published" underneath.
-  const published = shown.value.filter((course) => course.status === "published" && !course.takenDown).length;
-  return `${total} ${total === 1 ? "course" : "courses"} · ${published} published`;
+/** The open tab and the search, kept in the address so Back from a course returns to them. */
+const view = computed(() => toCourseListView(route.query.view));
+const search = computed(() => (typeof route.query.q === "string" ? route.query.q.trim() : ""));
+const text = ref(search.value);
+watch(search, (value) => {
+  if (value !== text.value.trim()) text.value = value;
 });
+function setView(next: CourseListView) {
+  return router.replace({ query: { ...route.query, view: next === "all" ? undefined : next } });
+}
+function setSearch(value: string) {
+  return router.replace({ query: { ...route.query, q: value.trim() || undefined } });
+}
+
+const tabs = computed(() => courseTabs({ courses: courses.value, view: view.value }));
+/** "All" and one state hold the same courses: no tabs then, unless that state is the archive. */
+const showTabs = computed(() => tabs.value.length > 2 || view.value !== "all" || courses.value.some((course) => course.archived));
+/** A search box for a handful of cards is only in the way. */
+const SEARCH_FROM = 7;
+const showSearch = computed(() => courses.value.length >= SEARCH_FROM || search.value !== "");
+const shown = computed(() => {
+  const wanted = search.value.toLowerCase();
+  return coursesInView({ courses: courses.value, view: view.value }).filter((course) => course.title.toLowerCase().includes(wanted));
+});
+const empty = computed(() => {
+  if (search.value) return { icon: "i-lucide-search", title: "No course matches.", help: "Try another word from the title." };
+  if (view.value === "archived") return { icon: "i-lucide-archive", title: "No archived courses.", help: "Archive a course from its page to move it here." };
+  if (view.value !== "all") return { icon: "i-lucide-book-open", title: "No courses here.", help: "Your other courses are under All." };
+  return {
+    icon: "i-lucide-book-open",
+    title: courses.value.length > 0 ? "No active courses." : "No courses yet.",
+    help: "Start one with \"New course\". It begins as a draft only you can see.",
+  };
+});
+
+/** Learners by course id; null when they couldn't be read. The cards don't wait for them, and go without on an error. */
+const learners = ref<Map<string, number> | null>();
+async function loadLearners() {
+  learners.value = undefined;
+  try {
+    const { courses: stats } = await useRpc().stats.overview();
+    learners.value = new Map(stats.map((course) => [course.courseId, course.learners]));
+  } catch {
+    learners.value = null;
+  }
+}
+const learnersOf = (id: string) => (learners.value ? learners.value.get(id) ?? null : learners.value);
 
 async function load() {
   loading.value = true;
   failure.value = null;
   try {
     courses.value = await useRpc().course.list();
+    if (courses.value.some((course) => course.status !== "draft")) void loadLearners();
   } catch (error) {
     const code = rpcErrorCode(error);
     if (code === "FORBIDDEN") blocked.value = messageFor(error);
@@ -72,9 +100,10 @@ onMounted(load);
 </script>
 
 <template>
-  <UContainer class="max-w-6xl">
+  <UContainer>
     <AuthorPageHeader
-      title="Author area"
+      compact
+      title="Courses"
       description="Open a course to edit its details, outline and exam."
     >
       <template
@@ -104,12 +133,18 @@ onMounted(load);
       label="Loading your courses"
       data-testid="author-loading"
     >
-      <USkeleton class="mb-3 h-5 w-24 motion-reduce:animate-none" />
-      <SkeletonRows
-        :rows="3"
-        thumb
-        badge
-      />
+      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div
+          v-for="card in 3"
+          :key="card"
+          class="flex min-h-44 flex-col border border-default bg-default p-4"
+        >
+          <USkeleton class="h-6 w-20 motion-reduce:animate-none" />
+          <USkeleton class="mt-3 h-5 w-2/3 motion-reduce:animate-none" />
+          <USkeleton class="mt-2 h-4 w-1/3 motion-reduce:animate-none" />
+          <USkeleton class="mt-auto h-6 w-24 motion-reduce:animate-none" />
+        </div>
+      </div>
     </LoadingSkeleton>
 
     <UAlert
@@ -134,110 +169,51 @@ onMounted(load);
 
     <section
       v-else
-      aria-labelledby="courses-heading"
+      aria-label="Your courses"
     >
       <PageTabs
-        v-if="showViews"
+        v-if="showTabs"
         :model-value="view"
-        :items="VIEWS"
+        :items="tabs"
         class="mb-4"
         data-testid="course-views"
         @update:model-value="setView"
       />
-      <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-        <h2
-          id="courses-heading"
-          class="text-base font-semibold"
-        >
-          {{ view === "archived" ? "Archived courses" : "Courses" }}
-        </h2>
-        <p
-          v-if="shown.length > 0"
-          class="text-xs text-muted tabular-nums"
-        >
-          {{ countLine }}
-        </p>
-      </div>
+      <SearchInput
+        v-if="showSearch"
+        v-model="text"
+        class="mb-4 w-full sm:w-80"
+        placeholder="Course title"
+        aria-label="Search your courses"
+        maxlength="120"
+        @search="setSearch"
+        @clear="setSearch('')"
+      />
       <div
         v-if="shown.length === 0"
         class="flex flex-col items-center gap-2 border border-dashed border-default bg-default px-6 py-10 text-center"
       >
         <UIcon
-          :name="view === 'archived' ? 'i-lucide-archive' : 'i-lucide-book-open'"
+          :name="empty.icon"
           class="size-8 text-muted"
         />
         <p class="font-medium">
-          {{ view === "archived" ? "No archived courses." : courses.length > 0 ? "No active courses." : "No courses yet." }}
+          {{ empty.title }}
         </p>
         <p class="max-w-sm text-sm text-muted">
-          {{ view === "archived"
-            ? "Archive a course from its page to move it here."
-            : "Start one with \"New course\". It begins as a draft only you can see." }}
+          {{ empty.help }}
         </p>
       </div>
       <ul
         v-else
-        class="divide-y divide-default border border-default bg-default"
+        class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
       >
-        <li
+        <AuthorCourseCard
           v-for="course in shown"
           :key="course.id"
-          class="relative flex items-center gap-3 p-3 hover:bg-muted sm:gap-4 sm:p-4"
-        >
-          <CoverImage
-            :src="course.coverUrl"
-            class="aspect-video w-20 shrink-0 max-sm:hidden"
-            :class="course.coverUrl ? 'border border-default' : ''"
-          >
-            <template #fallback>
-              <div class="flex size-full items-center justify-center border border-dashed border-default text-muted">
-                <UIcon
-                  name="i-lucide-image"
-                  class="size-5"
-                />
-              </div>
-            </template>
-          </CoverImage>
-          <!-- On a narrow screen the badges go under the title. -->
-          <div class="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
-            <div class="min-w-0 sm:flex-1">
-              <!-- The link's after: box covers the row, so the whole row opens the course. -->
-              <NuxtLink
-                :to="`/author/courses/${course.id}`"
-                class="font-medium break-words after:absolute after:inset-0 hover:underline"
-              >
-                {{ course.title }}
-              </NuxtLink>
-            </div>
-            <div class="flex shrink-0 flex-wrap items-center gap-2">
-              <UBadge
-                v-if="course.hasUpdate"
-                variant="subtle"
-                color="info"
-                data-testid="course-has-update"
-              >
-                Update in progress
-              </UBadge>
-              <!-- One status: a taken-down course is closed to learners whatever it was before. -->
-              <UBadge
-                v-if="course.takenDown"
-                color="error"
-                variant="subtle"
-                data-testid="course-taken-down"
-              >
-                Taken down
-              </UBadge>
-              <CourseStatusBadge
-                v-else
-                :status="course.status"
-              />
-            </div>
-          </div>
-          <UIcon
-            name="i-lucide-chevron-right"
-            class="size-4 shrink-0 text-muted"
-          />
-        </li>
+          :course="course"
+          :learners="learnersOf(course.id)"
+        />
       </ul>
     </section>
 

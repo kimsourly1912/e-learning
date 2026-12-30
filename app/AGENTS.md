@@ -17,9 +17,10 @@
   - Flat look: no rounding, shadows or gradients; cards are `border border-default bg-default p-5`.
   - Over 10 options, or a list that grows: `USelectMenu`, not `USelect`; from about 100 add `virtualize` and a
     width ([why](../docs/design/ui-standard.md#dropdown-width-and-long-lists)).
+  - Dates and times: `formatDay` and `formatDayTime` (`~/utils/day`), Cambodia time with AM/PM.
   - Component props come from the installed version, not memory.
 
-  Check: `test/unit/ui-standard.test.ts` (the first four); else review.
+  Check: `test/unit/ui-standard.test.ts` (the first four, and dates); else review.
 - Every form is a `UForm` with a Valibot schema built from the server's field schemas (`shared/`), for better messages
   only. No `required` or `minlength`. Read [Forms](../docs/design/ui-standard.md#forms) first. Check: review.
 - An edit form sends the `version` it loaded as `expectedVersion`; a 409 shows a clear message and keeps what was typed.

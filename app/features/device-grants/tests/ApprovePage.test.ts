@@ -283,7 +283,11 @@ describe("refusals", () => {
   });
 
   it("sends a signed-out author to sign in, and back to the code", async () => {
-    rpc.deviceGrant.lookup.mockRejectedValue(refused("UNAUTHENTICATED"));
+    rpc.deviceGrant.lookup.mockImplementation(async () => {
+      // The session is over, so the sign-in page opens instead of sending them back.
+      setSignedIn(false);
+      throw refused("UNAUTHENTICATED");
+    });
     await open();
     await vi.waitFor(() => expect(useRouter().currentRoute.value.path).toBe("/sign-in"));
     expect(useRouter().currentRoute.value.query.returnTo).toBe(`/approve?code=${SHOWN}`);

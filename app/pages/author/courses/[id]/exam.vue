@@ -3,7 +3,7 @@ import ExamQuestionsPage from "~/features/authoring/components/ExamQuestionsPage
 
 // The final exam questions page. See ExamQuestionsPage.vue.
 
-definePageMeta({ layout: "author", middleware: "signed-in" });
+definePageMeta({ layout: "author", middleware: "author" });
 useSeoMeta({ title: "Final exam · E-learning", robots: "noindex" });
 </script>
 

@@ -46,7 +46,8 @@ export default defineAppConfig({
       slots: {
         // shrink-0: long content scrolls in the body and never squeezes the header or footer out of their padding.
         header: "shrink-0 items-start gap-3",
-        footer: "shrink-0",
+        // Buttons that don't fit beside each other go under each other, never past the edge.
+        footer: "shrink-0 flex-wrap",
         wrapper: "min-w-0 flex-1 self-center",
         close: "static shrink-0",
       },

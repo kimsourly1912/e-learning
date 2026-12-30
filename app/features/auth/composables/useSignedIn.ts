@@ -1,3 +1,4 @@
+import type { AreaAccount } from "~/features/auth/utils/areas";
 import { authClient } from "~/features/auth/utils/auth-client";
 
 // Whether someone is signed in, for display only: it changes what is shown (locks, sign-up links), never what is
@@ -112,7 +113,9 @@ export function setSignedIn(signedIn: boolean) {
 export async function fetchSessionUser() {
   try {
     const { data, error } = await authClient.getSession();
-    return error ? undefined : (data?.user ?? null);
+    if (error) return undefined;
+    // The server also sends its own user fields, which the client's types don't know (server/auth/auth.ts).
+    return data ? data.user as typeof data.user & AreaAccount : null;
   } catch {
     return undefined;
   }

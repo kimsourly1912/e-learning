@@ -3,10 +3,11 @@ import type { ExamView } from "#shared/contracts/exam";
 import { parseExamPath } from "#shared/utils/lesson-pages";
 import { useSignedIn } from "~/features/auth";
 import { signInPath } from "~/features/catalog";
-import { CertificateDownloadButton, verifyPath } from "~/features/certificates";
+import { CertificateDownloadButton, formatIssuedOn, verifyPath } from "~/features/certificates";
 import CertificateNameForm from "./CertificateNameForm.vue";
 import ExamTry from "./ExamTry.vue";
 import ExamTryResult from "./ExamTryResult.vue";
+import { formatDayTime } from "~/utils/day";
 import { rpcErrorCode, useRpc } from "~/utils/rpc";
 
 // The final exam page (plan M10): SPA, no ads, signed in only. The server decides everything from the session: if
@@ -103,14 +104,6 @@ async function onClosed() {
   await load();
 }
 
-function formatDateTime(at: number) {
-  return new Date(at).toLocaleString();
-}
-
-function formatDate(at: number) {
-  return new Date(at).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
-}
-
 const minutes = computed(() => (view.value ? Math.ceil(view.value.timeLimitSeconds / 60) : 0));
 const needsName = computed(() => view.value?.status === "ready" && (view.value.certificateName === null || editingName.value));
 </script>
@@ -199,7 +192,7 @@ const needsName = computed(() => view.value?.status === "ready" && (view.value.c
                     You earned the certificate
                   </p>
                   <p class="text-sm text-muted">
-                    {{ view.certificate.fullName }} · {{ formatDate(view.certificate.issuedAt) }}
+                    {{ view.certificate.fullName }} · {{ formatIssuedOn(view.certificate.issuedAt) }}
                   </p>
                 </div>
               </div>
@@ -249,7 +242,7 @@ const needsName = computed(() => view.value?.status === "ready" && (view.value.c
             variant="subtle"
             icon="i-lucide-clock"
             title="You used 3 tries."
-            :description="`Take a break and review the lessons. Your next try opens on ${formatDateTime(view.retryAt)}.`"
+            :description="`Take a break and review the lessons. Your next try opens on ${formatDayTime(view.retryAt)}, Cambodia time.`"
             data-testid="exam-waiting"
           />
 

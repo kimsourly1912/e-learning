@@ -3,6 +3,7 @@ import { flushPromises } from "@vue/test-utils";
 import { ORPCError } from "@orpc/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SettingsPage from "~/features/profiles/components/SettingsPage.vue";
+import { formatDay } from "~/utils/day";
 
 // A save refused with 409 keeps the fields this person changed until they ask for the latest version.
 
@@ -112,7 +113,7 @@ describe("a save that gets 409", () => {
     await choose();
     await refusedSave(profileView({ ...renamed, version: 7 }));
     expectForm({ ...chosen, nickname: "OtherTab" });
-    expect(wrapper.text()).toContain(`You can change it again on ${new Date(NEXT_CHANGE_AT).toLocaleDateString()}.`);
+    expect(wrapper.text()).toContain(`You can change it again on ${formatDay(NEXT_CHANGE_AT)}.`);
     expect(conflictAlert().text()).toContain("Your nickname can't be changed yet");
     expect(conflictAlert().text()).toContain("Your other changes are still in the form.");
     expect(await savedAgain()).toMatchObject({ expectedVersion: 7, nickname: "OtherTab", avatarId: "fox" });

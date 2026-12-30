@@ -205,7 +205,8 @@ test("a learner has no API keys page", async ({ page, goto }) => {
   await seedLearner({ email, password: PASSWORD });
   await goto("/sign-in?returnTo=/author/api-keys", { waitUntil: "hydration" });
   await signIn({ page, email, password: PASSWORD });
-  await page.waitForURL((url) => url.pathname === "/author/api-keys");
-  await expect(page.getByText("This area is for authors only.")).toBeVisible();
+  await page.waitForURL((url) => url.pathname === "/");
+  await page.goto(`${HOST}/author/api-keys`);
+  await expect(page.getByRole("heading", { name: "Access denied" })).toBeVisible();
   await expect(page.getByTestId("api-key-open")).toHaveCount(0);
 });

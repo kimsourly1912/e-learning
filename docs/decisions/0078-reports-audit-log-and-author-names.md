@@ -44,7 +44,7 @@ one that came since isn't closed unread.
 
 **The audit log is read only.** `admin.audit.list` filters by action, actor, target and Cambodia days. The actions are one
 constant (`shared/audit.ts`) that `auditEventStatement` is typed by, so the filter menu can't miss one. The view leaves
-the metadata out.
+metadata out. The page can show current category names, non-draft course titles, and public author names.
 
 - **A row without an actor:** account deletion clears the actor too ([0036](0036-account-deletion-cleanup-and-stats.md)), so
   only `admin.grant` and `admin.revoke`, which just the script writes, read as "Owner's script". Others read as "Deleted account".

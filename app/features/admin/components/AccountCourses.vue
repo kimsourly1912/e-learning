@@ -60,8 +60,9 @@ onMounted(load);
     </LoadingSkeleton>
     <p
       v-else-if="data.courses.length === 0"
-      class="mt-2 text-sm text-muted"
+      class="mt-2 flex items-center gap-2 text-sm text-muted"
     >
+      <AdminEmptyIllustration scene="courses" compact />
       None to show.
     </p>
     <ul
