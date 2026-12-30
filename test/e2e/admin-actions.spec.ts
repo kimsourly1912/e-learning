@@ -82,7 +82,7 @@ test("the admin suspends a signed-in learner, then lifts it", async ({ browser }
   const learner = await sessionFor({ browser, email });
 
   await admin.goto(`${HOST}/admin/users?q=${encodeURIComponent(email)}`);
-  await admin.getByTestId("user-table").getByRole("link", { name: email }).click();
+  await admin.getByTestId("user-directory").getByRole("link", { name: email }).click();
   await admin.getByTestId("action-suspend").click();
   await confirmAction({ admin, reason: "Testing a suspension." });
   await expect(admin.getByTestId("suspended-reason")).toContainText("Testing a suspension.");
@@ -246,5 +246,5 @@ test("the grant dialog shows the person before the admin makes them an author", 
   await dialog.getByTestId("grant-confirm").click();
   await expect(dialog).toBeHidden();
   await admin.goto(`${HOST}/admin/users?q=${encodeURIComponent(email)}`);
-  await expect(admin.getByTestId("user-table")).toContainText(`Granted ${suffix}`);
+  await expect(admin.getByTestId("user-directory")).toContainText(`Granted ${suffix}`);
 });
