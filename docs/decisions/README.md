@@ -93,3 +93,4 @@ One short file per decision: Context, Decision, Alternatives, Consequences. Add 
 | [0087](0087-dev-admin-password.md) | `pnpm dev:seed` makes an admin, who can use a password on the dev server only (changes 0068) | Accepted |
 | [0088](0088-admin-layout.md) | The admin area is one centred block, with a menu button instead of tabs on a small screen (changes 0084) | Accepted |
 | [0089](0089-reading-first-lesson-pages.md) | Lesson pages put the text in the middle; the list of lessons is in a dialog opened from a bar that sticks to the top | Accepted |
+| [0090](0090-one-front-door.md) | Every auth POST has a limit, password sign-in needs Turnstile, and a body's size is checked before Nitro reads it | Accepted |

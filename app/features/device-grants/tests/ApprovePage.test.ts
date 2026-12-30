@@ -16,6 +16,8 @@ const rpc = vi.hoisted(() => ({
   me: { summary: vi.fn() },
 }));
 vi.mock("~/utils/rpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("~/utils/rpc")>()), useRpc: () => rpc }));
+// Moving to the sign-in page is a page load (ad-boundary plugin); a test has none, so the router moves there.
+vi.mock("#shared/utils/ad-pages", async (importOriginal) => ({ ...(await importOriginal<typeof import("#shared/utils/ad-pages")>()), needsFullLoad: () => false }));
 const confirm = vi.hoisted(() => vi.fn());
 vi.mock("~/utils/confirm", () => ({ useConfirm: () => confirm }));
 

@@ -36,7 +36,7 @@ describe("signed-in", () => {
   it("sends a visitor to sign in, then back to the full address", async () => {
     answer(visitor);
     await run({ middleware: signedIn, address: "/author/courses/1?tab=exam" });
-    expect(navigate).toHaveBeenCalledWith({ path: "/sign-in", query: { returnTo: "/author/courses/1?tab=exam" } }, { replace: true });
+    expect(navigate).toHaveBeenCalledWith({ path: "/sign-in", query: { returnTo: "/author/courses/1?tab=exam" } }, { external: true, replace: true });
   });
 
   it("asks the server before turning away a browser with no hint", async () => {
@@ -71,6 +71,12 @@ describe("guest", () => {
     answer(learner);
     await run({ middleware: guest, address: "/sign-in?returnTo=/learn/a/b" });
     expect(navigate).toHaveBeenCalledWith("/learn/a/b", { external: true, replace: true });
+  });
+
+  it("loads the sign-in page fully for a visitor who opens /verify-email", async () => {
+    answer(visitor);
+    await run({ middleware: guest, address: "/verify-email" });
+    expect(navigate).toHaveBeenCalledWith(expect.stringMatching(/^\/sign-in\?/), { external: true, replace: true });
   });
 
   it("trusts the server over a stale hint, so there is no redirect loop", async () => {

@@ -1,5 +1,5 @@
-import { and, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
-import { outboxMessages } from "#server/db/schema/outbox";
+import { and, eq, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { accountEmailCounts, outboxMessages } from "#server/db/schema/outbox";
 import type { Db } from "#server/utils/db";
 
 // Reads run; writes return statements for runBatch.
@@ -15,6 +15,32 @@ export interface InsertOutboxOptions {
 export function insertOutboxStatement(options: InsertOutboxOptions) {
   const { db, id, kind, payloadJson, now } = options;
   return db.insert(outboxMessages).values({ id, kind, payloadJson, nextAttemptAt: now, createdAt: now });
+}
+
+export interface CountAccountEmailOptions {
+  db: Db;
+  addressHash: string;
+  /** The Cambodia date. */
+  day: string;
+  max: number;
+}
+
+/** Counts one more account email to this address today. Changes zero rows once `max` are counted. */
+export function countAccountEmailStatement(options: CountAccountEmailOptions) {
+  const { db, addressHash, day, max } = options;
+  return db
+    .insert(accountEmailCounts)
+    .values({ addressHash, day, queued: 1 })
+    .onConflictDoUpdate({
+      target: [accountEmailCounts.addressHash, accountEmailCounts.day],
+      set: { queued: sql`${accountEmailCounts.queued} + 1` },
+      setWhere: lt(accountEmailCounts.queued, max),
+    });
+}
+
+export function deleteAccountEmailCountsBeforeStatement(options: { db: Db; day: string }) {
+  const { db, day } = options;
+  return db.delete(accountEmailCounts).where(lt(accountEmailCounts.day, day));
 }
 
 export interface ListDueOptions {

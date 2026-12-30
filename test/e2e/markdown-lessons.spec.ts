@@ -4,6 +4,7 @@ import { playerLessonPath, publicLessonPath } from "#shared/utils/lesson-pages";
 import { expect, test } from "./fixtures";
 import { GOOGLE_AD_HOSTS, withoutBlockedRequests } from "./ads-helpers";
 import { grantAdmin, rpcAs, seedAuthor, seedLearner } from "./author-helpers";
+import { signIn } from "./exam-helpers";
 
 // M15 part B's "done when" on the built Worker, with the one visual editor (decision 0053): a lesson with a code block,
 // a diagram, a note and a video shows in Preview as learner, saves, and a learner sees the highlighted code, the
@@ -55,12 +56,10 @@ interface SignInOptions {
   returnTo: string;
 }
 
-async function signIn(options: SignInOptions) {
+async function openAndSignIn(options: SignInOptions) {
   const { page, email, password, returnTo } = options;
   await page.goto(`${HOST}/sign-in?returnTo=${encodeURIComponent(returnTo)}`);
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await signIn({ page, email, password });
   await page.waitForURL((url) => url.pathname === returnTo.split("?")[0]);
 }
 
@@ -75,7 +74,7 @@ async function draftCourse(options: DraftCourseOptions) {
   const email = `md-author-${suffix}@example.com`;
   const password = "author password long enough";
   await seedAuthor({ email, password });
-  await signIn({ page, email, password, returnTo: "/author" });
+  await openAndSignIn({ page, email, password, returnTo: "/author" });
   const rpc = rpcAs({ page, origin: HOST });
   const title = `Markdown course ${suffix}`;
   let course = await rpc.course.create({ title });
@@ -132,7 +131,7 @@ async function learnerPage(options: LearnerPageOptions) {
   // A published reading is an ad page (M16): its ad script never reaches Google from a test.
   await context.route(GOOGLE_AD_HOSTS, (route) => route.abort());
   const page = await context.newPage();
-  await signIn({ page, email, password, returnTo: lessonPath });
+  await openAndSignIn({ page, email, password, returnTo: lessonPath });
   return page;
 }
 

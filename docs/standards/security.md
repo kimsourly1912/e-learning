@@ -14,6 +14,7 @@ What every change keeps true. The why and the detail are in [security.md](../sec
 
 ## Limits
 
+- Every request body has a limit, checked from its headers before Nitro reads it; a new address that takes more than 16 KB goes in `PATH_LIMITS` ([Requests](../security.md#requests)). Check: `server/utils/tests/body-size.test.ts`, `server/tests/worker-entry.test.ts`.
 - Every string, list and file in an input has a maximum ([0080](../decisions/0080-layer-contract-and-migration-checks.md)). Check: `test/unit/contracts.test.ts`.
 - A new write a stranger or one account could repeat to cost money or flood a queue gets a rate limit ([Requests](../security.md#requests)). Check: review.
 - An endpoint that needs no account fails closed when its limiter is missing: there the limit is the only guard. Check: `server/utils/tests/rate-limit.test.ts`.

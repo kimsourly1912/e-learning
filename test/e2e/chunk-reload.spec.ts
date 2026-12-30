@@ -4,8 +4,8 @@ import { expect, test } from "./fixtures";
 // "Failed to fetch dynamically imported module" page (app/plugins/chunk-error-reload.client.ts, decision 0018).
 
 test("a chunk that is gone when navigating reloads the target page once", async ({ page, goto }) => {
-  // Starts on a page without ads: e2e runs with ads on, and a move from an ad page (home) to /sign-in is always a full
-  // page load (app/plugins/ad-boundary.client.ts), so it would never load a chunk.
+  // Between two pages without ads or Turnstile: any other move is always a full page load
+  // (app/plugins/ad-boundary.client.ts), so it would never load a chunk.
   await goto("/leaderboard", { waitUntil: "hydration" });
 
   // As after a deploy: every JS chunk the open tab asks for is gone, until the page reloads and gets the new build.
@@ -22,17 +22,17 @@ test("a chunk that is gone when navigating reloads the target page once", async 
 
   await page.evaluate(() => {
     const app = (window as unknown as { useNuxtApp: () => { $router: { push: (path: string) => Promise<unknown> } } }).useNuxtApp();
-    void app.$router.push("/sign-in");
+    void app.$router.push("/terms");
   });
 
-  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Terms of use" })).toBeVisible();
   expect(failed.length).toBeGreaterThan(0);
-  expect(documents).toEqual(["/sign-in"]);
+  expect(documents).toEqual(["/terms"]);
   await expect(page.getByText("Failed to fetch dynamically imported module")).toHaveCount(0);
 });
 
 test("a chunk error outside a navigation (a lazy component) also reloads the page once", async ({ page, goto }) => {
-  await goto("/sign-in", { waitUntil: "hydration" });
+  await goto("/terms", { waitUntil: "hydration" });
   const reloaded = page.waitForEvent("framenavigated");
 
   // What Vite dispatches when any dynamic import fails, for example a lazy component after a deploy.
@@ -43,16 +43,16 @@ test("a chunk error outside a navigation (a lazy component) also reloads the pag
   });
 
   await reloaded;
-  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Terms of use" })).toBeVisible();
   const marker = await page.evaluate(() => ({ stored: sessionStorage.getItem("nuxt:reload"), now: Date.now() }));
   const parsed = JSON.parse(marker.stored ?? "{}") as { path?: string; expires?: number };
-  expect(parsed).toMatchObject({ path: "/sign-in" });
+  expect(parsed).toMatchObject({ path: "/terms" });
   // The guard against a reload loop lasts 60 seconds, not Nuxt's 10, so a slow phone can't loop.
   expect((parsed.expires ?? 0) - marker.now).toBeGreaterThan(30_000);
 });
 
 test("a chunk that stays broken shows the error once instead of reloading forever", async ({ page, goto }) => {
-  await goto("/sign-in", { waitUntil: "hydration" });
+  await goto("/terms", { waitUntil: "hydration" });
   let loads = 0;
   page.on("load", () => {
     loads += 1;
@@ -65,7 +65,7 @@ test("a chunk that stays broken shows the error once instead of reloading foreve
 
   await fire();
   await page.waitForLoadState("load");
-  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Terms of use" })).toBeVisible();
   await fire();
   await page.waitForTimeout(500);
   expect(loads).toBe(1);

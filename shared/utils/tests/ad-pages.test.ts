@@ -54,6 +54,18 @@ describe("ad pages", () => {
     }
   });
 
+  it("load a new document for a move onto a page with the Turnstile check, ads on or off", () => {
+    for (const adsenseClient of ["ca-pub-1234567890123456", ""]) {
+      const load = (from: string, to: string, firstLoad = false) => needsFullLoad({ from, to, firstLoad, adsenseClient });
+      expect(load("/my-learning", "/sign-in?returnTo=%2Fmy-learning")).toBe(true);
+      expect(load("/sign-in", "/sign-up")).toBe(true);
+      // The page itself: a changed query keeps the document. Off it: nothing to allow.
+      expect(load("/sign-in?returnTo=/a", "/sign-in?returnTo=/b")).toBe(false);
+      expect(load("/sign-in", "/my-learning")).toBe(false);
+      expect(load("/", "/sign-in", true)).toBe(false);
+    }
+  });
+
   it("load a new document for a move onto a lesson page or the exam from any other page, ads on or off", () => {
     const reading = "/courses/a/notes?x=1#joins";
     const player = "/learn/a/0190a1b2-0000-7000-8000-000000000000";

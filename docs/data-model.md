@@ -115,7 +115,7 @@ erDiagram
   }
 ```
 
-Platform tables (`outbox_messages`, `job_runs`, `audit_events`) have no foreign keys and are left out of the diagram.
+Platform tables (`outbox_messages`, `account_email_counts`, `job_runs`, `audit_events`) have no foreign keys and are left out of the diagram.
 
 ## Conventions
 
@@ -750,6 +750,18 @@ same batch as the change, delivered after commit, at least once.
 Index: `outbox_messages_due_idx` on `(status, next_attempt_at)`. The daily cleanup job (M13) deletes sent rows 7 days
 after `sent_at` and dead rows 30 days after `created_at`; an account deletion deletes every email row to that address
 (owner's decisions, Dec 12).
+
+#### `account_email_counts`
+
+How many verification and reset emails were queued to one address on one day (migration 0027,
+[decision 0090](decisions/0090-one-front-door.md)). Counted in the same batch as the outbox row. The daily cleanup job
+deletes past days. Its own table, because an account deletion deletes the outbox rows.
+
+| Column | Type | Rules |
+| --- | --- | --- |
+| `address_hash` | `TEXT NOT NULL` | SHA-256 of the trimmed, lowercased email. Never the email. |
+| `day` | `TEXT NOT NULL` | The Cambodia date. Primary key `(address_hash, day)`. |
+| `queued` | `INTEGER NOT NULL` | `CHECK (queued >= 1)`. At most 5: the upsert changes no row after that, and the batch rolls back. |
 
 #### `audit_events`
 

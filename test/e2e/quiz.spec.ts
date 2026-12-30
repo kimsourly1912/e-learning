@@ -3,33 +3,12 @@ import { publicLessonPath } from "#shared/utils/lesson-pages";
 import { expect, test } from "./fixtures";
 import { grantAdmin, rpcAs, seedAuthor, seedLearner } from "./author-helpers";
 import { closeLessonList, openLessonList } from "./lesson-helpers";
+import { collectProblems, signIn } from "./exam-helpers";
 
 // M9's "done when" on the built Worker: a learner fails and then passes a quiz with all six question types, and the
 // lesson ticks. The quiz payload holds no answers; the result shows right or wrong and the explanations only.
 
 const HOST = "http://127.0.0.1:8787";
-
-function collectProblems(page: Page) {
-  const problems: string[] = [];
-  page.on("console", (message) => {
-    if (message.type() === "error") problems.push(message.text());
-  });
-  page.on("pageerror", (error) => problems.push(error.message));
-  return problems;
-}
-
-interface SignInOptions {
-  page: Page;
-  email: string;
-  password: string;
-}
-
-async function signIn(options: SignInOptions) {
-  const { page, email, password } = options;
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-}
 
 interface PublishQuizCourseOptions {
   page: Page;

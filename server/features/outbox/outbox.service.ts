@@ -1,10 +1,14 @@
 import * as v from "valibot";
 import { isBatchGuardError, runBatch } from "#server/utils/batch";
 import type { Db } from "#server/utils/db";
+import { emailHash } from "#server/utils/email-hash";
 import { newId } from "#server/utils/ids";
-import { logError, safeErrorMessage } from "#server/utils/log";
+import { logError, logInfo, safeErrorMessage } from "#server/utils/log";
+import { cambodiaLocalDate } from "#server/utils/time";
 import {
   claimMessageStatement,
+  countAccountEmailStatement,
+  deleteAccountEmailCountsBeforeStatement,
   deleteEmailsToStatement,
   deleteOldMessagesStatement,
   insertOutboxStatement,
@@ -12,9 +16,9 @@ import {
   markFailedStatement,
   markSentStatement,
 } from "./outbox.repository";
-import { isOutOfAttempts, outboxCleanupCutoffs, retryDelayMs } from "./outbox.rules";
+import { ACCOUNT_EMAILS_PER_DAY, isOutOfAttempts, outboxCleanupCutoffs, retryDelayMs } from "./outbox.rules";
 import { emailPayloadSchema, r2DeletePayloadSchema } from "./outbox.types";
-import type { DeliverResult, OutboxMessage, OutboxSenders } from "./outbox.types";
+import type { DeliverResult, EmailPayload, OutboxMessage, OutboxSenders } from "./outbox.types";
 
 /** How long one delivery may hold a message before another may try it. */
 const SEND_LEASE_MS = 2 * 60 * 1000;
@@ -43,6 +47,32 @@ export function outboxMessageStatement(options: OutboxStatementOptions) {
     now,
   });
   return { id, statement };
+}
+
+export interface QueueAccountEmailOptions {
+  db: Db;
+  payload: EmailPayload;
+  now: number;
+}
+
+/**
+ * Queues a verification or reset email, at most ACCOUNT_EMAILS_PER_DAY a day to one address. The count and the message
+ * are one batch, so two requests at once can't pass the limit. Over it, nothing is queued and this returns null: the
+ * caller answers as if it was sent, so nobody learns which addresses have an account.
+ */
+export async function queueAccountEmail(options: QueueAccountEmailOptions): Promise<string | null> {
+  const { db, payload, now } = options;
+  const addressHash = await emailHash(payload.to);
+  const { id, statement } = outboxMessageStatement({ db, message: { kind: "email", payload }, now });
+  const count = countAccountEmailStatement({ db, addressHash, day: cambodiaLocalDate(now), max: ACCOUNT_EMAILS_PER_DAY });
+  try {
+    await runBatch({ db, steps: [{ statement: count, expectRows: 1 }, { statement }] });
+  } catch (error) {
+    if (!isBatchGuardError(error)) throw error;
+    logInfo({ message: "account email not queued: daily limit for its address" });
+    return null;
+  }
+  return id;
 }
 
 interface SendOptions {
@@ -153,8 +183,14 @@ export function outboxEmailsToStatement(options: { db: Db; email: string }) {
   return deleteEmailsToStatement(options);
 }
 
-/** The daily job's outbox step (M13): deletes old sent and dead messages. */
+/** The daily job's outbox step (M13): deletes old sent and dead messages, and the email counts of past days. */
 export async function deleteOldOutboxMessages(options: { db: Db; now: number }) {
   const { db, now } = options;
-  await runBatch({ db, steps: [{ statement: deleteOldMessagesStatement({ db, ...outboxCleanupCutoffs(now) }) }] });
+  await runBatch({
+    db,
+    steps: [
+      { statement: deleteOldMessagesStatement({ db, ...outboxCleanupCutoffs(now) }) },
+      { statement: deleteAccountEmailCountsBeforeStatement({ db, day: cambodiaLocalDate(now) }) },
+    ],
+  });
 }

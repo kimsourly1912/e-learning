@@ -31,7 +31,8 @@ staging build, Worker config check, `wrangler dev` and local D1. The jobs named 
 those results; the main ruleset requires these two names. Each e2e shard installs only Chromium's headless shell (what headless tests use) and caches it by Playwright version.
 On a machine whose preinstalled Chromium differs from the Playwright version, set `PLAYWRIGHT_CHROMIUM_PATH` to
 that browser. The certificate test (`test/e2e/certificate.spec.ts`) renders the PDF with `pdftoppm` (poppler-utils) and reads its QR with `jsqr`; CI checks for it and installs it if the runner image lacks it. The account flow test (`test/e2e/account.spec.ts`) needs Turnstile's siteverify over the network,
-so it runs only with `E2E_NETWORK=1` (set in CI), as does the lesson player's sign-up test.
+so it runs only with `E2E_NETWORK=1` (set in CI), as does the lesson player's sign-up test. Password sign-in needs the same check, so
+every spec that signs in (`signIn` in `test/e2e/exam-helpers.ts`) needs internet too.
 
 Every spec imports `test` and `expect` from `test/e2e/fixtures.ts`, which gives each test (and each retry) its own
 `cf-connecting-ip`. The auth endpoints allow 20 POSTs a minute per client IP, and the suite signs in about 30 times, so

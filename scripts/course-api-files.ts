@@ -115,6 +115,7 @@ Every error is \`{ "code", "status", "message", "data": { "requestId" } }\`.
 - 409 \`VERSION_CONFLICT\` or \`COURSE_NOT_DRAFT\`: the course changed since your version, or you left out the \`updateId\` of
   an open update. List the courses again. If \`editedOnSite\` is true, stop and tell the author: a replace would delete their
   edits. If it is false or null, send again with the listed \`version\` and \`updateId\`. Never guess a version.
+- 411 \`LENGTH_REQUIRED\`: send the file with its \`Content-Length\`, as \`curl --data-binary @file\` does.
 - 413 \`PAYLOAD_TOO_LARGE\` (over 10 MB), 415 \`UNSUPPORTED_MEDIA_TYPE\` (send \`application/zip\` or
   \`application/json\`).
 - 429 \`RATE_LIMITED\`: wait the seconds in the \`retry-after\` header (${apiCallsPerMinutePerIp} calls a minute per IP,

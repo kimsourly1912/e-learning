@@ -4,6 +4,7 @@ import { expect, test } from "./fixtures";
 import { blockGoogleAds, withoutBlockedRequests } from "./ads-helpers";
 import { grantAdmin, rpcAs, seedAuthor, seedLearner } from "./author-helpers";
 import { closeLessonList, openLessonList } from "./lesson-helpers";
+import { collectProblems, signIn } from "./exam-helpers";
 
 // M8's "done when" on the built Worker: as a visitor you watch a video and see the prompt, sign up (or sign in), and
 // land back on the same lesson with your progress kept; a signed-in learner's video reports progress and completes
@@ -50,15 +51,6 @@ async function useYouTubeStandIn(context: BrowserContext) {
     route.fulfill({ status: 200, contentType: "text/javascript", body: YOUTUBE_STAND_IN }));
 }
 
-function collectProblems(page: Page) {
-  const problems: string[] = [];
-  page.on("console", (message) => {
-    if (message.type() === "error") problems.push(message.text());
-  });
-  page.on("pageerror", (error) => problems.push(error.message));
-  return problems;
-}
-
 interface PublishedCourse {
   courseId: string;
   videoId: string;
@@ -80,9 +72,7 @@ async function publishCourse(options: PublishCourseOptions): Promise<PublishedCo
   const password = "author password long enough";
   await seedAuthor({ email, password });
   await goto("/sign-in?returnTo=/author", { waitUntil: "hydration" });
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await signIn({ page, email, password });
   await page.waitForURL((url) => url.pathname === "/author");
   const rpc = rpcAs({ page, origin: HOST });
 
@@ -110,19 +100,6 @@ async function publishCourse(options: PublishCourseOptions): Promise<PublishedCo
   course = await rpc.course.get({ id: course.id });
   await rpc.course.publish({ id: course.id, expectedVersion: course.version });
   return { courseId: course.id, videoId: video.id, documentId: document.id };
-}
-
-interface SignInOptions {
-  page: Page;
-  email: string;
-  password: string;
-}
-
-async function signIn(options: SignInOptions) {
-  const { page, email, password } = options;
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
 }
 
 interface WaitForPathOptions {

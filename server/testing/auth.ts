@@ -1,4 +1,5 @@
 import { createAuth } from "#server/auth/auth";
+import type { CreateAuthOptions } from "#server/auth/auth";
 import type { EmailPayload } from "#server/features/outbox";
 import type { Db } from "#server/utils/db";
 
@@ -10,10 +11,12 @@ export interface CreateTestAuthOptions {
   db: Db;
   /** Collects queued emails; left out, they are dropped. */
   emails?: EmailPayload[];
+  /** Left out, every password sign-in may go on. */
+  accountSignInLimit?: CreateAuthOptions["accountSignInLimit"];
 }
 
 export function createTestAuth(options: CreateTestAuthOptions) {
-  const { db, emails } = options;
+  const { db, emails, accountSignInLimit = async () => "allow" } = options;
   return createAuth({
     db,
     secret: "test-secret-test-secret-test-secret-123",
@@ -21,6 +24,7 @@ export function createTestAuth(options: CreateTestAuthOptions) {
     turnstileSecretKey: "turnstile-test-secret",
     turnstileVerifyUrl: "https://turnstile.test/siteverify",
     dev: true,
+    accountSignInLimit,
     queueEmail: async (payload) => {
       emails?.push(payload);
     },

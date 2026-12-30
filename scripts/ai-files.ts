@@ -322,6 +322,7 @@ Every other error is \`{ "code", "status", "message", "data": { "requestId" } }\
 - 409 \`COURSE_ARCHIVED\`: the person archived this course. Tell them to restore it on its page first, then go back to step 3.
 - 409 \`COURSE_HAS_LEARNERS\`: this draft can't be replaced, because learners have used it. Stop and tell the person.
 - 404 \`CATEGORY_NOT_FOUND\`: the category was removed while the course was being saved. Send again with the same token.
+- 411 \`LENGTH_REQUIRED\`: send the file with its \`Content-Length\`, as \`curl --data-binary @file\` does.
 - 413 \`PAYLOAD_TOO_LARGE\`: over ${COURSE_LIMIT_WORDS.package}. Use fewer or smaller pictures.
 - 415 \`UNSUPPORTED_MEDIA_TYPE\`: send \`application/json\` or \`application/zip\`.
 - 429 \`RATE_LIMITED\`: wait a minute, then try again.

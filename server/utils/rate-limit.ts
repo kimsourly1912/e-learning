@@ -46,7 +46,8 @@ export async function checkRateLimit(options: CheckRateLimitOptions): Promise<Ra
 }
 
 /**
- * Auth endpoints with the strict limit: they check a password or send an email. Better Auth paths under
+ * Auth endpoints with the strict limit: they check a password or send an email. Every other POST under /api/auth has the
+ * default auth limit (rateLimitRules). Better Auth paths under
  * /api/auth, compared after cleanPath (server/utils/path.ts) so "/sign-in//email/" can't slip past.
  */
 export const STRICT_AUTH_PATHS = new Set([
@@ -56,6 +57,25 @@ export const STRICT_AUTH_PATHS = new Set([
   "/api/auth/reset-password",
   "/api/auth/send-verification-email",
 ]);
+
+/**
+ * The one auth POST without a limit. The limits count per IP, and many people can share one: signing out must never be
+ * refused because of what others on the same address did.
+ */
+export const SIGN_OUT_PATH = "/api/auth/sign-out";
+
+/** Password sign-ins per account (server/auth/auth.ts), whatever IP they come from. Not a rule below: it needs the body. */
+export const ACCOUNT_LIMIT_BINDING = "RATE_LIMIT_ACCOUNT";
+
+export interface CheckAccountSignInOptions extends Pick<CheckRateLimitOptions, "limiter" | "dev" | "onProblem"> {
+  emailHash: string;
+}
+
+/** Counts one password sign-in for an account. Fails closed: the limit is the protection. */
+export function checkAccountSignIn(options: CheckAccountSignInOptions) {
+  const { emailHash, ...rest } = options;
+  return checkRateLimit({ ...rest, key: `account:email:${emailHash}`, failClosed: true });
+}
 
 /** A lesson quiz submit: every try is saved, so it has its own, tighter limit per learner (M9). */
 export const QUIZ_SUBMIT_PATH = "/rpc/quiz/submit";
@@ -85,6 +105,7 @@ export type RateLimitBindingName =
   | "RATE_LIMIT_REPORT"
   | "RATE_LIMIT_APPLY"
   | "RATE_LIMIT_AUTH"
+  | "RATE_LIMIT_AUTH_OTHER"
   | "RATE_LIMIT_FORMAT"
   | "RATE_LIMIT_COURSE_FORMAT"
   | "RATE_LIMIT_API"
@@ -117,6 +138,8 @@ export interface RateLimitRulesOptions {
  * - authorApplication.submit (M27): also RATE_LIMIT_APPLY by client IP (5 a minute), signed in or not. Fails closed: it
  *   guards the emails and the admin's list.
  * - Password and email auth endpoints: RATE_LIMIT_AUTH by client IP. Fails closed.
+ * - Every other POST under /api/auth except sign-out: RATE_LIMIT_AUTH_OTHER by client IP (60 a minute). A default, not a
+ *   list, so an endpoint Better Auth adds is covered. Fails closed.
  * - The public lesson format check (M18): RATE_LIMIT_FORMAT by client IP (20 a minute). Fails closed: anyone may call
  *   it with no account, and each call parses and checks a document, so the limit is its only cost guard.
  * - The public course format check (M19): RATE_LIMIT_COURSE_FORMAT by client IP (5 a minute). Fails closed for the same
@@ -149,6 +172,9 @@ export function rateLimitRules(options: RateLimitRulesOptions): RateLimitRule[] 
   }
   if (method === "POST" && STRICT_AUTH_PATHS.has(clean)) {
     return [{ binding: "RATE_LIMIT_AUTH", key: `auth:ip:${ip}`, failClosed: true }];
+  }
+  if (method === "POST" && clean.startsWith("/api/auth/") && clean !== SIGN_OUT_PATH) {
+    return [{ binding: "RATE_LIMIT_AUTH_OTHER", key: `auth-other:ip:${ip}`, failClosed: true }];
   }
   if (method === "POST" && clean === LESSON_FORMAT_CHECK_PATH) {
     return [{ binding: "RATE_LIMIT_FORMAT", key: `format:ip:${ip}`, failClosed: true }];

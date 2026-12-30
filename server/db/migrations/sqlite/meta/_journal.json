@@ -190,6 +190,13 @@
       "when": 1798439511581,
       "tag": "0026_archived_courses",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "6",
+      "when": 1798613252731,
+      "tag": "0027_account_email_counts",
+      "breakpoints": true
     }
   ]
 }

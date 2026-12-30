@@ -33,7 +33,7 @@ describe("ai.md", () => {
       "authorization_pending", "slow_down", "access_denied", "expired_token", "invalid_request",
       "COURSE_FILE_INVALID", "VALIDATION_FAILED", "UPLOAD_TOKEN_INVALID", "FORBIDDEN", "VERSION_CONFLICT", "COURSE_NOT_DRAFT",
       "COURSE_ARCHIVED", "COURSE_HAS_LEARNERS", "CATEGORY_NOT_FOUND",
-      "PAYLOAD_TOO_LARGE", "UNSUPPORTED_MEDIA_TYPE", "RATE_LIMITED", "TOO_MANY_OPEN_CODES", "INTERNAL", "UNAVAILABLE",
+      "LENGTH_REQUIRED", "PAYLOAD_TOO_LARGE", "UNSUPPORTED_MEDIA_TYPE", "RATE_LIMITED", "TOO_MANY_OPEN_CODES", "INTERNAL", "UNAVAILABLE",
     ];
     for (const code of [...answers, ...COURSE_FILE_PROBLEM_CODES, ...LESSON_PROBLEM_CODES]) expect(text, code).toContain(`\`${code}\``);
     for (const [, origin] of text.matchAll(/(https?:\/\/[^/\s"`)]+)\/api\//g)) expect(origin).toBe(siteUrl);

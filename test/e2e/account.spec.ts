@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures";
+import { signIn } from "./exam-helpers";
 
 // The M3 flow on the built Worker: sign up with email, sign in, change the nickname in settings.
 // Sign-up needs Turnstile: the Worker runs with Cloudflare's test secret, which accepts the published dummy
@@ -19,9 +20,7 @@ test("sign up, sign in and change the nickname", async ({ page, goto, request, b
   expect(signUp.status()).toBe(200);
 
   await goto("/sign-in?returnTo=/settings", { waitUntil: "hydration" });
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await signIn({ page, email, password });
   await page.waitForURL("**/settings");
 
   const nickname = page.getByLabel("Nickname");

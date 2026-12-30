@@ -6,6 +6,7 @@ import { safeReturnPath } from "#shared/utils/return-path";
 import { needsFullPageLoad } from "#shared/utils/player-pages";
 import AuthCard from "./AuthCard.vue";
 import { setSignedIn } from "~/features/auth/composables/useSignedIn";
+import { useTurnstile } from "~/features/auth/composables/useTurnstile";
 import { authClient } from "~/features/auth/utils/auth-client";
 import { REAUTH_QUERY } from "~/features/auth/utils/guest-pages";
 import { authErrorMessage, googleSignInErrorMessage } from "~/features/auth/utils/messages";
@@ -24,12 +25,24 @@ const state = reactive({ email: "", password: "" });
 const busy = ref(false);
 // Set when Better Auth sends a failed Google sign-in back here (?error=account_not_linked, ...).
 const error = ref<string | null>(googleSignInErrorMessage(route.query.error));
+// For the password only: Google sign-in needs no token.
+const turnstileElement = ref<HTMLElement | null>(null);
+const turnstile = useTurnstile(turnstileElement);
 
 async function signInWithEmail(event: FormSubmitEvent<v.InferOutput<typeof signInSchema>>) {
+  if (!turnstile.token.value) {
+    error.value = "Please complete the check above.";
+    return;
+  }
   busy.value = true;
   error.value = null;
-  const result = await authClient.signIn.email({ email: event.data.email, password: event.data.password });
+  const result = await authClient.signIn.email({
+    email: event.data.email,
+    password: event.data.password,
+    fetchOptions: { headers: { "x-captcha-response": turnstile.token.value } },
+  });
   busy.value = false;
+  turnstile.reset();
   if (result.error) {
     error.value = authErrorMessage(result.error);
     return;
@@ -112,6 +125,13 @@ async function signInWithGoogle() {
           class="w-full"
         />
       </UFormField>
+      <div ref="turnstileElement" />
+      <UAlert
+        v-if="turnstile.failed.value"
+        color="warning"
+        variant="subtle"
+        title="The check didn't load. Reload the page and try again."
+      />
       <UAlert
         v-if="error"
         color="error"

@@ -1,9 +1,10 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { jobRuns } from "#server/db/schema";
+import { accountEmailCounts, outboxMessages } from "#server/db/schema/outbox";
 import { getOutboxMessage } from "#server/features/outbox/outbox.repository";
 import { OUTBOX_MAX_ATTEMPTS } from "#server/features/outbox/outbox.rules";
-import { deliverOutbox, outboxMessageStatement } from "#server/features/outbox/outbox.service";
+import { deleteOldOutboxMessages, deliverOutbox, outboxEmailsToStatement, outboxMessageStatement, queueAccountEmail } from "#server/features/outbox/outbox.service";
 import type { OutboxMessage, OutboxSenders } from "#server/features/outbox/outbox.types";
 import { createTestDb } from "#server/testing/db";
 import { isBatchGuardError, runBatch } from "#server/utils/batch";
@@ -168,5 +169,37 @@ describe("outbox", () => {
     expect(await deliverOutbox({ db, senders, now: NOW })).toMatchObject({ failed: 1 });
     expect(senders.email).not.toHaveBeenCalled();
     expect((await getOutboxMessage({ db, id }))?.status).toBe("pending");
+  });
+});
+
+describe("account emails to one address", () => {
+  const queue = (options: { to?: string; now?: number } = {}) => {
+    const { to = "learner@example.com", now = NOW } = options;
+    return queueAccountEmail({ db, payload: { to, subject: "Verify your email", text: "link" }, now });
+  };
+
+  it("at most five are queued a Cambodia day, also when asked for at once and in another spelling", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const spellings = ["learner@example.com", " Learner@Example.com "];
+    const ids = await Promise.all(Array.from({ length: 8 }, (_, index) => queue({ to: spellings[index % 2] })));
+    expect(ids.filter((id) => id !== null)).toHaveLength(5);
+    expect(await db.$count(outboxMessages)).toBe(5);
+    expect(await queue({ to: "other@example.com" })).not.toBeNull();
+    // 17:00 UTC is midnight in Cambodia.
+    expect(await queue({ now: Date.parse("2026-12-11T16:59:59Z") })).toBeNull();
+    expect(await queue({ now: Date.parse("2026-12-11T17:00:00Z") })).not.toBeNull();
+  });
+
+  it("deleting the account's messages doesn't start the count again; the daily cleanup drops past days", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    for (let index = 0; index < 5; index += 1) await queue();
+    await runBatch({ db, steps: [{ statement: outboxEmailsToStatement({ db, email: "learner@example.com" }) }] });
+    expect(await db.$count(outboxMessages)).toBe(0);
+    expect(await queue()).toBeNull();
+
+    await deleteOldOutboxMessages({ db, now: NOW });
+    expect(await db.$count(accountEmailCounts)).toBe(1);
+    await deleteOldOutboxMessages({ db, now: NOW + 24 * 60 * 60 * 1000 });
+    expect(await db.$count(accountEmailCounts)).toBe(0);
   });
 });

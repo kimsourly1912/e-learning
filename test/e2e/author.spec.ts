@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures";
 import { seedAuthor } from "./author-helpers";
+import { signIn } from "./exam-helpers";
 
 // M4's "done when" on the built Worker: build a draft course with two sections, a video lesson and a document
 // lesson with a PDF, reorder, then save from an older tab and get a clear conflict message that keeps what was typed.
@@ -14,9 +15,7 @@ test("an author builds a draft course and a stale tab gets a clear conflict", as
   await seedAuthor({ email, password });
 
   await goto("/sign-in?returnTo=/author", { waitUntil: "hydration" });
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await signIn({ page, email, password });
   await page.waitForURL("**/author");
 
   // The sub-bar under the header: Courses is the current tab here, and Stats leads to the stats page.

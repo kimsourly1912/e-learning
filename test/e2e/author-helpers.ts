@@ -8,8 +8,8 @@ import type { Page } from "@playwright/test";
 import type { contract } from "#shared/contracts";
 
 // Helpers for the e2e tests. No API sets `is_admin` or makes the first author (on purpose), so the author (and a ready,
-// verified learner) is written straight into the Worker's local D1 (the same files `pnpm e2e:serve` uses). Signing in with a password needs no
-// Turnstile or network.
+// verified learner) is written straight into the Worker's local D1 (the same files `pnpm e2e:serve` uses). Signing in with a
+// password is `signIn` in exam-helpers.ts.
 
 interface SeedAuthorOptions {
   email: string;
@@ -43,7 +43,7 @@ interface SeedLearnerOptions {
   password: string;
 }
 
-/** A verified learner with a password (no Turnstile needed to sign in). */
+/** A verified learner with a password (sign in with `signIn` in exam-helpers.ts). */
 export async function seedLearner(options: SeedLearnerOptions) {
   const { email, password } = options;
   await seedUser({ email, password, isAuthor: false });

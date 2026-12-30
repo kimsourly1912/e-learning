@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { rpcAs, seedAuthor } from "./author-helpers";
+import { signIn } from "./exam-helpers";
 
 // M18 part B's "done when" for the editor on the built Worker: Export .md and Import .md. An exported file imports back
 // to the same lesson and Save sends nothing; a file from an older version gets the 409 and "Load the latest version",
@@ -17,12 +18,10 @@ interface SignInOptions {
   password: string;
 }
 
-async function signIn(options: SignInOptions) {
+async function openAndSignIn(options: SignInOptions) {
   const { page, email, password } = options;
   await page.goto(`${HOST}/sign-in?returnTo=${encodeURIComponent("/author")}`);
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await signIn({ page, email, password });
   await page.waitForURL((url) => url.pathname === "/author");
 }
 
@@ -37,7 +36,7 @@ async function draftLesson(options: DraftLessonOptions) {
   const email = `file-author-${suffix}@example.com`;
   const password = "author password long enough";
   await seedAuthor({ email, password });
-  await signIn({ page, email, password });
+  await openAndSignIn({ page, email, password });
   const rpc = rpcAs({ page, origin: HOST });
   let course = await rpc.course.create({ title: `File course ${suffix}` });
   course = await rpc.section.create({ courseId: course.id, title: "Start here" });

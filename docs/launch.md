@@ -23,10 +23,10 @@ Done: steps 2, 3, 5 and 9. `elearning-production-files` is in APAC.
    in `wrangler.backup.jsonc` (`env.production`), replacing `00000000-0000-0000-0000-000000000000`.
 3. **R2:** buckets `elearning-production-files` and `elearning-production-backups`, both private.
 4. **Rate limits:** `RATE_LIMIT_RPC`, `RATE_LIMIT_QUIZ`, `RATE_LIMIT_EXAM`, `RATE_LIMIT_REPORT`, `RATE_LIMIT_AUTH`,
-   `RATE_LIMIT_FORMAT`, `RATE_LIMIT_COURSE_FORMAT`, `RATE_LIMIT_API`, `RATE_LIMIT_APPLY`, `RATE_LIMIT_DEVICE` and
+   `RATE_LIMIT_AUTH_OTHER`, `RATE_LIMIT_ACCOUNT`, `RATE_LIMIT_FORMAT`, `RATE_LIMIT_COURSE_FORMAT`, `RATE_LIMIT_API`, `RATE_LIMIT_APPLY`, `RATE_LIMIT_DEVICE` and
    `RATE_LIMIT_DEVICE_APPROVE` are already in `env.production`, with the same limits as staging and their own namespaces
-   (2001 to 2011). Workers rate limiting
-   bindings need nothing created in the dashboard. After the first deploy, check that all eleven appear in the deploy
+   (2001 to 2013). Workers rate limiting
+   bindings need nothing created in the dashboard. After the first deploy, check that all thirteen appear in the deploy
    log's binding list.
 5. **Turnstile:** a widget for `learn.angder.app`. Its site key goes in `NUXT_PUBLIC_TURNSTILE_SITE_KEY` (`env.production`).
 6. **Google sign-in:** in the Google Cloud OAuth client, add the origin `https://learn.angder.app` and the redirect

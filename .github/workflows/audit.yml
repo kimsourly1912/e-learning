@@ -1,0 +1,31 @@
+name: Audit
+
+# The audit step of ci.yml, every week: an advisory can come out while no pull request is open.
+on:
+  schedule:
+    # Mondays, 08:23 in Cambodia.
+    - cron: "23 1 * * 1"
+  workflow_dispatch:
+
+# Read-only token: this only reads the code.
+permissions:
+  contents: read
+
+concurrency:
+  group: audit
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+
+      - name: Dependency audit
+        run: pnpm audit --audit-level high

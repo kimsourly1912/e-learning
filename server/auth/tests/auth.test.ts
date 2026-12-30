@@ -2,15 +2,18 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { actorFromHeaders } from "#server/auth/actor";
 import { createAuth, SESSION_ABSOLUTE_MS, SESSION_IDLE_SECONDS } from "#server/auth/auth";
-import type { Auth } from "#server/auth/auth";
+import type { Auth, CreateAuthOptions } from "#server/auth/auth";
 import { pointEvents } from "#server/db/schema/points";
 import { profiles } from "#server/db/schema/profiles";
 import { completeDocument, openLesson } from "#server/features/progress/progress.service";
 import { buildLearnerCourse } from "#server/features/progress/tests/fixtures";
-import { session, user } from "#server/db/schema/auth";
+import { session, user, verification } from "#server/db/schema/auth";
+import { accountEmailCounts, outboxMessages } from "#server/db/schema/outbox";
+import { queueAccountEmail } from "#server/features/outbox";
 import type { EmailPayload } from "#server/features/outbox";
 import { createTestDb } from "#server/testing/db";
 import { insertTestAuthor } from "#server/testing/users";
+import { emailHash } from "#server/utils/email-hash";
 import type { Db } from "#server/utils/db";
 import { createMemoryFileStore } from "#server/testing/files";
 
@@ -25,15 +28,17 @@ let db: Db;
 let auth: Auth;
 let emails: EmailPayload[];
 
-function makeAuth(overrides: { turnstileSecretKey?: string } = {}) {
+function makeAuth(overrides: Partial<CreateAuthOptions> = {}) {
   return createAuth({
     db,
     secret: "test-secret-test-secret-test-secret-123",
     baseURL: BASE_URL,
     turnstileSecretKey: overrides.turnstileSecretKey ?? "turnstile-test-secret",
     turnstileVerifyUrl: "https://turnstile.test/siteverify",
-    dev: true,
-    queueEmail: async (payload) => { emails.push(payload); },
+    dev: overrides.dev ?? true,
+    google: { clientId: "google-client", clientSecret: "google-secret" },
+    accountSignInLimit: overrides.accountSignInLimit ?? (async () => "allow"),
+    queueEmail: overrides.queueEmail ?? (async (payload) => { emails.push(payload); }),
   });
 }
 
@@ -318,5 +323,147 @@ describe("Turnstile", () => {
     const response = await postJson({ path: "/sign-up/email", body: signUpBody, headers: { "x-captcha-response": "any" } });
     expect(response.status).toBe(500);
     expect(await db.select().from(user).all()).toHaveLength(0);
+  });
+});
+
+describe("Google sign-in state", () => {
+  const start = () => postJson({ path: "/sign-in/social", body: { provider: "google", callbackURL: "/settings", errorCallbackURL: "/sign-in" } });
+  const callback = (options: { state: string; cookie?: string }) => {
+    const { state, cookie = "" } = options;
+    return auth.handler(new Request(`${BASE_URL}/api/auth/callback/google?code=code&state=${state}`, { headers: { cookie } }));
+  };
+  const stateOf = async (response: Response) => new URL(((await response.json()) as { url: string }).url).searchParams.get("state")!;
+
+  it("starting a sign-in writes no row, and the state cookie has the app's cookie attributes", async () => {
+    auth = makeAuth({ dev: false });
+    const response = await start();
+    expect(response.status).toBe(200);
+    expect(await db.select().from(verification).all()).toEqual([]);
+    const cookies = response.headers.getSetCookie();
+    expect(cookies).toHaveLength(1);
+    expect(cookies[0]).toMatch(/^__Secure-better-auth\.oauth_state=/);
+    for (const attribute of [/; HttpOnly/i, /; Secure/i, /; SameSite=Lax/i]) expect(cookies[0]).toMatch(attribute);
+  });
+
+  it("a callback goes on to Google only with the state of the same browser's cookie", async () => {
+    const google = vi.fn(async () => Response.json({ error: "invalid_grant" }, { status: 400 }));
+    vi.stubGlobal("fetch", google);
+    const response = await start();
+    const cookie = cookieHeaders(response.headers).get("cookie")!;
+    const state = await stateOf(response);
+
+    const refused = [{ state }, { state: "another-state", cookie }, { state: "", cookie }];
+    for (const attempt of refused) {
+      const answer = await callback(attempt);
+      expect(answer.status).toBe(302);
+      expect(answer.headers.get("location")).toMatch(/[?&]error=state_(mismatch|not_found)/);
+    }
+    expect(google).not.toHaveBeenCalled();
+
+    await callback({ state, cookie });
+    expect(google).toHaveBeenCalled();
+    expect(await db.select().from(session).all()).toEqual([]);
+  });
+});
+
+describe("password sign-in limits", () => {
+  interface SignInOptions {
+    email?: string;
+    password?: string;
+    ip?: string;
+  }
+
+  function signIn(options: SignInOptions = {}) {
+    const { email = "learner@example.com", password = PASSWORD, ip = "203.0.113.1" } = options;
+    return postJson({ path: "/sign-in/email", body: { email, password }, headers: { "x-captcha-response": "good", "cf-connecting-ip": ip } });
+  }
+
+  /** RATE_LIMIT_ACCOUNT's 10 a minute, without the minute. */
+  function tenPerAccount() {
+    const counts = new Map<string, number>();
+    const limit = vi.fn(async (key: string) => {
+      const count = (counts.get(key) ?? 0) + 1;
+      counts.set(key, count);
+      return count > 10 ? ("limited" as const) : ("allow" as const);
+    });
+    return { counts, limit };
+  }
+
+  beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ success: true })));
+  });
+
+  it("needs a Turnstile token, and a try without one doesn't count against the account", async () => {
+    const { limit } = tenPerAccount();
+    auth = makeAuth({ accountSignInLimit: limit });
+    await signUp();
+    const response = await postJson({ path: "/sign-in/email", body: { email: "learner@example.com", password: PASSWORD } });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: "MISSING_RESPONSE" });
+    expect(limit).not.toHaveBeenCalled();
+    expect((await signIn()).status).toBe(200);
+  });
+
+  it("the 11th try for one account is refused from another IP and in another spelling, and another account isn't", async () => {
+    const { counts, limit } = tenPerAccount();
+    auth = makeAuth({ accountSignInLimit: limit });
+    await signUp();
+    await signUp({ email: "other@example.com" });
+    for (let index = 0; index < 10; index += 1) expect((await signIn({ password: "a wrong password", ip: `203.0.113.${index}` })).status).toBe(401);
+
+    const refused = await signIn({ email: "Learner@Example.com", ip: "198.51.100.9" });
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get("retry-after")).toBe("60");
+    expect(refused.headers.getSetCookie()).toEqual([]);
+    expect((await signIn({ email: "other@example.com" })).status).toBe(200);
+    expect([...counts.keys()]).toEqual([await emailHash("learner@example.com"), await emailHash("other@example.com")]);
+    expect([...counts.keys()].join()).not.toContain("@");
+  });
+
+  it("answers the same over the limit for an account, an admin's and an address with no account", async () => {
+    auth = makeAuth({ accountSignInLimit: tenPerAccount().limit });
+    await signUp();
+    await signUp({ email: "admin@example.com" });
+    await db.update(user).set({ isAdmin: true }).where(eq(user.email, "admin@example.com"));
+    const answers = [];
+    for (const email of ["learner@example.com", "admin@example.com", "nobody@example.com"]) {
+      for (let index = 0; index < 10; index += 1) await signIn({ email, password: "a wrong password" });
+      const response = await signIn({ email, password: "a wrong password" });
+      answers.push({ status: response.status, body: await response.json() });
+    }
+    expect(answers[0]).toMatchObject({ status: 429, body: { code: "RATE_LIMITED" } });
+    expect(answers[1]).toEqual(answers[0]);
+    expect(answers[2]).toEqual(answers[0]);
+  });
+
+  it("refuses with 503 when the limiter can't answer", async () => {
+    auth = makeAuth({ accountSignInLimit: async () => "unavailable" });
+    await signUp();
+    expect((await signIn()).status).toBe(503);
+  });
+});
+
+describe("account emails a day", () => {
+  const askReset = (email = "learner@example.com") =>
+    postJson({ path: "/request-password-reset", body: { email, redirectTo: "/reset-password" }, headers: { "x-captcha-response": "good" } });
+
+  it("the sixth of the day to one address isn't queued, verification and reset together, and the answer stays the same", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ success: true })));
+    auth = makeAuth({ queueEmail: async (payload) => { await queueAccountEmail({ db, payload, now: Date.now() }); } });
+    await signUp();
+    const answers = [];
+    for (let index = 0; index < 5; index += 1) {
+      const response = await askReset();
+      answers.push({ status: response.status, body: await response.json() });
+    }
+    expect(await db.$count(outboxMessages)).toBe(5);
+    expect(answers[4]).toEqual(answers[0]);
+    expect(await db.select().from(accountEmailCounts).all()).toEqual([{ addressHash: await emailHash("learner@example.com"), day: "2026-12-01", queued: 5 }]);
+
+    await signUp({ email: "other@example.com" });
+    expect(await db.$count(outboxMessages)).toBe(6);
+    vi.setSystemTime(START + DAY);
+    await askReset();
+    expect(await db.$count(outboxMessages)).toBe(7);
   });
 });
