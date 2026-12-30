@@ -5,6 +5,7 @@ import { courseHref, publicLessonPath } from "#shared/utils/lesson-pages";
 import { expect, test } from "./fixtures";
 import { GOOGLE_AD_HOSTS } from "./ads-helpers";
 import { grantAdmin, rpcAs, seedAuthor } from "./author-helpers";
+import { isFromTurnstile, signIn } from "./exam-helpers";
 
 // M17 part B's "done when" on the built Worker: the visual lesson editor. An author opens a lesson with every block,
 // edits and saves it and sees the same Markdown after a reload; a part the editor can't hold opens locked and is kept
@@ -112,12 +113,10 @@ interface SignInOptions {
   password: string;
 }
 
-async function signIn(options: SignInOptions) {
+async function openAndSignIn(options: SignInOptions) {
   const { page, email, password } = options;
   await page.goto(`${HOST}/sign-in?returnTo=${encodeURIComponent("/author")}`);
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await signIn({ page, email, password });
   await page.waitForURL((url) => url.pathname === "/author");
 }
 
@@ -133,7 +132,7 @@ async function draftLesson(options: DraftLessonOptions) {
   const email = `ve-author-${suffix}@example.com`;
   const password = "author password long enough";
   await seedAuthor({ email, password });
-  await signIn({ page, email, password });
+  await openAndSignIn({ page, email, password });
   const rpc = rpcAs({ page, origin: HOST });
   let course = await rpc.course.create({ title: `Visual course ${suffix}` });
   course = await rpc.section.create({ courseId: course.id, title: "Start here" });
@@ -642,7 +641,7 @@ test("an author crops a lesson picture to a square, then edits the stored one", 
   test.setTimeout(90_000);
   const violations: string[] = [];
   page.on("console", (message) => {
-    if (message.text().includes("Content Security Policy")) violations.push(message.text());
+    if (message.text().includes("Content Security Policy") && !isFromTurnstile(message)) violations.push(message.text());
   });
   const { url } = await draftLesson({ page, suffix: `s${Date.now().toString(36)}` });
   await openLesson({ page, url });
@@ -1233,7 +1232,7 @@ test("a YouTube link pasted on an empty line shows the video's thumbnail", async
   await stubThumbnails(page);
   const violations: string[] = [];
   page.on("console", (message) => {
-    if (message.text().includes("Content Security Policy")) violations.push(message.text());
+    if (message.text().includes("Content Security Policy") && !isFromTurnstile(message)) violations.push(message.text());
   });
   const { rpc, lesson, url } = await draftLesson({ page, suffix: `yt${Date.now().toString(36)}` });
   await openLesson({ page, url });

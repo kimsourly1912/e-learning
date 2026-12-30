@@ -1,19 +1,10 @@
-import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { blockGoogleAds, withoutBlockedRequests } from "./ads-helpers";
+import { collectProblems } from "./exam-helpers";
 
 // Smoke tests of the built Worker: pages render with their strict CSP and no errors, every response
 // carries the security headers, the API answers, and every error made before oRPC runs has the one
 // error format (code plus request id).
-
-function collectProblems(page: Page) {
-  const problems: string[] = [];
-  page.on("console", (message) => {
-    if (message.type() === "error") problems.push(message.text());
-  });
-  page.on("pageerror", (error) => problems.push(error.message));
-  return problems;
-}
 
 test("home page renders with the ad page nonce CSP and no browser errors", async ({ page, goto }) => {
   const problems = collectProblems(page);
@@ -96,7 +87,7 @@ test("staging asks search engines to skip every response, and /ads.txt names the
 test("the sign-in page (SPA) renders with a strict CSP and no browser errors", async ({ page, goto }) => {
   const problems = collectProblems(page);
   const response = await goto("/sign-in?returnTo=//evil.example", { waitUntil: "hydration" });
-  expect(response?.headers()["content-security-policy"]).toContain("frame-src 'none'");
+  expect(response?.headers()["content-security-policy"]).toContain("frame-src https://challenges.cloudflare.com;");
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   // The return path to another site was dropped: the sign-up link carries "/" instead.
   await expect(page.getByRole("link", { name: "Create an account" })).toHaveAttribute("href", "/sign-up?returnTo=%2F");
@@ -110,12 +101,12 @@ test("the reset page has a way back to sign in", async ({ page, goto }) => {
 });
 
 test("only the Turnstile pages allow Cloudflare's challenge script", async ({ request }) => {
-  for (const path of ["/sign-up", "/reset-password", "/verify-email", "/become-an-author"]) {
+  for (const path of ["/sign-in", "/sign-up", "/reset-password", "/verify-email", "/become-an-author"]) {
     const csp = (await request.get(path)).headers()["content-security-policy"];
     expect(csp).toContain("script-src 'self' https://challenges.cloudflare.com");
     expect(csp).toContain("frame-src https://challenges.cloudflare.com");
   }
-  for (const path of ["/", "/sign-in", "/settings"]) {
+  for (const path of ["/", "/my-learning", "/settings"]) {
     expect((await request.get(path)).headers()["content-security-policy"]).not.toContain("challenges.cloudflare.com");
   }
 });
@@ -211,6 +202,32 @@ test("sign-up without a Turnstile token is refused", async ({ request, baseURL }
   expect(response.status()).toBe(400);
 });
 
+test("password sign-in without a Turnstile token is refused", async ({ request, baseURL }) => {
+  const response = await request.post("/api/auth/sign-in/email", {
+    headers: { origin: new URL(baseURL!).origin, "content-type": "application/json" },
+    data: { email: "nobody@example.com", password: "wrong password" },
+  });
+  expect(response.status()).toBe(400);
+});
+
+test("a request body over its address's limit, or with no length, is refused in the API error format", async ({ request, baseURL }) => {
+  const headers = { origin: new URL(baseURL!).origin, "content-type": "application/json" };
+  const large = await request.post("/api/auth/sign-in/email", { headers, data: Buffer.alloc(16 * 1024 + 1, 97) });
+  expect(large.status()).toBe(413);
+  expect(large.headers()["x-content-type-options"]).toBe("nosniff");
+  expect(await large.json()).toMatchObject({ code: "PAYLOAD_TOO_LARGE", data: { requestId: large.headers()["x-request-id"] } });
+
+  // Node's fetch sends a stream in chunks, without Content-Length.
+  const chunked = await fetch(new URL("/api/auth/sign-in/email", baseURL), {
+    method: "POST",
+    headers,
+    body: new Blob(["{}"]).stream(),
+    duplex: "half",
+  } as RequestInit);
+  expect(chunked.status).toBe(411);
+  expect(await chunked.json()).toMatchObject({ code: "LENGTH_REQUIRED" });
+});
+
 test("password sign-in is rate limited per client IP in the API error format", async ({ request, baseURL }) => {
   const attempt = () => request.post("/api/auth/sign-in/email", {
     headers: { origin: new URL(baseURL!).origin, "content-type": "application/json", "cf-connecting-ip": "203.0.113.20" },
@@ -220,7 +237,8 @@ test("password sign-in is rate limited per client IP in the API error format", a
   for (let i = 0; i < 40 && !limited; i += 1) {
     const response = await attempt();
     if (response.status() === 429) limited = response;
-    else expect(response.status()).toBe(401);
+    // Counted before the Turnstile check, which refuses these for having no token.
+    else expect(response.status()).toBe(400);
   }
   expect(limited, "no 429 within 40 tries (limit is 20 per minute)").toBeDefined();
   expect(limited!.headers()["retry-after"]).toBe("60");

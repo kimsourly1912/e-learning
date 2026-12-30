@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { cleanPath } from "#server/utils/path";
-import { APPLICATION_SUBMIT_PATH, checkRateLimit, EXAM_SAVE_ANSWER_PATH, QUIZ_SUBMIT_PATH, rateLimitRules, COURSE_REPORT_CREATE_PATH, REPORT_CREATE_PATH, STRICT_AUTH_PATHS } from "#server/utils/rate-limit";
+import { APPLICATION_SUBMIT_PATH, checkAccountSignIn, checkRateLimit, EXAM_SAVE_ANSWER_PATH, QUIZ_SUBMIT_PATH, rateLimitRules, COURSE_REPORT_CREATE_PATH, REPORT_CREATE_PATH, STRICT_AUTH_PATHS } from "#server/utils/rate-limit";
 import type { RateLimitBinding } from "#server/utils/rate-limit";
 
 const allowing: RateLimitBinding = { limit: async () => ({ success: true }) };
@@ -44,6 +44,18 @@ describe("checkRateLimit", () => {
     const limit = vi.fn(async () => ({ success: true }));
     await checkRateLimit({ limiter: { limit }, key: "auth:ip:1.2.3.4", failClosed: true, dev: false, onProblem: () => {} });
     expect(limit).toHaveBeenCalledWith({ key: "auth:ip:1.2.3.4" });
+  });
+});
+
+describe("checkAccountSignIn", () => {
+  it("counts by the email's hash, and refuses when the limiter is missing or fails", async () => {
+    const limit = vi.fn(async () => ({ success: true }));
+    const options = { emailHash: "abc123", dev: false, onProblem: () => {} };
+    expect(await checkAccountSignIn({ ...options, limiter: { limit } })).toBe("allow");
+    expect(limit).toHaveBeenCalledExactlyOnceWith({ key: "account:email:abc123" });
+    expect(await checkAccountSignIn({ ...options, limiter: refusing })).toBe("limited");
+    expect(await checkAccountSignIn({ ...options, limiter: undefined })).toBe("unavailable");
+    expect(await checkAccountSignIn({ ...options, limiter: failing })).toBe("unavailable");
   });
 });
 
@@ -133,6 +145,17 @@ describe("rateLimitRules", () => {
     expect(rateLimitRules({ ...base, path: "/rpc/report/resolve", userId: "u1" }).map((rule) => rule.binding)).toEqual(["RATE_LIMIT_RPC"]);
   });
 
+  it("every other auth POST has the default limit by client IP, failing closed, whatever its name or slashes", () => {
+    const rule = { binding: "RATE_LIMIT_AUTH_OTHER", key: "auth-other:ip:203.0.113.5", failClosed: true };
+    const paths = ["/api/auth/sign-in/social", "/api/auth/an-endpoint-added-later", "/api//auth/sign-in//social/", "//api/auth/sign-in/social?x=1", "/api/auth/sign-out/all"];
+    for (const path of paths) expect(rateLimitRules({ ...base, path, userId: null }), path).toEqual([rule]);
+    expect(rateLimitRules({ ...base, method: "GET", path: "/api/auth/get-session", userId: null })).toEqual([]);
+  });
+
+  it("signing out has no limit, so others on the same IP can't stop it", () => {
+    for (const path of ["/api/auth/sign-out", "/api/auth//sign-out/"]) expect(rateLimitRules({ ...base, path, userId: null }), path).toEqual([]);
+  });
+
   it("password and email auth endpoints use the strict limit by client IP; other paths none", () => {
     expect(rateLimitRules({ ...base, path: "/api/auth/sign-in/email/", userId: null })).toEqual([
       { binding: "RATE_LIMIT_AUTH", key: "auth:ip:203.0.113.5", failClosed: true },
@@ -198,7 +221,7 @@ describe("rateLimitRules", () => {
 
   it("every per-IP limit counts an IPv6 client by its /64 network", () => {
     const paths = [
-      "/rpc/quiz/get", APPLICATION_SUBMIT_PATH, "/api/auth/sign-in/email", "/api/lesson-format/v1/check", "/api/course-format/v1/check",
+      "/rpc/quiz/get", APPLICATION_SUBMIT_PATH, "/api/auth/sign-in/email", "/api/auth/sign-in/social", "/api/lesson-format/v1/check", "/api/course-format/v1/check",
       "/api/v1/courses/import", "/api/v1/courses/upload", "/api/v1/device/code", "/api/v1/device/token",
     ];
     for (const path of paths) {

@@ -1,11 +1,13 @@
 import { db } from "hub:db";
 import type { H3Event } from "h3";
 import { useRuntimeConfig } from "nitropack/runtime";
-import { deliverOutbox, outboxMessageStatement } from "#server/features/outbox";
+import { deliverOutbox, queueAccountEmail } from "#server/features/outbox";
 import type { EmailPayload } from "#server/features/outbox";
 import { createOutboxSenders } from "#server/features/outbox/outbox.senders";
-import { runBatch } from "#server/utils/batch";
 import { logError } from "#server/utils/log";
+import { getBinding } from "#server/utils/platform";
+import { ACCOUNT_LIMIT_BINDING, checkAccountSignIn } from "#server/utils/rate-limit";
+import type { RateLimitBinding } from "#server/utils/rate-limit";
 import { actorFromHeaders } from "./actor";
 import type { Actor } from "./actor";
 import { createAuth } from "./auth";
@@ -37,8 +39,8 @@ let instance: Auth | undefined;
 
 async function queueEmail(payload: EmailPayload) {
   const now = Date.now();
-  const { id, statement } = outboxMessageStatement({ db, message: { kind: "email", payload }, now });
-  await runBatch({ db, steps: [{ statement }] });
+  const id = await queueAccountEmail({ db, payload, now });
+  if (id === null) return;
 
   // Inside the auth route: send now, after the response. Otherwise outbox:deliver sends it within 5 minutes.
   const scope = authRequestScope.getStore();
@@ -47,6 +49,22 @@ async function queueEmail(payload: EmailPayload) {
     logError({ message: "after-commit outbox delivery failed", error, fields: { requestId: scope.requestId } });
   });
   scope.waitUntil(delivery);
+}
+
+/** RATE_LIMIT_ACCOUNT, failing closed: a missing or failing limiter refuses password sign-ins. */
+function accountSignInLimit(emailHash: string) {
+  return checkAccountSignIn({
+    limiter: getBinding<RateLimitBinding>(ACCOUNT_LIMIT_BINDING),
+    emailHash,
+    dev: import.meta.dev,
+    onProblem: (problem, error) => {
+      logError({
+        message: `rate limiter ${problem}`,
+        error: error ?? new Error(`${ACCOUNT_LIMIT_BINDING} not bound`),
+        fields: { requestId: authRequestScope.getStore()?.requestId, binding: ACCOUNT_LIMIT_BINDING },
+      });
+    },
+  });
 }
 
 export function getAuth(event: H3Event): Auth {
@@ -66,6 +84,7 @@ export function getAuth(event: H3Event): Auth {
     turnstileSecretKey: turnstileSecret(event),
     dev,
     allowAdminPassword: import.meta.dev,
+    accountSignInLimit,
     queueEmail,
   });
   return instance;

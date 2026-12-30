@@ -17,7 +17,9 @@ import { ACCOUNT_SUSPENDED, PASSWORD_MAX, PASSWORD_MIN } from "#shared/auth";
 import type { EmailPayload } from "#server/features/outbox";
 import { ensureProfile } from "#server/features/profiles";
 import type { Db } from "#server/utils/db";
+import { emailHash } from "#server/utils/email-hash";
 import { logError } from "#server/utils/log";
+import type { RateLimitOutcome } from "#server/utils/rate-limit";
 import { isAdminEmail, isSuspendedUser } from "./account-rows";
 import { API_KEY_CONFIG_ID, API_KEY_DISABLED_PATHS } from "./api-key-config";
 import { payOnEmailVerified } from "./email-verified";
@@ -34,8 +36,8 @@ export const SESSION_REFRESH_SECONDS = 24 * 60 * 60;
 /** Absolute limit: a session ends this long after sign-in, however much it is used. */
 export const SESSION_ABSOLUTE_MS = 30 * 24 * 60 * 60 * 1000;
 
-/** Auth endpoints that need a Turnstile token (header x-captcha-response): they create accounts or send mail. */
-export const CAPTCHA_ENDPOINTS = ["/sign-up/email", "/request-password-reset", "/send-verification-email"];
+/** Auth endpoints that need a Turnstile token (header x-captcha-response): they check a password, create accounts or send mail. */
+export const CAPTCHA_ENDPOINTS = ["/sign-in/email", "/sign-up/email", "/request-password-reset", "/send-verification-email"];
 
 /**
  * Better Auth has no absolute session lifetime (decision 0013). This plugin runs before every auth endpoint,
@@ -99,6 +101,34 @@ function courseImportApiKeys() {
   });
 }
 
+/** The email in an auth request's body, or null. */
+function bodyEmail(body: unknown) {
+  const email = (body as { email?: unknown } | undefined)?.email;
+  return typeof email === "string" ? email : null;
+}
+
+interface LimitAccountSignInsOptions {
+  ctx: { path: string; body: unknown };
+  accountSignInLimit: CreateAuthOptions["accountSignInLimit"];
+}
+
+/**
+ * Counts a password sign-in against its account, whoever sends it, after the Turnstile check (which runs before every
+ * hook). The answer is the same with and without an account behind the email.
+ */
+async function limitAccountSignIns(options: LimitAccountSignInsOptions) {
+  const { ctx, accountSignInLimit } = options;
+  if (ctx.path !== "/sign-in/email") return;
+  const email = bodyEmail(ctx.body);
+  // Better Auth refuses a body without an email itself.
+  if (email === null) return;
+  const outcome = await accountSignInLimit(await emailHash(email));
+  if (outcome === "limited") {
+    throw new APIError("TOO_MANY_REQUESTS", { code: "RATE_LIMITED", message: "Too many requests, try again in a minute" }, { "retry-after": "60" });
+  }
+  if (outcome === "unavailable") throw new APIError("SERVICE_UNAVAILABLE", { code: "UNAVAILABLE", message: "Try again later" });
+}
+
 /** The two endpoints that turn a password, or a mailbox, into a way in. */
 const PASSWORD_PATHS = ["/sign-in/email", "/request-password-reset"];
 
@@ -107,13 +137,12 @@ const PASSWORD_PATHS = ["/sign-in/email", "/request-password-reset"];
  * has, so they do, answer and take as long as for an unknown one: a wrong password's error, the "sent" answer with no
  * email. Nobody can tell from here which address is an admin's. Only the dev server leaves this out (allowAdminPassword).
  */
-function adminsUseGoogleOnly(db: Db) {
-  return createAuthMiddleware(async (ctx) => {
-    if (!PASSWORD_PATHS.includes(ctx.path)) return;
-    const email = (ctx.body as { email?: unknown } | undefined)?.email;
-    if (typeof email !== "string" || !(await isAdminEmail({ db, email }))) return;
-    return { context: { body: { ...ctx.body, email: `${crypto.randomUUID()}@unknown.invalid` } } };
-  });
+async function adminsUseGoogleOnly(options: { db: Db; ctx: { path: string; body: unknown } }) {
+  const { db, ctx } = options;
+  if (!PASSWORD_PATHS.includes(ctx.path)) return;
+  const email = bodyEmail(ctx.body);
+  if (email === null || !(await isAdminEmail({ db, email }))) return;
+  return { context: { body: { ...(ctx.body as object), email: `${crypto.randomUUID()}@unknown.invalid` } } };
 }
 
 export interface GoogleCredentials {
@@ -137,12 +166,23 @@ export interface CreateAuthOptions {
   dev: boolean;
   /** Lets an admin use a password. Only instance.ts sets it, to import.meta.dev, which is false in every build (decision 0087). */
   allowAdminPassword?: boolean;
+  /**
+   * Counts one password sign-in for an account, by the hash of its email, and says if it may go on. Required, so no
+   * caller can leave the limit out by accident.
+   */
+  accountSignInLimit: (emailHash: string) => Promise<RateLimitOutcome>;
   /** Puts an email in the outbox. Never sends inline and never logs the payload (it holds a one-time link). */
   queueEmail: (payload: EmailPayload) => Promise<void>;
 }
 
 export function createAuth(options: CreateAuthOptions) {
-  const { db, secret, baseURL, google, turnstileSecretKey, turnstileVerifyUrl, dev, allowAdminPassword = false, queueEmail } = options;
+  const { db, secret, baseURL, google, turnstileSecretKey, turnstileVerifyUrl, dev, allowAdminPassword = false, accountSignInLimit, queueEmail } = options;
+
+  const beforeEndpoint = createAuthMiddleware(async (ctx) => {
+    // First, on the address as it was sent: an admin's is replaced below, and would then never reach its limit.
+    await limitAccountSignIns({ ctx, accountSignInLimit });
+    if (!allowAdminPassword) return adminsUseGoogleOnly({ db, ctx });
+  });
 
   async function sendVerificationEmail(data: { user: { email: string }; url: string }) {
     await queueEmail(verifyEmailMessage({ to: data.user.email, url: data.url }));
@@ -209,6 +249,8 @@ export function createAuth(options: CreateAuthOptions) {
     // email/password account needs that account to be verified first (Better Auth's default), so nobody can
     // pre-register a victim's email and have their Google sign-in land in that account.
     socialProviders: google ? { google: { clientId: google.clientId, clientSecret: google.clientSecret } } : {},
+    // The state of a started Google sign-in is an encrypted cookie, so starting one writes no row (decision 0090).
+    account: { storeStateStrategy: "cookie" },
     user: {
       additionalFields: {
         // M27 (decision 0067). input: false makes sign-up and user updates refuse or drop them: is_admin is set only by
@@ -231,7 +273,7 @@ export function createAuth(options: CreateAuthOptions) {
         absoluteExpiresAt: { type: "date", required: true, input: false },
       },
     },
-    hooks: allowAdminPassword ? {} : { before: adminsUseGoogleOnly(db) },
+    hooks: { before: beforeEndpoint },
     databaseHooks: {
       session: { create: { before: beforeSession } },
       user: { create: { after: makeProfile } },

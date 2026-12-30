@@ -14,6 +14,9 @@ export function isOutOfAttempts(attempts: number) {
   return attempts >= OUTBOX_MAX_ATTEMPTS;
 }
 
+/** Verification and reset emails to one address in one Cambodia day, together (owner's decision, 0090). */
+export const ACCOUNT_EMAILS_PER_DAY = 5;
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** A sent message is deleted this long after it was sent: emails hold one-time links (owner's decision, M13). */
 export const SENT_KEEP_MS = 7 * DAY_MS;

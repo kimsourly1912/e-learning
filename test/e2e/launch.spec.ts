@@ -241,8 +241,8 @@ test("done when: sign up, study, pass a quiz, pass the exam and open the verify 
   const problems = collectProblems(learner);
   const googleRequests = await blockGoogleAdsByPage(learner);
 
-  // Sign up. Turnstile's test secret still calls Cloudflare, so the real sign-up runs only with internet (CI sets
-  // E2E_NETWORK=1); without it a seeded learner stands in, and the rest of the flow is the same.
+  // Sign up. Turnstile's test secret still calls Cloudflare, so the real sign-up runs only where CI sets
+  // E2E_NETWORK=1; without it a seeded learner stands in, and the rest of the flow is the same.
   const email = `launch-learner-${suffix}@example.com`;
   const password = "learner password long enough";
   if (process.env.E2E_NETWORK) {

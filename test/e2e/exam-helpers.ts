@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { ConsoleMessage, Page } from "@playwright/test";
 import { expect, HOST } from "./fixtures";
 import { grantAdmin, rpcAs, seedAuthor } from "./author-helpers";
 
@@ -6,10 +6,18 @@ import { grantAdmin, rpcAs, seedAuthor } from "./author-helpers";
 
 export { HOST };
 
+const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
+
+/** True for what Turnstile's own script and frame log on the sign-in page: Cloudflare's messages, not the app's. */
+export function isFromTurnstile(message: ConsoleMessage) {
+  return message.location().url.startsWith(TURNSTILE_ORIGIN);
+}
+
+/** Errors the page logs, without Turnstile's own. */
 export function collectProblems(page: Page) {
   const problems: string[] = [];
   page.on("console", (message) => {
-    if (message.type() === "error") problems.push(message.text());
+    if (message.type() === "error" && !isFromTurnstile(message)) problems.push(message.text());
   });
   page.on("pageerror", (error) => problems.push(error.message));
   return problems;
@@ -30,8 +38,13 @@ interface SignInOptions {
   password: string;
 }
 
+/**
+ * Fills in the open sign-in page and submits it. Cloudflare's test widget passes on its own after a moment, and the server
+ * checks its token with Cloudflare, so this needs internet (CI has it).
+ */
 export async function signIn(options: SignInOptions) {
   const { page, email, password } = options;
+  await expect(page.locator("input[name='cf-turnstile-response']")).toHaveValue(/.+/, { timeout: 20_000 });
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();

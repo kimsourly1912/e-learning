@@ -43,6 +43,7 @@ beforeEach(async () => {
     turnstileSecretKey: "turnstile-test-secret",
     turnstileVerifyUrl: "https://turnstile.test/siteverify",
     dev: true,
+    accountSignInLimit: async () => "allow",
     queueEmail: async () => {},
   });
 });

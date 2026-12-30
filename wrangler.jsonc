@@ -61,6 +61,8 @@
       // course format check (M19), per client IP, 5 a minute, refused if missing. APPLY: author applications (M27), per client IP,
       // 5 a minute, refused if missing. DEVICE: codes an AI asks for (M26), per client IP. DEVICE_APPROVE: the Allow page, per
       // user, so codes can't be guessed. Both refused if missing.
+      // AUTH_OTHER: every other auth POST except sign-out, per client IP. ACCOUNT: password sign-ins per account, by the hash
+      // of the email. Both refused if missing.
       "ratelimits": [
         {
           "name": "RATE_LIMIT_RPC",
@@ -115,6 +117,16 @@
         {
           "name": "RATE_LIMIT_DEVICE_APPROVE",
           "namespace_id": "1011",
+          "simple": { "limit": 10, "period": 60 }
+        },
+        {
+          "name": "RATE_LIMIT_AUTH_OTHER",
+          "namespace_id": "1012",
+          "simple": { "limit": 60, "period": 60 }
+        },
+        {
+          "name": "RATE_LIMIT_ACCOUNT",
+          "namespace_id": "1013",
           "simple": { "limit": 10, "period": 60 }
         }
       ],
@@ -211,6 +223,16 @@
         {
           "name": "RATE_LIMIT_DEVICE_APPROVE",
           "namespace_id": "2011",
+          "simple": { "limit": 10, "period": 60 }
+        },
+        {
+          "name": "RATE_LIMIT_AUTH_OTHER",
+          "namespace_id": "2012",
+          "simple": { "limit": 60, "period": 60 }
+        },
+        {
+          "name": "RATE_LIMIT_ACCOUNT",
+          "namespace_id": "2013",
           "simple": { "limit": 10, "period": 60 }
         }
       ],

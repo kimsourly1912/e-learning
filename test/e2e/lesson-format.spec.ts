@@ -47,7 +47,8 @@ test("the answer is the same with an author's session cookie", async ({ request,
   await seedAuthor({ email, password: "author password 1" });
   const origin = new URL(baseURL!).origin;
   const signIn = await request.post("/api/auth/sign-in/email", {
-    headers: { origin, "content-type": "application/json" },
+    // Cloudflare's published dummy token, which its test secret accepts.
+    headers: { origin, "content-type": "application/json", "x-captcha-response": "XXXX.DUMMY.TOKEN.XXXX" },
     data: { email, password: "author password 1" },
   });
   expect(signIn.status()).toBe(200);

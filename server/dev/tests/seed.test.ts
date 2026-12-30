@@ -50,6 +50,7 @@ it("makes the accounts, each able to sign in unless suspended, and the courses; 
     baseURL: "http://localhost:3000",
     turnstileSecretKey: "unused",
     dev: true,
+    accountSignInLimit: async () => "allow" as const,
     queueEmail: async () => {},
   };
   const auth = createAuth(authOptions);

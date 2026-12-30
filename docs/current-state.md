@@ -1,6 +1,6 @@
 # Current state
 
-Updated 2026-12-28. [Archive through M11](history.md).
+Updated 2026-12-30. [Archive through M11](history.md).
 
 ## Built
 
@@ -9,8 +9,8 @@ Updated 2026-12-28. [Archive through M11](history.md).
 - **App folders (0071):** every route file in `app/pages/` is thin; `pnpm lint` checks it.
 - **API (M2):** oRPC contract in `shared/contracts/` (one policy per procedure), router `server/orpc/router.ts` at
   `/rpc`. Policy runs before input validation; no policy = 403, unknown = 500. Policies `anyone`, `signedIn`,
-  `verifiedLearner`, `author`, `admin` (`server/auth/policies.ts`). Only public reads are GET (decision 0023). Bodies capped
-  and non-author uploads refused before oRPC reads them (`server/utils/request-body.ts`). One error format (0015).
+  `verifiedLearner`, `author`, `admin` (`server/auth/policies.ts`). Only public reads are GET (decision 0023). Body sizes
+  checked before Nitro reads them (`server/worker-entry.ts`, 0090); non-author uploads refused. One error format (0015).
 - **Middleware:** `00.request-id`, `05.security-headers` (`/rpc` is `no-store`), `10.origin-check`, `15.actor`,
   `20.rate-limit` ([security.md](security.md)). CSP with hashes per page (0011); Turnstile pages and
   lesson pages get their own.
@@ -19,7 +19,7 @@ Updated 2026-12-28. [Archive through M11](history.md).
   `runJob` with fenced lock; outbox written in the batch, sent after commit, retried every 5 minutes.
 - **Auth and profiles (M3):** Better Auth used directly (0013): Google + email/password, verification, reset;
   DB sessions idle 7 d, absolute 30 d (enforced on `/api/auth/*` and `/rpc`).
-  Turnstile on sign-up and reset. Two emails only, verify and reset (0085), via the outbox (0014). Profiles: nickname
+  Turnstile on sign-in, sign-up, reset; limits per IP and account (0090). Two emails, verify and reset (0085), 5 a day. Profiles: nickname
   rules, 8 animal avatars, certificate name (Latin only, locked after the first certificate, 0029).
 - **Authoring (M4, M5):** categories, courses, sections, lessons (video, document, quiz), questions (six types,
   content and answer key apart, 0021; only listed files read keys, `test/unit/answer-keys.test.ts`). Every edit takes
@@ -92,7 +92,7 @@ Updated 2026-12-28. [Archive through M11](history.md).
 - **Worker start:** separate files, late loads, size check (0079).
 - **Draft versions:** every edit in a draft moves `courses.version`; `file_version` is the last file's (0072).
 - **Public docs:** `/docs`, its 3 subpages, `.md`, from `content/docs/` ([0074](decisions/0074-public-docs-from-content.md)). Spec: `docs.spec`.
-- **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0026` in `server/db/migrations/sqlite/`.
+- **Tables:** see [data-model.md](data-model.md). Migrations `0000` to `0027` in `server/db/migrations/sqlite/`.
 
 ## Waiting on the owner
 
@@ -118,12 +118,11 @@ Rules and traps:
 
 - drizzle-orm 0.45's D1 batch crashes on raw SQL with bound parameters (0012): use query builders.
 - Keep `absoluteSessionLimit` and `readSession` if Better Auth is upgraded (it has no absolute limit).
-- A page keeps the CSP it loaded with: links to Turnstile pages, and between lesson pages and any other page
-  (`crossesPlayerBoundary`), are full page loads. Nuxt HTML streaming would break the CSP hashes (0011).
+- A page keeps the CSP it loaded with: moves onto Turnstile or lesson pages are full page loads (`needsFullLoad`). Nuxt HTML streaming would break the CSP hashes (0011).
 - Any new file that reads answer keys goes in `test/unit/answer-keys.test.ts` with its reason.
 - `outbox.senders.ts` is imported directly by Worker entry points, not through the outbox `index.ts`.
 - Nuxt Icon bundles used lucide icons (`nuxt.config.ts`): add new names there.
-- `pnpm-workspace.yaml` overrides `tar` to 8.1.6 (remove once upstream moves). pnpm 12 refuses packages released
+- `pnpm-workspace.yaml` overrides `tar` and `node-forge` (remove once upstream moves). pnpm 12 refuses packages released
   less than a day ago; don't add `minimumReleaseAgeExclude` entries.
 - `profiles.certificate_name` has only a length check in SQL; `certificates.full_name` has the Latin rule.
 - e2e helpers (`test/e2e/author-helpers.ts`) write local D1 directly: a rare `SQLITE_BUSY` is covered by CI's retry.

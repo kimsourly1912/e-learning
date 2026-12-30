@@ -13,7 +13,7 @@ import { adsenseClient } from "#server/utils/site-config";
 //   app: the same regions the hash CSP covers), never on the app HTML or the body teleports, where content renders.
 //   These pages are `private, max-age=60`, so no shared cache serves one nonce to many people.
 // - Every other page: the strict CSP that allows exactly the inline scripts Nuxt wrote into it, by hash (decision 0011).
-//   Only Nuxt's own regions are hashed. The sign-up and reset-password pages also allow the Turnstile widget; the player
+//   Only Nuxt's own regions are hashed. The pages in TURNSTILE_PAGES also allow the Turnstile widget; the player
 //   pages (/learn/** and every /courses/<c>/<l>, decision 0083) allow the YouTube and Vimeo players and YouTube
 //   thumbnails; the author's lesson editor (/author/courses/<c>/lessons/<l>, M25) allows the thumbnails only.
 // Works because pages are rendered whole: if a route ever turns on Nuxt's HTML streaming, its later chunks are not
